@@ -13,7 +13,8 @@ import { resolveGenerationPlan } from '../../../../electron/shared/videoCapabili
 import { verbToTransportCall } from '../../../../electron/agentLane/laneVerbTransport'
 import { generationPlanInputSchema } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import type { VideoModelCandidate } from '../../../../electron/shared/videoCapabilities/recommendation'
-import { buildAgentModelEntries, pickStoryboardDefaultModel } from './availableModels'
+import { buildAgentModelEntries, storyboardDefaultForTask } from './availableModels'
+import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../config/generationRecommendations.testkit'
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
@@ -181,8 +182,9 @@ describe('Agent 落方案：只给了模型名的镜头，补 vendor 时不许�
 
   it('兜底默认模型阶梯：阶梯选模型，同名多家选哪家同一把尺', () => {
     const entries = buildAgentModelEntries([custom, apimart])
-    expect(pickStoryboardDefaultModel(entries, 'image')?.vendor).toBe('apimart')
-    expect(pickStoryboardDefaultModel(entries, 'image', [CUSTOM])?.vendor).toBe(CUSTOM)
+    const rows = recommendationRowsForOptions([custom, apimart])
+    expect(storyboardDefaultForTask(entries, 'text_to_image', {}, recommendationSnapshotForRows(rows)).modelVendor).toBe('apimart')
+    expect(storyboardDefaultForTask(entries, 'text_to_image', {}, recommendationSnapshotForRows(rows, undefined, [CUSTOM])).modelVendor).toBe(CUSTOM)
   })
 })
 

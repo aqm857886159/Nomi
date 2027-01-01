@@ -26,11 +26,12 @@ import type {
 } from "./types";
 import { normalizeCustomCall } from "./customCallMode";
 import { sealUpsertDraft } from "./upsertDraft";
-import { derivePublishedExecution } from "../shared/modelPublication";
 import { installModelNameSourceLookup } from "../shared/modelArchetypes/modelNameSource";
 import { modelNameSourceKey, modelNameSourceTable } from "./modelNameSource";
 import { createCatalogAvailability, projectRendererCatalogVendor } from "./catalogModelAvailability";
 import * as renderer from "./catalogSnapshotProjection";
+import { projectRecommendationRows } from "./generationRecommendations";
+import { createCatalogSnapshotPublisher } from "./catalogSnapshotPublication";
 import { deriveModelCatalogHealth } from "./catalogHealth";
 import { depublishVendorForDisabledCredential } from "./credentialPublication";
 import { deleteVendorLineageAndRestore, removeVendorLineage, vendorLineageClosure } from "./vendorLineageLifecycle";
@@ -192,10 +193,10 @@ export function ensureBuiltinModelSeeds(): void {
   });
 }
 
-let catalogBroadcaster: ((channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void) | undefined;
-let catalogSnapshotRevision = 1;
-let lastSnapshotToken: object | null = null;
-export function registerCatalogBroadcaster(broadcast: (channel: string, snapshot?: renderer.RendererCatalogSnapshotPayload) => void): void { catalogBroadcaster = broadcast; }
+export const { registerCatalogBroadcaster, getModelCatalogSnapshot, republishCatalog, republishGenerationRecommendations, setGenerationRecommendationHealth } = createCatalogSnapshotPublisher(() => {
+  const { projected: token, readOnly } = readProjectedEntry();
+  return { token, vendors: token.vendors, models: projectModels(token), mappings: token.mappings, health: catalogHealth(token, readOnly) };
+}, () => { catalogReadCache = null; });
 function writeCatalog(state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }): PersistedCatalogState {
   const diskRaw = file.assertCatalogStateWritable(state);
   networkConfig.assertNoEncryptedNetworkPlaintextLeak(state);
@@ -207,23 +208,6 @@ function commitCatalogChange(state: PersistedCatalogState): void {
   writeCatalog(state);
   republishCatalog();
 }
-/** 盘上没变、可用性变了（停用名单换了一份）也算新的一版：按版本缓存的读者全部重算，界面收到新的一份。 */
-export function republishCatalog(): void {
-  catalogReadCache = null;
-  catalogSnapshotRevision += 1;
-  lastSnapshotToken = null;
-  if (catalogBroadcaster) catalogBroadcaster("nomi:model-catalog:changed", getModelCatalogSnapshot());
-}
-export function getModelCatalogSnapshot(): renderer.RendererCatalogSnapshotPayload {
-  const { projected: token, readOnly } = readProjectedEntry();
-  if (lastSnapshotToken !== null && lastSnapshotToken !== token) catalogSnapshotRevision += 1;
-  lastSnapshotToken = token;
-  return renderer.buildRendererCatalogSnapshot({
-    revision: catalogSnapshotRevision, vendors: token.vendors,
-    models: projectModels(token), mappings: token.mappings, health: catalogHealth(token, readOnly),
-  });
-}
-
 function normalizeEnabled(value: unknown, fallback = true): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
@@ -254,16 +238,10 @@ export function listModelCatalogVendors(): Vendor[] {
  * 在这里随行下发，渲染层一律读它、谁都不许再拼一份（P0-10 根因）。 */
 export const listModelCatalogModels = (params?: unknown) => projectModels(readCatalogShared(), params);
 function projectModels(state: CatalogState, params?: unknown) {
-  const availability = createCatalogAvailability(state, probeKey);
-  const nameSources = modelNameSourceTable(state);
-  return filterByParams(state.models, params).map((model) => ({
+  return projectRecommendationRows(state, probeKey, filterByParams(state.models, params)).map((model) => ({
     ...model,
-    ...derivePublishedExecution(model, { mappings: state.mappings }),
-    availability: availability.of(model),
     // 「格式任务正在跑」只从任务生命周期的主人那里取一个布尔；界面拿不到任务状态本身（D-1117-delete-verification）。
     formatInProgress: modelFormatInProgress(model.meta),
-    // 型号名由档案提供还是就是这一行的 key（唯一计算处 ./modelNameSource）；渲染层的档案解析据它收窄档案。
-    modelNameSource: nameSources.get(modelNameSourceKey(model.vendorKey, model.modelKey)) ?? "row",
     // 发图的那扇门会把图丢掉的（同一个判据）：输入框要在发之前就说。
     cannotSeePictures: dropsPictures(model),
   }));

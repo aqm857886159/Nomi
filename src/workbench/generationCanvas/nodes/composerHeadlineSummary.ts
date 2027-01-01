@@ -24,8 +24,10 @@ import {
   parameterControlRole,
   type DynamicModelControl,
 } from './controls/parameterControlModel'
-import { localizeAutoOption } from './parameterOptionPresentation'
+import { displayResolution, localizeAutoOption } from './parameterOptionPresentation'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
+import i18n from '../../../i18n'
+import { isVoiceVideoOutput, selectedSubtitleFormats, subtitleChoices, subtitleGroupLabelKey, voiceOutputEnabled } from './controls/voiceOutputModel'
 import { ASPECT_RATIO_META_KEYS, aspectRatioControlsOf, shapeControlKey } from '../../../../electron/shared/aspectRatioValue'
 import { LAYER_COUNT_KEY, LAYER_SIZE_KEY } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 
@@ -41,6 +43,7 @@ export function controlDisplayValue(control: DynamicModelControl, meta: Record<s
     return localizeAutoOption(value, matched ? optionLabel(matched) : value, autoLabel).text
   }
   const value = controlInitialValue(control, meta)
+  if (control.omitToFollowSource && !value) return translateModelDisplayText('跟随原片')
   if (isAutoTierValue(control, value)) return autoLabel
   const matched = control.options.find((option) => controlValueToString(option.value) === value)
   return localizeAutoOption(value, matched ? matched.label : value, autoLabel).text
@@ -62,7 +65,7 @@ function headlineSlot(control: DynamicModelControl, shapeKey: string | undefined
   const role = parameterControlRole(control)
   if (role === 'aspect' || control.key === shapeKey) return 'aspect'
   if (control.key === 'resolution' || (role === 'resolution' && (ASPECT_RATIO_META_KEYS as readonly string[]).includes(control.key))) return 'resolution'
-  return isVideoLike && control.key === 'duration' ? 'duration' : null
+  return isVideoLike && role === 'duration' ? 'duration' : null
 }
 
 /** `aspect` = 这一格是画幅（自动档在窄浮框里可以不画，见 `compactHeadlineParts`）。 */
@@ -99,12 +102,12 @@ export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta
     })
     .sort((a, b) => HEADLINE_SLOT_RANK[a.slot] - HEADLINE_SLOT_RANK[b.slot])
     .map(({ control, slot }) => {
-      const raw = controlDisplayValue(control, meta, control.key === 'duration' ? autoDurationLabel : autoLabel)
+      const raw = controlDisplayValue(control, meta, slot === 'duration' ? autoDurationLabel : autoLabel)
       // 时长补单位只在**纯数字**时做：档案里 duration 的选项标签有的是「5」、有的已经写成
       // 「5s」/「5 秒」。无条件套单位会渲出「5ss」——一条只在某些模型上才现形的假文案。
-      const value = raw && control.key === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
+      const value = raw && slot === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
       const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
-      const text = fallback ? `${fallback.from} → ${value}` : value
+      const text = fallback ? `${displayResolution(String(fallback.from))} → ${value}` : value
       return { key: control.key, text, dropRank: HEADLINE_SLOT_RANK[slot], ...(slot === 'aspect' ? { aspect: true } : {}) }
     })
     .filter((part) => part.text)
@@ -196,9 +199,21 @@ function summaryPart(control: DynamicModelControl, meta: Record<string, unknown>
  * （2026-11-14 验收条件 2：Eleven v3 曾被截成「JBFqnCBs… · … · B…」）。
  */
 export function fallbackSummaryParts(controls: readonly DynamicModelControl[], meta: Record<string, unknown>, autoLabel: string): { text: string; dropRank: number }[] {
+  const hasSource = controls.some(control => control.key.startsWith('include_source_'))
   const texts = controls
     .filter((control) => !isBareNumber(control) || parameterAffectsPrice(control) || controlDiffersFromDefault(control, meta))
-    .map((control) => summaryPart(control, meta, autoLabel))
+    .map((control) => {
+      const formats = subtitleChoices(control, controls)
+      if (formats) {
+        if (formats[0] !== control) return ''
+        const selected = selectedSubtitleFormats(formats, meta)
+        return selected.length ? `${i18n.t(subtitleGroupLabelKey(formats, hasSource))} ${selected.join(' + ')}` : ''
+      }
+      if (isVoiceVideoOutput(control)) {
+        return voiceOutputEnabled(control, meta) ? i18n.t('generationCommon.parameters.videoCopy') : ''
+      }
+      return summaryPart(control, meta, autoLabel)
+    })
     .filter(Boolean)
   return texts.map((text, index) => ({ text, dropRank: texts.length - index }))
 }

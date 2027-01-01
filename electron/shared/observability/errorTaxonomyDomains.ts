@@ -498,6 +498,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     ...classifyCodes(MCP_SESSION, 'user'),
     ...classifyCodes(MCP_APPROVAL, 'user'),
     ...MCP_HINT_CLASSES,
+    external_plan_model_scope: 'user',
     legacy_path_forbidden: 'user',
     not_ready: 'ours',
     capability_cancelled: 'user',

@@ -1,6 +1,6 @@
-import { aspectRatioControlsOf, placeAspectRatio } from '../aspectRatioValue'
+import { aspectRatioControlKey, aspectRatioControlsOf, placeAspectRatio } from '../aspectRatioValue'
 import { clampToRange, isParamValueAllowed, nearestParameterValue, type ParamRange } from './paramConstraints'
-import { admitParamValue, isFiniteNumber } from './paramValue'
+import { admitParamValue, isFiniteNumber, SECONDS_KEYS } from './paramValue'
 import type { ModelParameterControl } from './types'
 
 type ParamValue = string | number | boolean
@@ -42,6 +42,36 @@ export function parametersAfterModelSwitch(
   }
   for (const key of new Set([...Object.keys(previousParams), ...Object.keys(params)])) {
     if (!Object.is(previousParams[key], params[key])) change(key, previousParams[key], params[key], 'reset')
+  }
+  return { params, changes }
+}
+
+/** 人手换方式：旧方式铺的默认让给新方式的声明；真正手改过的值仍可在新方式里继续选。 */
+export function parametersAfterModeSwitch(
+  previous: readonly ModelParameterControl[], next: readonly ModelParameterControl[], previousParams: ParameterValues,
+  explicitAspect = false,
+): Result {
+  const { changes, change } = changeLog()
+  const params = { ...previousParams }
+  for (const control of next) {
+    const key = control.key
+    if (control.omitToFollowSource) {
+      for (const oldKey of key === SECONDS_KEYS[0] ? SECONDS_KEYS : [key]) {
+        if (!(oldKey in params)) continue
+        change(oldKey, params[oldKey], undefined, 'reset')
+        delete params[oldKey]
+      }
+      continue
+    }
+    if (!(key in params)) continue
+    const stored = params[key]
+    if (explicitAspect && aspectRatioControlKey(aspectRatioControlsOf([control])) === key) continue
+    const old = previous.find(item => item.key === key)
+    if (old?.defaultValue === undefined || control.defaultValue === undefined) continue
+    if (!Object.is(admitParamValue(old, stored), old.defaultValue)) continue
+    if (Object.is(stored, control.defaultValue)) continue
+    params[key] = control.defaultValue
+    change(key, stored, control.defaultValue, 'reset')
   }
   return { params, changes }
 }

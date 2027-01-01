@@ -77,7 +77,7 @@ const deferred = () => { let resolve!: (value?: unknown) => void, reject!: (erro
 const quiet = async () => { await new Promise(resolve => setTimeout(resolve, 0)); await vi.waitFor(() => expect(Object.values(useGenerationQueueStore.getState().batches).every(b => (b as { finishedAt?: number }).finishedAt)).toBe(true)) }
 
 let session: ProjectSessionTestHarness
-const confirmCards: Array<{ title?: string; planRows?: Array<{ id?: string; checked?: boolean }>; message?: string }> = []
+const confirmCards: Array<{ title?: string; planRows?: Array<{ id?: string; checked?: boolean; disabled?: boolean }>; price?: Array<{ rowId: string; request: unknown }>; message?: string }> = []
 const failures: unknown[] = []
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -170,6 +170,7 @@ describe('二-1 带关键帧的镜', () => {
     release(); await batch; await quiet()
     facts.T1c = { main: sendsOf(main.id), keyframe: sendsOf(key.id) }
     expect(sendsOf(key.id)).toBe(1); expect(sendsOf(main.id)).toBe(1)
+    expect(nodes().find(node => node.id === key.id)?.runs?.[0].id).not.toBe('key-failed')
   })
   it('H-C 关了关键帧、残留关键帧节点可找回：这一镜不该被吞', async () => {
     const current = plan(); seed(current)
@@ -191,6 +192,8 @@ describe('二-1 带关键帧的镜', () => {
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
     release(); await batch; await quiet()
     facts['H-B'] = { rowStatus: row.exec.status, runnable: deriveStoryboardBatch([row]).runnable.length, cardRows: confirmCards[0]?.planRows?.map(r => r.id), main: sendsOf(main.id), notified: notified() }
+    expect(sendsOf(key.id)).toBe(0)
+    expect(nodes().find(node => node.id === key.id)?.status).toBe('recoverable')
   })
 })
 
@@ -440,15 +443,38 @@ describe('二-5 过滤之后到入队之间的缝', () => {
 describe('二-6 吞掉本该发的镜', () => {
   it('T5 资产阶段删了节点：批次重建后这一镜发不发、有没有提示', async () => {
     const current = plan(); seed(current)
-    const placed = addShot('shot-2')
-    store().appendNodeRun(placed.id, { id: 'old', status: 'success' }); store().addNodeResult(placed.id, imageResult('old'))
+    const placed = addShot('shot-2', { modelKey: PRICED_SHOT.modelKey, modelVendor: PRICED_SHOT.modelVendor })
+    const old = { ...imageResult('old'), provenance: { provider: PRICED_SHOT.modelVendor, modelKey: PRICED_SHOT.modelKey, timestamp: 1 } }
+    store().appendNodeRun(placed.id, { id: 'old', status: 'success', attempt: { modelKey: PRICED_SHOT.modelKey, vendorKey: PRICED_SHOT.modelVendor }, resultId: old.id })
+    store().addNodeResult(placed.id, old)
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    expect(confirmCards[0]?.planRows?.find(row => row.id === 'shot:shot-2')).toMatchObject({ checked: true })
+    expect(confirmCards[0]?.price?.find(row => row.rowId === 'shot:shot-2')?.request).toMatchObject({ vendorKey: PRICED_SHOT.modelVendor, request: { extras: { modelKey: PRICED_SHOT.modelKey } } })
     store().deleteNode(placed.id)
     release(); await batch; await quiet()
     const rebuilt = nodeOfShot('shot-2')
     facts.T5 = { rebuiltExists: Boolean(rebuilt), sameId: rebuilt?.id === placed.id, shot2: sends('shot-2'), notified: notified(), failures: [...failures] }
     expect(sends('shot-2')).toBe(1)
+    expect(rebuilt.id).not.toBe(placed.id)
+    expect(sendsOf(placed.id)).toBe(0)
+    expect(calls.execute.mock.calls.find(([node]) => node.id === rebuilt.id)?.[0].meta).toMatchObject({ modelKey: PRICED_SHOT.modelKey, modelVendor: PRICED_SHOT.modelVendor })
+  })
+  it('T5 裸结果无法确定旧镜身份：灰行无价，删后仍不授权，健康镜照发', async () => {
+    const current = plan(); seed(current)
+    const placed = addShot('shot-2')
+    store().appendNodeRun(placed.id, { id: 'old', status: 'success' }); store().addNodeResult(placed.id, imageResult('old'))
+    const release = holdAnchors(), batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    expect(confirmCards[0]?.planRows?.find(row => row.id === 'shot:shot-2')).toMatchObject({ checked: false, disabled: true })
+    expect(confirmCards[0]?.price?.map(row => row.rowId)).not.toContain('shot:shot-2')
+    store().deleteNode(placed.id)
+    release(); await batch; await quiet()
+    expect(nodeOfShot('shot-2')).toBeUndefined()
+    expect(calls.consent.mock.calls.flatMap(([input]) => input.shots).map(shot => shot.nodeId)).not.toContain(placed.id)
+    expect(sends('shot-1')).toBe(1)
+    expect(sends('shot-2')).toBe(0)
+    expect(calls.consent.mock.calls.flatMap(([input]) => input.shots).map(shot => shot.nodeId).sort()).toEqual([assetNode().id, nodeOfShot('shot-1').id].sort())
   })
   it('T6 用户复制出同镜号的节点（带 meta）：批次发给谁', async () => {
     const current = plan(); seed(current)
@@ -469,6 +495,7 @@ describe('二-6 吞掉本该发的镜', () => {
     release(); await batch; await quiet()
     facts.T13a = { shot2: sends('shot-2'), status: nodeOfShot('shot-2').status }
     expect(sends('shot-2')).toBe(1)
+    expect(nodeOfShot('shot-2').runs?.[0].id).not.toBe('failed')
   })
   it('T13b 资产阶段切了别的方案：批次不串、镜头按原方案发', async () => {
     const current = plan(); seed(current)
@@ -561,8 +588,8 @@ describe('A11 第二张卡', () => {
   })
   it('H-D4 第二张卡：节点已成功的那镜默认不勾，只剩它一镜改价且用户发起：是什么结局', async () => {
     const current = plan(); seed(current)
-    const placed = addShot('shot-1')
-    store().appendNodeRun(placed.id, { id: 'old', status: 'success' }); store().addNodeResult(placed.id, imageResult('old'))
+    const placed = addShot('shot-1', { modelKey: 'gpt-image-2', modelVendor: 'apimart' })
+    store().appendNodeRun(placed.id, { id: 'old', status: 'success', attempt: { vendorKey: 'apimart', modelKey: 'gpt-image-2' } }); store().addNodeResult(placed.id, imageResult('old'))
     const release = holdAnchors()
     const rows = rowsOf(current).filter(row => row.shot.shotId === 'shot-1')
     const batch = runStoryboardAction({ projectId: 'project-a', documentId: 'doc', designId: 'design', plan: current, activeKeys: new Set(), onPendingChange: () => undefined, onStart: () => undefined, onFailure: (error: unknown) => { failures.push(String(error)) }, unavailable: (): never => { throw new Error('unavailable') }, shotIds: ['shot-1'], actionKey: 'table', action: context => runStoryboardBatch(context, rows) })

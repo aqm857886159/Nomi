@@ -17,7 +17,8 @@ import { resolveNodeVisualSize } from '../../../workbench/generationCanvas/nodes
 import { DefaultGenerationModelsSection } from '../../../workbench/settings/DefaultGenerationModelsSection'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
-import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { applyPushedCatalogSnapshot, getCatalogStoreState, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import type { GenerationRecommendationSnapshot, GenerationTaskRecommendation } from '../../../../electron/shared/contracts/generationRecommendationContract'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import type { ProfileKind } from '../../../api/desktopClient'
 import type { ModelOption } from '../../../config/models'
@@ -279,6 +280,23 @@ const SETTINGS_MODELS: readonly ModelCatalogModelDto[] = [
   ...labCatalogRows(APIMART_IMAGE_LAB_ROWS, 'image'),
   ...labCatalogRows(APIMART_VIDEO_LAB_ROWS, 'video'),
 ]
+// This browser lab stands in for the host's catalog snapshot. The production settings
+// component must see the same recommendation shape it receives over IPC.
+const fixtureRecommendation = (modelKey?: string): GenerationTaskRecommendation => {
+  const choices = modelKey ? [{ vendorKey: 'apimart', modelKey, ladderRank: 0 }] : []
+  return { saved: null, short: choices, long: choices }
+}
+const imageRecommendation = fixtureRecommendation('gpt-image-2.6-sunburst')
+const videoRecommendation = fixtureRecommendation('doubao-seedance-2.5')
+const emptyRecommendation = fixtureRecommendation()
+const SETTINGS_RECOMMENDATIONS: GenerationRecommendationSnapshot = {
+  text_to_image: imageRecommendation, image_edit: imageRecommendation,
+  text_to_video: videoRecommendation, image_to_video: videoRecommendation,
+  text_to_audio: emptyRecommendation, image_to_audio: emptyRecommendation,
+  text_to_3d: emptyRecommendation, image_to_3d: emptyRecommendation,
+  upscale: emptyRecommendation, layer_split: emptyRecommendation,
+}
+
 const SETTINGS_DEFAULTS: GenerationModelDefaultMap = { image: { vendorKey: 'apimart', modelKey: 'gemini-2.5-flash-image-preview' } }
 /** 今天：同一个 key 加上没命中下架表的尾巴（见 BEFORE_TABLE_SUFFIX），走的是「目录里没有、也没登记」那条生产路。 */
 const SETTINGS_DEFAULTS_TODAY: GenerationModelDefaultMap = { image: { vendorKey: 'apimart', modelKey: `gemini-2.5-flash-image-preview${BEFORE_TABLE_SUFFIX}` } }
@@ -290,6 +308,11 @@ const SETTINGS_DEFAULTS_TODAY: GenerationModelDefaultMap = { image: { vendorKey:
 export function RetiredSettingsStage({ after, locale = 'zh-CN' }: { after: boolean; locale?: 'zh-CN' | 'en' }): JSX.Element {
   const localeApplied = useLocale(locale)
   const [defaults, setDefaults] = React.useState<GenerationModelDefaultMap>(after ? SETTINGS_DEFAULTS : SETTINGS_DEFAULTS_TODAY)
+  React.useLayoutEffect(() => {
+    const current = getCatalogStoreState()
+    const revision = current.status === 'ready' ? current.data.revision + 1 : 1
+    applyPushedCatalogSnapshot({ revision, vendors: [{ key: 'apimart', name: 'APIMart', enabled: true, authType: 'none' }], models: SETTINGS_MODELS, mappings: [], health: HEALTH, generationRecommendations: SETTINGS_RECOMMENDATIONS })
+  }, [])
   return (
     <div
       data-design-lab-stage="retired-models"
@@ -302,7 +325,6 @@ export function RetiredSettingsStage({ after, locale = 'zh-CN' }: { after: boole
           vendorNameOf={() => 'APIMart'}
           defaults={defaults}
           onChange={setDefaults}
-          isAiling={() => false}
         />
       ) : null}
     </div>

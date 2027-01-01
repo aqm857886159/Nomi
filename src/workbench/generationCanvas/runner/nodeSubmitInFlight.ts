@@ -16,6 +16,31 @@
 const inFlight = new Map<string, number>()
 const activeRuns = new Map<string, number>()
 
+// The user's click holds the selected model and parameters through any confirmation wait.
+// This renderer reservation does not grant execution or payment permission.
+const preparingSingleGeneration = new Map<string, symbol>()
+
+const preparationKey = (projectId: string, nodeId: string) => `${projectId}\u0000${nodeId}`
+
+export function isSingleGenerationPreparing(projectId: string | null | undefined, nodeId: string): boolean {
+  return Boolean(projectId && preparingSingleGeneration.has(preparationKey(projectId, nodeId)))
+}
+
+/** Reserve the click; only its own release or retry can change this reservation. */
+export function reserveSingleGeneration(projectId: string, nodeId: string): ((preparing?: boolean) => boolean) | undefined {
+  const key = preparationKey(projectId, nodeId)
+  if (preparingSingleGeneration.has(key)) return undefined
+  const intent = Symbol()
+  preparingSingleGeneration.set(key, intent)
+  return (preparing = false) => {
+    if (preparing && preparingSingleGeneration.has(key) && preparingSingleGeneration.get(key) !== intent) return false
+    if (preparing) preparingSingleGeneration.set(key, intent)
+    else if (preparingSingleGeneration.get(key) === intent) preparingSingleGeneration.delete(key)
+    return true
+  }
+}
+
+
 /** 登记一笔在途请求；返回注销函数（只生效一次）。没有节点 id 的请求不登记。 */
 export function trackNodeSubmit(nodeId: string | undefined): () => void {
   const id = String(nodeId || '').trim()

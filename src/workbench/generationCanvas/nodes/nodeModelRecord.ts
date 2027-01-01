@@ -12,7 +12,7 @@ import {
 import { replacePlannedModel } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import {
-  buildModelControls,
+  declaredNodeModelControls,
   resetNodeParameters,
   type DynamicModelControl,
   dropdownFallbackChange,
@@ -115,10 +115,7 @@ function declaredControls(meta: Record<string, unknown>, kind: GenerationCanvasN
   const option = catalogOptionOf(meta, kind)
   if (!option) return []
   const archetype = resolveArchetypeForOption(option, variantRecordedInMeta(meta, nodeSelectedModelAddress(meta).modelKey))
-  return [
-    ...buildModelControls(option.meta, !isVideoLike, isVideoLike),
-    ...(archetype?.modes.flatMap((mode) => mode.params.map((control) => ({ ...control, binding: 'parameter' as const }))) ?? []),
-  ]
+  return declaredNodeModelControls(option.meta, archetype, isImageLikeGenerationNodeKind(kind), isVideoLike)
 }
 
 /**

@@ -26,7 +26,7 @@ import type { ModelOption } from '../../../../config/models'
 import type { ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { frameImagePlanFromSource } from '../../../../../electron/shared/storyboard/shotFrames'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
-import { modelDisplayLabel, modelOptionIdentity, useDedupedModelSelect } from '../../../common/useDedupedModelSelect'
+import { modelDisplayLabel, modelOptionIdentity, modelOptionDisplayLabel, useDedupedModelSelect } from '../../../common/useDedupedModelSelect'
 import ModelPicker from '../../../common/ModelPicker'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { composerYieldPick } from '../../../generationCanvas/nodes/composerBarYield'
@@ -40,6 +40,7 @@ import { useReferenceNotice, useShotReferenceUpload } from './shotReferenceEdits
 import type { AssetRef } from '../../../assets/assetTypes'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import { storyboardModelPick } from './storyboardComposerModel'
+import { effectiveStoryboardModel, effectiveStoryboardModelOption, type EffectiveStoryboardModel } from './shotRowModel'
 
 /**
  * 选中单张画面编辑时的单行底栏（对照设计图并成一行，去掉多余滑杆图标只留 `⋯`）：
@@ -65,6 +66,7 @@ type Props = {
   projectId?: string | null
   imageModelOptions: readonly ModelOption[]
   defaultImageModel?: { modelKey?: string; modelVendor?: string; modeId?: string; variantId?: string }
+  effectiveChoice?: EffectiveStoryboardModel
   previousShotTail?: PreviousShotTailSource | null
   onPatchGeneratedPlan: (patch: {
     modelKey?: string
@@ -176,7 +178,6 @@ function resolveDefaultImageOption(
   defaultImageModel: Props['defaultImageModel'],
   orderedVendorKeys: readonly string[],
 ): ModelOption | null {
-  if (resolvedDefault) return resolvedDefault
   if (defaultImageModel?.modelKey) {
     const matched = findModelOptionByIdentifier(
       imageModelOptions,
@@ -186,7 +187,7 @@ function resolveDefaultImageOption(
     )
     if (matched) return matched
   }
-  return imageModelOptions[0] ?? null
+  return resolvedDefault
 }
 
 function resolveFrameModelTriggerLabel(input: {
@@ -203,30 +204,22 @@ function resolveFrameModelTriggerLabel(input: {
 }
 
 function useFrameModelAvailability(
-  plan: ReturnType<typeof frameImagePlanFromSource> | null,
+  choice: EffectiveStoryboardModel,
   imageModelOptions: readonly ModelOption[],
   orderedVendorKeys: readonly string[],
 ) {
   const { t } = useTranslation()
-  const explicitOption = React.useMemo(
-    () => (plan?.modelKey
-      ? findModelOptionByIdentifier(imageModelOptions, plan.modelKey, plan.modelVendor, orderedVendorKeys)
-      : null),
-    [imageModelOptions, orderedVendorKeys, plan?.modelKey, plan?.modelVendor],
-  )
+  const explicitOption = effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys)
   const unavailableModel = useSavedModelChip({
     selectedOption: explicitOption,
-    vendorKey: plan?.modelVendor,
-    modelKey: plan?.modelKey,
+    vendorKey: choice.modelVendor,
+    modelKey: choice.modelKey,
     candidateCount: imageModelOptions.length,
   })
   const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
-  const retiredBlocked = unavailableModel?.retired && !pickRetiredSuccessor(imageModelOptions, {
-    vendorKey: plan?.modelVendor,
-    modelKey: plan?.modelKey,
-  })
-  const blockedReason = retiredBlocked ? t('generationCommon.composer.modelUnavailable') : pausedSentence
-  return { unavailableModel, pausedSentence, blockedReason, blocked: Boolean(unavailableModel?.paused || retiredBlocked) }
+  const retiredBlocked = unavailableModel?.retired && !pickRetiredSuccessor(imageModelOptions, { vendorKey: choice.modelVendor, modelKey: choice.modelKey })
+  const blockedReason = choice.requiresModelSelection || retiredBlocked ? t('generationCommon.composer.modelUnavailable') : pausedSentence
+  return { unavailableModel, pausedSentence, blockedReason, blocked: Boolean(choice.requiresModelSelection || unavailableModel?.paused || retiredBlocked) }
 }
 
 export default function ShotFrameEditorBar({
@@ -237,6 +230,7 @@ export default function ShotFrameEditorBar({
   projectId = null,
   imageModelOptions,
   defaultImageModel,
+  effectiveChoice,
   previousShotTail,
   onPatchGeneratedPlan,
   onPickAsset,
@@ -269,32 +263,25 @@ export default function ShotFrameEditorBar({
   const pickerAnchorRef = React.useRef<HTMLButtonElement | null>(null)
 
   const plan = frame.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
-  const currentOption = React.useMemo(
-    () => (plan
-      ? findModelOptionByIdentifier(
-        imageModelOptions,
-        plan.modelKey ?? defaultImageModel?.modelKey,
-        plan.modelVendor ?? defaultImageModel?.modelVendor,
-        orderedVendorKeys,
-      )
-      : null),
-    [imageModelOptions, orderedVendorKeys, plan, defaultImageModel?.modelKey, defaultImageModel?.modelVendor],
-  )
-  const { unavailableModel, pausedSentence, blockedReason, blocked } = useFrameModelAvailability(plan, imageModelOptions, orderedVendorKeys)
-  const resolvedDefaultModel = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
+  const recommended = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys, undefined, plan ?? undefined)
+  const resolvedDefaultModel = effectiveStoryboardModelOption(imageModelOptions, recommended, orderedVendorKeys)
   const defaultModel = resolveDefaultImageOption(resolvedDefaultModel, imageModelOptions, defaultImageModel, orderedVendorKeys)
+  const defaultChoice = defaultImageModel ?? recommended
+  const choice = effectiveChoice ?? effectiveStoryboardModel(plan ?? {}, undefined, defaultChoice)
+  const currentOption = plan ? effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys) : null
+  const { unavailableModel, pausedSentence, blockedReason, blocked } = useFrameModelAvailability(choice, imageModelOptions, orderedVendorKeys)
   const defaultIdentity = defaultModel ? modelOptionIdentity(imageModelOptions, defaultModel) : null
-  const followingDefault = Boolean(plan && !plan.modelKey)
+  const followingDefault = Boolean(plan && !plan.modelKey && !choice.requiresModelSelection && !choice.modelKey)
   const leadingModelOption = React.useMemo(() => (defaultIdentity ? {
-    label: defaultIdentity.label,
-    description: t('storyboardEditor.defaultModelNow', { name: defaultIdentity.label }),
+    label: modelOptionDisplayLabel(imageModelOptions, defaultModel, defaultChoice.variantId),
+    description: t('storyboardEditor.defaultModelNow', { name: modelOptionDisplayLabel(imageModelOptions, defaultModel, defaultChoice.variantId) }),
     icon: defaultIdentity.icon,
     dividerAfter: true,
-  } : null), [defaultIdentity, t])
+  } : null), [defaultIdentity, defaultChoice.variantId, defaultModel, imageModelOptions, t])
 
   const modelSelect = useDedupedModelSelect(
     imageModelOptions,
-    plan?.modelKey ?? '',
+    choice.requiresModelSelection ? '' : choice.modelKey ?? '',
     (modelKey, modelVendor) => {
       if (!plan) return
       const next = storyboardModelPick(plan, currentOption, { modelKey, modelVendor }, 'image')
@@ -306,7 +293,7 @@ export default function ShotFrameEditorBar({
         params: next.params,
       })
     },
-    plan?.modelVendor,
+    choice.modelVendor,
   )
 
   const frameMenuItems: readonly WorkbenchMenuNode[] = [
@@ -394,7 +381,7 @@ export default function ShotFrameEditorBar({
             <ModelPicker
               size="xs"
               modelSelect={modelSelect}
-              leadingOption={leadingModelOption}
+              leadingOption={choice.requiresModelSelection ? null : leadingModelOption}
               onLeadingSelect={() => onPatchGeneratedPlan({ modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined })}
               unavailableModel={unavailableModel}
               title={pausedSentence ?? (followingDefault && leadingModelOption ? leadingModelOption.description : undefined)}

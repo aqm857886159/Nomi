@@ -1,3 +1,4 @@
+import { historicalGenerationModel } from '../../../generationCanvas/model/historicalGenerationModel'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { isUnsettledQueueEntry, type GenerationQueueEntry } from '../../../generationCanvas/runner/generationQueueStore'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from './storyboardRowStatus'
@@ -16,7 +17,10 @@ function canvasReferenceInputs(
   const cards = deriveAnchorCardRuntimes({ plan, designId, nodes })
   const active = new Set(entries.filter(isUnsettledQueueEntry).map(entry => entry.nodeId))
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })
-  const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.displayUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
+  const byId = new Map(nodes.map(node => [node.id, node]))
+  const settled = new Set(rows.filter(row => historicalGenerationModel(row.exec.node) || historicalGenerationModel(row.exec.keyframeNode)
+    || Object.values(row.exec.frameStates ?? {}).some(state => state.nodeId && historicalGenerationModel(byId.get(state.nodeId)))
+    || hasUsableResult(row.exec.keyframeNode) || row.exec.displayUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
     || (row.exec.node && active.has(row.exec.node.id)) || (row.exec.keyframeNode && active.has(row.exec.keyframeNode.id))).map(row => stableShotId(row.shot)))
   return { cards, settled }
 }

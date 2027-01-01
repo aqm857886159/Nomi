@@ -1,6 +1,7 @@
 // 行编辑写回节点（跑之前的唯一收口）：镜头、首帧、参考卡三种节点都从这里写，正在生成的不动。
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
-import { shotFrameClientId, stableShotId, type PlanCreateNodesArgs, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { shotDefaultModel } from '../../../generationCanvas/agent/storyboardPlan'
+import { shotFrameClientId, stableShotId, type PlanCreateNodesArgs, type PlanModelChoice, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -11,7 +12,7 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { draftParameterIssue, projectAnchorNode, projectFrameForGeneration, projectShotNode, rawShotParameters } from './storyboardProjection'
 import type { RowActionContext } from './storyboardRowActions'
 import { resolveFrameParams, resolveKeyframeParams } from '../../../generationCanvas/agent/storyboardShotScope'
-import { canvasState, liveModelEntryIndex, storyboardModelDefaults, switchedOffKeyframeEdges, type PreparedShotRow } from './storyboardRowDrafts'
+import { canvasState, liveModelEntryIndex, storyboardModelDefaults, storyboardFrameDefault, switchedOffKeyframeEdges, type PreparedShotRow } from './storyboardRowDrafts'
 
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
@@ -60,7 +61,7 @@ export async function writeBackToNode(
   else write()
 }
 
-export function syncShotNodeWithRow(
+export async function syncShotNodeWithRow(
   ctx: RowActionContext,
   shot: PlanShot,
   node: GenerationCanvasNode,
@@ -68,11 +69,16 @@ export function syncShotNodeWithRow(
   mode?: ArchetypeMode | null,
   edgeFrameIds?: ReadonlySet<string>,
   paid = false,
+  shotDefault?: PlanModelChoice,
 ): Promise<void> {
+  if (part === 'shot' && !shotDefault) {
+    const defaults = await storyboardModelDefaults()
+    shotDefault = shotDefaultModel(shot, defaults.landing)
+  }
   return writeBackToNode(
     ctx,
     node.id,
-    (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, canvasState().nodes, mode, edgeFrameIds ? { edgeFrameIds } : undefined),
+    (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, canvasState().nodes, mode, { edgeFrameIds, shotDefault, requireModelIdentity: paid }),
     () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, shot, canvasState(), mode) : []),
     paid ? (current) => part === 'shot' ? rawShotParameters(ctx.plan, shot, current)
       : typeof part === 'object' ? resolveFrameParams(ctx.plan, shot, part.frameId) : resolveKeyframeParams(ctx.plan, shot) : undefined,
@@ -99,9 +105,9 @@ export async function syncFrameNodeWithPlan(
   frameId: string,
   node: GenerationCanvasNode,
   paid = false,
-  imageDefaults?: PreparedShotRow['imageDefaults'],
+  imageDefault?: PlanModelChoice,
 ): Promise<void> {
-  const image = imageDefaults ?? (await storyboardModelDefaults()).image
+  const image = imageDefault ?? storyboardFrameDefault(shot, frameId, (await storyboardModelDefaults()).landing)
   return writeBackToNode(ctx, node.id, (current, entries) =>
     projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, image, canvasState().nodes),
     undefined, paid ? () => resolveFrameParams(ctx.plan, shot, frameId) : undefined)
@@ -129,12 +135,12 @@ export async function finishMaterializedShotRow(
   const edgeFrameIds = new Set(Object.keys(frameNodeIds))
   const created = canvasState().nodes.find((node) => node.id === shotNodeId)
   if (created && (!preserveExisting || !prepared.existing.shotNode)) {
-    await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode, edgeFrameIds.size > 0 ? edgeFrameIds : undefined, paid)
+    await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode, edgeFrameIds.size > 0 ? edgeFrameIds : undefined, paid, prepared.shotDefault)
   }
   for (const frameId of prepared.includedFrameIds) {
     const existingFrame = prepared.existing.frameNodes[frameId]
     if (existingFrame && !preserveExisting && !hasUsableResult(existingFrame)) {
-      await syncFrameNodeWithPlan(ctx, shot, frameId, existingFrame, paid, prepared.imageDefaults)
+      await syncFrameNodeWithPlan(ctx, shot, frameId, existingFrame, paid, prepared.frameDefaults[frameId])
     }
   }
   return { shotNodeId, keyframeNodeId, frameNodeIds, ignoredAnchors: prepared.ignoredAnchors }

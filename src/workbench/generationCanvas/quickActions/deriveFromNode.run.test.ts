@@ -1,9 +1,10 @@
 // 一键派生走真实路径（真实画布 store）：只准备、不花钱——派生后供应商收到的提交数是 0、Run 账本没有新条目；
 // 花钱是用户随后在新节点上点 ↑（confirmAndRunNode，现有入口，一个字没改）。
 // 设计卡：docs/plan/2026-10-04-node-quick-actions-batch1.md §2；用户 2026-10-05 拍板：派生不自动开跑。
-// 渲染层 ↔ 主进程那条边换成假的（同 canvasSingleSubmitCharacterization.test.ts）：假供应商，全程不花真钱。
+// 目录、设置与报价走真实主进程主人及快照；供应商提交/结果用替身，全程不花真钱。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption } from '../../../config/models'
+import { applyPushedCatalogSnapshot, peekCatalogModelOptions, peekGenerationRecommendations, resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { confirmAndRunNode } from '../runner/generationRunController'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
@@ -11,16 +12,37 @@ import { useSpendConfirmStore } from '../spend/spendConfirm'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import type { TaskRequestDto, TaskResultDto } from '../../api/taskApi'
-import { deriveFromNode, findLayerSplitModelOption, isDerivedPromptReady, layerSplitVendorKeys, QUICK_ACTION_META_KEY, readQuickActionMeta, type DeriveHost } from './deriveFromNode'
-import { KNOWN_VENDORS } from '../../../config/knownVendors'
+import { deriveFromNode, isDerivedPromptReady, QUICK_ACTION_META_KEY, readQuickActionMeta, type DeriveHost } from './deriveFromNode'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
-import type { CatalogState } from '../../../../electron/catalog/types'
-import { vendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
+import type { CatalogState, Mapping, Model } from '../../../../electron/catalog/types'
+import { getModelCatalogSnapshot, readCatalog, setGenerationRecommendationHealth } from '../../../../electron/catalog/catalogStore'
+import { buildWorld, type World, type WorldSpec } from '../../../../tests/world'
+import { priceRequest } from '../spend/useNodePricePreview'
+import { quoteFinalRequest } from '../../../../electron/ai/onboarding/vendorPricePreview'
+import { registerGenerationModelDefaultsIpc } from '../../../../electron/settings/generationModelDefaultsIpc'
+import { registerVendorPreferenceIpc } from '../../../../electron/settings/vendorPreferenceIpc'
+import { setMainWindow } from '../../../../electron/appWindowRegistry'
 import { readModePreference } from '../nodes/controls/modePreference'
 import { readWhiteboardState } from '../nodes/whiteboard/whiteboardState'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 
 type SubmitInput = { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: TaskRequestDto }
+
+const ipc = vi.hoisted(() => {
+  const handlers = new Map<string, (event: unknown, payload?: unknown) => unknown>()
+  const mainFrame = { routingId: 1, url: 'file:///app/index.html' }
+  const sender = { id: 1, mainFrame, getURL: () => mainFrame.url, isDestroyed: () => false }
+  const window = { id: 1, webContents: sender, isDestroyed: () => false }
+  return { handlers, window, call: async (channel: string, payload: unknown) => handlers.get(channel)!({ sender, senderFrame: mainFrame }, payload) }
+})
+vi.mock('electron', async (original) => {
+  const actual = await original<typeof import('electron')>()
+  return {
+    ...actual,
+    ipcMain: { ...actual.ipcMain, handle: (channel: string, handler: (event: unknown, payload?: unknown) => unknown) => ipc.handlers.set(channel, handler) },
+    BrowserWindow: { getAllWindows: () => [], fromWebContents: () => ipc.window },
+  }
+})
 
 const calls = vi.hoisted(() => ({
   disk: new Map<string, unknown>(),
@@ -67,6 +89,34 @@ function succeeded(request: Pick<TaskRequestDto, 'kind'>, id = 'task-sync'): Tas
 }
 
 let session: ProjectSessionTestHarness
+let world: World | undefined
+let restoreWorld: (() => void) | undefined
+
+function closeWorld() {
+  restoreWorld?.()
+  world?.cleanup()
+  restoreWorld = undefined
+  world = undefined
+}
+
+/** Use the production catalog writer, publisher and renderer hydration boundary. All credentials and requests are offline fixtures. */
+function publishCatalog(extra: NonNullable<WorldSpec['catalog']> = {}) {
+  closeWorld()
+  world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
+    vendors: [{ key: 'acme', name: 'Acme', authType: 'none' }, ...(extra.vendors ?? [])],
+    models: [{ vendorKey: 'acme', modelKey: MODEL.modelKey, kind: 'image', labelZh: MODEL.label, enabled: true }, ...(extra.models ?? [])],
+    mappings: [{ vendorKey: 'acme', modelKey: MODEL.modelKey, taskKind: 'image_edit', enabled: true, name: 'Edit', create: { method: 'POST', path: '/edit', body: { prompt: '{{request.prompt}}' } } }, ...(extra.mappings ?? [])],
+  } })
+  restoreWorld = world.activate()
+  return refreshCatalog()
+}
+
+function refreshCatalog() {
+  const snapshot = getModelCatalogSnapshot()
+  expect(applyPushedCatalogSnapshot(snapshot)).toBe('applied')
+  return snapshot
+}
+
 beforeEach(async () => {
   calls.disk.clear()
   calls.directTask.mockReset()
@@ -79,8 +129,10 @@ beforeEach(async () => {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
   useGenerationQueueStore.setState({ entries: [], batches: {} })
   await session.open('project-a')
+  resetCatalogStoreForTests()
+  publishCatalog()
 })
-afterEach(() => { session.dispose(); vi.restoreAllMocks() })
+afterEach(() => { session.dispose(); closeWorld(); setGenerationRecommendationHealth([]); setMainWindow(null); resetCatalogStoreForTests(); vi.restoreAllMocks() })
 
 const store = () => useGenerationCanvasStore.getState()
 const nodeOf = (id: string) => store().nodes.find((node) => node.id === id)!
@@ -98,7 +150,7 @@ function addSource(over: { kind?: 'image' | 'text'; withResult?: boolean } = {})
 
 function hostWith(over: Partial<DeriveHost> = {}): DeriveHost {
   return {
-    editModelOptions: [MODEL],
+    editModelOptions: peekCatalogModelOptions('imageEdit', 'image_edit') ?? [],
     resolveEffectPrompt: async (effectId) => (effectId === 'effect-multi-angle-grid' ? TEMPLATE : null),
     ...over,
   }
@@ -196,6 +248,20 @@ describe('一键派生 —— 新节点 + 连参考 + 填模板 + 沿用模型�
 })
 
 describe('一键派生 —— 点不了的时候一个节点都不建', () => {
+  it('主进程尚无可用建议时，即便持有上次可用模型的清单也不建节点，仍可重试', async () => {
+    const source = addSource()
+    const lastHost = hostWith()
+    resetCatalogStoreForTests()
+    expect(await derive(source, lastHost)).toEqual({ status: 'blocked', reason: 'no-image-model' })
+    expect(store().nodes).toHaveLength(1)
+    expect(store().edges).toHaveLength(0)
+    expect(calls.runTask).not.toHaveBeenCalled()
+    refreshCatalog()
+    const prepared = await derive(source, hostWith())
+    expect(prepared.status).toBe('prepared')
+    expect(calls.runTask).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['效果库里缺这一条', { resolveEffectPrompt: async () => null }, 'missing-effect'],
     ['没有能改图的模型', { editModelOptions: [] }, 'no-image-model'],
@@ -226,14 +292,54 @@ describe('一键派生 —— 点不了的时候一个节点都不建', () => {
 // ── 图层分离（设计卡 docs/plan/2026-11-26-layer-split.md ★9 第 1、8 条）──────────────────────────────────────────
 // 模型与渠道线缆都是内置目录种下的真东西（applyBuiltinSeeds），不手写目录。
 const SEEDED = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} } as unknown as CatalogState, '2026-11-26T00:00:00.000Z').state
-const SEEDREAM_55: ModelOption = { value: 'seedream-5-5', label: 'Seedream 5.5', vendor: 'apimart', modelKey: 'seedream-5-5' }
-const layerHost = (over: Partial<DeriveHost> = {}): DeriveHost => hostWith({ editModelOptions: [MODEL, SEEDREAM_55], readMappings: vendorMappingsReader(SEEDED.mappings), ...over })
+const SEEDREAM_55 = 'seedream-5-5'
+const SEEDREAM_PRO = 'doubao-seedream-5-0-pro'
+const NB3 = 'gemini-nano-banana-3'
+const TOPAZ = 'topaz/image-upscale'
+
+function seededModel(vendorKey: string, modelKey: string): Model {
+  const row = SEEDED.models.find((model) => model.vendorKey === vendorKey && model.modelKey === modelKey)
+  if (!row) throw new Error(`Missing seeded model: ${vendorKey}/${modelKey}`)
+  return row
+}
+
+function seededMappings(vendorKey: string, modelKey: string): Mapping[] {
+  return SEEDED.mappings.filter((mapping) => mapping.vendorKey === vendorKey && mapping.modelKey === modelKey)
+}
+
+function seededCatalog(models: Model[], options: { mappings?: Mapping[]; disconnected?: string[] } = {}) {
+  const vendorKeys = [...new Set(models.map((model) => model.vendorKey))]
+  const vendors = vendorKeys.map((key) => ({
+    ...SEEDED.vendors.find((vendor) => vendor.key === key),
+    key, name: key, enabled: true, authType: options.disconnected?.includes(key) ? 'bearer' : 'none',
+  }))
+  return publishCatalog({ vendors, models, mappings: options.mappings ?? models.flatMap((model) => seededMappings(model.vendorKey, model.modelKey)) })
+}
+
+const selectSourceModel = (source: string, vendorKey: string, modelKey: string) =>
+  store().updateNode(source, { meta: { modelKey, modelVendor: vendorKey, vendor: vendorKey } })
+
+function withoutLayerSwitch(mapping: Mapping): Mapping {
+  const body = mapping.create.body as Record<string, unknown> | undefined
+  if (!body || !('layer_decomposition' in body)) return mapping
+  const { layer_decomposition: _drop, layer_decomposition_options: _options, ...rest } = body
+  return { ...mapping, create: { ...mapping.create, body: rest, paramMap: undefined } }
+}
+
+async function setPreferences(defaultModel?: { vendorKey: string; modelKey: string }, orderedVendorKeys: string[] = []) {
+  setMainWindow(ipc.window as unknown as Electron.BrowserWindow)
+  registerGenerationModelDefaultsIpc()
+  registerVendorPreferenceIpc()
+  await ipc.call('nomi:settings:generation-model-defaults-set', { schemaVersion: 2, byKind: defaultModel ? { image: defaultModel } : {} })
+  await ipc.call('nomi:settings:vendor-preference-set', { schemaVersion: 1, orderedVendorKeys })
+  return refreshCatalog()
+}
 
 describe('图层分离入口 —— 派生一个方式已定好的节点，不花钱', () => {
   it('★9-1：1 个节点 + 1 条边、0 次请求；方式 = 图层分离（人手选的），提示词空，「已备好 · 未生成」；不带画板数据', async () => {
+    seededCatalog([seededModel('apimart', SEEDREAM_55)])
     const source = addSource()
-
-    const derivedId = derivedIdOf(await derive(source, layerHost(), 'layer-split'))
+    const derivedId = derivedIdOf(await derive(source, hostWith(), 'layer-split'))
 
     expect(calls.runTask).not.toHaveBeenCalled()
     expect(calls.directTask).not.toHaveBeenCalled()
@@ -241,8 +347,8 @@ describe('图层分离入口 —— 派生一个方式已定好的节点，不�
     expect(store().edges.filter((edge) => edge.target === derivedId).map((edge) => edge.source)).toEqual([source])
     const derived = nodeOf(derivedId)
     expect(derived.prompt ?? '').toBe('')
-    expect(derived.meta).toMatchObject({ modelKey: 'seedream-5-5', modelVendor: 'apimart' })
-    const archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === 'seedream-5-5')!
+    expect(derived.meta).toMatchObject({ modelKey: SEEDREAM_55, modelVendor: 'apimart' })
+    const archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === SEEDREAM_55)!
     expect(readModePreference(archetype, derived.meta)).toEqual({ modeId: 'layers', chosenBy: 'human' })
     expect(readQuickActionMeta(derived)).toMatchObject({ id: 'layer-split', sourceNodeId: source, promptReady: true })
     expect(isDerivedPromptReady(derived)).toBe(true)
@@ -252,87 +358,129 @@ describe('图层分离入口 —— 派生一个方式已定好的节点，不�
 
   it('★9-8 反例：目录里没有能拆图层的模型 → 不建、不发，原因是「没有图层分离模型」', async () => {
     const source = addSource()
-    const outcome = await derive(source, layerHost({ editModelOptions: [MODEL] }), 'layer-split')
+    const outcome = await derive(source, hostWith(), 'layer-split')
     expect(outcome).toEqual({ status: 'blocked', reason: 'no-layer-split-model' })
     expect(store().nodes).toHaveLength(1)
     expect(calls.runTask).not.toHaveBeenCalled()
   })
 
-  it('★9-8 反例：渠道线缆查不到 / 线缆不读图层开关 → 当没有（宁可说没有，也不派生一个发出去只是普通改图的节点）', async () => {
+  it('主进程的真实渠道线缆缺少图层开关：派生拒绝，且没有专用供应商引导', async () => {
+    const model = seededModel('apimart', SEEDREAM_55)
+    const mappings = seededMappings('apimart', SEEDREAM_55).map(withoutLayerSwitch)
+    seededCatalog([model], { mappings })
     const source = addSource()
-    expect(await derive(source, layerHost({ readMappings: undefined }), 'layer-split')).toEqual({ status: 'blocked', reason: 'no-layer-split-model' })
-    expect(await derive(source, layerHost({ readMappings: vendorMappingsReader(undefined) }), 'layer-split')).toEqual({ status: 'blocked', reason: 'no-layer-split-model' })
-    const withoutSwitch = SEEDED.mappings.map((mapping) => {
-      const body = (mapping.create as { body?: Record<string, unknown> } | undefined)?.body
-      if (mapping.vendorKey !== 'apimart' || !body || !('layer_decomposition' in body)) return mapping
-      const { layer_decomposition: _drop, layer_decomposition_options: _options, ...rest } = body
-      return { ...mapping, create: { ...mapping.create, body: rest, paramMap: undefined } }
-    })
-    expect(await derive(source, layerHost({ readMappings: vendorMappingsReader(withoutSwitch) }), 'layer-split')).toEqual({ status: 'blocked', reason: 'no-layer-split-model' })
+    expect(await derive(source, hostWith(), 'layer-split')).toEqual({ status: 'blocked', reason: 'no-layer-split-model' })
     expect(store().nodes).toHaveLength(1)
-    // 缺模型时「去接哪一家」从目录算：线缆不读开关的那份目录里一家都算不出 → 菜单退回通用的「去添加」。
-    expect(layerSplitVendorKeys(vendorMappingsReader(withoutSwitch), KNOWN_VENDORS.map((vendor) => vendor.vendorKey))).toEqual([])
+    expect(peekGenerationRecommendations()!.layer_split.eligibleVendorKeys).toEqual([])
   })
 
-  it('D-1126-se-missing-model-guide：谁能拆图层由内置目录算出（今天只有 APIMart），不写死厂商名', () => {
-    expect(layerSplitVendorKeys(vendorMappingsReader(SEEDED.mappings), KNOWN_VENDORS.map((vendor) => vendor.vendorKey))).toEqual(['apimart'])
-    expect(layerSplitVendorKeys(vendorMappingsReader(undefined), KNOWN_VENDORS.map((vendor) => vendor.vendorKey))).toEqual([])
+  it('D-1126-se-missing-model-guide：内置目录中断开的 APIMart 仍有拆层线缆，诊断给出该供应商', async () => {
+    seededCatalog([seededModel('apimart', SEEDREAM_55)], { disconnected: ['apimart'] })
+    expect(peekGenerationRecommendations()!.layer_split.eligibleVendorKeys).toEqual(['apimart'])
+    const source = addSource()
+    expect(await derive(source, hostWith(), 'layer-split')).toEqual({ status: 'blocked', reason: 'no-layer-split-model' })
   })
 
-  it('身份按 (供应商, modelKey) 成对：别家挂了同名 seedream-5-5 的改图线缆、却不读图层开关 → 只点名 APIMart，不因同名把别家算进来', () => {
-    const sameNameElsewhere = SEEDED.mappings.flatMap((mapping) => {
-      const body = (mapping.create as { body?: Record<string, unknown> } | undefined)?.body
-      if (mapping.vendorKey !== 'apimart' || mapping.modelKey !== 'seedream-5-5' || !body || !('layer_decomposition' in body)) return [mapping]
-      const { layer_decomposition: _drop, layer_decomposition_options: _options, ...rest } = body
-      return [mapping, { ...mapping, id: `${mapping.id}-kie`, vendorKey: 'kie', create: { ...mapping.create, body: rest, paramMap: undefined } }]
+  it('按精确供应商与模型身份判定：别家同名但不读图层开关，不抢 APIMart 推荐', async () => {
+    const model = seededModel('apimart', SEEDREAM_55)
+    const mappings = seededMappings('apimart', SEEDREAM_55)
+    seededCatalog([model, { ...model, vendorKey: 'kie' }], {
+      mappings: [...mappings, ...mappings.map((mapping) => ({ ...withoutLayerSwitch(mapping), id: `${mapping.id}-kie`, vendorKey: 'kie' }))],
     })
-    expect(sameNameElsewhere.some((mapping) => mapping.vendorKey === 'kie' && mapping.modelKey === 'seedream-5-5')).toBe(true)
-    expect(layerSplitVendorKeys(vendorMappingsReader(sameNameElsewhere), ['kie', 'apimart'])).toEqual(['apimart'])
+    const source = addSource()
+    const host = hostWith({ editModelOptions: [...hostWith().editModelOptions].sort((a, b) => a.vendor === 'kie' ? -1 : b.vendor === 'kie' ? 1 : 0) })
+    expect(peekGenerationRecommendations()!.layer_split.eligibleVendorKeys).toEqual(['apimart'])
+    expect(nodeOf(derivedIdOf(await derive(source, host, 'layer-split'))).meta).toMatchObject({ modelKey: SEEDREAM_55, modelVendor: 'apimart' })
   })
 
-  it('挑能拆得最多的那个：目录里 5.0 Pro（最多 17 层）排在前、源图也是它，仍给 5.5（最多 100 层、可选层数）', async () => {
-    const SEEDREAM_PRO: ModelOption = { value: 'doubao-seedream-5-0-pro', label: 'Seedream 5.0 Pro', vendor: 'apimart', modelKey: 'doubao-seedream-5-0-pro' }
+  it('图层分离用主进程层数顺序，而不是源图或清单位置；明确保存合法拆层模型时沿用', async () => {
+    const model55 = seededModel('apimart', SEEDREAM_55)
+    const model50 = seededModel('apimart', SEEDREAM_PRO)
+    seededCatalog([model55, model50])
     const source = addSource()
-    store().updateNode(source, { meta: { ...nodeOf(source).meta, modelKey: SEEDREAM_PRO.modelKey, modelVendor: 'apimart' } })
-    const host = layerHost({ editModelOptions: [MODEL, SEEDREAM_PRO, SEEDREAM_55] })
-    expect(findLayerSplitModelOption(host.editModelOptions, host.readMappings!)?.modelKey).toBe('seedream-5-5')
-    const derivedId = derivedIdOf(await derive(source, host, 'layer-split'))
-    expect(nodeOf(derivedId).meta).toMatchObject({ modelKey: 'seedream-5-5', modelVendor: 'apimart' })
-    // 只有 Pro 能拆时就给 Pro（不因「拆得少」说没有）。
-    const onlyPro = derivedIdOf(await derive(source, layerHost({ editModelOptions: [MODEL, SEEDREAM_PRO] }), 'layer-split'))
-    expect(nodeOf(onlyPro).meta).toMatchObject({ modelKey: 'doubao-seedream-5-0-pro' })
+    selectSourceModel(source, 'apimart', SEEDREAM_PRO)
+    const host = hostWith({ editModelOptions: [...hostWith().editModelOptions].sort((a, b) => a.modelKey === SEEDREAM_PRO ? -1 : b.modelKey === SEEDREAM_PRO ? 1 : 0) })
+    expect(nodeOf(derivedIdOf(await derive(source, host, 'layer-split'))).meta).toMatchObject({ modelKey: SEEDREAM_55 })
+    await setPreferences({ vendorKey: 'apimart', modelKey: SEEDREAM_PRO })
+    expect(nodeOf(derivedIdOf(await derive(source, hostWith(), 'layer-split'))).meta).toMatchObject({ modelKey: SEEDREAM_PRO })
+    seededCatalog([model50])
+    expect(nodeOf(derivedIdOf(await derive(source, hostWith(), 'layer-split'))).meta).toMatchObject({ modelKey: SEEDREAM_PRO })
   })
 
-  it('配了自定义请求脚本的模型：拆图层不可选并报清原因；有未挂脚本的拆图模型时自动避开挂脚本的模型', async () => {
-    const SCRIPTED_55: ModelOption = { ...SEEDREAM_55, customCallScriptModes: ['layers'] }
-    const SEEDREAM_PRO: ModelOption = { value: 'doubao-seedream-5-0-pro', label: 'Seedream 5.0 Pro', vendor: 'apimart', modelKey: 'doubao-seedream-5-0-pro' }
+  it('主进程判定拆层自定义调用脚本阻断时说清原因；有未挂脚本的模型时沿用真正可拆的档', async () => {
+    const scripted: Model = { ...seededModel('apimart', SEEDREAM_55), customCall: { modes: { layers: { script: "return ['image']", updatedAt: 't' } }, updatedAt: 't' } }
+    seededCatalog([scripted])
     const source = addSource()
-
-    // 唯一的拆图模型挂了 layers 脚本 → 拒派生并报 layer-split-custom-script（不指去重接已接上的同一家）。
-    const blocked = await derive(source, layerHost({ editModelOptions: [MODEL, SCRIPTED_55] }), 'layer-split')
-    expect(blocked).toEqual({ status: 'blocked', reason: 'layer-split-custom-script' })
+    expect(await derive(source, hostWith(), 'layer-split')).toEqual({ status: 'blocked', reason: 'layer-split-custom-script' })
     expect(store().nodes).toHaveLength(1)
     expect(calls.runTask).not.toHaveBeenCalled()
-
-    // 另有未挂脚本的拆图模型时，跳过挂脚本的 5.5，落到真能返回图层元数据的 5.0 Pro。
-    const derivedId = derivedIdOf(await derive(source, layerHost({ editModelOptions: [MODEL, SCRIPTED_55, SEEDREAM_PRO] }), 'layer-split'))
-    expect(nodeOf(derivedId).meta).toMatchObject({ modelKey: 'doubao-seedream-5-0-pro' })
+    seededCatalog([scripted, seededModel('apimart', SEEDREAM_PRO)])
+    expect(nodeOf(derivedIdOf(await derive(source, hostWith(), 'layer-split'))).meta).toMatchObject({ modelKey: SEEDREAM_PRO })
   })
 })
 
-describe('多模式图模型的放大派生（Nano Banana 3）', () => {
-  const NB3: ModelOption = { value: 'gemini-nano-banana-3', label: 'Nano Banana 3', vendor: 'apimart', modelKey: 'gemini-nano-banana-3' }
-
-  it('放大派生显式切进 upscale 模式，且不会把 Nano Banana 3 排除出常规改图一键派生', async () => {
+describe('专用放大和普通改图读不同任务的主进程推荐', () => {
+  it('专用放大优先、普通改图继承合法的 Nano Banana 3，方式显式为 upscale', async () => {
+    const nano = seededModel('apimart', NB3)
+    const topaz = seededModel('kie', TOPAZ)
+    seededCatalog([nano, topaz])
     const source = addSource()
-    store().updateNode(source, { meta: { ...nodeOf(source).meta, modelKey: NB3.modelKey, modelVendor: 'apimart' } })
-    const host = hostWith({ editModelOptions: [NB3] })
+    selectSourceModel(source, 'apimart', NB3)
+    const upscale = nodeOf(derivedIdOf(await derive(source, hostWith(), 'upscale')))
+    expect(upscale.meta).toMatchObject({ modelKey: TOPAZ, modelVendor: 'kie' })
+    const edit = nodeOf(derivedIdOf(await derive(source, hostWith())))
+    expect(edit.meta).toMatchObject({ modelKey: NB3, modelVendor: 'apimart' })
+    seededCatalog([nano])
+    const nanoUpscale = nodeOf(derivedIdOf(await derive(source, hostWith(), 'upscale')))
+    const archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === NB3)!
+    expect(readModePreference(archetype, nanoUpscale.meta)).toEqual({ modeId: 'upscale', chosenBy: 'human' })
+  })
 
-    const upscaleId = derivedIdOf(await derive(source, host, 'upscale'))
-    const nb3Archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === 'gemini-nano-banana-3')!
-    expect(readModePreference(nb3Archetype, nodeOf(upscaleId).meta)).toEqual({ modeId: 'upscale', chosenBy: 'human' })
+  it('普通改图不继承专用放大源地址或已保存的专用默认，也没有按清单首项兜底', async () => {
+    const topaz = seededModel('kie', TOPAZ)
+    seededCatalog([topaz])
+    const source = addSource()
+    selectSourceModel(source, 'kie', TOPAZ)
+    await setPreferences({ vendorKey: 'kie', modelKey: TOPAZ })
+    const host = hostWith({ editModelOptions: hostWith().editModelOptions.filter((option) => option.vendor === 'kie') })
+    expect(host.editModelOptions).toHaveLength(1)
+    expect(await derive(source, host)).toEqual({ status: 'blocked', reason: 'no-image-model' })
+  })
+})
 
-    const editId = derivedIdOf(await derive(source, host, 'multi-angle-grid'))
-    expect(nodeOf(editId).meta).toMatchObject({ modelKey: 'gemini-nano-banana-3', modelVendor: 'apimart' })
+describe('普通改图继承精确地址，缺失时按主进程建议并沿用节点报价', () => {
+  const MODEL_KEY = 'gpt-image-2.6-sunburst'
+  const model = (vendorKey: string, cost: number) => ({ vendorKey, modelKey: MODEL_KEY, labelZh: 'Sunburst', kind: 'image', enabled: true, pricing: { cost, enabled: true, specCosts: [] } })
+  const mapping = (vendorKey: string) => ({ vendorKey, modelKey: MODEL_KEY, taskKind: 'image_edit', name: 'Edit', enabled: true, create: { method: 'POST', path: '/edit', body: { prompt: '{{request.prompt}}', images: '{{request.params.referenceImageUrls}}' } } })
+
+  it('同名的两家按设置与健康推荐；源和保存选择独立，旧渠道无资格时沿用实际新建议的报价', async () => {
+    publishCatalog({
+      vendors: ['relay-a', 'relay-b'].map((key) => ({ key, name: key, authType: 'none', baseUrlHint: 'https://relay.example.test' })),
+      models: [{ ...model('relay-b', 99), modelKey: 'alias-row', modelAlias: MODEL_KEY }, model('relay-a', 2), model('relay-b', 7)],
+      mappings: [{ ...mapping('relay-b'), modelKey: 'alias-row' }, mapping('relay-a'), mapping('relay-b')],
+    })
+    const source = addSource()
+    const sourceAddress = { vendorKey: 'relay-a', modelKey: MODEL_KEY }
+    const savedAddress = { vendorKey: 'relay-b', modelKey: MODEL_KEY }
+    await setPreferences(savedAddress, ['relay-a', 'relay-b'])
+    selectSourceModel(source, sourceAddress.vendorKey, sourceAddress.modelKey)
+    expect(nodeOf(derivedIdOf(await derive(source, hostWith()))).meta).toMatchObject({ modelKey: MODEL_KEY, modelVendor: 'relay-a' })
+    selectSourceModel(source, 'missing-vendor', MODEL_KEY)
+    expect(nodeOf(derivedIdOf(await derive(source, hostWith()))).meta).toMatchObject({ modelKey: MODEL_KEY, modelVendor: 'relay-b' })
+    await setPreferences(undefined, ['relay-b', 'relay-a'])
+    expect(nodeOf(derivedIdOf(await derive(source, hostWith()))).meta).toMatchObject({ modelKey: MODEL_KEY, modelVendor: 'relay-b' })
+    const until = Date.now() + 60_000
+    setGenerationRecommendationHealth([{ ...savedAddress, until }])
+    refreshCatalog()
+    expect(nodeOf(derivedIdOf(await derive(source, hostWith()))).meta).toMatchObject({ modelKey: 'alias-row', modelVendor: 'relay-b' })
+    setGenerationRecommendationHealth([{ ...savedAddress, until }, { ...savedAddress, modelKey: 'alias-row', until }])
+    refreshCatalog()
+    const derived = nodeOf(derivedIdOf(await derive(source, hostWith())))
+    expect(derived.meta).toMatchObject({ modelKey: MODEL_KEY, modelVendor: 'relay-a', modelAuto: false })
+    const request = priceRequest(derived, { nodes: store().nodes, edges: store().edges })
+    expect(request).toMatchObject({ vendorKey: 'relay-a', request: { extras: { modelKey: MODEL_KEY } } })
+    expect(quoteFinalRequest(request!, readCatalog())).toMatchObject({ kind: 'estimate', origin: 'catalog', credits: 2 })
+    expect(calls.runTask).not.toHaveBeenCalled()
+    expect(calls.confirm).not.toHaveBeenCalled()
   })
 })

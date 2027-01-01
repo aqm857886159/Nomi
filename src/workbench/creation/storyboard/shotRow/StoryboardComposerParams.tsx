@@ -7,7 +7,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useModelOptionsState } from '../../../../config/useModelOptions'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import InlineParameterBar, { type ComposerFooterSlots } from '../../../generationCanvas/nodes/InlineParameterBar'
-import { modelOptionIdentity, type ModelVariantMenu } from '../../../common/useDedupedModelSelect'
+import { modelOptionIdentity, modelOptionDisplayLabel, type ModelVariantMenu } from '../../../common/useDedupedModelSelect'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import { buildModeMenu } from '../../../generationCanvas/nodes/controls/modeMenuModel'
 import { imageModeOptions, modeMenuOptions } from '../../../generationCanvas/nodes/controls/modeMenuOptions'
@@ -44,6 +44,7 @@ type Props = {
   target: ComposerTarget
   shot?: PlanShot
   effectiveOption?: ModelOption | null
+  followsDefault?: boolean
   kind: 'image' | 'video'
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
   modelOptions: readonly ModelOption[]
@@ -59,19 +60,20 @@ type Props = {
 }
 
 export default function StoryboardComposerParams({
-  target, shot, effectiveOption, kind, modelGroupLabels, modelOptions, extraControls = [], onModelChange, onModeChange, onChange, onExtraChange, footer,
+  target, shot, effectiveOption, followsDefault, kind, modelGroupLabels, modelOptions, extraControls = [], onModelChange, onModeChange, onChange, onExtraChange, footer,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
-  const option = findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
-  const defaultModel = useStoryboardDefaultModel(kind, modelOptions, orderedVendorKeys)
-  const active = effectiveOption ?? (target.modelKey ? option : defaultModel)
+  const option = target.requiresModelSelection ? null : findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
+  const defaultChoice = useStoryboardDefaultModel(kind, modelOptions, orderedVendorKeys, shot)
+  const defaultModel = findModelOptionByIdentifier(modelOptions, defaultChoice.modelKey, defaultChoice.modelVendor, orderedVendorKeys)
+  const active = target.requiresModelSelection ? null : effectiveOption ?? (target.modelKey ? option : defaultModel)
   const meta = React.useMemo(() => {
     const display = !target.modelKey && active
-      ? { ...target, modelKey: active.modelKey ?? active.value, modelVendor: active.vendor }
+      ? { ...target, modelKey: active.modelKey ?? active.value, modelVendor: active.vendor, modeId: target.modeId ?? defaultChoice.modeId, variantId: target.variantId ?? defaultChoice.variantId, params: { ...(defaultChoice.starterResolution ? { resolution: defaultChoice.starterResolution } : {}), ...target.params } }
       : target
     return storyboardComposerMeta(display, composerEntryIndex(active))
-  }, [target, active])
+  }, [target, active, defaultChoice])
   const authored = React.useMemo(() => ({ ...meta, ...target.params }), [meta, target.params])
   const readMappings = useVendorMappingsReader()
   const modelControls = React.useMemo(() => storyboardComposerControls(active, meta, kind, readMappings, shot), [active, meta, kind, readMappings, shot])
@@ -129,9 +131,9 @@ export default function StoryboardComposerParams({
   // 「默认模型」那一行：和别的行同一个排法（品牌图 + 名字 + 一句说明）。点它 = 这一镜不存模型、跟随默认
   // （落画布时按设置里的默认模型解析，见 resolveStoryboard*Default）。说明里写现在解析到的是哪个。
   const defaultIdentity = defaultModel ? modelOptionIdentity(modelOptions, defaultModel) : null
-  const leadingModelOption = {
+  const leadingModelOption = target.requiresModelSelection ? undefined : {
     label: t('storyboardEditor.defaultModel'),
-    description: defaultIdentity ? t('storyboardEditor.defaultModelNow', { name: defaultIdentity.label }) : t('storyboardEditor.defaultModelNone'),
+    description: defaultIdentity ? t('storyboardEditor.defaultModelNow', { name: modelOptionDisplayLabel(modelOptions, defaultModel, defaultChoice.variantId) }) : t('storyboardEditor.defaultModelNone'),
     ...(defaultIdentity ? { icon: defaultIdentity.icon } : {}),
   }
   const fallbackCatalogMessage = kind === 'image'
@@ -155,6 +157,7 @@ export default function StoryboardComposerParams({
         }}
         renderedControls={controls}
         selectedModelOption={option}
+        forceLeadingModelSelected={followsDefault}
         archetype={archetype}
         meta={meta}
         adjustmentMeta={authored}
@@ -165,7 +168,7 @@ export default function StoryboardComposerParams({
         {...(headlineParts.length ? { summaryParts: headlineParts } : {})}
         wrap={compact}
         leadingModelOption={leadingModelOption}
-        savedModel={{ vendorKey: target.modelVendor, modelKey: target.modelKey }}
+        savedModel={{ vendorKey: target.modelVendor, modelKey: target.modelKey, modelAuto: followsDefault }}
         {...(modeOptions.length ? {
           modeMenu: {
             value: modeId,

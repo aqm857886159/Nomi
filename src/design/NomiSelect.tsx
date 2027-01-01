@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Combobox, useCombobox } from '@mantine/core'
 import { useCallbackRef } from '@mantine/hooks'
+import { tabbable } from 'tabbable'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../utils/cn'
 import { NOMI_OVERLAY_Z_INDEX } from './overlayLayers'
@@ -69,6 +70,10 @@ export type NomiSelectOption = {
   dividerAfter?: boolean
   /** 拍板图元素锚点（渲染为 `data-board`）。 */
   boardAnchor?: string
+  /** Compact inline rows may carry an independent action. It is outside the listbox, not inside the option. */
+  leadingAction?: React.ReactNode
+  /** The checked-value slot may carry an independent action without widening the row. */
+  renderTrailingAction?: (close: () => void) => React.ReactNode
 }
 
 export type NomiSelectProps = {
@@ -117,6 +122,18 @@ export type NomiSelectProps = {
    * 钳的是**视口**边界，不是这一列的边界，所以它不会帮忙。右对齐让它朝列内长。
    */
   dropdownAlign?: 'start' | 'end'
+  /** 附带检索或编辑区的菜单，给几部分内容共用的宽度。 */
+  dropdownWidth?: number
+  /** Compact value menus use adjacent names and descriptions, with content width capped at 320px. */
+  inlineRows?: boolean
+  /** An independent action next to the search box, outside the scrolling options. */
+  renderSearchAction?: (close: () => void) => React.ReactNode
+  onDropdownClose?: () => void
+  onSearchChange?: () => void
+  /** 扫名单时同时标出当前整行，和键盘悬停分开。 */
+  highlightSelected?: boolean
+  /** 可交互的尾部与选项分开，列表滚动时仍可编辑，关闭后不留下未提交的草稿。 */
+  renderFooter?: (close: () => void) => React.ReactNode
   /** 固定在滚动区外的导航入口，点击关闭下拉，不提交选项。 */
   footerAction?: { label: string; trailingIcon?: React.ReactNode; boardAnchor?: string; onSelect: () => void }
   /** 下拉最上面的小标题（如「生成方式」）：不是选项，键盘导航不进它。 */
@@ -188,6 +205,13 @@ export function NomiSelect({
   boardAnchor,
   portalTarget,
   dropdownAlign = 'start',
+  dropdownWidth,
+  inlineRows = false,
+  renderSearchAction,
+  onDropdownClose,
+  onSearchChange,
+  highlightSelected,
+  renderFooter,
   footerAction,
   heading,
   triggerIconOnly = false,
@@ -203,8 +227,11 @@ export function NomiSelect({
       setSearch('')
       setMore(false)
       setChipsOpenRow(null)
+      onDropdownClose?.()
       if (optionsRef.current) {
         optionsRef.current.scrollTop = 0
+        optionsRef.current.style.height = ''
+        if (inlineRows) optionsRef.current.style.width = ''
         optionsRef.current.style.maxHeight = ''
       }
     },
@@ -216,11 +243,11 @@ export function NomiSelect({
     }
     // Closing removes the focused search input. Restore only orphaned focus; a clicked field owns its focus.
     // No deferred focusTarget timer: that would steal focus after the user's next click.
-    if (searchable && isOpenRef.current && !combobox.dropdownOpened && document.activeElement === document.body) {
+    if ((searchable || renderFooter || inlineRows) && isOpenRef.current && !combobox.dropdownOpened && document.activeElement === document.body) {
       combobox.targetRef.current?.focus()
     }
     isOpenRef.current = combobox.dropdownOpened
-  }, [combobox.dropdownOpened, combobox.targetRef, searchable])
+  }, [combobox.dropdownOpened, combobox.targetRef, searchable, renderFooter, inlineRows])
   const selected = React.useMemo(() => options.find((option) => option.value === value), [options, value])
   const triggerText = nomiSelectTriggerText(selected, value, placeholder || t('common.select'))
   const hasRichRows = React.useMemo(() => options.some((option) => option.icon && option.description), [options])
@@ -237,6 +264,8 @@ export function NomiSelect({
   const collapsedCount = query ? 0 : options.length - visibleOptions.length
   const hasChips = React.useMemo(() => options.some((option) => (option.chips?.length ?? 0) > 0), [options])
   const optionsRef = React.useRef<HTMLDivElement | null>(null)
+  const dropdownRef = React.useRef<HTMLDivElement | null>(null)
+  const inlineRowHeight = 38
   // 长操作列表保持每项可选，首屏按整行量。其余长列表仍按原来的 380 / 240 上限滚动，
   // 且无论行数多少都用 size 中间件夹在可视区内，避免 720px 窄窗下下拉顶出视口。
   // keepMounted 在收起态会保持 display:none（scrollHeight === 0），若此时写入 maxHeight=0px 会骗过下次打开时的 flip 测量；
@@ -270,14 +299,25 @@ export function NomiSelect({
               value={option.value}
               disabled={option.disabled}
               active={isSel}
+              className={isSel && highlightSelected ? 'bg-nomi-ink-05' : undefined}
               data-board={option.boardAnchor}
+              aria-selected={inlineRows ? isSel : undefined}
+              style={inlineRows && option.leadingAction ? { paddingLeft: 38 } : undefined}
               title={option.description ? `${option.label} · ${option.description}` : option.label}
               {...(option.disabled && option.description ? { style: { opacity: 1 } } : {})}
             >
-              <span className={cn('flex min-w-0 items-center gap-2 w-full', option.dimmed ? 'opacity-45' : '', option.description ? 'py-1.5' : '')}>
+              <span className={cn('flex min-w-0 items-center gap-2 w-full', option.dimmed ? 'opacity-45' : '', option.description && !inlineRows ? 'py-1.5' : '')}>
                 {option.icon ? <NomiIdentityIcon icon={option.icon} size={option.description ? 'lg' : 'md'} /> : null}
                 {option.glyph ? <span className={cn('grid shrink-0 place-items-center self-start pt-px', option.disabled ? 'text-nomi-ink-30' : 'text-nomi-ink-60')} aria-hidden>{option.glyph}</span> : null}
-                {option.description ? (
+                {inlineRows ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <span data-nomi-select-option-label
+                      className={cn('min-w-0 truncate text-caption', option.description && 'max-w-[65%] shrink-0', isSel ? 'text-nomi-ink font-semibold' : 'text-nomi-ink-80')}>
+                      {option.label}
+                    </span>
+                    {option.description && <span data-nomi-select-option-description className="min-w-0 truncate text-micro text-nomi-ink-60">{option.description}</span>}
+                  </span>
+                ) : option.description ? (
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span
                       data-nomi-select-option-label
@@ -344,7 +384,7 @@ export function NomiSelect({
                     ) : null}
                   </span>
                 ) : null}
-                <span className={cn('shrink-0 w-3.5 grid place-items-center', isSel ? '' : 'invisible')} aria-hidden>
+                <span className={cn('shrink-0 w-3.5 grid place-items-center', isSel && !(inlineRows && option.renderTrailingAction) ? '' : 'invisible')} aria-hidden>
                   <IconCheck size={14} stroke={1.6} className="text-nomi-accent" aria-hidden />
                 </span>
               </span>
@@ -353,7 +393,7 @@ export function NomiSelect({
           </React.Fragment>
         )
       }),
-    [visibleOptions, value, hasRichRows, searchable, onChipChange, t, chipsOpenRow],
+    [visibleOptions, value, hasRichRows, highlightSelected, searchable, onChipChange, t, chipsOpenRow, inlineRows],
   )
 
   // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。只剩图标时连下拉小箭头一起收（和提示词工具那排纯图标钮同一个样子，
@@ -371,6 +411,14 @@ export function NomiSelect({
       onKeyDown={(event) => {
         // Combobox closes the menu on Escape. Do not also dismiss its parent.
         if (event.key === 'Escape' && combobox.dropdownOpened) event.stopPropagation()
+        // Portal actions are outside the trigger's DOM order. Tab reaches the first one directly.
+        if (inlineRows && !searchable && event.key === 'Tab' && !event.shiftKey && combobox.dropdownOpened) {
+          const next = dropdownRef.current ? tabbable(dropdownRef.current)[0] : undefined
+          if (next) {
+            event.preventDefault()
+            next.focus()
+          }
+        }
       }}
       className={cn(
         'inline-flex min-w-0 items-center gap-1 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-paper',
@@ -404,6 +452,54 @@ export function NomiSelect({
     </button>
   )
 
+  const searchInput = (
+    <Combobox.Search
+      // Focus after the visible search input mounts, including nested-portal reparenting.
+      autoFocus
+      onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}
+      value={search}
+      onChange={(event) => {
+        // 筛到最后一人时若名单缩短，浮层会立刻翻到按钮另一侧，搜索框跟着跳走。
+        // 只保留原先确实可滚动的高度。可视区变小时仍由 size 中间件限制 maxHeight。
+        const list = optionsRef.current
+        const next = event.currentTarget.value
+        if (list && !next.trim()) {
+          list.style.height = ''
+          if (inlineRows) list.style.width = ''
+        } else if (list && !query) {
+          if (list.scrollHeight > list.clientHeight) list.style.height = `${list.clientHeight}px`
+          if (inlineRows) list.style.width = `${list.getBoundingClientRect().width}px`
+        }
+        onSearchChange?.()
+        setSearch(next)
+        combobox.updateSelectedOptionIndex()
+      }}
+      aria-label={searchPlaceholder || t('common.searchOptions')}
+      placeholder={searchPlaceholder || t('common.searchOptions')}
+      className={inlineRows ? 'min-w-0 flex-1' : undefined}
+      classNames={{ input: 'text-caption bg-nomi-paper text-nomi-ink border-nomi-line' }}
+    />
+  )
+
+  const listClass = cn('nowheel nodrag overflow-auto', showWhole ? undefined : hasRichRows ? 'max-h-[380px]' : 'max-h-[240px]')
+  const optionContent = (
+    <>
+    {visibleOptions.length === 0 && (options.length > 0 || !renderFooter) ? <Combobox.Empty>{t('common.noMatchingOptions')}</Combobox.Empty> : null}
+    {renderedOptionElements}
+    {collapsedCount > 0 ? (
+      <button
+        type="button"
+        data-nomi-select-expand
+        onClick={() => { setMore(true); combobox.resetSelectedOption() }}
+        className="mt-0.5 flex w-full items-center gap-1.5 border-t border-nomi-line-soft px-2 py-1.5 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+      >
+        <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
+        {t('generationCommon.parameters.expandMoreModels', { count: collapsedCount })}
+      </button>
+    ) : null}
+    </>
+  )
+
   const combo = (
     <Combobox
       store={combobox}
@@ -413,7 +509,7 @@ export function NomiSelect({
       // 宽度内容驱动：默认 Mantine 把下拉宽锁成触发 pill 的宽（如「比例」pill 仅 ~67px），
       // 选项标签（auto/1:1/16:9…）被 truncate 成空 → 看着「点开是空白」。改 max-content 后
       // 下拉跟着最长选项自然撑开；超长模型名由 maxWidth + 选项内 truncate 兜底，不会撑成怪物。
-      width="max-content"
+      width={dropdownWidth ?? 'max-content'}
       position={dropdownAlign === 'end' ? 'bottom-end' : 'bottom-start'}
       offset={6}
       zIndex={NOMI_OVERLAY_Z_INDEX.popover}
@@ -425,7 +521,7 @@ export function NomiSelect({
       styles={{
         dropdown: {
           padding: 4,
-          maxWidth: hasRichRows ? DROPDOWN_MAX_WIDTH_WITH_RICH_ROWS : hasChips ? DROPDOWN_MAX_WIDTH_WITH_CHIPS : options.some((option) => option.description) ? DROPDOWN_MAX_WIDTH_WITH_DESCRIPTION : DROPDOWN_MAX_WIDTH,
+          maxWidth: inlineRows ? 'min(320px, calc(100vw - 16px))' : hasRichRows ? DROPDOWN_MAX_WIDTH_WITH_RICH_ROWS : hasChips ? DROPDOWN_MAX_WIDTH_WITH_CHIPS : options.some((option) => option.description) ? DROPDOWN_MAX_WIDTH_WITH_DESCRIPTION : DROPDOWN_MAX_WIDTH,
           border: '1px solid var(--nomi-line)',
           borderRadius: 'var(--nomi-radius-lg)',
           background: 'var(--nomi-paper)',
@@ -433,7 +529,8 @@ export function NomiSelect({
         },
         option: {
           padding: '0 8px 0 9px',
-          minHeight: 30,
+          minHeight: inlineRows ? inlineRowHeight : 30,
+          height: inlineRows ? inlineRowHeight : undefined,
           borderRadius: 'var(--nomi-radius-sm)',
           // Mantine Option 是普通块级：minHeight 30 下内容顶在上沿（label/附注/对勾不垂直居中）。
           // 自己 flex 居中；水平布局仍由内层 span 管。
@@ -446,43 +543,42 @@ export function NomiSelect({
         {iconOnly ? <TooltipTrigger asChild>{triggerButton}</TooltipTrigger> : triggerButton}
       </Combobox.Target>
 
-      <Combobox.Dropdown data-nomi-select-dropdown className="nokey">
+      <Combobox.Dropdown ref={dropdownRef} data-nomi-select-dropdown className="nokey" onKeyDown={inlineRows ? event => {
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+          event.stopPropagation()
+          combobox.closeDropdown()
+        }
+      } : undefined}>
         {heading ? <div data-nomi-select-heading className="px-2 pb-1 pt-1.5 text-micro leading-none text-nomi-ink-40">{heading}</div> : null}
-        {searchable ? (
-          <Combobox.Search
-            // Focus after the visible search input mounts, including nested-portal reparenting.
-            autoFocus
-            onKeyDown={(event) => { if (event.key === 'Escape') event.stopPropagation() }}
-            value={search}
-            onChange={(event) => {
-              setSearch(event.currentTarget.value)
-              combobox.updateSelectedOptionIndex()
-            }}
-            aria-label={searchPlaceholder || t('common.searchOptions')}
-            placeholder={searchPlaceholder || t('common.searchOptions')}
-            classNames={{ input: 'text-caption bg-nomi-paper text-nomi-ink border-nomi-line' }}
-          />
-        ) : null}
+        {searchable && (inlineRows ? <div className="flex min-w-0 items-center gap-1">{searchInput}{renderSearchAction?.(() => combobox.closeDropdown())}</div> : searchInput)}
         {/* nowheel/nodrag：React Flow 的默认 no-wheel/no-drag class 名（v12 未改名就是它俩）。
             通用组件不知道自己会不会被挂进画布节点内部（如生成画布的行内参数面板把
             portalTarget 指回节点自身 DOM，而不是 document.body）——挂了就必须挡住滚轮被画布
             当缩放吃掉；没挂进画布时这两个 class 谁也不认，纯粹无操作。 */}
         {/* 带图 + 说明的行（模型菜单）每行 46px：240 只放得下 5 行，翻一屏才见管理入口——放到 8 行高；尾行钉在滚动区外、永远看得见。 */}
-        <Combobox.Options ref={optionsRef} data-nomi-select-whole={showWhole ? '' : undefined} className={cn('nowheel nodrag overflow-auto', showWhole ? undefined : hasRichRows ? 'max-h-[380px]' : 'max-h-[240px]')}>
-          {visibleOptions.length === 0 ? <Combobox.Empty>{t('common.noMatchingOptions')}</Combobox.Empty> : null}
-          {renderedOptionElements}
-          {collapsedCount > 0 ? (
-            <button
-              type="button"
-              data-nomi-select-expand
-              onClick={() => { setMore(true); combobox.resetSelectedOption() }}
-              className="mt-0.5 flex w-full items-center gap-1.5 border-t border-nomi-line-soft px-2 py-1.5 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-            >
-              <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
-              {t('generationCommon.parameters.expandMoreModels', { count: collapsedCount })}
-            </button>
-          ) : null}
-        </Combobox.Options>
+        {inlineRows ? (
+          <div ref={optionsRef} data-nomi-select-whole={showWhole ? '' : undefined} data-nomi-select-inline-rows
+            className={cn('relative max-w-full', listClass)}>
+            <Combobox.Options>{optionContent}</Combobox.Options>
+            {/* Keep independent controls outside the listbox. Fixed compact row height also keeps each action aligned when searching. */}
+            {visibleOptions.map((option, index) => (
+              <React.Fragment key={option.value}>
+                {option.leadingAction && <div className="absolute left-1 grid place-items-center"
+                  style={{ top: index * inlineRowHeight, height: inlineRowHeight }}>
+                  {option.leadingAction}
+                </div>}
+                {option.renderTrailingAction && <div className="absolute right-0 grid place-items-center"
+                  style={{ top: index * inlineRowHeight, height: inlineRowHeight }}>
+                  {option.renderTrailingAction(() => combobox.closeDropdown())}
+                </div>}
+              </React.Fragment>
+            ))}
+          </div>
+        ) : (
+          <Combobox.Options ref={optionsRef} data-nomi-select-whole={showWhole ? '' : undefined} className={listClass}>
+            {optionContent}
+          </Combobox.Options>
+        )}
         {footerAction ? (
           <button
             type="button"
@@ -494,6 +590,7 @@ export function NomiSelect({
             {footerAction.trailingIcon}
           </button>
         ) : null}
+        {combobox.dropdownOpened && renderFooter?.(() => combobox.closeDropdown())}
       </Combobox.Dropdown>
     </Combobox>
   )

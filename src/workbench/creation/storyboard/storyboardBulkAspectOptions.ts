@@ -1,11 +1,12 @@
+import { peekVendorPreferenceOrder } from '../../common/useVendorPreference'
 import type { VendorMappingsReader } from '../../generationCanvas/nodes/controls/useChannelCreateBody'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotAspect, planDefaultAspect, resolveShotParams, setPlanDefaultAspect, shotAspectOverride } from '../../generationCanvas/agent/storyboardShotScope'
 import type { StoryboardRowRuntime } from './exec/storyboardRowStatus'
-import { shotModelOption } from './shotRow/shotRowModel'
-import type { StoryboardDefaultModels } from './shotRow/useStoryboardDefaultModel'
+import { effectiveStoryboardModelOption, shotModelChoice } from './shotRow/shotRowModel'
+import { defaultChoiceForShot, type StoryboardDefaultModels } from './shotRow/useStoryboardDefaultModel'
 import { composerEntryIndex, storyboardComposerControls, storyboardComposerMeta } from './shotRow/storyboardComposerModel'
 import { localizeAutoOption } from '../../generationCanvas/nodes/parameterOptionPresentation'
 import { isParameterControl } from '../../generationCanvas/nodes/controls/parameterControlModel'
@@ -51,10 +52,11 @@ export function modelDefaultAspect(
     if (shotAspectOverride(shot) !== null) return []
     const { mode, exec } = rows[index]!
     const kind = shot.shotKind === 'image' ? 'image' : 'video'
-    const option = shotModelOption(kind === 'image' ? imageModelOptions : videoModelOptions, shot, exec.node, defaultModels?.[kind])
+    const choice = shotModelChoice(shot, exec.node, defaultChoiceForShot(shot, defaultModels))
+    const option = effectiveStoryboardModelOption(kind === 'image' ? imageModelOptions : videoModelOptions, choice, peekVendorPreferenceOrder())
     const takesPictures = shot.anchorIds.length || shot.frames?.length || mode?.slots.some((slot) => slot.kind !== 'audio_ref')
     if (!option || !mode || (kind === 'video' && takesPictures)) return [null]
-    const meta = storyboardComposerMeta({ ...shot, modelKey: option.modelKey || option.value, modelVendor: option.vendor, modeId: mode.id, params: resolveShotParams(next, shot) }, composerEntryIndex(option))
+    const meta = storyboardComposerMeta({ ...shot, ...choice, modelKey: option.modelKey || option.value, modelVendor: option.vendor, modeId: mode.id, params: resolveShotParams(next, shot) }, composerEntryIndex(option))
     const controls = aspectRatioControlsOf(storyboardComposerControls(option, meta, kind, readMappings).filter(isParameterControl))
     const key = shapeControlKey(controls)
     const value = key ? meta[key] : undefined

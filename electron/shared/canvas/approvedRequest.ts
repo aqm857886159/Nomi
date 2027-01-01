@@ -57,8 +57,9 @@ function same(left: Json, right: Json): boolean {
   return left === right
 }
 
-export function sameApprovableRequest(left: ApprovableRequest, right: ApprovableRequest): boolean {
-  return same(plain(left), plain(right))
+/** 没有请求来源，就没有一份可继承的同意。价未知仍可比较完整的请求。 */
+export function sameApprovableRequest(left: ApprovableRequest | null | undefined, right: ApprovableRequest | null | undefined): boolean {
+  return left != null && right != null && same(plain(left), plain(right))
 }
 
 /** 把一段含占位的字切成「字面 / 占位 / 字面 …」。 */

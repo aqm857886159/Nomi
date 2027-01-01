@@ -87,7 +87,6 @@ export function declaredNumericOptions(control: Pick<ModelParameterControl, "opt
   return control.options.map((option) => option.value).filter(isFiniteNumber);
 }
 
-/** 时长这一族键（视频档案全叫 `duration`；`durationSeconds` 是旧目录配置绑定的键）。读的顺序就是这个顺序。 */
 /** 固定整秒只声明边界。供应商收字符串时，默认值也沿用文档里的字符串写法。 */
 export function durationInSeconds(min: number, max: number, initial: number | `${number}`, autoValue?: ModelParameterControl["autoValue"]): ModelParameterControl {
   return {
@@ -97,7 +96,24 @@ export function durationInSeconds(min: number, max: number, initial: number | `$
   };
 }
 
+/** 时长这一族键（视频档案全叫 `duration`；`durationSeconds` 是旧目录配置绑定的键）。读的顺序就是这个顺序。 */
 export const SECONDS_KEYS = ["duration", "durationSeconds"] as const;
+
+/** 旧出站模板还认结果时长 videoDuration。它不是用户编辑的秒数，也不参与 paramSeconds。 */
+export const REQUEST_DURATION_KEYS = [...SECONDS_KEYS, "videoDuration"] as const;
+
+/** 跟随源素材的方式只读用户新填的档案时长，普通模板仍认旧目录的兼容键。 */
+export function requestDurationRaw(bag: Readonly<Record<string, unknown>>, followSource = false): unknown {
+  if (followSource) return bag.duration;
+  return REQUEST_DURATION_KEYS.map(key => bag[key]).find(value => value != null);
+}
+
+/** 选择跟随原片：清编辑字段，已经生成出的结果时长照实保留。 */
+export function clearRequestedDuration(bag: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...bag };
+  for (const key of SECONDS_KEYS) delete next[key];
+  return next;
+}
 
 /**
  * 从参数袋里读出秒数的**唯一取值函数**（节点 meta、候选 parameters、分镜 params 都用它）：`duration` 优先、

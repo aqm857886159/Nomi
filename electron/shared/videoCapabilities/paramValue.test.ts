@@ -4,12 +4,14 @@ import { describe, expect, it } from "vitest";
 import {
   admitNumber,
   admitParamValue,
+  clearRequestedDuration,
   declaredOptionValue,
   encodeParamsForWire,
   isCanonicalNumericString,
   normalizeDeclaredControls,
   paramSeconds,
   parseControlInput,
+  requestDurationRaw,
 } from "./paramValue";
 import type { ModelParameterControl } from "./types";
 
@@ -66,6 +68,16 @@ describe("paramSeconds：从参数袋读秒数的唯一取值函数", () => {
     expect(paramSeconds({ duration: -1, durationSeconds: 6 })).toBeUndefined();
     expect(paramSeconds({ duration: 0 })).toBe(0);
     expect(paramSeconds(undefined)).toBeUndefined();
+  });
+  it("回到跟随原片只清编辑值，保留结果事实，普通旧模板仍可读兼容视频时长", () => {
+    const bag = { duration: 5, durationSeconds: 6, videoDuration: 9, keep: 1 };
+    const cleared = clearRequestedDuration(bag);
+    expect(cleared).toEqual({ videoDuration: 9, keep: 1 });
+    expect(paramSeconds(cleared)).toBeUndefined();
+    expect(requestDurationRaw(cleared)).toBe(9);
+    expect(requestDurationRaw(cleared, true)).toBeUndefined();
+    expect(requestDurationRaw(bag, true)).toBe(5);
+    expect(bag).toEqual({ duration: 5, durationSeconds: 6, videoDuration: 9, keep: 1 });
   });
 });
 

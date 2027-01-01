@@ -6,7 +6,7 @@ import type { AnchorCardRuntime } from './storyboardRowStatus'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
-import type { PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { hasReferenceBindings, defaultModelOf, shotDefaultModel, type StoryboardPlanToArgsOptions, type PlanModelChoice, type PlanReferenceBinding, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
@@ -39,7 +39,7 @@ import { appendBinding, bindingsOf, boundUrls } from '../shotRow/shotReferenceSl
 type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'modeId' | 'variantId' | 'referenceBindings' | 'autoReferenced'>
   & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice'>>
 /** 没选模型的镜头 / 首帧图真会用的那一份，两种各一（异步的主人是 `storyboardModelDefaults`）。 */
-export type StoryboardModelDefaults = Readonly<Partial<Record<'image' | 'video', PlanModelChoice>>>
+export type StoryboardModelDefaults = Readonly<Partial<Record<'image' | 'video', PlanModelChoice>> & { landing?: StoryboardPlanToArgsOptions }>
 type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string }
 
 function shotArchetype({ modelKey, modelVendor, variantId }: PlanModelChoice): ModelArchetype | null {
@@ -49,7 +49,7 @@ function shotArchetype({ modelKey, modelVendor, variantId }: PlanModelChoice): M
 
 /** 这一镜真会用的那个模型：自己选过就是它，没选就是这一种镜头的默认。 */
 const modelInUse = (shot: PlanShot, defaults: StoryboardModelDefaults): PlanModelChoice =>
-  shot.modelKey ? shot : defaults[(shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? 'image' : 'video'] ?? {}
+  shot.modelKey ? shot : defaults.landing ? shotDefaultModel(shot, defaults.landing) : defaults[(shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? 'image' : 'video'] ?? {}
 
 /** 补过参考以后这一镜按哪种模式发。 */
 export function autoReferencedMode(shot: PlanShot, defaults: StoryboardModelDefaults = {}): ArchetypeMode | null {
@@ -194,17 +194,13 @@ export function autoReferencePlan<P extends StoryboardPlan>(
     let next = autoReferenceTarget(shot, ready, knownNames, modelInUse(shot, defaults))
     const framePlan = openingGeneratedFramePlan(shot)
     if (framePlan) {
-      const resolved = resolveKeyframeModel(shot, defaults.image)
+      const resolved = resolveKeyframeModel(shot, defaults.landing ? defaultModelOf(defaults.landing, 'image', hasReferenceBindings(framePlan), framePlan.params) : defaults.image)
       const target = {
         ...framePlan,
-        modelKey: resolved.modelKey,
-        modelVendor: resolved.modelVendor,
-        modeId: framePlan.modeId,
         shotKind: 'image' as const,
-        ...(resolved.variantId ? { variantId: resolved.variantId } : {}),
         prompt: framePlan.prompt?.trim() ? framePlan.prompt : shot.prompt,
       }
-      const keyframe = autoReferenceTarget(target, ready, knownNames, target)
+      const keyframe = autoReferenceTarget(target, ready, knownNames, resolved)
       if (keyframe !== target) next = { ...next, ...patchOpeningGeneratedFrame(next, keyframe) }
       else if (!framePlan.prompt?.trim() && next.prompt !== shot.prompt) {
         // An inherited opening prompt must not pick up the video's new mentions.

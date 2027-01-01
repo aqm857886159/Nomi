@@ -1,8 +1,8 @@
 import {
-  annotateCatalogModelContextWindows, getWorkbenchAgentModelSnapshot, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
+  getWorkbenchAgentModelSnapshot, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
   listWorkbenchModelCatalogMappings, listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors,
   type BillingModelKind, type ModelCatalogHealthDto, type ModelCatalogModelDto,
-  type ModelCatalogSnapshotDto, type ModelCatalogVendorDto, type ProfileKind,
+  type ModelCatalogVendorDto, type ProfileKind,
 } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
 import { toCatalogModelOptions, vendorNameMapFrom } from './modelOptionMappers'
@@ -14,24 +14,14 @@ import { rowServesMode } from '../../electron/shared/modelPublication'
 import type { AgentModelEntry } from '../../electron/shared/agentCapabilities/availableModels'
 import { toNonEmptyReadonlyArray, type NonEmptyReadonlyArray, type RemoteState } from '../../electron/shared/contracts/remoteState'
 import { getDesktopBridge } from '../desktop/bridge'
+import type { GenerationRecommendationSnapshot } from '../../electron/shared/contracts/generationRecommendationContract'
+import { ALL_CATALOG_KINDS, emptySnapshot, normalizeSnapshotPayload, type RendererCatalogSnapshot } from './modelCatalogSnapshot'
+export type { RendererCatalogSnapshot } from './modelCatalogSnapshot'
 
 /** @internal 只给测试用 */
 export const MODEL_REFRESH_EVENT = 'nomi-models-refresh'
 export type ModelQueryMode = ProfileKind | 'any-published'
 type RefreshDetail = 'openai' | 'anthropic' | 'all' | undefined
-
-export type RendererCatalogSnapshot = Readonly<{
-  revision: number
-  vendors: readonly ModelCatalogVendorDto[]
-  models: readonly ModelCatalogModelDto[]
-  mappings: readonly unknown[] | undefined
-  health: ModelCatalogHealthDto | null
-  fullModelsLoaded: boolean
-  vendorsLoaded: boolean
-  loadedKinds: ReadonlySet<BillingModelKind>
-  mappingsResolved: boolean
-  seededOptions?: ReadonlyMap<string, readonly ModelOption[]>
-}>
 
 export type CatalogStoreState = RemoteState<RendererCatalogSnapshot, Error>
 
@@ -49,22 +39,7 @@ export type ProjectedModelOptionsState = Readonly<{
 type ChannelMappingsSnapshot = Readonly<{ loaded: boolean; list: readonly unknown[] | undefined }>
 const NOT_LOADED_MAPPINGS: ChannelMappingsSnapshot = Object.freeze({ loaded: false, list: undefined })
 const EMPTY_OPTIONS: ModelOption[] = Object.freeze([]) as unknown as ModelOption[]
-const ALL_CATALOG_KINDS: ReadonlySet<BillingModelKind> = new Set(['text', 'image', 'video', 'audio', 'model3d'])
 const RESIDENT_CATALOG_KINDS: readonly NodeKind[] = ['image', 'video', 'audio', 'model3d', 'text']
-
-function emptySnapshot(revision: number): RendererCatalogSnapshot {
-  return Object.freeze({
-    revision,
-    vendors: Object.freeze([]),
-    models: Object.freeze([]),
-    mappings: undefined,
-    health: null,
-    fullModelsLoaded: false,
-    vendorsLoaded: false,
-    loadedKinds: new Set<BillingModelKind>(),
-    mappingsResolved: false,
-  })
-}
 
 const store = {
   state: { status: 'uninitialized' } as CatalogStoreState,
@@ -122,6 +97,11 @@ export function getCatalogStoreState(): CatalogStoreState {
 
 export function getCatalogStoreGeneration(): number {
   return store.generation
+}
+
+/** Only the live host snapshot may fill a new draft. A stale list cannot recommend a model. */
+export function peekGenerationRecommendations(): GenerationRecommendationSnapshot | null {
+  return currentLiveSnapshot()?.generationRecommendations ?? null
 }
 
 function defaultPublishedMode(kind?: NodeKind): ProfileKind {
@@ -240,6 +220,8 @@ function mergePartialIntoSnapshot(
     || patch.models !== undefined
     || patch.mappings !== undefined
     || patch.health !== undefined
+    || patch.generationRecommendations !== undefined
+    || patch.connectionPreview !== undefined
     || patch.fullModelsLoaded !== undefined
     || patch.vendorsLoaded !== undefined
     || patch.loadedKinds !== undefined
@@ -254,6 +236,8 @@ function mergePartialIntoSnapshot(
     models,
     mappings: patch.mappings !== undefined ? patch.mappings : base.mappings,
     health: patch.health !== undefined ? patch.health : base.health,
+    generationRecommendations: patch.generationRecommendations === undefined ? base.generationRecommendations : patch.generationRecommendations,
+    connectionPreview: patch.connectionPreview === undefined ? base.connectionPreview : patch.connectionPreview,
     fullModelsLoaded: patch.fullModelsLoaded ?? base.fullModelsLoaded,
     vendorsLoaded: patch.vendorsLoaded ?? base.vendorsLoaded,
     loadedKinds,
@@ -271,24 +255,6 @@ function mergePartialIntoSnapshot(
         ? patch.mergeBucket.kind
         : null
   return commitReadySnapshot(next, invalidatedScope)
-}
-
-function normalizeSnapshotPayload(raw: unknown): RendererCatalogSnapshot | null {
-  if (!raw || typeof raw !== 'object') return null
-  const candidate = raw as Partial<ModelCatalogSnapshotDto>
-  if (typeof candidate.revision !== 'number' || !Number.isFinite(candidate.revision)) return null
-  if (!Array.isArray(candidate.vendors) || !Array.isArray(candidate.models)) return null
-  return Object.freeze({
-    revision: candidate.revision,
-    vendors: Object.freeze([...candidate.vendors]),
-    models: Object.freeze(annotateCatalogModelContextWindows(candidate.models)),
-    mappings: Array.isArray(candidate.mappings) ? Object.freeze([...candidate.mappings]) : undefined,
-    health: candidate.health ?? null,
-    fullModelsLoaded: true,
-    vendorsLoaded: true,
-    loadedKinds: ALL_CATALOG_KINDS,
-    mappingsResolved: true,
-  })
 }
 
 /** 只在助手读模型时同步主进程版本。同一轮共享请求，目录更新之前的应答不能覆盖新结果。 */
@@ -460,6 +426,8 @@ export async function hydrateModelCatalog(
         models: Object.freeze(Array.isArray(models) ? models : []),
         mappings: mappingsResult,
         health,
+        generationRecommendations: null,
+        connectionPreview: null,
         fullModelsLoaded: true,
         vendorsLoaded: true,
         loadedKinds: ALL_CATALOG_KINDS,

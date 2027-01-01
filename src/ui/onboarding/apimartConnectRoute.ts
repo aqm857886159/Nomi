@@ -1,14 +1,12 @@
-import { APIMART_MIRROR_DOMAINS } from '../../../electron/shared/vendorDomains'
+import { APIMART_CONNECT_VENDOR_KEY, APIMART_MIRROR_DOMAINS } from '../../../electron/shared/vendorDomains'
 import { APIMART_REGISTER_URL } from '../../config/knownVendors'
 import { buildApimartUrl } from '../../../electron/shared/vendorDomains'
 import type { CanvasConnectShot } from './apimartCanvasConnectShot'
 import { readChecklist, trackOnboardingStep } from '../../workbench/onboarding/onboardingState'
 
-/** 连接页只给主账号保存凭据，不会同时接通它的其他同源账号。 */
-export const APIMART_CONNECT_VENDOR_KEY = 'apimart'
 export const NOMI_OPEN_APIMART_CONNECT_EVENT = 'nomi-open-apimart-connect'
 
-export { APIMART_MIRROR_DOMAINS, APIMART_REGISTER_URL, buildApimartUrl }
+export { APIMART_CONNECT_VENDOR_KEY, APIMART_MIRROR_DOMAINS, APIMART_REGISTER_URL, buildApimartUrl }
 
 export function buildApimartMirrorUrl(domain: (typeof APIMART_MIRROR_DOMAINS)[number]): string {
   const url = new URL(APIMART_REGISTER_URL)

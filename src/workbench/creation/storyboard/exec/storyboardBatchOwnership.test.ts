@@ -268,8 +268,8 @@ it.each(['main', 'keyframe'] as const)('B6: taking over the %s with a run exclud
 
 it('B6: a previously completed shot explicitly checked on the first card still reruns', async () => {
   const current = plan(); seed(current)
-  const n = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: current.shots[1].prompt, meta: { storyboardDesignId: 'design', shotId: 'shot-2' } })
-  useGenerationCanvasStore.getState().appendNodeRun(n.id, { id: 'before-confirmation', status: 'success' })
+  const n = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: current.shots[1].prompt, meta: { storyboardDesignId: 'design', shotId: 'shot-2', modelKey: 'gpt-image-2', modelVendor: 'apimart' } })
+  useGenerationCanvasStore.getState().appendNodeRun(n.id, { id: 'before-confirmation', status: 'success', attempt: { vendorKey: 'apimart', modelKey: 'gpt-image-2' } })
   useGenerationCanvasStore.getState().addNodeResult(n.id, imageResult('before'))
   const release = holdAnchors(), batch = editor(current).runBatch()
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1)); release(); await batch

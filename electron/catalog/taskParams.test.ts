@@ -20,6 +20,13 @@ describe("taskTemplateParams — 时长类型", () => {
   });
   it("durationSeconds / videoDuration 兜底", () => {
     expect(taskTemplateParams({ extras: { durationSeconds: 10 } }).duration).toBe(10);
+    expect(taskTemplateParams({ extras: { videoDuration: 11 } }).duration).toBe(11);
+  });
+  it("声明跟随源片的编辑时长只读明确设置的新 duration，不能拿出片测得的时长或旧兼容字段当输入", () => {
+    const extras = { modelKey: "kling-v4", modelVendor: "apimart", archetype: { id: "kling-v4", modeId: "edit" }, durationSeconds: 12, videoDuration: 9 };
+    expect(taskTemplateParams({ kind: "image_to_video", extras }).duration).toBeUndefined();
+    expect(taskTemplateParams({ kind: "image_to_video", extras: { ...extras, duration: 14 } }).duration).toBe(14);
+    expect(taskTemplateParams({ kind: "text_to_video", extras: { ...extras, archetype: { id: "kling-v4", modeId: "t2v" } } }).duration).toBe(12);
   });
   it("过了方式参数主人（带 archetype.modeId）的请求缺时长 → 整键不发；不归档案管的照旧发空串（老中转报文被升级测试钉住）", () => {
     const owned = taskTemplateParams({ extras: { archetype: { id: "happyhorse", modeId: "edit" } } });

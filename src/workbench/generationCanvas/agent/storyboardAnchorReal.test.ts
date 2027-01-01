@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { buildAgentModelEntries } from './availableModels'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
@@ -111,7 +113,11 @@ describe('real character reference at the shared storyboard write boundary', () 
       { value: 'seedance-2', vendor: 'apimart', label: 'Seedance 2', kind: 'video' },
     ])
     expect(entries).toHaveLength(2)
-    expect(normalizeStoryboardAnchorDefaults(input, entries).shots.every(shot => shot.modelKey === 'seedance-2')).toBe(true)
+    resetCatalogStoreForTests()
+    try {
+      const recommendations = publishRecommendationRows(recommendationRowsForOptions(entries.map(entry => ({ value: entry.modelId, vendor: entry.vendor ?? undefined, label: entry.label, kind: entry.kind }))))
+      expect(normalizeStoryboardAnchorDefaults(input, entries).shots.every(shot => shot.modelKey === recommendations.image_to_video.short[0].modelKey)).toBe(true)
+    } finally { resetCatalogStoreForTests() }
   })
   it('binds a real single-frame-only catalog mode and refuses an unfilled required tail', () => {
     const input = fixture()

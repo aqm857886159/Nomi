@@ -6,6 +6,7 @@ import type { GenerationRunOutcome } from '../../../generationCanvas/runner/gene
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { applyStoryboardCreate, syncFrameNodeWithPlan } from './storyboardNodeWriteBack'
 import { findShotFrameNode, requireLandedFrameId } from './storyboardNodeBinding'
+import { shotModelChoice } from '../shotRow/shotRowModel'
 import { shotParameterIssue } from './storyboardProjection'
 import {
   assertRowParameters,
@@ -196,7 +197,9 @@ export async function buildStoryboardBatchPlanRows(
       i18n.t('storyboardEditor.batch.shotLabel', { index: runtime.shot.index, text: projectPromptForDisplay(runtime.shot.prompt, []).trim() || runtime.shot.shotKind }),
       i18n.t('storyboardEditor.batch.groupShots', { count: selection.rows.length }),
       await needsOf(runtime),
-      firstFramesOnly || drafts.get(shotRowId(runtime.shot))?.length ? undefined : shotParameterIssue(ctx.plan, runtime.shot, runtime.mode, runtime.exec.node),
+      firstFramesOnly ? undefined : shotModelChoice(runtime.shot, runtime.exec.node).requiresModelSelection
+        ? i18n.t('generationCommon.composer.modelUnavailable')
+        : drafts.get(shotRowId(runtime.shot))?.length ? undefined : shotParameterIssue(ctx.plan, runtime.shot, runtime.mode, runtime.exec.node),
     )),
   ]))
 }

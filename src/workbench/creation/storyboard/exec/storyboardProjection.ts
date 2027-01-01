@@ -7,11 +7,13 @@ import { switchNodeModelRecord } from '../../../generationCanvas/nodes/nodeModel
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
+import { historicalGenerationModel, storedGenerationModel } from '../../../generationCanvas/model/historicalGenerationModel'
 import { overriddenShotFields, nodeShotField } from '../../../generationCanvas/model/storyboardOverrides'
-import { effectiveShotValue, keyframeNodeModel, modelChoiceOnNode, resolveFrameModel, resolveKeyframeModel, shotModelChoice } from '../shotRow/shotRowModel'
+import { effectiveShotValue, effectiveStoryboardModel, resolveFrameModel, resolveKeyframeModel, shotModelChoice, type EffectiveStoryboardModel } from '../shotRow/shotRowModel'
+import type { StoryboardDefaultChoice } from '../../../generationCanvas/agent/availableModels'
 import type { AgentModelEntry } from '../../../generationCanvas/agent/availableModels'
 import { storedModelName } from '../../../generationCanvas/nodes/storedModelName'
-import { landedModelOf, type PlanModelChoice, shotFrameClientId, renderShotNodePrompt, renderShotKeyframePrompt, effectiveShotDurationSec, stableShotId, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { type PlanModelChoice, shotFrameClientId, renderShotNodePrompt, renderShotKeyframePrompt, effectiveShotDurationSec, stableShotId, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
 import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import i18n from '../../../../i18n'
@@ -86,7 +88,7 @@ function framePlanForPart(shot: PlanShot, part: CompileShotOutboundPart) {
   return hit?.source.kind === 'generate' ? frameImagePlanFromSource(hit.source) : null
 }
 
-/** 旧卡的身份只用于定位。报价和实发与首次落卡一样，按画面选择或当前图片默认值决定发给谁。 */
+/** Existing generated frames retain their real address; an unused automatic frame can use the current recommendation. */
 export function projectFrameForGeneration(
   plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode,
   part: Exclude<CompileShotOutboundPart, 'shot'>, entries: ReadonlyMap<string, AgentModelEntry>, defaults: PlanModelChoice,
@@ -94,15 +96,12 @@ export function projectFrameForGeneration(
 ): Partial<GenerationCanvasNode> {
   const frame = framePlanForPart(shot, part)
   if (!frame) return {}
-  const frameDefault = frame.modelKey ? undefined : landedModelOf(frame, defaults)
-  if (frameDefault && !frameDefault.modelKey && node.meta?.modelKey) {
-    throw new Error(i18n.t('generationCommon.composer.modelUnavailable'))
-  }
-  const { mode } = part === 'keyframe'
-    ? resolveKeyframeModel(shot, defaults)
-    : resolveFrameModel(shot, part.frameId, defaults)
-  assertKeyframeReferenceBindings(mode, frame.referenceBindings)
-  return projectShotNode(plan, shot, node, part, entries, onCanvas, mode, { frameDefault })
+  const resolved = part === 'keyframe'
+    ? resolveKeyframeModel(shot, defaults, node)
+    : resolveFrameModel(shot, part.frameId, defaults, node)
+  if (resolved.requiresModelSelection || !resolved.modelKey) throw new Error(i18n.t('generationCommon.composer.modelUnavailable'))
+  assertKeyframeReferenceBindings(resolved.mode, frame.referenceBindings)
+  return projectShotNode(plan, shot, node, part, entries, onCanvas, resolved.mode, { frameChoice: resolved, requireModelIdentity: true })
 }
 
 function shouldReplaceModel(meta: Record<string, unknown>, choice: PlanModelChoice): boolean {
@@ -135,9 +134,8 @@ function numericParameterIssue(mode: ArchetypeMode, raw: Record<string, unknown>
 export function resolveShotParameterMode(
   shot: PlanShot, node?: GenerationCanvasNode | null, fallback: PlanModelChoice = {}, entries?: ReadonlyMap<string, AgentModelEntry>,
 ): ArchetypeMode | null {
-  const row = shotModelChoice(shot, node)
-  const choice = row.modelKey ? row : { ...fallback, modeId: row.modeId }
-  if (!choice.modelKey) return null
+  const choice = shotModelChoice(shot, node, fallback)
+  if (choice.requiresModelSelection || !choice.modelKey) return null
   const onNode = node?.meta?.modelKey === choice.modelKey && (!choice.modelVendor || node.meta?.modelVendor === choice.modelVendor)
   const modelVendor = choice.modelVendor ?? (onNode ? node?.meta?.modelVendor as string | undefined : undefined)
   const archetype = (entries && plannedModelSurface({ ...choice, modelKey: choice.modelKey, modelVendor }, entries)?.archetype)
@@ -178,7 +176,7 @@ export function projectShotNode(
   plan: StoryboardPlan, savedShot: PlanShot, node: GenerationCanvasNode,
   part: CompileShotOutboundPart, entryByKey: ReadonlyMap<string, AgentModelEntry>,
   onCanvas: readonly GenerationCanvasNode[], mode?: ArchetypeMode | null,
-  outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'> & { frameDefault?: PlanModelChoice },
+  outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'> & { frameChoice?: EffectiveStoryboardModel; shotDefault?: StoryboardDefaultChoice; requireModelIdentity?: boolean },
 ): Partial<GenerationCanvasNode> {
   const shot = upgradeShotReferenceUrls(savedShot, onCanvas)
   const isFramePart = part !== 'shot'
@@ -195,17 +193,22 @@ export function projectShotNode(
         ? renderShotKeyframePrompt(plan, shot)
         : compiled.prompt
   let meta: Record<string, unknown> = { ...(node.meta || {}) }
-  const { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: chosenModeId, variantId: rowVariantId } =
-    part === 'shot' ? shotModelChoice(shot, node) : outboundOptions?.frameDefault ?? modelChoiceOnNode(framePlan ?? {}, node)
+  const choice = part === 'shot'
+    ? shotModelChoice(shot, node, outboundOptions?.shotDefault ?? storedGenerationModel(meta))
+    : outboundOptions?.frameChoice ?? effectiveStoryboardModel(framePlan ?? {}, node, storedGenerationModel(meta))
+  if (outboundOptions?.requireModelIdentity && choice.requiresModelSelection) throw new Error(i18n.t('generationCommon.composer.modelUnavailable'))
+  const { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: chosenModeId, variantId: rowVariantId } = choice
   const rowModeId = part === 'shot' ? (chosenModeId ?? mode?.id) : (mode?.id ?? chosenModeId)
-  const rowParams = part === 'shot'
+  const authoredParams = part === 'shot'
     ? resolveShotParams(plan, shot)
     : typeof part === 'object'
       ? resolveFrameParams(plan, shot, part.frameId)
       : resolveKeyframeParams(plan, shot)
+  const rowParams = { ...(choice.starterResolution ? { resolution: choice.starterResolution } : {}), ...authoredParams }
   const model = { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: rowModeId, variantId: rowVariantId }
-  if (rowModelKey && (outboundOptions?.frameDefault || shouldReplaceModel(meta, model))) {
-    const planned = buildPlannedNodeMeta({ ...model, params: rowParams }, entryByKey)
+  if (!choice.requiresModelSelection && rowModelKey && shouldReplaceModel(meta, model)) {
+    const modelAuto = choice.modelAuto === true || (meta.modelAuto === true && !historicalGenerationModel(node) && !(part === 'shot' ? shot.modelKey : framePlan?.modelKey))
+    const planned = buildPlannedNodeMeta({ ...model, params: rowParams, modelAuto }, entryByKey)
     if (planned) meta = writePlannedModel(meta, node, planned)
   } else {
     writeRowParameters(meta, rowParams)
@@ -216,16 +219,14 @@ export function projectShotNode(
   if (part === 'shot' && isImageShot) {
     meta.imageDurationSec = effectiveShotDurationSec(shot)
   }
-  if (mode !== undefined) {
+  if (mode !== undefined && !(isFramePart && !mode && (!choice.modelKey || choice.requiresModelSelection))) {
     Object.assign(meta, shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart))
     if (compiled.frameOrder) meta.storyboardFrameOrder = compiled.frameOrder
     else delete meta.storyboardFrameOrder
   }
   for (const field of fields) {
-    if (field === 'prompt') continue
-    const value = nodeShotField(node, field)
-    if (field === 'modeId' || field === 'variantId') meta.archetype = { ...(meta.archetype as object), [field]: value }
-    else meta[field.startsWith('params.') ? field.slice(7) : field] = value
+    if (field === 'prompt' || field === 'modelKey' || field === 'modelVendor' || field === 'modeId' || field === 'variantId') continue
+    meta[field.startsWith('params.') ? field.slice(7) : field] = nodeShotField(node, field)
   }
   const patch: { prompt?: string; meta: Record<string, unknown> } = { meta }
   if ((node.prompt || '') !== prompt) patch.prompt = prompt
@@ -245,17 +246,17 @@ export function projectShotOntoNodeByPlanMode(
 ): Partial<GenerationCanvasNode> {
   if (part === 'keyframe' || typeof part === 'object') {
     const resolved = typeof part === 'object'
-      ? resolveFrameModel(shot, part.frameId, keyframeNodeModel(node))
-      : resolveKeyframeModel(shot, keyframeNodeModel(node))
+      ? resolveFrameModel(shot, part.frameId, storedGenerationModel(node.meta), node)
+      : resolveKeyframeModel(shot, storedGenerationModel(node.meta), node)
     // 参考图就绪可能切换模式。这里没有实时目录，别用模型号覆盖同款节点上已经报过价的显示名。
     const entries = buildModelEntryIndex(buildAgentModelEntries(resolved.modelKey ? [{
       value: resolved.modelKey, label: storedModelName([node], resolved.modelVendor, resolved.modelKey) ?? resolved.modelKey,
       vendor: resolved.modelVendor, kind: 'image',
     }] : []))
-    return projectShotNode(plan, shot, node, part, entries, onCanvas, resolved.mode)
+    return projectShotNode(plan, shot, node, part, entries, onCanvas, resolved.mode, { frameChoice: resolved })
   }
   // 用的就是节点上这个模型时，认节点上记着的档案（有的模型只有目录行上才记着是哪个档案，光凭名字认不出）。
-  const choice = shotModelChoice(shot, node)
+  const choice = shotModelChoice(shot, node, storedGenerationModel(node.meta))
   const { modelKey, modelVendor, variantId } = choice
   const onNode = modelKey === node.meta?.modelKey && modelVendor === node.meta?.modelVendor
   const archetype = archetypeForMeta({

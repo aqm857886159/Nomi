@@ -17,6 +17,8 @@ import { isModelPaused } from "../update/pausedFeatures";
 export type CatalogAvailability = {
   /** 这一行模型现在能不能用（不能就说清是哪一档）。 */
   of: (model: Model) => ModelAvailability;
+  /** Read-only projection of this exact connection after a successful credential save. */
+  ofAfterCredentialConnection: (model: Model, connectedVendorKey: string) => ModelAvailability;
   /**
    * 这家钥匙此刻的健康度。`authType === "none"` 的本地家没有钥匙可解，恒 `ok` 且**不探**。
    * 与 `of` 共用同一份 per-vendor memo：同一批里谁先问都只解一次。
@@ -42,16 +44,19 @@ export function createCatalogAvailability(
     credentialCache.set(vendorKey, status);
     return status;
   };
+  const availabilityOf = (model: Model, credentialStatus: () => ApiKeyDecryptStatus): ModelAvailability => deriveModelAvailability({
+    model,
+    vendor: vendorByKey.get(model.vendorKey) ?? null,
+    // 惰性：前面几档就否掉时压根不去开钥匙串（见 shared/modelAvailability.ts 的入参注释）。
+    credentialStatus,
+    evidence: { mappings: state.mappings },
+    paused: isModelPaused(model.vendorKey, model.modelKey),
+  });
   return {
     credentialStatusFor,
-    of: (model: Model): ModelAvailability => deriveModelAvailability({
-      model,
-      vendor: vendorByKey.get(model.vendorKey) ?? null,
-      // 惰性：前面几档就否掉时压根不去开钥匙串（见 shared/modelAvailability.ts 的入参注释）。
-      credentialStatus: () => credentialStatusFor(model.vendorKey),
-      evidence: { mappings: state.mappings },
-      paused: isModelPaused(model.vendorKey, model.modelKey),
-    }),
+    of: (model) => availabilityOf(model, () => credentialStatusFor(model.vendorKey)),
+    ofAfterCredentialConnection: (model, connectedVendorKey) => availabilityOf(model, () =>
+      model.vendorKey === connectedVendorKey ? "ok" : credentialStatusFor(model.vendorKey)),
   };
 }
 

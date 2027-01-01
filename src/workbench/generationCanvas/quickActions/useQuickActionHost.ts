@@ -4,9 +4,9 @@ import { useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { loadPromptLibraryItems, usePromptLibrary } from '../../promptLibrary/usePromptLibrary'
 import { KNOWN_VENDORS } from '../../../config/knownVendors'
-import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
+import { peekGenerationRecommendations, peekVendorDisplayName, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 import { mappingsEvidenceLoaded, useVendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
-import { allLayerSplitBlockedByCustomScript, deriveFromNode, findLayerSplitModelOption, findUpscaleModelOption, layerSplitVendorKeys, type DeriveBlockReason } from './deriveFromNode'
+import { deriveFromNode, pickDerivedModel, type DeriveBlockReason } from './deriveFromNode'
 import { QUICK_ACTIONS, type QuickActionId } from './quickActionCatalog'
 import { capabilityGuide, type QuickActionGuide } from './capabilityGuide'
 import type { RegionEditEntry } from './ImageQuickActionsToolbar'
@@ -51,30 +51,31 @@ export function useQuickActionHost({
   const library = usePromptLibrary(true)
   const editModelOptions = models.options
   const readMappings = useVendorMappingsReader()
+  const recommendations = React.useSyncExternalStore(subscribeCatalogStore, peekGenerationRecommendations, peekGenerationRecommendations)
 
   // 「这个能力此刻没有」不是死路（2026-10-06 用户拍板）：项不灰，第二行说缺什么，点了直接去补（改图、图层分离）。
   // 唯一例外是放大（2026-10-07 用户拍板）：目前没有这个模型，没有时置灰、悬停说原因，不跳转。
-  // 目录 / 渠道 mapping 还在加载时不判（不闪）；加载完仍没有才挂引导 / 置灰。点了派生却发现没有（加载中点的）也走同一条路。
+  // 目录还在加载时不判（不闪）；加载完仍没有才挂引导 / 置灰。点了派生却发现没有（加载中点的）也走同一条路。
   const missing = React.useMemo(() => {
     if (models.loading) return { upscale: false, imageEdit: false, layerSplit: false, layerSplitCustomScript: false }
-    const mappingsReady = mappingsEvidenceLoaded(readMappings)
-    const layerSplitCustomScript = mappingsReady && allLayerSplitBlockedByCustomScript(editModelOptions, readMappings)
+    const layerSplitCustomScript = recommendations?.layer_split.blockedByCustomScript === true
     return {
-      upscale: !findUpscaleModelOption(editModelOptions),
-      imageEdit: editModelOptions.length === 0,
-      layerSplit: mappingsReady && !layerSplitCustomScript && !findLayerSplitModelOption(editModelOptions, readMappings),
+      upscale: !pickDerivedModel(node, editModelOptions, 'upscale', recommendations),
+      imageEdit: !pickDerivedModel(node, editModelOptions, 'image-edit', recommendations),
+      layerSplit: !layerSplitCustomScript && !pickDerivedModel(node, editModelOptions, 'layer-split', recommendations),
       layerSplitCustomScript,
     }
-  }, [editModelOptions, models.loading, readMappings])
+  }, [editModelOptions, models.loading, node, recommendations])
 
   // 图层分离去补哪一家：有接入卡的已知供应商里、渠道线缆真能拆的，减去已经接上的（接上了还没有，说「去接它」就是错话）。
   const layerSplitGuide = React.useMemo(() => {
     const connected = new Set(editModelOptions.map((option) => option.vendor))
-    const vendors = layerSplitVendorKeys(readMappings, KNOWN_VENDORS.map((vendor) => vendor.vendorKey))
-      .filter((vendorKey) => !connected.has(vendorKey))
+    const known = new Set(KNOWN_VENDORS.map((vendor) => vendor.vendorKey))
+    const vendors = (recommendations?.layer_split.eligibleVendorKeys ?? [])
+      .filter((vendorKey) => known.has(vendorKey) && !connected.has(vendorKey))
       .map((vendorKey) => ({ vendorKey, vendorName: peekVendorDisplayName(vendorKey) ?? vendorKey }))
     return capabilityGuide('layerSplit', t, vendors)
-  }, [editModelOptions, readMappings, t])
+  }, [editModelOptions, recommendations, t])
 
   const quickActionGuides = React.useMemo(() => {
     const guides: Partial<Record<QuickActionId, QuickActionGuide>> = {}
@@ -109,7 +110,6 @@ export function useQuickActionHost({
       { sourceNodeId: node.id, actionId: id },
       {
         editModelOptions,
-        readMappings,
         resolveEffectPrompt: async (effectId) => {
           try {
             return (await loadPromptLibraryItems()).find((item) => item.id === effectId)?.prompt ?? null
@@ -125,7 +125,7 @@ export function useQuickActionHost({
       if (outcome.reason === 'no-image-model') capabilityGuide('imageEdit', t).onSelect()
       if (outcome.reason === 'no-layer-split-model') layerSplitGuide.onSelect()
     })
-  }, [editModelOptions, layerSplitGuide, node.id, readMappings, reportFeedback, t])
+  }, [editModelOptions, layerSplitGuide, node.id, reportFeedback, t])
 
   // 「改一块」点之前就说清这次用谁、为什么点不了。目录 / 渠道还在加载时不说也不拦（不闪），进去以后写字框照同一个判断说。
   const pictureSize = useRegionSourceSize(node)

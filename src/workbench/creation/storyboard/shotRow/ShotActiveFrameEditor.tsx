@@ -1,15 +1,11 @@
+import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
 import { IconAlertTriangle } from '../../../../vendor/tablerIcons'
 import { ICON_TIERS } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
-import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
-import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
-import { modeForInputs, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
-import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
-import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import type { ShotFrameExecState, ShotRowExec } from '../exec/storyboardRowStatus'
@@ -28,10 +24,11 @@ import { hasUsableResult } from '../../../generationCanvas/runner/generationScop
 import ShotReferenceStrip from './ShotReferenceStrip'
 import type { FrameMediaBox } from './shotFrameGeometry'
 import ShotFrameEditorBar, { type PreviousShotTailSource } from './ShotFrameEditorBar'
-import { framePromptId, type resolveKeyframeModel } from './shotRowModel'
+import { framePromptId, effectiveStoryboardModel, effectiveStoryboardModelOption, resolveFrameImagePlanModel, type resolveKeyframeModel } from './shotRowModel'
+import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { referenceChipNamesOf, useKeyframeReferenceHandlers } from './shotReferenceEdits'
 import type { ReferenceRow } from './shotReferencePlacement'
-import { bindingsOf, type ShotReferencePick } from './shotReferenceSlots'
+import type { ShotReferencePick } from './shotReferenceSlots'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
 
 /**
@@ -63,53 +60,6 @@ type Props = {
   onDeleteFrame: () => void
   onGenerateImage?: (() => void) | undefined
   generating?: boolean
-}
-
-function resolveActiveFrameModel(
-  plan: ReturnType<typeof frameImagePlanFromSource> | null,
-  defaultImageModel: Props['defaultImageModel'],
-  imageModelOptions: readonly ModelOption[],
-  orderedVendorKeys: readonly string[],
-) {
-  // 档案单一入口（docs/plan/2026-11-15-archetype-single-entry.md）：经 resolveModelArchetype(model, { variant }) + modeForInputs
-  const effectiveModelOption = plan
-    ? findModelOptionByIdentifier(
-      imageModelOptions,
-      plan.modelKey ?? defaultImageModel?.modelKey,
-      plan.modelVendor ?? defaultImageModel?.modelVendor,
-      orderedVendorKeys,
-    )
-    : null
-  const effectiveVariantId = plan?.modelKey ? plan.variantId : defaultImageModel?.variantId
-  const effectiveModeId = plan?.modeId ?? defaultImageModel?.modeId
-  const archetype = effectiveModelOption
-    ? resolveModelArchetype({
-      modelKey: effectiveModelOption.modelKey || effectiveModelOption.value,
-      modelAlias: effectiveModelOption.modelAlias,
-      vendorKey: effectiveModelOption.vendor,
-      meta: effectiveModelOption.meta,
-    }, { variant: { variantId: effectiveVariantId, modelId: effectiveModelOption.modelKey || effectiveModelOption.value } })
-    : null
-  let resolvedMode = null
-  if (archetype) {
-    const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap((key) => {
-      const kind = key as ArchetypeReferenceSlotKind
-      const asset = SLOT_ACCEPTS[kind]?.[0]
-      return asset ? bindingsOf(plan?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
-    })
-    resolvedMode = modeForInputs(archetype, inputs, effectiveModeId ? { modeId: effectiveModeId, chosenBy: 'unknown' } : null).mode
-  }
-  return {
-    effectiveModelOption,
-    resolved: {
-      modelKey: effectiveModelOption?.modelKey ?? effectiveModelOption?.value ?? plan?.modelKey ?? defaultImageModel?.modelKey,
-      modelVendor: effectiveModelOption?.vendor ?? plan?.modelVendor ?? defaultImageModel?.modelVendor,
-      modeId: resolvedMode?.id ?? effectiveModeId,
-      variantId: effectiveVariantId,
-      archetype,
-      mode: resolvedMode,
-    },
-  }
 }
 
 export default function ShotActiveFrameEditor({
@@ -146,14 +96,18 @@ export default function ShotActiveFrameEditor({
     frameMentionInput?.pool ?? { canvasAssets: [], projectAssets: [] },
   )
   const keyframeMention = frameMentionInput ? mentions : undefined
-  const { effectiveModelOption, resolved } = React.useMemo(
-    () => resolveActiveFrameModel(plan, defaultImageModel, imageModelOptions, orderedVendorKeys),
-    [plan, defaultImageModel, imageModelOptions, orderedVendorKeys],
-  )
+  const frameId = frameState?.nodeId ?? (frameIndex === 0 ? exec?.keyframeNode?.id : undefined)
+  const frameNode = useGenerationCanvasStore(state => state.nodes.find(node => node.id === frameId))
+    ?? (frameId === exec?.keyframeNode?.id ? exec?.keyframeNode : undefined)
+  const recommended = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys, undefined, plan ?? undefined)
+  const frameDefault = defaultImageModel ?? recommended
+  const choice = effectiveStoryboardModel(plan ?? {}, frameNode, frameDefault)
+  const effectiveModelOption = plan ? effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys) : null
+  const resolved = resolveFrameImagePlanModel(plan ?? undefined, frameDefault, frameNode, effectiveModelOption)
   const row: ReferenceRow = {
     mode: resolved.mode,
     archetype: resolved.archetype,
-    canSwitchMode: !hasUsableResult(exec?.keyframeNode) && frameState?.status !== 'generating',
+    canSwitchMode: !hasUsableResult(frameNode ?? exec?.keyframeNode) && frameState?.status !== 'generating',
   }
   const disabledAddReason = !effectiveModelOption
     ? t('storyboardEditor.frames.refNoModel')
@@ -251,7 +205,8 @@ export default function ShotActiveFrameEditor({
         frameBox={frameBox}
         projectId={projectId}
         imageModelOptions={imageModelOptions}
-        defaultImageModel={defaultImageModel}
+        defaultImageModel={frameDefault}
+        effectiveChoice={choice}
         previousShotTail={previousShotTail}
         onPatchGeneratedPlan={(patch) => {
           onUpdate((latest) => patchGeneratedFramePlanById(latest, frame.id, patch))

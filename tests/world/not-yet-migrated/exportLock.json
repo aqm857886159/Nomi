@@ -102,7 +102,6 @@
     "src/workbench/creation/storyboard/exec/storyboardDispatchAdversarial.test.ts",
     "src/workbench/creation/storyboard/exec/storyboardDispatchSeam.test.ts",
     "src/workbench/generationCanvas/adapters/modelOptionsAdapter.test.ts",
-    "src/workbench/generationCanvas/agent/storyboardDefaults.snapshot.test.ts",
     "src/workbench/generationCanvas/components/batchPlanPreview.eta.test.ts",
     "src/workbench/generationCanvas/components/canvasStageDrop.test.ts",
     "src/workbench/generationCanvas/components/useCanvasScreenshotCaptureProjectContext.test.ts",

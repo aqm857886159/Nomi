@@ -8,14 +8,14 @@ import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/genera
 import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { normalizeReferenceListMeta } from './controls/referenceList'
-import { replaceCustomCapabilityContractMeta, type ModelArchetype } from '../../../../electron/shared/modelArchetypes'
+import { replaceCustomCapabilityContractMeta, variantRecordedInMeta, type ModelArchetype } from '../../../../electron/shared/modelArchetypes'
 import {
-  buildModelControls,
-  isAspectRatioControl,
+  declaredNodeModelControls,
+  defaultPatchForControls,
   resetNodeParameters,
   nodeSelectedModelAddress,
 } from './controls/parameterControlModel'
-import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode, ensureArchetypeNodeMeta, withStarterTier } from './controls/archetypeMeta'
+import { resolveHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode, ensureArchetypeNodeMeta, withStarterTier } from './controls/archetypeMeta'
 import type { ResolvedAutoGenerationModel } from '../../../config/autoGenerationModel'
 import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
 import { applyVideoAspectSeed, seedVideoAspectForModeSwitch, videoAspectSeedPatch } from './videoAspectSeed'
@@ -87,13 +87,17 @@ export function resolveNodeModelChange({
   const nextOption = findModelOptionByIdentifier(modelOptions, value, vendor)
   const isImageLike = isImageLikeGenerationNodeKind(node.kind)
   const isVideoLike = isVideoLikeGenerationNodeKind(node.kind)
-  const previousControls = resolveRenderedControls(currentOption, currentMeta, isImageLike, isVideoLike, { node: { ...node, meta: currentMeta }, graph: { nodes, edges } })
-  const controls = buildModelControls(nextOption?.meta, isImageLike, isVideoLike)
-  const resolved = resetNodeParameters(currentMeta, previousControls, controls)
   const nextArchetype = resolveArchetypeForOption(nextOption, { variantId: undefined, modelId: nextOption?.modelKey })
+  const currentArchetype = currentOption ? resolveArchetypeForOption(currentOption, variantRecordedInMeta(currentMeta, currentAddress.modelKey)) : previousArchetype
+  const declared = [
+    ...declaredNodeModelControls(currentOption?.meta, currentArchetype, isImageLike, isVideoLike),
+    ...declaredNodeModelControls(nextOption?.meta, nextArchetype, isImageLike, isVideoLike),
+  ]
+  // 先让所有旧参数让位；否则新方式的联动约束仍会按旧模型的档位算。
+  const cleared = resetNodeParameters(currentMeta, declared, []).params
 
   const baseMeta = replaceCustomCapabilityContractMeta(
-    resolved.params,
+    cleared,
     nextOption?.meta,
   )
   let nextMeta: Record<string, unknown> = {
@@ -115,22 +119,24 @@ export function resolveNodeModelChange({
     delete nextMeta.archetype
   } else {
     nextMeta = withStarterTier(carryHumanModePreference(nextMeta, previousArchetype, nextArchetype), nextArchetype, starter)
+    nextMeta = ensureArchetypeNodeMeta(nextMeta, nextArchetype, 'selection') ?? nextMeta
   }
+
+  const nextNode = { ...node, meta: nextMeta }
+  const nextGraph = { nodes: nodes.map((item) => (item.id === node.id ? nextNode : item)), edges }
+  const context = { node: nextNode, graph: nextGraph }
+  const controls = resolveRenderedControls(nextOption ?? null, nextMeta, isImageLike, isVideoLike, context)
+  const resolved = resetNodeParameters(currentMeta, declared, controls)
+  nextMeta = { ...nextMeta, ...defaultPatchForControls(controls), ...(nextArchetype && starter ? { resolution: nextMeta.resolution } : {}) }
 
   // 换模型 = 重铺全部默认值（比例也在内，不让「明确选过」），默认值只问唯一出处（带入沿用后的方式，让编辑方式保留 auto）。
   if (isVideoLike) {
-    const nextNode = { ...node, meta: nextMeta }
-    const nextGraph = { nodes: nodes.map((item) => (item.id === node.id ? nextNode : item)), edges }
-    const nextMode = nextArchetype ? resolveRenderedMode(nextOption ?? null, nextMeta, true, { node: nextNode, graph: nextGraph }) : null
-    const modeControls = nextArchetype
-      ? resolveRenderedControls(nextOption ?? null, nextMeta, isImageLike, true, { node: nextNode, graph: nextGraph })
-      : []
-    const aspectControls = modeControls.some(isAspectRatioControl) ? modeControls : controls
+    const nextMode = resolveRenderedMode(nextOption ?? null, nextMeta, true, context)
     const aspectPatch = videoAspectSeedPatch({
       nodeId: node.id,
       nodes: nextGraph.nodes,
       edges,
-      controls: aspectControls,
+      controls,
       meta: currentMeta,
       mode: nextMode,
       respectExplicit: false,
@@ -138,8 +144,7 @@ export function resolveNodeModelChange({
     nextMeta = applyVideoAspectSeed(nextMeta, aspectPatch)
   }
 
-  const carriedMeta = carryRetiredVoice(currentAddress, nextOption, nextMeta)
-  const meta = nextArchetype ? ensureArchetypeNodeMeta(carriedMeta, nextArchetype, 'selection') ?? carriedMeta : carriedMeta
+  const meta = carryRetiredVoice(currentAddress, nextOption, nextMeta)
   const changes = resolved.changes.filter(change => Object.is(meta[change.key], change.to))
   return { patch: { meta, ...(nextOption ? clearRetiredFailure(node) : {}) }, changes }
 }
@@ -152,8 +157,9 @@ export function buildModeSwitchMeta(
   graph: { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] },
   option: ModelOption | null,
 ): Record<string, unknown> {
-  const nextMeta = applyHumanModeChoice(node.meta || {}, archetype, modeId)
-  if (!isVideoLikeGenerationNodeKind(node.kind)) return nextMeta
+  const previous = effectiveArchetypeMode(archetype, node, graph).mode
+  const { meta: nextMeta, modeChanged } = resolveHumanModeChoice(node.meta || {}, archetype, modeId, previous.id)
+  if (!isVideoLikeGenerationNodeKind(node.kind) || !modeChanged) return nextMeta
   return seedVideoAspectForModeSwitch({
     node,
     nextMeta,

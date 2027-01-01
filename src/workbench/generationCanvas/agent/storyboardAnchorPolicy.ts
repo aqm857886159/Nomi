@@ -1,4 +1,4 @@
-import { pickStoryboardDefaultModel, type AgentModelEntry } from './availableModels'
+import { storyboardDefaultForTask, type AgentModelEntry } from './availableModels'
 import { appendBinding, bindingsOf } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import { slotAsArray } from '../nodes/controls/archetypeMeta'
 import { resolveModelArchetype } from '../../../../electron/shared/modelArchetypes'
@@ -10,6 +10,9 @@ import { placeShotInputs } from '../../../../electron/shared/storyboard/shotInpu
 import { resolveShotModeFromInputs } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isVisualAnchor } from './storyboardPromptCompiler'
+import { resolveShotParams } from './storyboardShotScope'
+import { patchStoryboardSubject } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
+import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import i18n from '../../../i18n'
 
 /**
@@ -79,15 +82,21 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
     const sameModel = shot.modelKey
       ? entries.filter(candidate => candidate.kind === kind && candidate.modelId === shot.modelKey && (!shot.modelVendor || candidate.vendor === shot.modelVendor))
       : []
+    const automatic = shot.modelKey ? undefined : storyboardDefaultForTask(entries, kind === 'image' ? 'image_edit' : 'image_to_video', { duration: shot.durationSec })
     const entry = shot.modelKey
       ? pickImplicitVendorMatch(sameModel, candidate => candidate.vendor, orderedVendorKeys)
-      : pickStoryboardDefaultModel(entries, kind, orderedVendorKeys)
+      : entries.find(candidate => candidate.kind === kind && candidate.modelId === automatic?.modelKey && candidate.vendor === automatic?.modelVendor)
+    const starter = automatic?.starterResolution
+    const baseShot = starter && resolveShotParams(plan, shot).resolution === undefined
+      ? patchStoryboardSubject(plan, stableShotId(shot), { parameters: { resolution: starter } }) as PlanShot
+      : shot
+    const chosenShot = automatic?.variantId ? { ...baseShot, variantId: automatic.variantId } : baseShot
     if (!entry) throw new Error(i18n.t('storyboardEditor.anchorPolicy.catalogMissing', { index: shot.index }))
     const archetype = resolveModelArchetype({ modelKey: entry.modelId, modelAlias: entry.modelAlias,
-      vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: shot.variantId, modelId: entry.modelId } })
+      vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: chosenShot.variantId, modelId: entry.modelId } })
     const modes = archetype?.modes.filter(mode => entry.modes.some(candidate => candidate.modeId === mode.id)) ?? []
     const referenceModes = modes.filter(mode => mode.slots.some(slot => slot.kind === 'image_ref' || slot.kind === 'first_frame'))
-    if (!referenceModes.length) return { ...shot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}) }
+    if (!referenceModes.length) return { ...chosenShot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}) }
     // The model may put an anchor in an edge-named/unknown bucket. Only an
     // exact anchor-id + URL proof allows rebinding it; authored declared slots
     // and unrelated unknown inputs retain their original semantics.
@@ -130,7 +139,7 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
         return count < required.min || (required.max !== undefined && count > required.max)
       })) continue
       if (mode.maxTotalReferences !== undefined && mode.slots.reduce((sum, slot) => sum + bindingsOf(bindings, slot.kind).length, 0) > mode.maxTotalReferences) continue
-      return { ...shot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}), modeId: shot.modeId === mode.id ? mode.id : undefined, referenceBindings: bindings }
+      return { ...chosenShot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}), modeId: shot.modeId === mode.id ? mode.id : undefined, referenceBindings: bindings }
     }
     throw new Error(i18n.t('storyboardEditor.anchorPolicy.capacityExceeded', { index: shot.index }))
   })

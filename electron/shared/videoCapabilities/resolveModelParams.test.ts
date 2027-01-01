@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parametersAfterEdit, parametersAfterModelSwitch, parametersForPlannedNode, plannedShotDuration, reviewShotParameters } from './resolveModelParams'
+import { parametersAfterEdit, parametersAfterModelSwitch, parametersAfterModeSwitch, parametersForPlannedNode, plannedShotDuration, reviewShotParameters } from './resolveModelParams'
 import type { ModelParameterControl } from './types'
 
 const controls: ModelParameterControl[] = [
@@ -61,6 +61,16 @@ describe('resolveModelParams / existing policies', () => {
       .toEqual({ keep: 2, duration: 6, quality: '720p', steps: 5, sound: false })
   })
 
+  it('uses the new mode default for an old default, keeps explicit values and omits source-follow values', () => {
+    const old = [controls[0]!, { ...controls[2]!, options: [5, 8, 10].map(value => ({ value, label: String(value) })) }]
+    const next = [{ ...controls[0]!, defaultValue: undefined, omitToFollowSource: true as const }, { ...old[1]!, defaultValue: 8 }]
+    expect(parametersAfterModeSwitch(old, next, { duration: 12, steps: '5', keep: 1 })).toEqual({ params: { steps: 8, keep: 1 }, changes: [
+      { key: 'duration', from: 12, to: undefined, reason: 'reset', details: {} },
+      { key: 'steps', from: '5', to: 8, reason: 'reset', details: {} },
+    ] })
+    expect(parametersAfterModeSwitch(old, next, { steps: 10, keep: 1 }).params).toEqual({ steps: 10, keep: 1 })
+  })
+
   it('keeps encoded legacy defaults opaque, including their stored aliases', () => {
     const storedDefaults = { durationSeconds: 5, videoDuration: 5 }
     expect(parametersAfterModelSwitch([{ key: 'length', storedDefaults }], { keep: 1 }).params)
@@ -75,9 +85,15 @@ describe('resolveModelParams / existing policies', () => {
     expect(result.changes[0]?.details).toEqual({ key: 'unknown' })
   })
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, 3, 20, 7.5])('uses existing range semantics for %s', duration => {
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 3, 20, 7.49, 7.51])('uses existing range semantics for %s', duration => {
     const result = reviewShotParameters(controls, { duration }, range, duration)
     expect(result.params.duration).toBe(Number.isFinite(duration) ? Math.min(15, Math.max(4, Math.round(duration))) : 4)
+  })
+
+  it('keeps the shorter tie after replacing integer options with a range', () => {
+    for (const limits of [range, { ...range, enum: [7, 8] }]) {
+      expect(reviewShotParameters(controls, { duration: 7.5 }, limits, 7.5).params.duration).toBe(7)
+    }
   })
 
   it('keeps review nearest-enum ties and one-sided numeric range behavior', () => {

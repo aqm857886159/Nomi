@@ -21,7 +21,7 @@ import { generationNodeExecutor, type GenerationNodeExecutor } from './generatio
 import { resolveSingleNodeResendPrompt } from './canvasNodeTask'
 import { singleNodeSpendCard } from '../spend/shownQuote'
 import { autoSaveGenerated } from './autoSaveGenerated'
-import { trackActiveCanvasRun } from './nodeSubmitInFlight'
+import { reserveSingleGeneration, trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresGenerationRequote, requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { startWriting } from './textGenerationDocument'
@@ -475,7 +475,6 @@ export async function runGenerationNodesBatch(
  * 单节点生成/重试/生成变体的轻确认 + 跑。要花钱的走单镜 Run（这一下点击就是批准，主进程记账）；文本走流式口，本地 ComfyUI 用 Run 保存收据。
  * rerun=true 是「基于此生成变体」：先复制出新节点再跑；普通重新生成走 regenerateNodeInPlace。
  */
-const preparingSingleGeneration = new Map<string, symbol>()
 type SingleNodeRunOptions = {
   /** 任务中心合并卡上已经问过这一笔。 */
   shown?: PriceCandidate
@@ -501,17 +500,9 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
   // 一旦提交，运行归原项目（target），之后切页/切项目都不取消它。
   const project = withProjectAction((issued) => issued)
   if (!project) return 'unavailable'
-  const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
-  if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
   if (isHeldByItsBatch(nodeId, opts)) return 'nothing-to-run'
-  const intent = Symbol()
-  preparingSingleGeneration.set(preparingKey, intent)
-  const ready = (preparing = false) => {
-    if (preparing && preparingSingleGeneration.has(preparingKey) && preparingSingleGeneration.get(preparingKey) !== intent) return false
-    if (preparing) preparingSingleGeneration.set(preparingKey, intent)
-    else if (preparingSingleGeneration.get(preparingKey) === intent) preparingSingleGeneration.delete(preparingKey)
-    return true
-  }
+  const ready = reserveSingleGeneration(project.binding.projectId, nodeId)
+  if (!ready) return 'nothing-to-run'
   let releasePrices: (() => void) | undefined
   let optimisticRunId: string | undefined
   const clearAttempt = async () => {

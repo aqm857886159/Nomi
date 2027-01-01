@@ -23,7 +23,10 @@ import {
   listModelCatalogMappings,
   listModelCatalogModels,
   listModelCatalogVendors,
+  readPersistedCatalogSnapshot,
+  setGenerationRecommendationHealth,
 } from "./catalog/catalogStore";
+import { registerGenerationRecommendationHealthIpc } from "./catalog/generationRecommendationHealthIpc";
 import { readLaneAgentModelSnapshot } from "./agentLane/laneDesktopAvailableModels";
 import { installCatalogBroadcaster } from "./catalog/catalogBroadcast";
 import { projectRendererCatalogModel } from "./catalog/catalogModelAvailability";
@@ -436,6 +439,7 @@ function registerIpc(): void {
   ipcMain.handle("nomi:model-catalog:mappings:list", (event, params) => { assertTrustedSender(event); return listModelCatalogMappings(params).map(projectRendererCatalogMapping); });
   ipcMain.handle("nomi:model-catalog:health", (event) => { assertTrustedSender(event); return getModelCatalogHealth(); });
   ipcMain.handle("nomi:model-catalog:snapshot", (event) => { assertTrustedSender(event); return getModelCatalogSnapshot(); });
+  registerGenerationRecommendationHealthIpc(setGenerationRecommendationHealth, () => readPersistedCatalogSnapshot().models);
   registerSyncIpc("nomi:model-catalog:vendor:upsert", upsertRendererCatalogVendor);
   registerSyncIpc("nomi:model-catalog:vendor:delete", deleteModelCatalogVendor);
   registerSyncIpc("nomi:model-catalog:vendor-api-key:clear", clearModelCatalogVendorApiKey);

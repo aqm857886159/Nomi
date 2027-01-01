@@ -493,7 +493,7 @@ try {
   // （内置可用的那个档案声明了比例 + 清晰度，pill 只是按 v1.1 的口径挑两个值报），
   // 所以真机这一侧只量得到「多参数 → 面板、不走直出」这半边；
   // 只有一项的面板（Agnes Image 只声明一个「尺寸」）由设计实验室 `composer-bar-panel-solo-direct` 那一格守：
-  // 2026-11-14 起它也是同一只 320 面板，选完不关。
+  // 2026-11-14 起它也是同一只面板，按内容定宽，选完不关。
   check(
     `图片节点是多参数（${imageOpen.panelControlKeys.join(' / ')}），面板里摊开不止一组`,
     imageOpen.panelControlKeys.length > 1,

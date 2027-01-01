@@ -4,8 +4,8 @@ import { collectShotEdits, noteUnlinkedCards, rejectInvalidShots, settingReceipt
 import { catalogRowFor } from "./modelAdmissionSchema";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
-import { admitShotIdentity, declaredModeForModel, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
-import { GenerationRefusal, refuseArgument } from "./transportFailure";
+import { admitShotIdentity, declaredModeForModel, draftModelForTaskKind, pinAssetReference, resolvePatchedModel, type ResolveAssetReferenceIdentity, type SemanticGenerationCandidateDeps } from "./semanticGenerationCandidate";
+import { GenerationRefusal, refuseArgument, refuseGeneration } from "./transportFailure";
 import type { ModuleRegistry } from "./moduleRegistry";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
@@ -24,7 +24,7 @@ import { filmAndClipSeconds } from "../shared/storyboard/storyboardPlan";
 import { paramSeconds, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
 import { isShotStill, resolveAnchorIds, shotStillId } from "../shared/visualAnchorKind";
 import { GENERATION_DEFAULT_TASK_KINDS } from "../shared/contracts/generationModelDefaultsContract";
-import { needsLongClip, starterVideoModelFor } from "../shared/generationAutoPolicy";
+import { needsLongClip } from "../shared/generationAutoPolicy";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
 
 /** Validate all edits, including document and canvas batches, before committing the first group. */
@@ -159,13 +159,19 @@ function followNewcomerPick(
   patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>,
   defaultFor: SemanticGenerationCandidateDeps["defaultModelForTaskKind"],
 ): Partial<Omit<PlanCandidate, "candidateId" | "revision">> {
-  if (!base.modelAuto) return patch;
+  if (!base.modelAuto || base.sealedContractHash) return patch;
   if (patch.modelId || patch.providerId || patch.variantId) return { ...patch, modelAuto: null };
   const parameters = mergeNamedParameters(base.parameters, patch.parameters);
   if (needsLongClip(parameters) === needsLongClip(base.parameters)) return patch;
   const taskKind = GENERATION_DEFAULT_TASK_KINDS.find((kind) => sameTaskKind(kind, patch.mode ?? base.mode));
-  const starter = taskKind && defaultFor?.(taskKind)?.starter;
-  return { ...patch, ...(starter && starterVideoModelFor(starter, parameters)) };
+  if (!taskKind) return patch;
+  const picked = draftModelForTaskKind(defaultFor, taskKind, parameters);
+  if (!picked) refuseGeneration({ code: "no_default_model", field: "candidate.modelId", media: "video" });
+  return {
+    ...patch, providerId: picked.providerId, modelId: picked.modelId,
+    ...(picked.variantId ? { variantId: picked.variantId } : {}),
+    ...(picked.source !== "starter" ? { modelAuto: null } : {}),
+  };
 }
 
 /**

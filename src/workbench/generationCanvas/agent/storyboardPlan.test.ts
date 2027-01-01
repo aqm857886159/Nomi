@@ -3,6 +3,11 @@ import { effectiveShotDurationSec, storyboardPlanToCreateNodesArgs, storyboardSh
 import { buildAnchorSheetPrompt } from './storyboardPromptCompiler'
 import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { storyboardProfileForKey } from './storyboardProfiles'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
+import { buildAgentModelEntries } from './availableModels'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
+import { type ModelOption } from '../../../config/models'
 
 const PLAN: StoryboardPlan = {
   title: '雨夜追凶',
@@ -706,4 +711,32 @@ describe('整片默认 → 落画布节点参数（film-level passthrough）', (
     expect(parsed.aspectRatio).toBe('9:16')
     expect(storyboardPlanToCreateNodesArgs(parsed).nodes[0]?.params?.aspect_ratio).toBe('9:16')
   })
+})
+
+
+it('materializes different host identities for short and long new storyboard shots and marks only genuinely automatic frames', () => {
+  const options: ModelOption[] = [
+    { value: 'gpt-image-2.6-sunburst', vendor: 'apimart', label: 'Sunburst', kind: 'image' },
+    { value: 'doubao-seedance-2.0', vendor: 'apimart', label: 'Seedance 2.0', kind: 'video' },
+    { value: 'doubao-seedance-2.5', vendor: 'apimart', label: 'Seedance 2.5', kind: 'video' },
+  ]
+  const entries = buildModelEntryIndex(buildAgentModelEntries(options))
+  resetCatalogStoreForTests()
+  try {
+    publishRecommendationRows(recommendationRowsForOptions(options), { schemaVersion: 2, byKind: {}, starterVideoResolution: '480p' })
+    const plan: StoryboardPlan = { title: 'Short and long', anchors: [], shots: [
+      { index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: 'Short', frames: [{ id: 'first', role: 'first', source: { kind: 'generate', prompt: 'Opening frame' } }] },
+      { index: 2, shotKind: 'video', durationSec: 16, anchorIds: [], prompt: 'Long' },
+      { index: 3, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: 'Explicit', modelKey: 'doubao-seedance-2.5', modelVendor: 'apimart', params: { resolution: '720p' } },
+    ] }
+    const { nodes } = storyboardPlanToCreateNodesArgs(plan, { modelEntries: entries })
+    const byId = (clientId: string) => nodes.find(node => node.clientId === clientId)!
+    expect(byId('shot-1')).toMatchObject({ modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', variantId: 'mini', modelAuto: true, params: { resolution: '480p', duration: 5 } })
+    expect(byId('shot-2')).toMatchObject({ modelKey: 'doubao-seedance-2.5', modelVendor: 'apimart', modelAuto: true, params: { resolution: '480p', duration: 16 } })
+    expect(byId('shot-3')).toMatchObject({ modelKey: 'doubao-seedance-2.5', modelVendor: 'apimart', params: { resolution: '720p' } })
+    expect(byId('shot-3').modelAuto).toBeUndefined()
+    const frame = nodes.find(node => node.storyboardKeyframe)!
+    expect(frame).toMatchObject({ modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart', modelAuto: true })
+    expect(buildPlannedNodeMeta(frame, entries)).toMatchObject({ modelKey: frame.modelKey, modelAuto: true })
+  } finally { resetCatalogStoreForTests() }
 })

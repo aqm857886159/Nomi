@@ -1,0 +1,6 @@
+# node-composer-bar/voice-model-default
+按钮 「Seed Audio 1.5」 语义名：模型 图标：chevron-down
+按钮 「选音色」 语义名：音色 · 选音色 图标：chevron-down
+按钮 「参数」 语义名：生成参数 图标：chevron-down
+分组「写提示词」
+  按钮 「高级设置」 图标：adjustments-horizontal

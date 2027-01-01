@@ -24,6 +24,7 @@ import {
   keepUsableModelRows,
   notifyModelOptionsRefresh,
   peekCatalogModelOptions,
+  peekGenerationRecommendations,
   peekLastGoodModelOptions,
   preloadModelOptions,
   resetCatalogStoreForTests,
@@ -33,6 +34,7 @@ import {
 import { deriveModelCatalogStatus } from './modelCatalogStatus'
 import { derivePublishedExecution } from '../../electron/shared/modelPublication'
 import type { ModelAvailability } from '../../electron/shared/modelAvailability'
+import { GENERATION_RECOMMENDATION_TASK_KINDS } from '../../electron/shared/contracts/generationRecommendationContract'
 
 const row = (modelKey: string, publishedModes: string[] = ['text_to_image'], meta?: unknown) => ({
   modelKey,
@@ -454,11 +456,23 @@ describe('applyPushedCatalogSnapshot monotonic revision & single-store tri-state
     resetCatalogStoreForTests()
     expect(getCatalogStoreState().status).toBe('uninitialized')
     expect(selectModelOptionsState('image').status).toBe('loading')
+    expect(peekGenerationRecommendations()).toBeNull()
+    const recommendations = (modelKey: string) => Object.fromEntries(GENERATION_RECOMMENDATION_TASK_KINDS.map((task) => {
+      const choices = task === 'text_to_image' ? [{ vendorKey: 'relay', modelKey }] : []
+      return [task, { saved: null, short: choices, long: choices }]
+    }))
 
+    const preview = (key: string) => ({ vendorKey: 'apimart', changes: { text_to_image: recommendations(key).text_to_image } })
+    const previewFromStore = () => {
+      const state = getCatalogStoreState()
+      return state.status === 'ready' ? state.data.connectionPreview : null
+    }
     const v2 = {
       revision: 2,
       vendors: [{ key: 'relay', name: 'Relay v2', enabled: true, authType: 'none' }],
       models: [row('model-v2')],
+      generationRecommendations: recommendations('model-v2'),
+      connectionPreview: preview('preview-v2'),
       mappings: [],
       health: {
         ok: true,
@@ -471,20 +485,31 @@ describe('applyPushedCatalogSnapshot monotonic revision & single-store tri-state
     expect(applyPushedCatalogSnapshot(v2)).toBe('applied')
     expect(selectModelOptionsState('image').status).toBe('ready')
     expect(selectModelOptionsState('image').options.map((o) => o.value)).toEqual(['model-v2'])
+    expect(peekGenerationRecommendations()?.text_to_image.short[0]?.modelKey).toBe('model-v2')
+    expect(Object.isFrozen(peekGenerationRecommendations()?.text_to_image.short[0])).toBe(true)
+    expect(previewFromStore()?.recommendations.text_to_image.short[0]?.modelKey).toBe('preview-v2')
+    expect(Object.isFrozen(previewFromStore()?.recommendations.text_to_image.short[0])).toBe(true)
 
     // Out-of-order older packet (revision 1) must be discarded without overwriting v2.
-    const staleV1 = { ...v2, revision: 1, models: [row('model-v1-stale')] }
+    const staleV1 = { ...v2, revision: 1, models: [row('model-v1-stale')], generationRecommendations: recommendations('model-v1-stale'), connectionPreview: preview('preview-v1-stale') }
     expect(applyPushedCatalogSnapshot(staleV1)).toBe('stale_ignored')
     expect(selectModelOptionsState('image').options.map((o) => o.value)).toEqual(['model-v2'])
+    expect(peekGenerationRecommendations()?.text_to_image.short[0]?.modelKey).toBe('model-v2')
+
+    expect(previewFromStore()?.recommendations.text_to_image.short[0]?.modelKey).toBe('preview-v2')
 
     // Invalid payload returns invalid_payload so callers can fall back to explicit refresh.
     expect(applyPushedCatalogSnapshot(undefined)).toBe('invalid_payload')
     expect(applyPushedCatalogSnapshot({ revision: 'bad' })).toBe('invalid_payload')
 
     // Newer revision 3 cleanly advances store.
-    const v3 = { ...v2, revision: 3, models: [row('model-v3')] }
+    const v3 = { ...v2, revision: 3, models: [row('model-v3')], generationRecommendations: recommendations('model-v3'), connectionPreview: null }
     expect(applyPushedCatalogSnapshot(v3)).toBe('applied')
     expect(selectModelOptionsState('image').options.map((o) => o.value)).toEqual(['model-v3'])
+    expect(peekGenerationRecommendations()?.text_to_image.short[0]?.modelKey).toBe('model-v3')
+    expect(previewFromStore()).toBeNull()
+    notifyModelOptionsRefresh()
+    expect(peekGenerationRecommendations()).toBeNull()
     resetCatalogStoreForTests()
   })
 

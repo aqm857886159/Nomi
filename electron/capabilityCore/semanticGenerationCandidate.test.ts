@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { PlanCandidate } from "./executionContract";
 import { createModuleRegistry } from "./moduleRegistry";
 import {
   admitShotIdentity,
   declaredModeForModel,
+  declaredDefaultDeviations,
   isLongFormGenerationRequest,
   pinAssetReference,
   requestedVideoDurationSeconds,
@@ -153,6 +154,39 @@ describe("semantic generation candidate", () => {
     }]);
     expect(declaredModeForModel(spelled, "fixture", "hyphen-image", "text_to_image")).toBe("text-to-image");
     expect(declaredModeForModel(spelled, "fixture", "clip-model", "text_to_image")).toBeUndefined();
+  });
+
+  it("a suggested identity and the newcomer starter never resolve an explicitly named same-model ambiguity", () => {
+    const sameModel = { modelId: "video-model", modes: ["text_to_video"], parameterSchema: {}, capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } };
+    const twins = createModuleRegistry([{
+      moduleId: "generation.single-shot", version: "test", inputKinds: ["text"], outputKinds: ["video"], modes: ["text_to_video"],
+      parameterSchema: {}, assetInputSchema: {}, providers: [{ providerId: "a", models: [sameModel] }, { providerId: "b", models: [sameModel] }],
+    }]);
+    const choice = { moduleId: "generation.single-shot" as const, providerId: "a", modelId: "video-model", mode: "text_to_video" as const };
+    const starter = { resolution: "480p" as const, short: choice, long: null };
+    const recommendation = vi.fn(() => choice);
+    const defaultFor = Object.assign(() => ({ ...choice, starter }), { recommendationForTaskKind: recommendation });
+    const params = { prompt: "waves", taskKind: "text_to_video", modelId: "video-model" };
+    const create = (fields: Record<string, unknown> = {}) => semanticCandidateFromParams({ operationId: "op-name", params: { ...params, ...fields }, candidateFrom: parse, registry: twins, defaultModelForTaskKind: defaultFor });
+    expect(() => create()).toThrow(/several providers/);
+    const explicit = create({ providerId: "b" });
+    expect(explicit.providerId).toBe("b");
+    expect(declaredDefaultDeviations([{ params, candidate: explicit }], defaultFor)).toEqual([]);
+    expect(recommendation).not.toHaveBeenCalled();
+    expect(semanticCandidateFromParams({ operationId: "op-saved", params, candidateFrom: parse, registry: twins, defaultModelForTaskKind: () => choice }).providerId).toBe("a");
+  });
+
+  it("keeps an existing saved default and refuses an unnamed long clip when the owner has no legal long recommendation", () => {
+    const choice = { moduleId: "generation.single-shot" as const, providerId: "fixture", modelId: "video-model", mode: "text_to_video" as const };
+    const recommendation = vi.fn(() => undefined);
+    const params = { prompt: "waves", taskKind: "text_to_video", parameters: { duration: 20 } };
+    const create = (defaultModelForTaskKind: typeof saved) => semanticCandidateFromParams({ operationId: "op-long", params, candidateFrom: parse, registry, defaultModelForTaskKind });
+    const saved = Object.assign(() => choice, { recommendationForTaskKind: recommendation });
+    expect(create(saved)).toMatchObject({ modelId: "video-model", parameters: { duration: 20 } });
+    expect(recommendation).not.toHaveBeenCalled();
+    const starter = Object.assign(() => ({ ...choice, starter: { resolution: "480p" as const, short: choice, long: null } }), { recommendationForTaskKind: recommendation });
+    expect(() => create(starter)).toThrow(/No video model was named/);
+    expect(recommendation).toHaveBeenCalledWith("text_to_video", { duration: 20 });
   });
 
   it("uses the live registry when no saved default exists", () => {

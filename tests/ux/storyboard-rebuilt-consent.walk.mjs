@@ -1,0 +1,197 @@
+#!/usr/bin/env node
+// #582: confirm a storyboard, pause its reference wave on a real local provider,
+// delete the old shot in the canvas, release the reference, then inspect the actual
+// second card, main-process run ledger and vendor create calls. No external calls.
+// pnpm run build && NOMI_WALK_OUT=/tmp/consent node tests/ux/storyboard-rebuilt-consent.walk.mjs
+import fs from 'node:fs'
+import path from 'node:path'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { buildWorld } from './_world.mjs'
+import { createAgentRuntimeFixture, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
+import { clickOrFail, expect, screenshotSettled } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { canvasFitView, collapseAgentPanel, switchGenerationView, switchWorkspace } from './_shell.mjs'
+import { readProject } from './agent-runtime-walk-support.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+
+const cases = [
+  { name: 'same', old: FIXTURE_APIMART_MODEL, next: FIXTURE_APIMART_MODEL, known: true },
+  { name: 'changed', old: FIXTURE_APIMART_MODEL, next: 'gemini-nano-banana-2.1-ext', known: true },
+  { name: 'unknown-changed', old: FIXTURE_APIMART_MODEL, next: 'gemini-nano-banana-2.1-ext', known: false },
+  { name: 'unknown-same', old: FIXTURE_APIMART_MODEL, next: FIXTURE_APIMART_MODEL, known: false },
+]
+const selected = process.env.NOMI_CONSENT_CASE
+if (selected && !cases.some(item => item.name === selected)) throw new Error(`unknown scenario: ${selected}`)
+const locale = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
+const out = process.env.NOMI_WALK_OUT ?? makeTempDir('nomi-rebuild-consent-evidence-')
+const DESIGN = 'sb-consent'
+const PROJECT = 'project-rebuild-consent'
+const OLD_NODE = 'old-shot-two'
+const PROMPT = 'Consent proof shot two white sailboat'
+const timeout = stationTimeout({ operations: 5 })
+
+async function runScenario(scenario) {
+  const root = makeTempDir(`nomi-rebuild-consent-${scenario.name}-`)
+  const fixtureSettings = path.join(root, 'fixture-settings')
+  const userDataDir = path.join(root, 'user-data')
+  const evidence = path.join(out, scenario.name)
+  fs.mkdirSync(evidence, { recursive: true })
+  const log = path.join(evidence, 'network.jsonl')
+  const report = { scenario, checkpoints: [], posts: [] }
+  const record = (step, value) => { report.checkpoints.push({ step, value }); console.log(scenario.name, step, JSON.stringify(value)) }
+  const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: fixtureSettings, userDataDir, appName: 'nomi', generationProvider: 'apimart' })
+  let app, win
+  const plan = {
+    title: 'Consent proof', anchors: [{ id: 'actor', name: 'Actor', kind: 'character', carrier: 'visual', description: 'Reference proof actor', modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR }],
+    shots: [
+      { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks, Consent proof shot one', modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR },
+      { index: 2, shotId: 'shot-2', shotKind: 'image', durationSec: 2, anchorIds: [], prompt: PROMPT },
+    ],
+  }
+  const old = {
+    id: OLD_NODE, kind: 'image', title: 'Old shot two', prompt: PROMPT, position: { x: 300, y: 100 }, status: 'error', error: 'HTTP 429',
+    runs: [{ id: 'old-run', status: 'error', startedAt: 1, completedAt: 1, attempt: { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: scenario.old } }],
+    meta: { storyboardDesignId: DESIGN, shotId: 'shot-2', modelKey: scenario.old, modelVendor: FIXTURE_APIMART_VENDOR },
+  }
+  const project = {
+    id: PROJECT, name: 'Consent proof isolated',
+    payload: {
+      workbenchDocuments: [{ id: 'doc-1', version: 1, title: 'Consent proof', updatedAt: 1, contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [] }] } }],
+      activeDocumentId: 'doc-1', timeline: null,
+      generationCanvas: { nodes: [old], edges: [], selectedNodeIds: [], groups: [] },
+      storyboardDesignsByDocumentId: { 'doc-1': [{ id: DESIGN, documentId: 'doc-1', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] },
+    },
+  }
+  const catalog = JSON.parse(fs.readFileSync(path.join(fixtureSettings, 'model-catalog.json'), 'utf8'))
+  // The product owner generates the project and the catalog with the approved fixture credential.
+  const world = await buildWorld({ rootDir: root, projects: [project],
+    encryptedApiKeys: { [FIXTURE_APIMART_VENDOR]: catalog.apiKeysByVendor[FIXTURE_APIMART_VENDOR] },
+  })
+  const projectRoot = world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath
+  expect(world.projects[0].id).toBe(PROJECT)
+  report.projectRoot = projectRoot
+  try {
+    // Official pricing when known, isolated fixture address (no recognized public rate) when unknown.
+    ;({ app, win } = await launchNomiApp({
+      name: `storyboard-rebuilt-consent-${scenario.name}`, world, settleMs: 0,
+      initialLocalStorage: { 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
+      mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
+      args: ['--no-proxy-server'],
+      env: {
+        NOMI_WALK_ALLOW_ORIGINS: '', NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_NET_LOG: log, NOMI_DISABLE_AUTO_UPDATE: '1',
+        NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: fixture.baseURL }]),
+        NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL,
+        NOMI_E2E_PRODUCTION_FIXTURE: scenario.known ? '0' : '1',
+        NOMI_E2E_FIXTURE_BASE_URL: fixture.baseURL, NOMI_E2E_FIXTURE_API_KEY: FIXTURE_APIMART_API_KEY,
+      },
+    }))
+    const defaultSelection = { schemaVersion: 2, byKind: { image: { modelKey: scenario.next, vendorKey: FIXTURE_APIMART_VENDOR } } }
+    const saved = await win.evaluate(value => window.nomiDesktop.settings.generationModelDefaults.set(value), defaultSelection)
+    expect(saved.byKind.image).toEqual(defaultSelection.byKind.image)
+    const card = win.locator('[data-spend-confirm-dialog]:visible').last()
+    const snap = name => screenshotSettled(win, { path: path.join(evidence, `${name}.png`) })
+    const nodes = async () => (await readProject(win, PROJECT)).payload.generationCanvas.nodes
+    const rebuilt = async () => (await nodes()).find(node => node.meta?.shotId === 'shot-2' && node.id !== OLD_NODE)
+    // Canvas-owned Runs are intentionally absent from the ordinary Production list.
+    // The true main-process run snapshots prove what was authorized at this exact node.
+    const ledger = () => {
+      const runsDir = path.join(projectRoot, '.nomi', 'runs')
+      return fs.readdirSync(runsDir).map(id => JSON.parse(fs.readFileSync(path.join(runsDir, id, 'run.json'), 'utf8')).run)
+    }
+    const shotPosts = () => fixture.images.filter(row => String(row.body?.prompt).includes(PROMPT))
+    const open = win.locator('[data-project-card]', { hasText: project.name }).first()
+    await expect(open).toBeVisible({ timeout })
+    await open.dblclick()
+    await switchWorkspace(win, 'creation')
+    await collapseAgentPanel(win)
+    await openStoryboardEditor(win, DESIGN)
+    await clickOrFail(win.locator('[data-storyboard-batch="true"]'), '打开分镜批量卡')
+    await expect(card).toBeVisible({ timeout })
+    const checkbox = card.getByRole('checkbox', { name: new RegExp(PROMPT) })
+    await expect(checkbox).toBeEnabled()
+    if (!(await checkbox.isChecked())) await checkbox.check()
+    const firstText = await card.innerText()
+    record('first-card', firstText)
+    const totals = card.locator('[data-batch-plan-cost]').first()
+    if (scenario.known) await expect(totals.locator('[data-batch-plan-cost-amount]')).toBeVisible()
+    else await expect(totals).toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'))
+    await snap('01-first-approval')
+    fixture.holdTasks(true)
+    await clickOrFail(card.locator('[data-spend-confirm-action="confirm"]'), '批准第一张卡')
+    await expect.poll(() => fixture.images.length, { timeout, message: '参考卡已真发到本机供应商' }).toBe(1)
+    expect(shotPosts()).toHaveLength(0)
+    record('anchor-post', fixture.images[0].body)
+
+    // User action while reference output is still held: delete the previous shot card in canvas.
+    await switchWorkspace(win, 'generation')
+    await switchGenerationView(win, 'canvas')
+    await canvasFitView(win)
+    const oldCard = win.locator(`.generation-canvas-v2-node[data-node-id="${OLD_NODE}"]`)
+    await expect(oldCard).toBeVisible({ timeout })
+    await oldCard.click({ position: { x: 40, y: 10 } })
+    await win.keyboard.press('Delete')
+    await expect.poll(async () => (await nodes()).some(node => node.id === OLD_NODE), { timeout, message: '原画布卡已从项目删除' }).toBe(false)
+    await snap('02-old-deleted')
+    fixture.holdTasks(false)
+
+    // A second card or an actual shot create are mutually exclusive outcomes before further approval.
+    await expect.poll(async () => (await card.isVisible()) || shotPosts().length > 0, { timeout, message: '重建后要么再问要么发单' }).toBe(true)
+    const secondAsked = await card.isVisible()
+    await expect.poll(async () => Boolean(await rebuilt()), { timeout }).toBe(true)
+    record('after-rebuild', { secondAsked, posts: shotPosts().map(row => row.body), node: (await rebuilt())?.id })
+    if (secondAsked) {
+      record('second-card', await card.innerText())
+      if (!scenario.known) await expect(card.locator('[data-batch-plan-cost]').first()).toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'))
+      await snap('03-reconfirmation')
+    }
+    if (scenario.old === scenario.next) {
+      expect(secondAsked, '同一份重建后不能再次问').toBe(false)
+      await expect.poll(() => shotPosts().length, { timeout }).toBe(1)
+      expect(shotPosts()[0].body.model).toBe(scenario.old)
+      await expect.poll(async () => (await rebuilt())?.status, { timeout, message: '重建镜头真实出图落地' }).toBe('success')
+      expect(shotPosts()).toHaveLength(1)
+      await snap('03-allowed-and-landed')
+    } else {
+      expect(secondAsked, '模型变了即使未知价也要重新确认').toBe(true)
+      expect(shotPosts(), '重新确认前不能向供应商发旧镜').toHaveLength(0)
+      const preConsent = await ledger()
+      const newId = (await rebuilt()).id
+      expect(preConsent.some(run => run?.origin?.nodeId === newId)).toBe(false)
+      await clickOrFail(card.locator('[data-spend-confirm-action="cancel"]'), '拒绝新的一份')
+      await expect(card).toHaveCount(0)
+      expect(shotPosts()).toHaveLength(0)
+    }
+    await expect.poll(async () => Boolean(await rebuilt()), { timeout }).toBe(true)
+    const newNode = await rebuilt()
+    expect(newNode.id).not.toBe(OLD_NODE)
+    const runs = await ledger()
+    expect(runs.some(run => run?.origin?.nodeId === OLD_NODE)).toBe(false)
+    const ownRuns = runs.filter(run => run?.origin?.nodeId === newNode.id)
+    expect(ownRuns).toHaveLength(scenario.old === scenario.next ? 1 : 0)
+    if (ownRuns.length) {
+      expect(ownRuns[0].generationPlan.contract.parameters).toMatchObject({ vendor: FIXTURE_APIMART_VENDOR, request: { extras: { modelKey: scenario.old, resolution: '1K' } } })
+    }
+    record('ledger', runs.map(run => ({ runId: run.runId, origin: run.origin, generationPlan: run.generationPlan })))
+    record('rebuilt', { id: newNode.id, meta: newNode.meta })
+    report.passed = true
+  } catch (error) {
+    report.error = String(error.stack ?? error)
+    if (win && !win.isClosed()) await screenshotSettled(win, { path: path.join(evidence, '99-error.png') }).catch(() => {})
+    throw error
+  } finally {
+    fixture.holdTasks(false)
+    if (app) await app.close().catch(() => {})
+    report.posts = fixture.images.map(row => row.body)
+    fs.writeFileSync(path.join(evidence, 'report.json'), JSON.stringify(report, null, 2))
+    await fixture.close()
+    if (fs.existsSync(log)) {
+      const network = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+      expect(network.some(row => row.kind === 'guard-loaded'), '必须有真实网络闸启动记录').toBe(true)
+      expect(network.filter(row => row.kind === 'guard-error')).toHaveLength(0)
+    } else if (report.passed) throw new Error('missing network guard record')
+  }
+}
+
+for (const scenario of cases.filter(item => !selected || item.name === selected)) await runScenario(scenario)

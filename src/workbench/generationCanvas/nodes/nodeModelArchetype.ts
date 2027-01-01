@@ -6,7 +6,6 @@ import { nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
 // NodeParameterControls 的模型/档案派生纯函数。
 // 从 NodeParameterControls.tsx 抽出，供组件、InlineParameterBar、useNodeModelAutoSelect 共用（单一来源）。
 import type { ModelOption } from '../../../config/models'
-import { DEFAULT_SOUND_MODEL_KEY } from '../../../config/autoGenerationModel'
 import { parseModelParameterControls } from '../../../config/modelCatalogMeta'
 import {
   type DynamicModelControl,
@@ -23,41 +22,7 @@ import {
 } from './controls/archetypeMeta'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
-import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import { usesExplicitParameterReferenceDeclarations } from '../model/parameterReferenceSlots'
-
-export function chooseDefaultModelOption(
-  options: readonly ModelOption[],
-  isImageLike: boolean,
-  isVideoLike: boolean,
-): ModelOption | undefined {
-  void isImageLike
-  void isVideoLike
-  // 优先选「认得的模型」（有内置档案 = 带真实模板参数，徽标「模板」）作默认，
-  // 而不是盲取 options[0]。否则目录里排第一的可能是用户自接入、未识别的「通用」模型
-  // （如 gemini-omni-video），图片节点一打开默认就是它、看不到 Seedream/nano-banana 等
-  //真正的图片模型，给人「选不到图片模型」的错觉（修①，根因：默认选择没挑「好」的）。
-  // 同时跳过「图生图/编辑」类（空节点默认它 = 没参考图就不能生成，生成钮一直灰）——
-  // 新建空节点该默认到「文生图/文生视频」这类无需参考就能直接生成的模型。
-  const needsReference = (option: ModelOption): boolean =>
-    /image-to-image|img2img|i2i|image2video|edit|inpaint/i.test(
-      `${option.value} ${option.modelKey || ''} ${option.modelAlias || ''}`,
-    )
-  const recognized = options.filter((option) => Boolean(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })))
-  const runnable = recognized.filter((option) => !needsReference(option))
-  // 健康避让（modelHealthMemory）：近 24h 连败 ≥2 的模型让出「自动默认」位——上游挂掉的模型
-  // 不再霸占默认让新节点必死（2026-07-29 批量体检根治）。只影响自动默认（手动选择不拦）；
-  // 全部候选都在避让期 → 回退原序，绝不空选。
-  const healthy = runnable.filter((option) => !isModelRecentlyAiling({ modelKey: option.modelKey || option.value, vendor: option.vendor }))
-  // 声音清单按接入先后排，第一个可能是只做音乐的；能念台词的那个写明在前（图片 / 视频有自己的梯队，这个名字只在声音清单里有）。
-  return (
-    healthy.find((option) => option.modelKey === DEFAULT_SOUND_MODEL_KEY) ||
-    healthy[0] ||
-    runnable[0] ||
-    recognized[0] ||
-    options[0]
-  )
-}
 
 /** 目录行的档案：档必传（节点上的用 variantRecordedInMeta(node.meta, …)，只问身份 / 方式的给具体一档）。 */
 export function resolveArchetypeForOption(option: ModelOption | null, variant: ArchetypeVariantPick) {

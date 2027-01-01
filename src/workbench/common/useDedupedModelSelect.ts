@@ -10,7 +10,7 @@ import type { ModelOption } from '../../config/models'
 import type { NomiSelectOption } from '../../design'
 import type { NomiSelectProps } from '../../design/NomiSelect'
 import i18n from '../../i18n'
-import { dedupeModelOptions, isTranscriptionModel, providerConnectionSuffixes, sortModelProviders, modelCatalogLifecycle, type DedupedModel } from '../../config/modelIdentity'
+import { dedupeModelOptions, isTranscriptionModel, sortModelProviders, modelCatalogLifecycle, type DedupedModel } from '../../config/modelIdentity'
 import { pickImplicitVendorMatch } from '../../../electron/shared/contracts/vendorPreference'
 import { partitionByModelBoxPreference, rememberedProviderIndex, rememberedVendorFor } from '../../config/modelBoxPreference'
 import type { ModelBoxPreferenceSettings } from '../../../electron/shared/contracts/modelBoxPreference'
@@ -18,7 +18,7 @@ import { useVendorPreferenceOrder } from './useVendorPreference'
 import { rememberVendorForModel, useModelBoxPreference } from './useModelBoxPreference'
 import { isModelRecentlyAiling } from '../generationCanvas/runner/modelHealthMemory'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
-import { modelDisplayName } from './modelChannelLabel'
+import { modelDisplayName, modelGroupLabeler, modelGroupLabelSource, modelMenuLabeler, modelProviderLabel, modelProviderLabeler } from './modelChannelLabel'
 import { providerIdentityIcon } from '../../config/modelProviderIdentity'
 import { modelArchetypeOf, modelBrandIcon } from '../../config/modelFamilyIcons'
 import { modelCapabilityLine } from '../../config/modelCapabilityLine'
@@ -28,37 +28,7 @@ import { EVERY_VARIANT } from '../../../electron/shared/modelArchetypes'
 
 import type { ModelProviderRef } from '../../config/modelIdentity'
 
-const VENDOR_LABELS: Record<string, string> = {
-  volcengine: '火山方舟',
-  'volcengine-speech': '火山语音',
-  modelscope: '魔搭',
-  apimart: 'APIMart',
-  kie: 'Kie',
-  newapi: 'new-api',
-  runninghub: 'RunningHub',
-  agnes: 'Agnes',
-  replicate: 'Replicate',
-  dreamina: '即梦',
-  'comfyui-local': '本地 ComfyUI',
-}
-
-/** 厂商显示名：内置短名映射（下拉附注要短）> option.vendorName（自定义中转的真名）> key 原样。
- *  短名优先：catalog 里内置家的 name 是接入卡全称（如「即梦会员（本地 CLI）」），当 trailing 太啰嗦。 */
-export function modelProviderLabel(provider?: ModelProviderRef | null, connectionSuffix?: string): string {
-  if (!provider) return translateModelDisplayText('默认')
-  const short = provider.vendor ? VENDOR_LABELS[provider.vendor.toLowerCase()] : undefined
-  const base = short
-    ? translateModelDisplayText(short)
-    : translateModelDisplayText(provider.option.vendorName?.trim() || provider.vendor || '默认')
-  // #831：同一家有多条连接（满血组 / Mini 特价组）时，chip 直接显示**连接名本身**。
-  //
-  // 为什么不是「APIMart · 满血组」：实验室那一格（vo-07）拍出来是 `APIMart · …` —— 两段拼起来
-  // 超出 chip 宽度，被截掉的恰好是**唯一有区分力的那一段**，等于白加。而这一刻品牌名是冗余的：
-  // 两个 chip 本来就同属一家，用户要认的是「哪个分组」。
-  // 后缀由 `providerConnectionSuffixes` 一处算出，且**只进显示名**——不进排序键、不进请求、不进持久化。
-  if (!connectionSuffix) return base
-  return translateModelDisplayText(connectionSuffix) || base
-}
+export { modelProviderLabel } from './modelChannelLabel'
 
 /**
  * 模型在模型框里的显示名：组名按当前语言走现成的翻译表（`translateModelDisplayText`，与上面的供应商名同一张）。
@@ -79,19 +49,24 @@ export function modelDisplayLabel(model: Pick<DedupedModel, 'label'>): string {
  */
 export function modelOptionDisplayLabel(modelOptions: readonly ModelOption[], option: ModelOption | null | undefined, variantId?: string): string {
   if (!option) return ''
-  const group = dedupeModelOptions([...modelOptions]).find((model) => model.providers.some((provider) => provider.option === option
+  const groups = dedupeModelOptions([...modelOptions])
+  const group = groups.find((model) => model.providers.some((provider) => provider.option === option
     || (provider.option.value === option.value && provider.vendor === option.vendor)))
-  const variantRow = group && variantId
-    ? expandModelRows(group, { activeVariantId: variantId, onPick: () => undefined }).find((row) => row.variant?.source === 'archetype' && row.variant.id === variantId)
-    : undefined
-  return variantRow ? menuRowLabel(variantRow) : modelDisplayLabel(group ?? { label: option.label || option.value || '' })
+  if (!group) return modelDisplayLabel({ label: option.label || option.value || '' })
+  if (variantId) {
+    const rows = groups.flatMap(model => expandModelRows(model, { activeVariantId: variantId, onPick: () => undefined }))
+    const variantRow = rows.find(row => row.model === group && row.variant?.source === 'archetype' && row.variant.id === variantId)
+    if (variantRow) return menuModelLabeler(rows)(variantRow)
+  }
+  return modelGroupLabeler(groups)(group)
 }
 
 /** 一个目录项在模型菜单里那一行的名字和品牌图（别处要「画一行同样的模型」时问它，不另算）。 */
 export function modelOptionIdentity(modelOptions: readonly ModelOption[], option: ModelOption): { label: string; icon: NomiSelectOption['icon'] } {
-  const group = dedupeModelOptions([...modelOptions]).find((model) => model.providers.some((provider) => provider.option === option
+  const groups = dedupeModelOptions([...modelOptions])
+  const group = groups.find((model) => model.providers.some((provider) => provider.option === option
     || (provider.option.value === option.value && provider.vendor === option.vendor)))
-  const label = modelDisplayLabel(group ?? { label: option.label || option.value || '' })
+  const label = group ? modelGroupLabeler(groups)(group) : modelDisplayLabel({ label: option.label || option.value || '' })
   return { label, icon: modelBrandIcon(group ?? { label, providers: [] }) }
 }
 
@@ -250,6 +225,18 @@ function menuRowLabel(row: ModelMenuRow): string {
   return `${base} ${variant.label}`
 }
 
+/** 独立模型行同名时由公共标签规则补齐身份。 */
+function menuModelLabeler(rows: readonly ModelMenuRow[]) {
+  const sources = new Map(rows.map(row => [
+    row.key, modelGroupLabelSource(row.model, menuRowLabel(row), row.variant?.provider, row.key),
+  ] as const))
+  const label = modelMenuLabeler([...sources.values()], false, undefined, 'compact')
+  return (row: ModelMenuRow) => {
+    const source = sources.get(row.key)
+    return source ? label(source) : menuRowLabel(row)
+  }
+}
+
 /** 行上的一句能力描述：按这一行的档案（变体行按变体收窄后的档案）现算。 */
 function menuRowDescription(row: ModelMenuRow): string {
   // 没分档的行说的是这个模型任一档能做的（并集）；变体行按那一档收窄。
@@ -291,21 +278,27 @@ export function buildModelMenu(
   // 每一行的供应商表达：多家 → 行尾 chip；单家 → 只有「菜单里有 ≥2 家供应商、且这行不在默认那家」才写厂商名。
   const perRow = withDefaults.map(({ row, collapsed }) => {
     const providers = sortModelProviders(row.model.providers, orderedVendorKeys)
-    const uniqueProviders = providers.filter((provider, index, all) => all.findIndex((candidate) => (candidate.vendor || candidate.option.value) === (provider.vendor || provider.option.value)) === index)
+    const byVendor = new Map<string, ModelProviderRef>()
+    for (const provider of providers) {
+      const key = provider.vendor || provider.option.value
+      if (!byVendor.has(key)) byVendor.set(key, provider)
+    }
+    const uniqueProviders = [...byVendor.values()]
     const rememberedIndex = rememberedProviderIndex(uniqueProviders, rememberedVendorFor(row.model, preference))
     return { row, collapsed, providers, uniqueProviders, activeIndex: rememberedIndex >= 0 ? rememberedIndex : 0 }
   })
   const allVendors = new Set(perRow.flatMap(({ providers }) => providers.map((provider) => (provider.vendor || '').toLowerCase())))
   const defaultVendor = defaultMenuVendor(perRow.map(({ uniqueProviders, activeIndex }) => uniqueProviders[activeIndex]?.vendor || ''), orderedVendorKeys)
   const showVendorName = allVendors.size >= 2
+  const menuLabel = menuModelLabeler(expanded)
   const toOption = ({ row, collapsed, providers, uniqueProviders, activeIndex }: (typeof perRow)[number]): NomiSelectOption => {
     const m = row.model
     const multiVendor = uniqueProviders.length > 1
-    const connectionSuffixes = providerConnectionSuffixes(uniqueProviders)
+    const providerLabel = modelProviderLabeler(uniqueProviders, true)
     const chips = multiVendor
       ? uniqueProviders.map((provider, index) => ({
           value: providerAddress(provider),
-          label: modelProviderLabel(provider, provider.vendor ? connectionSuffixes.get(provider.vendor) : undefined),
+          label: providerLabel(provider),
           active: index === activeIndex,
         }))
       : undefined
@@ -313,7 +306,7 @@ export function buildModelMenu(
     const common = {
       more: collapsed || modelCatalogLifecycle(m) === 'legacy',
       value: row.key,
-      label: menuRowLabel(row),
+      label: menuLabel(row),
       icon: modelBrandIcon(m),
       ...(description ? { description } : {}),
     }
@@ -327,7 +320,7 @@ export function buildModelMenu(
     // 不另起新元素（2026-09-06 拍板：别把模型名挤没）。这里曾经还附「未试跑」——没有验证这回事，
     // 就没有「没试跑」这一档（D-1117-delete-verification，用户 2026-11-18 追认）。
     const provider = providers[0]
-    const vendorName = showVendorName && provider && (provider.vendor || '').toLowerCase() !== defaultVendor.toLowerCase() ? [modelProviderLabel(provider)] : []
+    const vendorName = showVendorName && common.label === menuRowLabel(row) && provider && (provider.vendor || '').toLowerCase() !== defaultVendor.toLowerCase() ? [modelProviderLabel(provider)] : []
     const notes = unlistedByModel(m) ? [i18n.t('generationCommon.parameters.unlisted')] : []
     const trailing = [...vendorName, ...notes].join(' · ')
     return { ...common, ...(trailing ? { trailing } : {}) }
@@ -385,11 +378,12 @@ function providerAddress(p: ModelProviderRef): string {
 export function buildProviderSelectOptions(model: DedupedModel | null, orderedVendorKeys: readonly string[] = []): Array<NomiSelectOption & { vendor?: string }> {
   if (!model || model.providers.length <= 1) return []
   const byVendor = new Map<string, NomiSelectOption & { vendor?: string }>()
+  const providerLabel = modelProviderLabeler(model.providers)
   for (const p of sortModelProviders(model.providers, orderedVendorKeys)) {
     const key = p.vendor || p.option.value
     if (!byVendor.has(key)) byVendor.set(key, {
       value: providerAddress(p),
-      label: modelProviderLabel(p),
+      label: providerLabel(p),
       icon: providerIdentityIcon(p.vendor, p.option.vendorName),
       vendor: p.vendor,
     })

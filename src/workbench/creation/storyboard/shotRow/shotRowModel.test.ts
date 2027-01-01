@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { missingRequiredSlots, referencedVisualAnchors } from './shotRowModel'
+import { missingRequiredSlots, referencedVisualAnchors, shotModelChoice } from './shotRowModel'
+import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../../../generationCanvas/model/generationCanvasTypes'
 
 const shotOf = (over: Partial<PlanShot> = {}): PlanShot => ({
   index: 1,
@@ -71,5 +72,42 @@ describe('shotRowModel — 缺必填判定（画面格红态 + 组头计数共�
     const mode = modeOf({ slots: [{ kind: 'image_ref', label: '角色参考', min: 0, max: 9 }] })
     expect(missingRequiredSlots(mode, shotOf(), ANCHORS)).toHaveLength(0)
     expect(missingRequiredSlots(null, shotOf(), ANCHORS)).toHaveLength(0)
+  })
+})
+
+describe('old storyboard retry model identity', () => {
+  const suggested = { modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart' }
+  const attempted = { modelKey: 'gpt-image-2', vendorKey: 'openai' }
+  const failed = (over: Partial<GenerationNodeRunRecord> = {}): GenerationNodeRunRecord => ({
+    id: 'old-failed', status: 'error', startedAt: 1, updatedAt: 2, ...over,
+  })
+  const node = (over: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode => ({
+    id: 'old', kind: 'image', title: 'old', position: { x: 0, y: 0 }, status: 'error',
+    meta: { storyboardDesignId: 'design', shotId: 'shot-1' }, ...over,
+  })
+
+  it('only an unaddressed closed failure can read a new suggestion; known failed address is kept', () => {
+    const row = shotOf({})
+    expect(shotModelChoice(row, node({ runs: [failed()] }), suggested)).toMatchObject(suggested)
+    expect(shotModelChoice(row, node({ runs: [failed({ attempt: attempted })] }), suggested))
+      .toMatchObject({ modelKey: attempted.modelKey, modelVendor: attempted.vendorKey })
+    expect(shotModelChoice(row, node({ runs: [failed()], meta: { modelKey: attempted.modelKey, modelVendor: attempted.vendorKey, modelAuto: true } }), suggested))
+      .toMatchObject({ modelKey: attempted.modelKey, modelVendor: attempted.vendorKey })
+    expect(shotModelChoice(row, node({ runs: [failed({ attempt: { modelKey: attempted.modelKey, vendorKey: '' } })], meta: { ...suggested, modelAuto: true } }), suggested))
+      .toMatchObject({ modelKey: attempted.modelKey, requiresModelSelection: true })
+    expect(shotModelChoice(shotOf({ modelKey: attempted.modelKey }), node({ runs: [failed()] }), suggested))
+      .toMatchObject({ modelKey: attempted.modelKey, requiresModelSelection: true })
+    expect(shotModelChoice(row, node({ runs: [failed()], meta: { modelVendor: attempted.vendorKey } }), suggested))
+      .toMatchObject({ requiresModelSelection: true })
+  })
+
+  it('unclosed or recoverable failures are never blank requests', () => {
+    const row = shotOf({})
+    expect(shotModelChoice(row, node({ status: 'recoverable', runs: [failed({ status: 'recoverable', taskId: 'task' })] }), suggested))
+      .toMatchObject({ requiresModelSelection: true })
+    expect(shotModelChoice(row, node({ status: 'running', runs: [failed({ status: 'running', taskId: 'task' })] }), suggested))
+      .toMatchObject({ requiresModelSelection: true })
+    expect(shotModelChoice(row, node({ runs: [failed({ status: 'running', taskId: 'task' }), failed()] }), suggested))
+      .toMatchObject({ requiresModelSelection: true })
   })
 })

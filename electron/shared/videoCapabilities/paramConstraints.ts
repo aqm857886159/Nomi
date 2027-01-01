@@ -32,6 +32,12 @@ export function nearestNumber(wanted: number, values: readonly number[]): number
   }, values[0]!);
 }
 
+/** 整数档等距时取较小值，和离散档一致，避免多算一秒或一张。 */
+export function nearestWhole(value: number): number {
+  const low = Math.floor(value);
+  return value - low > 0.5 ? low + 1 : low;
+}
+
 /** 含自动档或数字串档位的下拉，也要守住数值边界。 */
 export function hasNumericBounds(control: ModelParameterControl): boolean {
   return control.type === "number" || (control.type === "select" && control.options.some(option => admitNumber(option.value) !== undefined));
@@ -53,7 +59,7 @@ export function nearestParameterValue(control: ModelParameterControl, stored: un
   }
   if (control.type !== "number" || Object.is(wanted, control.autoValue)) return undefined;
   if (control.min !== undefined && control.max !== undefined && control.min > control.max) return undefined;
-  const next = control.step === 1 ? Math.round(wanted) : wanted;
+  const next = control.step === 1 ? nearestWhole(wanted) : wanted;
   return Math.max(control.min ?? -Infinity, Math.min(control.max ?? Infinity, next));
 }
 
@@ -155,7 +161,7 @@ export function autoTierCeiling(modes: readonly Pick<ArchetypeMode, "params">[],
 /** 把想要的数值钳进合法集合：枚举取最近档，区间取四舍五入后 clamp。 */
 export function clampToRange(wanted: number, range: ParamRange): { value: number; changed: boolean } {
   const raw = Number.isFinite(wanted) ? wanted : range.min;
-  const rounded = Math.round(raw);
+  const rounded = nearestWhole(raw);
   const value = range.enum ? nearestNumber(raw, range.enum) : Math.min(range.max, Math.max(range.min, rounded));
   return { value, changed: Math.abs(value - raw) > 1e-9 };
 }

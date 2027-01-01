@@ -13,6 +13,7 @@ import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
 import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
+import type { EffectiveStoryboardModel } from './shotRowModel'
 import { storyboardModeEdit, storyboardModelPick, storyboardParameterEdit } from './storyboardComposerModel'
 
 /**
@@ -33,6 +34,8 @@ type Props = {
   shot: PlanShot
   /** 未指定时也可以采用当前默认模型的参数建议，不把模型身份写回。 */
   effectiveOption?: ModelOption | null
+  effectiveChoice?: EffectiveStoryboardModel
+  followsDefault?: boolean
   /** 这一行真会用的档位：行上写的，没写就是画布那张节点上已经选好的（`shotModelChoice`）。 */
   variantId?: string | undefined
   /** 由唯一主人 `resolveShotArchetypeMode`（`modeForInputs`）算出的当前生效模式，驱动方式格显示与参数面板。 */
@@ -71,7 +74,7 @@ type Props = {
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, effectiveModeId, effectiveOption, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, statusTag, changePair,
+  shot, variantId, effectiveModeId, effectiveOption, effectiveChoice, followsDefault, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const labelCost = useStoryboardRowCost(shotPriceKey(shot))
@@ -79,20 +82,21 @@ export default function ShotComposerBar({
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
   const currentOption = React.useMemo(
-    () => effectiveOption ?? findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
-    [effectiveOption, modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
+    () => effectiveChoice ? effectiveOption ?? null : effectiveOption ?? findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
+    [effectiveOption, effectiveChoice, modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
   )
   const modelGroupLabels = React.useMemo(() => ({ image: t('storyboardEditor.imageModels'), video: t('storyboardEditor.videoModels') }), [t])
 
   // 发出去时携带的参数 = 行写着的 + 生效画幅（整片默认在这里合进来，与 `resolveShotParams` 同一语义）+ 视频时长
   // （它的家是 `durationSec`）。整份交给落画布那个构造器：面板上的秒数就是会发出去的秒数。
   const target = React.useMemo(() => ({
-    modelKey: shot.modelKey,
-    modelVendor: shot.modelVendor,
+    modelKey: effectiveChoice ? effectiveChoice.modelKey : shot.modelKey,
+    modelVendor: effectiveChoice ? effectiveChoice.modelVendor : shot.modelVendor,
+    requiresModelSelection: effectiveChoice?.requiresModelSelection,
     modeId: effectiveModeId ?? shot.modeId,
     variantId,
-    params: { ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}), ...(isImageShot ? {} : { duration: shot.durationSec }) },
-  }), [shot.modelKey, shot.modelVendor, effectiveModeId, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
+    params: { ...(effectiveChoice?.starterResolution ? { resolution: effectiveChoice.starterResolution } : {}), ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}), ...(isImageShot ? {} : { duration: shot.durationSec }) },
+  }), [effectiveChoice, shot.modelKey, shot.modelVendor, effectiveModeId, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
   const stayControl = React.useMemo((): DynamicModelControl[] => {
     if (!isImageShot) return []
     const seconds = [...new Set([3, ...DURATION_OPTIONS_SEC, duration])].sort((a, b) => a - b)
@@ -160,6 +164,7 @@ export default function ShotComposerBar({
       ) : null}
       <StoryboardComposerParams
         target={target}
+        followsDefault={followsDefault}
         shot={shot}
         effectiveOption={currentOption}
         kind={isImageShot ? 'image' : 'video'}

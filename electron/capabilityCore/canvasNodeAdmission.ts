@@ -20,11 +20,14 @@ import { NODE_EXECUTION_KIND_BY_NODE_KIND } from "../shared/canvas/nodeExecution
 import { buildModelEntryIndex, entryArchetype, plannedNodeMetaOf } from "../shared/canvas/plannedNodeMeta";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { modeForInputs } from "../shared/modelArchetypes/modeForInputs";
+import { taskKindForModeId } from "../shared/generationShotKind";
+import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
 import { paramSeconds, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
 import { candidateWire } from "../productionRun/multiShotCanvasLanding";
 import { assertCatalogModelIdentity } from "./canvasModelIdentity";
 import { rejectInvalidShots, type AuthoredCandidate, type DraftIssue } from "./generationAuthoredSettings";
 import { admitSingleCandidate } from "./generationDraftAdmission";
+import { draftModelForTaskKind } from "./semanticGenerationCandidate";
 import type { GenerationCatalogSource, LiveGenerationCallCatalog } from "./liveGenerationRuntime";
 
 export type CanvasNodeAdmission = (input: Readonly<{
@@ -80,16 +83,21 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
       return referenceDemandForEdge(source, edge.mode) ?? [];
     });
 
-    const settle = (node: PlannedCanvasNode): Settled & Readonly<{ mode?: string; model?: string; modelId?: string }> => {
+    const settle = (node: PlannedCanvasNode): Settled & Readonly<{ mode?: string; model?: string; modelId?: string; modelSelection?: "saved" | "starter" | "recommendation" }> => {
       const { model, modeId, variantId, params } = node;
       const marks = {
         referenceSheet: node.referenceSheet, storyboardKeyframe: node.storyboardKeyframe,
         staticFeatures: node.staticFeatures, dynamicFeatures: node.dynamicFeatures,
       };
-      if (!model && !modeId && !variantId && !params) return { meta: plannedNodeMetaOf(marks, byKey), reasonFor: () => "" };
-
       const kind = NODE_EXECUTION_KIND_BY_NODE_KIND[node.kind];
-      const taskKind = DEFAULT_TASK_KIND[kind ?? ""];
+      const defaultTask = DEFAULT_TASK_KIND[kind ?? ""];
+      if (!defaultTask && !model && !modeId && !variantId && !params) return { meta: plannedNodeMetaOf(marks, byKey), reasonFor: () => "" };
+      const demands = demandsOf(node.clientId);
+      const modeTask = modeId ? taskKindForModeId(modeId) : undefined;
+      const taskKind = modeTask && modelKindForTaskKind(modeTask) === kind ? modeTask
+        : demands.length && kind === "image" ? "image_edit"
+        : demands.length && kind === "video" ? "image_to_video"
+        : defaultTask;
       const named = model ? plannedNodeIdentity(call.modelEntries, model) : undefined;
       if (named) {
         assertCatalogModelIdentity(
@@ -97,7 +105,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
           { ...(named.vendor ? { vendor: named.vendor } : {}), modelKey: named.modelKey, kind: node.kind },
         );
       }
-      const fallback = !named && taskKind ? call.defaultModelForTaskKind(taskKind) : undefined;
+      const fallback = !model && taskKind ? draftModelForTaskKind(call.defaultModelForTaskKind, taskKind, { ...params }, !variantId) : undefined;
       const identity = named ?? (fallback && { vendor: fallback.providerId, modelKey: fallback.modelId });
       if (!taskKind || !identity) {
         return {
@@ -109,9 +117,9 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
       }
 
       const entry: AgentModelEntry | undefined = byKey.get(identity.vendor ? `${identity.vendor}::${identity.modelKey}` : identity.modelKey);
-      const archetype = entry && entryArchetype(entry, { variantId, modelId: identity.modelKey });
+      const selectedVariant = variantId ?? fallback?.variantId;
+      const archetype = entry && entryArchetype(entry, { variantId: selectedVariant, modelId: identity.modelKey });
       const stated = modeId ?? named?.modeId;
-      const demands = demandsOf(node.clientId);
       const effective = archetype && (demands.length > 0 || stated)
         ? modeForInputs(archetype, demands, stated ? { modeId: stated, chosenBy: "unknown" } : null).mode.id
         : undefined;
@@ -127,15 +135,18 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
         params: {
           prompt: node.prompt.trim() || node.title,
           modelId: identity.modelKey,
+          ...(fallback ? { taskKind } : {}),
           ...(identity.vendor ? { providerId: identity.vendor } : {}),
           ...(landedMode ? { modeId: landedMode } : {}),
-          ...(variantId ? { variantId } : {}),
-          parameters: { ...params },
+          ...(selectedVariant ? { variantId: selectedVariant } : {}),
+          parameters: { ...(!variantId && fallback?.starterResolution ? { resolution: fallback.starterResolution } : {}), ...params },
         },
         enforceExplicitModeInputs: false,
       });
+      const candidate = fallback?.source === "starter" && !variantId ? { ...admitted.candidate, modelAuto: true as const } : admitted.candidate;
       return {
-        meta: plannedNodeMetaOf({ ...marks, ...plannedInputFromCandidate(candidateWire(admitted.candidate, { projectId })) }, byKey),
+        meta: plannedNodeMetaOf({ ...marks, ...plannedInputFromCandidate(candidateWire(candidate, { projectId })) }, byKey),
+        modelSelection: fallback?.source,
         ...(effective ? { mode: effective } : {}),
         model: modelHandleOf({ vendor: admitted.candidate.providerId, modelId: admitted.candidate.modelId }),
         modelId: admitted.candidate.modelId,
@@ -149,12 +160,14 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
     const adjustments: CanvasNodeAdjustment[] = [];
     const metas = nodes.map((node, index) => {
       try {
-        const { meta, mode, model, modelId, reasonFor } = settle(node);
+        const { meta, mode, model, modelId, modelSelection, reasonFor } = settle(node);
         const archetype = meta?.archetype as { modeId?: string; variantId?: string } | undefined;
         const note = (field: string, requested: Scalar | null, applied: Scalar | null, reason = reasonFor(field, applied)) => {
           adjustments.push({ clientId: node.clientId, field, requested, applied, reason });
         };
-        if (model && !node.model) note("model", null, model, "No model was named, so the user's default is on the card.");
+        if (model && !node.model) note("model", null, model, modelSelection === "saved"
+          ? "No model was named, so the user's default is on the card."
+          : "No model was named, so the host's recommendation for this task is on the card.");
         if (model && modelId && node.model && !sameValue(node.model, model) && !sameValue(node.model, modelId)) {
           note("model", node.model, model, "Closest catalog model name.");
         }

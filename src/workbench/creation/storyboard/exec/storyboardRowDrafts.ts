@@ -6,13 +6,16 @@ import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFra
 import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
 import { resolveFrameModel } from '../shotRow/shotRowModel'
-import { loadStoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
+import { loadStoryboardDefaultModels, storyboardDefaultLandingOptions } from '../shotRow/useStoryboardDefaultModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import {
   shotFrameClientId,
   stableShotId,
+  defaultModelOf,
+  hasReferenceBindings,
+  shotDefaultModel,
   storyboardAnchorToCreateNodesArgs,
   storyboardShotFrameToCreateNodesArgs,
   storyboardShotToCreateNodesArgs,
@@ -45,6 +48,7 @@ import { priceCandidateOf, type PriceCandidate } from '../../../generationCanvas
 import { madeWithLine, nodeMadeWith } from '../../../generationCanvas/spend/nodeMadeWith'
 import { connectedVideoAspectMeta } from '../../../generationCanvas/store/canvasConnectDerivations'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
+import { peekGenerationRecommendations } from '../../../../config/modelCatalogCache'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
 import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../../api/vendorPreferenceApi'
@@ -78,23 +82,26 @@ export function anchorNodeFor(ctx: StoryboardRowDraftContext, nodes: GenerationC
  */
 export async function storyboardModelDefaults() {
   const [image, video] = await Promise.all([resolveStoryboardImageDefault(), resolveStoryboardVideoDefault()])
-  return { image, video } satisfies StoryboardModelDefaults
+  const modelEntries = peekGenerationRecommendations() ? await liveModelEntryIndex() : undefined
+  const landing = { ...storyboardDefaultLandingOptions(image, video), ...(modelEntries ? { modelEntries } : {}) }
+  return { image, video, landing } satisfies StoryboardModelDefaults
 }
 
 /** 默认模型 + 这份方案的身份标记。 */
-function landingOptions(ctx: StoryboardRowDraftContext, { image: imageDefault, video: videoDefault }: Awaited<ReturnType<typeof storyboardModelDefaults>>): StoryboardPlanToArgsOptions {
+function landingOptions(ctx: StoryboardRowDraftContext, { landing }: Awaited<ReturnType<typeof storyboardModelDefaults>>): StoryboardPlanToArgsOptions {
   return {
-    ...(imageDefault.modelKey ? { defaultImageModelKey: imageDefault.modelKey } : {}),
-    ...(imageDefault.modelVendor ? { defaultImageModelVendor: imageDefault.modelVendor } : {}),
-    ...(imageDefault.modeId ? { defaultImageModeId: imageDefault.modeId } : {}),
-    ...(imageDefault.refModeId ? { defaultImageRefModeId: imageDefault.refModeId } : {}),
-    ...(videoDefault.modelKey ? { defaultVideoModelKey: videoDefault.modelKey } : {}),
-    ...(videoDefault.modelVendor ? { defaultVideoModelVendor: videoDefault.modelVendor } : {}),
-    ...(videoDefault.modeId ? { defaultVideoModeId: videoDefault.modeId } : {}),
+    ...landing,
     creationDocumentId: ctx.documentId,
     storyboardDesignId: ctx.designId,
     materializationOperationId: `storyboard:${ctx.designId}`,
   }
+}
+
+/** Every generated image uses its own image task, independent of the main shot's task. */
+export function storyboardFrameDefault(shot: PlanShot, frameId: string, landing: StoryboardPlanToArgsOptions): PlanModelChoice {
+  const frame = shotFrameById(shot, frameId)
+  if (frame?.source.kind !== 'generate') return {}
+  return defaultModelOf(landing, 'image', hasReferenceBindings(frame.source), frame.source.params)
 }
 
 export function canvasState(): ComposerGraph {
@@ -197,7 +204,8 @@ export type PreparedShotRow = {
   args: PlanCreateNodesArgs
   shot: PlanShot
   existing: ReturnType<typeof existingRowBindings>
-  imageDefaults: PlanModelChoice
+  frameDefaults: Readonly<Record<string, PlanModelChoice>>
+  shotDefault: PlanModelChoice
   ignoredAnchors: IgnoredAnchor[]
   keyframeEnabled: boolean
   /** 本次模型会发出去的待生成画面 ID（按画面顺序）。 */
@@ -223,8 +231,10 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
     shot = normalized
   }
   shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
-  if (!mode) {
-    const fallback = shot.shotKind === 'image' ? defaults.image : defaults.video
+  const shotDefault = shotDefaultModel(shot, options)
+  // A following-default row may have a new recommendation since its last render.
+  if (!mode || (!shot.modelKey && shotDefault.modelKey)) {
+    const fallback = shotDefault
     mode = resolveShotParameterMode(shot, existing.shotNode, fallback)
     // 目录中继的型号不一定能从名称认出：此时才读取真实目录，保留其实际供应商及档案。
     if (!mode && (shot.modelKey || existing.shotNode?.meta?.modelKey || fallback.modelKey)) {
@@ -234,13 +244,14 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
   }
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
   const includedFrameIds = includedGeneratedFrameIds(shot, mode)
+  const frameDefaults = Object.fromEntries(includedFrameIds.map(frameId => [frameId, storyboardFrameDefault(shot, frameId, options)]))
   for (const frameId of includedFrameIds) {
     const existingFrameNode = existing.frameNodes[frameId] ?? null
     if (!hasUsableResult(existingFrameNode)) {
       const frame = shotFrameById(shot, frameId)
       const framePlan = frame?.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
       assertKeyframeReferenceBindings(
-        resolveFrameModel(shot, frameId, defaults.image).mode,
+        resolveFrameModel(shot, frameId, frameDefaults[frameId], existingFrameNode).mode,
         framePlan?.referenceBindings,
       )
     }
@@ -262,7 +273,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
       targetClientId: edge.targetClientId === clientId ? existing.shotNode!.id : edge.targetClientId,
     }))
   }
-  return { args, shot, existing, imageDefaults: defaults.image, ignoredAnchors, keyframeEnabled, includedFrameIds, mode }
+  return { args, shot, existing, frameDefaults, shotDefault, ignoredAnchors, keyframeEnabled, includedFrameIds, mode }
 }
 
 /** 页脚先出图也服从这一行选定的方式与首尾，手动单张出图仍由其自己的按钮决定。 */
@@ -284,7 +295,7 @@ export async function shotFrameArgs(
   const defaults = await storyboardModelDefaults()
   const options = landingOptions(ctx, defaults)
   assertKeyframeReferenceBindings(
-    resolveFrameModel(shot, frameId, defaults.image).mode,
+    resolveFrameModel(shot, frameId, storyboardFrameDefault(shot, frameId, options), existing).mode,
     frame.source.referenceBindings,
   )
   if (existing) return null
@@ -313,7 +324,7 @@ export async function shotFrameDraft(
       ...landed,
       ...projectFrameForGeneration(
         ctx.plan, shot, landed, { kind: 'frame', frameId }, entries,
-        (await storyboardModelDefaults()).image, canvasState().nodes,
+        storyboardFrameDefault(shot, frameId, (await storyboardModelDefaults()).landing), canvasState().nodes,
       ),
     }
     : landed
@@ -452,7 +463,7 @@ export async function shotRowDrafts(
       entries,
       canvasState().nodes,
       prepared.mode,
-      edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined,
+      { ...(edgeFrameIds.size > 0 ? { edgeFrameIds } : {}), shotDefault: prepared.shotDefault, requireModelIdentity: true },
     ),
   })
   const pendingFrames: Array<{ node: GenerationCanvasNode; frameId: string }> = []
@@ -461,7 +472,7 @@ export async function shotRowDrafts(
     if (existingFrame && !hasUsableResult(existingFrame)) {
       graph = replaceNode(graph, {
         ...existingFrame,
-        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.imageDefaults, canvasState().nodes),
+        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.frameDefaults[frameId], canvasState().nodes),
       })
     }
     const frameNode = nodeIn(graph, existingFrame?.id ?? shotFrameClientId(shot, frameId))

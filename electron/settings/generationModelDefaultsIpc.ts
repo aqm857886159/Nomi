@@ -1,6 +1,7 @@
 import { ipcMain } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
+import { republishGenerationRecommendations } from "../catalog/catalogStore";
 import {
   readConfirmedGenerationModelDefaults,
   writeGenerationModelDefaults,
@@ -15,7 +16,11 @@ export type GenerationModelDefaultsStore = {
 export function registerGenerationModelDefaultsIpc(
   store: GenerationModelDefaultsStore = {
     read: readConfirmedGenerationModelDefaults,
-    write: writeGenerationModelDefaults,
+    write: (value) => {
+      const defaults = writeGenerationModelDefaults(value);
+      republishGenerationRecommendations();
+      return defaults;
+    },
   },
 ): void {
   // 默认生成模型 = 后续每次生成花谁的额度，属于花钱路径的前置开关。

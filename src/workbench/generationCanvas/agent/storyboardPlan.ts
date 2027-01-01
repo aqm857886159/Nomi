@@ -1,10 +1,13 @@
 import { autoReferenceFromCanvas, upgradeShotReferenceUrls } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { resolveFrameModel } from '../../creation/storyboard/shotRow/shotRowModel'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
-import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
+import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes/types'
+import { SLOT_ACCEPTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { archetypeForMeta } from '../../../../electron/shared/canvas/edgeAdmission'
 import { plannedModelSurface } from '../../../../electron/shared/canvas/plannedNodeMeta'
-import type { AgentModelEntry } from './availableModels'
+import { storyboardDefaultForTask, type AgentModelEntry, type StoryboardDefaultChoice } from './availableModels'
+import { peekGenerationRecommendations } from '../../../config/modelCatalogCache'
+import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { GenerationQueueEntry } from '../runner/generationQueueStore'
 import { storyboardFrameStampId, storyboardShotStampId } from './materializationStamp'
@@ -91,6 +94,7 @@ export type PlanCreatedNode = PlanModelChoice & {
   kind: string
   title: string
   prompt: string
+  modelAuto?: true
   params?: Record<string, unknown>
   /** Structured provenance/shot-language metadata. applyCanvasToolCall maps this to node.meta. */
   metadata?: Record<string, unknown>
@@ -148,12 +152,17 @@ export type StoryboardPlanToArgsOptions = {
   defaultImageModeId?: string
   /** （图片）图生图模式 id：保留给定妆卡变体等场景；调用方传入。 */
   defaultImageRefModeId?: string
+  defaultImageVariantId?: string
+  defaultImageAuto?: true
   /** 镜头默认视频模型（用户没在编辑器为该镜选模型时兜底，通用解析偏好 Seedance）；调用方传入。 */
   defaultVideoModelKey?: string
   /** 默认视频模型的供应商 key（与 key 成对，构成身份唯一键）。 */
   defaultVideoModelVendor?: string
   /** 镜头默认视频模式 id（优先带 image_ref/first_frame 槽的 i2v，定妆卡参考才喂得进）；调用方传入。 */
   defaultVideoModeId?: string
+  defaultVideoVariantId?: string
+  defaultVideoStarterResolution?: StarterVideoResolution
+  defaultVideoAuto?: true
   /** 模型清单：有的模型只有目录行上才记着是哪个档案，光凭名字认不出收几张图。 */
   modelEntries?: ReadonlyMap<string, AgentModelEntry>
   /** Stable id used to make a production materialization retry converge on existing nodes. */
@@ -210,11 +219,34 @@ function storyboardShotMetadata(
   return metadata
 }
 
-/** 图片 / 视频各自的默认模型（一整份身份：模型、供应商、方式）。保存的默认里没有档位。 */
-function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'video'): PlanModelChoice {
+/** Match each new row's actual task and duration with the same host recommendation. */
+export function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'video', wantsReference = false, parameters: Record<string, unknown> = {}): StoryboardDefaultChoice {
+  const recommendations = peekGenerationRecommendations()
+  if (options.modelEntries && recommendations) {
+    const task = kind === 'image' ? (wantsReference ? 'image_edit' : 'text_to_image') : (wantsReference ? 'image_to_video' : 'text_to_video')
+    return storyboardDefaultForTask([...new Set(options.modelEntries.values())], task, parameters, recommendations)
+  }
+  if (!recommendations && (kind === 'image' ? options.defaultImageAuto : options.defaultVideoAuto)) return {}
   return kind === 'image'
-    ? { modelKey: options.defaultImageModelKey, modelVendor: options.defaultImageModelVendor, modeId: options.defaultImageModeId }
-    : { modelKey: options.defaultVideoModelKey, modelVendor: options.defaultVideoModelVendor, modeId: options.defaultVideoModeId }
+    ? { modelKey: options.defaultImageModelKey, modelVendor: options.defaultImageModelVendor, modeId: wantsReference ? options.defaultImageRefModeId ?? options.defaultImageModeId : options.defaultImageModeId, variantId: options.defaultImageVariantId, modelAuto: options.defaultImageAuto }
+    : { modelKey: options.defaultVideoModelKey, modelVendor: options.defaultVideoModelVendor, modeId: options.defaultVideoModeId, variantId: options.defaultVideoVariantId, modelAuto: options.defaultVideoAuto, starterResolution: options.defaultVideoStarterResolution }
+}
+
+export function hasReferenceBindings(row: { referenceBindings?: Record<string, readonly unknown[]> }): boolean {
+  return Object.entries(row.referenceBindings ?? {}).some(([slot, bindings]) => bindings.length > 0 && SLOT_ACCEPTS[slot as ArchetypeReferenceSlotKind]?.includes('image'))
+}
+
+export function shotDefaultModel(shot: PlanShot, options: StoryboardPlanToArgsOptions): StoryboardDefaultChoice {
+  const kind = (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? 'image' : 'video'
+  return defaultModelOf(options, kind, hasReferenceBindings(shot) || Boolean(shot.frames?.length), { duration: shot.durationSec })
+}
+
+function automaticFields(row: PlanModelChoice, fallback: StoryboardDefaultChoice): { modelAuto?: true } {
+  return !row.modelKey && fallback.modelAuto ? { modelAuto: true } : {}
+}
+
+function starterParameters(row: PlanModelChoice, fallback: StoryboardDefaultChoice): Record<string, unknown> {
+  return !row.modelKey && fallback.starterResolution ? { resolution: fallback.starterResolution } : {}
 }
 
 /**
@@ -229,6 +261,7 @@ export function landedModelOf(row: PlanModelChoice | undefined, fallback: PlanMo
 
 /** 视觉锚 → 定妆卡/场景卡节点（clientId = anchor.id）。整方案落画布与单锚按需 materialize（B）共用。 */
 function buildAnchorCardNode(anchor: PlanAnchor, options: StoryboardPlanToArgsOptions): PlanCreatedNode {
+  const fallback = defaultModelOf(options, 'image')
   return {
     clientId: anchor.id,
     kind: anchorKindToNodeKind(anchor.kind),
@@ -250,7 +283,8 @@ function buildAnchorCardNode(anchor: PlanAnchor, options: StoryboardPlanToArgsOp
       ...(options.creationDocumentId ? { creationDocumentId: options.creationDocumentId } : {}),
       ...(options.storyboardDesignId ? { storyboardDesignId: options.storyboardDesignId } : {}),
     },
-    ...landedModelOf(anchor, defaultModelOf(options, 'image')),
+    ...landedModelOf(anchor, fallback),
+    ...automaticFields(anchor, fallback),
     ...(anchor.params ? { params: anchor.params } : {}),
   }
 }
@@ -270,7 +304,7 @@ export type StoryboardShotRowArgsOptions = StoryboardPlanToArgsOptions & {
  * 默认模型带的方式不是他选的，不当成手选：放了什么就按什么挑。
  */
 export function shotLandingMode(shot: PlanShot, options: StoryboardPlanToArgsOptions): ArchetypeMode | null {
-  const { modelKey, modelVendor, variantId } = landedModelOf(shot, defaultModelOf(options, (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? 'image' : 'video'))
+  const { modelKey, modelVendor, variantId } = landedModelOf(shot, shotDefaultModel(shot, options))
   if (!modelKey) return null
   const listed = options.modelEntries && plannedModelSurface({ modelKey, modelVendor, variantId }, options.modelEntries)?.archetype
   const archetype = listed ?? archetypeForMeta({ modelKey, modelVendor, archetype: { variantId } })
@@ -285,7 +319,7 @@ function buildShotFrameNode(
 ): PlanCreatedNode | null {
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return null
-  const fallback = defaultModelOf(options, 'image')
+  const fallback = defaultModelOf(options, 'image', hasReferenceBindings(frame.source))
   const { modeId: frameModeId, mode: frameMode } = resolveFrameModel(shot, frameId, fallback)
   const outbound = compileShotOutbound(shot, { kind: 'frame', frameId })
   const clientId = shotFrameClientId(shot, frameId)
@@ -296,7 +330,8 @@ function buildShotFrameNode(
     prompt: outbound.prompt,
     storyboardKeyframe: true,
     ...landedModelOf({ ...frame.source, ...(frameModeId ? { modeId: frameModeId } : {}) }, fallback),
-    params: resolveFrameParams(plan, shot, frameId),
+    ...automaticFields(frame.source, fallback),
+    params: { ...starterParameters(frame.source, fallback), ...resolveFrameParams(plan, shot, frameId) },
     metadata: {
       ...storyboardShotMetadata(plan, shot, options.materializationOperationId, clientId, options.creationDocumentId, options.storyboardDesignId),
       storyboardFrameId: frame.id,
@@ -346,13 +381,16 @@ function buildShotRowNodes(
   }
 
   const outbound = compileShotOutbound(shot, 'shot', { mode: options.mode, edgeFrameIds })
+  const fallback = shotDefaultModel(shot, options)
   nodes.push({
     clientId: id,
     kind,
     title: i18n.t('generationCommon.agentRuntime.shotTitle', { index: shot.index }),
     prompt: outbound.prompt,
-    ...landedModelOf(shot, defaultModelOf(options, isImageShot ? 'image' : 'video')),
+    ...landedModelOf(shot, fallback),
+    ...automaticFields(shot, fallback),
     params: {
+      ...starterParameters(shot, fallback),
       ...resolveShotParams(plan, shot),
       ...(!isImageShot && Number.isFinite(shot.durationSec) ? { duration: shot.durationSec } : {}),
     },

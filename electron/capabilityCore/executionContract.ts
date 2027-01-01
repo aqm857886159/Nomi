@@ -191,7 +191,16 @@ const displayValue = (value: unknown): string => (typeof value === "string" ? va
 
 const NO_EXTRA_OPTIONS_LABEL = "(none — this model takes no extra options)";
 
+/** 数值字段可另声明一个自动档。旧下拉列表仍然只按 enum 判。 */
+export function matchesNumericAuto(field: ParameterField | undefined, value: unknown): boolean {
+  return field?.autoValue !== undefined && (field.type === "integer" || field.type === "number") && Object.is(value, field.autoValue);
+}
+
 function formatParameterFieldSpec(field: ParameterField): string {
+  if (matchesNumericAuto(field, field.autoValue)) {
+    const { autoValue, ...numeric } = field;
+    return `${formatParameterFieldSpec(numeric)}|${JSON.stringify(autoValue)}`;
+  }
   if (field.enum && field.enum.length > 0) {
     return field.enum.map((value) => (typeof value === "string" ? JSON.stringify(value) : String(value))).join("|");
   }
@@ -294,7 +303,7 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
     // 值门：字段的类型（数字 / 数字串枚举）就是声明；枚举字段按它的取值当下拉的档位看。
     const admitted = admitParamValue({ type: field.type === "enum" ? "select" : field.type, options: field.enum?.map((option) => ({ value: option })) }, value);
     const declaredNumber = field.type === "enum" && isFiniteNumber(admitted) && field.enum?.includes(admitted);
-    const isAuto = field.autoValue !== undefined && (field.type === "integer" || field.type === "number") && Object.is(admitted, field.autoValue);
+    const isAuto = matchesNumericAuto(field, admitted);
     if (!isAuto && !declaredNumber && !parameterMatches(field.type, admitted)) {
       throw new ContractCompilationError(
         `参数 parameters.${key} 的类型不对：${model} 要 ${field.type}，收到的是 ${typeof value}。${allowedOptionsSuffix()}`,
@@ -308,7 +317,7 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
         { code: "parameter_not_in_enum", path: `parameters.${key}`, allowedValues: [...field.enum], allowedKeys },
       );
     }
-    if (isFiniteNumber(admitted) && !Object.is(admitted, field.autoValue)
+    if (isFiniteNumber(admitted) && !isAuto
       && ((field.min !== undefined && admitted < field.min) || (field.max !== undefined && admitted > field.max))) {
       throw new ContractCompilationError(
         `参数 parameters.${key} 的取值 ${admitted} 超出 ${model} 声明的范围`

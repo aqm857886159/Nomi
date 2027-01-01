@@ -58,13 +58,13 @@ import { registerOnboardingIpc } from "../ai/onboarding/onboardingIpc";
 import { runtimeBridge } from "../preload/runtimeBridge";
 import { registerTaskIpcHandlers } from "../tasks/taskIpcHandlers";
 import { setMainWindow } from "../appWindowRegistry";
-import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { getModelCatalogSnapshot, listModelCatalogModels, listModelCatalogVendors, readCatalog, registerCatalogBroadcaster } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { registerGenerationModelDefaultsIpc } from "../settings/generationModelDefaultsIpc";
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import { registerVendorPreferenceIpc } from "../settings/vendorPreferenceIpc";
 import i18n from "../../src/i18n";
-import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { applyPushedCatalogSnapshot, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { createReactTestRenderer } from "../../src/workbench/ai/v4/testReactRenderer";
 import { useAgentPanelSpendCard, type AgentPanelSpendCard } from "../../src/workbench/ai/v4/useAgentPanelSpendCard";
 import type { PendingSpendConfirm, PendingSpendRead } from "../../src/desktop/productionRunBridgeTypes";
@@ -105,7 +105,7 @@ const saveDefaults = (next: GenerationModelDefaults) => ipc.call("nomi:settings:
 function connectDesktop(set = saveDefaults): void {
   vi.stubGlobal("window", {
     nomiDesktop: {
-      modelCatalog: { listAgentModels: async (revision?: number) => readLaneAgentModelSnapshot(revision) },
+      modelCatalog: { snapshot: async () => getModelCatalogSnapshot(), listAgentModels: async (revision?: number) => readLaneAgentModelSnapshot(revision) },
       onboarding: { vendorPricePreview: quote },
       tasks: runtimeBridge.tasks,
       settings: { generationModelDefaults: {
@@ -144,7 +144,7 @@ async function landVideos(clips: ReadonlyArray<{ seconds: number; picked?: strin
   const modelOptions = await preloadModelOptions("video", "any-published");
   for (const [index, clip] of clips.entries()) {
     const node = canvas().addNode({ kind: "video", title: `镜头 ${index + 1}`, prompt: `雨夜的街口 ${index + 1}`, meta: { duration: clip.seconds, size: "9:16" } });
-    const auto = computeNodeAutoModel("video", modelOptions, [], node.meta ?? {})!;
+    const auto = computeNodeAutoModel("text_to_video", modelOptions, node.meta ?? {})!;
     applyPickedNodeModel({
       node, nodes: canvas().nodes, edges: canvas().edges, modelOptions,
       ...(clip.picked
@@ -232,6 +232,7 @@ beforeAll(() => {
   registerTaskIpcHandlers(unexpectedSubmit, unexpectedSubmit);
   registerGenerationModelDefaultsIpc();
   registerVendorPreferenceIpc();
+  registerCatalogBroadcaster((_channel, snapshot) => { if (snapshot) applyPushedCatalogSnapshot(snapshot); });
 });
 beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
@@ -374,7 +375,7 @@ describe("别的入口说的、挑的是同一个", () => {
     const drafted = readGenerationDefaultModelResolver()("text_to_video")!.starter!;
     const options = await preloadModelOptions("video", "any-published");
     for (const [seconds, picked] of [[5, drafted.short], [20, drafted.long]] as const) {
-      const shown = computeNodeAutoModel("video", options, order, { duration: seconds })!;
+      const shown = computeNodeAutoModel("text_to_video", options, { duration: seconds })!;
       expect({ providerId: shown.vendorKey, modelId: shown.modelKey, variantId: shown.starter!.variantId }).toEqual({ providerId: picked!.providerId, modelId: picked!.modelId, variantId: picked!.variantId });
       expect(picked!.providerId).toBe(order[0]);
     }

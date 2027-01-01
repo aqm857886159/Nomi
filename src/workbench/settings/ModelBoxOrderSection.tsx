@@ -12,7 +12,6 @@ import { ICON_TIERS, IconActionButton, NomiIdentityIcon, NomiSegmented } from '.
 import { useModelOptionsState } from '../../config/useModelOptions'
 import { dedupeModelOptions, type DedupedModel } from '../../config/modelIdentity'
 import { modelBrandIcon } from '../../config/modelFamilyIcons'
-import { modelDisplayLabel, modelProviderLabel } from '../common/useDedupedModelSelect'
 import { useVendorPreferenceOrder } from '../common/useVendorPreference'
 import { saveModelBoxOrder, setModelHidden, useModelBoxPreference } from '../common/useModelBoxPreference'
 import { buildModelBoxRows, mergeModelOrderForKind, moveModelRow, type ModelBoxRow } from './modelBoxOrder'
@@ -55,6 +54,7 @@ function RowChips({ chips, muted = false }: { chips: ModelBoxRow['chips']; muted
       {chips.map((chip) => (
         <span
           key={chip.vendorKey}
+          title={chip.label}
           data-model-box-chip={chip.vendorKey}
           data-model-box-chip-active={chip.active && !muted ? 'true' : undefined}
           className={chip.active && !muted
@@ -149,7 +149,7 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
   }, [deduped])
 
   const rows = React.useMemo(
-    () => buildModelBoxRows(deduped, preference, orderedVendorKeys, modelProviderLabel, modelDisplayLabel),
+    () => buildModelBoxRows(deduped, preference, orderedVendorKeys),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language：切语言要重算行名
     [deduped, preference, orderedVendorKeys, i18n.language],
   )

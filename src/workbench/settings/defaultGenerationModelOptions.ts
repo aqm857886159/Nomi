@@ -2,7 +2,7 @@
 //
 // 要点：
 // 1. **可用性唯一真闸**：只收录 `model.availability.usable === true` 的目录行（check-model-availability 门岗守卫）。
-// 2. **身份是双段 `(vendorKey, modelKey)`**：跨供应商同名模型附加 ` · 供应商名` 消歧；
+// 2. **身份是双段 `(vendorKey, modelKey)`**：同名模型使用公共标签规则消歧；
 //    编码采用不透明下标 id + decode/encode 表，不拼分隔符，杜绝 `/` 或 `:` 转义串台。
 // 3. **2 行媒介粒度（`optionsByMediaKind`）+ 4 类任务粒度（`optionsByKind`）同源派生**：
 //    设置页 AI 策略 2 行按 `image` / `video` 平铺展示（按 `applyModelBoxDefaults` 默认顺序排，并带档案能力行描述）；
@@ -111,13 +111,13 @@ export function buildDefaultModelOptions(
       null,
     ).map(({ row }) => row.entry)
 
-    const menuLabel = modelMenuLabeler(ordered.map(({ model }) => model))
+    const menuLabel = modelMenuLabeler(ordered.map(({ model }) => model), false, vendorNameOf)
 
     optionsByMediaKind[mediaKind] = ordered.map(({ model, index, label }) => {
       const description = capabilityDescriptionOf(model)
       return {
         value: identityId(index),
-        label: menuLabel(model, vendorNameOf(model.vendorKey)),
+        label: menuLabel(model),
         icon: brandIconOf(model, label),
         ...(description ? { description } : {}),
       }
@@ -133,12 +133,12 @@ export function buildDefaultModelOptions(
         ? [{ model, index, label: modelDisplayName(model) }]
         : [],
     )
-    const menuLabel = modelMenuLabeler(candidates.map(({ model }) => model))
+    const menuLabel = modelMenuLabeler(candidates.map(({ model }) => model), false, vendorNameOf)
     for (const { model, index, label } of candidates) {
       const description = capabilityDescriptionOf(model)
       options.push({
         value: identityId(index),
-        label: menuLabel(model, vendorNameOf(model.vendorKey)),
+        label: menuLabel(model),
         icon: brandIconOf(model, label),
         ...(description ? { description } : {}),
       })

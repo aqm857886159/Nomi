@@ -93,8 +93,8 @@ export async function dispatchCanvasWrite(
       })
     }
     // 准入在弹确认和写画布之前：有一个不成立就整份退回，画布上不留半套。
-    const { metas, adjustments } = settings
-      ? ctx.admitCanvasNodes!({
+    const { metas, adjustments } = ctx.admitCanvasNodes
+      ? ctx.admitCanvasNodes({
           projectId: lease.projectId,
           nodes: input.nodes,
           edges: input.edges ?? [],

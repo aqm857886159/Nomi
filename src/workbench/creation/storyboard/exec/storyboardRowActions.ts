@@ -48,6 +48,7 @@ import {
   storyboardBatchDrafts,
   storyboardBatchPrice,
   storyboardModelDefaults,
+  storyboardFrameDefault,
   type PreparedShotRow,
   type RowDraft,
 } from './storyboardRowDrafts'
@@ -55,7 +56,7 @@ import {
   cardsBeforeShots, cardsLinkedAbove, linkedCardDrafts, linkedRowId, linkedStillFree, storyboardBatchSelection, storyboardNodeRunUnclaimed, type LandedAnchor, type StoryboardBatchSelection,
 } from './storyboardBatchSelection'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
-import { missingRequiredSlots } from '../shotRow/shotRowModel'
+import { missingRequiredSlots, shotModelChoice } from '../shotRow/shotRowModel'
 import { type CardPrices, confirmStoryboardPlanBatch, planRowTicked, settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
 
@@ -156,7 +157,7 @@ export async function generateShotRow(
   assertRowParameters(drafts)
   if (prepared.existing.shotNode && prepared.includedFrameIds.length === 0) {
     await ctx.assertCurrent?.()
-    await syncShotNodeWithRow(ctx, prepared.shot, prepared.existing.shotNode, 'shot', prepared.mode, undefined, true)
+    await syncShotNodeWithRow(ctx, prepared.shot, prepared.existing.shotNode, 'shot', prepared.mode, undefined, true, prepared.shotDefault)
     await confirmAndRunNode(prepared.existing.shotNode.id, confirmationGuards(ctx))
     return
   }
@@ -241,7 +242,7 @@ export async function rerunShotRowWithFreshRefs(
   const opening = openingGeneratedFrame(shot)
   const draft = opening && await shotFrameDraft(ctx, shot, opening.id, null, lazyModelEntryIndex())
   if (draft) assertRowParameters([draft])
-  const { image } = await storyboardModelDefaults()
+  const image = opening ? storyboardFrameDefault(shot, opening.id, (await storyboardModelDefaults()).landing) : {}
   await writeBackToNode(ctx, exec.keyframeNode.id, (current, entries) =>
     projectFrameForGeneration(ctx.plan, shot, current, 'keyframe', entries, image, canvasState().nodes),
     undefined, () => resolveKeyframeParams(ctx.plan, shot))
@@ -558,6 +559,8 @@ async function runConfirmedShots(
     if (landing?.placementOnly) {
       landed = await materializeShotRow(ctx, row.shot, row.mode, true)
     } else {
+      const choice = shotModelChoice(row.shot, existingRowBindings(ctx, row.shot).shotNode)
+      if (choice.requiresModelSelection && skipInvalidBatchRow(ctx, shotRowId(row.shot), i18n.t('generationCommon.composer.modelUnavailable'))) continue
       const prepared = await prepareShotRow(ctx, row.shot, row.mode)
       const fresh = await shotRowDrafts(ctx, prepared.shot, prepared, readEntries)
       if (skipInvalidBatchRow(ctx, shotRowId(row.shot), rowParameterIssue(fresh))) continue

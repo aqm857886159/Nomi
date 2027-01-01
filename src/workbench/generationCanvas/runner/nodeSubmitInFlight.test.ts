@@ -8,6 +8,7 @@ const desktop = vi.hoisted(() => ({ run: vi.fn() }))
 vi.mock('../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ tasks: { run: desktop.run } }) }))
 
 import { runWorkbenchTaskByVendor } from '../../api/taskApi'
+import { isSingleGenerationPreparing, reserveSingleGeneration } from './nodeSubmitInFlight'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { planCanvasGenerationScope } from './generationScopeFacts'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -78,4 +79,32 @@ it('a pre-upgrade batch consent that was not sent says so on the node, in both l
     await i18n.changeLanguage('zh-CN')
   }
   expect(`${zh.reason}${zh.hint}`).not.toMatch(/扣|费|钱/)
+})
+
+
+it('protects the clicked draft through confirmation, rejects a duplicate click, and separates the same node ID across projects', () => {
+  const first = reserveSingleGeneration('project-a', 'shared-node')!
+  const other = reserveSingleGeneration('project-b', 'shared-node')!
+  try {
+    expect(isSingleGenerationPreparing('project-a', 'shared-node')).toBe(true)
+    expect(reserveSingleGeneration('project-a', 'shared-node')).toBeUndefined()
+    expect(isSingleGenerationPreparing('project-b', 'shared-node')).toBe(true)
+    first()
+    expect(isSingleGenerationPreparing('project-a', 'shared-node')).toBe(false)
+    expect(isSingleGenerationPreparing('project-b', 'shared-node')).toBe(true)
+  } finally { first(); other() }
+})
+
+it('a canceled or failed preparation releases its own reservation and its late retry cannot claim a newer click', () => {
+  const before = reserveSingleGeneration('project-a', 'retry-node')!
+  before()
+  expect(before(true)).toBe(true)
+  before()
+  const after = reserveSingleGeneration('project-a', 'retry-node')!
+  try {
+    expect(before(true)).toBe(false)
+    before()
+    expect(isSingleGenerationPreparing('project-a', 'retry-node')).toBe(true)
+  } finally { before(); after() }
+  expect(isSingleGenerationPreparing('project-a', 'retry-node')).toBe(false)
 })

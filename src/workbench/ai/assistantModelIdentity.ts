@@ -131,5 +131,5 @@ export function labelForModel(
   allModels: ReadonlyArray<{ modelKey: string; labelZh?: string; vendorKey: string }>,
   vendorNameByKey: Readonly<Record<string, string>>,
 ): string {
-  return modelMenuLabeler(allModels, true)(model, vendorNameByKey[model.vendorKey]);
+  return modelMenuLabeler(allModels, true, key => vendorNameByKey[key])(model);
 }

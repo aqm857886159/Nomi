@@ -16,7 +16,7 @@ export type {
 type UnknownRecord = Record<string, unknown>
 
 type VideoModelDurationOption = {
-  value: number
+  value: number | string
   label: string
   priceLabel?: string
 }
@@ -98,7 +98,7 @@ type VideoModelControlConfig = {
 }
 
 export type VideoModelCatalogConfig = {
-  defaultDurationSeconds?: number
+  defaultDurationSeconds?: number | string
   defaultSize?: string
   defaultResolution?: string
   defaultOrientation?: Orientation
@@ -403,22 +403,27 @@ function parseImageControlConfigs(root: UnknownRecord): ImageModelControlConfig[
     .filter((item): item is ImageModelControlConfig => item !== null)
 }
 
-function parseDurationOption(value: unknown): VideoModelDurationOption | null {
-  if (typeof value === 'number' || typeof value === 'string') {
-    const num = asPositiveNumber(value)
-    if (num == null) return null
-    return { value: Math.trunc(num), label: `${Math.trunc(num)}s` }
-  }
-  if (!isRecord(value)) return null
-  const duration = asPositiveNumber(value.value ?? value.duration ?? value.seconds)
-  if (duration == null) return null
-  const label = asTrimmedString(value.label) || `${Math.trunc(duration)}s`
-  const priceLabel = asTrimmedString(value.priceLabel ?? value.price)
-  return {
-    value: Math.trunc(duration),
-    label,
-    ...(priceLabel ? { priceLabel } : {}),
-  }
+/** 旧目录的两个入口共用。自动档只认明列的字面值，半秒不能截断成 0。 */
+function parseDurationOption(item: unknown): VideoModelDurationOption | null {
+  const option = isRecord(item) ? item : undefined
+  const raw = option ? option.value ?? option.duration ?? option.seconds : item
+  const automatic = raw === -1 || raw === '-1' || (typeof raw === 'string' && raw.toLowerCase() === 'auto')
+  const value = automatic ? raw : asPositiveNumber(raw)
+  if (value == null) return null
+  const label = asTrimmedString(option?.label) || (automatic ? '自动' : `${value}s`)
+  const priceLabel = asTrimmedString(option?.priceLabel ?? option?.price)
+  return { value, label, ...(priceLabel ? { priceLabel } : {}) }
+}
+
+export function catalogDurations(source: readonly unknown[], preferred: unknown) {
+  const durationOptions = dedupeByValue(source.map(parseDurationOption).filter((item): item is VideoModelDurationOption => item !== null))
+  const selected = durationOptions.find(item => String(item.value) === String(preferred))?.value
+  const positive = asPositiveNumber(preferred)
+  // 旧目录没指定默认值时仍以原来的第一档正秒数起步；补全可选项不能替用户改选自动。
+  const first = durationOptions[0]?.value
+  const fallback = (typeof first === 'string' || first === -1)
+    ? durationOptions.find(item => typeof item.value === 'number' && item.value > 0)?.value : undefined
+  return { durationOptions, defaultDuration: selected ?? positive ?? fallback }
 }
 
 function parseSizeOption(value: unknown): VideoModelSizeOption | null {
@@ -682,9 +687,7 @@ export function parseVideoModelCatalogConfig(meta: unknown): VideoModelCatalogCo
       : []
   const orientationSource = Array.isArray(root.orientationOptions) ? root.orientationOptions : []
 
-  const durationOptions = dedupeByValue(
-    durationSource.map(parseDurationOption).filter((item): item is VideoModelDurationOption => item !== null),
-  )
+  const { durationOptions, defaultDuration } = catalogDurations(durationSource, root.defaultDurationSeconds ?? root.defaultDuration)
   const sizeOptions = dedupeByValue(
     sizeSource.map(parseSizeOption).filter((item): item is VideoModelSizeOption => item !== null),
   )
@@ -695,7 +698,6 @@ export function parseVideoModelCatalogConfig(meta: unknown): VideoModelCatalogCo
     orientationSource.map(parseOrientationOption).filter((item): item is VideoModelOrientationOption => item !== null),
   )
 
-  const defaultDuration = asPositiveNumber(root.defaultDurationSeconds ?? root.defaultDuration)
   const defaultSize = normalizeCompactString(root.defaultSize)
   const defaultResolution = normalizeVideoResolution(
     root.defaultResolution ?? root.defaultOutputResolution ?? root.outputResolution,
@@ -720,7 +722,7 @@ export function parseVideoModelCatalogConfig(meta: unknown): VideoModelCatalogCo
   }
 
   return {
-    ...(defaultDuration != null ? { defaultDurationSeconds: Math.trunc(defaultDuration) } : {}),
+    ...(defaultDuration != null ? { defaultDurationSeconds: defaultDuration } : {}),
     ...(defaultSize ? { defaultSize } : {}),
     ...(defaultResolution ? { defaultResolution } : {}),
     ...(defaultOrientation ? { defaultOrientation } : {}),

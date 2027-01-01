@@ -1,7 +1,7 @@
 // 候选补丁的并入规则（`resolvePlanPatch`）：只换了生成方式（档案模式 id）时，种类跟着这个生成方式走。
 // 付费卡上切「文生图 / 图生图」、画布连来参考图时卡自己切过去，发给宿主的都只有 modeId；
 // 种类不跟，派发就按旧种类挑供应商的 mapping（2026-10-02 pb02：文生图那一份不收参考图，点下去在出站前被拒）。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { PlanCandidate } from "./executionContract";
 import { stamp } from "../shared/agentCapabilities/seenWrite";
@@ -105,6 +105,21 @@ describe("resolvePlanPatch · 宿主替新装的人挑的那一镜（modelAuto�
     const next = patch(picked(), { parameters: { duration: 20 } });
     expect(next).toMatchObject({ modelId: "doubao-seedance-2.5", parameters: { duration: 20, resolution: "720p" } });
     expect(next).not.toHaveProperty("modelAuto");
+  });
+
+  it("the same draft recommendation supplies a long model when the newcomer pair has no long option", () => {
+    const defaultFor = Object.assign(() => ({ ...defaultModelForTaskKind(), starter: { ...defaultModelForTaskKind().starter, long: null } }), {
+      recommendationForTaskKind: () => ({ moduleId: "generation.single-shot" as const, providerId: "apimart", modelId: "doubao-seedance-2.5", mode: "text_to_video" as const }),
+    });
+    const next = resolvePlanPatch({ baseCandidate: picked(), userPatch: { parameters: { duration: 20 } }, registry: videos, defaultModelForTaskKind: defaultFor }).normalizedPatch;
+    expect(next).toMatchObject({ modelId: "doubao-seedance-2.5", parameters: { duration: 20 }, modelAuto: null });
+  });
+
+  it("a sealed candidate never invokes the recommendation policy for a proposed longer take", () => {
+    const recommendationForTaskKind = vi.fn(() => undefined);
+    const defaultFor = Object.assign(() => defaultModelForTaskKind(), { recommendationForTaskKind });
+    expect(() => resolvePlanPatch({ baseCandidate: picked({ sealedContractHash: "sealed-a" }), userPatch: { parameters: { duration: 20 } }, registry: videos, defaultModelForTaskKind: defaultFor })).toThrow(/new_draft_required/);
+    expect(recommendationForTaskKind).not.toHaveBeenCalled();
   });
 
   it("没跨过 15 秒、或只改提示词：不重挑", () => {

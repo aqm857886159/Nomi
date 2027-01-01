@@ -111,7 +111,7 @@ it.each([
 ] as const)('video plan through the real strategy gate and presentation receipt — %s', async (scenario, durations, code) => {
   editPlan(next => {
     next.shots = durations.map((durationSec, i) => ({ ...next.shots[0]!, shotId: `shot-${i + 1}`, index: i + 1, shotKind: 'video', durationSec,
-      ...(scenario === 'model.unlisted' && i === 1 ? { modelKey: 'absent' } : {}) }))
+      ...(scenario === 'model.unlisted' && i === 1 ? { modelKey: 'absent', modelVendor: 'fixture' } : {}) }))
   })
   const resolvePlan = vi.fn(async ({ shots }: { shots: PlanShotInput[] }) => {
     if (scenario === 'offline') throw new Error('offline')
@@ -235,8 +235,9 @@ function reviseCompletedShot(option?: 'unchanged' | 'override' | 'missing') {
   }
   const graph = useGenerationCanvasStore.getState()
   const kind = video ? 'video' as const : 'image' as const
-  const { id } = graph.addNode({ kind, prompt: 'Prompt 1', meta: { storyboardDesignId: 'run', shotId: 'shot-1' } })
-  graph.addNodeResult(id, { id: 'v1', createdAt: 1, type: kind, url: 'https://fixture.invalid/v1.' + (video ? 'mp4' : 'png') })
+  const { id } = graph.addNode({ kind, prompt: 'Prompt 1', meta: { storyboardDesignId: 'run', shotId: 'shot-1', ...(!video ? { modelKey: 'gpt-image-2', modelVendor: 'apimart' } : {}) } })
+  graph.addNodeResult(id, { id: 'v1', createdAt: 1, type: kind, url: 'https://fixture.invalid/v1.' + (video ? 'mp4' : 'png'),
+    ...(!video ? { model: 'gpt-image-2', provenance: { provider: 'apimart', modelKey: 'gpt-image-2', timestamp: 1 } } : {}) })
   if (option === 'override') graph.updateNode(id, { prompt: 'Keep my hand edit' })
   const prompt = option === 'unchanged' ? 'Prompt 1' : '留两三枝绿叶，光线再柔一点'
   const saved = patchAgentStoryboardDesign({

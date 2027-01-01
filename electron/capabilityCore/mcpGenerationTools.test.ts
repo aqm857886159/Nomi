@@ -221,6 +221,39 @@ describe("semantic MCP generation tools", () => {
     expect(prepareAuthorization).not.toHaveBeenCalled();
   });
 
+  it("unnamed single and split drafts use the same recommendation and expose the actual model in preview, without starting or authorizing", async () => {
+    const operations = createInMemoryGenerationOperationStore();
+    const start = vi.fn();
+    const prepareAuthorization = vi.fn();
+    const twoVideos = createModuleRegistry(videoRegistry.snapshot().map(manifest => ({ ...manifest, providers: manifest.providers.map(provider => ({ ...provider, models: [...provider.models, { ...provider.models[0]!, modelId: "other-video" }] })) })));
+    let recommendedModel = "video-model";
+    const recommendation = vi.fn((taskKind: "text_to_image" | "image_edit" | "text_to_video" | "image_to_video") => ({
+      moduleId: "generation.single-shot" as const, providerId: "video-provider", modelId: recommendedModel, mode: taskKind,
+    }));
+    const defaultModelForTaskKind = Object.assign(() => undefined, { recommendationForTaskKind: recommendation });
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: twoVideos, operations, start, prepareAuthorization, defaultModelForTaskKind,
+      resolveModelPricing: (_providerId, modelId) => ({ cost: modelId === "video-model" ? 7 : 19, enabled: true, specCosts: [] }),
+      planStoryboard: () => ({ shots: [{ prompt: "opening", durationSeconds: 5 }, { prompt: "ending", durationSeconds: 20 }] }),
+    }));
+    const single = await handler({ capability: "create", params: { operationId: "op-recommended", prompt: "waves", taskKind: "text_to_video", parameters: { duration: 20 } }, lease });
+    expect(single).toMatchObject({ operation: { state: "draft", candidate: { modelId: "video-model", providerId: "video-provider" } } });
+    expect(single).not.toHaveProperty("modelDeviatesFromUserDefault");
+    // A later recommendation is available for a new draft, never the already quoted identity.
+    recommendedModel = "other-video";
+    const preview = await handler({ capability: "preview", params: { operationId: "op-recommended" }, lease });
+    expect(preview).toMatchObject({ contract: { modelId: "video-model", providerId: "video-provider" }, pricing: { shots: [{ price: { known: true, amount: 7 } }] } });
+    expect(recommendation).toHaveBeenCalledTimes(1);
+    const split = await handler({ capability: "create", params: { operationId: "op-split", scriptText: "opening then ending", taskKind: "text_to_video" }, lease });
+    expect(split).toMatchObject({ operation: { state: "draft", shots: [
+      { candidate: { modelId: "other-video", parameters: { duration: 5 } } },
+      { candidate: { modelId: "other-video", parameters: { duration: 20 } } },
+    ] } });
+    expect(recommendation).toHaveBeenCalledWith("text_to_video", { duration: 20 });
+    expect(start).not.toHaveBeenCalled();
+    expect(prepareAuthorization).not.toHaveBeenCalled();
+  });
+
   describe("declared default model deviation is handed back to the Agent as state", () => {
     const twoModels = createModuleRegistry([{
       moduleId: "generation.single-shot", version: "1.0.0", inputKinds: ["text", "image"], outputKinds: ["image"], modes: ["text-to-image"],

@@ -32,6 +32,7 @@ const agentParamShape = {
   // 「自动」档的报文值（时长 -1 = 交给模型自选）；在 min–max 之外也合法。
   autoValue: z.union([z.number(), z.literal('auto')]).optional(),
   // 报文写法只由声明门写（paramValue.ts），渲染层投影的控件原样带过来。
+  omitToFollowSource: z.literal(true).optional(),
   wireEncoding: z.literal('numeric-string').optional(),
 } satisfies Record<keyof ModelParameterControl, z.ZodType>
 

@@ -25,7 +25,11 @@ export const MINIMAX_SPEECH_28_ARCHETYPE: ModelArchetype = {
     promptRequired: true,
     slots: [],
     params: [
-      { key: "voice_id", label: "音色 ID", type: "text", options: [], defaultValue: "English_expressive_narrator" },
+      {
+        key: "voice_id", label: "音色 ID", type: "text", options: [], defaultValue: "English_expressive_narrator",
+        // https://platform.minimax.io/docs/guides/speech-voice-management
+        presets: [{ value: "English_expressive_narrator", label: "Expressive Narrator" }],
+      },
       { key: "speed", label: "语速", type: "number", options: [], min: 0.5, max: 2, defaultValue: 1 },
       { key: "volume", label: "音量", type: "number", options: [], min: 0.1, max: 10, defaultValue: 1 },
       { key: "pitch", label: "音调", type: "number", options: [], min: -12, max: 12, defaultValue: 0 },

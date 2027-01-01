@@ -7,7 +7,7 @@ import { buildModelEntryIndex } from '../../../../../electron/shared/canvas/plan
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
-import { effectiveShotValue } from '../shotRow/shotRowModel'
+import { effectiveShotValue, shotModelChoice } from '../shotRow/shotRowModel'
 import { renderShotNodePrompt, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 import { pushUndoSnapshot } from '../../../generationCanvas/events/canvasPatchHistory'
 
@@ -20,13 +20,22 @@ export function resolveStoryboardOverride(nodeId: string, field: string, action:
   const bound = shotOfNode(node, Object.values(store.storyboardDesignsByDocumentId).flat())
   if (!bound) return
   const { design, shot } = bound
-  const meta: Record<string, unknown> = { ...node.meta, overriddenFields: overriddenShotFields(node).filter(candidate => candidate !== field) }
+  const address = field === 'modelKey' || field === 'modelVendor'
+  const modelFields = ['modelKey', 'modelVendor', 'modeId', 'variantId']
+  const meta: Record<string, unknown> = {
+    ...node.meta,
+    overriddenFields: overriddenShotFields(node).filter(candidate => address ? !modelFields.includes(candidate) : candidate !== field),
+    ...(address && action === 'discard' ? { modelAuto: true, modelFromDefault: false } : {}),
+  }
   if (action === 'adopt') {
     const value = effectiveShotValue(shot, node, field)
     const landed = store.editStoryboardPlan({ documentId: design.documentId, designId: design.id }, latest => editShot(latest, stableShotId(shot), current => {
       if (field.startsWith('params.')) return { params: { ...current.params, [field.slice(7)]: value } }
       if (field === 'prompt') return { prompt: value as string, promptSegments: undefined }
-      if (field === 'modelKey') return { modelKey: value as string, modelVendor: current.modelVendor, variantId: current.variantId }
+      if (address) {
+        const { modelKey, modelVendor, modeId, variantId } = shotModelChoice(shot, node)
+        return { modelKey, modelVendor, modeId, variantId }
+      }
       return { [field]: value }
     }))
     if (!landed) return

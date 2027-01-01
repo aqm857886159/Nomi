@@ -23,11 +23,10 @@ import { AnchoredPopover } from '../../../../design'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { NO_SCENE_VALUE, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
-import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, shotModelOption } from './shotRowModel'
+import { resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, effectiveStoryboardModelOption } from './shotRowModel'
 import { missingSlotText } from '../shotPresentation'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import { videoVisualExec, type ShotRowExec } from '../exec/storyboardRowStatus'
@@ -203,27 +202,19 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const compactRow = useStoryboardRowDensity() === 'compact'
 
   // 档案按 (modelKey, modelVendor) 取，模式与画面参与集合走单一主人 resolveShotArchetypeMode（modeForInputs）。
-  const modelOption = findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys)
-  const { variantId } = modelChoiceOnNode(shot, exec?.node)
-  const resolved = resolveShotArchetypeMode(modelOption, { ...shot, variantId })
+  const defaultChoice = useStoryboardDefaultModel(isImageShot ? 'image' : 'video', modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys, shot)
+  const selected = shotModelChoice(shot, exec?.node)
+  const choice = shotModelChoice(shot, exec?.node, defaultChoice)
+  const { variantId } = choice
+  const sendingOption = effectiveStoryboardModelOption(modelOptions ?? NO_MODEL_OPTIONS, choice, orderedVendorKeys)
+  const sending = resolveShotArchetypeMode(sendingOption, { ...shot, ...choice })
+  const modelOption = choice.modelKey ? sendingOption : null
+  const resolved = choice.modelKey ? sending : null
   const resolvedMode = resolved?.mode ?? null
-  // 没选模型的镜头，画面写「发 / 这次不发」、参考写「用不上」，照它真会用的那个模型（与行状态同一个判定口）。
-  const defaultOption = useStoryboardDefaultModel(isImageShot ? 'image' : 'video', modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys)
-  const sendingOption = shotModelOption(modelOptions ?? NO_MODEL_OPTIONS, shot, exec?.node, defaultOption)
-  const sending = resolved ?? (shot.modelKey ? null
-    : resolveShotArchetypeMode(sendingOption, { ...shot, ...shotModelChoice(shot, exec?.node) }))
   const resolvedImageModels = React.useMemo(
     () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
     [props.imageModelOptions, modelOptions],
   )
-  const defaultImageOption = useStoryboardDefaultModel('image', resolvedImageModels, orderedVendorKeys)
-    ?? resolvedImageModels[0]
-    ?? null
-  const effectiveImageDefault = props.keyframeDefaultModel?.modelKey
-    ? props.keyframeDefaultModel
-    : defaultImageOption
-      ? { modelKey: defaultImageOption.modelKey ?? defaultImageOption.value, modelVendor: defaultImageOption.vendor }
-      : props.keyframeDefaultModel
   const visualExec = exec ? videoVisualExec(shot, exec) : undefined
   const frameEditing = useShotFrameEditing({
     shot,
@@ -480,7 +471,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             exec={exec}
             frameState={exec?.frameStates?.[activeFrame.id]}
             imageModelOptions={resolvedImageModels}
-            defaultImageModel={effectiveImageDefault}
+            defaultImageModel={props.keyframeDefaultModel}
             frameMentionInput={props.frameMentionInput}
             referenceByUrl={referenceByUrl}
             framePromptSource={
@@ -595,6 +586,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               variantId={variantId}
               effectiveModeId={sending?.mode.id}
               effectiveOption={sendingOption}
+              effectiveChoice={choice}
+              followsDefault={!selected.modelKey && !selected.requiresModelSelection}
               modelOptions={modelOptions}
               aspect={aspect}
               onChangeAspect={onChangeAspect}
@@ -603,8 +596,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               generating={props.actionBusy || exec?.status === 'generating'}
               queued={Boolean(exec?.queued)}
               queuedNodeId={exec?.queuedNodeId}
-              generateDisabled={missingRequired}
-              generateDisabledReason={missingRequired ? missingSlotText(visualExec.missingSlots[0]?.label) : undefined}
+              generateDisabled={missingRequired || Boolean(choice.requiresModelSelection)}
+              generateDisabledReason={choice.requiresModelSelection ? t('generationCommon.composer.modelUnavailable') : missingRequired ? missingSlotText(visualExec.missingSlots[0]?.label) : undefined}
               statusTag={statusTag}
               changePair={frameDisplay.canChangePair ? {
                 picking: pickingPair !== null,

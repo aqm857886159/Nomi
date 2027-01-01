@@ -1,3 +1,4 @@
+import type { GenerationConnectionPreview, GenerationRecommendationSnapshot } from '../../../electron/shared/contracts/generationRecommendationContract'
 import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 import { modelContextWindow } from '../../../electron/shared/modelContextWindow'
 import type {
@@ -97,6 +98,8 @@ export type ModelCatalogSnapshotDto = Readonly<{
   models: ModelCatalogModelDto[]
   mappings: readonly unknown[]
   health: ModelCatalogHealthDto
+  generationRecommendations?: GenerationRecommendationSnapshot | null
+  connectionPreview?: GenerationConnectionPreview | null
 }>
 
 export function annotateCatalogModelContextWindows(rows: readonly ModelCatalogModelDto[]): ModelCatalogModelDto[] {
@@ -117,6 +120,8 @@ export async function getWorkbenchModelCatalogSnapshot(): Promise<ModelCatalogSn
     models: annotateCatalogModelContextWindows(Array.isArray(raw.models) ? raw.models : []),
     mappings: Array.isArray(raw.mappings) ? raw.mappings : [],
     health: raw.health,
+    generationRecommendations: raw.generationRecommendations ?? null,
+    connectionPreview: raw.connectionPreview ?? null,
   }
 }
 

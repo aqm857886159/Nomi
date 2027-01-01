@@ -7,10 +7,19 @@ import {
   isParamValueAllowed,
   modeDurationRange,
   nearestNumber,
+  nearestParameterValue,
   numericRangeOf,
 } from "./paramConstraints";
-import { admitParamValue, declaredNumericOptions } from "./paramValue";
+import { admitParamValue, declaredNumericOptions, durationInSeconds } from "./paramValue";
 import { EVERY_VARIANT, resolveModelArchetype } from "../modelArchetypes/entry";
+
+it("相邻秒数改成范围时，等距仍取短档，手动、老项目和计划一致", () => {
+  const range = durationInSeconds(4, 30, 10, "auto");
+  for (const [value, expected] of [[10.5, 10], [10.51, 11], [10.49, 10], [29.5, 29]] as const) {
+    expect(nearestParameterValue(range, value)).toBe(expected);
+    expect(clampToRange(value, { min: 4, max: 30 }).value).toBe(expected);
+  }
+});
 
 const select = (options: (string | number)[], defaultValue?: string | number): ModelParameterControl => ({
   key: "duration",

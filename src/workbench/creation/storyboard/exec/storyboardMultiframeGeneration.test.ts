@@ -1,8 +1,12 @@
+import React from 'react'
+import { createReactTestRenderer } from '../../../ai/v4/testReactRenderer'
+import { useStoryboardDefaultModel } from '../shotRow/useStoryboardDefaultModel'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { applyPushedCatalogSnapshot, getCatalogStoreGeneration, preloadModelOptions, resetCatalogStoreForTests } from '../../../../config/modelCatalogCache'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
+import { GENERATION_RECOMMENDATION_TASK_KINDS } from '../../../../../electron/shared/contracts/generationRecommendationContract'
 import { KLING_4_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/kling4'
 import { FLUX_3_VIDEO_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/museFluxVideo'
 import { DREAMINA_MULTIFRAME_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/dreaminaMultiframe'
@@ -21,8 +25,9 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { deriveShotRowExec, type StoryboardRowRuntime } from './storyboardRowStatus'
+import { shotModelChoice, shotModelOption } from '../shotRow/shotRowModel'
 import { lazyModelEntryIndex, shotFrameArgs, shotFrameDraft, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
-import { generateAnchorCard, generateShotFrame, regenerateAnchorCard, runStoryboardBatch } from './storyboardRowActions'
+import { generateAnchorCard, generateShotFrame, regenerateAnchorCard, regenerateShotRow, runStoryboardBatch } from './storyboardRowActions'
 
 const calls = vi.hoisted(() => ({
   execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn(), imageDefault: 'gpt-image-2',
@@ -54,6 +59,11 @@ const fixtureModels: ModelCatalogModelDto[] = [
     publishedModes: ['text_to_image', 'image_edit'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
   },
   {
+    modelKey: 'gpt-image-2.6-sunburst', labelZh: 'GPT Image 2.6 Sunburst', kind: 'image', vendorKey: 'apimart',
+    meta: { archetypeId: 'gpt-image-2.6-sunburst' }, enabled: true, published: true,
+    publishedModes: ['text_to_image', 'image_edit'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
+  },
+  {
     modelKey: 'gpt-image-2', labelZh: 'GPT Image 2', kind: 'image', vendorKey: 'apimart',
     meta: { archetypeId: 'agnes-image' }, enabled: true, published: true,
     publishedModes: ['text_to_image'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
@@ -76,7 +86,8 @@ vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async (importO
   ...(await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>()),
   ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
-vi.mock('../../../api/modelCatalogApi', () => ({
+vi.mock('../../../api/modelCatalogApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../api/modelCatalogApi')>()),
   listWorkbenchModelCatalogModels: async ({ kind, vendorKey }: { kind?: string; vendorKey?: string } = {}) =>
     fixtureModels.filter((model) => (!kind || model.kind === kind) && (!vendorKey || model.vendorKey === vendorKey)),
   getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
@@ -91,10 +102,6 @@ vi.mock('../../../api/modelCatalogApi', () => ({
     { key: 'dreamina', name: 'Dreamina', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' },
   ],
   getWorkbenchModelCatalogHealth: async () => health,
-}))
-vi.mock('../../../generationCanvas/model/generationModelDefaults', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../generationCanvas/model/generationModelDefaults')>()),
-  loadGenerationModelDefaults: async () => ({ image: { modelKey: calls.imageDefault, vendorKey: 'apimart' } }),
 }))
 vi.mock('../../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: [] }) }))
 vi.mock('../../../api/taskApi', () => ({
@@ -134,11 +141,23 @@ function generatedFrames(count: number): ShotFrame[] {
   }))
 }
 
+
+const fixtureVendors = ['apimart', 'openai', 'dreamina'].map(key => ({ key, name: key, enabled: true }))
+let catalogRevision = 0
+function setImageDefault(modelKey: string) {
+  calls.imageDefault = modelKey
+  const recommendations = Object.fromEntries(GENERATION_RECOMMENDATION_TASK_KINDS.map(task => [task, {
+    saved: task === 'text_to_image' || task === 'image_edit' ? { modelKey, vendorKey: 'apimart' } : null,
+    short: [], long: [],
+  }]))
+  expect(applyPushedCatalogSnapshot({ revision: ++catalogRevision, models: fixtureModels, vendors: fixtureVendors, mappings: [], health, generationRecommendations: recommendations })).toBe('applied')
+}
+
 let session: ProjectSessionTestHarness
 
 beforeEach(async () => {
-  notifyModelOptionsRefresh()
-  calls.imageDefault = 'gpt-image-2'
+  resetCatalogStoreForTests()
+  setImageDefault('gpt-image-2')
   calls.execute.mockReset().mockImplementation(async (node) => [{
     id: `result-${node.id}`,
     type: node.kind === 'image' ? 'image' : 'video',
@@ -173,6 +192,141 @@ const quiet = async () => {
 }
 
 describe('分镜多画面接上生成：出站、报价、批次与老项目一字不差', () => {
+
+
+  it('整批混排旧镜身份不明与同名裸型号时，只有健康镜报价和发单；确认后失去身份也单独停', async () => {
+    const old: PlanShot = { shotId: 'old', index: 1, shotKind: 'image', durationSec: 2, anchorIds: [], prompt: '旧图' }
+    const bare: PlanShot = { ...old, shotId: 'bare', index: 2, modelKey: 'gpt-image-2' }
+    const good: PlanShot = { ...old, shotId: 'good', index: 3, modelKey: 'gpt-image-2', modelVendor: 'apimart' }
+    const canvas = useGenerationCanvasStore.getState
+    const oldNode = { id: 'old-node', title: '旧图', kind: 'image' as const, position: { x: 0, y: 0 }, status: 'success' as const,
+      meta: { storyboardDesignId: 'design', shotId: 'old' },
+      result: { id: 'v1', createdAt: 1, type: 'image' as const, model: 'gpt-image-2', url: 'https://fixture.invalid/v1.png' } }
+    const seed = (nodes: typeof oldNode[]) => canvas().restoreSnapshot({ nodes, edges: [], groups: [] })
+    seed([oldNode])
+    const plan = { title: '混排', anchors: [], shots: [old, bare, good] }
+    const ctx = { documentId: 'doc', designId: 'design', plan, initiator: 'user' as const }
+    const rows = (shots: PlanShot[], currentPlan = plan) => shots.map(shot => ({
+      shot, mode: null, exec: deriveShotRowExec({ plan: currentPlan, shot, designId: 'design', nodes: canvas().nodes, mode: null }),
+    }))
+    await runStoryboardBatch(ctx, rows(plan.shots))
+    await quiet()
+    const card = calls.confirm.mock.calls[0]![0]
+    expect(card.planRows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'shot:old', checked: false, disabled: true }),
+      expect.objectContaining({ id: 'shot:bare', checked: false, disabled: true }),
+      expect.objectContaining({ id: 'shot:good', checked: true }),
+    ]))
+    expect(card.price.map((candidate: { rowId: string }) => candidate.rowId)).toEqual(['shot:good'])
+    expect(calls.execute.mock.calls.map(([node]) => node.meta?.shotId)).toEqual(['good'])
+    expect(canvas().nodes.find(node => node.id === 'old-node')?.result?.id).toBe('v1')
+
+    // The old row had a known result address at quote time; its record becomes partial while the card is open.
+    const identified = { ...oldNode, result: { ...oldNode.result, provenance: { provider: 'apimart', modelKey: 'gpt-image-2', timestamp: 1 } } }
+    seed([identified])
+    calls.execute.mockClear()
+    calls.confirm.mockClear().mockImplementationOnce(async () => { seed([oldNode]); return true })
+    const latePlan = { ...plan, shots: [old, good] }
+    await runStoryboardBatch({ ...ctx, plan: latePlan }, rows(latePlan.shots, latePlan))
+    await quiet()
+    expect(calls.confirm.mock.calls[0]![0].planRows).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'shot:old', checked: true })]))
+    expect(calls.execute.mock.calls.map(([node]) => node.meta?.shotId)).toEqual(['good'])
+    expect(canvas().nodes.find(node => node.id === 'old-node')?.result?.id).toBe('v1')
+  })
+
+  it('主进程只改推荐时，行和首帧重新取完整身份；旧报价确认不能把新建议偷偷发出去', async () => {
+    const first = { modelKey: 'gpt-image-2', vendorKey: 'apimart' }
+    const next = { modelKey: 'gpt-image-2.6-sunburst', vendorKey: 'apimart' }
+    const push = (model: typeof first | null) => applyPushedCatalogSnapshot({
+      revision: ++catalogRevision, models: fixtureModels, vendors: fixtureVendors, mappings: [], health,
+      generationRecommendations: Object.fromEntries(GENERATION_RECOMMENDATION_TASK_KINDS.map(task => [task, {
+        saved: null, short: model && (task === 'text_to_image' || task === 'image_edit') ? [model] : [], long: [],
+      }])),
+    })
+    expect(push(first)).toBe('applied')
+    const options = await preloadModelOptions('image', 'any-published')
+    const order: string[] = []
+    const shot: PlanShot = { shotId: 'shot-1', index: 1, shotKind: 'image', durationSec: 2, anchorIds: [], prompt: '车站' }
+    const plan = { title: '推荐', anchors: [], shots: [shot] }
+    const ctx = { documentId: 'doc', designId: 'design', plan, initiator: 'user' as const }
+    let shown: ReturnType<typeof useStoryboardDefaultModel> = {}
+    const renderer = createReactTestRenderer()
+    function Row() {
+      shown = useStoryboardDefaultModel('image', options, order, shot)
+      return null
+    }
+    renderer.render(React.createElement(Row))
+    expect(shown).toMatchObject({ modelKey: first.modelKey, modelVendor: first.vendorKey, modelAuto: true })
+    expect(push(next)).toBe('applied')
+    renderer.flushPassiveEffects()
+    expect(shown).toMatchObject({ modelKey: next.modelKey, modelVendor: next.vendorKey, modelAuto: true })
+    const [draft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
+    expect(draft.price.request).toMatchObject({ vendorKey: next.vendorKey, request: { extras: { modelKey: next.modelKey } } })
+
+    calls.confirm.mockImplementationOnce(async () => { push(first); return true }).mockResolvedValueOnce(false)
+    await runStoryboardBatch(ctx, [{ shot, mode: null, exec: deriveShotRowExec({ plan, shot, designId: 'design', nodes: [], mode: null }) }])
+    await quiet()
+    const sent = calls.execute.mock.calls.map(([node]) => node.meta?.modelKey)
+    expect(sent).not.toContain(first.modelKey)
+    expect(calls.confirm).toHaveBeenCalledTimes(2)
+    expect(calls.confirm.mock.calls[1]?.[0].price[0].request).toMatchObject({ vendorKey: first.vendorKey, request: { extras: { modelKey: first.modelKey } } })
+    expect(calls.confirm.mock.calls[0]?.[0].price[0].request).toMatchObject({ vendorKey: next.vendorKey, request: { extras: { modelKey: next.modelKey } } })
+
+    expect(push(null)).toBe('applied')
+    renderer.flushPassiveEffects()
+    expect(shown.modelKey).toBeUndefined()
+    const empty = { ...shot, shotId: 'new' }
+    const emptyContext = { ...ctx, plan: { ...plan, shots: [empty] } }
+    const missing = await shotRowArgs(emptyContext, empty, null)
+    expect(missing.args.nodes.at(-1)?.modelKey).toBeUndefined()
+    const [unknown] = await shotRowDrafts(emptyContext, empty, missing, lazyModelEntryIndex())
+    expect(unknown.price.request).toBeNull()
+    renderer.close()
+  })
+  it('新镜按真实任务和时长消费主进程推荐，落位档位与清晰度随报价一道走', async () => {
+    const mini = { modelKey: 'doubao-seedance-2.0', vendorKey: 'apimart', variantId: 'mini', starterResolution: '480p' }
+    const long = { modelKey: 'doubao-seedance-2.5', vendorKey: 'apimart', starterResolution: '480p' }
+    const ref = { modelKey: 'kling-v4', vendorKey: 'apimart' }
+    const edit = { modelKey: 'gpt-image-2.6-sunburst', vendorKey: 'apimart' }
+    const models = [...fixtureModels,
+      { ...fixtureModels[0]!, modelKey: mini.modelKey, meta: { archetypeId: 'seedance-2' } },
+      { ...fixtureModels[0]!, modelKey: long.modelKey, meta: { archetypeId: 'seedance-2.5-apimart' } }]
+    const recommendations = Object.fromEntries(GENERATION_RECOMMENDATION_TASK_KINDS.map(task => [task, {
+      saved: null, short: task === 'text_to_video' ? [mini] : task === 'image_to_video' ? [ref] : task === 'image_edit' ? [edit] : [{ modelKey: 'gpt-image-2', vendorKey: 'apimart' }],
+      long: task === 'text_to_video' ? [long] : [],
+    }]))
+    expect(applyPushedCatalogSnapshot({ revision: ++catalogRevision, models, vendors: [{ key: 'apimart', name: 'APIMart', enabled: true }], mappings: [], health, generationRecommendations: recommendations })).toBe('applied')
+    const shots: PlanShot[] = [
+      { shotId: 'short', index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '短镜' },
+      { shotId: 'long', index: 2, shotKind: 'video', durationSec: 20, anchorIds: [], prompt: '长镜' },
+      { shotId: 'ref', index: 3, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '图生', frames: [{ id: 'frame-1', source: { kind: 'asset', binding: { url: 'https://fixture.invalid/start.png' } } }] },
+    ]
+    const plan = { title: '推荐', anchors: [], shots }
+    const ctx = { documentId: 'doc', designId: 'design', plan }
+    const entries = lazyModelEntryIndex()
+    const prepared = await Promise.all(shots.map(shot => shotRowArgs(ctx, shot, null)))
+    expect(prepared.map(row => row.args.nodes.at(-1))).toMatchObject([
+      { modelKey: mini.modelKey, modelVendor: mini.vendorKey, variantId: 'mini', modelAuto: true, params: { resolution: '480p', duration: 5 } },
+      { modelKey: long.modelKey, modelVendor: long.vendorKey, modelAuto: true, params: { resolution: '480p', duration: 20 } },
+      { modelKey: ref.modelKey, modelVendor: ref.vendorKey, modelAuto: true },
+    ])
+    const drafts = await Promise.all(shots.map((shot, index) => shotRowDrafts(ctx, shot, prepared[index]!, entries)))
+    expect(drafts.map(row => row.at(-1)?.price.request)).toMatchObject([
+      { vendorKey: mini.vendorKey, request: { extras: { modelKey: mini.modelKey, resolution: '480p' } } },
+      { vendorKey: long.vendorKey, request: { extras: { modelKey: long.modelKey, resolution: '480p' } } },
+      { vendorKey: ref.vendorKey, request: { extras: { modelKey: ref.modelKey } } },
+    ])
+    const generated: PlanShot = { ...shots[2]!, shotId: 'frame-edit', frames: [{ id: 'frame-1',
+      source: { kind: 'generate', prompt: '参考图改一版', referenceBindings: { image_ref: [{ url: 'https://fixture.invalid/ref.png' }] } },
+    }] }
+    const frameContext = { ...ctx, plan: { ...plan, shots: [generated] } }
+    const frameArgs = await shotFrameArgs(frameContext, generated, 'frame-1')
+    expect(frameArgs?.nodes[0]).toMatchObject({ modelKey: edit.modelKey, modelVendor: edit.vendorKey, modelAuto: true })
+    const frameDraft = await shotFrameDraft(frameContext, generated, 'frame-1', frameArgs, entries)
+    expect(frameDraft?.price.request).toMatchObject({ vendorKey: edit.vendorKey, request: { kind: 'image_edit', extras: { modelKey: edit.modelKey } } })
+
+  })
+
   it('五张换成收两张的模型：只发首尾两张、另三张没丢，换首尾与切回后原样都在', async () => {
     const fiveAssets = assetFrames(5)
     const klingShot: PlanShot = {
@@ -372,7 +526,7 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     expect(dispatchedNode.kind).toBe('image')
   })
 
-  it('生成帧改回默认模型，首帧报价、整镜报价和原卡重生成都用当前默认供应商', async () => {
+  it('未出过图的生成帧改回默认模型，首帧报价、整镜报价和原卡生成都用当前默认供应商', async () => {
     const shot: PlanShot = {
       index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [],
       modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v', prompt: '镜一',
@@ -388,7 +542,7 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
       nodes: [{
         id: 'existing', kind: 'image', title: '车站', position: { x: 0, y: 0 }, prompt: '车站',
         meta: { storyboardDesignId: 'design', shotId: 'shot-1', storyboardFrameId: 'frame-1', storyboardKeyframe: true,
-          modelKey: 'gpt-image-2', modelVendor: 'openai', vendor: 'openai' },
+          modelKey: 'gpt-image-2', modelVendor: 'openai', vendor: 'openai', modelAuto: true },
       }],
       edges: [], groups: [], selectedNodeIds: [],
     })
@@ -401,15 +555,121 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
       expect(draft?.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2' } } })
     }
     expect(canvas().nodes[0]?.meta?.modelVendor).toBe('openai')
-    canvas().updateNode('existing', {
-      status: 'success', result: { id: 'old', type: 'image', url: 'nomi-local://asset/project-a/assets/old.png', createdAt: 1 },
-    })
     await generateShotFrame(ctx, reset, 'frame-1')
     await quiet()
     expect(calls.execute).toHaveBeenCalledTimes(1)
     const sent = calls.execute.mock.calls[0]![0]
     expect(sent).toMatchObject({ id: 'existing', meta: { modelVendor: 'apimart', vendor: 'apimart', storyboardFrameId: 'frame-1' } })
     expect(buildCatalogTaskRequest(sent, { references: resolveGenerationReferences(sent, canvas()) }).vendor).toBe('apimart')
+  })
+
+  it('旧 keyframe 缺模型、已出过图：换推荐不换旧图的模型，单帧报价与重生成同一家', async () => {
+    // v0.24.1-storyboard 的旧 keyframe 结构，接入历史结果的真实 provenance/attempt 结构。
+    const shot: PlanShot = savedShotSchema.parse({ index: 1, shotId: 'shot-1', shotKind: 'video',
+      durationSec: 5, anchorIds: [], prompt: '镜一', modelKey: 'kling-v4', modelVendor: 'apimart',
+      keyframe: { enabled: true, prompt: '车站' } })
+    const plan: StoryboardPlan = { title: '旧项目', anchors: [], shots: [shot] }
+    const ctx = { initiator: 'agent' as const, documentId: 'doc', designId: 'design', plan }
+    const canvas = useGenerationCanvasStore.getState
+    const oldResult = { id: 'old', type: 'image' as const, url: 'nomi-local://asset/project-a/assets/old.png',
+      model: 'gpt-image-2', createdAt: 1,
+      provenance: { provider: 'apimart', modelKey: 'gpt-image-2', timestamp: 1 } }
+    canvas().restoreSnapshot({ nodes: [{ id: 'legacy-frame', kind: 'image', title: '首帧', position: { x: 0, y: 0 },
+      status: 'success', prompt: '车站', result: oldResult, history: [oldResult],
+      runs: [{ id: 'old-run', status: 'success', startedAt: 1, updatedAt: 1, resultId: oldResult.id,
+        attempt: { vendorKey: 'apimart', modelKey: 'gpt-image-2' } }],
+      // Before storyboardFrameId existed, the opening frame used storyboardKeyframe alone.
+      meta: { storyboardDesignId: 'design', shotId: 'shot-1', storyboardKeyframe: true,
+        modelKey: 'gpt-image-2', modelVendor: 'apimart', vendor: 'apimart' } }], edges: [], groups: [] })
+    setImageDefault('gpt-image-2.6-sunburst')
+    const before = structuredClone(canvas().nodes)
+    const draft = await shotFrameDraft(ctx, shot, 'frame-1', null, lazyModelEntryIndex())
+    expect(draft?.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2' } } })
+    expect(canvas().nodes).toEqual(before)
+    await generateShotFrame(ctx, shot, 'frame-1')
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(1)
+    expect(calls.execute.mock.calls[0]![0]).toMatchObject({ id: 'legacy-frame', meta: { modelKey: 'gpt-image-2', modelVendor: 'apimart' } })
+    expect(calls.confirm.mock.calls[0]![0].price).toEqual(expect.arrayContaining([expect.objectContaining({ request: expect.objectContaining({ vendorKey: 'apimart', request: expect.objectContaining({ extras: expect.objectContaining({ modelKey: 'gpt-image-2' }) }) }) })]))
+    expect(buildCatalogTaskRequest(calls.execute.mock.calls[0]![0], { references: resolveGenerationReferences(calls.execute.mock.calls[0]![0], canvas()) }).vendor).toBe('apimart')
+  })
+
+  it('旧主镜结果的身份随出图回执走，已选的新模型优先于上次生成', async () => {
+    const shot: PlanShot = savedShotSchema.parse({ index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 2, anchorIds: [], prompt: '镜一' })
+    const old = { id: 'old', type: 'image' as const, url: 'nomi-local://asset/project-a/assets/old.png', model: 'gpt-image-2', createdAt: 1,
+      provenance: { provider: 'openai', modelKey: 'gpt-image-2', timestamp: 1 } }
+    const canvas = useGenerationCanvasStore.getState
+    canvas().restoreSnapshot({ nodes: [{ id: 'legacy-shot', title: '镜一', kind: 'image', position: { x: 0, y: 0 }, status: 'success',
+      result: old, history: [old], runs: [{ id: 'later-fail', status: 'error', startedAt: 2, updatedAt: 2, attempt: { modelKey: 'gpt-image-2.5-flare', vendorKey: 'apimart' } }, { id: 'old-run', status: 'success', resultId: 'old', startedAt: 1, updatedAt: 1,
+        attempt: { modelKey: 'gpt-image-2', vendorKey: 'openai' } }],
+      meta: { storyboardDesignId: 'design', shotId: 'shot-1' } }], edges: [], groups: [] })
+    const [node] = canvas().nodes
+    expect(shotModelChoice(shot, node)).toMatchObject({ modelKey: 'gpt-image-2', modelVendor: 'openai' })
+    const plan = { title: '旧项目', anchors: [], shots: [shot] }
+    const ctx = { initiator: 'agent' as const, documentId: 'doc', designId: 'design', plan }
+    setImageDefault('gpt-image-2.6-sunburst')
+    const options = await preloadModelOptions('image', 'any-published')
+    const recommended = options.find(option => option.modelKey === calls.imageDefault)!
+    expect(shotModelOption(options.filter(option => option.vendor !== 'openai'), shot, node, recommended)).toBeNull()
+    const before = structuredClone(canvas().nodes)
+    const [draft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
+    expect(draft.price.request).toMatchObject({ vendorKey: 'openai', request: { extras: { modelKey: 'gpt-image-2' } } })
+    expect(canvas().nodes).toEqual(before)
+    const next = { ...shot, modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart' }
+    expect(shotModelChoice(next, node)).toMatchObject({ modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart' })
+    await regenerateShotRow(ctx, shot, node, null)
+    await quiet()
+    expect(calls.execute.mock.calls[0]![0].meta).toMatchObject({ modelKey: 'gpt-image-2', modelVendor: 'openai' })
+    expect(calls.confirm.mock.calls[0]![0].price[0].request).toMatchObject({ vendorKey: 'openai', request: { extras: { modelKey: 'gpt-image-2' } } })
+    await regenerateShotRow({ ...ctx, plan: { ...plan, shots: [next] } }, next, canvas().nodes[0], null)
+    await quiet()
+    expect(calls.execute.mock.calls[1]![0].meta).toMatchObject({ modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart' })
+    expect(calls.confirm.mock.calls[1]![0].price[0].request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.6-sunburst' } } })
+    // Historical success without a recorded connection cannot inherit another vendor's recommendation.
+    canvas().restoreSnapshot({ nodes: [{ ...node, meta: { storyboardDesignId: 'design', shotId: 'shot-1' },
+      result: { ...old, provenance: undefined }, history: [], runs: [] }], edges: [], groups: [] })
+    const unknown = canvas().nodes[0]
+    expect(shotModelChoice(shot, unknown)).toMatchObject({ modelKey: 'gpt-image-2', requiresModelSelection: true })
+    expect(shotModelOption(options, shot, unknown, recommended)).toBeNull()
+    await expect(shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())).rejects.toThrow()
+    expect(calls.execute).toHaveBeenCalledTimes(2)
+
+    // A known failed address is used for a new quote and a fresh confirmation. No result existed.
+    const failed = { ...node, status: 'error' as const, result: undefined, history: [],
+      meta: { storyboardDesignId: 'design', shotId: 'shot-1' },
+      runs: [{ id: 'old-failed', status: 'error' as const, startedAt: 3, updatedAt: 4,
+        attempt: { modelKey: 'gpt-image-2.5-flare', vendorKey: 'apimart' } }] }
+    canvas().restoreSnapshot({ nodes: [failed], edges: [], groups: [] })
+    const [failedDraft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
+    expect(failedDraft.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.5-flare' } } })
+    await regenerateShotRow(ctx, shot, canvas().nodes[0], null)
+    await quiet()
+    expect(calls.execute.mock.calls[2]![0].meta).toMatchObject({ modelKey: 'gpt-image-2.5-flare', modelVendor: 'apimart' })
+    expect(calls.confirm.mock.calls[2]![0].price[0].request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.5-flare' } } })
+    expect(canvas().nodes[0].runs?.[0].id).not.toBe('old-failed')
+    // A partial attempt does not borrow an address from the automatic picker, and a bare hand selection cannot either.
+    const partial = { ...failed, meta: { ...failed.meta, modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart', modelAuto: true },
+      runs: [{ ...failed.runs[0], attempt: { modelKey: 'gpt-image-2.5-flare', vendorKey: '' } }] }
+    canvas().restoreSnapshot({ nodes: [partial], edges: [], groups: [] })
+    await expect(shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())).rejects.toThrow()
+    expect(calls.execute).toHaveBeenCalledTimes(3)
+  })
+
+  it('从没出过图、没选过模型、仅旧版落过画布的主镜按新的推荐报价', async () => {
+    const shot: PlanShot = savedShotSchema.parse({ index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 2, anchorIds: [], prompt: '镜一' })
+    const plan: StoryboardPlan = { title: '旧项目', anchors: [], shots: [shot] }
+    const ctx = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan }
+    setImageDefault('gpt-image-2.6-sunburst')
+    const canvas = useGenerationCanvasStore.getState
+    canvas().restoreSnapshot({ nodes: [{ id: 'placed', title: '旧镜', kind: 'image', position: { x: 0, y: 0 }, status: 'idle',
+      meta: { storyboardDesignId: 'design', shotId: 'shot-1', modelKey: 'gpt-image-2', modelVendor: 'apimart', vendor: 'apimart', modelAuto: true } }], edges: [], groups: [] })
+    const options = await preloadModelOptions('image', 'any-published')
+    const recommended = options.find(option => option.modelKey === 'gpt-image-2.6-sunburst')!
+    expect(shotModelOption(options, shot, canvas().nodes[0], recommended)?.modelKey).toBe(recommended.modelKey)
+    const before = structuredClone(canvas().nodes)
+    const [draft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
+    expect(draft?.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: recommended.modelKey } } })
+    expect(canvas().nodes).toEqual(before)
   })
 
   it.each(['移到第一格', '删掉旧首帧'])('第二帧%s，报价和发单跟随原帧身份，旧图不被复用', async (action) => {
@@ -569,7 +829,7 @@ describe('旧参考卡与生成画面的付费参数', () => {
     const ctx = { initiator: 'user' as const, designId: 'design', documentId: 'doc', plan }
     const mode = resolveModelArchetype({ modelKey: flare.modelKey, vendorKey: flare.modelVendor, meta: { archetypeId: flare.modelKey } }, { variant: EVERY_VARIANT })!.modes.find(mode => mode.id === shot.modeId)!
     const exec = deriveShotRowExec({ plan, shot, designId: ctx.designId, nodes: [], mode })
-    calls.confirm.mockImplementationOnce(async () => { calls.imageDefault = flare.modelKey; return true })
+    calls.confirm.mockImplementationOnce(async () => { setImageDefault(flare.modelKey); return true })
     await runStoryboardBatch(ctx, [{ shot, mode, exec }])
     await quiet()
     expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'anchor:hero')).toMatchObject({ checked: true })
@@ -616,7 +876,7 @@ describe('旧参考卡与生成画面的付费参数', () => {
     expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'anchor:hero')).toBeUndefined()
 
     // 没选模型的历史参考卡仍按当前默认 Flare 的限制复查。
-    calls.imageDefault = flare.modelKey
+    setImageDefault(flare.modelKey)
     const defaultAnchor: PlanAnchor = { ...anchor, id: 'default-hero', modelKey: undefined, modelVendor: undefined, modeId: undefined }
     const defaultContext = { ...ctx, plan: { ...plan, anchors: [defaultAnchor] } }
     await expect(generateAnchorCard(defaultContext, defaultAnchor)).rejects.toThrow(/10.*4/)
@@ -666,7 +926,7 @@ describe('旧参考卡与生成画面的付费参数', () => {
     expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'shot:old-2')).toMatchObject({ checked: true })
 
     // 没选模型的旧画面也要按当前真正发的 Flare 检查。
-    calls.imageDefault = flare.modelKey
+    setImageDefault(flare.modelKey)
     const defaultShot = { ...makeShot(3, 10), frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: '首帧', params: { n: 10 } } }] }
     const defaultContext = { ...ctx, plan: { ...plan, shots: [defaultShot] } }
     await expect(generateShotFrame(defaultContext, defaultShot, 'frame-1')).rejects.toThrow(/10.*4/)

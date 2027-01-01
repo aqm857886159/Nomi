@@ -8,7 +8,7 @@ import { modelHandleOf, resolveModelForTask, resolvedModelNameOf, type ModelHand
 import { catalogRowFor, catalogRowSnapshot } from "./modelAdmissionSchema";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import type { PlanCandidate } from "./executionContract";
-import type { GenerationStarterDefault } from "./generationDefaultModelResolver";
+import type { GenerationDraftRecommendationResolver, GenerationStarterDefault } from "./generationDefaultModelResolver";
 import { starterVideoModelFor } from "../shared/generationAutoPolicy";
 import { ModuleRegistryError, type ModuleResolveInput } from "./moduleRegistry";
 import { builtinVendorDeletedUntilKeySaved } from "../catalog/catalogStore";
@@ -32,7 +32,9 @@ type SemanticGenerationDefault = Readonly<{
 }>;
 
 /** 「没点名时用哪个模型」的那一问。生产只有一个答案：`createGenerationDefaultModelResolver`。 */
-export type SemanticGenerationDefaultResolver = (taskKind: GenerationDefaultTaskKind) => SemanticGenerationDefault | undefined;
+export type SemanticGenerationDefaultResolver = ((taskKind: GenerationDefaultTaskKind) => SemanticGenerationDefault | undefined) & {
+  recommendationForTaskKind?: GenerationDraftRecommendationResolver;
+};
 
 export type SemanticGenerationCandidateDeps = Readonly<{
   operationId: string;
@@ -43,8 +45,8 @@ export type SemanticGenerationCandidateDeps = Readonly<{
   registry?: { snapshot?: () => readonly unknown[] };
   /**
    * Test-only escape hatch for isolated registry fixtures. Production callers
-   * must resolve the user's saved Workbench default (or pass an explicit
-   * model); silently picking the first catalog row is not an acceptable user
+   * must use the main-process model policy (or pass an explicit model);
+   * silently picking the first catalog row is not an acceptable user
    * experience or spend policy.
    */
   allowRegistryFallback?: boolean;
@@ -324,7 +326,7 @@ function namedCatalogModel(
     },
     ...(defaultFor ? { defaultFor: (taskKind: GenerationDefaultTaskKind) => {
       const declared = defaultFor(taskKind);
-      return declared ? { vendor: declared.providerId, modelId: declared.modelId } : undefined;
+      return declared && !declared.starter ? { vendor: declared.providerId, modelId: declared.modelId } : undefined;
     } } : {}),
   });
   if (hit.ok) {
@@ -511,8 +513,7 @@ function fallbackFromSnapshot(
 /**
  * Build the canonical candidate for a short semantic create request.  An
  * explicit `candidate` is still authoritative and is parsed unchanged; the
- * short path only fills omitted identity fields from saved Workbench defaults
- * or the live module registry.
+ * short path fills omitted identity fields from the main-process model policy.
  */
 export function documentShotModel(
   deps: Pick<SemanticGenerationCandidateDeps, "params" | "registry" | "defaultModelForTaskKind">,
@@ -540,14 +541,14 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   const taskKind = shotTaskKind(deps, named);
   if (named?.resolved) deps.noteResolvedModelName?.(named.resolved);
   const parameters = record(deps.params.parameters, "parameters");
-  const configured = configuredForShot(deps, taskKind, parameters);
-  // A production semantic request must never infer a spend-bearing model from
-  // catalog row order. The only implicit identity is the saved Workbench
-  // default; registry fallback is opt-in for no-provider unit fixtures only.
+  const namedModelId = text(deps.params.modelId);
+  const unnamed = !namedModelId && !text(deps.params.providerId) && !text(deps.params.variantId);
+  const configured = draftModelForTaskKind(deps.defaultModelForTaskKind, taskKind, parameters, unnamed);
+  // Only the main-process policy may fill an unnamed draft. Registry order
+  // remains a test-only escape hatch for isolated no-provider fixtures.
   const fallback = configured ?? (deps.allowRegistryFallback ? fallbackFromSnapshot(deps, taskKind) : undefined);
   // 显式点名的模型：身份是名字主人认出的那一行（目录事实）；只有没点名时才落到保存的默认。
   // 点了名却认不出（没有目录快照的隔离夹具）时只用写下的两段，绝不把默认的供应商拼到点名的 id 上。
-  const namedModelId = text(deps.params.modelId);
   const moduleId = text(deps.params.moduleId) || named?.row.moduleId || fallback?.moduleId;
   const providerId = named?.row.vendor || text(deps.params.providerId) || (namedModelId ? undefined : fallback?.providerId);
   const modelId = named?.row.modelId || namedModelId || fallback?.modelId;
@@ -564,7 +565,7 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   const selectedModeId = text(deps.params.modeId) || named?.resolved?.modeId;
   const selectedVariantId = text(deps.params.variantId) || named?.resolved?.variantId || (namedModelId ? undefined : configured?.variantId);
   // 新装的人没点名型号：宿主替他挑的，盖一个戳。卡上那两格只认这个戳，不拿「恰好同一个模型」去猜。
-  const pickedForNewcomer = !namedModelId && !text(deps.params.variantId) && configured?.starterResolution !== undefined;
+  const pickedForNewcomer = unnamed && configured?.starterResolution !== undefined;
   const selected = {
     moduleId,
     providerId,
@@ -590,16 +591,25 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   return pickedForNewcomer ? { ...candidate, modelAuto: true } : candidate;
 }
 
-/** 这一镜没点名时落到谁：平常就是保存的默认；新装的人按这一镜的时长在短、长两个里取一个，并带上清晰度。 */
-function configuredForShot(
-  deps: Pick<SemanticGenerationCandidateDeps, "defaultModelForTaskKind">,
+/** The model for an unnamed, unapproved draft. A saved default and a recommendation are independent facts. */
+export function draftModelForTaskKind(
+  defaultFor: SemanticGenerationDefaultResolver | undefined,
   taskKind: GenerationDefaultTaskKind,
   parameters: Record<string, unknown>,
-): (SemanticGenerationDefault & { variantId?: string; starterResolution?: string }) | undefined {
-  const configured = deps.defaultModelForTaskKind?.(taskKind);
-  if (!configured?.starter) return configured;
+  allowRecommendation = true,
+): (SemanticGenerationDefault & { variantId?: string; starterResolution?: string; source: "saved" | "starter" | "recommendation" }) | undefined {
+  const configured = defaultFor?.(taskKind);
+  if (configured && !configured.starter) return { ...configured, source: "saved" };
+  if (!allowRecommendation) return undefined;
+  if (defaultFor?.recommendationForTaskKind) {
+    const picked = defaultFor.recommendationForTaskKind(taskKind, parameters);
+    return picked && { ...picked, source: picked.starterResolution ? "starter" : "recommendation" };
+  }
+  // Legacy isolated fixtures provide only the callable. Production's owner
+  // also supplies the duration-filtered recommendation above.
+  if (!configured?.starter) return undefined;
   const picked = starterVideoModelFor(configured.starter, parameters);
-  return picked ? { ...configured, ...picked, starterResolution: configured.starter.resolution } : undefined;
+  return picked ? { moduleId: configured.moduleId, mode: configured.mode, ...picked, starterResolution: configured.starter.resolution, source: "starter" } : undefined;
 }
 
 /**
@@ -633,7 +643,7 @@ export function declaredDefaultDeviations(
     // 宿主替新装的人挑的就是默认本身（短、长两个都是），不是「换了别家」。
     if (candidate.modelAuto) return [];
     const declared = defaultFor(taskKind);
-    if (!declared || (declared.providerId === candidate.providerId && declared.modelId === candidate.modelId)) return [];
+    if (!declared || declared.starter || (declared.providerId === candidate.providerId && declared.modelId === candidate.modelId)) return [];
     const userDefault = `${declared.providerId}/${declared.modelId}`;
     const used = `${candidate.providerId}/${candidate.modelId}`;
     return [{ ...(shotId ? { shotId } : {}), taskKind, userDefault, used, userDefaultName: names[userDefault] ?? declared.modelId, usedName: names[used] ?? candidate.modelId }];

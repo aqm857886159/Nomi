@@ -397,10 +397,10 @@ describe('settings dialog structure', () => {
     expect(settingsSource).toContain('<OnboardingDrawer pageRequest={modelPageRequest}')
   })
 
-  it('wires vendor preference into DefaultGenerationModelsSection', () => {
-    expect(aiModelsSource).toMatch(
-      /<DefaultGenerationModelsSection[\s\S]*?orderedVendorKeys=\{orderedVendorKeys\}/,
-    )
+  it('shows host recommendations in DefaultGenerationModelsSection', () => {
+    const source = readCode(path.join(settingsDirectory, 'DefaultGenerationModelsSection.tsx'))
+    expect(source).toContain('peekGenerationRecommendations')
+    expect(source).toContain('resolveCatalogAutoGenerationModel')
   })
 
   it('organizes navigation into the Option C three-group layout and preserves all deep-link destinations', () => {

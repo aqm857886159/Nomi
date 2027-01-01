@@ -36,6 +36,8 @@ export type ModelParameterControl = {
   /** Keep the saved selection visible for the user to resolve. Send-time validation still applies. */
   retainUnavailableValue?: true;
   defaultValue?: string | number | boolean;
+  /** 切入该方式时省略这个参数，按源素材确定；进入后仍可由用户手动填写。 */
+  omitToFollowSource?: true;
   min?: number;
   max?: number;
   step?: number;

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ModelOption } from '../../../config/models'
@@ -10,6 +11,8 @@ import { effectiveArchetypeMode } from './controls/archetypeMeta'
 import { composerHeadlineSummary } from './composerHeadlineSummary'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { priceRequest } from '../spend/useNodePricePreview'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 
 const mocks = vi.hoisted(() => ({
   effects: [] as Array<() => unknown>,
@@ -42,6 +45,7 @@ vi.mock('../model/generationModelDefaults', () => ({
 }))
 
 beforeEach(() => {
+  resetCatalogStoreForTests()
   mocks.effects = []
   mocks.push.mockReset()
   mocks.defaultsLoaded = false
@@ -64,7 +68,7 @@ const failedCard = (overrides: Partial<GenerationCanvasNode> = {}): GenerationCa
 // 「在 mount 这个普通函数里调用」当成组件外调用——基线里各条用例是在 it 回调里直接调它的，这里抽成一个 mount 助手。
 const driveHook = useNodeModelAutoSelect
 
-it.each([['960P', '960P → 720P', '720P'], ['1080P', '1080P', '1080P']])(
+it.each([['960P', '960p → 720p', '720P'], ['1080P', '1080p', '1080P']])(
   'hydrates an old Agnes node with size %s while keeping its summary and request consistent',
   (size, headline, effectiveSize) => {
     const modelKey = 'agnes-video-2.5'
@@ -301,6 +305,7 @@ it('board:AutoModel/node.model-chip-auto & board:AutoModel/node.picker-auto-opti
   const flare = { value: 'gpt-image-2.6-flare', modelKey: 'gpt-image-2.6-flare', vendor: 'apimart', label: 'GPT Image 2.6 Flare' } as ModelOption
   const sunburst = { value: 'gpt-image-2.6-sunburst', modelKey: 'gpt-image-2.6-sunburst', vendor: 'apimart', label: 'GPT Image 2.6 Sunburst' } as ModelOption
 
+  publishRecommendationRows(recommendationRowsForOptions([flare, sunburst]))
   const blankNode = { id: 'auto-card', kind: 'image', title: '卡', position: { x: 0, y: 0 }, meta: {} } as GenerationCanvasNode
   mocks.nodes = [blankNode]
   mocks.effects = []
@@ -332,6 +337,7 @@ it('board:AutoModel/node.model-chip-auto & board:AutoModel/node.picker-auto-opti
 
   // 用户在设置页选了单能力 Z-Image Turbo，往卡上加了参考图切到改图后，modelOptions 不再含 Z-Image Turbo → 自动回退 Sunburst 且不弹断连警告
   mocks.defaults = { image: { vendorKey: 'apimart', modelKey: 'z-image-turbo' } }
+  publishRecommendationRows(recommendationRowsForOptions([flare, sunburst]), { schemaVersion: 2, byKind: mocks.defaults }, [], 2)
   const editNode = {
     id: 'single-cap-card',
     kind: 'image',
@@ -372,4 +378,61 @@ it('board:AutoModel/node.model-chip-auto & board:AutoModel/node.picker-auto-opti
     }),
     { history: false },
   )
+})
+
+
+it('recommendation revisions change an empty automatic draft but preserve an older successful frame whose address was lost', () => {
+  const sunburst: ModelOption = { value: 'gpt-image-2.6-sunburst', modelKey: 'gpt-image-2.6-sunburst', vendor: 'apimart', label: 'Sunburst' }
+  const options = [current, sunburst]
+  const rows = recommendationRowsForOptions(options)
+  publishRecommendationRows(rows)
+  mocks.defaultsLoaded = true
+  const original = { id: 'untaken', kind: 'image', title: 'Draft', position: { x: 0, y: 0 }, status: 'idle', meta: { modelKey: current.modelKey, modelVendor: current.vendor, modelAuto: true } } as GenerationCanvasNode
+  const drive = (node: GenerationCanvasNode, selectedModelOption: ModelOption | null) => {
+    mocks.nodes = [node]
+    mocks.effects = []
+    const updateNode = vi.fn((_id: string, patch: Partial<GenerationCanvasNode>) => { mocks.nodes = [{ ...mocks.nodes[0], ...patch }] })
+    driveHook({ node, modelOptions: options, selectedModelValue: String(node.meta?.modelKey ?? ''), selectedModelOption,
+      archetype: selectedModelOption ? resolveArchetypeForOption(selectedModelOption, { variantId: undefined, modelId: selectedModelOption.modelKey }) : null,
+      isGenerationNode: true, isImageLike: true, isVideoLike: false, updateNode })
+    for (const effect of mocks.effects) effect()
+    return { node: mocks.nodes[0], updateNode }
+  }
+  expect(drive(original, current).node.meta).toMatchObject({ modelKey: sunburst.modelKey, modelAuto: true })
+  const oldFrame: GenerationCanvasNode = { ...original, id: 'old-frame', meta: { modelAuto: true, storyboardKeyframe: true }, status: 'success', resultVersionMax: 1 }
+  expect(drive(oldFrame, null).updateNode).not.toHaveBeenCalled()
+  publishRecommendationRows(rows, undefined, [], 2, identity => identity.modelKey === sunburst.modelKey)
+  expect(drive({ ...original, meta: { modelAuto: true, modelKey: sunburst.modelKey, modelVendor: sunburst.vendor } }, sunburst).node.meta).toMatchObject({ modelKey: current.modelKey, modelAuto: true })
+})
+
+it('keeps the exact hand-picked unavailable channel and a prior successful result after a later failure', () => {
+  publishRecommendationRows(recommendationRowsForOptions([alternative]))
+  for (const node of [
+    failedCard({ status: 'idle', runs: [], meta: { modelKey: current.modelKey, modelVendor: current.vendor, modelAuto: false } }),
+    failedCard({ meta: { modelKey: current.modelKey, modelVendor: current.vendor, modelAuto: true }, runs: [{ id: 'old-run', status: 'success', startedAt: 1, updatedAt: 2 }] }),
+    failedCard({ status: 'recoverable', meta: { modelKey: current.modelKey, modelVendor: current.vendor, modelAuto: true } }),
+  ]) {
+    const updateNode = mount(node, { selectedModelOption: null, modelOptions: [alternative] })
+    expect(updateNode).not.toHaveBeenCalled()
+  }
+})
+
+
+it('opening the saved v0.24.1 canvas leaves every produced image, first frame and character card without a recorded model as it was', () => {
+  const fixture = JSON.parse(readFileSync(new URL('../../../../tests/fixtures/old-user-data/canvas/v0.24.1-mode-nodes/canvas.json', import.meta.url), 'utf8')) as { nodes: GenerationCanvasNode[] }
+  const produced = fixture.nodes.filter(node => node.status === 'success' && node.result)
+  expect(produced.map(node => node.title)).toEqual(expect.arrayContaining(['src-first-frame', 'src-character', 'src-plan-firstlast']))
+  expect(produced).toHaveLength(11)
+  mocks.defaultsLoaded = true
+  publishRecommendationRows(recommendationRowsForOptions([current]))
+  for (const node of produced) {
+    expect(node.meta?.modelKey).toBeUndefined()
+    mocks.nodes = [node]
+    mocks.effects = []
+    const updateNode = vi.fn()
+    driveHook({ node, modelOptions: [current], selectedModelValue: '', selectedModelOption: null, archetype: null,
+      isGenerationNode: true, isImageLike: true, isVideoLike: false, updateNode })
+    for (const effect of mocks.effects) effect()
+    expect(updateNode, node.title).not.toHaveBeenCalled()
+  }
 })

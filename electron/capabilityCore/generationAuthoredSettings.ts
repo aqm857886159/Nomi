@@ -2,7 +2,8 @@
 import { WRITTEN_SHOT_IDS, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
 import { resolutionTier } from "../shared/modelArchetypes/channelFacts";
 import { admitNumber, admitParamValue, isFiniteNumber, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
-import { ContractCompilationError, formatAllowedModelOptions, type PlanCandidate } from "./executionContract";
+import { nearestWhole } from "../shared/videoCapabilities/paramConstraints";
+import { ContractCompilationError, formatAllowedModelOptions, matchesNumericAuto, type PlanCandidate } from "./executionContract";
 import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { GenerationRefusal } from "./transportFailure";
 import { generationProblemNextActionEn } from "../shared/generationProblem";
@@ -93,9 +94,10 @@ export function admitAuthoredDurationWithAdjustment(
   if (!written.length) return { candidate };
   const durationKey = written[0]!;
   const requested = candidate.parameters[durationKey];
-  // “auto” 是当前键明列的下拉项，不是秒数。不能借另一种时长键的枚举，也不能同时指定秒数。
-  if (requested === "auto" && written.length === 1 && parameterSchema[durationKey]?.type === "enum"
-    && parameterSchema[durationKey]?.enum?.includes(requested)) return { candidate };
+  // 只接受这个键明列的自动值；不能借另一个时长键的声明，也不能同时指定秒数。
+  const selected = parameterSchema[durationKey];
+  if (written.length === 1 && (matchesNumericAuto(selected, requested)
+    || (requested === "auto" && selected?.type === "enum" && selected.enum?.includes(requested)))) return { candidate };
   const value = seconds(requested);
   const allowedKeys = Object.keys(parameterSchema).sort();
   const model = `${candidate.providerId}/${candidate.modelId}`;
@@ -163,7 +165,7 @@ export function admitAuthoredDurationWithAdjustment(
   if (field.min !== undefined && applied < field.min) applied = field.min;
   if (field.max !== undefined && applied > field.max) applied = field.max;
   if (field.type === "integer" && !Number.isInteger(applied)) {
-    applied = Math.ceil(applied - 0.5);
+    applied = nearestWhole(applied);
     if (field.min !== undefined && applied < field.min) applied = field.min;
     if (field.max !== undefined && applied > field.max) applied = field.max;
   }
@@ -202,8 +204,8 @@ function authoredOption(field: ParameterField, value: unknown): { value: unknown
     const preset = field.enum.find(item => Object.is(item, field.default));
     return { value: preset ?? null, reason: "not an offered option, reset to the model default" };
   }
-  if (!isFiniteNumber(value) || field.autoValue === value) return { value };
-  const step = field.type === "integer" ? Math.ceil(value - 0.5) : value;
+  if (!isFiniteNumber(value) || matchesNumericAuto(field, value)) return { value };
+  const step = field.type === "integer" ? nearestWhole(value) : value;
   const applied = Math.min(field.max ?? Infinity, Math.max(field.min ?? -Infinity, step));
   return applied === value ? { value } : { value: applied, reason: "nearest allowed value" };
 }

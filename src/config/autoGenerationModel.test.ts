@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
-  IMAGE_AUTO_MODEL_LADDER,
-  VIDEO_AUTO_MODEL_LADDER,
   catalogRowServesTask,
   inspectSingleCapabilityPick,
   resolveAutoGenerationModel,
+  resolveSavedGenerationModel,
   resolveCatalogAutoGenerationModel,
 } from './autoGenerationModel'
 import type { ModelOption } from './models'
+import { recommendationRowsForOptions, recommendationSnapshotForRows } from './generationRecommendations.testkit'
 import type { ModelCatalogModelDto } from '../workbench/api/modelCatalogApi'
+import { buildGenerationRecommendations, type GenerationRecommendationRow } from '../../electron/catalog/generationRecommendationPolicy'
+import { resetCatalogStoreForTests, applyPushedCatalogSnapshot, peekGenerationRecommendations, peekCatalogModelOptions } from './modelCatalogCache'
 
 const opt = (overrides: Partial<ModelOption> & { modelKey: string; vendor: string; label: string }): ModelOption => ({
   value: overrides.modelKey,
@@ -30,12 +32,14 @@ const dto = (overrides: Partial<ModelCatalogModelDto> & {
   ...overrides,
 })
 
+function resolveForFixture({ mediaKind, options, orderedVendorKeys, isAiling }: { mediaKind: 'image' | 'video'; options: ModelOption[]; orderedVendorKeys?: string[]; isAiling?: (identity: { vendor: string; modelKey: string }) => boolean }) {
+  const recommendations = recommendationSnapshotForRows(recommendationRowsForOptions(options, mediaKind), undefined, orderedVendorKeys, isAiling ? identity => isAiling({ vendor: identity.vendorKey, modelKey: identity.modelKey }) : undefined)
+  return resolveAutoGenerationModel({ taskKind: mediaKind === 'image' ? 'text_to_image' : 'text_to_video', options, recommendations })
+}
+
 describe('resolveAutoGenerationModel (single source of truth for Auto · <model>)', () => {
   it('picks GPT Image 2.6 Sunburst for image and Seedance 2.5 for video when available (SG-1)', () => {
-    expect(IMAGE_AUTO_MODEL_LADDER[0]).toBe('gpt-image-2.6-sunburst')
-    expect(VIDEO_AUTO_MODEL_LADDER[0]).toBe('doubao-seedance-2.5')
-
-    const imagePicked = resolveAutoGenerationModel({ starter: null,
+    const imagePicked = resolveForFixture({
       mediaKind: 'image',
       options: [
         opt({ modelKey: 'gpt-image-2.6-flare', vendor: 'apimart', label: 'GPT Image 2.6 Flare' }),
@@ -51,7 +55,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       isVendorFallback: false,
     })
 
-    const videoPicked = resolveAutoGenerationModel({ starter: null,
+    const videoPicked = resolveForFixture({
       mediaKind: 'video',
       options: [
         opt({ modelKey: 'doubao-seedance-2.5-sample', vendor: 'apimart', label: 'Seedance 2.5（样片模式）' }),
@@ -69,7 +73,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('board:AutoModel/edge.vendor-fallback — resolves Kie 2.5 Sunburst via canonical sibling when 2.6 is absent', () => {
-    const kieOnly = resolveAutoGenerationModel({ starter: null,
+    const kieOnly = resolveForFixture({
       mediaKind: 'image',
       options: [
         opt({ modelKey: 'nano-banana-2', vendor: 'kie', label: 'Nano Banana 2' }),
@@ -85,7 +89,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('skips consecutive-failing models so displayed name and dispatched model stay identical (auto.name-is-what-runs)', () => {
-    const picked = resolveAutoGenerationModel({ starter: null,
+    const picked = resolveForFixture({
       mediaKind: 'image',
       options: [
         opt({ modelKey: 'gpt-image-2.6-sunburst', vendor: 'apimart', label: 'GPT Image 2.6 Sunburst' }),
@@ -102,7 +106,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('respects orderedVendorKeys when multiple vendors serve the same top-ranked canonical model', () => {
-    const picked = resolveAutoGenerationModel({ starter: null,
+    const picked = resolveForFixture({
       mediaKind: 'video',
       options: [
         opt({ modelKey: 'doubao-seedance-2.5', vendor: 'apimart', label: 'Seedance 2.5' }),
@@ -116,7 +120,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
   })
 
   it('returns null when zero usable models exist or publishedModes is empty/missing (auto.no-name-for-unusable & rowServesMode parity)', () => {
-    expect(resolveAutoGenerationModel({ starter: null, mediaKind: 'image', options: [] })).toBeNull()
+    expect(resolveForFixture({ mediaKind: 'image', options: [] })).toBeNull()
     const unusableRow = dto({
       vendorKey: 'apimart',
       modelKey: 'gpt-image-2.6-sunburst',
@@ -146,7 +150,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
     expect(catalogRowServesTask(missingPublishedModesRow, 'text_to_image')).toBe(false)
 
     expect(
-      resolveCatalogAutoGenerationModel({ starter: null,
+      resolveCatalogAutoGenerationModel({
         models: [unusableRow, emptyPublishedModesRow, missingPublishedModesRow],
         vendorNameOf: (k) => k,
         mediaKind: 'image',
@@ -161,8 +165,9 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       dto({ vendorKey: 'kie', modelKey: 'gpt-image/1.5-image-to-image', labelZh: 'GPT Image 2 · 图生图', kind: 'image', publishedModes: ['image_edit'] }),
     ]
 
+    const recommendations = recommendationSnapshotForRows(catalog as GenerationRecommendationRow[])
     expect(
-      inspectSingleCapabilityPick({ starter: null,
+      inspectSingleCapabilityPick({ recommendations,
         models: catalog,
         vendorNameOf: (k) => k,
         mediaKind: 'image',
@@ -170,7 +175,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       }),
     ).toBeNull()
 
-    const zImage = inspectSingleCapabilityPick({ starter: null,
+    const zImage = inspectSingleCapabilityPick({ recommendations,
       models: catalog,
       vendorNameOf: (k) => k,
       mediaKind: 'image',
@@ -182,7 +187,7 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       fallbackModelName: 'GPT Image 2.6 Sunburst',
     })
 
-    const editOnly = inspectSingleCapabilityPick({ starter: null,
+    const editOnly = inspectSingleCapabilityPick({ recommendations,
       models: catalog,
       vendorNameOf: (k) => k,
       mediaKind: 'image',
@@ -194,4 +199,37 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
       fallbackModelName: 'GPT Image 2.6 Sunburst',
     })
   })
+})
+
+it('uses the actual host recommendation for an avoided first-ranked connection', () => {
+  const rows: GenerationRecommendationRow[] = ['gpt-image-2.6-sunburst', 'gpt-image-2.6-flare'].map(modelKey => ({
+    modelKey, vendorKey: 'apimart', labelZh: modelKey, kind: 'image', enabled: true, published: true, publishedModes: ['text_to_image', 'image_edit'], availability: { usable: true }, createdAt: '', updatedAt: '',
+  }))
+  const recommended = buildGenerationRecommendations({ rows, mappings: [], defaults: { schemaVersion: 2, byKind: {} }, isAiling: ({ modelKey }) => modelKey === rows[0].modelKey })
+  resetCatalogStoreForTests()
+  try {
+    expect(applyPushedCatalogSnapshot({ revision: 1, vendors: [{ key: 'apimart', name: 'APIMart', enabled: true, authType: 'none' }], models: rows, mappings: [], generationRecommendations: recommended })).toBe('applied')
+    expect(peekGenerationRecommendations()?.text_to_image.short[0]?.modelKey).toBe(rows[1].modelKey)
+    expect(peekCatalogModelOptions('image', 'text_to_image')?.map(option => option.modelKey)).toEqual(rows.map(row => row.modelKey))
+    const picked = resolveCatalogAutoGenerationModel({ mediaKind: 'image', models: rows, vendorNameOf: key => key })
+    expect(picked?.modelKey).toBe(rows[1].modelKey)
+    resetCatalogStoreForTests()
+    expect(resolveCatalogAutoGenerationModel({ mediaKind: 'image', models: rows, vendorNameOf: key => key })).toBeNull()
+  } finally { resetCatalogStoreForTests() }
+})
+
+
+it('preserves the exact saved identity independently of the recommendation and consumes the host starter variant only at an eligible duration', () => {
+  const options = [
+    opt({ vendor: 'apimart', modelKey: 'doubao-seedance-2.0', label: 'Seedance 2.0' }),
+    opt({ vendor: 'apimart', modelKey: 'doubao-seedance-2.5', label: 'Seedance 2.5' }),
+  ]
+  const rows = recommendationRowsForOptions(options, 'video')
+  const recommendations = recommendationSnapshotForRows(rows, { schemaVersion: 2, byKind: {}, starterVideoResolution: '480p' })
+  expect(resolveAutoGenerationModel({ taskKind: 'text_to_video', options, parameters: { duration: 15 }, recommendations })).toMatchObject({ modelKey: 'doubao-seedance-2.0', starter: { variantId: 'mini', resolution: '480p' } })
+  expect(resolveAutoGenerationModel({ taskKind: 'text_to_video', options, parameters: { duration: 16 }, recommendations })).toMatchObject({ modelKey: 'doubao-seedance-2.5', starter: { resolution: '480p' } })
+  expect(resolveAutoGenerationModel({ taskKind: 'text_to_video', options: options.slice(0, 1), parameters: { duration: 16 }, recommendations })).toBeNull()
+  const saved = recommendationSnapshotForRows(rows, { schemaVersion: 2, byKind: { video: { vendorKey: 'apimart', modelKey: 'doubao-seedance-2.0' } } })
+  expect(resolveSavedGenerationModel({ taskKind: 'text_to_video', options, recommendations: saved })).toBe(options[0])
+  expect(resolveSavedGenerationModel({ taskKind: 'text_to_video', options: [{ ...options[0], vendor: 'other' }], recommendations: saved })).toBeUndefined()
 })

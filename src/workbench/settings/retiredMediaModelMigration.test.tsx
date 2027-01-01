@@ -11,7 +11,9 @@ import type { ModelOption } from '../../config/models'
 import i18n from '../../i18n'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
 import type { GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
-import { resolveDefaultModelOption } from '../generationCanvas/nodes/defaultNodeModelSelection'
+import { resolveSavedGenerationModel } from '../../config/autoGenerationModel'
+import { publishRecommendationCatalog } from '../../config/generationRecommendations.testkit'
+import { resetCatalogStoreForTests } from '../../config/modelCatalogCache'
 import { resolveUnavailableModelChip } from '../generationCanvas/nodes/retiredModelChip'
 import { pickRetiredSuccessor } from '../generationCanvas/nodes/sameCapabilityAlternative'
 import { DefaultGenerationModelsSection } from './DefaultGenerationModelsSection'
@@ -121,6 +123,8 @@ describe('媒体模态退役迁移闭环（image / video / audio 全量三态）
       onChange: (next: GenerationModelDefaultMap) => void = () => {},
     ) => {
       await act(async () => {
+        resetCatalogStoreForTests()
+        publishRecommendationCatalog(models, { schemaVersion: 2, byKind: defaults })
         root.render(
           <MantineProvider env="test">
             <DefaultGenerationModelsSection
@@ -150,7 +154,7 @@ describe('媒体模态退役迁移闭环（image / video / audio 全量三态）
         const autoOption = toModelOption(autoFallback.vendorKey, autoFallback.modelKey, autoFallback.labelZh, row.kind)
 
         // 新建节点默认解析：退役偏好不在可用候选里 → 返回 undefined，交由 resolveAutoGenerationModel 兜底
-        expect(resolveDefaultModelOption([autoOption], defaults, taskKind)).toBeUndefined()
+        expect(resolveSavedGenerationModel({ options: [autoOption], taskKind, recommendations: null })).toBeUndefined()
 
         if (row.successor) {
           const successorLabel = `Active ${row.successor.modelKey}`

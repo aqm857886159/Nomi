@@ -78,7 +78,7 @@ export const COMPOSER_BAR_STATES: readonly LabState[] = [
   },
   {
     id: 'composer-bar-panel-solo-direct',
-    name: 'v1.2 · 只有一个参数（Seedream 5.0 只声明「尺寸」）：点 pill 一步直出选项，没有面板壳',
+    name: 'Seedream 5.0 · 只有一个参数（尺寸）：点击摘要打开同一只参数面板，按内容定宽',
     source: FLAT_SOURCE,
     mirrors: 'src/workbench/generationCanvas/nodes/NodeParameterControls.tsx:663',
     coverage: 'component-only',
