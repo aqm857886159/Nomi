@@ -3,6 +3,7 @@ import { nudgeOverLesson } from './watch-nudge.mjs'
 export const lessons = [
   {
     slug: "ai-unboxing",
+    guide: "consistent-product-character",
     feature: "assets-mention-reference",
     width: 720,
     height: 1280,
@@ -175,6 +176,7 @@ export const lessons = [
   },
   {
     slug: "sound-bridge",
+    guide: "redo-one-shot",
     feature: "timeline-send-to",
     width: 864,
     height: 1080,
@@ -277,6 +279,7 @@ export const lessons = [
   },
   {
     slug: "camera-angle",
+    guide: "redo-one-shot",
     feature: "storyboard-table",
     width: 1280,
     height: 720,

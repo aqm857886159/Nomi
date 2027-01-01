@@ -196,6 +196,7 @@ function renderWatch(item, locale, runtimeFacts) {
   const wide = width > height
   const to = (path) => localizedPath(locale, path)
   const path = to(lessonPath(item))
+  const guide = { href: to('/docs/guides/' + item.guide), label: zh ? '看对应的教程' : 'Related tutorial' }
   const stem = mediaStem(item, locale)
   // 大片子放在 R2（item.video），先出封面、点了才加载；其余课的片子和封面就在 stem 旁边。
   const video = item.video ?? stem + '.mp4'
@@ -293,7 +294,7 @@ function renderWatch(item, locale, runtimeFacts) {
   const shotLink = (start, end, label) => '<a data-cue="' + start + '" data-end="' + end + '" href="?t=' + start + '" aria-label="' + escapeAttr(label) + '">' +
     String(Math.floor(start / 60)).padStart(2, '0') + ':' + String(Math.floor(start % 60)).padStart(2, '0') + '</a>'
   const body = breakdown
-    ? breakdown.sections(locale, { cueLink: shotLink, next: { href: to(lessonPath(other)), title: other[locale].title } })
+    ? breakdown.sections(locale, { cueLink: shotLink, next: { href: to(lessonPath(other)), title: other[locale].title }, guide })
     : `  <section class="block">
     <div class="wrap reading">
       <h2>${zh ? '跟着试一次' : 'Try it yourself'}</h2>
@@ -303,6 +304,7 @@ function renderWatch(item, locale, runtimeFacts) {
         <div class="actions">
           <a class="button primary" href="${to('/quickstart')}">${zh ? '开始使用 Nomi' : 'Get started with Nomi'}</a>
           <a class="text-link" href="${to(copy.target)}">${escapeText(copy.related)}</a>
+          <a class="text-link" href="${guide.href}">${guide.label} →</a>
         </div>
       </div>
     </div>
@@ -340,6 +342,8 @@ const GUIDE_FILMS = [{
   cover: { 'zh-CN': 'go-back-zh', en: 'go-back-en' },
   path: '/docs/guides/go-back-to-first-cut',
   seconds: 9,
+  publishedAt: '2027-01-01',
+  video: { 'zh-CN': '/clips/go-back-demo-zh.mp4', en: '/assets/video/go-back/demo-en.mp4' },
   'zh-CN': { title: '客户说还是第一版吧，怎么回去？', takeaway: '剪过会自动留版，点开最早那版看一眼就能回去。', alt: '历史版本列表：客户说还是第一版吧' },
   en: { title: 'Client wants the first version back?', takeaway: 'Nomi keeps every cut; open the oldest one, check it, and go back.', alt: 'Version history list after the client asks for the first one' },
 }]
@@ -351,8 +355,24 @@ export function watchIndexEntries(locale) {
     .map((item) => ({
       cover: item.slug, path: lessonPath(item), seconds: Math.round(lessonTimeline(item, locale).duration),
       title: item[locale].title, takeaway: item[locale].takeaway, alt: item[locale].alt,
+      publishedAt: item[locale].publishedAt, video: item.video ?? mediaStem(item, locale) + '.mp4',
     }))
-  return [...courses, ...GUIDE_FILMS.map((film) => ({ cover: film.cover[locale], path: film.path, seconds: film.seconds, ...film[locale] }))]
+  return [...courses, ...GUIDE_FILMS.map((film) => ({ cover: film.cover[locale], path: film.path, seconds: film.seconds, publishedAt: film.publishedAt, video: film.video[locale], ...film[locale] }))]
+}
+
+// 给搜索看的「一组片子」：和页面上的卡是同一份清单，每条带封面、时长、上线日期和讲什么。
+function filmList(entries, locale, siteUrl) {
+  return {
+    '@type': 'ItemList', '@id': siteUrl + localizedPath(locale, WATCH_INDEX) + '#films', numberOfItems: entries.length,
+    itemListElement: entries.map((entry, index) => {
+      const url = siteUrl + localizedPath(locale, entry.path)
+      return { '@type': 'ListItem', position: index + 1, item: {
+        '@type': 'VideoObject', '@id': url + '#film', url, name: entry.title, description: entry.takeaway,
+        thumbnailUrl: siteUrl + '/assets/video/watch/covers/' + entry.cover + '.jpg', contentUrl: siteUrl + entry.video,
+        duration: 'PT' + entry.seconds + 'S', uploadDate: entry.publishedAt, inLanguage: locale,
+      } }
+    }),
+  }
 }
 
 function renderWatchIndex(locale, runtimeFacts) {
@@ -360,16 +380,17 @@ function renderWatchIndex(locale, runtimeFacts) {
   const content = contentByLocale[locale]
   const title = zh ? '看片' : 'Watch'
   const description = zh
-    ? '用 Nomi 做的短片和做法：每一条都能看成片，也能看它是怎么拍出来的。开箱怎么接、机位怎么换、多出来的东西怎么剪掉、分镜怎么排、改坏了怎么回到上一版。'
-    : 'Short films made with Nomi and how each was made: unboxing shots, camera angles, cuts, shot lists and version history.'
+    ? 'AI 短片怎么拍？看成片，也看做法：开箱视频怎么接、机位怎么换、分镜表怎么排、多出来的东西怎么剪掉，改广告片时怎么退回第一版。'
+    : 'How to make AI short films: unboxing videos, camera angles, shot lists, fixing extra objects, and going back to a client’s first cut.'
   const to = (path) => localizedPath(locale, path)
   const crumbs = [{ name: zh ? '首页' : 'Home', path: '/' }, { name: title, path: WATCH_INDEX }]
   const entries = watchIndexEntries(locale)
   const metadata = buildMetadata(locale, {
     path: to(WATCH_INDEX), htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: '/assets/video/watch/covers/' + entries[0].cover + '.jpg',
-    meta: { title: zh ? '看片：AI 短片和做法｜Nomi' : 'Watch: AI short films and how they were made | Nomi', description, imageAlt: entries[0].alt },
+    meta: { title: zh ? 'AI 短片怎么拍：成片和做法｜Nomi 看片' : 'How to make AI short films: watch and learn | Nomi', description, imageAlt: entries[0].alt },
     alternates: localizedRoutes(WATCH_INDEX),
-    breadcrumbs: crumbs.map((crumb) => ({ ...crumb, path: to(crumb.path) })), graph: [],
+    breadcrumbs: crumbs.map((crumb) => ({ ...crumb, path: to(crumb.path) })), pageType: 'CollectionPage',
+    graph: [filmList(entries, locale, runtimeFacts.siteUrl)],
   }, runtimeFacts)
   const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
   // 一张卡：不动的封面、右下角时长、片名和一句话；整张点进去看。总页不播片，也不下载片子。

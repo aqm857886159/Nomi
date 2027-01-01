@@ -90,7 +90,7 @@ const heroExtra = (locale) => {
     : 'Inside: the film, shot list, prompts and template, character and set pictures, the two takes we could not fully use, and sound credits. The shot list and the pack’s guide page are in Chinese; the video prompts are in English.'}</p>`
 }
 
-function sections(locale, { cueLink, next }) {
+function sections(locale, { cueLink, next, guide }) {
   const zh = locale === 'zh-CN'
   const lang = zh ? 'zh' : 'en'
   const words = text[locale]
@@ -155,12 +155,14 @@ function sections(locale, { cueLink, next }) {
         <p>${zh
       ? `想看没剪过的样子，再下 <a class="text-link" href="${raw.href}" download>18 条原片（${raw.megabytes} MB）</a>。20 镜只用了 18 条：第 15 镜是第 12 条的后半段，第 20 镜是第 18 条的后半段。解压后把里面的「原片」文件夹放到「先看这页」同一层，就能逐镜播。下到一半断了，可以在浏览器的下载列表里接着下。`
       : `For the uncut takes, there is a second download: <a class="text-link" href="${raw.href}" download>18 raw clips (${raw.megabytes} MB)</a>. The 20 shots use 18 takes: shot 15 is the later part of take 12, and shot 20 of take 18. If a download stops, resume it from your browser’s download list.`}</p>
-        <a class="text-link" href="${next.href}">${zh ? '下一课' : 'Next lesson'} · ${escapeText(next.title)} →</a>`),
+        <a class="text-link" href="${next.href}">${zh ? '下一课' : 'Next lesson'} · ${escapeText(next.title)} →</a>
+        <a class="text-link" href="${guide.href}">${guide.label} →</a>`),
   ].join('\n')
 }
 
 export const nudgeOverLesson = {
   slug: 'nudge-over',
+  guide: 'consistent-product-character',
   feature: 'storyboard-table',
   width: film.width,
   height: film.height,
