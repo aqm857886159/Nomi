@@ -32,7 +32,7 @@
 | R15 界面文字双语 |  | 所有用户可见文字走 i18n（zh-CN / en），**两轨都要**真截图。 | 硬编码中文或英文 | gate:check:i18n | 协调会话 | 2027-03-10 | 不适用 |
 | R17 加门岗、门岗红了 | R17.0 R17.1 R17.2 R17.3 R18 R26 R28 | 防线建在**最早能拦住**的那层：删得掉、类型上写不出来的，不加门岗；要加先用现成工具的一行（ESLint、dependency-cruiser、knip）。加前拿真改动重放：该红的红、好的不拦。门岗红了先读红在哪条判据，不抬基线；拦错比真抓多就改判据，改不好就删。debt-lists.json 只减不增。 | 门岗拦错比真抓多，修门岗成了大活 | gate:lint:ci；gate:check:test-waits；gate:check:boundaries；gate:check:vocabularies | 协调会话 | 2027-03-10 | 不适用 |
 | R22 测试档位 |  | **contracts 常跑**，其余维度按真实风险独立触发；认不出的路径默认跑全量；没有真实资源记 unverified。 | 测试预算与风险错配 | gate:scripts/validation-policy.mjs；gate:scripts/check-quality-gate-workflow.node-test.mjs | 协调会话 | 2027-03-10 | 不适用 |
-| R27 派工 | PB2 PB3 PB5 PB6 PB9 PB19 PB19.3a | 任务书写清要做成什么、难在哪、不碰什么、停点；写成一段话，不填表。省 token：不读大文件全文；默认 Sonnet，根因未定、碰钱、结构改动才用 Opus；子 agent 不再派子 agent；长输出落文件**只看摘要**；卡住 3 次停下报告。 | 派工混乱、合并失控 | coordinator-tool:scripts/check-dispatch-brief.mjs | 协调会话 | 2027-03-10 | 不适用 |
+| R27 派工 | PB2 PB3 PB5 PB6 PB9 PB19 PB19.3a | 任务书写清要做成什么、难在哪、不碰什么、停点；写成一段话，不填表。省 token：不读大文件全文；子 agent 不再派子 agent；长输出落文件**只看摘要**；卡住 3 次停下报告。 | 派工混乱、合并失控 | coordinator-tool:scripts/check-dispatch-brief.mjs | 协调会话 | 2027-03-10 | 不适用 |
 | R33 一个概念一个主人 | R33.2 R33.3 R33.4 R33.5 | 同一概念同一时段**只归一条** lane；谁说了算动手前想清，先查 `concept-owners/`（速查，不拦）；换主人就同一次删掉旧的那份。扣钱、重发、认项目、判失败这几件写出第二份，门岗直接拦。 | 同一概念出现第二个 owner | gate:check:concept-owners；template:docs/engineering/design-card.md | 协调会话 | 2027-03-10 | 不适用 |
 | SECRET 密钥 | H-SECRET | 禁 --no-verify、**禁 git add -f**，敏感数据不进 git；提交前敏感数据扫描不得绕过。 | 密钥与隐私数据进入仓库 | hook:secret-guard；hook:commit-bypass-check；gate:check:secrets | 协调会话 | 2027-03-10 | 不适用 |
 

@@ -20,6 +20,7 @@ import { StoryboardRowsBox } from '../shotRow/storyboardRowDensity'
  */
 
 type Props = {
+  revealRef?: React.Ref<(anchorId: string) => void>
   pendingActions?: ReadonlySet<string>
   cards: readonly AnchorCardRuntime[]
   /** 整片默认画幅（展开态锚的画面格与镜头行同一套几何）。 */
@@ -55,15 +56,23 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
   const hasCards = cards.length > 0
   const zoneRef = React.useRef<HTMLElement>(null)
   const addButtonRef = React.useRef<HTMLButtonElement>(null)
-  const [focusTarget, setFocusTarget] = React.useState<{ anchorId: string } | 'add' | null>(null)
+  const [focusTarget, setFocusTarget] = React.useState<{ anchorId: string; action?: boolean } | 'add' | null>(null)
+  React.useImperativeHandle(props.revealRef, () => (anchorId) => {
+    setFocusTarget({ anchorId, action: true })
+    setExpanded(true)
+  })
   React.useLayoutEffect(() => {
     if (focusTarget === null) return
     if (focusTarget === 'add') {
       if (!hasCards) addButtonRef.current?.focus()
     } else {
-      zoneRef.current?.querySelector<HTMLInputElement>(
-        `[data-storyboard-anchor-row="${CSS.escape(focusTarget.anchorId)}"] [data-storyboard-anchor-name]`,
-      )?.focus()
+      const row = zoneRef.current?.querySelector<HTMLElement>(`[data-storyboard-anchor-row="${CSS.escape(focusTarget.anchorId)}"]`)
+      const action = focusTarget.action && row?.querySelector<HTMLButtonElement>(
+        '[data-storyboard-generate-state]:enabled, [data-anchor-face] button:enabled',
+      )
+      if (focusTarget.action) row?.scrollIntoView({ block: 'center' })
+      const target = action || row?.querySelector<HTMLInputElement>('[data-storyboard-anchor-name]')
+      target?.focus()
     }
     setFocusTarget(null)
   }, [focusTarget, hasCards])

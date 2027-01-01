@@ -837,16 +837,6 @@
       "count": 1
     }
   },
-  "scripts/local-protocol-abort-stress.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/local-protocol-seek-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/model-panel-shot.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

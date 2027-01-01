@@ -30,8 +30,8 @@ node tests/ux/ui.mjs shot storyboard
 - 700×720 下 Agent 面板默认收成小球（宽度让给分镜）。
 - 分镜编辑器的唯一入口是 `tests/ux/_creationResourceTree.mjs` 的 `openStoryboardEditor`（有静态守卫），别另写「点方案行」。
 - 图片镜的方式是底栏单独一格（带字，`aria:生成方式` / 英文 `aria:Mode`），菜单两项「文生图 / 改图」，按 `role:option=改图` 点（英文 `role:option=Edit image`）；别用 `text:改图`——模糊匹配会先撞上模型菜单里藏着的说明「文生图/改图 · 最高 4K」。点一项菜单自己收起，不用 `press Escape`。
-- 改图缺参考图时，缩略格变红框「缺输入图参考」（英文 Missing Input image），底栏多一句「1 缺参考（不进批量）」（英文「1 missing required refs (excluded from batch)」）；读这句判有没有红框，比认颜色稳：
-  `node tests/ux/ui.mjs read "[...document.querySelectorAll('*')].map(e=>e.childElementCount===0?e.textContent:'').find(t=>/缺参考|missing.*refs/.test(t||''))||'none'"`
+- 改图没有可用的输入图、也没有待生成的参考卡时，缩略格变红框「缺输入图」（英文 Missing Input image），底栏多一句「1 缺参考（不进批量）」（英文「1 missing required ref (excluded from batch)」）。读这句判有没有红框，比认颜色稳。
+  `node tests/ux/ui.mjs read "document.querySelector('[data-storyboard-progress]')?.textContent || 'none'"`
 - 从模型菜单挑模型会顺带勾上这一镜（底栏出「已选 1 镜」），截图前留意。
 - 读回落盘：`goto library` 后点那张卡的「继续创作」（悬停才出，按 `snap` 坐标 `xy:` 点），再 `goto storyboard`。直接在项目库 `goto storyboard` 会**新建**一个空白项目，读到的是新项目。
 - 默认隔离实例没钥匙；要验证「生成」/「生成剩余」，按 README 用 `--vendor fake-apimart` 起窗口后再点。

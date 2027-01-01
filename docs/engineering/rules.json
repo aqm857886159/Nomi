@@ -312,7 +312,7 @@
       "id": "R27",
       "title": "派工",
       "aliases": ["PB2", "PB3", "PB5", "PB6", "PB9", "PB19", "PB19.3a"],
-      "rule": "任务书写清要做成什么、难在哪、不碰什么、停点；写成一段话，不填表。省 token：不读大文件全文；默认 Sonnet，根因未定、碰钱、结构改动才用 Opus；子 agent 不再派子 agent；长输出落文件**只看摘要**；卡住 3 次停下报告。",
+      "rule": "任务书写清要做成什么、难在哪、不碰什么、停点；写成一段话，不填表。省 token：不读大文件全文；子 agent 不再派子 agent；长输出落文件**只看摘要**；卡住 3 次停下报告。",
       "disease": "派工混乱、合并失控",
       "enforcement": [
         "coordinator-tool:scripts/check-dispatch-brief.mjs"

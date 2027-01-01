@@ -26,4 +26,4 @@
 5. **每臂开跑前先从构建产物里读出形态自证**（读 `dist-electron/` 而非源码），与期望不符就退出。注意 `tsc` 默认保留注释，注释里提到 `Readable.toWeb(` 会让裸文本匹配误判——**先剥注释**。
 6. **排除对照组污染**：修复臂用同一段阳性对照且真实路径 0 命中，即证明对照的异常没漏进统计桶。
 
-**出处**：工具 `scripts/local-protocol-abort-stress.mjs`（阳性对照 + 形态自证 + 时序扫描压测）；PR #126、PR #135；GitHub Actions run 32743160547。相关：[`walkthrough-assertions-need-a-real-signal`](walkthrough-assertions-need-a-real-signal.md)、[`assert-you-are-in-the-situation-you-claim`](assert-you-are-in-the-situation-you-claim.md)、[`err-invalid-state-is-readablestreamfrom`](err-invalid-state-is-readablestreamfrom.md)。
+**出处**：当时的一次性压测脚本 `local-protocol-abort-stress.mjs`（阳性对照 + 形态自证 + 时序扫描，已随探针工作流删除，在 git 历史里）；PR #126、PR #135；GitHub Actions run 32743160547。相关：[`walkthrough-assertions-need-a-real-signal`](walkthrough-assertions-need-a-real-signal.md)、[`assert-you-are-in-the-situation-you-claim`](assert-you-are-in-the-situation-you-claim.md)、[`err-invalid-state-is-readablestreamfrom`](err-invalid-state-is-readablestreamfrom.md)。
