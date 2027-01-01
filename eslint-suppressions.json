@@ -259,11 +259,6 @@
       "count": 1
     }
   },
-  "electron/capabilityCore/mcpStoryboardPlanner.ts": {
-    "one-home/own-params-policy": {
-      "count": 1
-    }
-  },
   "electron/capabilityCore/mcpToolErrorResults.ts": {
     "complexity": {
       "count": 1
@@ -719,11 +714,6 @@
       "count": 1
     }
   },
-  "electron/shared/canvas/plannedNodeMeta.ts": {
-    "one-home/own-params-policy": {
-      "count": 2
-    }
-  },
   "electron/shared/canvas/projectCoverDerive.ts": {
     "one-home/canvas-number-as-order": {
       "count": 1
@@ -820,16 +810,6 @@
   "electron/shared/storyboard/shotFrameResolver.ts": {
     "one-home/slot-kind-list": {
       "count": 2
-    }
-  },
-  "electron/shared/videoCapabilities/crossFieldConstraints.ts": {
-    "one-home/own-params-policy": {
-      "count": 1
-    }
-  },
-  "electron/shared/videoCapabilities/planResolver.ts": {
-    "one-home/own-params-policy": {
-      "count": 1
     }
   },
   "electron/shared/videoCapabilities/recommendation.ts": {
@@ -1642,11 +1622,6 @@
       "count": 1
     }
   },
-  "src/workbench/ai/assistantModelIdentity.ts": {
-    "one-home/model-line-label": {
-      "count": 1
-    }
-  },
   "src/workbench/ai/firstFilm/firstShotPrice.ts": {
     "one-home/own-money-format": {
       "count": 2
@@ -1755,11 +1730,6 @@
       "count": 1
     }
   },
-  "src/workbench/capability/capabilityApplyHandler.ts": {
-    "one-home/model-line-label": {
-      "count": 1
-    }
-  },
   "src/workbench/capability/multiShotCanvasLanding.ts": {
     "complexity": {
       "count": 1
@@ -1813,11 +1783,6 @@
       "count": 1
     },
     "one-home/window-size-placement": {
-      "count": 1
-    }
-  },
-  "src/workbench/generationCanvas/agent/availableModels.ts": {
-    "one-home/own-default-model": {
       "count": 1
     }
   },
@@ -1894,9 +1859,6 @@
   "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx": {
     "one-home/menu-anchor-rect": {
       "count": 1
-    },
-    "one-home/model-line-label": {
-      "count": 2
     }
   },
   "src/workbench/generationCanvas/nodes/ToolbarActionMenu.tsx": {
@@ -1904,11 +1866,6 @@
       "count": 1
     },
     "one-home/own-outside-dismiss": {
-      "count": 1
-    }
-  },
-  "src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts": {
-    "one-home/own-params-policy": {
       "count": 1
     }
   },
@@ -1933,22 +1890,6 @@
       "count": 1
     }
   },
-  "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts": {
-    "one-home/own-params-policy": {
-      "count": 2
-    }
-  },
-  "src/workbench/generationCanvas/nodes/defaultNodeModelSelection.ts": {
-    "one-home/dead-has-image": {
-      "count": 5
-    },
-    "one-home/own-default-model": {
-      "count": 1
-    },
-    "one-home/reference-key-list": {
-      "count": 1
-    }
-  },
   "src/workbench/generationCanvas/nodes/director/migration/migrateScene3d.ts": {
     "complexity": {
       "count": 1
@@ -1969,37 +1910,17 @@
       "count": 1
     }
   },
-  "src/workbench/generationCanvas/nodes/initialNodeModelMeta.ts": {
-    "one-home/dead-has-image": {
-      "count": 3
-    }
-  },
   "src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts": {
     "one-home/own-outside-dismiss": {
       "count": 1
     },
     "one-home/window-size-placement": {
-      "count": 3
+      "count": 2
     }
   },
   "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx": {
     "complexity": {
       "count": 1
-    }
-  },
-  "src/workbench/generationCanvas/nodes/shotTable/deconstructLegChoice.ts": {
-    "one-home/model-line-label": {
-      "count": 1
-    }
-  },
-  "src/workbench/generationCanvas/nodes/shotTable/shotTableFirstDemo.ts": {
-    "one-home/old-catalog-price": {
-      "count": 1
-    }
-  },
-  "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts": {
-    "one-home/dead-has-image": {
-      "count": 3
     }
   },
   "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardLeaferCanvas.tsx": {
@@ -2009,11 +1930,6 @@
   },
   "src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardSelectionActions.ts": {
     "one-home/own-outside-dismiss": {
-      "count": 1
-    }
-  },
-  "src/workbench/generationCanvas/quickActions/deriveFromNode.ts": {
-    "one-home/own-default-model": {
       "count": 1
     }
   },
@@ -2164,11 +2080,6 @@
   "src/workbench/project/projectV51ToV60Migration.ts": {
     "one-home/shot-backfill-again": {
       "count": 1
-    }
-  },
-  "src/workbench/settings/defaultGenerationModelOptions.ts": {
-    "one-home/model-line-label": {
-      "count": 2
     }
   },
   "src/workbench/sidebar/CategoryTree.tsx": {

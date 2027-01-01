@@ -173,6 +173,56 @@ function FrameActionTooltip({
   )
 }
 
+type FrameBarActionProps = {
+  label: string
+  /** 悬停说明；没有就不出。 */
+  hint: string | null
+  iconOnly: boolean
+  icon: React.ReactNode
+  disabled?: boolean
+  onClick: () => void
+} & { [data in `data-${string}`]?: string }
+
+/** 「选已有图」「取上镜尾帧」：放不下时一起收成纯图标，文字进悬停说明。 */
+const FrameBarAction = React.forwardRef<HTMLButtonElement, FrameBarActionProps>(function FrameBarAction(
+  { label, hint, iconOnly, icon, disabled = false, ...rest }, ref,
+) {
+  return (
+    <FrameActionTooltip text={hint} wrapDisabled={disabled}>
+      <WorkbenchButton
+        ref={ref}
+        size="xs"
+        iconTier="corner"
+        variant="text"
+        disabled={disabled}
+        aria-label={label}
+        aria-description={hint ?? undefined}
+        data-icon-only={iconOnly ? '' : undefined}
+        className={cn('h-6 shrink-0 text-caption', iconOnly ? 'w-6 px-0 hover:bg-workbench-hover' : 'px-1.5')}
+        {...rest}
+      >
+        {icon}
+        {iconOnly ? null : label}
+      </WorkbenchButton>
+    </FrameActionTooltip>
+  )
+})
+
+/** 生成钮此刻说什么：排着队的能换成「先生成这镜」。 */
+function useFrameGenerateState({ queued, queuedNodeId, failed, canGenerate }: {
+  queued: boolean; queuedNodeId: string | undefined; failed: boolean; canGenerate: boolean
+}): { sending: boolean; jump: boolean; label: string | null } {
+  const { t } = useTranslation()
+  const state = useQueuedSendState(queuedNodeId)
+  const label = (): string | null => {
+    if (state === 'jump') return t('generationCommon.queueJump.shot')
+    if (queued && state !== 'send') return t('generationCommon.observability.progress.queued')
+    if (!canGenerate) return null
+    return failed ? t('storyboardEditor.frames.retry') : t('storyboardEditor.frames.generateImage')
+  }
+  return { sending: state === 'send', jump: state === 'jump', label: label() }
+}
+
 function resolveDefaultImageOption(
   resolvedDefault: ModelOption | null,
   imageModelOptions: readonly ModelOption[],
@@ -334,11 +384,7 @@ export default function ShotFrameEditorBar({
     leadingLabel: leadingModelOption?.label,
     fallbackLabel: t('generationCommon.parameters.selectModel'),
   })
-  const queuedSend = useQueuedSendState(queuedNodeId)
-  const jump = queuedSend === 'jump'
-  const generateLabel = jump ? t('generationCommon.queueJump.shot') : queued && queuedSend !== 'send' ? t('generationCommon.observability.progress.queued') : plan && onGenerateImage
-    ? (failed ? t('storyboardEditor.frames.retry') : t('storyboardEditor.frames.generateImage'))
-    : null
+  const { sending, jump, label: generateLabel } = useFrameGenerateState({ queued, queuedNodeId, failed, canGenerate: Boolean(plan && onGenerateImage) })
   const switchLabel = !plan ? t('storyboardEditor.frames.switchToGenerate') : null
   const contentWidth = storyboardContentColumnWidth(rowWidth, density, frameBox)
   const actionsIconOnly = shouldCollapseFrameBarActions({
@@ -377,26 +423,15 @@ export default function ShotFrameEditorBar({
         ) : null}
 
         <div className="relative shrink-0">
-          <FrameActionTooltip text={actionsIconOnly ? chooseImageLabel : null}>
-            <WorkbenchButton
-              ref={pickerAnchorRef}
-              size="xs"
-              iconTier="corner"
-              variant="text"
-              aria-label={chooseImageLabel}
-              aria-description={actionsIconOnly ? chooseImageLabel : undefined}
-              data-shot-frame-choose-image="true"
-              data-icon-only={actionsIconOnly ? '' : undefined}
-              onClick={() => setPickerOpen((open) => !open)}
-              className={cn(
-                'h-6 shrink-0 text-caption',
-                actionsIconOnly ? 'w-6 px-0 hover:bg-workbench-hover' : 'px-1.5',
-              )}
-            >
-              <IconPhoto aria-hidden />
-              {actionsIconOnly ? null : chooseImageLabel}
-            </WorkbenchButton>
-          </FrameActionTooltip>
+          <FrameBarAction
+            ref={pickerAnchorRef}
+            label={chooseImageLabel}
+            hint={actionsIconOnly ? chooseImageLabel : null}
+            iconOnly={actionsIconOnly}
+            icon={<IconPhoto aria-hidden />}
+            data-shot-frame-choose-image="true"
+            onClick={() => setPickerOpen((open) => !open)}
+          />
           {pickerOpen ? (
             <AssetPickerPopover onClose={() => setPickerOpen(false)}>
               <AssetPicker
@@ -411,26 +446,15 @@ export default function ShotFrameEditorBar({
           ) : null}
         </div>
 
-        <FrameActionTooltip text={prevTailTooltip} wrapDisabled={!previousShotTail}>
-          <WorkbenchButton
-            size="xs"
-            iconTier="corner"
-            variant="text"
-            disabled={!previousShotTail}
-            aria-label={prevTailLabel}
-            aria-description={prevTailTooltip}
-            data-shot-frame-prev-tail="true"
-            data-icon-only={actionsIconOnly ? '' : undefined}
-            onClick={() => { if (previousShotTail) onUsePreviousTail(previousShotTail) }}
-            className={cn(
-              'h-6 shrink-0 text-caption',
-              actionsIconOnly ? 'w-6 px-0 hover:bg-workbench-hover' : 'px-1.5',
-            )}
-          >
-            <IconPlayerTrackPrev aria-hidden />
-            {actionsIconOnly ? null : prevTailLabel}
-          </WorkbenchButton>
-        </FrameActionTooltip>
+        <FrameBarAction
+          label={prevTailLabel}
+          hint={prevTailTooltip}
+          iconOnly={actionsIconOnly}
+          icon={<IconPlayerTrackPrev aria-hidden />}
+          disabled={!previousShotTail}
+          data-shot-frame-prev-tail="true"
+          onClick={() => { if (previousShotTail) onUsePreviousTail(previousShotTail) }}
+        />
 
         {!plan ? (
           <WorkbenchButton
@@ -454,7 +478,7 @@ export default function ShotFrameEditorBar({
             size="xs"
             iconTier="corner"
             variant="primary"
-            loading={generating && !jump && queuedSend !== 'send'}
+            loading={generating && !jump && !sending}
             disabled={blocked && !jump}
             title={jump ? t('generationCommon.queueJump.hint') : blockedReason}
             onClick={jump ? () => jumpQueuedNode(queuedNodeId!) : onGenerateImage}

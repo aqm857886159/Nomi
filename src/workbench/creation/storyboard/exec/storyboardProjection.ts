@@ -168,6 +168,27 @@ export function draftParameterIssue(
   return numericParameterIssue(mode, { ...meta, ...raw }, counts)
 }
 
+/** 这一部分要发的那段词：画布上改过的镜头词优先；整镜、首帧各有渲染，别的画面用它自己的词。 */
+function projectedPrompt(
+  plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode, part: CompileShotOutboundPart, compiled: string, onCanvas: readonly GenerationCanvasNode[],
+): string {
+  if (part === 'keyframe') return renderShotKeyframePrompt(plan, shot)
+  if (part !== 'shot') return compiled
+  return overriddenShotFields(node).includes('prompt')
+    ? upgradePromptReferenceUrls(String(effectiveShotValue(shot, node, 'prompt') ?? ''), onCanvas)
+    : compiled || renderShotNodePrompt(plan, shot)
+}
+
+function writeShotLength(meta: Record<string, unknown>, shot: PlanShot): void {
+  if (shot.shotKind === 'image') meta.imageDurationSec = effectiveShotDurationSec(shot)
+  else if (Number.isFinite(shot.durationSec) && shot.durationSec > 0) meta.duration = landedSeconds(nodeModeControls(meta), shot.durationSec)
+}
+
+function authoredPartParams(plan: StoryboardPlan, shot: PlanShot, part: CompileShotOutboundPart): Record<string, unknown> {
+  if (part === 'shot') return resolveShotParams(plan, shot)
+  return part === 'keyframe' ? resolveKeyframeParams(plan, shot) : resolveFrameParams(plan, shot, part.frameId)
+}
+
 /**
  * Shared projection for plan writes and generation; canvas overrides are never reset.
  * 方案写进节点只有这一个口：老方案里存着的小图地址在这里按 onCanvas 认回原图，调用方不用各自记得换。
@@ -182,16 +203,9 @@ export function projectShotNode(
   const isFramePart = part !== 'shot'
   const framePlan = framePlanForPart(shot, part)
   if (isFramePart && !framePlan) return {}
-  const isImageShot = shot.shotKind === 'image'
   const fields = part === 'shot' ? overriddenShotFields(node) : []
   const compiled = compileShotOutbound(shot, part, part === 'shot' ? { ...outboundOptions, mode } : undefined)
-  const prompt = fields.includes('prompt')
-    ? upgradePromptReferenceUrls(String(effectiveShotValue(shot, node, 'prompt') ?? ''), onCanvas)
-    : part === 'shot'
-      ? (compiled.prompt || renderShotNodePrompt(plan, shot))
-      : part === 'keyframe'
-        ? renderShotKeyframePrompt(plan, shot)
-        : compiled.prompt
+  const prompt = projectedPrompt(plan, shot, node, part, compiled.prompt, onCanvas)
   let meta: Record<string, unknown> = { ...(node.meta || {}) }
   const choice = part === 'shot'
     ? shotModelChoice(shot, node, outboundOptions?.shotDefault ?? storedGenerationModel(meta))
@@ -199,12 +213,7 @@ export function projectShotNode(
   if (outboundOptions?.requireModelIdentity && choice.requiresModelSelection) throw new Error(i18n.t('generationCommon.composer.modelUnavailable'))
   const { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: chosenModeId, variantId: rowVariantId } = choice
   const rowModeId = part === 'shot' ? (chosenModeId ?? mode?.id) : (mode?.id ?? chosenModeId)
-  const authoredParams = part === 'shot'
-    ? resolveShotParams(plan, shot)
-    : typeof part === 'object'
-      ? resolveFrameParams(plan, shot, part.frameId)
-      : resolveKeyframeParams(plan, shot)
-  const rowParams = { ...(choice.starterResolution ? { resolution: choice.starterResolution } : {}), ...authoredParams }
+  const rowParams = { ...(choice.starterResolution ? { resolution: choice.starterResolution } : {}), ...authoredPartParams(plan, shot, part) }
   const model = { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: rowModeId, variantId: rowVariantId }
   if (!choice.requiresModelSelection && rowModelKey && shouldReplaceModel(meta, model)) {
     const modelAuto = choice.modelAuto === true || (meta.modelAuto === true && !historicalGenerationModel(node) && !(part === 'shot' ? shot.modelKey : framePlan?.modelKey))
@@ -213,12 +222,7 @@ export function projectShotNode(
   } else {
     writeRowParameters(meta, rowParams)
   }
-  if (part === 'shot' && !isImageShot && Number.isFinite(shot.durationSec) && shot.durationSec > 0) {
-    meta.duration = landedSeconds(nodeModeControls(meta), shot.durationSec)
-  }
-  if (part === 'shot' && isImageShot) {
-    meta.imageDurationSec = effectiveShotDurationSec(shot)
-  }
+  if (part === 'shot') writeShotLength(meta, shot)
   if (mode !== undefined && !(isFramePart && !mode && (!choice.modelKey || choice.requiresModelSelection))) {
     Object.assign(meta, shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart))
     if (compiled.frameOrder) meta.storyboardFrameOrder = compiled.frameOrder

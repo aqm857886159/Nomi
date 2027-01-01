@@ -146,7 +146,8 @@ export function effectiveShotValue(shot: PlanShot, node: GenerationCanvasNode | 
  * 老镜头只记了型号、没记哪一家：落哪家和模型框、真发是同一把尺（只有一家接着就是那家；几家都接着按用户排的顺序）。
  * 一家都没接、或目录还没读到 → undefined，不猜。
  */
-function vendorOfBareModel(modelKey: string): string | undefined {
+function vendorForChoice({ modelKey, modelVendor }: EffectiveStoryboardModel): string | undefined {
+  if (!modelKey || modelVendor) return modelVendor
   const options = (['image', 'video'] as const).flatMap(kind => peekCatalogModelOptions(kind, 'any-published') ?? [])
   return findModelOptionByIdentifier(options, modelKey, undefined, peekVendorPreferenceOrder())?.vendor
 }
@@ -159,8 +160,8 @@ export function effectiveStoryboardModel(
   row: PlanModelChoice, node?: GenerationCanvasNode | null, defaults: StoryboardDefaultChoice = {},
 ): EffectiveStoryboardModel {
   const recorded = recordedStoryboardModel(row, node, defaults)
-  const modelVendor = recorded.modelKey && !recorded.modelVendor ? vendorOfBareModel(recorded.modelKey) : undefined
-  if (!modelVendor) return recorded
+  const modelVendor = vendorForChoice(recorded)
+  if (!modelVendor || modelVendor === recorded.modelVendor) return recorded
   const { requiresModelSelection: _vendorWasMissing, ...choice } = recorded
   return { ...choice, modelVendor }
 }
@@ -176,22 +177,7 @@ function recordedStoryboardModel(
   const nodeModelOverride = fields.includes('modelKey') || fields.includes('modelVendor')
   const manualNode = node?.meta?.modelAuto === false && node.meta?.modelFromDefault !== true
   const chosen = nodeModelOverride ? saved : row.modelKey || row.modelVendor ? row : manualNode ? saved : null
-  if (chosen?.modelKey) {
-    const compatible = historic?.modelKey === chosen.modelKey
-      && (!chosen.modelVendor || historic.modelVendor === chosen.modelVendor)
-    const landed = saved.modelKey === chosen.modelKey
-      && (!chosen.modelVendor || saved.modelVendor === chosen.modelVendor)
-    const modelVendor = chosen.modelVendor ?? (compatible ? historic.modelVendor : undefined)
-      ?? (landed ? saved.modelVendor : undefined)
-    return {
-      modelKey: chosen.modelKey, modelVendor,
-      modeId: fields.includes('modeId') && landed ? saved.modeId : chosen.modeId ?? (compatible ? historic.modeId : undefined),
-      variantId: fields.includes('variantId') && landed ? saved.variantId : chosen.variantId
-        ?? (compatible ? historic.variantId : undefined) ?? (landed ? saved.variantId : undefined),
-      ...(!modelVendor || (historic?.source === 'unknown' && !chosen.modelVendor) ? { requiresModelSelection: true } : {}),
-    }
-  }
-  if (chosen) return { ...chosen, requiresModelSelection: true }
+  if (chosen) return explicitModel(chosen, { fields, saved, historic })
   if (historic) {
     const { modelKey, modelVendor, modeId, variantId } = historic
     const onSaved = saved.modelKey === modelKey && saved.modelVendor === modelVendor
@@ -201,6 +187,33 @@ function recordedStoryboardModel(
       ...(!modelKey || !modelVendor || historic.source === 'unknown' ? { requiresModelSelection: true } : {}),
     }
   }
+  return unproducedModel(row, node, saved, defaults)
+}
+
+/** 他亲自选过的那一个：缺的那一家、方式、档位只从同一个型号的出片记录和卡上补。 */
+function explicitModel(
+  chosen: PlanModelChoice,
+  known: { fields: readonly string[]; saved: PlanModelChoice; historic: ReturnType<typeof historicalGenerationModel> },
+): EffectiveStoryboardModel {
+  if (!chosen.modelKey) return { ...chosen, requiresModelSelection: true }
+  const same = (other: PlanModelChoice | null | undefined): PlanModelChoice =>
+    other && other.modelKey === chosen.modelKey && (!chosen.modelVendor || other.modelVendor === chosen.modelVendor) ? other : {}
+  const historic = same(known.historic)
+  const landed = same(known.saved)
+  const modelVendor = chosen.modelVendor ?? historic.modelVendor ?? landed.modelVendor
+  const onCard = (field: 'modeId' | 'variantId') => Boolean(landed.modelKey) && known.fields.includes(field)
+  return {
+    modelKey: chosen.modelKey, modelVendor,
+    modeId: onCard('modeId') ? landed.modeId : chosen.modeId ?? historic.modeId,
+    variantId: onCard('variantId') ? landed.variantId : chosen.variantId ?? historic.variantId ?? landed.variantId,
+    ...(!modelVendor || (known.historic?.source === 'unknown' && !chosen.modelVendor) ? { requiresModelSelection: true } : {}),
+  }
+}
+
+/** 没选过、也没出过片的卡：先认最近一次发出去的，再认卡上存着的，都没有才跟默认。 */
+function unproducedModel(
+  row: PlanModelChoice, node: GenerationCanvasNode | null | undefined, saved: PlanModelChoice, defaults: StoryboardDefaultChoice,
+): EffectiveStoryboardModel {
   const runs = [...(node?.runs ?? [])].sort((a, b) => b.startedAt - a.startedAt)
   const lastRun = runs[0]
   const lastAddressedRun = runs.find(run => run.attempt !== undefined)

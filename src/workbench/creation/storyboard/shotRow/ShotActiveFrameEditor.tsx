@@ -62,6 +62,48 @@ type Props = {
   generating?: boolean
 }
 
+/** 已绑图片、上镜尾帧：那张图和它从哪儿来。 */
+function BoundFrameSummary({ source, previousShotTail }: {
+  source: Exclude<ShotFrame['source'], { kind: 'generate' }>; previousShotTail: PreviousShotTailSource | null | undefined
+}): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-[58px] items-center gap-2.5 px-2.5 py-2" data-shot-frame-source={source.kind}>
+      {source.binding.url ? (
+        <img
+          src={source.binding.url}
+          alt={source.binding.name ?? ''}
+          className="h-10 w-16 shrink-0 rounded-nomi-sm border border-nomi-line object-cover"
+        />
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-body-sm font-medium text-nomi-ink">
+          {source.binding.name || t('storyboardEditor.frames.sourceAssetLabel')}
+        </div>
+        <div className="truncate text-micro text-nomi-ink-60">
+          {source.kind === 'previous-tail' && previousShotTail?.shotId === source.sourceShotId
+            ? t('storyboardEditor.frames.sourcePreviousTailLabel', { index: previousShotTail.shotIndex })
+            : t('storyboardEditor.frames.sourceAssetLabel')}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function FrameErrorLine({ frameId, message }: { frameId: string; message: string | null | undefined }): JSX.Element | null {
+  if (!message) return null
+  return (
+    <div
+      role="alert"
+      data-shot-frame-error={frameId}
+      className="flex items-center gap-1.5 border-t border-workbench-danger/25 bg-workbench-danger-soft/40 px-2.5 py-1.5 text-micro text-workbench-danger"
+    >
+      <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 break-words">{message}</span>
+    </div>
+  )
+}
+
 export default function ShotActiveFrameEditor({
   shot,
   shotKey,
@@ -166,36 +208,9 @@ export default function ShotActiveFrameEditor({
         </>
         ) : null
       ) : (
-        <div className="flex min-h-[58px] items-center gap-2.5 px-2.5 py-2" data-shot-frame-source={frame.source.kind}>
-          {frame.source.binding.url ? (
-            <img
-              src={frame.source.binding.url}
-              alt={frame.source.binding.name ?? ''}
-              className="h-10 w-16 shrink-0 rounded-nomi-sm border border-nomi-line object-cover"
-            />
-          ) : null}
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-body-sm font-medium text-nomi-ink">
-              {frame.source.binding.name || t('storyboardEditor.frames.sourceAssetLabel')}
-            </div>
-            <div className="truncate text-micro text-nomi-ink-60">
-              {frame.source.kind === 'previous-tail' && previousShotTail?.shotId === frame.source.sourceShotId
-                ? t('storyboardEditor.frames.sourcePreviousTailLabel', { index: previousShotTail.shotIndex })
-                : t('storyboardEditor.frames.sourceAssetLabel')}
-            </div>
-          </div>
-        </div>
+        <BoundFrameSummary source={frame.source} previousShotTail={previousShotTail} />
       )}
-      {frameState?.status === 'failed' && frameState.errorMessage ? (
-        <div
-          role="alert"
-          data-shot-frame-error={frame.id}
-          className="flex items-center gap-1.5 border-t border-workbench-danger/25 bg-workbench-danger-soft/40 px-2.5 py-1.5 text-micro text-workbench-danger"
-        >
-          <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 break-words">{frameState.errorMessage}</span>
-        </div>
-      ) : null}
+      <FrameErrorLine frameId={frame.id} message={frameState?.status === 'failed' ? frameState.errorMessage : undefined} />
 
       <ShotFrameEditorBar
         key={frame.id}
