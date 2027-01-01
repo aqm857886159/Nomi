@@ -1,3 +1,4 @@
+import { modelLaunches } from '../../scripts/marketing/library/launches.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { contentByLocale } from '../../scripts/marketing/content.mjs'
@@ -84,8 +85,8 @@ for (const locale of ['zh-CN', 'en']) {
   expect(cards > 0, `${tag} model library has cards`)
   expect(cards === modelPages, `${tag} model library lists exactly the models that have a page (${cards} cards, ${modelPages} pages)`)
   expect(count(modelIndex, /<article class="card"/g) === 0, `${tag} model library has no empty, unlinked cards (only models with an intro are listed)`)
-  expect(count(modelIndex, /<section class="block" id="(?:video|image)"/g) === 2, `${tag} model library has the video and image sections`)
-  expect(count(modelIndex, /<nav class="jump"/g) === 1, `${tag} model library has the group anchor strip`)
+  expect(count(modelIndex, /<button type="button" class="button" id="(?:video|image)" data-kind-pick=/g) === 2, `${tag} model library has the video and image filter buttons (model pages link to #video / #image)`)
+  expect(count(modelIndex, /<input type="search"/g) === 1, `${tag} model library has the search box`)
   expect(modelIndex.includes(`href="${routeOf(locale, '/models/compare')}"`), `${tag} model library links to the comparison hub`)
   const comparePage = read(`${prefix}/models/compare.html`)
   expect(comparePage.includes('id="video-matrix"') && comparePage.includes('id="image-matrix"'), `${tag} comparison hub renders video and image matrices`)
@@ -170,6 +171,19 @@ for (const locale of ['zh-CN', 'en']) {
   expect(footer.includes(`href="${homeOf(locale)}#community"`), `${tag} footer links community`)
   expect(!footerFull.includes('https://github.com/aqm857886159/Nomi/releases"'), `${tag} footer omits duplicate GitHub Releases link`)
   expect(!footerFull.includes('>更新说明<') && !footerFull.includes('>Release notes<'), `${tag} footer omits duplicate release-notes label`)
+}
+
+// ---- 有独立样片页就必须有封面：正式列表中的模型，模型库清单里要有它的卡，卡上的图是那条记录的 poster ----
+const launchesDir = path.join(root, 'marketing/content/launches')
+const { standalone: launches } = modelLaunches(launchesDir)
+for (const listPage of ['marketing/models.html', 'marketing/en/models.html', 'marketing/ja/models.html']) {
+  const html = read(listPage)
+  for (const { slug, sample } of launches) {
+    const opening = new RegExp(`href="(?:/(?:en|ja))?/models/${slug}"[^>]*>(?:<div class="card-media"><img src="([^"]*)")?`, 'g')
+    const covers = [...html.matchAll(new RegExp(`<a class="(?:media-)?card[^"]*"[^>]*?${opening.source}`, 'g'))].map((match) => match[1])
+    expect(covers.length > 0, `${listPage}: ${slug} has its own sample page but no card in the model list`)
+    expect(covers.every((src) => src === sample.clip.poster), `${listPage}: ${slug} has its own sample page but its card cover is not that poster (${sample.clip.poster})`)
+  }
 }
 
 console.log('MARKETING LIBRARIES STATIC PASS')
