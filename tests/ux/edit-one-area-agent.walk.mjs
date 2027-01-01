@@ -15,6 +15,7 @@ import {
   APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, createRuntimeWalk, hasToolResult, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { selectOrAddCanvasNode, selectedNodeComposer } from './_shell.mjs'
+import { armCanvasBridges } from './_spendCardWalk.mjs'
 
 const LONG = stationTimeout({ operations: 6 })
 const DRAG = { x: 0.3, y: 0.35, width: 0.35, height: 0.3 }
@@ -22,6 +23,7 @@ const walk = await createRuntimeWalk('edit-one-area-agent', { generationProvider
 let failure
 try {
   const { win } = await walk.start({ first: true })
+  await armCanvasBridges(win)
   await walk.newProject()
   await openCanvas(win)
   await selectOrAddCanvasNode(win, 'image', '加一张图片卡')

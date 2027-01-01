@@ -4,6 +4,7 @@
     "启动、建项目、加节点、存盘": "smoke.e2e.mjs"
   },
   "花钱": {
+    "新装先看低价和总价，换清晰度只改未发的镜头": "cheap-first-card.walk.mjs",
     "付费走查从环境变量取密钥，不把密钥写出来": "paid-env-key-connect.rehearsal.walk.mjs",
     "排着队的镜头不能再点一次生成": "agent-queued-shot-not-regenerable.walk.mjs",
     "接着聊的时候，付费卡只摆还没定的镜头": "agent-shot-scope-real.rehearsal.walk.mjs",
@@ -98,6 +99,7 @@
     "播不了的视频，打开时自动修好": "video-playback-heal.walk.mjs"
   },
   "生成框": {
+    "按 Tab 补词并连参考，能撤销、帮写再发送": "prompt-tab-write.walk.mjs",
     "同一种失败，各处给的下一步一样": "failure-actions-one-table.walk.mjs",
     "用 @ 选一个节点，连线跟着建": "at-mention-edge.walk.mjs",
     "对焦节点后，发送键在可见区里": "canvas-focus-composer-visible.walk.mjs",
@@ -127,6 +129,7 @@
     "断开最后一张首帧，回到文生视频": "video-mode-revert.walk.mjs"
   },
   "画布": {
+    "返回的尾帧能接到下一镜，重开项目后仍保留": "return-last-frame.walk.mjs",
     "一次起草三十多镜，画布不卡": "card12-draft-shots-performance.walk.mjs",
     "声音节点能连到视频和工作流节点": "audio-reference-connect.walk.mjs",
     "节点工具条和时间轴工具条各在各的位置": "node-timeline-toolbar.walk.mjs",
@@ -210,6 +213,7 @@
     "拆解某一镜没成时，说得出原因、能单独重试": "shot-table-node.walk.mjs"
   },
   "剪辑与时间轴": {
+    "自动字幕跟着片段裁、移、删，能整批撤销": "auto-captions.walk.mjs",
     "时间轴空着时，看得出下一步点哪": "arrange-draft-cta.walk.mjs",
     "选中片段让助手改，改完能撤": "agent-timeline-ops.walk.mjs",
     "助手改了时间轴哪里，看得见": "agent-timeline-receipt.walk.mjs",
@@ -241,6 +245,8 @@
     "预览和成片是同一张画面": "timeline-frame-readback.e2e.mjs"
   },
   "助手对话": {
+    "拆片中断后，等他说继续才接着读剩下的镜头": "agent-remake-resume.walk.mjs",
+    "告诉助手改哪一块，框好才生成，没框等人选": "edit-one-area-agent.walk.mjs",
     "没做成的一次性任务不留在历史里": "agent-single-shot-skill-boundary.walk.mjs",
     "助手改文稿，一直到存盘": "agent-runtime-editing.walk.mjs",
     "助手做出来的网页类成品能打开": "agent-artifact.walk.mjs",
@@ -401,6 +407,8 @@
     "Windows 窗口栏不和导演台抢位置": "director-windowbar.walk.mjs"
   },
   "外部助手": {
+    "外部助手按确认只出一张图，结果回到原项目": "mcp-external-spend-real.rehearsal.walk.mjs",
+    "密钥只在本机一次性页面填写，客户端不支持时提示手动连接": "mcp-integration-credential-elicitation.e2e.mjs",
     "外部助手提交多镜，在界面里确认": "mcp-generation-multishot-confirm.e2e.mjs",
     "外部助手生成单镜，转到界面里确认": "mcp-generation-single-shot-gui-fallback.e2e.mjs",
     "外部助手批量建节点，要先批准": "plan-gate.walk.mjs",
