@@ -13,7 +13,7 @@ import { timelineTimecodePrecise } from '../timelineTimecode'
 import { goBackToCut, readCut } from './goBackToCut'
 import { contentNow } from './timelineVersionContent'
 import { openVersionKeeper, settleTimelineVersions } from './timelineVersionKeeper'
-import { versionName, versionWhen } from './timelineVersionName'
+import { versionName, versionRowName, versionWhen } from './timelineVersionName'
 import { listOpenVersions, timelineVersionsListed, useTimelineVersionStore, type KeptCut } from './timelineVersionStore'
 
 /** 列表开着时，剪完停一下就留：最上面那行一直是现在这版。 */
@@ -46,8 +46,10 @@ async function look(id: string): Promise<void> {
   if (mine === asked && keeper && openVersionKeeper() === keeper && state.timelineVersionsOpen) state.viewTimelineVersion(id, timeline)
 }
 
-const Row = React.memo(function Row({ row, current, viewed, onLook, onGoBack, going }: {
+const Row = React.memo(function Row({ row, below, current, viewed, onLook, onGoBack, going }: {
   row: KeptCut
+  /** 下面那一行（早一版）动了什么。 */
+  below: KeptCut['done'] | undefined
   current: boolean
   viewed: boolean
   onLook: (row: KeptCut) => void
@@ -66,10 +68,10 @@ const Row = React.memo(function Row({ row, current, viewed, onLook, onGoBack, go
         onClick={() => onLook(row)}
       >
         <time dateTime={row.at} className="tabular-nums text-nomi-ink-60">{versionWhen(row, t, i18n.language).time}</time>
-        <span className="text-pretty" title={versionName(row.done, t)}>
+        <span data-version-summary="true" title={versionName(row.done, t)}>
           {row.by === 'assistant' ? <span className={cn('mr-1.5 inline-block rounded-nomi-sm px-1.5 text-caption font-medium leading-[18px]', viewed ? 'bg-nomi-paper' : 'bg-nomi-ink-10')}>{t('timelineVersions.assistant')}</span>
             : row.by === 'you' ? <span className="mr-1.5 text-nomi-ink-60">{t('timelineVersions.you')}</span> : null}
-          <span className="font-semibold">{versionName(row.done, t, 2)}</span>
+          <span className="font-semibold">{versionRowName(row.done, below, t)}</span>
         </span>
         {current ? <span className="text-caption font-semibold" data-version-current="true">{t('timelineVersions.now')}</span>
           : <span className="text-caption tabular-nums text-nomi-ink-60">{timelineTimecodePrecise(row.seconds, 1, true)}</span>}
@@ -121,6 +123,7 @@ export default function TimelineVersionList(): JSX.Element {
     },
   })
 
+  const below = new Map(rows?.map((row, index) => [row.id, rows[index + 1]?.done]))
   const days: { day: string; rows: KeptCut[] }[] = []
   for (const row of rows ?? []) {
     const { day } = versionWhen(row, t, i18n.language)
@@ -145,7 +148,7 @@ export default function TimelineVersionList(): JSX.Element {
             <section key={day}>
               <h4 className="m-0 px-2 pb-1 pt-2 text-caption font-medium leading-[18px] text-nomi-ink-60">{day}</h4>
               <ol className="m-0 list-none p-0">
-                {kept.map((row) => <Row key={row.id} row={row} current={row.content === content} viewed={row.id === viewedId} onLook={onLook} onGoBack={onGoBack} going={going === row.id} />)}
+                {kept.map((row) => <Row key={row.id} row={row} below={below.get(row.id)} current={row.content === content} viewed={row.id === viewedId} onLook={onLook} onGoBack={onGoBack} going={going === row.id} />)}
               </ol>
             </section>
           ))}
