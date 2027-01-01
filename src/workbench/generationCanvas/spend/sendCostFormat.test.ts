@@ -7,7 +7,7 @@ import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
 import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
-import { takeCost } from './filmCost'
+import { filmCosts, takeCost } from './filmCost'
 import {
   priceOrUnknown,
   BUILTIN_USD_TO_CNY_DATE,
@@ -112,6 +112,19 @@ describe('两家的积分混在一句里：每一段写清是哪家', () => {
     expect(priceTotalsText(sumPricesByUnit([apimartImage, metasoVideo]), locale, 'credits', t).amount).toBe(`${w.about(apimart)} + ${other}`)
     const film = priceLinesText([[apimartImage], [metasoVideo]], locale, 'credits', t)
     expect([...film.lines.flat(), ...film.total].map((part) => part.text)).toEqual([apimart, other, apimart, other])
+  })
+
+  it('两家都已经出过、真扣了费的片子预算行也带名字', async () => {
+    // 结果上只记着扣了多少，没记供应商叫什么；名字从卡上现在这份报价认。
+    const t = await init('zh-CN')
+    const w = words('zh-CN')
+    const shot = (id: string, provider: string, settledCredits: number, card: PricedItem) => ({
+      node: { id, result: { id, type: 'video', url: `nomi-local://${id}`, createdAt: 1, taskId: id, settledCredits, provenance: { provider } } },
+      card,
+    }) as unknown as Parameters<typeof filmCosts>[0][number]
+    const costs = filmCosts([shot('a', 'apimart', 8, apimartImage), shot('b', 'metaso', 3, metasoVideo)])
+    expect(priceLinesText(costs.map((cost) => cost.now), 'zh-CN', 'credits', t).total.map((part) => part.text))
+      .toEqual([`APIMart ${w.credits('8')}`, `秘塔 AI ${w.credits('3')}`])
   })
 
   it('只有一种积分时不加名字', async () => {

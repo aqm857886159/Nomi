@@ -127,6 +127,8 @@ export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
       converted: 0,
       conversion: null,
     };
+    // 同一家的几项里有一项叫得出名字就用它（以前扣过的那几笔没记名字）。
+    if (price.unit === "credits" && price.vendorName) bucket.vendorName ??= price.vendorName;
     if (price.unit === "usd") {
       bucket.native += price.usd;
       const conversion = price.credits !== undefined ? { vendorKey: item.vendorKey, asOf: price.creditsConversionAsOf } : null;
