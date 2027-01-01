@@ -11,6 +11,9 @@ import { applyPreviewCaptured, markPreviewFailed, previewCapturePlan } from './d
 import { prepareProduceFromPreview } from './directorProduce'
 import { startPreviewAttachReconciler } from './previewAttachReconciler'
 import { DIRECTOR_PROJECT_META_KEY } from '../model/directorNodeMeta'
+import { createDirectorStore } from '../model/directorStore'
+import { createDirectorEditorPersistence } from '../directorEditorPersistence'
+import { registerDirectorSession } from '../directorSessionRegistry'
 import { normalizeDirectorProject } from '../model/directorProject'
 import { directorWriteSemanticInputSchema } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
 
@@ -41,7 +44,7 @@ async function staged() {
 }
 
 const node = (id: string) => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === id)
-const output = { id: 'out-1', name: '3D-BOX 预演', width: 1280, height: 720, duration: 6, createdAt: 1 }
+const output = { name: '3D-BOX 预演', width: 1280, height: 720, duration: 6 }
 
 describe('3D-BOX preview capture (Host 纯逻辑那一半)', () => {
   beforeEach(resetCanvas)
@@ -67,6 +70,28 @@ describe('3D-BOX preview capture (Host 纯逻辑那一半)', () => {
     expect(directorPreviewSpendBlock(shotId, useGenerationCanvasStore.getState().nodes)).toBeNull()
     // Host 的挂接写入沿用这笔提议的事务身份：撤销 stage_shot 时不被当成「别人的后续改动」。
     expect(findCanvasChange(makeChangeId('canvas', proposalId))?.conflictingEventTypes ?? []).toEqual([])
+  })
+
+  it('keeps the edit the creator has not saved yet when the preview lands while the editor is open', async () => {
+    const { directorNodeId, revision } = await staged()
+    const raw = () => node(directorNodeId)!.meta?.[DIRECTOR_PROJECT_META_KEY]
+    const store = createDirectorStore({ rawProject: raw(), defaultSceneName: 'Scene 1' })
+    const write = (project: unknown) => useGenerationCanvasStore.getState().updateNode(directorNodeId, { meta: { ...node(directorNodeId)!.meta, [DIRECTOR_PROJECT_META_KEY]: project } })
+    const persistence = createDirectorEditorPersistence({ store, defaultSceneName: 'Scene 1', initialRaw: raw(), write })
+    const stop = persistence.start()
+    const unregister = registerDirectorSession(directorNodeId, { store, defaultSceneName: 'Scene 1', onExternalProjectChange: persistence.persist })
+    try {
+      const layer = () => store.getState().project.scenes.find((scene) => scene.id === store.getState().project.activeSceneId)!
+      const before = layer().cameras.length
+      store.getState().addCamera({ ...layer().cameras[0], id: 'hand-camera', name: '手加机位' })
+      applyPreviewCaptured(directorNodeId, revision, 'nomi-local://asset/p/preview.mp4', 'asset-preview-1', output, previewCapturePlan(node(directorNodeId)!)!.sourceFingerprint)
+      persistence.adoptNodeProject(raw())
+      expect(layer().cameras).toHaveLength(before + 1)
+      expect(store.getState().project.outputs.videos[0]?.assetUrl).toBe('nomi-local://asset/p/preview.mp4')
+    } finally {
+      unregister()
+      stop()
+    }
   })
 
   it('drops a late result whose revision is no longer current', async () => {

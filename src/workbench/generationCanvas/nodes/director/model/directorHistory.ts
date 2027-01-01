@@ -1,3 +1,4 @@
+import { produce } from 'immer'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import { temporal, type TemporalState } from 'zundo'
 import type { HistoryDirection } from '../../../../history/historyMiddleware'
@@ -13,7 +14,7 @@ const FOREIGN_WRITE = '\u0000foreign'
 type ProjectFrame = Pick<DirectorStoreState, 'project'>
 export type DirectorStore = StoreApi<DirectorStoreState> & { temporal: StoreApi<TemporalState<ProjectFrame>> }
 type Commands = Pick<DirectorStoreState, 'saveState' | 'saveStateForWheel' | 'withHistory' | 'undo' | 'redo'>
-type DirectorHistory = { commands: Commands; step(key: string, edit: () => void): void; clear(): void }
+type DirectorHistory = { commands: Commands; step(key: string, edit: () => void): void; clear(): void; amend(change: (draft: DirectorProject) => void): void }
 
 export function createDirectorHistoryStore(
   now: () => number,
@@ -95,6 +96,29 @@ export function createDirectorHistoryStore(
 
     return editor(set, get, {
       commands,
+      // 不是人做的事（后台出完的片或图）：当前工程和撤销、重做里存着的每一份一起改，不另记一步。
+      // 记成一步的话，人按一次撤销退掉的是他没做过的那张图；只改当前这份的话，撤销会把那张图一起撤没。
+      // 暂停记账不动手势起点：手势中途出完，已记下的起点在栈里一起改到，还没记的那一笔以改过的当前工程起步。
+      amend(change) {
+        // 几处指着同一份工程的，改完还指着同一份：记账与落盘都按引用认「工程变没变」。
+        const changed = new Map<DirectorProject, DirectorProject>()
+        const next = (project: DirectorProject) => {
+          const result = changed.get(project) ?? produce(project, change)
+          changed.set(project, result)
+          return result
+        }
+        const journal = store.temporal.getState()
+        const apply = <F extends Partial<ProjectFrame>>(frame: F): F => (frame.project ? { ...frame, project: next(frame.project) } : frame)
+        const pastStates = journal.pastStates.map(apply)
+        const futureStates = journal.futureStates.map(apply)
+        journal.pause()
+        try {
+          set((state) => projectView(state, next(state.project)))
+        } finally {
+          journal.resume()
+        }
+        store.temporal.setState({ pastStates, futureStates })
+      },
       clear() {
         gesture = undefined
         checkpointJournal()

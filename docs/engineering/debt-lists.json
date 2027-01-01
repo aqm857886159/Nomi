@@ -3,12 +3,12 @@
   "entries": [
     {
       "file": "scripts/marketing/note-baseline.json",
-      "gate": "check:site（check-site-notes）",
+      "gate": "ci:site（check-site-notes）",
       "kind": "capacity"
     },
     {
       "file": "scripts/keydown-listener-baseline.json",
-      "gate": "src/workbench/modalInputLayerCensus.test.ts",
+      "gate": "src/workbench/modalInputLayerCensus.structure.test.ts",
       "kind": "capacity"
     },
     {
@@ -83,7 +83,7 @@
     },
     {
       "file": "scripts/error-surface-baseline.json",
-      "gate": "check:error-surface",
+      "gate": "lint:ci",
       "kind": "debt"
     },
     {
@@ -93,7 +93,7 @@
     },
     {
       "file": "scripts/heavy-path-baseline.json",
-      "gate": "check:heavy-path",
+      "gate": "lint:ci",
       "kind": "debt"
     },
     {
@@ -189,11 +189,6 @@
     {
       "file": "scripts/vi-waitfor-timeout-baseline.json",
       "gate": "check:test-waits",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/vocabularies-baseline.json",
-      "gate": "check:vocabularies",
       "kind": "debt"
     },
     {

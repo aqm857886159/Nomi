@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { scanRepository } from './check-vocabularies.mjs'
-import { cleanup, git, makeFixture, runChecker, vocabularyEntry } from './check-vocabularies-test-helpers.mjs'
+import { scanRepository } from './check-vocabularies-scan.mjs'
+import { duplicatesAdded } from './check-vocabularies.mjs'
+import { cleanup, git, makeFixture, runChecker } from './check-vocabularies-test-helpers.mjs'
 
 test('AST scan finds multiline unions, z.enum, as const arrays, and Set vocabularies', () => {
   const fixture = makeFixture({
@@ -25,53 +26,9 @@ test('AST scan finds multiline unions, z.enum, as const arrays, and Set vocabula
   })
 
   try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /src\/multiline\.ts::type:Multiline\/type-union/)
-    assert.match(result.stderr, /src\/schema\.tsx::variable:StatusSchema\/z\.enum/)
-    assert.match(result.stderr, /src\/options\.mts::variable:OPTIONS\/as-const/)
-    assert.match(result.stderr, /electron\/status\.cts::variable:states\/set/)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('divergent release branches still reject debt introduced on the branch', () => {
-  const fixture = makeFixture({ 'src/status.ts': `type Status = 'queued' | 'failed'` }, {
-    debtCap: 1,
-    registered: [],
-    debt: [{ site: 'src/status.ts::type:Status/type-union', members: ['failed', 'queued'], reason: 'Release branch historical owner.' }],
-  })
-  try {
-    git(fixture.root, 'init', '-q')
-    git(fixture.root, 'config', 'user.email', 'test@example.com')
-    git(fixture.root, 'config', 'user.name', 'Test')
-    git(fixture.root, 'add', '.')
-    git(fixture.root, 'commit', '-qm', 'base')
-    git(fixture.root, 'branch', '-M', 'main')
-    git(fixture.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-    git(fixture.root, 'branch', 'release')
-    git(fixture.root, 'switch', '-q', 'release')
-    fs.writeFileSync(path.join(fixture.root, 'src', 'new.ts'), `type NewStatus = 'active' | 'waiting'`)
-    fs.writeFileSync(fixture.baselinePath, `${JSON.stringify({
-      debtCap: 2,
-      registered: [],
-      debt: [
-        { site: 'src/status.ts::type:Status/type-union', members: ['failed', 'queued'], reason: 'Release branch historical owner.' },
-        { site: 'src/new.ts::type:NewStatus/type-union', members: ['active', 'waiting'], reason: 'Branch introduced owner.' },
-      ],
-    })}\n`)
-    git(fixture.root, 'add', '.')
-    git(fixture.root, 'commit', '-qm', 'release adds debt')
-    git(fixture.root, 'switch', '-q', 'main')
-    fs.writeFileSync(fixture.baselinePath, `${JSON.stringify({ debtCap: 0, registered: [], debt: [] })}\n`)
-    git(fixture.root, 'add', 'baseline.json')
-    git(fixture.root, 'commit', '-qm', 'main shrinks debt')
-    git(fixture.root, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-    git(fixture.root, 'switch', '-q', 'release')
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /historical new debt site.*src\/new\.ts/s)
+    const found = scanRepository(fixture.root)
+    assert.deepEqual(found.map(({ kind }) => kind).sort(), ['as-const', 'set', 'type-union', 'z.enum'])
+    assert.deepEqual(duplicatesAdded({ current: found, previous: [] }), [])
   } finally {
     cleanup(fixture)
   }
@@ -204,438 +161,63 @@ test('destructured owner identity ignores unrelated sibling binding fields', () 
   }
 })
 
-test('an identical second owner fails and points to the existing owner', () => {
-  const fixture = makeFixture(
-    {
-      'src/first.ts': `type FirstStatus = 'queued' | 'running' | 'success'`,
-      'src/second.ts': `type SecondStatus = 'queued' | 'running' | 'success'`,
-    },
-    {
-      debtCap: 0,
-      registered: [
-        {
-          site: 'src/first.ts::type:FirstStatus/type-union',
-          members: ['queued', 'running', 'success'],
-          reason: 'FirstStatus is the canonical execution lifecycle.',
-        },
-      ],
-      debt: [],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /src\/second\.ts::type:SecondStatus\/type-union/)
-    assert.match(result.stderr, /existing owner：src\/first\.ts::type:FirstStatus\/type-union/)
-    assert.match(result.stderr, /members are identical/)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('a registered owner remains stable across whitespace-only source changes', () => {
-  const fixture = makeFixture(
-    {
-      'src/status.ts': `
-
-        // Moving this declaration must not churn the baseline identity.
-        type Status =
-          | 'success'
-          | 'queued'
-          | 'running'
-      `,
-    },
-    {
-      debtCap: 0,
-      registered: [
-        {
-          site: 'src/status.ts::type:Status/type-union',
-          members: ['queued', 'running', 'success'],
-          reason: 'Canonical execution lifecycle shared by this subsystem.',
-        },
-      ],
-      debt: [],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('member drift at a registered owner fails with a set diff', () => {
-  const fixture = makeFixture(
-    { 'src/status.ts': `type Status = 'queued' | 'running' | 'success'` },
-    {
-      debtCap: 0,
-      registered: [
-        {
-          site: 'src/status.ts::type:Status/type-union',
-          members: ['failed', 'queued', 'running'],
-          reason: 'Canonical execution lifecycle shared by this subsystem.',
-        },
-      ],
-      debt: [],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /members changed/)
-    assert.match(result.stderr, /added：success/)
-    assert.match(result.stderr, /removed：failed/)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('a stale baseline owner fails instead of silently disappearing', () => {
-  const fixture = makeFixture(
-    {},
-    {
-      debtCap: 0,
-      registered: [
-        {
-          site: 'src/deleted.ts::type:DeletedStatus/type-union',
-          members: ['queued', 'running'],
-          reason: 'This reason must not hide a deleted owner.',
-        },
-      ],
-      debt: [],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /stale baseline owner/)
-    assert.match(result.stderr, /src\/deleted\.ts::type:DeletedStatus\/type-union/)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('moving one debt owner to another fails even when debt count stays equal', () => {
-  const fixture = makeFixture(
-    { 'src/new.ts': `type NewStatus = 'queued' | 'running' | 'success'` },
-    {
-      debtCap: 1,
-      registered: [],
-      debt: [
-        {
-          site: 'src/old.ts::type:OldStatus/type-union',
-          members: ['queued', 'running', 'success'],
-          reason: 'Legacy owner scheduled for convergence.',
-        },
-      ],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /owner moved/)
-    assert.match(result.stderr, /equal-size debt replacement is not a reduction/)
-    assert.match(result.stderr, /src\/old\.ts::type:OldStatus\/type-union/)
-    assert.match(result.stderr, /src\/new\.ts::type:NewStatus\/type-union/)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('missing and TODO reasons fail in either baseline bucket', () => {
-  const fixture = makeFixture(
-    {
-      'src/registered.ts': `type Registered = 'queued' | 'running'`,
-      'src/debt.ts': `type Debt = 'pending' | 'failed'`,
-    },
-    {
-      debtCap: 1,
-      registered: [
-        {
-          site: 'src/registered.ts::type:Registered/type-union',
-          members: ['queued', 'running'],
-          reason: '',
-        },
-      ],
-      debt: [
-        {
-          site: 'src/debt.ts::type:Debt/type-union',
-          members: ['failed', 'pending'],
-          reason: 'TODO: explain this debt',
-        },
-      ],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /reason is missing.*Registered/s)
-    assert.match(result.stderr, /reason is missing.*Debt/s)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('standalone TODO, TBD, and FIXME markers fail anywhere in a reason', async (t) => {
-  const cases = [
-    'Canonical owner today; TODO consolidate this later.',
-    'TBD after the transport migration reaches production.',
-    'Known compatibility owner (FIXME remove after convergence).',
-  ]
-
-  for (const reason of cases) {
-    await t.test(reason, () => {
-      const fixture = makeFixture(
-        { 'src/status.ts': `type Status = 'queued' | 'running'` },
-        {
-          debtCap: 0,
-          registered: [
-            {
-              site: 'src/status.ts::type:Status/type-union',
-              members: ['queued', 'running'],
-              reason,
-            },
-          ],
-          debt: [],
-        },
-      )
-
-      try {
-        const result = runChecker(fixture)
-        assert.equal(result.status, 1, `${reason}: ${result.stdout}\n${result.stderr}`)
-        assert.match(result.stderr, /reason is missing or not substantive/)
-      } finally {
-        cleanup(fixture)
-      }
-    })
-  }
-})
-
-test('lowercase vocabulary members named todo remain valid reason prose', () => {
-  const site = 'src/card.ts::type:CardStatus/type-union'
-  const fixture = makeFixture(
-    { 'src/card.ts': `type CardStatus = 'ok' | 'todo' | 'error'` },
-    {
-      debtCap: 0,
-      registered: [
-        vocabularyEntry(
-          site,
-          ['error', 'ok', 'todo'],
-          'CardStatus uses ok, todo, and error to drive the shared card badge presentation.',
-        ),
-      ],
-      debt: [],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('debt entries above the ratchet cap fail', () => {
-  const fixture = makeFixture(
-    { 'src/status.ts': `type Status = 'queued' | 'failed'` },
-    {
-      debtCap: 0,
-      registered: [],
-      debt: [
-        {
-          site: 'src/status.ts::type:Status/type-union',
-          members: ['failed', 'queued'],
-          reason: 'Legacy owner scheduled for convergence.',
-        },
-      ],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /debt grew：1 > cap 0/)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('update mode writes pending entries but remains red while TODO exists', () => {
+test('自定义请求记录状态从共享声明派生，第二处手写同一完整集合才红', (t) => {
+  // a953fc15fa 之前 customCallRunner 与 modelCatalogBridgeTypes 都声明了这组状态。
   const fixture = makeFixture({
-    'src/status.ts': `type Status = 'queued' | 'running' | 'success'`,
+    'electron/shared/customCapabilityContract.ts': "export type CustomCallTranscriptEntry = { status: 'ok' | 'error' | 'pending' }",
+    'src/desktop/modelCatalogBridgeTypes.ts': "import type { CustomCallTranscriptEntry } from '../../electron/shared/customCapabilityContract'",
   })
+  t.after(() => cleanup(fixture))
+  const { root } = fixture
+  git(root, 'init', '-q', '-b', 'main')
+  git(root, 'config', 'user.email', 'fixture@example.invalid')
+  git(root, 'config', 'user.name', 'Fixture')
+  git(root, 'config', 'commit.gpgsign', 'false')
+  git(root, 'add', '.')
+  git(root, 'commit', '-qm', 'one source')
+  const base = git(root, 'rev-parse', 'HEAD')
+  git(root, 'update-ref', 'refs/remotes/origin/main', base)
+  const local = path.join(root, 'src/desktop/modelCatalogBridgeTypes.ts')
+  fs.writeFileSync(local, "const RequestStatus = z.enum(['error', 'pending', 'ok'])")
+  git(root, 'commit', '-qam', 'copy')
+  const duplicate = runChecker(fixture)
+  assert.equal(duplicate.status, 1, duplicate.stdout + duplicate.stderr)
+  assert.match(duplicate.stderr, /electron\/shared\/customCapabilityContract\.ts/)
+  assert.match(duplicate.stderr, /src\/desktop\/modelCatalogBridgeTypes\.ts/)
 
-  try {
-    const result = runChecker(fixture, '--update-baseline')
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    const updated = JSON.parse(fs.readFileSync(fixture.baselinePath, 'utf8'))
-    assert.deepEqual(updated.registered, [])
-    assert.deepEqual(updated.debt, [
-      {
-        site: 'src/status.ts::type:Status/type-union',
-        members: ['queued', 'running', 'success'],
-        reason: 'TODO: explain why this owner cannot reuse an existing vocabulary, or link its convergence plan',
-      },
-    ])
-    assert.match(result.stderr, /reason is missing or not substantive/)
-  } finally {
-    cleanup(fixture)
-  }
+  // 已有重复可以收窄或平移。能读到分叉点时才判，不能用错误基线放行。
+  const inherited = git(root, 'rev-parse', 'HEAD')
+  const moved = path.join(root, 'src/desktop/移动.ts')
+  fs.renameSync(local, moved)
+  const existing = runChecker(fixture, inherited)
+  assert.equal(existing.status, 0, existing.stdout + existing.stderr)
+  fs.writeFileSync(moved, "type ViewStatus = 'ok' | 'error'")
+  fs.writeFileSync(local, "export const STARTUP_STAGES = ['before-window','first-frame','window-blank'] as const")
+  const distinct = runChecker(fixture)
+  assert.equal(distinct.status, 0, distinct.stdout + distinct.stderr)
+  git(root, 'add', '-A')
+  git(root, 'commit', '-qm', 'remove duplicate')
+  const cleaned = git(root, 'rev-parse', 'HEAD')
+  fs.writeFileSync(local, "type Again = { status: 'ok' | 'error' | 'pending' }")
+  const revived = runChecker(fixture, cleaned)
+  assert.equal(revived.status, 1, revived.stdout + revived.stderr)
+  assert.match(revived.stderr, /从 1 处变成 2 处/)
+  const missing = runChecker(fixture, 'refs/heads/no-such-revision')
+  assert.notEqual(missing.status, 0)
+  assert.match(missing.stderr, /读不到比对用的提交/)
 })
 
-test('baseline schema rejects duplicate owners and malformed entries', async (t) => {
-  await t.test('the same site cannot appear in both buckets', () => {
-    const entry = {
-      site: 'src/status.ts::type:Status/type-union',
-      members: ['queued', 'running'],
-      reason: 'A deliberately duplicated owner.',
-    }
-    const fixture = makeFixture(
-      { 'src/status.ts': `type Status = 'queued' | 'running'` },
-      { debtCap: 1, registered: [entry], debt: [entry] },
-    )
-
-    try {
-      const result = runChecker(fixture)
-      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-      assert.match(result.stderr, /duplicate baseline owner/)
-    } finally {
-      cleanup(fixture)
-    }
-  })
-
-  await t.test('site, members, and debtCap have strict shapes', () => {
-    const fixture = makeFixture(
-      { 'src/status.ts': `type Status = 'queued' | 'running'` },
-      {
-        debtCap: -1,
-        registered: [
-          {
-            site: 'src/status.ts::type:Status/type-union',
-            members: 'queued|running',
-            reason: 'Wrong members shape.',
-          },
-        ],
-        debt: [],
-      },
-    )
-
-    try {
-      const result = runChecker(fixture)
-      assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-      assert.match(result.stderr, /invalid baseline/)
-      assert.match(result.stderr, /members must be an array of strings/)
-      assert.match(result.stderr, /debtCap must be a non-negative integer/)
-    } finally {
-      cleanup(fixture)
-    }
-  })
-})
-
-test('boolean, number, object, and punctuation-only reasons cannot make the gate green', async (t) => {
-  const cases = [
-    ['boolean', true],
-    ['number', 123],
-    ['object', {}],
-    ['punctuation', '.'],
-  ]
-
-  for (const [label, reason] of cases) {
-    await t.test(label, () => {
-      const fixture = makeFixture(
-        { 'src/status.ts': `type Status = 'queued' | 'running'` },
-        {
-          debtCap: 0,
-          registered: [
-            {
-              site: 'src/status.ts::type:Status/type-union',
-              members: ['queued', 'running'],
-              reason,
-            },
-          ],
-          debt: [],
-        },
-      )
-
-      try {
-        const result = runChecker(fixture)
-        assert.equal(result.status, 1, `${label}: ${result.stdout}\n${result.stderr}`)
-        assert.match(result.stderr, /reason must be a substantive string/)
-      } finally {
-        cleanup(fixture)
-      }
-    })
-  }
-})
-
-test('the generic authoritative-owner template cannot make the gate green', () => {
-  const site = 'src/status.ts::type:Status/type-union'
-  const fixture = makeFixture(
-    { 'src/status.ts': `type Status = 'queued' | 'running'` },
-    {
-      debtCap: 0,
-      registered: [
-        {
-          site,
-          members: ['queued', 'running'],
-          reason: `${site} is the intentional authoritative vocabulary for this local contract; exact copies must import or derive this owner.`,
-        },
-      ],
-      debt: [],
-    },
-  )
-
-  try {
-    const result = runChecker(fixture)
-    assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-    assert.match(result.stderr, /reason is missing or not substantive/)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('基线自动收缩：已消失 owner 的条目与松掉的 debtCap 由门岗自己收，不再红灯逼人手改', () => {
-  const fixture = makeFixture(
-    {},
-    {
-      debtCap: 1,
-      registered: [
-        { site: 'src/deleted.ts::type:DeletedStatus/type-union', members: ['queued', 'running'], reason: 'This reason must not hide a deleted owner.' },
-      ],
-      debt: [],
-    },
-  )
-  try {
-    const result = runChecker(fixture, { autoShrink: true })
-    assert.equal(result.status, 0, `${result.stdout}
-${result.stderr}`)
-    assert.match(result.stdout, /基线自动收缩/)
-    const next = JSON.parse(fs.readFileSync(fixture.baselinePath, 'utf8'))
-    assert.deepEqual(next.registered, [])
-    assert.equal(next.debtCap, 0)
-  } finally {
-    cleanup(fixture)
-  }
-})
-
-test('基线自动收缩只减不增：新增 owner 仍然红，也不会被自动登记', () => {
-  const fixture = makeFixture({ 'src/new.ts': 'type Fresh = "queued" | "running" | "success"' }, { debtCap: 0, registered: [], debt: [] })
-  try {
-    const result = runChecker(fixture, { autoShrink: true })
-    assert.equal(result.status, 1, `${result.stdout}
-${result.stderr}`)
-    const next = JSON.parse(fs.readFileSync(fixture.baselinePath, 'utf8'))
-    assert.deepEqual(next.registered, [])
-    assert.deepEqual(next.debt, [])
-  } finally {
-    cleanup(fixture)
-  }
+test('不同词表的重复数量互不抵扣，既有两份再抄第三份也会红', () => {
+  const a = { members: ['active', 'done'], site: 'A' }
+  const b = { members: ['error', 'pending'], site: 'B' }
+  const previous = [a, { ...a, site: 'A2' }, b]
+  assert.deepEqual(duplicatesAdded({ previous, current: [a, b, { ...b, site: 'B2' }] }), [
+    { members: b.members, sites: ['B', 'B2'], previousCount: 1 },
+  ])
+  assert.deepEqual(duplicatesAdded({ previous, current: [...previous, { ...a, site: 'A3' }] }), [
+    { members: a.members, sites: ['A', 'A2', 'A3'], previousCount: 2 },
+  ])
+  assert.deepEqual(duplicatesAdded({ previous: [], current: [a, { ...a, site: 'A2' }] }), [
+    { members: a.members, sites: ['A', 'A2'], previousCount: 0 },
+  ])
 })

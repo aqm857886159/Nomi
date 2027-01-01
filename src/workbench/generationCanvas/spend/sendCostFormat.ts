@@ -169,7 +169,7 @@ export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; a
 /**
  * 一组约价的合计印成什么（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
  * - 单一单位：和发送键印法一样；
- * - 多种单位：各单位小计用「 + 」连起来，美元在前、点数按供应商显示名排（顺序由 `sumPricesByUnit` 定）；
+ * - 多种单位：各单位小计用「 + 」连起来，美元在前、点数按供应商显示名排（沿用 `totals.subtotals` 的顺序）；
  * - 「约 / 至少」只在最前面写一次（「约 A 家 8 积分 + B 家 3 积分」，写名规则见 `subtotalPrints`）。有估不出或下限写「至少」；估不出的个数另起一行（`unknownCount`，由界面印「K 个估不出，未计入」）。
  * 一个能印的小计都没有 → `parts: []`、`amount: null`（界面说「待确认」，不印 0）。
  */

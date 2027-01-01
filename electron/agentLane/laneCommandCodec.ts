@@ -10,8 +10,16 @@
 import type { LaneApprovalAction, LaneCommand, LaneThinkingLevel } from "../shared/agentLane/laneContracts";
 import { LANE_APPROVAL_ACTIONS, LANE_THINKING_LEVELS } from "../shared/agentLane/laneContracts";
 
+const LANE_INVALID_COMMAND = "agent_lane_invalid_command";
+
 export class LaneCommandError extends Error {
-  readonly code = "agent_lane_invalid_command" as const;
+  readonly code = LANE_INVALID_COMMAND;
+  readonly diagnostic?: string;
+
+  constructor(error: string | { diagnostic: string }) {
+    super(typeof error === "string" ? error : LANE_INVALID_COMMAND);
+    if (typeof error !== "string") this.diagnostic = error.diagnostic;
+  }
 }
 
 /** 提示词的字节上限。桥上任何一条没有上限的字符串都是一次免费的内存放大器。 */
@@ -123,9 +131,9 @@ const LANE_NAME_SHAPE = /^[A-Za-z0-9一-龥][A-Za-z0-9一-龥 _-]{0,63}$/u;
 
 function parseLaneName(value: unknown): string {
   if (typeof value !== "string" || !LANE_NAME_SHAPE.test(value)) {
-    throw new LaneCommandError(
-      `A lane name must be 1-64 characters of letters, digits, Chinese, space, "_" or "-" (got ${JSON.stringify(value)})`,
-    );
+    throw new LaneCommandError({
+      diagnostic: 'A lane name must be 1-64 characters of letters, digits, Chinese, space, "_" or "-"',
+    });
   }
   return value;
 }

@@ -21,7 +21,7 @@
   },
   "evidence": [
     "scripts/site/released-version.node-test.mjs",
-    "scripts/marketing/serving-contract.test.mjs",
+    "scripts/marketing/serving-contract.structure.test.mjs",
     "tests/ux/marketing-home.static.mjs"
   ],
   "completionCommits": [

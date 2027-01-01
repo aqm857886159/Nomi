@@ -244,7 +244,7 @@ const IMPACT_SITE_VERIFICATION = `<meta name='impact-site-verification' value='0
 
 /** 问答清单：全站的常见问题（问答页、首页、模型页、对比页、算钱页、快速上手）都从这里出。答案里要放链接的传 `aHtml`。 */
 export function renderFaqList(items) {
-  return `<div class="faq">${items.map((item) => `<details${item.id ? ` id="${escapeAttr(item.id)}"` : ''}><summary>${escapeText(item.q)}</summary><p>${item.aHtml ?? escapeText(item.a)}</p></details>`).join('\n')}</div>`
+  return `<div class="faq">${items.map((item) => `<details${item.id ? ` id="${escapeAttr(item.id)}"` : ''}${item.open ? ' open' : ''}><summary>${escapeText(item.q)}</summary><p>${item.aHtml ?? escapeText(item.a)}</p></details>`).join('\n')}</div>`
 }
 
 /**

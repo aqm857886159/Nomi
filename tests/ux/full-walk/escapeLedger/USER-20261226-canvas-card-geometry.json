@@ -21,7 +21,7 @@
   "evidence": [
     "src/workbench/generationCanvas/store/canvasCardLayout.test.ts",
     "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
-    "src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasViewportScale.structure.test.ts",
     "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"
   ],
   "completionCommits": [

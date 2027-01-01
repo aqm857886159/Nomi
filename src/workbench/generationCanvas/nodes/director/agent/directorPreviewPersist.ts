@@ -8,7 +8,6 @@
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../../../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { persistDirectorFramesVideo } from '../bridge/persistOutputs'
-import { createOutputId } from '../model/directorIds'
 import { readDirectorPreview } from '../model/directorPreviewState'
 import type { DirectorProject } from '../model/directorTypes'
 import { describeCapturedFramePositions } from './describeCharacterPositions'
@@ -43,8 +42,7 @@ export async function persistPreview(
     : ''
   const persisted = await persistDirectorFramesVideo(capture.frames, nodeId, title, fps, originProject)
   if (!persisted.url || (originProject && !isProjectExecutionContextCurrent(originProject))) return false
-  const createdAt = Date.now()
-  const outcome = applyPreviewCaptured(nodeId, revision, persisted.url, persisted.assetId, { id: createOutputId(), name: title, width: capture.width, height: capture.height, duration: capture.frames.length / fps, createdAt }, sourceFingerprint, characterLayout || undefined)
+  const outcome = applyPreviewCaptured(nodeId, revision, persisted.url, persisted.assetId, { name: title, width: capture.width, height: capture.height, duration: capture.frames.length / fps }, sourceFingerprint, characterLayout || undefined)
   if (outcome?.toast) {
     // 有提示 = 挂接核看过目标镜头；预演写回 ready 时照旧记着它（没有就退回指这个导演节点）
     const director = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)

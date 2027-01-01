@@ -18,8 +18,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 /** 汇总里为每个失败门岗回放的输出行数——够定位，不至于把日志再刷一遍。 */
 export const FAILURE_TAIL_LINES = 15
 
-/** 每次都要跑的检查：package.json 里 `check:` 开头的全部命令，加上风格和类型。 */
-export const contractGates = (scripts) => [...Object.keys(scripts).filter((name) => name.startsWith('check:')), 'lint:ci', 'typecheck']
+/** 推送和云端按同一份脚本定义选择检查。只在云端运行的步骤命名为 ci:。 */
+export function contractGates(scripts, { local = false } = {}) {
+  const checks = Object.keys(scripts).filter(name => name.startsWith('check:') || (!local && name.startsWith('ci:')))
+  return [...checks, local ? 'lint:changed' : 'lint:ci', 'typecheck']
+}
 
 function tail(output) {
   const lines = output.split('\n').filter((line) => line.trim() !== '')

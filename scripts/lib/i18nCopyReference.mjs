@@ -1,5 +1,4 @@
-// 「哪些文件引用了界面文案」只在这里判。键引用检查（check-i18n-key-refs.ts）用它挑要解析的文件，
-// 推送前快检（pre-push-gate-inputs.mjs）用它决定要不要跑整道 check:i18n：检查会看的文件，快检不会挑漏。
+// 键引用检查（check-i18n-key-refs.ts）用它挑要解析的源码。
 
 /** 产品里会引用文案键的源码：不算测试，也不算词典自己。 */
 export function isCopySource(file) {

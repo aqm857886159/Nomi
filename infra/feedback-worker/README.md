@@ -25,7 +25,7 @@ npx wrangler r2 bucket create nomi-feedback-intake
 npx wrangler kv namespace create INTAKE_KV
 ```
 
-KV 那条命令会打印一个 namespace id。把它填进 `wrangler.jsonc` 里
+KV 那条命令会打印一个 namespace id。把它填进 `wrangler.json` 里
 `kv_namespaces[0].id` 的 `REPLACE_WITH_YOUR_KV_NAMESPACE_ID`。
 （桶名如果改了，`r2_buckets[0].bucket_name` 也要跟着改。）
 
