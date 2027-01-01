@@ -1,14 +1,15 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../tests/setup/readTestInput'
 import { NOMI_OVERLAY_Z_INDEX, NOMI_OVERLAY_Z_INDEX_CSS_VARS } from '../../design/overlayLayers'
 import '../../i18n'
 import { mainWindowChromeOptions, TITLE_BAR_HEIGHT } from '../../../electron/mainWindowChrome'
 import { fullscreenOverlayTopOffset, workbenchFloatingTopOffset } from './windowChrome'
 import { SHELL_TOPBAR_HEIGHT } from './shellGeometry'
 
-const read = (relativePath: string): string => readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8')
+const read = (relativePath: string): string => readSource(new URL(relativePath, import.meta.url))
 
 describe('workbench floating surface top offset', () => {
   // Option 2A：窗口栏与应用栏合成一条 44px 顶栏，两平台同高——浮卡一律贴它下沿。
@@ -111,7 +112,7 @@ describe('页格内的层：经 GenerationPageLayer 挂载，不再自己算窗�
   })
 
   it.each(PAGE_CELL_CONTENT)('%s 的源码里没有整窗 fixed、顶偏移、第二份层级常量、Agent 宽度 / 收起旗子，也不挂 body', (_name, file) => {
-    const source = read(file).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    const source = read(file)
     expect(source).not.toMatch(/\bfixed\b\s+inset/)
     for (const token of WINDOW_LAYOUT_TOKENS) expect(source, `${file} 还在用 ${token}`).not.toContain(token)
   })

@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readSource } from '../../../tests/setup/readTestInput'
 import { dockCollapsedByDefault, readDockCollapsed, writeDockCollapsed, type BottomDock } from './dockCollapsePrefs'
 
 const DOCKS: BottomDock[] = ['timelinePanel', 'timelineMiniPreview', 'canvasMinimap']
@@ -72,7 +73,7 @@ describe('dockCollapsePrefs（底部区域收起偏好的唯一 owner）', () =>
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) walk(full)
         else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) && full !== owner) {
-          const source = fs.readFileSync(full, 'utf8')
+          const source = readSource(full)
           if (keys.some((key) => source.includes(key))) offenders.splice(offenders.length, 0, path.relative(root, full))
         }
       }

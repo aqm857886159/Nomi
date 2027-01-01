@@ -3,6 +3,7 @@ import path from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
+import { readSource, readSourceComments } from '../../../../tests/setup/readTestInput'
 import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
 import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
@@ -504,7 +505,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
   const root = path.resolve(__dirname, '../../../..')
   const production = fs.globSync(['src/**/*', 'electron/**/*'], { cwd: root, exclude: ['**/node_modules/**'] })
     .filter(file => /\.(?:c|m)?[jt]sx?$/.test(file) && !/\.d\.[cm]?ts$|\.test\.|\.node-test\.|TestUtils\./.test(file))
-    .map(file => ({ file: toPosix(file), source: fs.readFileSync(path.join(root, file), 'utf8') }))
+    .map(file => ({ file: toPosix(file), source: readSource(path.join(root, file)) }))
   const users = (pattern: RegExp) => production.filter(p => pattern.test(p.source)).map(p => p.file).sort()
 
   // 用 TypeScript 读真实通道字面量，同一文件重复使用也逐次计数。注释和文档里的简称不占一个入口。
@@ -574,7 +575,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     expect(BUILTIN_USD_TO_CNY_DATE).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(zhGenerationCommon.composer.sendCost.estimateCny).toContain('人民银行中间价')
     expect(enGenerationCommon.composer.sendCost.estimateCny).toContain('PBOC midpoint')
-    expect(fs.readFileSync(path.join(root, owner), 'utf8')).toContain('https://www.chinamoney.com.cn/chinese/bkccpr/')
+    expect(readSourceComments(path.join(root, owner))).toContain('https://www.chinamoney.com.cn/chinese/bkccpr/')
   })
 
   it('画面上的合计只从 priceTotalsForDisplay 出：同一份价不会在菜单里有数、到付费条上变成「价未知」', () => {
@@ -585,10 +586,10 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     const button = 'src/workbench/generationCanvas/nodes/ComposerSendButton.tsx'
     const preview = 'src/workbench/generationCanvas/spend/useNodePricePreview.ts'
     // 换参考后要能识别卡上是否还印着旧价，只准拿可展示性判据，不在这里格式化。
-    expect(fs.readFileSync(path.join(root, preview), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
+    expect(readSource(path.join(root, preview)).split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
       "import { printableCost } from './sendCostFormat'",
     ])
-    expect(fs.readFileSync(path.join(root, button), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
+    expect(readSource(path.join(root, button)).split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
       "import type { SendCostLabel } from '../spend/sendCostFormat'",
     ])
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
@@ -624,7 +625,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'src/workbench/generationCanvas/spend/sendCostFormat.ts',
     ]
     for (const file of chain) {
-      const source = fs.readFileSync(path.join(root, file), 'utf8')
+      const source = readSource(path.join(root, file))
       const imports = [...source.matchAll(/from ['"]([^'"]+)['"]/g)].map(m => m[1])
       expect(imports.filter(spec => /runCatalogTask|taskApi|spendConfirm|approval|runner\/(?!catalogTaskActions$|generationReferenceResolver$)|capabilityCore|runTask|submit/i.test(spec)), file).toEqual([])
       expect(source.match(/\b(runCatalogTask|confirmAndRunNode|submitTask|runTask|createApproval|grantSpend|sendProfileJson)\b/g), file).toBeNull()
@@ -632,7 +633,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       // 约价链上不另写一份域名（价目主人只读快照，地址只在种子与刷新脚本里）。
       expect(source.match(/https?:\/\/[^\s'"`]*(apimart|apib|aiuxu|aishuch)/gi), file).toBeNull()
     }
-    const reader = fs.readFileSync(path.join(root, 'electron/ai/onboarding/vendorPricePreview.ts'), 'utf8')
+    const reader = readSource(path.join(root, 'electron/ai/onboarding/vendorPricePreview.ts'))
     // 价目主人不联网：读入仓的带日期快照；刷新只在发版前的脚本里做。
     expect(reader).not.toMatch(/\b(appFetch|fetchVendorWithBaseFallback|fetch)\s*\(/)
     expect(reader).not.toMatch(/readAuthenticatedDiscountedPrice|decryptApiKeyRecord/)

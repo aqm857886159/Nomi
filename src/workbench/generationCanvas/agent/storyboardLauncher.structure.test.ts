@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../../tests/setup/readTestInput'
 import { STORYBOARD_PLANNER_SKILL, buildStoryboardPlanningMessage, storyboardLaunchMessage } from './storyboardLauncher'
 
 describe('storyboard planner language', () => {
@@ -32,15 +33,15 @@ describe('用户亲手点「拆成镜头」交给 Agent 的那一条', () => {
         if (entry.isDirectory()) { walk(full); continue }
         if (!/\.(ts|tsx)$/.test(entry.name) || /\.test\.(ts|tsx)$/.test(entry.name)) continue
         if (full.endsWith(path.join('generationCanvas', 'agent', 'storyboardLauncher.ts'))) continue
-        const source = fs.readFileSync(full, 'utf8')
+        const source = readSource(full)
         if (/openStoryboardResult:\s*true/.test(source) || source.includes(`'${STORYBOARD_PLANNER_SKILL.key}'`)) offenders.push(path.relative(srcRoot, full))
       }
     }
     walk(srcRoot)
     expect(offenders).toEqual([])
-    const launchers = fs.readFileSync(path.join(srcRoot, 'workbench/ai/resident/useResidentLaunchers.ts'), 'utf8')
+    const launchers = readSource(path.join(srcRoot, 'workbench/ai/resident/useResidentLaunchers.ts'))
     expect(launchers).toContain('storyboardLaunchMessage(')
-    const shell = fs.readFileSync(path.join(srcRoot, 'workbench/ai/ProjectAgentResidentShell.tsx'), 'utf8')
+    const shell = readSource(path.join(srcRoot, 'workbench/ai/ProjectAgentResidentShell.tsx'))
     for (const source of [launchers, shell]) expect(source).not.toMatch(/skillKey\s*:/)
   })
 

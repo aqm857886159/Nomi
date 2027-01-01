@@ -14,6 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../tests/setup/readTestInput'
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const API_FILE = 'src/workbench/api/promptLibraryApi.ts'
@@ -36,7 +37,7 @@ function walk(directory: string, out: Source[]): void {
     if (entry.isDirectory()) {
       if (!SKIPPED_DIRECTORY.has(entry.name) && !entry.name.startsWith('.')) walk(absolute, out)
     } else if (SOURCE_FILE.test(entry.name) && !TEST_FILE.test(entry.name)) {
-      out.push({ file: path.relative(repoRoot, absolute).split(path.sep).join('/'), text: fs.readFileSync(absolute, 'utf8') })
+      out.push({ file: path.relative(repoRoot, absolute).split(path.sep).join('/'), text: readSource(absolute) })
     }
   }
 }
@@ -53,7 +54,7 @@ function productionSources(): Source[] {
 }
 
 function sourceOf(file: string): ts.SourceFile {
-  const text = fs.readFileSync(path.join(repoRoot, file), 'utf8')
+  const text = readSource(path.join(repoRoot, file))
   return parse(file, text)
 }
 

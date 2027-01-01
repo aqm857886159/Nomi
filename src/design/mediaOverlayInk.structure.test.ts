@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../tests/setup/readTestInput'
 
 const repoRoot = process.cwd()
 
@@ -32,7 +33,7 @@ describe('压在媒体上的字用不翻转的墨（--nomi-media-ink）', () => 
     for (const file of walk(path.join(repoRoot, 'src'))) {
       if (file.endsWith('.test.tsx')) continue
       const relative = path.relative(repoRoot, file)
-      fs.readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+      readSource(file).split('\n').forEach((line, index) => {
         if (!MEDIA_OVERLAY.test(line)) return
         if (/text-nomi-paper|border-nomi-paper\//.test(line)) offenders.push(`${relative}:${index + 1}`)
       })

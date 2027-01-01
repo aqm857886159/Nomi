@@ -380,6 +380,9 @@ importers:
       onnxruntime-common:
         specifier: 1.21.0
         version: 1.21.0
+      oxc-parser:
+        specifier: 0.162.0
+        version: 0.162.0
       perfect-freehand:
         specifier: ^1.2.2
         version: 1.2.3

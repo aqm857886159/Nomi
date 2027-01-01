@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readMarkdown, readSource } from '../../../tests/setup/readTestInput'
 import type { SkillListItemDto } from '../api/skillApi'
 import { STORYBOARD_PLANNER_SKILL } from '../generationCanvas/agent/storyboardLauncher'
 import { findSkillRecord } from '../../../electron/shared/skillKey'
@@ -12,7 +13,7 @@ import { skillForKey, skillLabelForKey } from './skillDisplay'
 
 /** 真目录的形状：SKILL.md 的 `name` 与目录名同值（短横线），名字在 library.title（这里从真 SKILL.md 读）。 */
 function plannerFromDisk(): SkillListItemDto {
-  const source = readFileSync(resolve(process.cwd(), 'skills/workbench-storyboard-planner/SKILL.md'), 'utf8')
+  const source = readMarkdown(resolve(process.cwd(), 'skills/workbench-storyboard-planner/SKILL.md'))
   const title = /\n\s+title:\s*\n\s+zh-CN:\s*(.+)\n\s+en:\s*(.+)\n/.exec(source)
   const name = /^name:\s*(.+)$/m.exec(source)?.[1].trim()
   if (!title || !name) throw new Error('读不到分镜规划技能的 name / library.title')
@@ -77,7 +78,7 @@ describe('渲染层没有第二份「key → 技能」查找（结构）', () =>
 
   it('src 里按 key 找技能只走 skillForKey / skillLabelForKey', () => {
     const offenders = files
-      .filter((file) => OWN_LOOKUP.test(readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')))
+      .filter((file) => OWN_LOOKUP.test(readSource(file)))
       .map((file) => relative(process.cwd(), file))
     expect(offenders).toEqual([])
   })

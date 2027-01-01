@@ -18,6 +18,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../tests/setup/readTestInput'
 import { generationPageLayerTenantsLifetime, observeGenerationPageLayerNodes, setGenerationPageLayerTenantOpen, useGenerationPageLayerTenantOpen, useGenerationPageLayerTenants, type PageLayerTenant } from './generation/pageLayerContext'
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from './generationCanvas/model/generationCanvasTypes'
@@ -98,7 +99,7 @@ function productionSources(dir: URL, base: string): SourceFileEntry[] {
     const rel = `${base}/${entry.name}`
     if (entry.isDirectory()) return productionSources(new URL(`${entry.name}/`, dir), rel)
     if (!/\.tsx?$/.test(entry.name) || /\.(?:test|spec)\.tsx?$/.test(entry.name) || /\.d\.ts$/.test(entry.name)) return []
-    const text = fs.readFileSync(new URL(entry.name, dir), 'utf8')
+    const text = readSource(new URL(entry.name, dir))
     return [{ rel, source: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, entry.name.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }]
   })
 }

@@ -13,6 +13,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../tests/setup/readTestInput'
 import type { ProjectCanvasReadSurfaceCoordinator, ProjectExecutionContext } from './projectCanvasReadSurface'
 
 const repoRoot = path.resolve(__dirname, '../../..')
@@ -153,7 +154,7 @@ describe('project action issuance', () => {
   it('has no private issuer reference, late issuance, or optional context anywhere in production sources', () => {
     const violations = productionSources(path.join(repoRoot, 'src')).flatMap((absolute) => {
       const file = path.relative(repoRoot, absolute).replace(/\\/g, '/')
-      return scanProjectActionIssuance(file, fs.readFileSync(absolute, 'utf8'))
+      return scanProjectActionIssuance(file, readSource(absolute))
     })
     expect(violations).toEqual([])
   })
@@ -178,7 +179,7 @@ describe('project action issuance', () => {
     for (const root of ['src', 'electron']) {
       for (const absolute of productionSources(path.join(repoRoot, root))) {
         const file = path.relative(repoRoot, absolute).replace(/\\/g, '/')
-        const found = scanCurrentProjectReaders(file, fs.readFileSync(absolute, 'utf8'))
+        const found = scanCurrentProjectReaders(file, readSource(absolute))
         deleted.push(...found.deleted)
         if (found.reads > 0) reads[file] = found.reads
       }

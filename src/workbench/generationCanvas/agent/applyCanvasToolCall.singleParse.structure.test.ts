@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { readSource } from '../../../../tests/setup/readTestInput'
 import { canvasWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { buildCanvasWriteAdmissionForOperation, buildDirectorWriteAdmission } from '../../../../electron/shared/agentCapabilities/canvasWriteEvidence'
 import { directorWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/directorWrite'
@@ -50,13 +51,13 @@ function valueChangingNodes(schema: unknown, seen = new Set<unknown>()): string[
 describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
   it('① applyProposalBatch 只有 canvasWriteTarget 一个生产调用者；带变量工具名调 applyCanvasToolCall 的只有 proposalTxn', () => {
     const files = productionSources(path.join(ROOT, 'src'))
-    const batchCallers = files.filter((file) => /\bapplyProposalBatch\(/.test(fs.readFileSync(file, 'utf8')))
+    const batchCallers = files.filter((file) => /\bapplyProposalBatch\(/.test(readSource(file)))
       .map((file) => path.relative(ROOT, file).split(path.sep).join('/')).sort()
     expect(batchCallers).toEqual([
       'src/workbench/generationCanvas/agent/canvasWriteTarget.ts',
       'src/workbench/generationCanvas/agent/proposalTxn.ts',
     ])
-    const dynamicCallers = files.filter((file) => /\bawait applyCanvasToolCall\(\s*[a-z]/.test(fs.readFileSync(file, 'utf8')))
+    const dynamicCallers = files.filter((file) => /\bawait applyCanvasToolCall\(\s*[a-z]/.test(readSource(file)))
       .map((file) => path.relative(ROOT, file).split(path.sep).join('/'))
     expect(dynamicCallers).toEqual(['src/workbench/generationCanvas/agent/proposalTxn.ts'])
   })

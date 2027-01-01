@@ -14,6 +14,7 @@
 import fs from 'node:fs'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../tests/setup/readTestInput'
 import type { FrozenDialogAnchor } from './overlays'
 
 const FROZEN_DIALOG_ANCHORS = [
@@ -40,7 +41,7 @@ function productionSources(dir: URL, base: string): Entry[] {
     const rel = `${base}/${entry.name}`
     if (entry.isDirectory()) return rel === 'src/devlab' ? [] : productionSources(new URL(`${entry.name}/`, dir), rel)
     if (!/\.tsx$/.test(entry.name) || /\.(?:test|spec)\.tsx$/.test(entry.name)) return []
-    const text = fs.readFileSync(new URL(entry.name, dir), 'utf8')
+    const text = readSource(new URL(entry.name, dir))
     return [{ rel, source: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX) }]
   })
 }

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../../tests/setup/readTestInput'
 
 // 类级检查（逃逸 FB-20261005-01-open-render）：画布媒体占位的扫光动画只许挂在「正在加载」（拿到槽位）的占位上。
 // 每张排队卡都扫光时，打开大项目的第一帧要栅格上百条动画（实测可见 180 张、首帧 GPU 栅格约 330ms），
@@ -27,7 +28,7 @@ const rel = (file: string) => path.relative(srcRoot, file).split(path.sep).join(
 function animatedPlaceholderRules(): Array<{ file: string; selector: string }> {
   const rules: Array<{ file: string; selector: string }> = []
   for (const file of files.filter((candidate) => candidate.endsWith('.css'))) {
-    const css = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const css = readSource(file)
     for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const [selectorText, body] = [match[1].trim(), match[2]]
       if (!selectorText.includes(PLACEHOLDER_CLASS) || !/\banimation(?:-name)?\s*:/.test(body)) continue
@@ -41,7 +42,7 @@ function animatedPlaceholderRules(): Array<{ file: string; selector: string }> {
 function placeholderRenderSites(): Array<{ file: string; line: string }> {
   const sites: Array<{ file: string; line: string }> = []
   for (const file of files.filter((candidate) => /\.tsx$/.test(candidate) && !/\.test\./.test(candidate))) {
-    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    for (const line of readSource(file).split('\n')) {
       if (line.includes('<DeferredNodeMediaPlaceholder') || (line.includes(`'${PLACEHOLDER_CLASS}'`) && line.includes('<'))) sites.push({ file: rel(file), line: line.trim() })
     }
   }

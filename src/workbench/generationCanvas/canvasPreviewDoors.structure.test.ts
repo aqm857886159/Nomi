@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../tests/setup/readTestInput'
 
 const REPO = path.resolve(__dirname, '../../..')
 
@@ -32,9 +33,9 @@ const ALL_PRODUCTION = [...productionFiles('src'), ...productionFiles('electron'
 describe('画布预览不变式 · 入口普查', () => {
   it('没有生产代码把源地址写进 thumbnailUrl（「非空 thumbnailUrl ≠ 真的小图」的形状）', () => {
     const SOURCE_AS_PREVIEW = /thumbnailUrl\s*:\s*(?:[^,\n}]*(?:\|\||\?)\s*\(?[^,\n}]*\b(?:url|next|localUrl|sourceUrl)\b(?![\w.(])|(?:url|next|localUrl|sourceUrl)\s*[,}\n])/
-    const offenders = ALL_PRODUCTION.flatMap((file) => fs.readFileSync(file, 'utf8').split('\n')
+    const offenders = ALL_PRODUCTION.flatMap((file) => readSource(file).split('\n')
       .map((line, index) => ({ line: line.trim(), at: `${rel(file)}:${index + 1}` }))
-      .filter(({ line }) => !line.startsWith('//') && !line.startsWith('*') && SOURCE_AS_PREVIEW.test(line))
+      .filter(({ line }) => SOURCE_AS_PREVIEW.test(line))
       .map(({ at, line }) => `${at}  ${line}`))
     expect(offenders).toEqual([])
   })
@@ -42,7 +43,7 @@ describe('画布预览不变式 · 入口普查', () => {
   it('DeferredNodeImage 的 src 只来自 canvasImageSource（不直接挂 result.url / thumbnailUrl || url）', () => {
     const offenders: string[] = []
     for (const file of productionFiles('src/workbench')) {
-      const text = fs.readFileSync(file, 'utf8')
+      const text = readSource(file)
       for (const match of text.matchAll(/<DeferredNodeImage\b[\s\S]*?\/>/g)) {
         const src = /\bsrc=\{([^}]*)\}/.exec(match[0])?.[1] ?? ''
         if (/\.url\b|thumbnailUrl/.test(src)) offenders.push(`${rel(file)}  src={${src}}`)
@@ -54,7 +55,7 @@ describe('画布预览不变式 · 入口普查', () => {
 
   it('只回门牌号的 persistNodeImageFile 只剩白板在用，其余入口都拿带预览两栏的媒体字段', () => {
     const callers = productionFiles('src').filter((file) => !file.endsWith(path.join('adapters', 'persistNodeImage.ts')))
-      .filter((file) => /\bpersistNodeImageFile\s*\(/.test(fs.readFileSync(file, 'utf8')))
+      .filter((file) => /\bpersistNodeImageFile\s*\(/.test(readSource(file)))
       .map(rel)
       .sort()
     expect(callers).toEqual([
@@ -65,7 +66,7 @@ describe('画布预览不变式 · 入口普查', () => {
 
   it('拿到 persistNodeImageBlob / persistNodeMediaFile 结果的地方整段展开媒体字段，不单拎 url', () => {
     const offenders = productionFiles('src/workbench').flatMap((file) => {
-      const text = fs.readFileSync(file, 'utf8')
+      const text = readSource(file)
       if (!/persistNodeImageBlob|persistNodeMediaFile/.test(text) || file.endsWith(path.join('adapters', 'persistNodeImage.ts'))) return []
       return /url:\s*(?:stored|persisted|media)(?:\.media)?\.url\b/.test(text) ? [rel(file)] : []
     })

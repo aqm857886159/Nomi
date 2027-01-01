@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { readSource } from '../tests/setup/readTestInput'
 
 /**
  * 自定义事件接线不变量（2026-08-02 控件层级梳理的结构保证）。
@@ -40,7 +41,7 @@ function collect(): Wiring {
   const dispatchers = new Map<string, Set<string>>()
   const listeners = new Map<string, Set<string>>()
   const files = sourceFiles(SRC)
-  const texts = new Map<string, string>(files.map((file) => [file, fs.readFileSync(file, 'utf8')]))
+  const texts = new Map<string, string>(files.map((file) => [file, readSource(file)]))
 
   // 常量表建成**全局**的：事件名常量经常跨文件 import
   // （`MODEL_REFRESH_EVENT` 定义在 modelCatalogCache.ts、监听在 useModelOptions.ts），

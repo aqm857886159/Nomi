@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import postcss from 'postcss'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { readJson, readSource, readSourceComments } from '../../tests/setup/readTestInput'
 
 type Concept = { subject: string; lifecycle: string; write_api: { path: string; symbol: string }[] }
 type CleanupCall = { file: string; line: number; symbol: string }
@@ -10,7 +12,7 @@ const registryDir = path.join(root, 'docs/engineering/concept-owners')
 // 普查直接读取概念登记 registry；新增 live-interaction 概念自动成为一行检查，不能靠删清单变绿。
 const registry: Concept[] = fs.readdirSync(registryDir).sort()
   .filter(file => file.endsWith('.json'))
-  .map(file => JSON.parse(fs.readFileSync(path.join(registryDir, file), 'utf8')) as Concept)
+  .map(file => readJson<Concept>(path.join(registryDir, file)))
   .filter(concept => concept.lifecycle === 'live-interaction')
 
 // 按概念、符号豁免资源释放，开/关/完成业务会话没有豁免。
@@ -111,7 +113,7 @@ function cleanupCensus(contents: Map<string, string>): CleanupCall[] {
 }
 
 const files = productionFiles(path.join(root, 'src/workbench'))
-const calls = cleanupCensus(new Map(files.map(file => [file, fs.readFileSync(file, 'utf8')])))
+const calls = cleanupCensus(new Map(files.map(file => [file, readSource(file)])))
 
 describe('组件卸载的会话写接口普查', () => {
   it('登记包含画板四个写接口，且扫描范围非空', () => {
@@ -123,7 +125,24 @@ describe('组件卸载的会话写接口普查', () => {
 
   it('登记的写口还在它写的那份文件里：改了名就改登记，不然这里查的是空名字', () => {
     const stale = registry.flatMap(concept => concept.write_api
-      .filter(api => !fs.readFileSync(path.join(root, api.path), 'utf8').includes(api.symbol))
+      .filter(api => {
+        const file = path.join(root, api.path)
+        const source = readSource(file)
+        if (concept.subject !== 'canvas.viewport-compositing' || api.symbol !== '.react-flow__viewport') {
+          return !source.includes(api.symbol)
+        }
+
+        const declarations: string[] = []
+        postcss.parse(source, { from: file }).walkRules(rule => {
+          if (!rule.selector.includes(api.symbol)) return
+          rule.walkDecls(/^will-change$/i, declaration => {
+            declarations.push(declaration.toString())
+          })
+        })
+        expect(declarations, api.path).toEqual([])
+        expect(readSourceComments(file), api.path).toContain(api.symbol + '）不写 will-change')
+        return false
+      })
       .map(api => `${concept.subject}: ${api.path} 里没有 ${api.symbol}`))
     expect(stale).toEqual([])
   })

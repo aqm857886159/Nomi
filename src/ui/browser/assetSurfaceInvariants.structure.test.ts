@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readSource } from '../../../tests/setup/readTestInput'
 
 const SRC_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..', 'src')
 const SELF = fileURLToPath(import.meta.url)
@@ -60,7 +61,7 @@ describe('素材面唯一门不变量（方案一 2026-07-22）', () => {
   it('②「打开素材盒」入口只在浏览器域（src/ui/browser/）', () => {
     const offenders = sourceFiles.filter((file) => {
       if (path.relative(repoRoot, file).startsWith(ASSET_BOX_ALLOWED_DIR)) return false
-      return fs.readFileSync(file, 'utf8').includes(ASSET_BOX_ENTRY_MARK)
+      return readSource(file).includes(ASSET_BOX_ENTRY_MARK)
     })
     expect(
       offenders.map((file) => path.relative(repoRoot, file)),
@@ -71,7 +72,7 @@ describe('素材面唯一门不变量（方案一 2026-07-22）', () => {
   it('③ 全局素材盒事件族标识符全仓零引用', () => {
     const hits: string[] = []
     for (const file of sourceFiles) {
-      const content = fs.readFileSync(file, 'utf8')
+      const content = readSource(file)
       for (const identifier of BANNED_IDENTIFIERS) {
         if (content.includes(identifier)) hits.push(`${path.relative(repoRoot, file)} → ${identifier}`)
       }

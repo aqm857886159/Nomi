@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../../tests/setup/readTestInput'
 import { IconTypography } from '@tabler/icons-react'
 import { getGenerationNodeIcon } from './renderRegistry'
 
@@ -19,7 +20,7 @@ describe('文字节点图标的唯一来源', () => {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) walk(full)
         else if (/\.(tsx?|jsx?)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
-          if (/\bIconWriting\b/.test(fs.readFileSync(full, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''))) offenders.push(path.relative(root, full))
+          if (/\bIconWriting\b/.test(readSource(full))) offenders.push(path.relative(root, full))
         }
       }
     }

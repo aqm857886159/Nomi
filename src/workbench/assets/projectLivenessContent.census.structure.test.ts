@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../tests/setup/readTestInput'
 import { storeLifetimeRegistry } from '../project/storeLifetime'
 import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
 import { loadCanvas } from '../generationCanvas/store/canvasSavedForm'
@@ -70,7 +71,7 @@ function declaringModules(dir: string): string[] {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : declaringModules(full)
     if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name) || entry.name === 'storeLifetime.ts') return []
-    return fs.readFileSync(full, 'utf8').includes('declareStoreLifetime(') ? [full] : []
+    return readSource(full).includes('declareStoreLifetime(') ? [full] : []
   })
 }
 

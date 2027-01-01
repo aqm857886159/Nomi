@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readSource } from '../../../../../../../tests/setup/readTestInput'
 import type { PipRect } from '../../scene/pipCamera'
 
 type Effect = { deps: readonly unknown[]; cleanup?: (() => void) | void }
@@ -118,8 +119,7 @@ describe('浮在视口之上的面板都让开悬浮顶栏', () => {
     // 画幅徽标住在机位取景框里（取景框四周已留 80px 内边距），相对取景框定位
     'viewport/AspectGuide.tsx': ['top-3'],
   }
-  const strip = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  const read = (file: string) => strip(fs.readFileSync(path.join(PANELS, file), 'utf8'))
+  const read = (file: string) => readSource(path.join(PANELS, file))
 
   it.each(FLOATS)('%s：不写死顶部位置', (file) => {
     expect(read(file).match(HARDCODED_TOP) ?? []).toEqual(INSIDE_ANOTHER_BOX[file] ?? [])

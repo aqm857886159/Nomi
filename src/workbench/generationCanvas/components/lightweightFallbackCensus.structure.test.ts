@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../../tests/setup/readTestInput'
 
 // 类级普查（按生产文件清单遍历）：生产代码里每一处把 LightweightGenerationNode 当 Suspense 兜底（fallback=）用的地方，都必须传 `loading`，
 // 这样兜底态在 DOM 上带 data-node-loading，走查的共享取点入口才分得出「这张卡马上要被整棵换掉」。
@@ -14,7 +15,7 @@ function productionFiles(dir: string): string[] {
   })
 }
 const fallbackUses = productionFiles(path.join(root, 'workbench'))
-  .map((file) => ({ file, source: fs.readFileSync(file, 'utf8') }))
+  .map((file) => ({ file, source: readSource(file) }))
   .flatMap(({ file, source }) => [...source.matchAll(/fallback=\{\s*<LightweightGenerationNode([\s\S]*?)\/>/g)].map((match) => ({ file: path.relative(root, file), props: match[1] })))
 
 describe('Suspense 兜底普查', () => {

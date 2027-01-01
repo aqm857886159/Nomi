@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
+import { readJson, readSource } from '../../tests/setup/readTestInput'
 
 const SRC = new URL('../', import.meta.url)
 
@@ -20,7 +21,7 @@ function productionSources(dir: URL, base: string): SourceEntry[] {
     const rel = `${base}/${entry.name}`
     if (entry.isDirectory()) return rel === 'src/devlab' ? [] : productionSources(new URL(`${entry.name}/`, dir), rel)
     if (!/\.tsx?$/.test(entry.name) || /\.(?:test|spec)\.tsx?$/.test(entry.name) || /\.d\.ts$/.test(entry.name)) return []
-    const text = fs.readFileSync(new URL(entry.name, dir), 'utf8')
+    const text = readSource(new URL(entry.name, dir))
     return [{ rel, source: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, entry.name.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }]
   })
 }
@@ -33,7 +34,7 @@ function fixtureSources(dir: URL, base: string): SourceEntry[] {
     const rel = `${base}/${entry.name}`
     if (entry.isDirectory()) return fixtureSources(new URL(`${entry.name}/`, dir), rel)
     if (!/\.tsx?$/.test(entry.name)) return []
-    const text = fs.readFileSync(new URL(entry.name, dir), 'utf8')
+    const text = readSource(new URL(entry.name, dir))
     return [{ rel, source: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, entry.name.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }]
   })
 }
@@ -412,7 +413,7 @@ function checkKeydownListenerBaseline(actual: Record<string, number>, maxPerFile
 }
 
 describe("模态输入层普查：addEventListener('keydown') 只减不增", () => {
-  const baseline = JSON.parse(fs.readFileSync(KEYDOWN_BASELINE_URL, 'utf8')) as { maxPerFile: Record<string, number> }
+  const baseline = readJson<{ maxPerFile: Record<string, number> }>(KEYDOWN_BASELINE_URL)
 
   it('反例：新增一处 addEventListener(keydown) 会判红（新文件、存量文件增量、未下调基线）', () => {
     const base = { 'src/a.tsx': 1 }

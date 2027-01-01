@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../tests/setup/readTestInput'
 
 const here = path.join(process.cwd(), 'src/assets/vendor-logos')
-const read = (relative: string): string => fs.readFileSync(path.join(process.cwd(), relative), 'utf8')
+const read = (relative: string): string => readSource(path.join(process.cwd(), relative))
 
 /** 从登记表源码里抽 `name: new URL('./file.png', …)`，不 import 组件（vitest 跑在 node 环境，无打包器）。 */
 function registryEntries(): Array<{ name: string; file: string }> {
@@ -44,7 +45,7 @@ describe('vendor logo registry', () => {
         if (entry.isDirectory()) walk(relative)
         else if (/\.tsx?$/.test(entry.name) && !entry.name.includes('.test.')) {
           // 注释里举反例是允许的（本组件的文件头就写着旧写法），扫的是真代码。
-          const source = read(relative).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+          const source = read(relative)
           if (/<img[^>]*src=\{[^}]*[Ll]ogo/.test(source)) offenders.push(relative)
         }
       }

@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs'
 import { doorsForTargets } from '../../../../scripts/door-map.mjs'
 import { describe, expect, it } from 'vitest'
 import { produce } from 'immer'
+import { readSource } from '../../../../tests/setup/readTestInput'
 import { createCanvasRunActions } from './canvasRunActions'
 import type { GenerationCanvasState } from './canvasStoreTypes'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -27,7 +27,7 @@ function fixture(queued = false) {
 
 describe('progress persistence boundary across every direct door', () => {
   it('binds the matrix to the actual direct call sites', () => {
-    for (const door of matrix.doors) expect(readFileSync(door, 'utf8')).toContain('setNodeProgress')
+    for (const door of matrix.doors) expect(readSource(door)).toContain('setNodeProgress')
     // runProjectDelivery 与 recoverTaskActions 不再直接调 setNodeProgress：它们把结局统一交给 applyRunOutcome（归属与瞬态规则一个口进）。
     expect(matrix.doors).toHaveLength(5)
     expect(doorsForTargets(['setNodeProgress']).map((door: { path: string }) => door.path).sort()).toEqual([...matrix.doors].sort())

@@ -326,6 +326,7 @@
     "knip": "6.57.0",
     "leafer-ui": "^2.3.5",
     "onnxruntime-common": "1.21.0",
+    "oxc-parser": "0.162.0",
     "perfect-freehand": "^1.2.2",
     "playwright": "^1.66.0",
     "playwright-core": "1.66.0",

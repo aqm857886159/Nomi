@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../../../../tests/setup/readTestInput'
 import type { GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
 import { DERIVED_OUTPUT_RULES, canDeriveOutput, type DerivedOutputKind } from './derivedOutput'
 
@@ -54,13 +55,13 @@ describe('no forgeable provenance identity exists', () => {
   const forbidden = ['meta.derived' + 'From', 'meta?.derived' + 'From', 'derivedFrom' + 'Meta', 'connectDerived' + 'Output', 'prove' + 'nance: true', 'isDerivedOutput' + 'Of']
 
   it.each(forbidden)('src contains no "%s"', (needle) => {
-    const hits = files.filter((file) => readFileSync(file, 'utf8').includes(needle))
+    const hits = files.filter((file) => readSource(file).includes(needle))
     expect(hits.map((file) => path.relative(root, file))).toEqual([])
   })
 })
 
 describe('the producers use the atomic action', () => {
-  const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')
+  const read = (rel: string) => readSource(new URL(`../${rel}`, import.meta.url))
   it.each([
     ['nodes/useNodePanoramaHandlers.ts', "'panorama-screenshot'"],
     ['nodes/director/DirectorNode.tsx', "'director-output'"],

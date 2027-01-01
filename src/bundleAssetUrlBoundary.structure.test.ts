@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readSource } from '../tests/setup/readTestInput'
 
 const SRC_ROOT = path.dirname(fileURLToPath(import.meta.url))
 
@@ -47,7 +48,7 @@ function collectSourceFiles(dir: string): string[] {
 
 describe('构建产物 URL 的边界', () => {
   const offenders = collectSourceFiles(SRC_ROOT)
-    .filter((file) => BUNDLE_ASSET_URL.test(fs.readFileSync(file, 'utf8')))
+    .filter((file) => BUNDLE_ASSET_URL.test(readSource(file)))
     .map((file) => path.relative(SRC_ROOT, file).split(path.sep).join('/'))
     .sort()
 
