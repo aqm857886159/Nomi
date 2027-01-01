@@ -357,7 +357,7 @@ const registryFile = [{ path: SELF_WRITTEN_FILE, status: 'M' }]
 
 test('自写登记增加或放宽才要独立复核，净增零也不能自批', () => {
   const judge = (head, body = '', stage = 'merge') => evaluatePrBody({
-    files: registryFile, body, stage,
+    files: registryFile, body, stage, selfWrittenGrowth: 0,
     evidence: { headSha: HEAD, selfWritten: { base: baseScope, head } },
   })
   const added = { ...baseScope, domainRoots: [...baseScope.domainRoots, { path: 'src/NewButton.tsx' }] }

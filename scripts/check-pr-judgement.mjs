@@ -27,6 +27,7 @@ import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { evaluatePrBody, ledgerChanges, resolveJudgementStage } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
+import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { permissionListDrift } from './lib/bottomLinePaths.mjs'
 import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
@@ -152,7 +153,10 @@ function main() {
       : undefined
     const newDependencyNames = newDependencies({ git, base, head: headRef })
     const newUiShortWords = detectNewUiShortWords({ files, show, base, head: headRef }).words
-    result = evaluatePrBody({ newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+    // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
+    const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
+    const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
+    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
   }
   const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
   const waitingForReview = result.waitingForReview && !drift.length

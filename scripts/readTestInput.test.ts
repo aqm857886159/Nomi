@@ -1,12 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { readJson, readMarkdown, readSource, readSourceComments } from '../tests/setup/readTestInput'
 
-const directory = mkdtempSync(join(tmpdir(), 'nomi-structure-'))
-afterAll(() => rmSync(directory, { recursive: true, force: true }))
+const directory = makeTempDir('nomi-structure-')
+afterAll(() => cleanupTestTemp(directory))
 
 function input(name: string, text: string) {
   const file = join(directory, name)

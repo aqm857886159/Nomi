@@ -1526,7 +1526,7 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
   assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
 })
 
-test('lint:ci compares frozen complexity owners against the Contracts base without a push hook', () => {
+function prepareLintCiCheckout() {
   const cwd = makeTempDir('lint-ci-')
   const env = { ...process.env, PATH: path.join(repoRoot, 'node_modules/.bin') + path.delimiter + process.env.PATH }
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key]
@@ -1535,33 +1535,63 @@ test('lint:ci compares frozen complexity owners against the Contracts base witho
   // lint-changed 依自己的位置定位临时仓库；共享库直接用真源，让 Node 解析它的传递依赖。
   fs.mkdirSync(path.join(cwd, 'scripts'))
   fs.copyFileSync(path.join(repoRoot, 'scripts/lint-changed.mjs'), path.join(cwd, 'scripts/lint-changed.mjs'))
-  fs.symlinkSync(path.join(repoRoot, 'scripts/lib'), path.join(cwd, 'scripts/lib'), 'junction')
-  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(cwd, 'node_modules'), 'junction')
+  for (const dir of ['scripts/lib', 'scripts/eslint-rules', 'node_modules']) {
+    fs.symlinkSync(path.join(repoRoot, dir), path.join(cwd, dir), 'junction')
+  }
   const write = (file, text) => fs.writeFileSync(path.join(cwd, file), text)
+  function commit(file, source) {
+    write(file, source)
+    git('add', file)
+    git('commit', '-qm', 'fixture')
+  }
+  const lint = () => spawnSync(packageJson.scripts['lint:ci'], { cwd, env, shell: true, encoding: 'utf8' })
+  return { write, commit, git, env, lint }
+}
+
+test('lint:ci compares frozen complexity owners against the Contracts base without a push hook', () => {
+  const { write, commit, git, env, lint } = prepareLintCiCheckout()
   write('eslint.config.mjs', "export default [{ files: ['sample.js'], rules: { complexity: ['error', 1] } }]")
   write('eslint-suppressions.json', JSON.stringify({ 'sample.js': { complexity: { count: 1 } } }))
   const original = 'function old(x) { return x ? 1 : 0 }'
-  function commit(source) {
-    write('sample.js', source)
-    git('add', 'sample.js')
-    git('commit', '-qm', 'fixture')
-  }
-  commit(original)
+  const save = (source) => commit('sample.js', source)
+  save(original)
   env.LINT_BASE_REF = git('rev-parse', 'HEAD')
-  const lint = () => spawnSync(packageJson.scripts['lint:ci'], { cwd, env, shell: true, encoding: 'utf8' })
-  commit('\n' + original)
+  save('\n' + original)
   const clean = lint()
   assert.equal(clean.status, 0, clean.stdout + clean.stderr)
-  commit(original.replace('old', 'replacement'))
+  save(original.replace('old', 'replacement'))
   // The last commit alone is clean. Only the full PR diff exposes the replacement.
   git('commit', '--allow-empty', '-qm', 'unrelated follow-up')
   const replaced = lint()
   assert.equal(replaced.status, 1, replaced.stdout + replaced.stderr)
   assert.match(replaced.stderr, /sample.js：新增超限函数/)
-  commit(original + '\n/* eslint-disable complexity */\n' + original.replace('old', 'hidden'))
+  save(original + '\n/* eslint-disable complexity */\n' + original.replace('old', 'hidden'))
   const disabled = lint()
   assert.equal(disabled.status, 1, disabled.stdout + disabled.stderr)
   assert.match(disabled.stderr, /不能用 eslint-disable 跳过 complexity/)
+  save('/* eslint complexity: off */\n' + original.replace('old', 'hidden'))
+  const configuredOff = lint()
+  assert.equal(configuredOff.status, 1, configuredOff.stdout + configuredOff.stderr)
+  assert.match(configuredOff.stderr, /不能用整段 ESLint 指令跳过 complexity/)
+})
+
+test('lint:ci blocks file-wide disables of migrated ESLint gates and honors precise line exceptions', () => {
+  const { write, commit, git, env, lint } = prepareLintCiCheckout()
+  write('eslint.config.mjs', "import { w2FoldedGuardBlocks } from './scripts/eslint-rules/w2-folded-guards.mjs'\nexport default w2FoldedGuardBlocks")
+  const save = (source) => commit('scripts/probe.mjs', source)
+  save('export const ready = true\n')
+  env.LINT_BASE_REF = git('rev-parse', 'HEAD')
+  const rule = 'w2-main-guard/portable'
+  const violation = 'if (import.meta.url === `file://${process.argv[1]}`) console.log(1)\n'
+  for (const directive of [`/* eslint-disable ${rule} */`, '/* eslint-disable */', `/* eslint ${rule}: off */`]) {
+    save(directive + '\n' + violation)
+    const hidden = lint()
+    assert.equal(hidden.status, 1, `${directive}\n${hidden.stdout}${hidden.stderr}`)
+    assert.ok(hidden.stderr.includes(rule), hidden.stderr)
+  }
+  save(`// eslint-disable-next-line ${rule} -- negative test fixture\n` + violation)
+  const local = lint()
+  assert.equal(local.status, 0, local.stdout + local.stderr)
 })
 
 test('pr-veto.yml 在不通过与重新通过时均确定性重判，取消运行中检查必等到完成且不吞重跑失败', () => {

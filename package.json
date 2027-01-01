@@ -67,6 +67,7 @@
     "gen:ledger": "node ./scripts/build-delivery-ledger.mjs",
     "ledger:brief": "node ./scripts/build-delivery-ledger.mjs --brief",
     "check:test-copy-literals": "node --test ./scripts/check-test-copy-literals.node-test.mjs && node ./scripts/check-test-copy-literals.mjs",
+    "check:fast:test-temp-static": "node --test ./scripts/check-test-temp-static.node-test.mjs",
     "check:i18n-visible-text": "node ./scripts/check-i18n-visible-text.mjs",
     "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts",
     "check:test-waits": "node --test ./scripts/check-test-waits.node-test.mjs && node ./scripts/check-test-waits.mjs",

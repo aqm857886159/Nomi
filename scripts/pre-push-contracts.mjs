@@ -31,9 +31,11 @@ export const MAX_HEAVY_CONCURRENCY = 2
 /** 按优先顺序排：test:related 排首位最先起，避免在 5 份 tsc + 批量 vitest 夹击下超时。 */
 const NODE_SUITE = 'test:node-suites'
 const NODE_SUITE_ENTRY = 'scripts/run-node-test-suites.mjs'
+const FAST_GATES_BUDGET_MS = 30_000
 const GUARD_BUDGET_MS = 180_000
 export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, NODE_SUITE, SCAN_GUARDS_GATE, 'typecheck', 'check:boundaries'])
 export const FAILURE_TAIL_LINES = 25
+const isFastGate = (name) => name.startsWith('check:fast:')
 
 // 检查原样执行 package.json 中的命令，含命令自带的单测。类型检查直接连 IPC，等共享槽位时不计单门预算。
 export function localChecks(scripts) {
@@ -200,14 +202,18 @@ export const rerunCommand = (name) => {
 
 /**
  * runNode 超时恒给 124：那道门没跑完，既不是「过了」也不是「没过」，照实写，永远不改成 0。
- * 只有没跑完、没有一条真红 → 放行：云端一条不少地再跑，红了合不进主线。2026-12-05 起这里曾经拦，
+ * 普通门岗只有没跑完、没有一条真红 → 放行：云端一条不少地再跑，红了合不进主线。`check:fast:` 须先验完才放行。2026-12-05 起这里曾经拦，
  * 机器一忙就把没错的代码拦在外面，重推又让机器更忙；2026-12-27 换回放行，来历见
  * docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 开头。
  */
 export const TIMED_OUT = 124
 
-const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
-const verdictOf = (result) => (result.status === TIMED_OUT ? ' 没跑完，云端会跑完整的，红了照样合不进主线' : '')
+const isSoftTimeout = (result) => result.status === TIMED_OUT && !isFastGate(result.name)
+const markOf = (result) => (result.status === 0 ? '✅' : isSoftTimeout(result) ? '⏱' : '✖')
+function verdictOf(result) {
+  if (result.status !== TIMED_OUT) return ''
+  return isSoftTimeout(result) ? ' 没跑完，云端会跑完整的，红了照样合不进主线' : ' 没跑完，推送已阻断'
+}
 
 /** 正文门岗推送档只提醒不拦（新依赖、待补底线复核等）；status=0 时把它的 `⚠` 行和紧跟的 `→` 提示原样回放，免得推完静默到 CI「PR Body」才红。 */
 function bodyGateWarnings(result) {
@@ -228,9 +234,9 @@ function bodyGateWarnings(result) {
   return warnings
 }
 
-/** failed 只收真红，拦不拦推送只看它；没跑完的（124）各打一行，不进 failed。 */
+/** 快门岗必须通过；其他没跑完的门岗各打一行，不进 failed。 */
 export function formatSummary(results) {
-  const failed = results.filter((result) => result.status !== 0 && result.status !== TIMED_OUT)
+  const failed = results.filter((result) => result.status !== 0 && !isSoftTimeout(result))
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
   for (const result of results) if (result.status === 0) out.push(...bodyGateWarnings(result))
@@ -241,6 +247,16 @@ export function formatSummary(results) {
   out.push('先在本机改好（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑那一道：')
   for (const result of failed) out.push(`  ${rerunCommand(result.name)}`)
   return { text: out.join('\n'), failed }
+}
+
+async function runPhase(entries, deadlineMs, label) {
+  const tasks = buildTaskQueue(entries)
+  const outcome = await runWithDeadline(tasks, CONCURRENCY, deadlineMs, { maxHeavy: MAX_HEAVY_CONCURRENCY })
+  if (outcome.timedOut) console.error(`[pre-push] ${label}超过 ${deadlineMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
+  const results = withUnfinished(outcome.results, entries.map((entry) => entry.name))
+  const { text, failed } = formatSummary(results)
+  console.error(text)
+  return failed
 }
 
 async function runStructureTests(files) {
@@ -367,13 +383,17 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     for (const name of bodyGates) entries.push({ name, run: async () => ({ name, ...(await runNode(args, env, { name })) }) })
   }
 
-  const tasks = buildTaskQueue(entries)
   const started = Date.now()
-  const outcome = await runWithDeadline(tasks, CONCURRENCY, hookTimeoutMs, { maxHeavy: MAX_HEAVY_CONCURRENCY })
-  if (outcome.timedOut) console.error(`[pre-push] 整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
-  const results = withUnfinished(outcome.results, entries.map((entry) => entry.name))
-  const { text, failed } = formatSummary(results)
-  console.error(text)
+  const fast = entries.filter(({ name }) => isFastGate(name))
+  if (fast.length) {
+    const failed = await runPhase(fast, Math.min(hookTimeoutMs, FAST_GATES_BUDGET_MS), '快门岗')
+    if (failed.length) {
+      blockContext.gates = failed.map((result) => result.name)
+      return 1
+    }
+  }
+  const remaining = entries.filter(({ name }) => !isFastGate(name))
+  const failed = await runPhase(remaining, Math.max(0, hookTimeoutMs - (Date.now() - started)), '整个钩子')
   blockContext.gates = failed.map((result) => result.name)
   console.error(`[pre-push] 共 ${((Date.now() - started) / 1000).toFixed(1)}s；ci: 开头的检查和 lint:ci 由云端跑。CI 才是最终裁判。`)
   return failed.length === 0 ? 0 : 1

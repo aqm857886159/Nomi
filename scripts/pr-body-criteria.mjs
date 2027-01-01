@@ -369,10 +369,11 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  *   2. 真花过钱必须有具体运行号（合并档严格拒「未验证」占位词）；
  *   3. 改了存盘格式必须有老项目打开/迁移的实证；
  *   4. 正文严禁明文密钥、API key、token、私钥或本机个人路径；
- *   5. 新引进了库，须写一行「新依赖 名字：」列它和另外两家各多少人用；
- *   6. 机器产出文件体积（checkGeneratedWeight）。
+ *   5. 自写登记范围里的行数净增了，须写一行「自写多 N 行：比过谁，为什么接不了」；
+ *   6. 新引进了库，须写一行「新依赖 名字：」列它和另外两家各多少人用；
+ *   7. 机器产出文件体积（checkGeneratedWeight）。
  */
-export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, newDependencyNames = [], newUiShortWords = [] }) {
+export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [], newUiShortWords = [] }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -419,6 +420,7 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
     body,
     files: normalized,
     comments,
+    selfWrittenGrowth,
     newDependencyNames,
     newUiShortWords,
     stage,

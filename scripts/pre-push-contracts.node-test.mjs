@@ -10,9 +10,11 @@ import test, { after, before } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
-import { TAG_IN_MAIN_NOTICE, runNode, runWithDeadline } from './pre-push-contracts.mjs'
+import { TAG_IN_MAIN_NOTICE, formatSummary, runNode, runWithDeadline } from './pre-push-contracts.mjs'
+import { nodeTestSuite } from './run-node-test-suites.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const FAST_GATE = 'check:fast:test-temp-static'
 
 const BODY = [
   '1. 做了什么：改一处说明',
@@ -40,12 +42,13 @@ const fakeCommand = (name) => `import fs from 'node:fs'\nfs.appendFileSync(proce
 function stubUnrelatedGates() {
   const pkg = JSON.parse(fs.readFileSync(path.join(work, 'package.json'), 'utf8'))
   const fake = (name) => {
-    const file = `scripts/fake/${name.replace(':', '-')}.mjs`
+    const file = `scripts/fake/${name.replaceAll(':', '-')}.mjs`
     write(file, fakeCommand(name))
     return `node ./${file}`
   }
   pkg.scripts = {
     'check:filesize': fake('check:filesize'),
+    [FAST_GATE]: fake(FAST_GATE),
     'check:new': fake('first') + ' && ' + fake('check:new'),
     'check:mcp-payload': 'node --import tsx scripts/check-mcp-payload.ts',
     'ci:browser': fake('ci:browser'),
@@ -81,6 +84,7 @@ before(() => {
   if (process.platform === 'win32') git('config', '--local', 'core.longpaths', 'true')
   git('sparse-checkout', 'set', '--no-cone', '/*', '!/marketing/', '!/skills/', '!/docs/design/') // 素材 300 MB，挑门用不到，不落盘
   git('checkout', '-q', '--detach', head)
+  write('scripts/pre-push-contracts.mjs', fs.readFileSync(path.join(repoRoot, 'scripts/pre-push-contracts.mjs'), 'utf8'))
   stubUnrelatedGates()
   git('add', '-A')
   commit('fixture: every gate is a fake command')
@@ -133,6 +137,34 @@ const selectedOf = (stderr) => (/\[pre-push\] 改动 [^\n]*?跑：([^\n]*)/.exec
 const marked = (stderr, mark) => [...stderr.matchAll(new RegExp(`${mark} ((?:check|test|lint)[\\w:-]*|typecheck)`, 'g'))].map((match) => match[1])
 
 // ── 该叫谁、叫没叫到、红了拦不拦 ────────────────────────────────────────────────────────────────────
+
+test('快门岗失败立即阻断，长套件须等快门岗成功才启动', () => {
+  commitChange(DOC_CHANGE)
+  const failed = prePush({ red: FAST_GATE })
+  assert.equal(failed.status, 1, failed.stderr)
+  assert.deepEqual(failed.called, [FAST_GATE])
+  assert.deepEqual([...new Set(marked(failed.stderr, '✖'))], [FAST_GATE])
+
+  const passed = prePush()
+  assert.equal(passed.status, 0, passed.stderr)
+  assert.equal(passed.called[0], FAST_GATE)
+  assert.equal(passed.called.filter((line) => line === FAST_GATE).length, 1)
+  assert.ok(passed.names.has('test:node-suites'))
+})
+
+test('快门岗的超时阻断，长套件的超时仍单列', () => {
+  const results = [FAST_GATE, 'test:node-suites'].map((name) => ({ name, status: 124, output: '', ms: 1 }))
+  const summary = formatSummary(results)
+  assert.deepEqual(summary.failed, [results[0]])
+  assert.match(summary.text, /⏱ test:node-suites/)
+})
+
+test('快门岗的真实 Node 测试由命令表独占，不进入长套件', () => {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+  const file = 'scripts/check-test-temp-static.node-test.mjs'
+  assert.equal(scripts[FAST_GATE], `node --test ./${file}`)
+  assert.deepEqual(nodeTestSuite(scripts, [file, 'scripts/pre-push-contracts.node-test.mjs']), ['scripts/pre-push-contracts.node-test.mjs'])
+})
 
 test('改了代码：选中的每道门都真叫到；一道红就拦，点名它，其余照样跑完', () => {
   commitChange(CODE_CHANGE)

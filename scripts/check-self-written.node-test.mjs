@@ -18,10 +18,11 @@ import {
   exemptionOf,
   parseNumstatZ,
   pathMatches,
-  measureTreeSelfWrittenLoc,
+  selfWrittenGrowth,
   staticPrefixOf,
   validateRegistry,
 } from './self-written-lib.mjs'
+import { checkSelfWrittenLine } from './lib/prBodyBlockers.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..')
@@ -307,7 +308,7 @@ function fixture(t) {
   return { root, write }
 }
 
-test('周报只计登记的非领域生产文件，通用区覆盖领域', (t) => {
+test('自写净增按登记的非领域生产文件算（通用区覆盖领域），变多要在正文写比过谁', (t) => {
   const { root, write } = fixture(t)
   const hook = 'electron/productionRun/hooks/useTasks.ts'
   const util = 'electron/agentLane/工具.ts'
@@ -320,15 +321,27 @@ test('周报只计登记的非领域生产文件，通用区覆盖领域', (t) =
   write(util, 'export const x = 1\n')
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
-  const measure = () => measureTreeSelfWrittenLoc({ git: (args) => git(root, ...args), ref: 'HEAD', registry: shape })
-  assert.deepEqual(measure(), { files: 1, loc: 1 })
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  const gitAt = (args) => git(root, ...args)
+  const growth = () => { git(root, 'add', '-A'); git(root, 'commit', '-q', '--allow-empty', '-m', 'x'); return selfWrittenGrowth({ git: gitAt, base, head: 'HEAD', registry: shape }) }
   write(util, `export const x = 1\n${'export const y = 2\n'.repeat(38)}`)
   write(hook, 'export const useTasks = () => []\nexport const a = 1\n')
   write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\nexport const domain = 2\n')
   write('electron/productionRun/hooks/useTasks.test.ts', 'test()\n')
-  git(root, 'add', '-A')
-  git(root, 'commit', '-q', '-m', 'grow')
-  assert.deepEqual(measure(), { files: 2, loc: 41 })
+  assert.equal(growth(), 40)
+
+  assert.equal(checkSelfWrittenLine('1. 做了什么：加了一段', { growth: 40 }).ok, false, '多 40 行没写 = 红')
+  assert.equal(checkSelfWrittenLine('自写多 39 行：比过 SWR，它不认领域归属', { growth: 40 }).ok, false, '少报 = 红')
+  assert.equal(checkSelfWrittenLine('<!--\n自写多 40 行：比过谁，为什么接不了\n-->', { growth: 40 }).ok, false, '模板注释不算')
+  assert.equal(checkSelfWrittenLine('自写多 40 行：比过谁，为什么接不了', { growth: 40 }).ok, false, '原样照抄不算')
+  assert.equal(checkSelfWrittenLine('- 自写多 40 行：比过 SWR，它不认领域归属', { growth: 40 }).ok, true)
+  assert.equal(checkSelfWrittenLine('自写多 15 行：比过 SWR，它不认领域归属\n自写多 25 行：比过 pdf.js，它只管读不管排版', { growth: 40 }).ok, true, '合车的几行加起来')
+  assert.equal(checkSelfWrittenLine('', { growth: 40, stage: 'push' }).ok, true, '推送档只提醒')
+
+  write(util, '')
+  write(hook, '')
+  assert.ok(growth() < 0)
+  assert.equal(checkSelfWrittenLine('', { growth: growth() }).ok, true, '变少什么都不用写')
 })
 
 test('端到端：新建一个同类文件，警告期放行并出警告，阻断期退出 1；领域豁免与有登记的不报', (t) => {

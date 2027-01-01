@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 门岗：自写登记表（P0「只写我们独有的」）。路径与登记规则见 self-written-lib.mjs，行数净增由 PR 正文判据要一行交代。
+// 门岗：自写登记表（P0「只写我们独有的」）。路径与登记规则见 self-written-lib.mjs。PR 正文核对净增理由，扩大登记范围还要独立复核。
 //
 // 一句话：diff（merge-base..HEAD）里在 src/ 或 electron/ **新增**的代码文件，不在 domainRoots 里、
 // 也没有被任何 entry 认领，就报。`enforceFrom` 之前只出警告，之后阻断合并（日期写在登记表里，由门岗读）。
