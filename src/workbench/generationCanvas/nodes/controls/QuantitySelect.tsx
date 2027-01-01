@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { AnchoredPopover, DesignButton } from '../../../../design'
+import { ICON_TIERS } from '../../../../design/iconTiers'
 import { parameterChipValue } from '../primaryParameterChips'
 import { ParameterControlBody } from './ParameterControlBody'
 import { numberPresentation } from './parameterPresentation'
@@ -38,7 +39,7 @@ export default function QuantitySelect({ control, meta, isVideo, onChange }: {
         onClick={() => setOpen(current => !current)}
       >
         {t(unitKey, { count: value || '—' })}
-        <IconChevronDown size={12} aria-hidden className="ml-1 text-nomi-ink-60" />
+        <IconChevronDown {...ICON_TIERS.corner} aria-hidden className="ml-1 text-nomi-ink-60" />
       </DesignButton>
       {open && (
         <AnchoredPopover anchorRef={anchor} align="end" side="top" gap={6} onClose={() => setOpen(false)}>
