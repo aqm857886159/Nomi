@@ -19,7 +19,7 @@ export const english = {
     models: 'Models',
     prompts: 'Prompts',
     skills: 'Skills',
-    pricing: 'Pricing',
+    watch: 'Watch', docs: 'Docs', pricing: 'Pricing',
     quickstart: 'Get started',
     github: 'GitHub',
     download: 'Free download',

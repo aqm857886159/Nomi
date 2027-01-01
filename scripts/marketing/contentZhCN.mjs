@@ -19,7 +19,7 @@ export const zhCN = {
     models: '模型',
     prompts: '提示词',
     skills: '技能',
-    pricing: '价格',
+    watch: '看片', docs: '教程', pricing: '价格',
     quickstart: '上手',
     github: 'GitHub',
     download: '免费下载',
