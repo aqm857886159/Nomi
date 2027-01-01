@@ -54,8 +54,10 @@ export function changesBetween(cwd, from, to) {
 }
 
 /** own = 请求自己的改动；moved = 它查的那一轮之后主线进来的改动。 */
+export const touchesCode = (change) => change.files.some((file) => CODE.test(file))
+
 export function staleReason(own, moved) {
-  const code = (change) => change.files.some((file) => CODE.test(file))
+  const code = touchesCode
   if (own.locks.length && code(moved)) return `它给全仓上了新锁（${own.locks.join('、')}），查过之后主线又进了代码`
   if (moved.locks.length && code(own)) return `它查过之后，主线给全仓上了新锁（${moved.locks.join('、')}）`
   return ''
