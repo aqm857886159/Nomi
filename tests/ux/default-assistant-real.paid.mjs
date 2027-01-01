@@ -27,8 +27,7 @@ const LINES = [{
   id: '1-look-then-rewrite',
   say: [`先看看画布上有哪几镜，再把第 2 镜的提示词改成：咖啡慢慢流下来，杯子旁边放一把${ASKED}。只改字，先别出图`],
   whenAsked: '就按我说的改',
-  // 头一回改，工具先给它看现在是什么样，什么都没写；看过了再改一次才算。
-  rehearse: [['look_at_canvas', {}], ['update_shots', REWRITE], ['update_shots', REWRITE]], answer: '第 2 镜的字改好了。',
+  rehearse: [['look_at_canvas', {}], ['update_shots', REWRITE]], answer: '第 2 镜的字改好了。',
 }]
 
 const PICKED = process.env.NOMI_REAL_PICK === '1'
