@@ -1,8 +1,8 @@
 import React from 'react'
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
-import { previewTotalsWhenReady } from '../../ai/v4/spendCardMoney'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { graphAwaiting, upstreamInBatch } from '../runner/approvedCanvasRequest'
+import { previewTotalsWhenReady } from '../spend/sendCostFormat'
 import { useSpendCardPrices } from '../spend/useNodePricePreview'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
 

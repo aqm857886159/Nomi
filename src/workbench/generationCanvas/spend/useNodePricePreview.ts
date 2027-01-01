@@ -18,7 +18,7 @@ import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { createComposerGraphSelector } from '../nodes/composerGraphSnapshot'
 import { STARTER_VIDEO_RESOLUTIONS } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { starterResolutionOfNode, withStarterResolution } from './starterResolutionOfNode'
-import { printableQuote } from './sendCostFormat'
+import { printableCost } from './sendCostFormat'
 
 /** 改参数后等这么久再问价（连着改只问最后一次）。 */
 export const PRICE_DEBOUNCE_MS = 100
@@ -88,7 +88,7 @@ export async function readPricePreviewOnce(input: VendorPriceRequest | null): Pr
   return read(input).catch(() => null)
 }
 
-/** 一批问价请求一起读回来，排成合计函数要的那一份（`sumPricesByUnit` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
+/** 一批问价请求一起读回来，排成合计函数要的那一份（`priceTotalsForDisplay` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
 function readPricedItems(requests: readonly (VendorPriceRequest | null)[], onItems: (items: PricedItem[]) => void): void {
   void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
     onItems(requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })))
@@ -292,7 +292,7 @@ function useHeldNodePrices(nodeIds: readonly string[], requestsOf: NodePriceRequ
     const latest = live === key ? rendered : requests(live)
     const priced = batch && batch.key !== key ? requests(batch.key) : rendered
     return nodeIds.every((id, index) => !selected.has(id) || (latest[index] === rendered[index]
-      && (priced[index] === rendered[index] || !batch?.items[index]?.some(item => printableQuote(item.price)))))
+      && (priced[index] === rendered[index] || !batch?.items[index]?.some(item => printableCost(item.price)))))
   }
   return { prices: batch?.items, settled: result?.key === key && result.revision === revision, currentFor, refreshPrices }
 }

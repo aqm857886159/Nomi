@@ -45,27 +45,25 @@ function cardPrices(shots: readonly SpendCardMoneyShot[], at?: StarterVideoResol
   }))
 }
 
-/** 批量条和权限菜单等报价回来再显示，询价中不印「价未知」。 */
-export function previewTotalsWhenReady(items: readonly PricedItem[] | undefined): PriceTotals | null {
-  return items ? priceTotalsForDisplay(items) : null
-}
-
 function printedOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): PriceTotalsPrinted | null {
   if (options.repricing && totals.unknownCount > 0) return null
   return priceTotalsText(totals, options.locale, options.unit, t)
 }
 
 /** 主按钮：做什么 + 这一下一共多少。带两格的卡再给一句占宽度的——两档里更长的那一句。 */
-export function spendCardConfirm(action: string, shots: readonly SpendCardMoneyShot[], tier: SpendCardTierChoice | undefined, options: SpendCardMoneyOptions, t: Translate): Readonly<{ label: string; totals: PriceTotals; reserve?: string }> {
-  const totals = priceTotalsForDisplay(cardPrices(shots))
+export function spendCardConfirm(action: string, shots: readonly SpendCardMoneyShot[], tier: SpendCardTierChoice | undefined, options: SpendCardMoneyOptions, t: Translate) {
+  const prices = cardPrices(shots)
+  const totals = priceTotalsForDisplay(prices)
   const printed = printedOf(totals, options, t)
   const label = actionWithPrice(action, printed && priceOrUnknown(printed, t))
-  if (!tier) return { label, totals }
-  const reserve = tier.cells.reduce((widest, cell) => {
+  const reserve = tier?.cells.reduce((widest, cell) => {
     const one = actionWithPrice(action, cell.price)
     return one.length > widest.length ? one : widest
   }, label)
-  return { label, totals, reserve }
+  const { payee } = options
+  const account = shots.some(shot => shot.starter) ? spendCardAccount(prices, totals, options, t) : undefined
+  const topUp = account?.short && payee?.topUpUrl ? { vendorKey: payee.vendorKey, url: payee.topUpUrl } : undefined
+  return { label, totals, reserve, account, topUp }
 }
 
 export type SpendCardTierChoice = Readonly<{
@@ -129,10 +127,13 @@ export function spendCardTierNote(shot: SpendCardMoneyShot, shots: readonly Spen
 type SpendAccount = NonNullable<InterventionData['account']>
 
 /** 这一批都在一家出、余额读得到、又换算得出来时：余额按他选的单位怎么写、够不够、还差多少。 */
-export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): { left: string; short: string | null } | null {
+export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate, prices?: readonly PricedItem[]): { left: string; short: string | null } | null {
   const balance = options.payee?.balance
-  const subtotal = totals.subtotals.length === 1 ? totals.subtotals[0]! : null
   if (!balance || balance.unlimited || balance.remainCredits === null || !Number.isFinite(balance.remainCredits)) return null
+  // 只有粗估时也能用它的换算显示余额。缺额只和正式报价比，不能把粗估算作必扣。
+  const quoted = prices && quotedPriceTotals(prices)
+  const required = quoted?.subtotals.length === 1 ? quoted.subtotals[0] : undefined
+  const subtotal = required ?? (totals.subtotals.length === 1 ? totals.subtotals[0] : undefined)
   if (!subtotal || subtotal.unit !== 'usd' || subtotal.credits === undefined) return null
   // 余额和报价都按这一家自己的积分比；要写成钱时用这份报价自带的换算，不另写汇率。
   const perCredit = subtotal.usd / subtotal.credits
@@ -142,7 +143,7 @@ export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t
   }, options.locale, options.unit, t)
   const left = Math.max(0, balance.remainCredits)
   const shown = worth(left)
-  const short = subtotal.credits - left
+  const short = (required?.credits ?? 0) - left
   // 余额本来就是积分，是准数；换成钱才是约数。
   return { left: (shown.parts[0]!.unit === 'credits' ? shown.bare : shown.amount)!, short: short > 1e-6 ? worth(short).bare : null }
 }
@@ -151,10 +152,10 @@ export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t
  * 按钮那一行左边：从谁的账户扣。只有带两格、又只有一家收钱的卡写它。
  * 余额读得到写「APIMart 余额 X」，读不到不编、写「从你的 APIMart 账户扣」；点开就是那一家的账户页；不够时上面多一句「还差 X」。
  */
-export function spendCardAccount(shots: readonly SpendCardMoneyShot[], options: SpendCardMoneyOptions, t: Translate): SpendAccount | undefined {
+function spendCardAccount(prices: readonly PricedItem[], totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): SpendAccount | undefined {
   const { payee } = options
-  if (!payee || !shots.some((shot) => shot.starter)) return undefined
-  const balance = balanceOf(quotedPriceTotals(cardPrices(shots)), options, t)
+  if (!payee) return undefined
+  const balance = balanceOf(totals, options, t, prices)
   return {
     text: balance
       ? t('agentPanelV4.spendCard.account.balance', { vendor: payee.vendorName, amount: balance.left })

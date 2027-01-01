@@ -315,7 +315,7 @@ describe('deriveStoryboardBatch（批量分桶 = footer 同一份）', () => {
       ignoredAnchors: [],
       missingSlots: [],
       changedRefs: [],
-      resultUrl: null,
+      displayUrl: null,
       progressPercent: null,
       progressMessage: null,
       errorMessage: null,
@@ -356,12 +356,13 @@ describe('deriveAnchorCardRuntimes（参考卡执行态 = 节点投影，B3）',
     const [heroCard, styleCard] = deriveAnchorCardRuntimes({ plan, designId: DESIGN, nodes: [] })
     expect(heroCard.visual).toBe(true)
     expect(heroCard.node).toBeNull()
-    expect(heroCard.resultUrl).toBeNull()
+    expect(heroCard.displayUrl).toBeNull()
+    expect(heroCard.referenceUrl).toBeNull()
     expect(heroCard.referencedByCount).toBe(2) // 第 3 镜只有 anchorIds，不算
     expect(styleCard.visual).toBe(false) // 文本锚不生成图
   })
 
-  it('已生成未锁 → resultUrl + locked=false；锁定 → locked=true；生成中带进度', () => {
+  it('已生成未锁 → displayUrl/referenceUrl + locked=false；锁定 → locked=true；生成中带进度', () => {
     const plan = planOf([shotOf()])
     const doneNode = nodeOf({
       id: 'n-hero',
@@ -369,7 +370,8 @@ describe('deriveAnchorCardRuntimes（参考卡执行态 = 节点投影，B3）',
       meta: { storyboardDesignId: DESIGN, anchorId: 'hero', referenceSheet: true },
     })
     const [done] = deriveAnchorCardRuntimes({ plan, designId: DESIGN, nodes: [doneNode] })
-    expect(done.resultUrl).toBe('nomi-local://a.png')
+    expect(done.displayUrl).toBe('nomi-local://a.png')
+    expect(done.referenceUrl).toBe('nomi-local://a.png')
     expect(done.locked).toBe(false)
 
     const lockedNode = nodeOf({ ...doneNode, meta: { ...(doneNode.meta || {}), frozen: { at: 1, by: 'user' } } })

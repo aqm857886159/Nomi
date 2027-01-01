@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { defaultModel, digest, middle, photoPrompts, prompts } from './short-film-metrics.mjs'
+import { meteredModel, digest, middle, photoPrompts, prompts } from './short-film-metrics.mjs'
 import { reserve as reserveUpper, budget } from './budget.mjs'
 
 // One in-memory owner for the whole batch. This grants no network or payment
@@ -211,7 +211,7 @@ function balanceMatches(balance, seq) {
 export function completeReport(report) {
   const ledger = report?.budget, limits = batchBudget()
   if (report?.mode !== 'rehearsal' || report.synthetic !== true || report.source !== 'wire' ||
-      report.via !== 'rehearsal-vendor' || report.provider !== 'apimart' || report.model !== defaultModel ||
+      report.via !== 'rehearsal-vendor' || report.provider !== 'apimart' || report.model !== meteredModel ||
       report.status === 'stopped' || report.failure !== undefined || report.comparable === false ||
       ledger?.status !== 'complete' || ledger.reason !== null || ledger.billedUsd !== null ||
       ledger.model !== report.model || ledger.provider !== report.provider || ledger.via !== report.via ||
@@ -259,7 +259,7 @@ export function compareShortFilmReports(a, b) {
   if (!a || !b) return no('missing_data')
   if (a.task !== b.task || a.arm !== b.arm) return no('different_task')
   if (a.model !== b.model) return no('different_model')
-  if (a.model && a.model !== defaultModel) return no('default_model_changed')
+  if (a.model && a.model !== meteredModel) return no('metered_model_changed')
   if (!completeReport(a) || !completeReport(b)) return no('missing_data')
   if (a.revision === b.revision) return no('same_build')
   if (a.startingCut !== b.startingCut || a.historyDigest !== b.historyDigest ||

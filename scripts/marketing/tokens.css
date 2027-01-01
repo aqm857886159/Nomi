@@ -36,7 +36,7 @@
   /* 字的每一步，名字里连字体、大小、粗细、行距一起定。页面里只许写 font: var(--type-…)，单写大小、粗细、行距、字距、字体都红。
      前三步是标题那款字，只由下面 h1、h2、.t-display、.t-big、.t-title 用，页面样式里写不进去。 */
   --type-display: var(--weight-big) var(--size-display) / var(--leading-big) var(--font-title); /* 首页第一句 */
-  --type-big: var(--weight-big) var(--size-hero) / var(--leading-big) var(--font-title); /* 每页第一句、整宽一段的大标题、算出来的总价 */
+  --type-big: var(--weight-big) var(--size-hero) / var(--leading-big) var(--font-title); /* 每页第一句、整宽一段的大标题 */
   --type-title: var(--weight-title) var(--size-title) / var(--leading-title) var(--font-title); /* 一段的标题 */
   --type-lead: 400 var(--size-lead) / var(--leading-body) var(--font-text); /* 大标题下面那句 */
   --type-subtitle: 600 var(--size-lead) / 1.4 var(--font-text); /* 卡片标题、问答里的问题 */
@@ -95,11 +95,13 @@
   :root:lang(ja) { --size-display: 36px; --size-hero: 32px; }
 }
 
-/* 标题那款字只从这里用出去。t-big、t-title 给不是 h1、h2 的大字（总价、模型的几个数），或比默认大一号的 h2。 */
+/* 标题那款字只从这里用出去。t-big、t-title 给不是 h1、h2 的大字（模型的几个数），或比默认大一号的 h2。 */
 h1, .t-big { font: var(--type-big); letter-spacing: var(--tracking-title); }
 h2:where(:not(.t-big)), .t-title { font: var(--type-title); letter-spacing: var(--tracking-title); }
 .t-display { font: var(--type-display); }
 b, strong { font-weight: 600; }
+/* 标题里不再分粗细：每页的字按标题那一档切，另要一档就没有字。 */
+:is(h1, h2, .t-big, .t-title) :is(b, strong) { font-weight: inherit; }
 /* 字标和软件里同一个（src/design/identity.tsx 的 NomiWordmark）。它是一个标，不算一档字。 */
 .wordmark { font: 400 26px / 1 var(--font-title); letter-spacing: -0.02em; color: var(--fg-primary); }
 .wordmark i { font-style: normal; color: var(--accent); }

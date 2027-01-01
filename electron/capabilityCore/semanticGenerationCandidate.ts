@@ -2,6 +2,7 @@ import { resolveShotTaskKind, statedShotTaskKind, taskKindForModeId, type ShotTa
 import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
+import { NODE_UUID_SOURCE } from "../shared/redaction/internalId";
 import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { modelHandleOf, resolveModelForTask, resolvedModelNameOf, type ModelHandleRow, type ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { catalogRowFor, catalogRowSnapshot } from "./modelAdmissionSchema";
@@ -158,7 +159,8 @@ function record(value: unknown, label: string): Record<string, unknown> {
  * 回归测试当场报出另一份还在（这正是「同一个语义有几份定义」那一族缺陷的长相）。现在 patch 那条
  * 调的就是这个函数，改措辞只有一个地方。
  */
-const CANVAS_VERSION_ID_PREFIX = /^(asset-gen-v2-|staging-shot-|video-trim-|panorama-asset-)/;
+const CANVAS_NODE_ID = new RegExp(`^(?:gen-v2-|shot-|${NODE_UUID_SOURCE}$)`);
+const CANVAS_VERSION_ID_PREFIX = new RegExp(`^(?:asset-(?:gen-v2|${NODE_UUID_SOURCE})-|staging-shot-|video-trim-|panorama-asset-)`);
 
 export function unhostedCanvasVersionMessage(assetId: string): string {
   return `${assetId} 看起来是画布上的一个版本/结果 id，但在这个项目的素材库里找不到对应文件（可能尚未落库，或当前项目窗口未打开）。请先用 search_media 确认它的库内 assetId，或保存到素材库后再引用。`;
@@ -178,7 +180,7 @@ export function pinAssetReference(item: unknown, resolve?: ResolveAssetReference
   const identity = resolve?.(assetId);
   if (!identity) {
     // 模型最常见的错法分开说：镜头/节点 id、没有对应库文件的画布版本/结果 id、以及根本不在库里的 assetId。
-    if (/^(gen-v2-|shot-)/.test(assetId)) {
+    if (CANVAS_NODE_ID.test(assetId)) {
       refuseArgument(`${assetId} 看起来是画布上的一个镜头/节点 id，不是素材库里的文件。references 只收 search_media 给出的 assetId；要复用另一镜的形象，把它写进 storyboard.anchorIds。`, { field: "references" });
     }
     if (CANVAS_VERSION_ID_PREFIX.test(assetId)) {

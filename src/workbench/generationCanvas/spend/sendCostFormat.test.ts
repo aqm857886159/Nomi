@@ -7,6 +7,7 @@ import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
 import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
+import { takeCost } from './filmCost'
 import {
   priceOrUnknown,
   BUILTIN_USD_TO_CNY_DATE,
@@ -77,6 +78,15 @@ describe('一条片子的预算行', () => {
   it('有一段估不出：那段不印数，总数说「至少」', () => {
     expect(priceLinesText([[usd(0.2)], [{ vendorKey: 'apimart', price: null }]], 'zh-CN', 'cny', zhT)).toMatchObject({ lines: [[{ unit: 'cny' }], []], total: [{ unit: 'cny' }], atLeast: true })
     expect(priceLinesText([[], []], 'zh-CN', 'cny', zhT)).toEqual({ lines: [[], []], total: [], atLeast: false })
+  })
+
+  it('供应商实扣 0 是已知金额，未结算的零报价仍是未知', () => {
+    const settled = takeCost({ id: 'done', type: 'video', url: 'nomi-local://done.mp4', createdAt: 1, settledCredits: 0 }, 'apimart')
+    const { lines, total, atLeast } = priceLinesText([[settled], [usd(0.2)]], 'zh-CN', 'credits', zhT)
+    expect(numbers(lines[0]!)).toEqual([0])
+    expect(numbers(total)).toEqual([2])
+    expect(atLeast).toBe(false)
+    expect(priceTotalsForDisplay([usd(0)])).toMatchObject({ unknownCount: 1, subtotals: [] })
   })
 
   it('供应商自己的点数不换成钱，和美元分开写', () => {
@@ -567,17 +577,23 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     expect(fs.readFileSync(path.join(root, owner), 'utf8')).toContain('https://www.chinamoney.com.cn/chinese/bkccpr/')
   })
 
+  it('画面上的合计只从 priceTotalsForDisplay 出：同一份价不会在菜单里有数、到付费条上变成「价未知」', () => {
+    expect(users(/\bsumPricesByUnit\b/).filter((file) => file.startsWith('src/'))).toEqual(['src/workbench/generationCanvas/spend/sendCostFormat.ts'])
+  })
+
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {
     const button = 'src/workbench/generationCanvas/nodes/ComposerSendButton.tsx'
     const preview = 'src/workbench/generationCanvas/spend/useNodePricePreview.ts'
     // 换参考后要能识别卡上是否还印着旧价，只准拿可展示性判据，不在这里格式化。
     expect(fs.readFileSync(path.join(root, preview), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
-      "import { printableQuote } from './sendCostFormat'",
+      "import { printableCost } from './sendCostFormat'",
     ])
     expect(fs.readFileSync(path.join(root, button), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
       "import type { SendCostLabel } from '../spend/sendCostFormat'",
     ])
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
+      // 批量条的合计：和付费条、「重拍」菜单同一个 priceTotalsForDisplay。
+      'src/workbench/generationCanvas/components/useBatchPlanCost.ts',
       button,
       'src/workbench/generationCanvas/spend/MultiShotContractSummary.tsx',
       // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。

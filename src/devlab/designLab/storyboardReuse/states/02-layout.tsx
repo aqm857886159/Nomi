@@ -23,8 +23,8 @@ function resultNode(id: string, extra: Partial<GenerationCanvasNode>): Generatio
 }
 
 const ANCHOR_CARDS = () => [
-  labAnchorRuntime(LAYOUT_ANCHORS[0], { resultUrl: ANCHOR_CHARACTER_3_4, referencedByCount: 1 }),
-  labAnchorRuntime(LAYOUT_ANCHORS[1], { resultUrl: ANCHOR_SCENE_16_9, referencedByCount: 2 }),
+  labAnchorRuntime(LAYOUT_ANCHORS[0], { displayUrl: ANCHOR_CHARACTER_3_4, referencedByCount: 1 }),
+  labAnchorRuntime(LAYOUT_ANCHORS[1], { displayUrl: ANCHOR_SCENE_16_9, referencedByCount: 2 }),
 ]
 
 export const LAYOUT_STATES: readonly LabState[] = [
@@ -143,7 +143,7 @@ export const LAYOUT_STATES: readonly LabState[] = [
         plan={layoutPlan('16:9')}
         width={LAYOUT_WIDE}
         execs={{
-          1: { status: 'done', resultUrl: RESULT_16_9, node: resultNode('sbl-done', { result: { type: 'image', url: RESULT_16_9 } } as Partial<GenerationCanvasNode>) },
+          1: { status: 'done', displayUrl: RESULT_16_9, node: resultNode('sbl-done', { result: { type: 'image', url: RESULT_16_9 } } as Partial<GenerationCanvasNode>) },
           2: { status: 'generating', progressPercent: 45, node: resultNode('sbl-running', { status: 'running', progress: { heartbeat: { phase: 'generating', updatedAt: Date.now() - 12000 }, report: { percent: 45, updatedAt: Date.now() - 12000 }, updatedAt: Date.now() - 12000 } } as Partial<GenerationCanvasNode>) },
           3: { status: 'failed', errorMessage: '供应商返回 400：参数不合法', node: resultNode('sbl-failed', { status: 'error', error: '供应商返回 400：参数不合法' } as Partial<GenerationCanvasNode>) },
         }}

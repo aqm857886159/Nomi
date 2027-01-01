@@ -10,6 +10,8 @@ import { remainingReferenceCapacity } from '../../../../electron/shared/videoCap
 // - **未解析态**：连了边但源未生成 = pending-generation；视频源待抽帧 = pending-extraction。
 //   故 fills 即使 url 为 null 也保留，显示画「已连接·待生成」占位 → 不再「连线没用」。
 // - **来源判别**：每个 fill 标明来自边（带源节点 id + 语义）还是上传。
+import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
+import { takesFramesOnly } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import { effectiveArchetypeMode, type ModeGraph } from '../nodes/controls/archetypeMeta'
@@ -93,6 +95,7 @@ export function referenceConnections(
       asset,
       url: findNodeResultUrl(nodesById, edge.source),
       sourceNodeId: edge.source,
+      ...(staysOffTail(source) ? { card: true as const } : {}),
       ...storyboardFrameOf(source.meta),
     }]
   })
@@ -189,6 +192,24 @@ export function decideArrayReferenceRemoval(
   return { kind: 'noop' }
 }
 
+/**
+ * 一条没明说是哪一帧的图片线连上来时，它该叫什么。首帧格里现在落着的是用户传的图、尾帧空着 → 记成尾帧：
+ * 不记，这条线会把上传的那张从首帧格挤到尾帧（连线排在上传前面落格）。按连上之后的方式看；其余情况交回 null，照原样。
+ */
+export function tailModeWhenFirstHoldsUpload(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): 'last_frame' | null {
+  if (staysOffTail(source) || referenceAssetKindForNode(source) !== 'image' || nodeReferenceArm(target.meta).kind !== 'archetype') return null
+  const pending: GenerationCanvasEdge = { id: `pending-${source.id}-${target.id}`, source: source.id, target: target.id, mode: 'reference' }
+  const layout = referenceLayoutOf(target, { nodes, edges: [...edges, pending] })
+  const placed = (withEdges: readonly GenerationCanvasEdge[]) => {
+    const { slots } = resolveReferencePlacement(target, [...nodes], [...withEdges], { layout })
+    return { first: slots.find((slot) => slot.slotKind === 'first_frame'), last: slots.find((slot) => slot.slotKind === 'last_frame') }
+  }
+  const before = placed(edges)
+  if (before.first?.fills[0]?.origin.type !== 'upload' || !before.last || before.last.fills.length) return null
+  // 只在这条线照原样连会占掉首帧格时才换：另有参考图位的方式里，它本来就不碰首帧。
+  return placed([...edges, pending]).first?.fills[0]?.origin.type === 'edge' ? 'last_frame' : null
+}
+
 /** Same slot placement and aggregate budget for uploads and pending connections. */
 export function canFitReferenceEdge(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[], semantic: GenerationCanvasEdgeMode): boolean {
   const asset = referenceAssetKindForNode(source)
@@ -205,7 +226,10 @@ export function canFitReferenceEdge(source: GenerationCanvasNode, target: Genera
   const mode = referenceLayoutOf(target, { nodes, edges: [...edges, pending] })
   const candidates = edgeSlotCandidates(semantic, asset, mode.slots)
   if (!candidates.length) return false
-  const filled = resolveReferencePlacement(target, [...nodes], [...edges], { layout: mode }).slots
+  // 只有画面格的方式里参考类的图给别的画面让位：它占着首帧不算满。
+  const yields = !staysOffTail(source, semantic) && takesFramesOnly(mode.slots)
+  const held = yields ? edges.filter((edge) => !staysOffTail(nodes.find((node) => node.id === edge.source), edge.mode)) : edges
+  const filled = resolveReferencePlacement(target, [...nodes], [...held], { layout: mode }).slots
   const hasRoom = candidates.some(({ slotIndex }) => {
     const slot = filled[slotIndex]!
     return slot.max === undefined || slot.fills.length < slot.max

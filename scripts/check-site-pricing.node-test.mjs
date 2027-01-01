@@ -3,21 +3,16 @@ import test from 'node:test'
 import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
 import {
   ALL_PRICING_ROWS,
-  CALCULATOR_CHECKED,
-  CALCULATOR_ESTIMATE_NOTES,
+  MODEL_PRICE_CHECKED,
+  OFFICIAL_PRICE_CHECKED,
   PRICE_CHECKED,
-  PRICE_EXAMPLES,
   estimateVideo10s1080p,
-  renderAdCostBreakdown,
   renderModelDetailPriceTable,
-  renderPriceCalculator as renderCalculator,
-  renderPriceExamples,
   renderPriceTable as renderTable,
 } from './marketing/prices.mjs'
 import { readRelative, repoRoot, withoutBreakMarks } from './marketing/html-scan.mjs'
 
 // 只管断行的记号不算字：比的是读者念到的那句话
-const renderPriceCalculator = (...args) => withoutBreakMarks(renderCalculator(...args))
 const renderPriceTable = (...args) => withoutBreakMarks(renderTable(...args))
 
 const rules = (text) => findPriceMentions(text).map((mention) => mention.rule)
@@ -110,7 +105,7 @@ test('red: a price table with a stale date, no note or an amount not in PRICE_RO
   // 2026-12-20：「预估」标在金额列名上、日期写一次；不再逐块要整句说明。
   const noEstimate = table.replace('APIMart price (est.)', 'APIMart price')
   assert.ok(priceBlockProblems(page(noEstimate)).some((problem) => problem.includes('预估')))
-  const noDate = table.replace(`APIMart pricing page · ${PRICE_CHECKED}`, 'APIMart pricing page')
+  const noDate = table.replace(`APIMart prices checked ${PRICE_CHECKED}`, 'APIMart prices')
   assert.ok(priceBlockProblems(page(noDate)).some((problem) => problem.includes('核对日期')))
   const madeUp = table.replace('$0.0672', '$9.99')
   assert.ok(priceBlockProblems(page(madeUp)).some((problem) => problem.includes('$9.99')))
@@ -121,40 +116,11 @@ test('red: a hand-written block that only borrows the data attribute but changes
   assert.ok(findPriceMentions(pageText(page(fake))).length >= 1)
 })
 
-test('green: the price calculator block renders clean in both locales and its amounts are not page-text offenders', () => {
-  for (const locale of ['zh-CN', 'en']) {
-    const html = page(renderPriceCalculator(locale))
-    assert.deepEqual(priceBlockProblems(html), [], locale)
-    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
-  }
-})
-
-test('red: a price calculator block with stale date, missing disclaimer, or fabricated $9.99 fails', () => {
-  const calc = renderPriceCalculator('zh-CN')
-  const stale = calc.replace(`data-checked="${CALCULATOR_CHECKED}"`, 'data-checked="2026-01-01"')
-  assert.ok(priceBlockProblems(page(stale)).some((problem) => problem.includes('2026-01-01')))
-  const noDisclaimer = calc.replace(CALCULATOR_ESTIMATE_NOTES['zh-CN'], '')
-  assert.ok(priceBlockProblems(page(noDisclaimer)).some((problem) => problem.includes('声明')))
-  const fabricated = calc.replace('$0.0672', '$9.99')
-  assert.ok(priceBlockProblems(page(fabricated)).some((problem) => problem.includes('$9.99')))
-})
-
-test('red: a hand-written section borrowing data-price-calculator without calculator structure is not stripped', () => {
-  const fake = `<section data-price-calculator data-checked="${CALCULATOR_CHECKED}"><p>Estimate $9.99</p></section>`
-  assert.ok(findPriceMentions(pageText(page(fake))).length >= 1)
-})
-
-test('red: amounts outside the price calculator block still fail', () => {
-  const html = page(`${renderPriceCalculator('zh-CN')}<p>默认 60 秒片只要 $10.79</p>`)
-  assert.deepEqual(priceBlockProblems(html), [])
-  assert.ok(findPriceMentions(pageText(html)).some((mention) => mention.match.includes('$1')))
-})
-
 test('green: model detail price table and hero 10s 1080P estimate block pass when derived from prices.mjs', () => {
   const est = estimateVideo10s1080p('happywan')
   assert.equal(est?.formatted, '$1.71')
   for (const locale of ['zh-CN', 'en']) {
-    const hero = `<section data-model-hero-price data-checked="${PRICE_CHECKED}"><div data-hero-price-stat><span>${est.formatted}</span><span>${locale === 'zh-CN' ? '10 秒 1080P 预估' : '10 s · 1080p, estimated'}</span></div></section>`
+    const hero = `<section data-model-hero-price data-checked="${MODEL_PRICE_CHECKED}"><div data-hero-price-stat><span>${est.formatted}</span><span>${locale === 'zh-CN' ? '10 秒 1080P 预估' : '10 s · 1080p, estimated'}</span></div></section>`
     const table = renderModelDetailPriceTable('happywan', locale)
     const html = page(`${hero}${table}`)
     assert.deepEqual(priceBlockProblems(html), [], locale)
@@ -164,9 +130,9 @@ test('green: model detail price table and hero 10s 1080P estimate block pass whe
 
 test('red: model detail price block fails on stale date, missing estimate note, or fabricated $99.99', () => {
   const table = renderModelDetailPriceTable('happywan', 'zh-CN')
-  assert.ok(priceBlockProblems(page(table.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"'))).some((p) => p.includes('2026-01-01')))
+  assert.ok(priceBlockProblems(page(table.replace(`data-checked="${MODEL_PRICE_CHECKED}"`, 'data-checked="2026-01-01"'))).some((p) => p.includes('2026-01-01')))
   assert.ok(priceBlockProblems(page(table.replace('预估', '扣费'))).some((p) => p.includes('预估') || p.includes('核对')))
-  const hero = `<section data-model-hero-price data-checked="${PRICE_CHECKED}"><div data-hero-price-stat><span>$1.71</span><span>10 秒 1080P</span></div></section>`
+  const hero = `<section data-model-hero-price data-checked="${MODEL_PRICE_CHECKED}"><div data-hero-price-stat><span>$1.71</span><span>10 秒 1080P</span></div></section>`
   assert.ok(priceBlockProblems(page(hero)).some((p) => p.includes('预估')), 'hero price without 预估 label turns red')
   assert.ok(priceBlockProblems(page(table.replace('$1.71', '$99.99'))).some((p) => p.includes('$99.99')))
 })
@@ -248,54 +214,16 @@ test('green: the price table is clean with only the column mark and one source l
   }
 })
 
-test('价格页的片型预估：现算的数放行，改过的数、块外的数都拦下', () => {
-  const page = (body) => `<html><head><title>x</title></head><body>${body}</body></html>`
-  for (const locale of ['zh-CN', 'en', 'ja']) {
-    const block = renderPriceExamples(locale)
-    assert.deepEqual(priceBlockProblems(page(block)), [])
-    assert.deepEqual(findPriceMentions(pageText(page(block))), [])
-    const amount = /\$\d+\.\d{2}/.exec(block)[0]
-    assert.equal(priceBlockProblems(page(block.replace(amount, '$0.01'))).length, 1)
-    assert.ok(findPriceMentions(pageText(page(`${block}<p>${amount}</p>`))).length > 0)
-  }
-})
-
-// 目标：来价格页的人先看到「拍一条大概多少钱」和三个数，往下只有一张单价表。读的是生成好的页面：
-// 标题删了、第二张表加回来、页面空了或整页被拦下，这条都红。
-test('价格页先答「拍一条大概多少钱」，单价只有一张表（中英日）', () => {
-  for (const [file, heading] of [
-    ['pricing.html', '拍一条大概多少钱'],
-    ['en/pricing.html', 'What one video costs'],
-    ['ja/pricing.html', '1本作るといくら？'],
-  ]) {
+// 目标：来价格页的人看到的是一张查得到的单价表，没有替他加好的总价。读的是生成好的页面：
+// 表没了、第二张表加回来、页面空了或整页被拦下，这条都红；块外写了金额由上面那几条拦。
+test('价格页只有一张单价表，日期写在出处那一行（中英日）', () => {
+  for (const file of ['pricing.html', 'en/pricing.html', 'ja/pricing.html']) {
     const html = readRelative(repoRoot, `marketing/${file}`)
-    const at = html.indexOf(`<h2>${heading}</h2>`)
-    assert.equal(at, html.indexOf('<h2'), `${file}: 第一个小标题应是「${heading}」`)
-    assert.ok(at > 0, `${file}: 缺「${heading}」`)
     const tables = [...html.matchAll(/<table\b[\s\S]*?<\/table>/g)]
     assert.equal(tables.length, 1, `${file}: 单价表应只有一张，实际 ${tables.length} 张`)
-    const answer = html.slice(at, tables[0].index)
-    for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong class="price-total t-big">${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
     assert.equal(tables[0][0].match(/class="price-apimart"/g)?.length, ALL_PRICING_ROWS.length, `${file}: 单价表行数不对`)
+    const summary = withoutBreakMarks(/<details class="attribution">\s*<summary>([\s\S]*?)<\/summary>/.exec(html)?.[1] ?? '')
+    for (const date of [PRICE_CHECKED, OFFICIAL_PRICE_CHECKED]) assert.ok(summary.includes(date), `${file}: 出处那一行缺核对日期 ${date}`)
   }
 })
 
-test('30s ad cost breakdown shares single source with calculator, hides internal filenames, and rejects stale date or fabricated amounts', () => {
-  for (const locale of ['zh-CN', 'en']) {
-    const block = renderAdCostBreakdown(locale)
-    const html = page(block)
-    assert.deepEqual(priceBlockProblems(html), [], locale)
-    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
-    assert.ok(block.includes(CALCULATOR_CHECKED), `${locale}: includes unified snapshot date`)
-    assert.ok(!block.includes('priceSnapshot.json') && !block.includes('仓内') && !block.includes('快照'), `${locale}: hides internal snapshot terms`)
-    assert.ok(
-      priceBlockProblems(page(block.replace(`data-checked="${CALCULATOR_CHECKED}"`, 'data-checked="2026-01-01"'))).length > 0,
-      `${locale}: stale snapshot date fails`,
-    )
-    const sampleAmount = /\$\d+\.\d{2}/.exec(block)[0]
-    assert.ok(
-      priceBlockProblems(page(block.replace(sampleAmount, '$99.99'))).some((p) => p.includes('$99.99')),
-      `${locale}: fabricated amount fails`,
-    )
-  }
-})

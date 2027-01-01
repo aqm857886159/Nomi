@@ -13,6 +13,8 @@ import {
   formatSummary,
   normalizeDocText,
   offlineSampleName,
+  apimartPriceUrl,
+  findPriceMismatches,
   type DocSource,
   type FetchedDoc,
   type FingerprintTable,
@@ -275,5 +277,18 @@ describe("复核：抖动不报，真改了照报", () => {
       expect(await confirmChanged({ sources, table: tableFor(OLD_PAGE), fetched, fetchDoc, gapMs: 0 })).toBe(0);
       expect(run(fetched, tableFor(OLD_PAGE)).items.map((i) => i.status)).toEqual(["changed"]);
     }
+  });
+});
+
+describe("登记价对公开价目接口", () => {
+  // 低峰时取回来的样子：price_factor 里已经乘了 0.5。
+  const offPeak = JSON.stringify({ data: { pricing: { price_factor: 0.4, time_rate: 0.5, rates: { input: 1, output: 2 }, time_pricing: { windows: [{ rate: 1 }, { rate: 0.5 }] } } } });
+  const fetched = new Map([[apimartPriceUrl("m"), { ok: true as const, text: offPeak }]]);
+
+  it("旧价报出来；低峰取的数按高峰还原，价对就不报", () => {
+    expect(findPriceMismatches([{ modelKey: "m", declared: { inputPerMTokUsd: 0.8, outputPerMTokUsd: 1.6 } }], fetched)).toEqual([]);
+    expect(findPriceMismatches([{ modelKey: "m", declared: { inputPerMTokUsd: 0.6, outputPerMTokUsd: 1.6 } }], fetched)).toEqual([
+      { modelKey: "m", fields: [{ field: "inputPerMTokUsd", declared: 0.6, current: 0.8 }] },
+    ]);
   });
 });

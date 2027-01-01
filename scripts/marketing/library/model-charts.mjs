@@ -2,7 +2,7 @@
 // 所有名次、分数、区间、票数全部读自 marketing/content/benchmarks/<id>.json 快照；
 // 所有价格全部读自 scripts/marketing/prices.mjs（estimateVideo10s1080p），绝不手写或回退 0。
 import { note } from '../note.mjs'
-import { MODEL_SCORES_PRICE_NOTES, PRICE_CHECKED, estimateVideo10s1080p } from '../prices.mjs'
+import { MODEL_SCORES_PRICE_NOTES, MODEL_PRICE_CHECKED, estimateVideo10s1080p } from '../prices.mjs'
 import { escapeAttr, escapeText, localizedPath } from '../shell.mjs'
 import { siteTokensCss } from '../styles.mjs'
 import { formatDurationMaxText, primaryDurationOf } from './common.mjs'
@@ -687,7 +687,7 @@ export function renderScoresSection({
   const sectionTitle = hasAnyPrice
     ? (isZh ? '分数和价钱' : 'Scores & price')
     : (isZh ? '分数' : 'Scores')
-  const priceAttrs = hasAnyPrice ? ` data-model-scores-price data-checked="${PRICE_CHECKED}"` : ''
+  const priceAttrs = hasAnyPrice ? ` data-model-scores-price data-checked="${MODEL_PRICE_CHECKED}"` : ''
 
   return `<section class="block" aria-labelledby="scores"${priceAttrs} data-board="model.scores">
   <div class="wrap reading">

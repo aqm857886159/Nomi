@@ -5,11 +5,10 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { getUnpickedVideoResolution, subscribeGenerationModelDefaults } from '../../generationCanvas/model/generationModelDefaults'
-import { priceOrUnknown, priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
+import { previewTotalsWhenReady, priceOrUnknown, priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { STARTER_CLIP_SECONDS, useStarterClipPrice } from '../../generationCanvas/spend/useStarterClipPrice'
 import { V4PermissionPopover } from './AgentPanelV4Composer'
-import { previewTotalsWhenReady } from './spendCardMoney'
 import type { PermissionTier } from './agentPanelV4Types'
 
 export function AgentPanelPermissionMenu({ permission, onCard, onSelect }: {

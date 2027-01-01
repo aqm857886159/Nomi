@@ -21,7 +21,7 @@ import { resultPreviewUrl } from './parameterControlModel'
 const slotAsset = (kind: ArchetypeReferenceSlotKind): 'image' | 'video' | 'audio' =>
   kind === 'video_ref' || kind === 'source_video' ? 'video' : kind === 'audio_ref' ? 'audio' : 'image'
 
-export type ReferenceSendTally = { sent: ReferenceKindCounts; notSent: ReferenceKindCounts }
+export type ReferenceSendTally = { sent: ReferenceKindCounts; notSent: ReferenceKindCounts; heldCards?: string[] }
 
 /** 这几个生成方式里，每一样最多的那个收几件（问档案的槽声明；槽没写上限 = 不限）。 */
 export function referenceCapacity(modes: readonly Pick<ArchetypeMode, 'slots'>[]): ReferenceKindCounts {
@@ -42,8 +42,10 @@ export function referenceCapacity(modes: readonly Pick<ArchetypeMode, 'slots'>[]
  */
 export function referenceSendTally(
   node: Pick<GenerationCanvasNode, 'meta'>,
-  placement: Pick<ReferenceArrangement, 'slots' | 'parked'>,
+  placement: Pick<ReferenceArrangement, 'slots' | 'parked'> & Partial<Pick<ReferenceArrangement, 'heldCards'>>,
   connections: readonly ReferenceConnection[],
+  /** 不能当尾帧而没发的那几张按名字单说，不进「最多用几张」的报数。 */
+  nameOf: (sourceNodeId: string) => string = (id) => id,
 ): ReferenceSendTally {
   const meta = (node.meta || {}) as Record<string, unknown>
   const sent = { image: 0, video: 0, audio: 0 }
@@ -52,10 +54,11 @@ export function referenceSendTally(
   for (const { kind } of fills) sent[kind] += 1
   const sources = new Set(fills.flatMap(({ fill }) => (fill.origin.type === 'edge' ? [fill.origin.sourceNodeId] : [])))
   const seen = new Set(fills.flatMap(({ fill }) => (fill.url ? [fill.url] : [])))
+  const held = new Set(placement.heldCards ?? [])
   for (const item of connections) {
     if (sources.has(item.sourceNodeId) || (item.url && seen.has(item.url))) continue
     if (item.url) seen.add(item.url)
-    notSent[item.asset] += 1
+    if (!held.has(item.sourceNodeId)) notSent[item.asset] += 1
   }
   const sourceVideo = typeof meta.sourceVideoUrl === 'string' ? meta.sourceVideoUrl.trim() : ''
   const uploads = [
@@ -68,7 +71,7 @@ export function referenceSendTally(
     seen.add(url)
     notSent[kind] += 1
   }
-  return { sent, notSent }
+  return { sent, notSent, heldCards: [...held].map(nameOf) }
 }
 
 export function computeReferenceRowModel(args: {
@@ -84,7 +87,7 @@ export function computeReferenceRowModel(args: {
   /** 参考总数到顶了：上限是几。没到顶不给。 */
   totalLimit?: number | undefined
   /** 这次的落槽结果（和请求组装同一个推导）：unused = 发不出去的图，parked = 其中「先放一边」的旧工程残留（点一下放回在用）。 */
-  placement: Pick<ReferenceArrangement, 'slots' | 'unused' | 'parked'>
+  placement: Pick<ReferenceArrangement, 'slots' | 'unused' | 'parked' | 'heldCards'>
   showReferences: boolean
   fallbackName: (kind: AssetKind) => string
 }) {
@@ -126,6 +129,7 @@ export function computeReferenceRowModel(args: {
   const only = used.length === 1 ? used[0]! : null
   const fullMark = args.totalLimit !== undefined ? `${args.totalLimit}/${args.totalLimit}`
     : only?.max !== undefined && only.count >= only.max ? `${only.max}/${only.max}` : ''
-  const sendTally = referenceSendTally(node, args.placement, referenceConnections(node, nodes, edges))
+  const sendTally = referenceSendTally(node, args.placement, referenceConnections(node, nodes, edges),
+    (id) => nodes.find((candidate) => candidate.id === id)?.title?.trim() || args.fallbackName('image'))
   return { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark, sendTally }
 }

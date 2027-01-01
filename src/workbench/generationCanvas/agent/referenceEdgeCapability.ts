@@ -14,6 +14,7 @@
 // 跨「所有模式」union 校验(非当前模式):拒的是「这个模型根本不吃这类参考」的硬错(用户两例),
 // 不拒「模型支持但当前选错模式」的软错(那个由 availableModels 喂能力给 agent + 用户在计划卡
 // 改模式兜)——避免误伤可恢复的模式选择问题。目标未声明档案时按节点种类判断。
+import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefinition } from '../model/generationNodeKinds'
 import { nodeReferenceArm } from '../runner/nodeReferenceLayout'
@@ -141,8 +142,10 @@ export function selectConnectionEdgeMode(
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
 ): GenerationCanvasEdgeMode {
-  if (referenceAssetKindForNode(source) === 'image' && target.kind === 'video') return preferredIncomingImageEdgeMode(target, nodes, edges)
-  return 'reference'
+  if (referenceAssetKindForNode(source) !== 'image' || target.kind !== 'video') return 'reference'
+  const mode = preferredIncomingImageEdgeMode(target, nodes, edges)
+  // 角色 / 场景 / 道具卡连线不记成首帧或尾帧：记了首帧，后接的上一镜画面就排不到前面；记了尾帧，片子收在定妆图上。
+  return staysOffTail(source) && archetypeForNode(target) && (mode === 'first_frame' || mode === 'last_frame') ? 'reference' : mode
 }
 
 function edgeModeForArchetypeMode(mode: ArchetypeMode, existingEdgesToTarget: readonly GenerationCanvasEdge[]): GenerationCanvasEdgeMode {

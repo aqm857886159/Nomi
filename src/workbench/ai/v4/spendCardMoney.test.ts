@@ -174,6 +174,11 @@ describe('从谁的账户扣', () => {
     expect([short.slot.confirmLabel, short.slot.confirmReserve]).toEqual(['sendCostLowBalance.topUp', 'tier.generate(3) · 约 ¥1.83'])
     expect(short.primary).toEqual({ kind: 'topUp', vendorKey: 'apimart', url: PAYEE.topUpUrl })
     expect(short.slot.confirmIcon).toBe('external')
+    // 只有粗估时价照写、余额照写，但粗估可能比真扣的高：不说「还差」，也不把他拦去充值。
+    const guess = Object.fromEntries((['480p', '720p'] as const).map((value) => [value, { ...usd(PER_SECOND[value] * 5), kind: 'rough' }])) as unknown as Record<StarterVideoResolution, VendorPricePreview>
+    const rough = card([starterShot('480p', { prices: guess })], { payee: { ...PAYEE, balance: balance(0.1) } })
+    expect(rough.slot).toMatchObject({ confirmLabel: expect.stringContaining('约 ¥0.61'), account: { text: expect.stringContaining('account.balance') } })
+    expect(rough.primary.kind).toBe('generate')
     expect(at(balance(2.8)).primary).toMatchObject({ kind: 'generate' })
   })
 

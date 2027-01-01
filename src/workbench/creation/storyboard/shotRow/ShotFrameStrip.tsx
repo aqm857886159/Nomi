@@ -86,7 +86,7 @@ function thumbnailUrlOf(
   if (frame.source.kind === 'asset' || frame.source.kind === 'previous-tail') {
     return frame.source.binding.url || null
   }
-  return frameState?.resultUrl ?? frameImageUrls?.[frame.id] ?? null
+  return frameState?.displayUrl ?? frameImageUrls?.[frame.id] ?? null
 }
 
 function thumbDimensions(frameBox: FrameMediaBox, compact: boolean): { width: number; height: number } {

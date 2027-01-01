@@ -56,7 +56,7 @@ export function useShotFrameEditing(input: {
     const base: Record<string, string> = { ...(frameImageUrls ?? {}) }
     if (frameStates) {
       for (const [id, state] of Object.entries(frameStates)) {
-        if (state.resultUrl && !base[id]) base[id] = state.resultUrl
+        if (state.displayUrl && !base[id]) base[id] = state.displayUrl
       }
     }
     const opening = openingGeneratedFrame(shot)

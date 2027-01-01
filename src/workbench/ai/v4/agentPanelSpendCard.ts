@@ -16,10 +16,10 @@
 // 明细里的小计包含可展示的粗估。真未知另列，只有小计本身含下限时才说「至少」。
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
-import { priceTotalsText, printableQuote, printableRough, sendCostPrinted, sendCostRoughPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import { priceTotalsText, printableCost, sendCostText } from '../../generationCanvas/spend/sendCostFormat'
 import type { InterventionData } from './agentPanelV4Types'
 import {
-  spendCardAccount, spendCardConfirm, spendCardTierChoice, spendCardTierNote, spendCardTierSummary,
+  spendCardConfirm, spendCardTierChoice, spendCardTierNote, spendCardTierSummary,
   type SpendCardMoneyOptions, type SpendCardMoneyShot, type SpendCardTierChoice,
 } from './spendCardMoney'
 import { formatSeconds } from '../../generation/list/generationListMediaFacts'
@@ -34,7 +34,7 @@ export type SpendCardShotFacts = SpendCardMoneyShot & Readonly<{
   present: boolean
   /** 卡上怎么称呼这一镜：和指向元素标题行同一个名字（分镜号「镜 02」；没有分镜号就是「镜头 N」）。 */
   shotRef: string
-  /** 摘要那几样（`nodePointerSummaryFacts`：模型显示名、比例、时长秒、清晰度）。 */
+  /** 摘要那几样（`requestedSummaryFacts`：模型显示名、比例、时长秒、清晰度）。 */
   model: string
   aspect: string | null
   durationSec: number | null
@@ -305,7 +305,7 @@ export function projectSpendCard(
   view: SpendCardView,
   t: Translate,
   /**
-   * 逐镜价怎么印：和发送键同一个出口（`sendCostPrinted`），跟着界面语言与用户在发送键上选的单位走。
+   * 逐镜价怎么印：和发送键同一个出口（`sendCostText`），跟着界面语言与用户在发送键上选的单位走。
    * 必填：漏传不会报错，只会悄悄按某个默认语言 / 单位印，和键上那一格对不上。
    */
   options: SpendCardMoneyOptions,
@@ -382,12 +382,6 @@ export function projectSpendCard(
     }
   }
 
-  const funding = (items: readonly SpendCardShotFacts[]) => {
-    const account = spendCardAccount(items, money, t)
-    const topUp = account?.short && options.payee?.topUpUrl ? { vendorKey: options.payee.vendorKey, url: options.payee.topUpUrl } : undefined
-    return { account, topUp }
-  }
-
   const showFailure = (failed: Entry): SpendCardModel => {
     const shown = attentionView(failed, entries, t)
     const dismissLabel = t('agentPanelV4.spendCard.decline')
@@ -395,8 +389,8 @@ export function projectSpendCard(
     // 重试时参数可能已改，按这次会交的镜头重新报。等新价时不把暂留的旧数当成新价。
     const next = shown.retryFacts
     const waiting = Boolean(next && view.repricing)
-    const { account, topUp } = funding(next && !waiting ? next : [])
-    const confirm = next && !waiting ? spendCardConfirm(shown.confirmLabel, next, undefined, money, t).label : shown.confirmLabel
+    const confirm = next && !waiting ? spendCardConfirm(shown.confirmLabel, next, undefined, money, t) : undefined
+    const { account, topUp } = confirm ?? {}
     // 失败行要留给原因；几镜档位不同，就把各自的档位留在这条摘要里。
     const summary = next && join([
       spendCardCommonParams(next, t),
@@ -411,7 +405,7 @@ export function projectSpendCard(
         failed: true as const,
         dismissLabel,
         ...(account ? { account } : {}),
-        confirmLabel: topUp ? t('generationCommon.composer.sendCostLowBalance.topUp') : confirm,
+        confirmLabel: topUp ? t('generationCommon.composer.sendCostLowBalance.topUp') : confirm?.label ?? shown.confirmLabel,
         ...(topUp ? { confirmIcon: 'external' as const } : {}),
         ...(shown.primary.kind === 'locate' ? { confirmIcon: 'locate' as const } : {}),
         ...(view.busy || retryEmpty || waiting ? { actionsDisabled: true as const } : {}),
@@ -434,15 +428,12 @@ export function projectSpendCard(
   const film = view.film ?? undefined
   const action = (film && filmConfirmLabel(film, sendable.map((entry) => entry.shot.nodeId!), t))
     ?? confirmAction({ count, single, remaining, video: saysVideo, tiered: Boolean(tier) }, t)
-  const { account, topUp } = funding(asking)
   const confirm = spendCardConfirm(action, asking, tier, money, t)
-  const { totals } = confirm
+  const { account, topUp, totals } = confirm
   // 逐镜沿用发送键的印法，按印出来的字和单位判断是否同价。
   const printed = tier ? [] : asking.map(({ price }) => {
-    const rough = printableRough(price)
-    if (rough) return sendCostRoughPrinted(rough, options.locale, options.unit, t)
-    const quote = printableQuote(price)
-    return quote ? sendCostPrinted(quote, options.locale, options.unit, t) : null
+    const cost = printableCost(price)
+    return cost ? sendCostText(cost, options.locale, options.unit, t) : null
   })
   const known = printed.filter((item): item is NonNullable<typeof item> => item !== null)
   const uniformKnown = known.length > 0 && known.every((item) => item.text === known[0]!.text && item.unit === known[0]!.unit)

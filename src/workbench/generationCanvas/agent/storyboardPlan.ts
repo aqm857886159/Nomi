@@ -1,4 +1,4 @@
-import { autoReferenceFromCanvas } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { autoReferenceFromCanvas, upgradeShotReferenceUrls } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { resolveFrameModel } from '../../creation/storyboard/shotRow/shotRowModel'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
@@ -423,7 +423,8 @@ export function prepareStoryboardPlanMaterialization(
   // 布局按数组顺序排格子，若 LLM 把镜头乱序吐出来，画布空间顺序就会与镜头编号错位。钉死「数组序=镜序」。
   const orderedShots = [...plan.shots].sort((a, b) => a.index - b.index)
   for (const shot of orderedShots) {
-    const row = buildShotRowNodes(plan, shot, { ...options, mode: shotLandingMode(shot, options) })
+    const resolvedShot = upgradeShotReferenceUrls(shot, nodesOnCanvas)
+    const row = buildShotRowNodes(plan, resolvedShot, { ...options, mode: shotLandingMode(resolvedShot, options) })
     nodes.push(...row.nodes)
     edges.push(...row.edges)
   }

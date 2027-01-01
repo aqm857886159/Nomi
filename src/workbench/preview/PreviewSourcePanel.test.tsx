@@ -109,6 +109,36 @@ describe('片库', () => {
     }
   })
 
+  it('多版镜头的「N 版」角标放在上沿、镜号右边，不和右下角时长抢底边', async () => {
+    const takes = Array.from({ length: 12 }, (_, i) => ({
+      id: `r-${i + 1}`, type: 'video', url: `https://example.test/take-${i + 1}.mp4`, thumbnailUrl: `https://example.test/take-${i + 1}.jpg`, durationSeconds: 5,
+    }))
+    const multiTake = {
+      ...shots(1)[0],
+      id: 'node-multi',
+      categoryId: 'shots',
+      shotIndex: 9,
+      meta: { videoWidth: 720, videoHeight: 1280 },
+      result: takes[0],
+      history: takes,
+    } as unknown as GenerationCanvasNode
+    await open(0)
+    await act(async () => useGenerationCanvasStore.setState({ nodes: [multiTake] }))
+    const card = cards()[0]
+    const topRow = card.querySelector<HTMLElement>('[data-media-top-row="true"]')
+    const shotNum = topRow?.querySelector<HTMLElement>('[data-shot-number="true"]')
+    const versions = topRow?.querySelector<HTMLElement>('[data-shot-versions="true"]')
+    const duration = card.querySelector<HTMLElement>('[data-shot-duration]')
+    expect(topRow?.className).toContain('top-[5px]')
+    expect(topRow?.className).not.toContain('bottom-')
+    expect(shotNum?.textContent).toBe('09')
+    expect(versions?.textContent).toBe(i18n.t('previewSource.shots.versions', { count: 12 }))
+    expect(versions?.className).toContain('whitespace-nowrap')
+    expect(duration?.className).toContain('bottom-[5px]')
+    expect(duration?.className).toContain('right-[5px]')
+    expect(topRow?.contains(duration!)).toBe(false)
+  })
+
   it('字幕那一页：点一句就跳过去并选中它', async () => {
     await open(1, [clip('a', 'node-1', 0, 150)])
     await act(async () => useWorkbenchStore.getState().setPreviewSourceTab('captions'))

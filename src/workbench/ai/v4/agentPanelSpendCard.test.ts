@@ -223,6 +223,16 @@ describe('付费卡投影 · 等人决定', () => {
       .toBe(priceTotalsText(priceTotalsForDisplay(prices.map((price) => ({ vendorKey: 'apimart', price }))), 'zh-CN', unit, t).amount)
   })
 
+  it('只有粗估的那一镜照样印「约」：按钮、逐镜那一格和它发送键上写的是同一句', () => {
+    const rough: VendorPricePreview = { kind: 'rough', mediaKind: 'video', basis: 'input-media-assumed', sourceReason: 'input-media', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 0.34, credits: 3.4, creditsConversionAsOf: '2026-11-23', source: 'snapshot' }
+    const onSendKey = sendCostRoughPrinted(rough, 'zh-CN', 'credits', t)
+    expect(project([shot(1)], [facts(1, { price: rough })]).slot.confirmLabel).toBe(`agentPanelV4.spendCard.generate · ${onSendKey.text}`)
+    const two = project([shot(1), shot(2)], [facts(1), facts(2, { price: rough })])
+    expect(two.slot.price?.perItem[1]).toMatchObject({ amount: onSendKey.text, unit: onSendKey.unit })
+    expect(two.slot.price?.summary, '粗估不算「价未知」').toBeUndefined()
+    expect(two.slot.confirmLabel).toContain(aboutCredits('4.1'))
+  })
+
   it('美元价与点数价印出来不一样就算不同价（不比内部数，比印出来的那一格）；跨单位分桶不相加', () => {
     const usdOnly: VendorPricePreview = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 0.07, source: 'snapshot' }
     const card = project([shot(1), shot(2)], [facts(1), facts(2, { price: usdOnly })])

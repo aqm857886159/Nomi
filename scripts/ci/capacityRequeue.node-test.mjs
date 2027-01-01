@@ -138,6 +138,13 @@ test('main：不重排时绝不 POST；push 事件只认 main 当前头；fork P
   assert.equal(runMain({}, prRun({ pull_requests: [] })).result.requeue, false)
 })
 
+test('main：头已经换了 / 已经补过一次，一次注解都不问（省整仓接口额度）', () => {
+  const asked = (r) => r.calls.filter(([, p]) => p.includes('/annotations')).length
+  assert.equal(asked(runMain({ head: 'c'.repeat(40) })), 0)
+  assert.equal(asked(runMain({}, prRun({ run_attempt: 2 }))), 0)
+  assert.ok(asked(runMain()) > 0)
+})
+
 test('main：API 出错不抛、不重排', () => {
   const { result, calls, out } = runMain({ fail: true })
   assert.equal(result.requeue, false)

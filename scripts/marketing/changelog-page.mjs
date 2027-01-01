@@ -1,12 +1,14 @@
 // 更新日志独立页（/changelog 与 /en/changelog）。
-// 以正式 .md 文件枚举版本。有亮点清单时直接消费同一导出，旧版解析 Markdown。
+// 只列已经发了正式版的版本：和提示词、技能认同一处（site-data.json 的 releasedVersion）。说明可以先进仓，发版后刷新那份记录，它自己就出来。
+// 有亮点清单时直接消费同一导出，旧版解析 Markdown。
 // 日期优先读正文日期行，缺失时读已提交的 marketing/data/release-dates.json（由 pnpm run site:refresh-releases 从 git 标签刷新），构建期不读 git。
 // 无主题筛选（协调 2026-12-12 方案 A 裁决：发版说明无主题标记，按版本倒序展示）。
 import fs from 'node:fs'
 import { changelogEntry, releaseManifest } from '../prepare-release-showcase.mjs'
+import { isReleasedForSite } from '../site/released-version.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { contentByLocale } from './content.mjs'
+import { contentByLocale, shared } from './content.mjs'
 import { renderBreadcrumbs, renderDownloadBand, renderJump } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
@@ -263,10 +265,11 @@ export function parseReleaseNote(version, raw, tagDate = '') {
   }
 }
 
-export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = readCommittedReleaseDates() } = {}) {
+export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = readCommittedReleaseDates(), releasedVersion = shared.version } = {}) {
   const files = fs.readdirSync(notesDir)
     .filter((name) => OFFICIAL_RELEASE_FILE.test(name))
     .map((name) => name.replace(/\.md$/, ''))
+    .filter((version) => isReleasedForSite(version, releasedVersion))
     .sort(compareSemverDesc)
   return files.map((version, index) => {
     const manifest = releaseManifest(version, notesDir)

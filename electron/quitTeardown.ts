@@ -35,6 +35,16 @@ type QuitDrain = {
   critical: boolean;
 };
 
+/**
+ * 退出的最后一步，全程只有一个（装更新）：别的都存好、关干净以后才跑，谁登记得再晚也排不到它后面。
+ * reopen = 退出以后要不要再打开；handOver(true) = 安装程序起来了，由它开，退出的主人不再自己开。
+ */
+export type QuitFinalStep = {
+  name: string;
+  run: (reopen: boolean, handOver: (taken: boolean) => void) => void | Promise<void>;
+  timeoutMs: number;
+};
+
 export interface QuitTeardownDependencies {
   disposeBackgroundLifecycle(): void;
   stopDesktopCapabilityCore(): void;
@@ -64,7 +74,9 @@ let teardownStarted = false;
 let releaseTeardown: (() => void) | undefined;
 let ownerApp: QuitLifecycleApp | undefined;
 let requestedExitCode: number | undefined;
-let relaunchAfterExit = false;
+let finalStep: QuitFinalStep | null = null;
+// 退出以后要不要再打开，只记在这里：点了「重启以更新」，或退出途中又被叫回来。由谁开（自己 / 安装程序）到最后才定。
+let reopenWanted = false;
 let exitWithCriticalDrains: ((reason: string) => void) | undefined;
 const BUILTIN_FAST_DRAIN_TIMEOUT_CAP_MS = 250;
 const BUILTIN_FAST_DRAIN_COUNT = 3;
@@ -76,6 +88,10 @@ export function registerQuitDrain(name: string, drain: () => void | Promise<void
   const entry = { name, drain, required: options.required ?? true, timeoutMs: options.timeoutMs, critical: options.critical ?? false } satisfies QuitDrain;
   registeredDrains.set(name, entry);
   return () => { if (registeredDrains.get(name) === entry) registeredDrains.delete(name); };
+}
+
+export function setQuitFinalStep(step: QuitFinalStep | null): void {
+  finalStep = step;
 }
 
 /** 登记一个「退出开始时」要读的布尔事实（如「还有导出 / 任务在跑吗」）；读不出来按 true。 */
@@ -107,20 +123,24 @@ function requireOwner(): QuitLifecycleApp {
   return ownerApp;
 }
 
-/** Normal quit: Electron closes windows (close confirmation applies), then the owner drains. */
-export function requestQuit(options: { exitCode?: number } = {}): void {
+/**
+ * Normal quit: Electron closes windows (close confirmation applies), then the owner drains.
+ * reopen = 用户点的就是「重启」：不再问他要不要关，退出以后再打开。
+ */
+export function requestQuit(options: { exitCode?: number; reopen?: true } = {}): void {
   const app = requireOwner();
   if (options.exitCode !== undefined) requestedExitCode = options.exitCode;
+  if (options.reopen) reopenWanted = true;
   app.quit();
 }
 
-/**
- * The main-window owner was asked to bring the window back while the app is already quitting: start one
- * fresh instance after this process exits (Electron starts one instance per `relaunch` call, so the owner
- * of the exit calls it once in `finish`). An update install turns it back off: the installer relaunches.
- */
-export function setRelaunchAfterExit(enabled: boolean): void {
-  relaunchAfterExit = enabled;
+/** The main-window owner was asked to bring the window back while the app is already quitting. */
+export function reopenAfterExit(): void {
+  reopenWanted = true;
+}
+
+export function isReopenWanted(): boolean {
+  return reopenWanted;
 }
 
 /** Exit without asking anyone: bounded critical drains, then app.exit(0). */
@@ -142,6 +162,7 @@ export function resetQuitRequest(): void {
   if (!teardownStarted) {
     quitRequested = false;
     requestedExitCode = undefined;
+    reopenWanted = false;
   }
 }
 
@@ -156,7 +177,8 @@ export function resetQuitTeardownForTests(): void {
   teardownStarted = false;
   ownerApp = undefined;
   requestedExitCode = undefined;
-  relaunchAfterExit = false;
+  finalStep = null;
+  reopenWanted = false;
   exitWithCriticalDrains = undefined;
 }
 
@@ -223,6 +245,7 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
   let deadlineAt = Infinity;
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
   let finished = false;
+  let installerReopens = false;
   let unattended: { reason: string; timeoutMs: number; pending: Promise<boolean[]> } | undefined;
 
   const stop = () => {
@@ -246,7 +269,7 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
       : !drains ? "deadline" : drains.timedOut ? "step-timeout" : "completed";
     const code = unattended ? 0 : requestedExitCode ?? 0;
     onReceipt?.("quit-exit", { reason, code, ms: Date.now() - teardownStartedAt });
-    if (relaunchAfterExit) app.relaunch?.();
+    if (reopenWanted && !installerReopens) app.relaunch?.();
     app.exit(code);
   };
 
@@ -267,6 +290,11 @@ export function installQuitTeardown(app: QuitLifecycleApp, dependencies: QuitTea
       } else if (await drain(entry)) {
         timedOut = true;
       }
+    }
+    const last = finalStep;
+    if (last && !unattended && !finished) {
+      const run = () => last.run(reopenWanted, (taken) => { installerReopens = taken; });
+      if (await drain({ name: last.name, drain: run, required: true, timeoutMs: last.timeoutMs, critical: false })) timedOut = true;
     }
     // An unattended request can arrive during any step. Join it even after an earlier timeout.
     if (unattended && (await unattended.pending).some(Boolean)) timedOut = true;

@@ -70,7 +70,7 @@ export const ROW_STATES: readonly LabState[] = [
     source: '合同 §2.3 动作条移到图下方 / §2.9 变体入口 / §2.10 产出 @tag / §3.1 done',
     coverage: 'shell',
     render: () => RowStage({
-      exec: { status: 'done', resultUrl: STILL_ROOFTOP },
+      exec: { status: 'done', displayUrl: STILL_ROOFTOP },
       outputTag: '镜01',
       variants: LAB_VARIANTS,
       adoptedVariantId: 'v2',
@@ -82,7 +82,7 @@ export const ROW_STATES: readonly LabState[] = [
     source: '合同 §3.1 locked / §3.3 批量参与度',
     coverage: 'shell',
     render: () => RowStage({
-      exec: { status: 'locked', resultUrl: STILL_ROOFTOP, locked: true },
+      exec: { status: 'locked', displayUrl: STILL_ROOFTOP, locked: true },
       outputTag: '镜01',
     }),
   },
@@ -94,7 +94,7 @@ export const ROW_STATES: readonly LabState[] = [
     render: () => RowStage({
       exec: {
         status: 'done',
-        resultUrl: STILL_NEON,
+        displayUrl: STILL_NEON,
         changedRefs: [{ id: 'a-linwei', kind: 'character', name: '林薇', description: '', carrier: 'visual' }],
       },
       outputTag: '镜01',
@@ -129,7 +129,7 @@ export const ROW_STATES: readonly LabState[] = [
       <AutoClick selector="[data-storyboard-variants]">
         {RowStage({
           clip: false,
-          exec: { status: 'done', resultUrl: STILL_ROOFTOP },
+          exec: { status: 'done', displayUrl: STILL_ROOFTOP },
           outputTag: '镜01',
           variants: LAB_VARIANTS,
           adoptedVariantId: 'v2',
