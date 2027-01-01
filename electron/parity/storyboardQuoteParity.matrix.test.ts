@@ -97,7 +97,7 @@ import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runn
 import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import type { GenerationCanvasEdge } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { installFetchCapture, type FetchCapture } from "./generationParityTestUtils";
-import { answerUploads, mismatches, offers, original, parameterCells, pictureAt, pictureCells, pricedAs, receivedBy, shownParams, small, spokenOrder, wordsNaming, type Picture, type Role, type Shown } from "./shownQuotedSent.testkit";
+import { answerUploads, mismatches, offers, original, parameterCells, pictureAt, pictureCells, picturesSent, pricedAs, receivedBy, shownParams, small, spokenOrder, wordsNaming, type Picture, type Role, type Shown } from "./shownQuotedSent.testkit";
 import { OLD_SHOTS, oldProjects, openOldProject, STORES, type OldShot, type StoredWhere } from "./oldProjectReferences.testkit";
 
 const VENDOR = "apimart";
@@ -551,24 +551,49 @@ describe("分镜表报价 = 真要发的那一份", () => {
     }
     return wrong;
   }
+  /** 每一镜数三样：看见几张、连到它的线几条、发出去几张。一张图只该有一条线，多出来就算错，哪怕发出去的张数碰巧对。 */
+  async function countedOnCards(when: string): Promise<string[]> {
+    const row = rows.find((candidate) => candidate.modelKey === SEEDREAM_55)!;
+    const { nodes, edges } = canvas();
+    const sent = await sentFromCanvas(OLD_SHOTS.map(({ id }) => `shot-${id}`), false);
+    const wrong: string[] = [];
+    for (const { id, pictures } of OLD_SHOTS) {
+      const node = nodes.find((candidate) => candidate.id === `shot-${id}`)!;
+      const request = sent.get(node.id);
+      const count = { 看见: (await shownOnCard(row, node, { nodes, edges })).pictures.length, 线: edges.filter(({ target }) => target === node.id).length,
+        发出去: request && !(request instanceof Error) ? picturesSent(await receivedBy(capture, request)) : 0 };
+      if (count.看见 === pictures.length && count.线 <= pictures.length && count.发出去 === pictures.length) continue;
+      wrong.push(`${when} · ${id}：放了 ${pictures.length} 张，看见 ${count.看见} 张，线 ${count.线} 条，发出去 ${count.发出去} 张`);
+    }
+    return wrong;
+  }
   // 两种存法各跑一遍、分开报：用户的项目是「图在本机」，「图在网上」坏了不等于他那种也坏。
   for (const where of Object.keys(STORES) as StoredWhere[]) describe(`老项目 · ${where}`, () => {
     it("重新打开以后：图、价、第几张都和他看见的一样", async () => {
-      const release = await openOldProject(where, "reopened");
+      const { release } = await openOldProject(where, "reopened");
       const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
       release();
       expect(wrong, wrong.join("\n")).toEqual([]);
     }, 60_000);
 
+    it("重开一次、存好关掉再重开一次：一张图还是一条线，看见几张就发几张", async () => {
+      const { release, saveAndReopen } = await openOldProject(where, "reopened");
+      const wrong = await countedOnCards("重开一次");
+      await saveAndReopen();
+      wrong.push(...await countedOnCards("重开两次"));
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
+
     it("上次没存完就退了，接回来的那几镜也一样", async () => {
-      const release = await openOldProject(where, "tail");
+      const { release } = await openOldProject(where, "tail");
       const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
       release();
       expect(wrong, wrong.join("\n")).toEqual([]);
     }, 60_000);
 
     it("窗口一直开着没重开：老分镜表这会儿落成卡、再复制一张，直接从画布发也一样", async () => {
-      const release = await openOldProject(where, "table");
+      const { release } = await openOldProject(where, "table");
       const { plan } = useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc![0]!;
       const landed = new Map<string, string>();
       for (const row of await rowsOf(plan)) landed.set(row.shot.shotId!, (await materializeShotRow(context(plan), row.shot, row.mode)).shotNodeId);
@@ -586,7 +611,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     }, 60_000);
 
     it("记着的小图地址在画布上对不上哪张素材：要么认回原图、四样都对，要么一次不发并说出为什么", async () => {
-      const release = await openOldProject(where, "moved");
+      const { release } = await openOldProject(where, "moved");
       const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`, true);
       release();
       expect(wrong, wrong.join("\n")).toEqual([]);

@@ -14,12 +14,14 @@ import { vi } from "vitest";
 import { readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
 import { appendEvents, readRecoveryTail, resetEventLogStateForTests } from "../events/eventLogRepository";
 import { readProjectForOpening } from "../projects/projectOpenRead";
-import { projectDirById } from "../projects/repository";
+import { projectDirById, saveProject } from "../projects/repository";
 import { referenceListPatch } from "../shared/canvas/canvasReferenceList";
+import type { ProjectSaveCommand } from "../shared/contracts/projectSave";
 import { encodeMention } from "../shared/storyboard/promptMentions";
 import { createWorkbenchProjectPersistenceService } from "../../src/workbench/project/projectPersistenceService";
 import { createDefaultWorkbenchProjectPayload } from "../../src/workbench/project/projectRecordSchema";
 import type { PlanShot } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
+import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import type { StoryboardDesign } from "../../src/workbench/workbenchTypes";
 import { ONLINE, onThisMachine, type PictureStore } from "./shownQuotedSent.testkit";
 
@@ -91,20 +93,42 @@ function putPicturesIn(projectId: string): void {
   }
 }
 
-/** 像用户那样打开其中一份；返回收尾。 */
-export async function openOldProject(where: StoredWhere, name: OldProject): Promise<() => void> {
+export type OpenedOldProject = {
+  release(): void;
+  /** 他动了一下卡、存好、关掉，再打开一次：存盘走真写盘那条路，第二次读的是上一次存下来的样子。 */
+  saveAndReopen(): Promise<void>;
+};
+/** 像用户那样打开其中一份。 */
+export async function openOldProject(where: StoredWhere, name: OldProject): Promise<OpenedOldProject> {
   const id = idOf(where, name);
   const store = STORES[where](id);
   if (where === "图在本机") putPicturesIn(id);
   // 第一笔已经存进盘了（盘上记着接到第 1 笔），第二笔没来得及。
   if (name === "tail") appendEvents(id, [onlySources(store), whole(store)].map((snapshot, index) => ({ id: `canvas-${index + 1}`, source: "user", type: "canvas.snapshot.restored", payload: { snapshot } })));
   const storage = new Map<string, string>();
+  const save = async (projectId: string, command: ProjectSaveCommand) => ({ ok: true, value: await saveProject(projectId, command) });
   vi.stubGlobal("window", Object.assign(new EventTarget(), {
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
-    nomiDesktop: { projects: { readAsync: readProjectForOpening }, events: { recoveryTail: readRecoveryTail } }, setTimeout, clearTimeout,
+    nomiDesktop: { projects: { readAsync: readProjectForOpening, save }, events: { recoveryTail: readRecoveryTail } }, setTimeout, clearTimeout,
   }));
-  const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true });
-  const opened = await service.hydrateProject(id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async (wanted) => ({ record: await readProjectForOpening(wanted) as never }) });
-  if (!opened) throw new Error("老项目没打开");
-  return resetEventLogStateForTests;
+  const open = async () => {
+    const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true });
+    const project = await service.hydrateProject(id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async (wanted) => ({ record: await readProjectForOpening(wanted) as never }) });
+    if (!project) throw new Error("老项目没打开");
+    return { service, project };
+  };
+  let { service, project } = await open();
+  return {
+    release: resetEventLogStateForTests,
+    async saveAndReopen() {
+      const failures: unknown[] = [];
+      const close = service.bindProjectPersistence({ project, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: (error) => failures.push(error) });
+      const card = useGenerationCanvasStore.getState().nodes[0]!;
+      useGenerationCanvasStore.getState().updateNode(card.id, { title: `${card.title} 改` });
+      await close();
+      const onDisk = (await readProjectForOpening(id))?.payload as { generationCanvas?: { nodes?: Array<{ id: string; title?: string }> } } | undefined;
+      if (failures.length || onDisk?.generationCanvas?.nodes?.find((node) => node.id === card.id)?.title !== `${card.title} 改`) throw new Error(`没存进盘：${String(failures[0] ?? "盘上还是上一版")}`);
+      ({ service, project } = await open());
+    },
+  };
 }

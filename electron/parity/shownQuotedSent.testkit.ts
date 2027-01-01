@@ -91,6 +91,9 @@ function picturesIn(leaves: readonly Leaf[]): Array<{ name: string; role?: Role 
   });
 }
 
+/** 供应商收到几张图。 */
+export const picturesSent = (body: unknown): number => picturesIn(leavesOf(body)).length;
+
 const list = (pictures: readonly { name: string; role?: Role }[]) => `[${pictures.map(({ name, role }) => (role && role !== "参考" ? `${role} ${name}` : name)).join("、")}]`;
 
 /** 报价按什么算的。`null` = 这一份官方价目报不出数（键上写「价未知」），没有数就没有能对的。 */
