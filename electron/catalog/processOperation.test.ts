@@ -6,6 +6,7 @@ const runDreaminaCli = vi.fn();
 const resolveDreaminaBin = vi.fn(() => "/fake/bin/dreamina");
 vi.mock("./dreaminaCli", () => ({
   runDreaminaCli: (...args: unknown[]) => runDreaminaCli(...args),
+  isDreaminaInstalled: () => true,
   resolveDreaminaBin: () => resolveDreaminaBin(),
 }));
 // Codex 本机生图同样整体换掉：这个文件里从不真起 codex 进程（真起会花本机账号的额度）。
@@ -42,6 +43,7 @@ vi.mock("../ai/antigravityTask", () => ({
 }));
 
 import { executeProcessOperation } from "./processOperation";
+import { dreaminaStatus, isDreaminaConnected } from "./dreaminaLoginIpc";
 import { DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
 import {
   valuesFromMapping,
@@ -257,9 +259,16 @@ describe("executeProcessOperation", () => {
     await expect(call(["text2video", "--prompt=cat"])).rejects.toThrow(/会员.*授权|授权.*会员|开通即梦会员/);
   });
 
-  it("exit=0 但只吐错误行（登录态失效 authsdk）→ 抛登录指引，不再当「仍在生成」空转（2026-07-06 群反馈根因）", async () => {
+  it("exit=0 的传输报错不能撤销登录，明确拒绝时才撤下渠道", async () => {
+    runDreaminaCli.mockResolvedValueOnce({ code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 8 }), stderr: "" });
+    await dreaminaStatus();
+    expect(isDreaminaConnected()).toBe(true);
     runDreaminaCli.mockResolvedValue({ code: 0, stdout: "", stderr: "authsdk: refresh failed: protocol transport: do request" });
+    await expect(call(["text2video", "--prompt=cat"])).rejects.toThrow(/网络|连接/);
+    expect(isDreaminaConnected()).toBe(true);
+    runDreaminaCli.mockResolvedValue({ code: 0, stdout: "", stderr: "please login first" });
     await expect(call(["text2video", "--prompt=cat"])).rejects.toThrow(/登录/);
+    expect(isDreaminaConnected()).toBe(false);
   });
 
   it("exit=0 但输出是合规拦截（AigcComplianceConfirmationRequired）→ 抛网页授权指引", async () => {

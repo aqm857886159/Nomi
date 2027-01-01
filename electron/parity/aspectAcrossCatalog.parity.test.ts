@@ -17,6 +17,8 @@ vi.mock("electron", async () => {
   const { electronStub } = await import("./parityElectronMock");
   return electronStub(rootDir);
 });
+vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock")).dreaminaCliStub());
+vi.mock("../hardenedFetch", async () => (await import("./parityElectronMock")).parityImageFetchStub("https://assets.example.com/aspect/"));
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
@@ -38,6 +40,7 @@ import { buildWorld } from "../../tests/world";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
 import { BUILTIN_VENDOR_SEEDS } from "../catalog/builtinVendorSeeds";
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { EVERY_VARIANT, rescopeArchetypeVariant, resolveArchetypeVariant, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
 import { aspectRatioControlsOf, isAutoOptionValue, placeAspectRatio, readAspectRatioGeometry, shapeControlKey } from "../shared/aspectRatioValue";
@@ -74,6 +77,7 @@ const world = buildWorld({
     [key, { ...makeApiKeyRecordFromPlain(`sk-parity-${key}`, key, true, NOW, NOW) }])),
 });
 const leaveWorld = world.activate();
+await dreaminaStatus();
 const catalogModels = listModelCatalogModels();
 catalogRows.models = catalogModels;
 catalogRows.vendors = listModelCatalogVendors();
@@ -134,7 +138,7 @@ function sendsPortrait(record: Awaited<ReturnType<typeof driveEngineA>>): boolea
  * 值 = 失败原话里认得出的一段；哪天发得出去了这条会红，从这里删掉。
  */
 const UNSENDABLE: Record<string, string> = {
-  // 命令行接入，不走 fetch，本机没装那个命令行。
+  // 命令行接入由离线夹具拦住实际发送。
   "dreamina · dreamina-seedance-2.0 · t2v": "即梦 CLI",
   "dreamina · dreamina-seedance-2.0 · multimodal": "即梦 CLI",
   "dreamina · dreamina-image · t2i": "即梦 CLI",

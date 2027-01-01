@@ -12,7 +12,8 @@ import { billingKindForTaskKind, type HttpOperation, type ProfileKind } from "./
 import { localizedAssetTypeOf, type LocalizedAssetType } from "../assets/localizedAsset";
 import { runDreaminaCli, resolveDreaminaBin } from "./dreaminaCli";
 import { logWarn } from "../logging/logger";
-import { normalizeDreaminaOutput, buildMultiframeArgs, splitTransitionLines, describeDreaminaFailure } from "./dreaminaCodec";
+import { normalizeDreaminaOutput, buildMultiframeArgs, splitTransitionLines, describeDreaminaFailure, isLoginExpired, isNotMaestroVip } from "./dreaminaCodec";
+import { dreaminaStatus, invalidateDreaminaConnection, isDreaminaConnected } from "./dreaminaLoginIpc";
 import { renderTemplateValue } from "../ai/requestPipeline";
 import { contentTypeFromPath } from "../assets/assetPaths";
 import { materializeInputFiles } from "./dreaminaInputFiles";
@@ -93,8 +94,12 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
 
   const bin = resolveDreaminaBin();
   if (!bin) {
+    invalidateDreaminaConnection();
     throw new Error("未找到即梦 CLI（dreamina）。请在「模型设置 · 即梦会员」卡里一键安装，或终端运行 curl -fsSL https://jimeng.jianying.com/cli | bash。");
   }
+
+  // 外部助手可能从未激活过窗口。只为新任务补查一次，仍未知就由 CLI 自己答复。
+  if (input.stage === "create" && isDreaminaConnected() === undefined) await dreaminaStatus();
 
   // 输入文件吞入：把槽给的资产 URL 物化成本地路径写回 params[expose]（spawn 后清理 temp）。
   const tempInputs: string[] = [];
@@ -145,8 +150,8 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
     const normalized = normalizeDreaminaOutput(ran.stdout, ran.stderr);
 
     // 「三无」（submit_id / gen_status / 结果媒体全解析不到）= 这次调用没产生任何可用信息 = 真·调用失败，
-    // **不看退出码**。实测（2026-07-06）现役 CLI 会 exit=0 只吐一行错误文本——登录态失效
-    // （authsdk: refresh failed）、首用合规拦截（AigcComplianceConfirmationRequired）等；旧判定只拦
+    // **不看退出码**。实测（2026-07-06）现役 CLI 会 exit=0 只吐一行错误文本——账号刷新失败
+    // （包括网络中断）、首用合规拦截（AigcComplianceConfirmationRequired）等；旧判定只拦
     // exit≠0，这类被 taskStatusFromResponse 兜成 queued → 节点「仍在生成」空转到 20 分钟硬超时
     // （群用户报「扣了积分一直生成不出来」的 Nomi 侧根因）。describeDreaminaFailure 按输出签名给
     // 人话指引（会员/首用授权/登录态/网络），其余原话透传。非会员静默失败（exit=1、输出全空）同样
@@ -155,6 +160,8 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
       normalized.submitId || normalized.genStatus || normalized.remoteUrls.length || normalized.localPaths.length,
     );
     if (!hasAnySignal) {
+      const diagnostic = [ran.stdout, ran.stderr].join("\n");
+      if (isLoginExpired(diagnostic) || isNotMaestroVip(diagnostic)) invalidateDreaminaConnection();
       throw new Error(describeDreaminaFailure(ran.code, ran.stdout, ran.stderr));
     }
 

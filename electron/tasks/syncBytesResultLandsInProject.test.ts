@@ -64,7 +64,13 @@ vi.mock("../capabilityCore/rendererBridge", async (importOriginal) => ({
 const processRuns: string[] = [];
 vi.mock("../catalog/dreaminaCli", () => ({
   resolveDreaminaBin: () => "/synthetic/dreamina",
-  runDreaminaCli: async () => ({ code: 0, stderr: "", stdout: JSON.stringify({ submit_id: "process-1", gen_status: "success", results: [{ file_path: processOutput }] }) }),
+  isDreaminaInstalled: () => true,
+  runDreaminaCli: async (args: readonly string[]) => ({
+    code: 0, stderr: "",
+    stdout: JSON.stringify(args[0] === "user_credit"
+      ? { user_id: 7, total_credit: 80 }
+      : { submit_id: "process-1", gen_status: "success", results: [{ file_path: processOutput }] }),
+  }),
 }));
 vi.mock("../catalog/processOperation", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../catalog/processOperation")>();

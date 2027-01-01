@@ -431,7 +431,7 @@ export function isNetworkTimeout(text: string): boolean {
 
 /** dreamina 输出/报错里是否含「非高级会员」闸（生成被拒的诚实信号）。 */
 export function isNotMaestroVip(text: string): boolean {
-  return /not maestro vip|maestro vip|没有 dreamina_cli 使用权限|会员|membership|subscrib/i.test(String(text || ""));
+  return /not maestro vip|没有 dreamina_cli 使用权限|(?:未开通|不是|非|需要|仅限|请开通|请升级至)(?:高级)?会员|membership (?:required|expired)|please subscribe/i.test(String(text || ""));
 }
 
 /**
@@ -443,10 +443,9 @@ export function isComplianceConfirmationRequired(text: string): boolean {
   return /AigcComplianceConfirmationRequired|ComplianceConfirmationRequired|内容安全.*授权|授权确认/i.test(String(text || ""));
 }
 
-/** 是否命中「登录态失效/未登录」签名。实测（2026-07-06）：token 刷新失败时 CLI **exit=0** 只打
- *  `authsdk: refresh failed: protocol transport: do request` 一行——必须按文本识别，不能靠退出码。 */
+/** 传输失败也会打印 authsdk: refresh failed。只有明确的账号拒绝才撤下模型。 */
 export function isLoginExpired(text: string): boolean {
-  return /authsdk|refresh failed|not logged in|please login|login required|未登录|登录已过期|token (expired|invalid)/i.test(String(text || ""));
+  return /not logged in|please log ?in|login required|未检测到有效登录态|未登录|登录(?:已)?过期|登录态失效|token (?:expired|invalid)/i.test(String(text || ""));
 }
 
 /**
@@ -471,6 +470,9 @@ export function describeDreaminaFailure(code: number, stdout: string, stderr: st
   }
   if (isLoginExpired(text)) {
     return "即梦登录态失效或未登录：请到「模型接入 · 即梦会员」卡重新登录（或终端运行 dreamina login），完成后重试。";
+  }
+  if (/authsdk|refresh failed|protocol transport/i.test(text)) {
+    return "暂时无法确认即梦账号状态，请检查网络连接，并先在即梦的生成记录中确认这次任务是否已提交。";
   }
   if (!text) {
     // 静默失败：CLI 给不出原因。保留会员/授权两条高频指引，同时补上参数组合与服务端异常的排查方向。
