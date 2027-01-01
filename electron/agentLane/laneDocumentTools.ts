@@ -3,6 +3,7 @@
 // 说明书那一半是 `electron/shared/agentCapabilities/verbs/readVerbs.ts` / `writeVerbs.ts` 里的动词声明
 // （`read_script` / `write_script`）；动词参数 → 契约语义输入的翻译住在声明上（`verbs/verbSemanticInput.ts`），
 // 这里只执行，再交给活着的领域 port。
+import { laneNextAction } from "../shared/agentLane/laneToolNextAction";
 import { projectDocumentRead, type DocumentReadInput, type DocumentReadResult } from "../shared/agentCapabilities/documentRead";
 import { documentWriteResultSchema, type DocumentWriteInput, type DocumentWriteResult } from "../shared/agentCapabilities/documentWrite";
 import { specsForCapability } from "../shared/agentCapabilities/modelFacingToolRegistry";
@@ -35,7 +36,7 @@ export function createDocumentLaneTools(port: DocumentLanePort): LaneToolDescrip
         ok: true,
         text: `Applied ${input.operation} to the document. New revision ${receipt.revision}.`,
         details: receipt,
-        nextAction: { kind: "none", outcome: "done", userSees: `The document now contains the new text (${input.operation}); the user can undo it with Cmd+Z.` },
+        nextAction: laneNextAction({ outcome: "done", userSees: `The document now contains the new text (${input.operation})`, undo: { by: "key", platform: process.platform } }),
       };
     });
   });

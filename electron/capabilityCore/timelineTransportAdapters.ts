@@ -1,3 +1,4 @@
+import { foreignFailureCode } from '../shared/agentLane/laneToolContract';
 import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../shared/surfacePortBinding";
 import { namesAField } from "../shared/agentCapabilities/capabilityErrorProjection";
@@ -151,7 +152,7 @@ export function createPiTimelineWriteTransportAdapter(input: Readonly<{
             .join("; ");
           return {
             ok: false,
-            code,
+            code: foreignFailureCode(code),
             message: detail || code,
             ...(issues.length > 0 ? { issues } : {}),
             ...(diagnostics.length > 0 ? { diagnostics } : {}),

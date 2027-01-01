@@ -7,8 +7,7 @@
 // 「都开始了」只在每一镜都在生成时才说。
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
 import type { GenerationPresentationCloser } from "../../productionRun/productionRunTypes";
-import { findInternalId } from "../redaction/internalId";
-import type { LaneToolNextAction } from "./laneToolNextAction";
+import { laneCardNames, laneNextAction, type LaneToolNextAction } from "./laneToolNextAction";
 
 /** 没决定的那几镜为什么没决定：卡是怎么关的。 */
 const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", string>> = {
@@ -22,16 +21,16 @@ const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", 
   open: "they are still waiting on the card",
 };
 
-const hasInternal = (ids: readonly string[]): boolean => ids.some((id) => findInternalId(id) !== null);
-const shotList = (ids: readonly string[]): string => hasInternal(ids) ? `${ids.length} shot${ids.length === 1 ? "" : "s"}` : ids.join(", ");
 
 /** 宿主给的逐镜结局 → 回执。纯函数：同一个值永远是同一句话（外部 MCP 拿的是这个值本身：operation 视图里的 `presentationOutcome`）。 */
-export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Readonly<Pick<LaneToolNextAction, "kind" | "outcome" | "userSees">> {
+export function describeGenerateOutcome(shots: GeneratePresentationOutcome): LaneToolNextAction {
+  // 说给人听的是卡名，不是镜头编号（编号只在尾行工具参数里）。
+  const shotList = (ids: readonly string[]): string => laneCardNames(ids.map((id) => ({ title: shots.titles?.[id] })));
   const total = shots.generating.length + shots.failedBeforeSending.length + shots.removed.length + shots.takenByCanvas.length + shots.undecided.length;
   const parts: string[] = [];
   if (shots.generating.length > 0) {
     parts.push(shots.generating.length === total
-      ? `All ${total} shot(s) on the card are generating; the user clicked generate for each${hasInternal(shots.generating) ? "" : ` (${shotList(shots.generating)})`}. His provider credit is being spent.`
+      ? `All ${total} shot(s) on the card are generating; the user clicked generate for each${shots.generating.some((id) => shots.titles?.[id]) ? ` (${shotList(shots.generating)})` : ""}. His provider credit is being spent.`
       : `Generating now, because the user clicked generate for each of them: ${shotList(shots.generating)}. His provider credit is being spent for these.`);
   }
   if (shots.failedBeforeSending.length > 0) {
@@ -52,5 +51,5 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Rea
     ? "Do not call generate again for the shots that are generating."
     : shots.closedBy === "user_wrote" ? "" /* 下一步写在他那条消息里 */ : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
   const outcome = shots.generating.length + shots.takenByCanvas.length > 0 ? "started" : "not_started"; // 他自己在画布上点了生成的，也是开始了。
-  return { kind: shots.generating.length > 0 ? "job_running" : "none", outcome, userSees: `${parts.join(" ")} ${next}`.trim() };
+  return laneNextAction({ kind: shots.generating.length > 0 ? "job_running" : "none", outcome, userSees: `${parts.join(" ")} ${next}`.trim() });
 }

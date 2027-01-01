@@ -1,3 +1,5 @@
+import { laneNextAction } from '../shared/agentLane/laneToolNextAction';
+import type { LaneToolFailureShape } from '../shared/agentLane/laneToolContract';
 import { seenFirstText } from "../shared/agentCapabilities/seenWrite";
 // Agent lane · `canvas.read` / `canvas.write` 的**执行那一半**，以及 3D-BOX `director.write` 唯一共享的回执/拒绝格式化。
 //
@@ -90,15 +92,16 @@ export function createCanvasLaneTools(
 }
 
 export function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): LaneToolNextAction {
-  if (seenFirstText(receipt)) return { kind: "none", outcome: "unchanged", userSees: "Nothing changed on the canvas." };
-  if ("cancelled" in receipt) return { kind: "none", outcome: "unchanged", userSees: "Nothing changed: the user declined the proposal." };
-  if (receipt.operation === "connect_canvas_edges" && receipt.connectedCount === 0) return { kind: "none", outcome: "unchanged", userSees: "Nothing changed on the canvas: no reference link was added." };
+  if (seenFirstText(receipt)) return laneNextAction({ outcome: "unchanged", userSees: "Nothing changed on the canvas." });
+  if ("cancelled" in receipt) return laneNextAction({ outcome: "unchanged", userSees: "Nothing changed: the user declined the proposal." });
+  if (receipt.operation === "connect_canvas_edges" && receipt.connectedCount === 0) return laneNextAction({ outcome: "unchanged", userSees: "Nothing changed on the canvas: no reference link was added." });
   const what = input.operation === "connect_canvas_edges" ? "the new reference links"
     : input.operation === "tidy_canvas" ? "the tidied layout"
       : input.operation === "set_node_text" ? "the new text in the node (the node is marked as edited by you in the change card)"
         : input.operation === "create_canvas_nodes" ? "the new artifact node"
           : "the new director reference node next to the shot";
-  return { kind: "none", outcome: "done", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, ...(receipt.changeId ? { changeId: receipt.changeId } : {}) };
+  return laneNextAction({ outcome: "done", userSees: `The canvas shows ${what}`, undo: { by: "key", platform: process.platform }, after: "Nothing was generated and nothing was spent.",
+    ...(receipt.changeId ? { changeId: receipt.changeId } : {}) });
 }
 
 /**
@@ -125,18 +128,13 @@ type DirectorRejected = Extract<DirectorWriteResult, { applied: false }>;
 type DirectorApplied = Extract<DirectorWriteResult, { applied: true }>;
 
 export function directorNextAction(result: DirectorApplied): LaneToolNextAction {
-  return {
-    kind: "none",
-    outcome: result.unchanged ? "unchanged" : "done",
-    userSees: result.unchanged
-      ? "Nothing changed: the plan already says this."
-      : "The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.",
-    changeId: result.changeId,
-  };
+  if (result.unchanged) return laneNextAction({ outcome: "unchanged", userSees: "Nothing changed: the plan already says this.", changeId: result.changeId });
+  return laneNextAction({ outcome: "done", userSees: "The 3D-BOX preview on the canvas is updating", undo: { by: "key", platform: process.platform },
+    after: "Nothing was generated and nothing was spent.", changeId: result.changeId });
 }
 
 /** 领域拒绝 → 模型读得懂的失败：哪里不成立、当前修订号、下一步。画布在这种结果里一个字没动。 */
-export function directorRejection(result: DirectorRejected, toolName = "stage_scene") {
+export function directorRejection(result: DirectorRejected, toolName = "stage_scene"): LaneToolFailureShape {
   const why = result.messages.join("; ");
   if (result.rejected === "stale_revision") {
     return {

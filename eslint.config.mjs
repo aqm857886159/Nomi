@@ -146,6 +146,14 @@ const PRE_SEND_GUARD_FILES = [
 const preSendReasonPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const PRE_SEND_REASON_MESSAGE = 'Refuse before sending with PreSendError(code, message, params) so the card can name the reason; a bare Error only shows "not sent".'
 
+// 撤销按哪个键只有一处说（laneToolNextAction.undoShortcut 按系统给 Cmd+Z / Ctrl+Z）：手写一个键名，Windows 上就按不出来。
+const failureCodePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const undoKeyPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const UNDO_KEY_MESSAGE = 'Do not hand-write the undo key: use undoShortcut(process.platform), or declare undo on laneNextAction (electron/shared/agentLane/laneToolNextAction.ts).'
+const undoKeySelectors = [
+  { selector: 'Literal[value=/(Cmd|Ctrl)[+]Z/]', message: UNDO_KEY_MESSAGE },
+  { selector: 'TemplateElement[value.raw=/(Cmd|Ctrl)[+]Z/]', message: UNDO_KEY_MESSAGE },
+]
 const hotPathSyncFsPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const HOT_PATH_SYNC_FS_MESSAGE = '保存 / 项目 / 目录这些热路径上不再新增同步文件读写（主进程上一次慢盘 / 杀毒占用就冻住所有 IPC）：改 fs/promises（await），或登记进 eslint-suppressions.json 并写清为什么只能同步。方向检查 2026-11-13-main-thread-sync-wait。'
 // 认 6 种写法：fs.xxxSync()（原有）、具名导入、整体导入 / 默认导入换名、解构、方括号取属性、require 直接链式或换名。
@@ -1753,6 +1761,18 @@ export default tseslint.config(
     files: PRE_SEND_GUARD_FILES,
     plugins: { 'pre-send-reason': preSendReasonPlugin },
     rules: { 'pre-send-reason/no-restricted-syntax': ['error', { selector: ':matches(ThrowStatement, ReturnStatement) > NewExpression[callee.name="Error"]', message: PRE_SEND_REASON_MESSAGE }] },
+  },
+  {
+    files: ['electron/agentLane/**/*.{ts,mts}'],
+    ignores: ['**/*.test.{ts,mts}'],
+    plugins: { 'undo-key': undoKeyPlugin },
+    rules: { 'undo-key/no-restricted-syntax': ['error', ...undoKeySelectors] },
+  },
+  {
+    files: ['electron/**/*.{ts,mts}'],
+    ignores: ['**/*.test.{ts,mts}'],
+    plugins: { 'failure-code': failureCodePlugin },
+    rules: { 'failure-code/no-restricted-syntax': ['error', { selector: 'CallExpression[callee.name="foreignFailureCode"] > Literal', message: '自己写的失败码直接写成字面量，让类型查它登记过、有中英两句话；foreignFailureCode 只收外面传来的值。' }] },
   },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,

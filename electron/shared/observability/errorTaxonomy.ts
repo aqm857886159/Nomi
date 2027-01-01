@@ -13,7 +13,6 @@ import {
 
 export {
   LANE_ERROR_CODES,
-  LANE_TOOL_OWN_FAILURE_CODE_LIST,
   GenerationResolveErrorCode,
   projectDomainProblem,
   TIKHUB_ERROR_KINDS,
@@ -29,6 +28,8 @@ export {
 export type {
   LaneErrorCode,
   LaneToolOwnFailureCode,
+  AgentToolFailureCode,
+  LaneFailureCode,
   DomainProblemIdentity,
   BrowserCaptureErrorCode,
   VideoDepthErrorCode,
