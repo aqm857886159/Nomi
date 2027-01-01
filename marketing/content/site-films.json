@@ -337,6 +337,28 @@
       "width": 1920,
       "height": 1080,
       "durationSec": 90.0
+    },
+    {
+      "id": "nudge-over-film",
+      "bytes": 22966564,
+      "sha256": "95e0621830006fb9ec1900cc13e23b48ab849cd804054f2c5f91e9bbe9c87d11",
+      "width": 720,
+      "height": 1280,
+      "durationSec": 89.0
+    }
+  ],
+  "downloads": [
+    {
+      "id": "nudge-over-pack",
+      "name": "整包-再挪一下.zip",
+      "bytes": 111075717,
+      "sha256": "32c05dcca54ab3175b1153b07211749ae9ec4cdc7c8ac5821a6535d5ec31d61e"
+    },
+    {
+      "id": "nudge-over-raw-clips",
+      "name": "整包-再挪一下-18条原片.zip",
+      "bytes": 159162056,
+      "sha256": "683a799f760d73d53ca451fa2d87b452cdac8cc8194d3695f5f9b9e97a3f5219"
     }
   ]
 }

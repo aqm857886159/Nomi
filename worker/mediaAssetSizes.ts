@@ -7,6 +7,8 @@ export const MEDIA_ASSET_SIZES: Readonly<Record<string, number>> = {
   "/assets/changelog/v0.26.0/en/hero.mp4": 876314,
   "/assets/changelog/v0.26.0/zh-CN/hero.mp4": 772659,
   "/assets/demo.mp4": 3445672,
+  "/assets/video/go-back/demo-en.mp4": 2125099,
+  "/assets/video/go-back/demo-zh.mp4": 2096793,
   "/assets/video/hero-loop.mp4": 1745995,
   "/assets/video/launch-film-en.mp4": 3467091,
   "/assets/video/nomi-0.22-film.mp4": 7962929,
