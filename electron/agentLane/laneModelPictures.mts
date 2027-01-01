@@ -5,9 +5,10 @@
 // 说不准 → 照发；只有**请求本身被服务商退回、且这次带了图**，才不带图重发一次；重发成了才认它不收图。
 // 记在内存里：重开软件后再试一次。
 import { createAssistantMessageEventStream, isContextOverflow, type AssistantMessage,
-  type AssistantMessageEventStream, type TranscriptContext } from '@earendil-works/pi-ai';
+  type AssistantMessageEventStream, type Model, type Api, type TranscriptContext } from '@earendil-works/pi-ai';
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 import { VendorRequestError } from '../shared/vendorFailure.js';
+import { laneErrorAssistant } from './laneProviderGuard.mjs';
 
 type ModelPictureFacts = Pick<NomiModelConfig, 'providerId' | 'modelId' | 'imageInput'>;
 
@@ -52,7 +53,7 @@ export interface PictureAttempt {
 export function sendRetryingRefusedPictures(
   config: ModelPictureFacts,
   context: TranscriptContext,
-  contextWindow: number,
+  chosen: Pick<Model<Api>, 'api' | 'provider' | 'id' | 'contextWindow'>,
   attempt: (input: ('text' | 'image')[], settle: (message: AssistantMessage) => AssistantMessage) => PictureAttempt,
   markRefused: (message: AssistantMessage) => AssistantMessage,
 ): AssistantMessageEventStream {
@@ -65,24 +66,31 @@ export function sendRetryingRefusedPictures(
   if (config.imageInput !== 'unknown' || known || !carriesPictures(context.messages)) return first.stream;
   const output = createAssistantMessageEventStream();
   void (async () => {
-    const events = first.stream[Symbol.asyncIterator]();
-    let next = await events.next();
-    let source = events;
-    const head = next.done ? undefined : next.value;
-    if (head?.type === 'error') {
-      const failure = first.failureOf(head.error);
-      if (failure && providerRejectedRequest(failure) && !isContextOverflow(head.error, contextWindow)) {
-        const second = attempt(['text'], (message) => {
-          if (message.stopReason === 'error' || message.stopReason === 'aborted') return message;
-          refusedThisRun.add(keyOf(config));
-          return unseen(message);
-        });
-        source = second.stream[Symbol.asyncIterator]();
-        next = await source.next();
+    // 这一层和里头那条流一样要自己收得了场：抛了按出错收，收尾带上结果，不让等的人一直等。
+    try {
+      let source = first.stream;
+      let events = source[Symbol.asyncIterator]();
+      let next = await events.next();
+      const head = next.done ? undefined : next.value;
+      if (head?.type === 'error') {
+        const failure = first.failureOf(head.error);
+        if (failure && providerRejectedRequest(failure) && !isContextOverflow(head.error, chosen.contextWindow)) {
+          source = attempt(['text'], (message) => {
+            if (message.stopReason === 'error' || message.stopReason === 'aborted') return message;
+            refusedThisRun.add(keyOf(config));
+            return unseen(message);
+          }).stream;
+          events = source[Symbol.asyncIterator]();
+          next = await events.next();
+        }
       }
+      for (; !next.done; next = await events.next()) output.push(next.value);
+      output.end(await source.result());
+    } catch (err) {
+      const error = laneErrorAssistant(chosen, err);
+      output.push({ type: 'error', reason: 'error', error });
+      output.end(error);
     }
-    for (; !next.done; next = await source.next()) output.push(next.value);
-    output.end();
   })();
   return output;
 }

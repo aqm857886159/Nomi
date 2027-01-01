@@ -401,7 +401,7 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
       return { failureOf, stream: settleTerminal(model, async () => send(recorder, await fitModelImages(context), model), (message) =>
         after(withVendorFailure(truncatedToolCallFailure(message, intendedLimit, model.contextWindow) ?? message, config.providerId, recorder))) };
     };
-    return sendRetryingRefusedPictures(config, context, chosen.contextWindow, attempt, (message) => ({ ...message,
+    return sendRetryingRefusedPictures(config, context, chosen, attempt, (message) => ({ ...message,
       diagnostics: [...(message.diagnostics ?? []), { type: LANE_PICTURES_REFUSED_DIAGNOSTIC, timestamp: Date.now() }] }));
   };
   const base: ProviderStreams = {

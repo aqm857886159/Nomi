@@ -6,6 +6,8 @@ import { createLaneFixture, readFixtureNativeEntries } from './laneFixture.mjs';
 import type { FixtureReply } from './httpFixture.mjs';
 import type { OpenLaneOptions } from '../../electron/agentLane/laneRuntimePort.js';
 import type { NomiModelConfig } from '../../electron/shared/agentLane/laneModelConfig.js';
+import { createAssistantMessageEventStream, type AssistantMessageEventStream, type TranscriptContext } from '@earendil-works/pi-ai';
+import { sendRetryingRefusedPictures } from '../../electron/agentLane/laneModelPictures.mjs';
 
 const PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAD0lEQVR4nGOoxwEYhpYEADfzX0Hh3xezAAAAAElFTkSuQmCC';
 const REFUSED: FixtureReply = { type: 'error', status: 400, message: 'this model does not take that part' };
@@ -82,4 +84,32 @@ test('聊到一半换成看不见的型号：历史里的图变占位字照常�
   await lane.execute({ kind: 'prompt', text: '第三句' });
   assert.deepEqual(sentPictures(), [true, false, true]);
   assert.match(JSON.stringify(fixture.http.requests[1]!.body), /image omitted/i);
+});
+
+/** 直接喂假流给「发一次 / 退图重发」那一段：它外面那层自己得收得了场。 */
+const relay = (stream: AssistantMessageEventStream) => sendRetryingRefusedPictures(
+  { providerId: 'fake', modelId: 'fake-stream', imageInput: 'unknown' },
+  { messages: [{ role: 'user', content: [{ type: 'image', data: PICTURE, mimeType: 'image/png' }], timestamp: 1 }] } as TranscriptContext,
+  { api: 'openai-completions', provider: 'fake', id: 'fake-stream', contextWindow: 1000 },
+  () => ({ stream, failureOf: () => undefined }), (message) => message);
+const settled = (stream: AssistantMessageEventStream) => Promise.race([stream.result(),
+  new Promise<'还在等'>((resolve) => setTimeout(() => resolve('还在等'), 500))]);
+
+test('里头那条流抛了：按出错收场，不让回答一直转圈', async () => {
+  const broken = createAssistantMessageEventStream();
+  broken[Symbol.asyncIterator] = () => ({ next: () => Promise.reject(new Error('流断在半路')), [Symbol.asyncIterator]() { return this; } }) as never;
+  const answer = await settled(relay(broken));
+  assert.ok(answer !== '还在等', '外面那条流没有收场');
+  assert.deepEqual([answer.stopReason, answer.errorMessage], ['error', '流断在半路']);
+});
+
+test('里头那条流没发完成事件就收尾：它的结果照样带出来', async () => {
+  const quiet = createAssistantMessageEventStream();
+  const message = { role: 'assistant' as const, content: [], api: 'openai-completions' as const, provider: 'fake', model: 'fake-stream',
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+    stopReason: 'stop' as const, timestamp: 1 };
+  quiet.end(message);
+  const answer = await settled(relay(quiet));
+  assert.ok(answer !== '还在等', '等结果的一方一直在等');
+  assert.equal(answer.stopReason, 'stop');
 });
