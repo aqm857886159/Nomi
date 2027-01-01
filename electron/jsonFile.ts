@@ -158,15 +158,16 @@ export async function writeJsonFileAtomicAsync(
 export function writeJsonBytesAtomic(
   filePath: string,
   bytes: Buffer,
-  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => void } = {},
+  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => void; retry?: (operation: () => void) => void } = {},
 ): void {
+  const retry = options.retry ?? retryOnSharingViolation;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
   const stage = createTempPathTracker(stagedPaths);
   const { beforeReplace } = options;
   const ready = beforeReplace ? stage(filePath) : filePath;
   try {
-    retryOnSharingViolation(() =>
+    retry(() =>
       writeFileSync(ready, bytes, {
         chown: false,
         mode: options.mode ?? DEFAULT_JSON_FILE_MODE,
@@ -178,7 +179,7 @@ export function writeJsonBytesAtomic(
       }),
     );
     if (beforeReplace) {
-      retryOnSharingViolation(() => {
+      retry(() => {
         beforeReplace();
         renameSyncOnce(ready, filePath);
       });
@@ -196,6 +197,14 @@ export function writeJsonBytesAtomic(
 
 export function writeJsonFileAtomic(filePath: string, value: unknown, options: WriteJsonFileAtomicOptions = {}): void {
   writeJsonBytesAtomic(filePath, serializeJsonBytes(value), options);
+}
+
+/**
+ * 只写一次、撞上占用立刻抛：给自己用定时器退避重试整段「读—改—写」的调用方。
+ * 走 {@link writeJsonFileAtomic} 会在每一次重试里再同步空转 400ms。
+ */
+export function writeJsonFileAtomicOnce(filePath: string, value: unknown): void {
+  writeJsonBytesAtomic(filePath, serializeJsonBytes(value), { retry: (operation) => operation() });
 }
 
 export async function readJsonFileAsync(filePath: string, options: ReadJsonFileAsyncOptions = {}): Promise<unknown> {

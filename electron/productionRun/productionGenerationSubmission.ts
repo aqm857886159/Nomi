@@ -25,6 +25,7 @@ import {
   SubmissionNotDispatchedError,
   SubmissionReconciliationRequiredError,
   createSubmissionOutbox,
+  notSentIfOccupied,
   markSubmissionUnconfirmed,
   recoverFencedSubmission,
   submissionFailureOutcome,
@@ -322,7 +323,12 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       const lockedContract = requiredGenerationContract(run, shotId);
       if (lockedContract.contractHash !== contract.contractHash) throw new Error("Generation contract changed while waiting for the Run lock");
       const lockedAttempt = input.attempt;
-      const prepared = prepareAuthorizedSubmission(run, lockedContract, jobId, lockedAttempt, lease.fencingEpoch, shotId);
+      let prepared: ReturnType<typeof prepareAuthorizedSubmission>;
+      try {
+        prepared = prepareAuthorizedSubmission(run, lockedContract, jobId, lockedAttempt, lease.fencingEpoch, shotId);
+      } catch (error) {
+        throw notSentIfOccupied(error);
+      }
       run = prepared.run;
       const log = intentLog(run.runId);
       let rawReceipt: unknown;
@@ -378,9 +384,9 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           throw error;
         },
         onFencedReceipt: (receipt) => { pending = { providerTaskId: receipt.taskId, acceptance: receipt }; },
-        persistAcceptance: (receipt) => { prepared.envelope.markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt }); },
-        afterDispatch: (result) => {
-          prepared.envelope.markProviderAccepted({ providerTaskId: result.providerTaskId, rawReceipt });
+        persistAcceptance: (receipt, _input, onSaved) => prepared.envelope.markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt }, onSaved),
+        afterDispatch: async (result) => {
+          await prepared.envelope.markProviderAccepted({ providerTaskId: result.providerTaskId, rawReceipt });
           pending = undefined;
         },
       });
@@ -411,10 +417,10 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       }
       return { operationId: run.runId, runId: run.runId, jobId, providerTaskId: result.providerTaskId, attempt: lockedAttempt, rawReceipt, nextAction: "observe" };
     }).catch((error: unknown) =>
-      recoverFencedSubmission(error, runLock, sentUnder, () => {
+      recoverFencedSubmission(error, runLock, sentUnder, async () => {
         const job = requiredRun(deps.repository, input.projectId, input.operationId).jobs.find(value => value.jobId === jobId);
         if (pending && job?.status === "submitting" && !job.providerTaskId) {
-          envelope(input.operationId, jobId).markProviderAccepted(pending);
+          await envelope(input.operationId, jobId).markProviderAccepted(pending);
         }
         markInterruptedSingleShotUnknown(deps.repository, input.projectId, input.operationId, now, deps.projectRoot);
         return observeAccepted(input);

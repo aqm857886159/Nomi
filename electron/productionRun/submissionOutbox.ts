@@ -1,4 +1,5 @@
 import { isStoppedRunStatus } from "../shared/productionRunStop";
+import { isSharingViolation } from "../sharingRetry";
 import { AnsweredScriptStall, definitiveAnsweredFailure, receiptQueryMapping, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { CustomCallScriptError } from "../catalog/customCallScriptError";
 import { dedupeSubmission } from "../submissionLedger";
@@ -30,6 +31,14 @@ export class SubmissionNotDispatchedError extends Error {
   }
 }
 
+/**
+ * 只用在「请求还没交给供应商」的地方：那时本机文件被占着写不下去，事实是没发出去，不是结果未知。
+ * 交出去以后的错不许经过这里。
+ */
+export function notSentIfOccupied(error: unknown): unknown {
+  return isSharingViolation(error) ? new SubmissionNotDispatchedError(error as Error, "never_reached_network") : error;
+}
+
 export class SubmissionReceiptUnknownError extends Error {
   constructor(message = "Provider submission receipt is unknown; reconciliation is required") {
     // 机器码标记让渲染层按「结果未知」说话，而不是按原始网络报错字面归成「连不上服务商 / 请求没发到」。
@@ -46,7 +55,7 @@ export async function recoverFencedSubmission<T>(
   error: unknown,
   runLock: ProductionRunLock,
   sentUnder: ProductionRunLockLease | undefined,
-  finish: () => T | null,
+  finish: () => T | null | Promise<T | null>,
 ): Promise<T> {
   if (!sentUnder || !isLockConflict(error)) throw error;
   // A PID cannot distinguish two writers in this host. Only recover our own
@@ -121,7 +130,11 @@ export type SubmissionOutboxDependencies = {
   assertDispatchSnapshot?: (input: Pick<ProviderDispatchInput, "run" | "job">) => void;
   /** Keep a paid reply in memory for fenced recovery only. */
   onFencedReceipt?: (receipt: PaidSubmissionReceipt) => void;
-  persistAcceptance?: (receipt: PaidSubmissionReceipt, input: ProviderDispatchInput) => void;
+  /**
+   * 存收据。返回的 promise 完成 = 已经落盘；文件被占着时它一直不完成，出口就一直等着，不往「结果未知」走。
+   * `onSaved` 由实现方在写成的那一下同步调（出口借它当场记「已受理」）；没调的，出口在 promise 完成后补调。
+   */
+  persistAcceptance?: (receipt: PaidSubmissionReceipt, input: ProviderDispatchInput, onSaved: () => void) => void | Promise<unknown>;
   afterDispatch?: (result: ProviderDispatchResult, input: ProviderDispatchInput) => void | Promise<void>;
   /** Callers with a durable cross-call retry budget can keep retries there instead. */
   safeRetryLimit?: 0 | 1;
@@ -333,6 +346,21 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     return run;
   }
 
+  /** 发之前的那几笔账写不下去：能记就记成「没发出去」，记不下也照样这么说（此时一个字节都没交给网络）。 */
+  function beforeSend<T>(request: SubmissionOutboxRequest, write: () => T): T {
+    try {
+      return write();
+    } catch (error) {
+      if (!isSharingViolation(error)) throw error;
+      try {
+        markNotDispatched(request, (error as Error).message);
+      } catch (ledgerError) {
+        if (!isSharingViolation(ledgerError)) throw ledgerError;
+      }
+      throw notSentIfOccupied(error);
+    }
+  }
+
   async function submitOnce(
     request: SubmissionOutboxRequest,
     fencingEpoch = 0,
@@ -419,7 +447,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     }
     preDispatch.push({ commandId: `${commandPrefix}:submitting`, type: "job.status", issuedAt, payload: { jobId: request.jobId, status: "submitting", patch: {} } });
     assertOwned();
-    run = deps.repository.executeBatch(request.projectId, request.runId, run.revision, preDispatch).at(-1)!.run;
+    run = beforeSend(request, () => deps.repository.executeBatch(request.projectId, request.runId, run.revision, preDispatch).at(-1)!.run);
     let acceptedId: string | undefined;
     function recordAcceptance(taskId: string): void {
       if (acceptedId === taskId) {
@@ -477,7 +505,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
       costCeiling: request.costCeiling,
     };
 
-    const submitIntent = deps.intentLog?.prepare({
+    const submitIntent = beforeSend(request, () => deps.intentLog?.prepare({
       runId: request.runId,
       kind: "provider.submit",
       key: intentKey,
@@ -491,25 +519,36 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         idempotencyKey: dispatchInput.idempotencyKey,
       },
       fencingEpoch,
-    });
-    if (submitIntent) deps.intentLog!.commit(submitIntent.intentId, { fencingEpoch });
+    }));
+    if (submitIntent) beforeSend(request, () => deps.intentLog!.commit(submitIntent.intentId, { fencingEpoch }));
 
     return observeGenerationSubmission(async () => {
       let durableId: string | undefined;
       let canQuery = false;
-      const dispatch = () => withPaidReceiptWriter((receipt) => {
-        if (durableId || !deps.persistAcceptance) return;
+      let saving: Promise<void> | undefined;
+      // 供应商那一路回话时当场开始存；派发结束（成败都算）先等它存完，再往下判这次提交落在哪一档。
+      const dispatch = async () => {
         try {
-          assertOwned();
-        } catch (error) {
-          deps.onFencedReceipt?.(receipt);
-          throw error;
+          return await withPaidReceiptWriter((receipt) => {
+            if (saving || !deps.persistAcceptance) return;
+            try {
+              assertOwned();
+            } catch (error) {
+              deps.onFencedReceipt?.(receipt);
+              throw error;
+            }
+            const accept = () => {
+              durableId = receipt.taskId;
+              canQuery = Boolean(receipt.source === "script" ? receiptQueryMapping(receipt) : receipt.remoteTaskId);
+              recordAcceptance(durableId);
+            };
+            saving = Promise.resolve(deps.persistAcceptance(receipt, dispatchInput, accept)).then(accept);
+            saving.catch(() => undefined); // 由下面的 await 如实抛出
+          }, () => deps.dispatch(dispatchInput));
+        } finally {
+          await saving;
         }
-        deps.persistAcceptance(receipt, dispatchInput);
-        durableId = receipt.taskId;
-        canQuery = Boolean(receipt.source === "script" ? receiptQueryMapping(receipt) : receipt.remoteTaskId);
-        recordAcceptance(durableId);
-      }, () => deps.dispatch(dispatchInput));
+      };
 
       let response: ProviderDispatchResult;
       try {
