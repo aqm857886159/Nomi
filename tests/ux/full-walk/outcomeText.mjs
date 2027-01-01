@@ -100,6 +100,8 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'shotTable.interrupted',
   'assetLibrary.pasteLink.errUpstream',
   'runtime.modelTrial.scriptOrderMessage',
+  // ComfyUI 的试跑会提交真实生成请求。只提示所用服务可能收费。
+  'modelSetup.integrationWorkflowScope',
 ])
 /**
  * 只在他电脑上做的事：改字、换照片不发任何请求，不经过任何供应商，「不花钱」是 Nomi 自己能保证的事实。

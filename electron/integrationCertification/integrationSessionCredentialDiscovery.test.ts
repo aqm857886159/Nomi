@@ -77,10 +77,159 @@ vi.mock("electron", async () => {
 });
 
 import { setMainWindow } from "../appWindowRegistry";
-import { createRuntimeIntegrationSessionService } from "./integrationSession";
+import { buildWorld } from "../../tests/world";
+import { readCatalog } from "../catalog/catalogStore";
+import { acknowledgeIntegrationHandoff, enqueueIntegrationHandoff, listIntegrationHandoffs } from "./handoffQueue";
+import { createRuntimeIntegrationSessionService, IntegrationSessionService } from "./integrationSession";
 import { registerIntegrationSessionIpc } from "./integrationSessionIpc";
 
 const CREDENTIAL = "nomi:integration-session:credential";
+
+describe("preparing a workflow through the settings window", () => {
+  it.each(["create", "edit"] as const)("uses the selected root for %s after reopening two instances at the same address", async (action) => {
+    const selected = "comfyui-local-picked", sibling = "comfyui-local-first", candidate = selected + "--candidate-test";
+    const baseUrlHint = "http://127.0.0.1:8188";
+    const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
+      vendors: [selected, sibling, candidate].map(key => ({ key, name: key, baseUrlHint, authType: "none", enabled: true,
+        ...(key === candidate ? { meta: { adapterCandidateSourceVendorKey: selected, adapterCandidateRootVendorKey: selected } } : {}),
+      })),
+      models: [{ vendorKey: candidate, modelKey: "edited", kind: "image", enabled: true, labelZh: "Edited" }],
+    } });
+    const restore = world.activate();
+    try {
+      vi.stubEnv("NOMI_CAPABILITY_DIR", path.join(world.rootDir, "capability"));
+      const window = new harness.FakeBrowserWindow();
+      setMainWindow(window as never);
+      const event = { sender: window.webContents, senderFrame: { routingId: 7, url: window.webContents.getURL() } };
+      const calls: Array<{ op: string; key: string; model?: string }> = [];
+      const stop = (op: string) => (input: { vendorKey: string; modelKey?: string }) => {
+        calls.push({ op, key: input.vendorKey, model: input.modelKey });
+        throw new Error("fixture stops before an external request");
+      };
+      const reopen = () => createRuntimeIntegrationSessionService({
+        filePath: path.join(world.rootDir, "sessions.json"),
+        certification: {
+          analyzeComfyWorkflow: async () => ({ ok: true, analysis: {} }),
+          stageComfyWorkflow: stop("create"), updateComfyWorkflow: stop("edit"),
+        } as never,
+        runTask: vi.fn(), fetchTaskResult: vi.fn(),
+      } as never);
+      registerIntegrationSessionIpc(reopen());
+      const prepare = (vendorKey: string, modelKey?: string) =>
+        handlers.get("nomi:integration-session:comfyui:prepare")!(event, {
+          name: "Picked", vendorKey, modelKey, workflow: "{}", binding: { outputNodeId: "9" },
+        }) as ReturnType<IntegrationSessionService["get"]>;
+      expect(() => prepare(sibling, "edited")).toThrow(/does not belong/);
+      const modelKey = action === "edit" ? "edited" : undefined;
+      const b = prepare(selected, modelKey);
+      const cold = reopen();
+      const entry = cold.get(b.id, "nomi");
+      await cold.start(entry.id, entry.revision, "nomi", "comfy-test");
+      expect(calls).toEqual([{ op: action, key: selected, model: modelKey }]);
+      expect(entry.config).toMatchObject({ workflowVendorKey: selected });
+    } finally {
+      restore();
+      world.cleanup();
+    }
+  });
+
+  it("revises only the returned workflow without occupying another large slot", () => {
+    const vendorKey = "comfyui-local-return";
+    const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
+      vendors: [{ key: vendorKey, name: "Local", baseUrlHint: "http://127.0.0.1:8188", authType: "none" }],
+      models: ["a", "b"].map(modelKey => ({ vendorKey, modelKey, labelZh: modelKey, kind: "image" })),
+    } });
+    const restore = world.activate();
+    try {
+      vi.stubEnv("NOMI_CAPABILITY_DIR", path.join(world.rootDir, "capability"));
+      const window = new harness.FakeBrowserWindow();
+      setMainWindow(window as never);
+      const event = { sender: window.webContents, senderFrame: { routingId: 7, url: window.webContents.getURL() } };
+      const filePath = path.join(world.rootDir, "sessions.json");
+      const reopen = () => new IntegrationSessionService({ filePath, enqueueHandoff: enqueueIntegrationHandoff });
+      registerIntegrationSessionIpc(reopen());
+      const prepare = (extra: Record<string, unknown> = {}) =>
+        handlers.get("nomi:integration-session:comfyui:prepare")!(event, {
+          vendorKey, name: "Large", modelKey: "a", workflow: JSON.stringify({ name: "a".repeat(450 * 1024) }), ...extra,
+        }) as ReturnType<IntegrationSessionService["get"]>;
+      const first = prepare();
+      const resume = { sessionId: first.id, revision: first.revision };
+      expect(acknowledgeIntegrationHandoff(listIntegrationHandoffs()[0].requestId)).toBe(true);
+      const next = prepare({ name: "Renamed", resume });
+      expect(next.id).toBe(first.id);
+      expect(next.revision).toBe(first.revision + 1);
+      expect(reopen().get(next.id, "nomi")).toEqual(next);
+      expect(() => prepare({ name: "Late", resume })).toThrow();
+      const current = { sessionId: first.id, revision: next.revision };
+      expect(() => prepare({ name: "Other", modelKey: "b", resume: current })).toThrow();
+      expect(() => prepare({ name: "While pending", resume: current })).toThrow(/pending/);
+      const pending = listIntegrationHandoffs();
+      expect(pending.map(row => [row.sessionId, row.revision])).toEqual([[next.id, next.revision]]);
+      expect(acknowledgeIntegrationHandoff(pending[0].requestId)).toBe(true);
+      expect(() => prepare({ name: "Oversize", resume: current, workflow: "x".repeat(900 * 1024) })).toThrow(/space reserved/);
+      expect(reopen().get(next.id, "nomi")).toEqual(next);
+    } finally {
+      restore();
+      world.cleanup();
+    }
+  });
+
+  it.each(["create", "edit"] as const)("keeps A intact when the next action is %s B on the same server", async (action) => {
+    const vendorKey = "comfyui-local-test";
+    const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
+      vendors: [{ key: vendorKey, name: "Local", baseUrlHint: "http://127.0.0.1:8188", authType: "none" }],
+      models: ["a", "b"].map(modelKey => ({ vendorKey, modelKey, labelZh: modelKey, kind: "image" })),
+    } });
+    const restore = world.activate();
+    try {
+      vi.stubEnv("NOMI_CAPABILITY_DIR", path.join(world.rootDir, "capability"));
+      const window = new harness.FakeBrowserWindow();
+      setMainWindow(window as never);
+      const event = { sender: window.webContents, senderFrame: { routingId: 7, url: window.webContents.getURL() } };
+      const reopen = () => {
+        const service = new IntegrationSessionService({
+          filePath: path.join(world.rootDir, "sessions.json"), enqueueHandoff: enqueueIntegrationHandoff,
+        });
+        registerIntegrationSessionIpc(service);
+        return service;
+      };
+      const prepare = async (payload: Record<string, unknown>) =>
+        await handlers.get("nomi:integration-session:comfyui:prepare")!(event, { vendorKey, ...payload }) as ReturnType<IntegrationSessionService["get"]>;
+      const graph = (node: string) => JSON.stringify({ [node]: { class_type: "SaveImage", inputs: { images: ["1", 0] } } });
+      const initial = readCatalog();
+      reopen();
+      const a = await prepare({ name: "Alice", modelKey: "a", workflow: graph("9"), binding: { outputNodeId: "9" }, uiWorkflow: "{}" });
+      const next = { name: "Bob", ...(action === "edit" ? { modelKey: "b" } : {}), workflow: graph("17"), binding: { outputNodeId: "17" } };
+      const b = await prepare(next);
+      expect(b.id).not.toBe(a.id);
+      expect(b.config.name).toBe("Bob");
+      expect(b.config.modelKey).toBe(action === "edit" ? "b" : undefined);
+      expect(b.config.uiWorkflow).toBeUndefined();
+      const cold = reopen();
+      expect(cold.get(a.id, "nomi")).toEqual(a);
+      expect(cold.get(b.id, "nomi")).toEqual(b);
+      expect(await prepare(next)).toEqual(b);
+      const pending = listIntegrationHandoffs();
+      expect(pending.map(row => [row.sessionId, row.revision, row.display?.name])).toEqual([
+        [a.id, a.revision, "Alice"], [b.id, b.revision, "Bob"],
+      ]);
+      expect(acknowledgeIntegrationHandoff(pending[1].requestId)).toBe(true);
+      expect(await prepare(next)).toEqual(b);
+      const reopened = listIntegrationHandoffs();
+      expect(reopened.map(row => row.sessionId)).toEqual([a.id, b.id]);
+      expect(reopened[1].requestId).not.toBe(pending[1].requestId);
+      await expect(prepare({ workflow: graph("9"), binding: { invalid: true } })).rejects.toThrow(/binding/);
+      expect(cold.list("nomi").sessions).toHaveLength(2);
+      const changed = await prepare({ ...next, binding: { outputNodeId: "17", outputKind: "image" } });
+      expect(changed.id).not.toBe(b.id);
+      expect(cold.get(b.id, "nomi").config.workflowBinding).toEqual(next.binding);
+      expect(readCatalog()).toEqual(initial);
+    } finally {
+      restore();
+      world.cleanup();
+    }
+  });
+});
 
 type Projection = {
   id: string;
