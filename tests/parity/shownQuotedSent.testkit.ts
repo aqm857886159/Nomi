@@ -9,16 +9,16 @@
  * 每一格只动一样，别的停在默认：参考图几张、首尾帧、每一种秒数、清晰度、张数、有没有声音。
  * 图片认「哪一份素材」，不认地址：同一份素材的压小图算「（小图）」，混进来一张就对不上。
  */
-import { renderFinalPriceRequest, priceQueryFromFinalRequest } from "../ai/onboarding/vendorPriceRequest";
-import { encodeMention } from "../shared/storyboard/promptMentions";
-import { SEEDREAM_55_4K_SIZES } from "../shared/imageCapabilities/seedream55WireFacts";
-import type { CatalogState } from "../catalog/types";
-import type { ArchetypeMode } from "../shared/modelArchetypes";
-import type { VendorPriceQuery, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
+import { renderFinalPriceRequest, priceQueryFromFinalRequest } from "../../electron/ai/onboarding/vendorPriceRequest";
+import { encodeMention } from "../../electron/shared/storyboard/promptMentions";
+import { SEEDREAM_55_4K_SIZES } from "../../electron/shared/imageCapabilities/seedream55WireFacts";
+import type { CatalogState } from "../../electron/catalog/types";
+import type { ArchetypeMode } from "../../electron/shared/modelArchetypes";
+import type { VendorPriceQuery, VendorPriceRequest } from "../../electron/shared/contracts/vendorPricePreview";
 import { controlInitialValue, isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
-import { CANVAS_PREVIEW_QUERY } from "../assets/assetPreview";
-import { localAssetUrl } from "../assets/assetPaths";
-import { driveEngineCanvasRun, type FetchCapture } from "./generationParityTestUtils";
+import { CANVAS_PREVIEW_QUERY } from "../../electron/assets/assetPreview";
+import { localAssetUrl } from "../../electron/assets/assetPaths";
+import { driveEngineCanvasRun, type FetchCapture } from "../../electron/parity/generationParityTestUtils";
 
 const HOST = "https://assets.example.com/p/";
 /** 一张图能存在哪儿：原图、画布给它留的压小图（只给界面看）、压小图后来重做过换成的那个地址。 */

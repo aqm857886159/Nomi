@@ -97,8 +97,8 @@ import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runn
 import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import type { GenerationCanvasEdge } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { installFetchCapture, type FetchCapture } from "./generationParityTestUtils";
-import { answerUploads, mismatches, offers, original, parameterCells, pictureAt, pictureCells, picturesSent, pricedAs, receivedBy, shownParams, small, spokenOrder, wordsNaming, type Picture, type Role, type Shown } from "./shownQuotedSent.testkit";
-import { OLD_SHOTS, oldProjects, openOldProject, STORES, type OldShot, type StoredWhere } from "./oldProjectReferences.testkit";
+import { answerUploads, mismatches, offers, original, parameterCells, pictureAt, pictureCells, picturesSent, pricedAs, receivedBy, shownParams, small, spokenOrder, wordsNaming, type Picture, type Role, type Shown } from "../../tests/parity/shownQuotedSent.testkit";
+import { OLD_SHOTS, oldProjects, openOldProject, STORES, type OldShot, type StoredWhere } from "../../tests/parity/oldProjectReferences.testkit";
 
 const VENDOR = "apimart";
 const NOW = "2026-12-26T00:00:00.000Z";
