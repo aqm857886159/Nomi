@@ -27,6 +27,8 @@ export function unaskableAcceptance(input: {
   const { response, taskId, responseMapping } = profileResponseReceipt(answer);
   const { status, assetUrls } = readTaskResponse({ response, responseMapping, statusMapping: mapping?.statusMapping, wantedKind: expectedMediaKind(input.wantedKind), echoUrls: requestEchoUrls(request.extras), vendorKey: vendor.key });
   if (status === "failed" || assetUrls.length) return null;
+  // 没有查询步时，下一轮不看 mapping 再读一遍这份答复（`settleNoQueryTask`）：那样读得出结果的，不算问不到。
+  if (!mapping?.query && readTaskResponse({ response: input.response, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(input.wantedKind) }).assetUrls.length) return null;
   // 有查询步：只差任务号。没有查询步：文字的答复本身就是结果；其余拿没拿到号都问不到。
   // 没有 mapping 的兜底提交连「下一步」都没有，什么状态词都救不回来。
   if (mapping?.query) {

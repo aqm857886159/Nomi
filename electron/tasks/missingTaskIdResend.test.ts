@@ -85,11 +85,12 @@ describe("收了单、结果以后问不到", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
-  it("回话里已经带着结果（同步模型常见）：照收，不拦", () => {
+  it("回话里已经带着结果，可模型声明的读法只看得见进行中：照收，不拦", () => {
     seed("acme", "create");
     const { vendors, models, mappings } = readCatalog();
-    expect(unaskableAcceptance({ response: { data: [{ url: "https://cdn.example.test/a.png" }] },
-      mapping: mappings[0], operation: mappings[0].create, request: { kind: "text_to_image", prompt: "x" },
+    const create = { ...mappings[0].create, response_mapping: { status: "state" } };
+    expect(unaskableAcceptance({ response: { state: "processing", data: [{ url: "https://cdn.example.test/a.png" }] },
+      mapping: { ...mappings[0], create }, operation: create, request: { kind: "text_to_image", prompt: "x" },
       wantedKind: "image", vendor: vendors[0], model: models[0], apiKey: "test-key" })).toBeNull();
   });
 
