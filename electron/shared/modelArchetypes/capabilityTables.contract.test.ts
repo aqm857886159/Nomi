@@ -14,14 +14,14 @@ import type { ModelArchetype } from './types'
 
 const TABLE_DIR = new URL('../../../docs/models/capabilities/', import.meta.url)
 
-const DISPOSITIONS = ['露出', '替创作者定', '不露出', '待定', '待用户判'] as const
+const DISPOSITIONS = ['露出', '替创作者定', '不露出', '待定'] as const
 type Disposition = (typeof DISPOSITIONS)[number]
 const NOT_EXPOSED_REASONS = ['管道', '同一件事', '文档废弃', '模型无效', '现在做不到']
 
 export type TableRow = { item: string; quote: string; disposition: string; tokens: Array<{ kind: string; value: string }> }
 export type CapabilityTable = { file: string; archetypeId: string; vendor: string; rows: TableRow[] }
 
-const TOKEN_KINDS = ['mode', 'param', 'slot', 'fixed', 'absent', 'reason', 'pending', 'prompt', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'auto', 'condition', 'source', 'why']
+const TOKEN_KINDS = ['mode', 'param', 'slot', 'fixed', 'absent', 'reason', 'pending', 'prompt', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'auto', 'condition', 'source']
 
 // 文档用 input 标识参考输入，与现有表共用同一组模式、参数和输入校验。
 const [modeKind, paramKind, inputKind] = TOKEN_KINDS
@@ -69,14 +69,13 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
 
   for (const row of table.rows) {
     const where = `${table.file} · ${row.item}`
-    if (!DISPOSITIONS.includes(row.disposition as Disposition)) problems.push(`${where}：去处「${row.disposition}」不在五种里`)
+    if (!DISPOSITIONS.includes(row.disposition as Disposition)) problems.push(`${where}：去处「${row.disposition}」不在四种里`)
     if (row.quote.replace(/[`/ ]/g, '').length < 8) problems.push(`${where}：没有文档原文`)
     const kinds = row.tokens.map((t) => t.kind)
     const counts = row.disposition === '露出' || row.disposition === '替创作者定'
     if (row.disposition === '露出' && !kinds.some((k) => ['mode', 'param', 'slot', 'fixed', 'combine', 'total', 'constrain', 'requires', 'when', 'sample', 'auto', 'absent'].includes(k))) problems.push(`${where}：「露出」没有任何落点记号`)
     if (row.disposition === '替创作者定' && !kinds.some((k) => k === 'absent' || k === 'fixed')) problems.push(`${where}：「替创作者定」要写固定成什么（fixed）或固定不发（absent）`)
     if (row.disposition === '替创作者定' && !kinds.includes('source')) problems.push(`${where}：「替创作者定」要写出处（source:产品已定·出处 / source:出处未找到）`)
-    if (row.disposition === '待用户判' && !row.tokens.some((t) => t.kind === 'why' && t.value.trim())) problems.push(`${where}：「待用户判」要写理由（why）`)
     if (row.disposition === '不露出') {
       const reason = row.tokens.find((t) => t.kind === 'reason')?.value
       if (reason === '现在做不到' && !row.tokens.some((t) => t.kind === 'condition' && t.value.trim())) problems.push(`${where}：「现在做不到」要写什么条件下能露出（condition）`)
@@ -508,15 +507,13 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
     expect(problems.some((p) => p.includes('待定'))).toBe(true)
   })
 
-  it('goes red when a cannot-do-now row has no condition, a creator-fixed row has no source, or a user-to-judge row has no why', () => {
+  it('goes red when a cannot-do-now row has no condition or a creator-fixed row has no source', () => {
     const table = tables[0]!
     const bad = parseTable('bad.md', ['- archetype: x', '- vendor: y', '| 项 | 原文 | 去处 | 落点 |', '| - | - | - | - |',
       '| a | `some doc sentence here` | 不露出 | `reason:现在做不到` |',
-      '| b | `some doc sentence here` | 替创作者定 | `fixed:t2v/duration=5` |',
-      '| c | `some doc sentence here` | 待用户判 | `mode:t2v` |'].join('\n'))
+      '| b | `some doc sentence here` | 替创作者定 | `fixed:t2v/duration=5` |'].join('\n'))
     const problems = checkTable(bad, archetypeFor(table))
     expect(problems.some((p) => p.includes('condition'))).toBe(true)
     expect(problems.some((p) => p.includes('出处'))).toBe(true)
-    expect(problems.some((p) => p.includes('why'))).toBe(true)
   })
 })
