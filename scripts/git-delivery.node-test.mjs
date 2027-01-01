@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { validateReceipt } from './lib/batchMergedEvidence.mjs'
 import test from 'node:test'
@@ -123,13 +123,18 @@ test('documented pnpm argument separator is transparent to delivery commands', (
   )
 })
 
+// 那个进程自己永远不退：这条能返回就说明它被停掉了，再数起过几个进程就知道有没有重试。
 test('bounded transport terminates one hanging process without retrying it', async () => {
-  const startedAt = Date.now()
+  const children = []
   await assert.rejects(
-    runBoundedCommand(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { timeoutMs: 40 }),
+    runBoundedCommand(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      timeoutMs: 40,
+      spawnProcess: (...args) => { children.push(spawn(...args)); return children.at(-1) },
+    }),
     (error) => error instanceof DeliveryError && error.code === 'transport_timeout',
   )
-  assert(Date.now() - startedAt < 2_000)
+  assert.equal(children.length, 1)
+  assert.ok(children[0].exitCode !== null || children[0].signalCode !== null)
 })
 
 test('preflight refreshes once and accepts a clean task branch containing remote main', async (t) => {
