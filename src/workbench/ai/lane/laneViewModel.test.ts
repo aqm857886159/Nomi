@@ -68,6 +68,9 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
   return { lane: 'main', parts, running: false, usage: usageOf(), thinking: THINKING, queues: [], ...overrides }
 }
 
+/** 转录里读回来的回执：盘上的旧数据，不经造句处。 */
+const stored = (action: object): LaneToolNextAction => action as LaneToolNextAction
+
 describe('laneViewModel', () => {
   it('only the host receipt can distinguish an explicit stop from an interrupted or old result', () => {
     const cancelled = { code: 'capability_cancelled' }
@@ -154,7 +157,7 @@ describe('laneViewModel', () => {
     }
     expect(summaryOf({})).toBeUndefined()
     for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary'], ['version', 'agentResident.toolUndoVersionSummary']] as const) {
-      expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: { kind: 'none', outcome: 'done', userSees: 'Back.', undone } } })).toBe(summary)
+      expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'Back.', undone }) } })).toBe(summary)
     }
   })
 
@@ -329,7 +332,7 @@ describe('laneViewModel', () => {
       toolRow({
         toolCallId: 'c1', toolName: 'write_script', args: { where: 'end' }, status: 'completed',
         text: `Applied append to the document. New revision 1.\nUser sees: ${userSees} (changeId=timeline:v1:undo-1)`,
-        meta: { nextAction: { kind: 'none', outcome: 'done', userSees, changeId: 'timeline:v1:undo-1' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees, changeId: 'timeline:v1:undo-1' }) },
       }),
       toolRow({
         toolCallId: 'c2', toolName: 'read_script', status: 'completed',
@@ -349,15 +352,15 @@ describe('laneViewModel', () => {
       toolRow({
         toolCallId: 'g1', toolName: 'generate', status: 'completed',
         text: 'Generating.\nUser sees: the shots are generating (operationId=op-7)',
-        meta: { nextAction: { kind: 'none', outcome: 'done', userSees: 'the shots are generating', operationId: 'op-7' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'the shots are generating', operationId: 'op-7' }) },
       }),
       toolRow({
         toolCallId: 'g2', toolName: 'generate', status: 'failed', text: 'failed',
-        meta: { nextAction: { kind: 'none', outcome: 'done', userSees: 'x', operationId: 'op-8' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'x', operationId: 'op-8' }) },
       }),
       toolRow({
         toolCallId: 'd1', toolName: 'add_shots', status: 'completed', text: 'Drafted.',
-        meta: { nextAction: { kind: 'none', outcome: 'done', userSees: 'drafted', operationId: 'op-9' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'drafted', operationId: 'op-9' }) },
       }),
     ]), labels)
     const receipts = model.items.flatMap((item) => (item.kind === 'tool' ? [item.receipt] : []))
@@ -398,7 +401,7 @@ describe('laneViewModel', () => {
       expect(receipt.failure).toBeUndefined()
     })
 
-    const legacy = { kind: 'job_running', outcome: 'started', jobId: 'op-legacy', userSees: 'Started.' } as const
+    const legacy = stored({ kind: 'job_running', outcome: 'started', jobId: 'op-legacy', userSees: 'Started.' })
 
     it('旧版全自动或整卡批准的 generate 只留下 jobId，也能找到这一次出价', () => {
       expect(reopenedReceipt('generate', false, legacy).generation).toEqual({ operationId: 'op-legacy' })

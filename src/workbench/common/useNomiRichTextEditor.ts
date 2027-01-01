@@ -1,7 +1,7 @@
 import React from 'react'
 import { useEditor, useEditorState, type Editor, type JSONContent, type UseEditorOptions } from '@tiptap/react'
 import { createNodeFromContent, Extension, selectionToInsertionEnd, type EditorOptions } from '@tiptap/core'
-import { closeHistory } from '@tiptap/pm/history'
+import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { Fragment, Slice } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
@@ -38,6 +38,14 @@ export type NomiEditorOwner<V> = {
   id: string
   /** 字还是这一份、只是不许撤销回上一段（助手草稿换对话）：换了就清撤销记录，实例和光标都不动，正打着的字不掉。 */
   history?: string
+  /** 框外还有一层撤销（画布卡片的提示词框）。不给 = 框里撤到头就停。 */
+  outerHistory?: {
+    /** 框里撤 / 重做的那一笔写回 owner 时包在这里面：它退的是框里自己记过的字，外层不能再记一遍。 */
+    replay: (run: () => void) => void
+    /** 框里没得撤 / 重做了，这一下交给外层。 */
+    undo: () => void
+    redo: () => void
+  }
   /** owner 的值变了就通知（zustand store 的 `subscribe` 直接能用）。 */
   subscribe: (onStoreChange: () => void) => () => void
   /** owner 此刻的值。值没变时必须返回同一个引用（useSyncExternalStore 的要求）。 */
@@ -123,6 +131,27 @@ const UndoStepPerWriter = Extension.create<object, { last: unknown }>({
   },
 })
 
+/** 框里的撤销先走；走到头了交给外层（owner.outerHistory）。排在所有扩展前面，撤字写回的整条链路都在 replay 里。 */
+export const outerHistoryBridge = (outer: () => NomiEditorOwner<unknown>['outerHistory']) => Extension.create({
+  name: 'outerHistoryBridge',
+  priority: 1000,
+  dispatchTransaction({ transaction, next }) {
+    const host = outer()
+    if (host && transaction.docChanged && isHistoryTransaction(transaction)) return host.replay(() => next(transaction))
+    next(transaction)
+  },
+  addKeyboardShortcuts() {
+    const beyond = (direction: 'undo' | 'redo') => () => {
+      const host = outer()
+      if (!host || this.editor.can()[direction]()) return false
+      host[direction]()
+      return true
+    }
+    const [undo, redo] = [beyond('undo'), beyond('redo')]
+    return { 'Mod-z': undo, 'Mod-я': undo, 'Shift-Mod-z': redo, 'Shift-Mod-я': redo, 'Mod-y': redo }
+  },
+})
+
 /**
  * 重做到头再按，什么都不变。Windows 开着大写锁定时，Ctrl+Shift+Z 给的键值是小写 z：
  * 重做没有下一步就不接这一下，键位表会接着去找不带 Shift 的那条，变成撤销，退掉最后一个字。
@@ -189,7 +218,8 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
 
   const editor = useEditor(
     {
-      extensions: [...extensions, RedoStopsAtEnd, UndoStepPerWriter, ...(owner.wholeWrites ? [FollowWriteEnd] : [])],
+      extensions: [...extensions, RedoStopsAtEnd, UndoStepPerWriter, ...(owner.wholeWrites ? [FollowWriteEnd] : []),
+        ...(owner.outerHistory ? [outerHistoryBridge(() => ownerRef.current.outerHistory as NomiEditorOwner<unknown>['outerHistory'])] : [])],
       // 出生时认不认得由 TipTap 自己查，发 contentError；之后写进来的由 parseRichText 查。
       enableContentCheck: true,
       onContentError: ({ editor: current }) => { if (!current.isInitialized) unreadRef.current = current },

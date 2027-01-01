@@ -7,6 +7,7 @@ import type {
   ProductionRunSummary,
 } from '../../../electron/shared/contracts/productionRunTypes'
 import { latestJobForShot } from '../../../electron/shared/productionShotJobs'
+import { isMissingTaskId } from '../../../electron/shared/nomiErrorCodes'
 import { runStopReason } from '../../../electron/shared/productionRunStop'
 import { jobAwaitsRetrieval, productionJobOpenAs } from '../../../electron/shared/productionShotPhase'
 import { isBuiltinMcpClient } from '../../../electron/shared/mcpClientRegistry'
@@ -244,7 +245,9 @@ export function buildProductionRunView(
       ...base,
       group: 'attention',
       tone: 'danger',
-      titleKey: 'generationCommon.production.status.submissionUnknown',
+      titleKey: isMissingTaskId(unknown.errorMessage)
+        ? 'generationCommon.observability.error.submissionUnknown.reason_noTaskId'
+        : 'generationCommon.production.status.submissionUnknown',
       descriptionKey: missingNode
         ? 'generationCommon.production.description.submissionUnknownNodeDeleted'
         : 'generationCommon.production.description.submissionUnknown',

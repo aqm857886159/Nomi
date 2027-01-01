@@ -21,7 +21,9 @@ describe('旧自带配音的音色 → Seed Audio 1.5', () => {
 describe('发出去的那一句：台词外面加上「用谁的嗓子」', () => {
   it.each([
     ['中文', '海风轻拂。', '用 @音频1（Vivi）的音色朗读：“海风轻拂。”'],
-    ['英文', 'The harbor was quiet.', 'Use the voice in @音频1 (Vivi) to say “The harbor was quiet.”'],
+    ['英文（官方示例的写法，不带名字）', 'The harbor was quiet.', 'Use the voice in @音频1 to say “The harbor was quiet.”'],
+    ['英文台词自带直引号', 'He said "go", and she stayed.', 'Use the voice in @音频1 to say “He said "go", and she stayed.”'],
+    ['英文台词自带弯引号', 'He said “go”, and she stayed.', 'Use the voice in @音频1 to say “He said “go”, and she stayed.”'],
     ['带引号和换行', '他说：“走吧。”\n她没有动。', '用 @音频1（Vivi）的音色朗读：“他说：“走吧。”\n她没有动。”'],
   ])('%s：台词原文整段在里面', (_name, line, sent) => {
     expect(spokenLinePrompt(line, VOICES[0]!.presetVoice)).toBe(sent)

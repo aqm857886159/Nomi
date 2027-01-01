@@ -1,4 +1,4 @@
-// 设计实验室 · Agent 面板 v4 · 对话还空着的几格（用户 2026-12-27 定的「照着一条，拍你的」和有片子时开新对话那一页）。
+// 设计实验室 · Agent 面板 v4 · 对话还空着的几格（用户 2026-12-27 定的「照着一条，拍你的」）。有镜头时这一格什么都不放，只有输入框上那张下一步卡。
 //
 // 走 `ShellStage`（真投影 store + 真 shell），不是给面板喂 props：这一格出不出现由「宿主真相里一条都没有」决定，
 // 说哪一页由画布和时间轴决定，喂 `flow={[]}` 证不了这两件事。
@@ -53,7 +53,7 @@ export const V4_EMPTY_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-empty-new-talk',
-    name: '开新对话 · 九镜拍好六镜',
+    name: '开新对话 · 九镜拍好六镜（只有下一步卡）',
     source: SOURCE,
     coverage: 'shell',
     span: 2,

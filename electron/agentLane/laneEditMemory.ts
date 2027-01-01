@@ -1,5 +1,6 @@
 // 对话记着实际看过和写成的格子，以及尚未撤回的操作。工具和模型都不用持有版本参数。
 // 只在内存里：重开项目就是一条什么都没看过、没改过的对话。
+import { undoShortcut } from '../shared/agentLane/laneToolNextAction';
 import { createSeenWriteMemory, key, stamp, seenFirstText, type EditReader, type OwnWrites, type Observation, type Scope } from '../shared/agentCapabilities/seenWrite'
 import { draftChangeIdOf, writtenDraftFields } from '../shared/agentLane/draftCanvasLanding'
 import { isShotWrite } from '../shared/agentCapabilities/isShotWrite'
@@ -178,7 +179,7 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
         ? { message: `Nothing was changed. Your last change was ${last.tool}, and undo does not take that back.`,
           nextAction: `Tell the user so.${earlier ? ` Only if they mean the ${earlier.tool} change before it, call undo with changeId ${earlier.changeId}.` : ''}` }
         : { message: 'There is no change of yours left to undo in this conversation.',
-          nextAction: 'Ask the user which change they mean. Do not call undo again. Only the user can choose Cmd+Z / Ctrl+Z for earlier steps.' }) })
+          nextAction: `Ask the user which change they mean. Do not call undo again. Only the user can choose ${undoShortcut(process.platform)} for earlier steps.` }) })
     },
     /** 画布和时间轴的结果都从这里过一次，记在这一处。 */
     watch: (tool: LaneToolDescriptor): LaneToolDescriptor => ({ ...tool, async execute(args, context) {

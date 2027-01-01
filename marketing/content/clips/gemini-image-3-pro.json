@@ -33,6 +33,12 @@
       "screen": {
         "sha256": "53c5c547af2c36210bcc1f7731c6b97a8d873fafe8a767077960b9946cf04148",
         "names": []
+      },
+      "cover": {
+        "of": "53c5c547af2c36210bcc1f7731c6b97a8d873fafe8a767077960b9946cf04148",
+        "at": 3.8,
+        "sha256": "2d279b6677e6bb463700f0c659b2b72cd98e6625098d7ab92ab8b0cce5fee84a",
+        "bytes": 63250
       }
     },
     {
@@ -67,6 +73,12 @@
       "screen": {
         "sha256": "4ba7d384d4145319f4d23094d6434cd4494b93ffe956601d7a41a0a49cfc8d87",
         "names": []
+      },
+      "cover": {
+        "of": "4ba7d384d4145319f4d23094d6434cd4494b93ffe956601d7a41a0a49cfc8d87",
+        "at": 2.8,
+        "sha256": "96c6d79732b87959c1cf9888e3b01266161bf0e8ca6d05e9d67028feb6268d85",
+        "bytes": 24302
       }
     },
     {
@@ -101,6 +113,12 @@
       "screen": {
         "sha256": "034fe9fb1fd484c274d6bc073157eab808ea1c93eac4128cc806ffad04be56fe",
         "names": []
+      },
+      "cover": {
+        "of": "034fe9fb1fd484c274d6bc073157eab808ea1c93eac4128cc806ffad04be56fe",
+        "at": 5.8,
+        "sha256": "97371d3471a60b34ed00527fd672910a7c15cbf4b8238297b5d39d984c71d683",
+        "bytes": 47922
       }
     }
   ]
