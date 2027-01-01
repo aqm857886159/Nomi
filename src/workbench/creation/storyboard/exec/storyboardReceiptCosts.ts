@@ -13,7 +13,9 @@ import { printedSendCost } from '../../../generationCanvas/spend/useSendCost'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { cardPriceKey, readStoryboardRowPrices, shotPriceKey, storyboardRowCost, storyboardRowRequests } from './storyboardRowPrices'
+import { fieldsOf } from '../../../../../electron/shared/agentCapabilities/seenWrite'
 import { currentShotRows, withLinkedDrawn } from './storyboardRowDrafts'
+import { findUniqueShotNode, shotOfNode } from './storyboardNodeBinding'
 
 /**
  * 助手写完一步读到的回执：这几行每一行「生成」钮上印的那个约价，一个字不差（同一份请求、同一个印法、同一个单位）。
@@ -93,6 +95,7 @@ export async function readAgentPricedOverview(input: { documentId?: string } = {
           ...(aspect ? { aspect } : {}),
           ...(model ? { model } : {}),
           ...(cost ? { cost } : {}),
+          stored: fieldsOf(shot),
         }
       }),
       ...(totalCost ? { totalCost } : {}),
@@ -123,8 +126,17 @@ export async function readAgentPricedOverview(input: { documentId?: string } = {
     }
   }
 
+  const allDesigns = Object.values(wb.storyboardDesignsByDocumentId).flat()
+  const canvasShots = Object.fromEntries(nodes.flatMap((node) => {
+    const bound = shotOfNode(node, allDesigns)
+    if (!bound || findUniqueShotNode(nodes, bound.design.id, bound.shot)?.id !== node.id) return []
+    const { design, shot } = bound
+    return [[node.id, { documentId: design.documentId, designId: design.id, shotId: stableShotId(shot), rowPrompt: shot.prompt }] as const]
+  }))
+
   return {
     storyboards,
+    canvasShots,
     ...(Object.keys(canvasCosts).length > 0 ? { canvasCosts } : {}),
   }
 }
