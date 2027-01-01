@@ -44,6 +44,20 @@ test('Seedance 两种语言各保留一个正式网址，六个静音片段和�
     for (const question of questions) assert.doesNotMatch(question.acceptedAnswer.text, /\{\w+\}/)
     const clips = [...html.matchAll(/<button [^>]*data-clip data-index="(\d+)"[^>]*data-url="([^"]+)"[^>]* data-silent [^>]*><video muted loop/g)]
     assert.equal(clips.length, 6)
+    const authors = clips.map(([tag]) => /data-author="([^"]+)"/.exec(tag)[1])
+    assert.ok(authors.every((a) => authors.filter((other) => a === other).length <= 2))
+    assert.ok(clips.some(([tag]) => {
+      const [, width, height] = /data-w="(\d+)" data-h="(\d+)"/.exec(tag)
+      return Number(height) > Number(width)
+    }))
+    assert.equal([...html.matchAll(/data-demo data-index="/g)].length, 3)
+    assert.equal([...html.matchAll(/data-copy="guide-prompt-\d+"/g)].length, 3)
+    assert.match(html, /\/clips\/film-seedance-2-0-mini-foam\.mp4/)
+    const how = /<ol class="cg-steps">([\s\S]+?)<\/ol>/.exec(html)[1]
+    assert.equal([...how.matchAll(/<img /g)].length, 3)
+    assert.equal([...html.matchAll(/<span data-guide-rate="/g)].length, 5)
+    assert.doesNotMatch(html, /Seedance 1\.5 Pro/)
+    assert.doesNotMatch(html, /href="(?:\/en)?\/models\/seedance-2-0-(?:fast|mini)"/)
     for (const url of [...clips.map((m) => m[2]), ...guide.reviews.map((r) => r.url)]) {
       assert.ok(html.includes(`href="${url}"`) && citations.includes(url), url)
     }

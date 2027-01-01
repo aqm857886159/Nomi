@@ -1,9 +1,9 @@
-// 截取与转码：16:9 裁好、5–10 秒、保留音轨，H.264 + AAC mp4，另出 webp 封面。
+// 截取与转码：横版 16:9、竖版 9:16，5–10 秒，H.264 mp4，另出 webp 封面。
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { CLIP_ASPECT, CLIP_PREVIEW_WIDTH } from '../marketing/library/clips.mjs'
+import { CLIP_ASPECT, CLIP_PREVIEW_WIDTH, clipAspect } from '../marketing/library/clips.mjs'
 
 const MAX_WIDTH = 1280
 
@@ -28,8 +28,10 @@ export function cutClip({ sourceFile, offset, clip, crop, outDir }) {
   mkdirSync(outDir, { recursive: true })
   const src = probe(sourceFile)
   const c = resolveCrop(src, crop)
-  const outW = Math.min(c.w, MAX_WIDTH)
-  const outH = even(Math.round(outW / CLIP_ASPECT))
+  const portrait = clipAspect(c) < 1
+  const longEdge = Math.min(portrait ? c.h : c.w, MAX_WIDTH)
+  const shortEdge = even(Math.round(longEdge / CLIP_ASPECT))
+  const [outW, outH] = portrait ? [shortEdge, longEdge] : [longEdge, shortEdge]
   const vf = `crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${outW}:${outH}:flags=lanczos,setsar=1`
   const mp4 = path.join(outDir, `${clip.id}.mp4`)
   const webp = path.join(outDir, `${clip.id}.webp`)
@@ -38,9 +40,10 @@ export function cutClip({ sourceFile, offset, clip, crop, outDir }) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', sourceFile, '-t', String(clip.end - clip.start),
     '-vf', vf, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '96k', '-ar', '44100', '-movflags', '+faststart', mp4], { stdio: ['ignore', 'ignore', 'pipe'] })
-  // 宫格预览版：从成片再转一次，无音轨、宽 640、约 350kbps（宫格同时要播好几条，字节和解码都要省）
-  const previewH = even(Math.round(CLIP_PREVIEW_WIDTH / CLIP_ASPECT))
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-an', '-vf', `scale=${CLIP_PREVIEW_WIDTH}:${previewH}:flags=lanczos`,
+  // 两个方向的预览用相同的像素预算。
+  const short = even(Math.round(CLIP_PREVIEW_WIDTH / CLIP_ASPECT))
+  const [previewW, previewH] = portrait ? [short, CLIP_PREVIEW_WIDTH] : [CLIP_PREVIEW_WIDTH, short]
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-an', '-vf', `scale=${previewW}:${previewH}:flags=lanczos`,
     '-c:v', 'libx264', '-preset', 'slow', '-b:v', '230k', '-maxrate', '320k', '-bufsize', '600k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', preview], { stdio: ['ignore', 'ignore', 'pipe'] })
   const mid = (clip.end - clip.start) / 2
   // 本机 ffmpeg 不带 libwebp：先抽一帧 png，再用 cwebp 转 webp

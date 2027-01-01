@@ -12,6 +12,7 @@ import {
 } from './marketing/prices.mjs'
 import { readRelative, repoRoot, withoutBreakMarks } from './marketing/html-scan.mjs'
 import { unitRate } from './marketing/library/creator-guide.mjs'
+import snapshot from '../electron/catalog/priceSnapshot.json' with { type: 'json' }
 
 // 只管断行的记号不算字：比的是读者念到的那句话
 const renderPriceTable = (...args) => withoutBreakMarks(renderTable(...args))
@@ -236,19 +237,22 @@ test('新上架页：金额或取价日和价目表对不上就红', () => {
   assert.equal(launchBlockProblems(block('$0.08', '2026-09-01'), pricing).length, 1)
 })
 
-test('比较表按具体档位取价，保留小数，不能把参考视频价当作普通单价', () => {
-  const rate = { unit: 'second', resolution: '720p', audio: true }
-  const pricing = { alpha: { checkedAt: '2026-12-12', rows: [
-    { ...rate, id: 'with-video', apimart: '$0.0858' },
-    { ...rate, id: 'standard', apimart: '$0.142' },
-  ] } }
-  const cell = unitRate(pricing, 'alpha', 'standard')
-  assert.match(cell, />\$0\.142<\/span>/)
-  const checked = `${cell}<p>2026-12-12</p>`
-  assert.deepEqual(launchBlockProblems(checked, pricing), [])
-  for (const wrong of [cell, checked.replace('0.142', '0.14'), checked.replace('0.142', '0.0858'), checked.replace('2026-12-12', '2026-12-11')]) {
-    assert.ok(launchBlockProblems(wrong, pricing).length > 0)
+test('比较表按软件的 APIMart 版本取 720p 单价和核对日，不能拿旧详情页的日期或其他档位替代', () => {
+  const { asOf, models } = snapshot.vendors.apimart
+  assert.equal(PRICE_CHECKED, asOf)
+  const slug = 'seedance-2-0'
+  for (const suffix of ['', '-fast', '-mini']) {
+    const cell = unitRate(slug, `${slug}${suffix}-720p`)
+    const rate = models[`seedance-2.0${suffix}`].unitRates['720p']
+    assert.equal(Number(cell.split('>$')[1].split('<')[0]), rate)
+    const checked = `${cell}<p>${asOf}</p>`
+    assert.deepEqual(launchBlockProblems(checked), [])
+    for (const wrong of [cell, checked.replace(String(rate), '0.01'), checked.replace(asOf, '2000-01-01')]) {
+      assert.ok(launchBlockProblems(wrong).length > 0)
+    }
+    assert.deepEqual(rules(pageText(checked)), [])
+    assert.ok(rules(pageText(checked + ' $0.142')).includes('currency-next-to-number'))
   }
-  assert.deepEqual(rules(pageText(checked, pricing)), [])
-  assert.ok(rules(pageText(checked + ' $0.142', pricing)).includes('currency-next-to-number'))
+  assert.throws(() => unitRate(slug, 'seedance-2-0-720p-ref'), /720p/)
+  assert.throws(() => unitRate('seedance-2-0-fast', 'seedance-2-0-fast-720p'), /720p/)
 })

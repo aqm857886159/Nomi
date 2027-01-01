@@ -45,9 +45,10 @@ export function guideProblems(guide) {
   const parts = [guide.hero, ...(guide.cases ?? [])]
   if (!guide.cases?.length || parts.some((item) => !item?.id || !both(item.label) || !both(item.note))) problems.push('首屏和用途需要对应的片段和双语说明')
   if (new Set(parts.map((entry) => entry?.id)).size !== parts.length) problems.push('同一条片段只能出现一次')
+  if (parts.some((item) => item?.prompt && (!item.prompt.text?.trim() || !both(item.prompt.title) || !both(item.prompt.context)))) problems.push('创作者提示词需要原文和双语说明')
   if (!guide.reviews?.length || guide.reviews.some((r) => !r.name || !URL.canParse(r.url) || new URL(r.url).protocol !== 'https:' || typeof r.vendor !== 'boolean' || !both(r.worked) || !both(r.watch))) problems.push('上手记录需要署名、原文链接、来源类型和双语得失')
-  if (!guide.steps?.length || guide.steps.some((step) => !both(step.title) || !both(step.text))) problems.push('缺双语操作步骤')
-  if (!guide.compare?.length || guide.compare.some((c) => !both(c.when) || !(c.slug && c.row || c.name && c.limits && c.url?.startsWith('https://')))) problems.push('对比项缺目录数据或原始参数出处')
+  if (!guide.steps?.length || guide.steps.some((step) => !step.shot || !both(step.alt) || !both(step.title) || !both(step.text))) problems.push('操作步骤需要界面图和双语说明')
+  if (!guide.compare?.length || guide.compare.some((c) => !both(c.when) || !c.slug || !c.row || (c.version && !both(c.version)))) problems.push('对比项缺目录数据、同档价格或双语说明')
   if (!both(guide.versionTip) || !both(guide.versionDetail)) problems.push('缺双语版本选择说明')
   return problems
 }

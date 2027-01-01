@@ -2,13 +2,14 @@
 // 每个页面仍由 models-pages 生成一次，FAQ 与搜索结构化数据使用同一组答案。
 import { note } from '../note.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
-import { formatModelUsd } from '../model-pricing.mjs'
+import { GUIDE_RATES, PRICE_CHECKED } from '../prices.mjs'
+import { homeShot } from '../contentShared.mjs'
+import { siteFilmById, siteFilmSrc } from '../site-films-manifest.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, renderFaqList } from '../shell.mjs'
-import { formatClipRange, wallRowCounts, wallSpan } from './clips.mjs'
+import { clipPosterSrc, clipPreviewSrc, formatClipRange, wallRowCounts, wallSpan } from './clips.mjs'
 import { renderBreadcrumbs, renderCompareTable, renderDownloadBand, renderJump, renderPromptBlock } from './common.mjs'
 import { libraryPaths } from './data.mjs'
 import { guideProblems } from './launches.mjs'
-import { modelCovers } from './model-covers.mjs'
 import { hasSound } from './model-use.mjs'
 import { renderDialog, renderTile } from './model-works-wall.mjs'
 
@@ -86,7 +87,7 @@ function examples(items, locale) {
     const row = items.slice(cursor, cursor + count)
     cursor += count
     return row.map((item) =>
-    `<figure class="cg-work is-span-${wallSpan(count)}">
+    `<figure class="cg-work is-span-${wallSpan(count)}${item.clip.height > item.clip.width ? ' is-vertical' : ''}">
       ${player(item, locale)}
       <figcaption><h3>${escapeText(item.label[locale])}</h3>
         <p>${escapeText(item.note[locale])}</p>
@@ -100,60 +101,91 @@ function examples(items, locale) {
     ${renderDialog(locale)}`)
 }
 
-function tutorial({ model, editorial, guide, locale }) {
+function promptMotion({ src, poster, width, height, title }, index, locale) {
+  const key = `prompt-${index}`
+  return `<div class="cg-player" data-demo data-index="${key}">
+    <video muted loop playsinline preload="none" width="${width}" height="${height}" poster="${escapeAttr(poster)}" src="${escapeAttr(src)}" aria-label="${escapeAttr(title)}"></video>
+    ${motionButton(key, locale === 'zh-CN')}
+  </div>`
+}
+
+function tutorial({ editorial, guide, locale }, items) {
   const zh = locale === 'zh-CN'
-  const image = modelCovers([])[model.slug]
-  const prompts = (editorial.cases ?? []).map((item, index) => `<div class="pair cg-prompt">
-    ${image ? `<figure><img src="${escapeAttr(image.src)}" alt="${escapeAttr(image.alt[locale])}" width="640" height="360" loading="lazy"><figcaption class="meta">${escapeText(item.settings)}</figcaption></figure>` : ''}
-    <div><h3>${escapeText(item.title)}</h3><p>${escapeText(item.scenario)}</p>
-      ${renderPromptBlock(item.prompt, `guide-prompt-${index}`, locale)}
-    </div>
-  </div>`)
-  const steps = guide.steps.map((step, i) => `<li><span aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><h3>${escapeText(step.title[locale])}</h3><p>${escapeText(step.text[locale])}</p></li>`)
+  const prompts = []
+  for (const { clip, work, prompt } of items.filter((item) => item.prompt)) {
+    const inline = { ...clip, src: clipPreviewSrc(clip.id), poster: clipPosterSrc(clip.id), title: prompt.title[locale] }
+    prompts.push(`<article class="cg-prompt">
+      <figure>${promptMotion(inline, prompts.length, locale)}<figcaption class="cg-credit">${credit({ clip, work })}</figcaption></figure>
+      <div><h3>${escapeText(prompt.title[locale])}</h3><p>${escapeText(prompt.context[locale])}</p>
+        <div lang="zh-CN">${renderPromptBlock(prompt.text, `guide-prompt-${prompts.length}`, locale)}</div>
+      </div>
+    </article>`)
+  }
+  const exercise = editorial.cases?.[0]
+  if (exercise && guide.exerciseFilm) {
+    const film = siteFilmById().get(guide.exerciseFilm)
+    if (!film) throw new Error(`缺自制片记录：${guide.exerciseFilm}`)
+    const own = { ...film, src: siteFilmSrc(film.id), poster: `/assets/launch/${film.id}.webp`, title: exercise.title }
+    prompts.push(`<article class="reading cg-prompt cg-exercise">
+      <figure>${promptMotion(own, prompts.length, locale)}</figure>
+      <div><p class="meta">${escapeText(exercise.settings)}</p>
+        <h3>${escapeText(exercise.title)}</h3><p>${escapeText(exercise.scenario)}</p>
+        ${renderPromptBlock(exercise.prompt, `guide-prompt-${prompts.length}`, locale)}
+      </div>
+    </article>`)
+  }
+  const steps = guide.steps.map((step, i) => {
+    const shot = step.shot === 'canvas-refs'
+      ? { src: `/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-${zh ? 'zh' : 'en'}.webp`, width: 1280, height: 800 }
+      : homeShot(step.shot, locale)
+    return `<li class="reading"><div><span aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
+      <h3>${escapeText(step.title[locale])}</h3><p>${escapeText(step.text[locale])}</p></div>
+      <figure><a href="${escapeAttr(shot.src)}" target="_blank" rel="noopener" aria-label="${escapeAttr((zh ? '放大查看' : 'Enlarge ') + step.alt[locale])}">
+        <img loading="lazy" src="${escapeAttr(shot.src)}" width="${shot.width}" height="${shot.height}" alt="${escapeAttr(step.alt[locale])}">
+      </a></figure></li>`
+  })
   return [
-    prompts.length ? section('prompts', zh ? '试拍一条产品特写' : 'Try a product close-up', `<p class="section-intro">${zh ? '这段提示词由原片简化而来。准备一张场景图和一张产品照，再替换里面的细节。' : 'Adapted from the original film prompt. Use a scene reference and a product photo, then change the details.'}</p>${prompts.join('')}`) : '',
+    prompts.length ? section('prompts', zh ? '这些镜头的提示词怎么写？' : 'Prompts behind the shots', `
+      <p class="section-intro">${zh ? '前两条保留作者的中文原词，点署名看原帖。牙刷练习改写自 Nomi 自制片的提示词。' : 'The first two prompts are in the creators’ original Chinese. Follow their names for the posts. The toothbrush exercise adapts a Nomi prompt.'}</p>
+      <div class="cg-prompts">${prompts.join('')}</div>`) : '',
     section('how', zh ? '在 Nomi 里怎么做' : 'Make it in Nomi', `<ol class="cg-steps">${steps.join('')}</ol><div class="actions"><a class="button" href="${localizedPath(locale, '/quickstart')}">${zh ? '看图文上手指南' : 'Read the quick start'}</a></div>`),
   ].join('\n')
 }
 
 /** 不按顺序猜哪档是文生或参考生，直接认同一份价目表的行标识。 */
-export function unitRate(pricingMap, slug, id) {
-  const entry = pricingMap[slug]
-  const row = entry?.rows.find((item) => item.id === id)
-  if (row?.unit !== 'second' || !row.audio || row.resolution?.toLowerCase() !== '720p') {
+export function unitRate(slug, id) {
+  const row = GUIDE_RATES.find((entry) => entry.slug === slug && entry.id === id)
+  if (row?.unit !== 'second' || row.checked !== PRICE_CHECKED) {
     throw new Error(`${slug} / ${id} 不是官网 720p 有声的每秒价格`)
   }
-  return `<span data-guide-rate="${escapeAttr(slug)}" data-rate-row="${escapeAttr(id)}" data-checked="${escapeAttr(entry.checkedAt)}">${formatModelUsd(row.apimart)}</span>`
+  return `<span data-guide-rate="${escapeAttr(slug)}" data-rate-row="${escapeAttr(id)}" data-checked="${escapeAttr(row.checked)}">${row.apimart}</span>`
 }
 
-function compare({ guide, model, locale, data, pricingMap, modelName }) {
+function compare({ guide, model, locale, data, modelName }) {
   const zh = locale === 'zh-CN'
   const cols = zh ? ['模型', '时长', '最高画质', '每秒预估', '什么时候选'] : ['Model', 'Length', 'Up to', 'Est. per second', 'When to use it']
-  const dates = new Set()
   const rows = guide.compare.map((entry) => {
-    const peer = entry.slug && data.models.find((p) => p.slug === entry.slug)
-    if (entry.slug && !peer) throw new Error(`模型目录里找不到 ${entry.slug}`)
-    const own = peer?.slug === model.slug
-    const label = peer && escapeText(modelName(peer, locale))
-    const title = own ? `<strong>${label} · ${zh ? '标准版' : 'Standard'}</strong>`
-      : peer ? `<a href="${escapeAttr(localizedPath(locale, libraryPaths.model(peer.slug)))}">${label}</a>` : external(entry.url, entry.name)
-    const range = peer ? apimartDuration(peer.facts) : entry.limits
-    const maxRes = peer ? apimartResolutions(peer.facts).at(-1) : entry.limits.resolution
-    const rate = peer ? unitRate(pricingMap, peer.slug, entry.row) : zh ? '暂无同档报价' : 'No matching rate'
-    if (peer) dates.add(pricingMap[peer.slug].checkedAt)
-    if (peer ? !hasSound(peer) : !entry.limits.audio) throw new Error(`${entry.slug ?? entry.name} 不支持带声比较`)
+    const peer = data.models.find((p) => p.slug === entry.slug)
+    if (!peer || !peer.vendors.some((v) => v.key === 'apimart') || !hasSound(peer)) throw new Error(`${entry.slug} 不支持 APIMart 带声比较`)
+    const label = escapeText(modelName(peer, locale))
+    const title = peer.slug === model.slug
+      ? `<strong>${label} · ${escapeText(entry.version[locale])}</strong>`
+      : `<a href="${escapeAttr(localizedPath(locale, libraryPaths.model(peer.slug)))}">${label}</a>`
+    const range = apimartDuration(peer.facts)
+    const rate = unitRate(peer.slug, entry.row)
+    const available = GUIDE_RATES.find((r) => r.id === entry.row).resolutions
+    const maxRes = apimartResolutions(peer.facts).filter((r) => !available || available.includes(r.toLowerCase())).at(-1)
+    if (!maxRes) throw new Error(`${entry.row} 没有匹配的清晰度`)
     const cells = [duration(range, zh), escapeText(maxRes), rate, escapeText(entry.when[locale])]
     return { headHtml: title, cells: cells.map((html) => ({ html })) }
   })
-  const ref = unitRate(pricingMap, model.slug, guide.referenceRow)
-  const checked = [...dates].sort().join(' / ')
   const priceLink = `<a href="${localizedPath(locale, '/pricing')}">${zh ? '查看完整价格表' : 'See all prices'} →</a>`
   return section('price', zh ? '哪一版适合这一镜？' : 'Which model fits the shot?', `
     <div id="scores" class="cg-versions"><h3>${escapeText(guide.versionTip[locale])}</h3><p>${escapeText(guide.versionDetail[locale])}</p></div>
-    <p class="cg-basis">${zh ? 'APIMart 参考价，按 720p、有声、不上传视频比较。最高画质单独列出。' : 'APIMart estimates for 720p with sound and no video input. Maximum resolution is shown separately.'}</p>
+    <p class="cg-basis">${zh ? '按 APIMart 文生视频、720p、带声比较每秒预估费用。最高画质单独列出。' : 'APIMart estimates for text to video at 720p with sound. Maximum resolution is shown separately.'}</p>
     ${renderCompareTable({ cols, rows, tableClass: 'cg-compare' })}
-    <p class="cg-reference">${zh ? `标准版上传参考视频时，720p 预估每秒 ${ref}。参考视频和生成视频的时长都算，先剪掉用不到的部分。` : `With a video reference, Standard is estimated at ${ref} per second at 720p. Both input and output count. Trim the reference first.`}</p>
-    <div class="cg-pricing-source">${note(`${zh ? '价格核对' : 'Rates checked'} ${escapeText(checked)}`)}${priceLink}</div>`)
+    <p class="cg-reference">${zh ? '标准版上传参考视频时，参考片和生成片的时长都计入费用。先剪掉用不到的部分，再核对报价。' : 'On Standard, a video reference changes the rate. Both input and output count. Trim the reference before checking the estimate.'}</p>
+    <div class="cg-pricing-source">${note(`${zh ? '价格核对' : 'Rates checked'} ${PRICE_CHECKED}`)}${priceLink}</div>`)
 }
 
 function reviews({ guide, locale }) {
@@ -173,9 +205,9 @@ export function creatorGuide(ctx) {
   const zh = locale === 'zh-CN'
   const [first, ...rest] = creditedClips(guide, worksSelection)
   const links = [
-    ['prompts', '提示词', 'Prompt'], ['how', '怎么用', 'How to'], ['cases', '作品', 'Examples'],
+    ['prompts', '提示词', 'Prompts'], ['how', '怎么用', 'How to'], ['cases', '作品', 'Examples'],
     ['price', '价格', 'Pricing'], ['reviews', '实测', 'Reviews'], ['faq', '问答', 'FAQ'],
-  ].filter(([id]) => id !== 'prompts' || editorial.cases?.length).map(([id, cn, en]) => ({ id, label: zh ? cn : en }))
+  ].filter(([id]) => id !== 'prompts' || [first, ...rest].some((item) => item.prompt) || (editorial.cases?.length && guide.exerciseFilm)).map(([id, cn, en]) => ({ id, label: zh ? cn : en }))
   const quickLinks = `<div class="jump-bar" data-board="model.sticky-toc"><div class="wrap">${renderJump(links, zh ? '本页目录' : 'On this page')}</div></div>`
   const cta = renderDownloadBand(locale, {
     centered: true, title: zh ? `在 Nomi 里用 ${name}` : `Use ${name} in Nomi`,
@@ -188,6 +220,6 @@ export function creatorGuide(ctx) {
   sources.push(`<a href="${localizedPath(locale, libraryPaths.models)}">${zh ? '返回模型库' : 'All models'} →</a>`)
   const end = `<nav id="details" class="wrap cg-sources" aria-label="${zh ? '资料来源' : 'Sources'}">${sources.join('')}</nav>`
   const citations = [first, ...rest].map(({ work }) => work.url).concat(guide.reviews.map((r) => r.url))
-  const main = [hero(ctx, first), quickLinks, tutorial(ctx), examples(rest, locale), compare(ctx), reviews(ctx), cta, section('faq', zh ? '常见问题' : 'Frequently asked questions', renderFaqList(faqs)), end].join('\n')
+  const main = [hero(ctx, first), quickLinks, tutorial(ctx, [first, ...rest]), examples(rest, locale), compare(ctx), reviews(ctx), cta, section('faq', zh ? '常见问题' : 'Frequently asked questions', renderFaqList(faqs)), end].join('\n')
   return { main, citations }
 }

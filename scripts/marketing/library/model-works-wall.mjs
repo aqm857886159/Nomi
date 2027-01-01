@@ -99,6 +99,7 @@ export const WALL_NARROW_PX = 768
 export function worksWallClientJs() {
   return `(() => {
   const tiles = [...document.querySelectorAll('[data-clip]')]
+  const previews = [...tiles, ...document.querySelectorAll('[data-demo]')]
   const dialog = document.getElementById('mp-clip-dialog')
   if (!tiles.length || !dialog) return
   const saveData = Boolean(navigator.connection && navigator.connection.saveData)
@@ -108,14 +109,14 @@ export function worksWallClientJs() {
   const sound = dialog.querySelector('[data-sound]')
   const area = new Map()
   let current = 0
-  const paused = new Set()
+  const paused = new Set(still ? previews : [])
   const limit = () => (window.innerWidth <= ${WALL_NARROW_PX} ? ${WALL_MAX_PLAYING_NARROW} : ${WALL_MAX_PLAYING})
   const settle = () => {
     const winners = new Set()
-    if (!still && !dialog.open) {
+    if (!dialog.open) {
       ;[...area.entries()].filter(([tile, a]) => a > 0 && !paused.has(tile)).sort((a, b) => b[1] - a[1]).slice(0, limit()).forEach(([tile]) => winners.add(tile))
     }
-    tiles.forEach((tile) => {
+    previews.forEach((tile) => {
       const video = tile.querySelector('video')
       if (winners.has(tile)) video.play().catch(() => {})
       else video.pause()
@@ -125,12 +126,12 @@ export function worksWallClientJs() {
     for (const entry of entries) area.set(entry.target, entry.isIntersecting ? entry.intersectionRect.width * entry.intersectionRect.height : 0)
     settle()
   }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] })
-  const watch = () => tiles.forEach((tile) => { io.unobserve(tile); io.observe(tile) })
+  const watch = () => previews.forEach((tile) => { io.unobserve(tile); io.observe(tile) })
   window.addEventListener('resize', settle, { passive: true })
   document.querySelectorAll('[data-motion]').forEach((btn) => {
-    const tile = tiles.find((t) => t.dataset.index === btn.dataset.motion)
+    const tile = previews.find((t) => t.dataset.index === btn.dataset.motion)
     if (!tile) return
-    if (still) { btn.hidden = true; return }
+    if (still) { btn.classList.add('paused'); btn.setAttribute('aria-label', btn.dataset.play) }
     btn.addEventListener('click', () => {
       if (paused.has(tile)) paused.delete(tile)
       else paused.add(tile)
@@ -147,6 +148,7 @@ export function worksWallClientJs() {
   const show = (index) => {
     current = (index + tiles.length) % tiles.length
     const d = tiles[current].dataset
+    dialog.classList.toggle('is-vertical', Number(d.h) > Number(d.w))
     dialog.style.setProperty('--mp-clip-w', Math.round(Number(d.w) * ${CLIP_MAX_UPSCALE}) + 'px')
     dialog.style.setProperty('--mp-clip-ratio', d.w + ' / ' + d.h)
     field('author').textContent = d.author
@@ -162,7 +164,7 @@ export function worksWallClientJs() {
     stage.play().catch(() => {})
   }
   tiles.forEach((tile, index) => tile.addEventListener('click', () => {
-    tiles.forEach((t) => t.querySelector('video').pause())
+    previews.forEach((t) => t.querySelector('video').pause())
     show(index)
     document.body.classList.add('mp-lock')
     dialog.showModal()

@@ -19,7 +19,6 @@
 //
 // 用法：node scripts/check-site-pricing.mjs [--root <官网副本目录>]
 import path from 'node:path'
-import { formatModelUsd } from './marketing/model-pricing.mjs'
 import { fileURLToPath } from 'node:url'
 import { listIndexableHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
 import {
@@ -27,6 +26,7 @@ import {
   getMetasoPricing,
   METASO_TABLE_PRICE_NOTES,
   MODEL_PAGE_ALLOWED_AMOUNTS,
+  GUIDE_RATES,
   MODEL_PRICE_CHECKED,
   MODEL_PRICE_ESTIMATE_PATTERN,
   MODEL_PRICING_BY_SLUG,
@@ -82,10 +82,9 @@ function launchAmounts(slug, pricingMap) {
 export function launchBlockProblems(html, pricingMap = MODEL_PRICING_BY_SLUG) {
   const problems = []
   for (const [, slug, id, checked, value] of html.matchAll(GUIDE_RATE)) {
-    const entry = pricingMap[slug]
-    const row = entry?.rows?.find((r) => r.id === id && r.unit === 'second')
-    if (!row || value !== formatModelUsd(row.apimart)) problems.push(`${slug} / ${id} 的单价 ${value} 不符合官网价目表`)
-    if (!entry || checked !== entry.checkedAt || !visibleText(html).includes(checked)) problems.push(`${slug} / ${id} 的取价日期缺失或不一致`)
+    const row = GUIDE_RATES.find((r) => r.slug === slug && r.id === id && r.unit === 'second')
+    if (!row || value !== row.apimart) problems.push(`${slug} / ${id} 的单价 ${value} 不符合官网价目表`)
+    if (!row || checked !== PRICE_CHECKED || !visibleText(html).includes(checked)) problems.push(`${slug} / ${id} 的取价日期缺失或不一致`)
   }
   for (const [block] of html.matchAll(LAUNCH_PRICE_BLOCK)) {
     const slug = block.match(/\bdata-price-model="([^"]+)"/)?.[1]

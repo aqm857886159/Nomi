@@ -229,19 +229,36 @@
     },
     {
       "platform": "x",
-      "url": "https://x.com/johnAGI168/status/2020727853281628276",
-      "author": "John (@johnAGI168)",
+      "url": "https://x.com/aimikoda/status/2024864600680776001",
+      "author": "Kōda (@aimikoda)",
       "authorIsMaker": true,
-      "readBack": "Seedance 2.0模型能力真没有边界了?",
-      "publishedAt": "2026-02-09",
+      "readBack": "Tried whip pans and dialogue.",
+      "publishedAt": "2026-02-20",
       "checkedAt": "2027-01-01",
       "metrics": {
         "likes": null
       },
-      "usesModelEvidence": "The post includes the Seedance 2.0 text prompt for a zipper opening in the sky.",
+      "usesModelEvidence": "Kōda names Seedance 2.0 and describes the two speakers, the camera whip pans and their puppy.",
       "via": {
-        "name": "ZeroLu/awesome-seedance",
-        "url": "https://github.com/ZeroLu/awesome-seedance"
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/abs_crea8or/status/2081981900122427834",
+      "author": "Abkr Sadiq | AI (@abs_crea8or)",
+      "authorIsMaker": true,
+      "readBack": "Made with Dreamina Seedance 2.0",
+      "publishedAt": "2026-07-28",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The creator credits Dreamina Seedance 2.0 and shares the shot timings of this vertical restaurant ad. The platform watermark is retained.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
       }
     }
   ]

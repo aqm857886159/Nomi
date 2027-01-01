@@ -278,7 +278,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   const worksSelection = selectWorksForLocale(model.slug, locale, worksDir, clipsDir)
   if (guide) {
     const faqs = guideFaqs(editorial.faqs, model.facts, locale)
-    const { main, citations } = creatorGuide({ guide, model, locale, name, crumbs, editorial, faqs, worksSelection, data, pricingMap, modelName })
+    const { main, citations } = creatorGuide({ guide, model, locale, name, crumbs, editorial, faqs, worksSelection, data, modelName })
     return modelDocument({ locale, runtimeFacts, model, editorial: { ...editorial, faqs }, name, crumbs, main, citations, css: modelCss() + guideCss, extraScripts: [worksWallClientJs()] })
   }
   const resolvedEvaluations = resolveModelEvaluations(editorial.evaluation, model.slug, { locale, worksDir })

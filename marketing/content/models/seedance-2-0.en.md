@@ -15,7 +15,7 @@ sources:
 cases:
   - title: Change only the foam
     scenario: Put your product photo second. Specify what moves and which details on the label must stay put.
-    settings: Nomi film still · 2.0 Mini · 4 s · 720p
+    settings: Made in Nomi · 2.0 Mini · 4 s · 720p source
     prompt: |-
       Vertical clay animation, locked close-up. Match the sink and morning light in image 1. Stand the toothpaste from image 2 in the background, label facing the camera.
       A pale blue toothbrush moves gently back and forth. The blue foam thickens and turns white from the edges inward.
@@ -38,11 +38,11 @@ faqs:
   - q: Can I use start and end frames with multiple references?
     a: These are separate modes. Choose start and end frames to lock the opening and closing images.
   - q: Is it cheaper with a reference video?
-    a: The rate is lower, but the input video counts toward the bill too. Trim unused footage first.
+    a: Not necessarily. The reference adds to the bill too. Trim unused footage before checking the estimate.
   - q: Can I run it offline?
     a: Projects stay on your computer. Generation needs a connection and sends your prompt and selected files to the provider.
   - q: Did Nomi make these videos?
-    a: The video excerpts are by the credited creators. Follow their names to the originals. The toothbrush still comes from a Nomi film made with Mini.
+    a: The video excerpts are by the credited creators. Follow their names to the originals. The toothbrush clip comes from a Nomi film made with Mini.
 ---
 
 ## What’s new

@@ -42,7 +42,7 @@ function snapshotRate([modelId, tier]) {
   const entry = apimart.models[modelId]
   const rate = entry?.unitRates?.[tier] ?? entry?.roughEstimate?.unitRates?.[tier]
   if (!Number.isFinite(rate) || rate <= 0) throw new Error(`priceSnapshot.json 找不到 ${modelId} 的档位 ${tier}`)
-  const [whole, digits = ''] = String(Number(rate.toFixed(6))).split('.')
+  const [whole, digits = ''] = String(rate).split('.')
   return `$${whole}.${digits.padEnd(2, '0')}`
 }
 
@@ -190,6 +190,19 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
 ].map(priced))
 
 export const ALL_PRICING_ROWS = Object.freeze([...VERIFIED_PRICING_ROWS, ...REFERENCE_ONLY_ROWS])
+
+// 样页只比较 APIMart 纯文字、720p 带声的同一档。Fast 和 Mini 在软件里是同一个模型的版本，
+// 独立的同名目录项属于另一个供应商。金额、可选分辨率和日期均取软件快照。
+export const GUIDE_RATES = Object.freeze([
+  ...ALL_PRICING_ROWS.filter((row) => ['seedance-2-0-720p', 'kling-3-720p-audio', 'seedance-2-5-720p'].includes(row.id)),
+  ...['fast', 'mini'].map((variant) => {
+    const model = `seedance-2.0-${variant}`
+    return priced({
+      id: `seedance-2-0-${variant}-720p`, slug: 'seedance-2-0', unit: 'second', snapshot: [model, '720p'],
+      resolutions: Object.keys(apimart.models[model].unitRates).filter((tier) => /^\d+(p|k)$/i.test(tier)),
+    })
+  }),
+])
 
 /** 表里出现的全部金额（门岗用它核对价格块里没有表外数字）。 */
 export const PRICE_AMOUNTS = Object.freeze([

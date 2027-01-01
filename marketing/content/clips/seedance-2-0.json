@@ -104,40 +104,6 @@
       }
     },
     {
-      "id": "x-2020515830874636716-6",
-      "workUrl": "https://x.com/johnAGI168/status/2020515830874636716",
-      "start": 6.2,
-      "end": 14.9,
-      "curation": {
-        "reviewer": "Mac2-Codex",
-        "date": "2027-01-01",
-        "ip": "none",
-        "music": "none",
-        "sexual": "none",
-        "ui": "none",
-        "celeb": "none",
-        "weak": "none"
-      },
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 2255594,
-      "sha256": "c3570bb47955aaea652f0b4b69a65c74c32c3852a268346d3bacc7ce23c88d66",
-      "posterSha256": "92a7890fa28b8896323e7a7403668cc06b9846555d64bc8a970af0e50ec89e4e",
-      "previewBytes": 266450,
-      "previewSha256": "841ecdf0bbd8d287b7d41b41ff3717921b8f3fb0e1495448ac1be20dd67fff60",
-      "durationSec": 8.7,
-      "screen": {
-        "sha256": "c3570bb47955aaea652f0b4b69a65c74c32c3852a268346d3bacc7ce23c88d66",
-        "names": []
-      }
-    },
-    {
       "id": "x-2020794007291404726-6",
       "workUrl": "https://x.com/johnAGI168/status/2020794007291404726",
       "start": 6.3,
@@ -172,10 +138,10 @@
       }
     },
     {
-      "id": "x-2020727853281628276-3",
-      "workUrl": "https://x.com/johnAGI168/status/2020727853281628276",
-      "start": 3.9,
-      "end": 12.5,
+      "id": "x-2024864600680776001-5",
+      "workUrl": "https://x.com/aimikoda/status/2024864600680776001",
+      "start": 5.35,
+      "end": 14.95,
       "curation": {
         "reviewer": "Mac2-Codex",
         "date": "2027-01-01",
@@ -194,14 +160,48 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 3637305,
-      "sha256": "8d997f6ddb648d59967148de135d271dee5e5fdccc4f6295891bc0c8d60054a8",
-      "posterSha256": "03de4202fda092f4b03be483eaa42f1c04b1b87593070176665f9eff8ac44b0d",
-      "previewBytes": 282468,
-      "previewSha256": "7f546b6cc204bd0b1a8060dc0b7e8c5333f81d8b580e25543b3ea4f47b974069",
-      "durationSec": 8.6,
+      "bytes": 1833323,
+      "sha256": "cb61e12bc0286fbbbd9e06141b130f49e209f1ea50f4250cef66430579669465",
+      "posterSha256": "ea1ddec4babe79732fc3925718aea0bb81fbf321a80835de2cf790d12dad9cff",
+      "previewBytes": 230080,
+      "previewSha256": "3ddf52989172d539984b82a55f33393b109f7311562b78187bfc07b9cc6f5347",
+      "durationSec": 9.6,
       "screen": {
-        "sha256": "8d997f6ddb648d59967148de135d271dee5e5fdccc4f6295891bc0c8d60054a8",
+        "sha256": "cb61e12bc0286fbbbd9e06141b130f49e209f1ea50f4250cef66430579669465",
+        "names": []
+      }
+    },
+    {
+      "id": "x-2081981900122427834-0",
+      "workUrl": "https://x.com/abs_crea8or/status/2081981900122427834",
+      "start": 0.1,
+      "end": 9.95,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 720,
+        "h": 1280
+      },
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "width": 720,
+      "height": 1280,
+      "bytes": 2018522,
+      "sha256": "20c1f89f41370a0af0135453cdd52f31cafb6244b66247d1fb7b5596731eeeee",
+      "posterSha256": "12a844a49d8bf2e02dfd18e16a101a1a908e5ccfff4f1a61827ce54b776b0d7b",
+      "previewBytes": 276538,
+      "previewSha256": "e244317df753502cdf89e16c97ae947188850f189d44fe95058fdf8627bffee6",
+      "durationSec": 9.85,
+      "screen": {
+        "sha256": "20c1f89f41370a0af0135453cdd52f31cafb6244b66247d1fb7b5596731eeeee",
         "names": []
       }
     }

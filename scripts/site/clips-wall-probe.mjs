@@ -70,17 +70,22 @@ for (const slug of slugs) {
           const key = Math.round(b.top + scrollY)
           rowsByTop.set(key, [...(rowsByTop.get(key) ?? []), { box: b, frame: t.closest('[data-wall]') }])
         }
+        const boxes = [...rowsByTop.values()].flat()
         const edgeMiss = [...rowsByTop.values()].filter((row) => {
           const wall = row[0].frame?.getBoundingClientRect()
           if (!wall) return Boolean(document.querySelector('[data-wall]'))
+          // 同一面墙里的竖片可能横跨两行，按这一行实际占到的左右边检查。
+          const line = row[0].box.top + 1
+          const across = boxes.filter((item) => item.frame === row[0].frame && item.box.top <= line && item.box.bottom > line)
           return row.some((tile) => tile.frame !== row[0].frame)
-            || Math.abs(row[0].box.left - wall.left) > 1 || Math.abs(row.at(-1).box.right - wall.right) > 1
+            || Math.abs(Math.min(...across.map((item) => item.box.left)) - wall.left) > 1
+            || Math.abs(Math.max(...across.map((item) => item.box.right)) - wall.right) > 1
         }).length
         return {
           tiles: tiles.length,
           rows: [...rowsByTop.values()].map((r) => r.length),
           edgeMiss,
-          playing: tiles.filter((t) => !t.querySelector('video').paused).length,
+          playing: [...document.querySelectorAll('[data-clip] video, [data-demo] video')].filter((v) => !v.paused).length,
           thirdParty: document.querySelectorAll('iframe,lite-youtube,blockquote.twitter-tweet').length,
           overflowX: document.documentElement.scrollWidth > innerWidth,
         }

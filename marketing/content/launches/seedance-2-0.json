@@ -22,6 +22,17 @@
         "note": {
           "zh-CN": "一张分镜图，一张香水照。鱼群绕着瓶身游过，留意瓶盖的鲸尾。",
           "en": "Vicky supplied a storyboard and a bottle photo. Follow the whale-tail cap as fish circle the perfume."
+        },
+        "prompt": {
+          "title": {
+            "zh-CN": "用两张图拍香水",
+            "en": "Give two images different roles"
+          },
+          "context": {
+            "zh-CN": "作者原词节选。第一张是分镜脚本，第二张是香水照，原帖还有关于光线和节奏的要求。",
+            "en": "Excerpt in the author’s Chinese. Image 1 is the storyboard, image 2 the bottle. The post also covers lighting and timing."
+          },
+          "text": "根据@图片1的脚本生成@图片2香水产品的广告内容，旁白的声音参考自然的女声用英文读"
         }
       },
       {
@@ -33,17 +44,28 @@
         "note": {
           "zh-CN": "同一位置换过几把椅子，再拉远到整间客厅。这是作者的无印良品概念片。",
           "en": "Chairs change in place before the camera pulls back into a sunlit room. An independent MUJI concept."
+        },
+        "prompt": {
+          "title": {
+            "zh-CN": "一句话做品牌概念片",
+            "en": "Start from a single sentence"
+          },
+          "context": {
+            "zh-CN": "作者只给了品牌名和任务。看片时留意，换了几把椅子，房间的光线还连不连得上。",
+            "en": "The original Chinese asks for a film about MUJI. Watch the light in the room as one chair replaces another."
+          },
+          "text": "帮我生成一个讲述无印良品这个品牌的宣传片"
         }
       },
       {
-        "id": "x-2020515830874636716-6",
+        "id": "x-2024864600680776001-5",
         "label": {
           "zh-CN": "剧情短片",
           "en": "Short film"
         },
         "note": {
-          "zh-CN": "从握紧方向盘的手切到车手的眼睛。绿灯一亮，视角落到两辆车中间。",
-          "en": "A grip tightens, then we see the driver’s eyes. At the green light, we’re between the cars."
+          "zh-CN": "两人争吵，镜头跟着说话的人来回甩。突然，它越过两个人，停在门口的小狗身上。",
+          "en": "The camera whips between two people arguing. Suddenly it swings past both of them to a puppy in the hallway."
         }
       },
       {
@@ -58,50 +80,64 @@
         }
       },
       {
-        "id": "x-2020727853281628276-3",
+        "id": "x-2081981900122427834-0",
         "label": {
-          "zh-CN": "社媒短片",
-          "en": "Social video"
+          "zh-CN": "竖屏社媒广告",
+          "en": "Vertical social ad"
         },
         "note": {
-          "zh-CN": "一只手拉开天空的拉链，麦田背后露出霓虹城市。最后一次拉远又换了尺度。",
-          "en": "A hand unzips the sky to reveal a neon city beyond a wheat field. The last pullback changes the scale again."
+          "zh-CN": "用一块煎牛排开场，从汉堡、薯条和甜点切到朋友碰杯，最后落在餐厅招牌菜上。",
+          "en": "A steak sizzles. A burger, fries and dessert flash by before a toast with friends and a final shot of the signature dish."
         }
       }
     ],
     "steps": [
       {
+        "shot": "step-connect",
         "title": {
           "zh-CN": "接入 APIMart",
           "en": "Connect APIMart"
         },
         "text": {
-          "zh-CN": "在 Nomi 设置里填入自己的 APIMart 密钥。生成费用由服务商收取。",
-          "en": "Add your APIMart API key in Nomi settings. The provider charges for generation."
+          "zh-CN": "在 Nomi 的接入页粘贴自己的 APIMart 密钥。视频生成费用由服务商收取。",
+          "en": "Paste your APIMart key into Nomi’s connection screen. The provider charges for generation."
+        },
+        "alt": {
+          "zh-CN": "APIMart 接入页下方的密钥输入框和粘贴按钮",
+          "en": "APIMart setup with the key field and paste button"
         }
       },
       {
+        "shot": "canvas-refs",
         "title": {
-          "zh-CN": "选版本，放参考图",
-          "en": "Choose a version"
+          "zh-CN": "在画布上放参考图",
+          "en": "Add reference images"
         },
         "text": {
-          "zh-CN": "在画布里选视频生成和 Seedance 2.0。粘贴提示词，按出现的顺序加参考图。",
-          "en": "Choose Seedance 2.0 for video on the canvas. Paste the prompt and attach the images in order."
+          "zh-CN": "在画布中选视频生成和 Seedance 2.0。像图里的护手霜广告，首尾帧可以分别指定动作开始和结束的画面。",
+          "en": "Select Seedance 2.0 for video on the canvas. In this hand cream ad, two frames show where the motion starts and ends."
+        },
+        "alt": {
+          "zh-CN": "画布上的护手霜分镜和下方的首尾帧参考图",
+          "en": "Hand cream shots on the canvas with start and end images attached"
         }
       },
       {
+        "shot": "send-price",
         "title": {
-          "zh-CN": "先看报价，再生成",
-          "en": "Check the estimate"
+          "zh-CN": "核对版本和报价",
+          "en": "Check the version and cost"
         },
         "text": {
-          "zh-CN": "先用短镜头看动作。确认预计费用再生成，导出前检查包装上的字和声音。",
-          "en": "Try a short take. Check the estimate before generating, then review label text and sound before export."
+          "zh-CN": "粘贴提示词，在左下角选版本和时长。右下角会显示预计费用，确认后再点箭头生成。",
+          "en": "Paste the prompt and set the version and duration at bottom left. Check the estimate beside the arrow before sending."
+        },
+        "alt": {
+          "zh-CN": "视频面板左下角的 Seedance 2.0 和发送箭头旁的预计费用",
+          "en": "Seedance 2.0 selector at bottom left and the estimate beside the send arrow"
         }
       }
     ],
-    "referenceRow": "seedance-2-0-720p-ref",
     "versionTip": {
       "zh-CN": "找不到 4K？切到标准版。",
       "en": "Missing 4K? Switch to Standard."
@@ -113,32 +149,46 @@
     "compare": [
       {
         "slug": "seedance-2-0",
-        "row": "seedance-2-0-720p",
+        "row": "seedance-2-0-fast-720p",
+        "version": {
+          "zh-CN": "Fast（默认）",
+          "en": "Fast (default)"
+        },
         "when": {
-          "zh-CN": "对齐产品照、动作和声音",
-          "en": "Match a product image, motion and sound"
+          "zh-CN": "先试镜头节奏，再做精细调整",
+          "en": "Test the timing of a shot before refining it"
         }
       },
       {
-        "name": "Seedance 1.5 Pro",
-        "url": "https://seed.bytedance.com/en/seedance1_5_pro",
-        "limits": {
-          "min": 4,
-          "max": 12,
-          "resolution": "1080p",
-          "audio": true
+        "slug": "seedance-2-0",
+        "row": "seedance-2-0-mini-720p",
+        "version": {
+          "zh-CN": "Mini",
+          "en": "Mini"
         },
         "when": {
-          "zh-CN": "用前代模型续做原有镜头",
-          "en": "Continue a project made with the previous model"
+          "zh-CN": "预算有限，先试几种小动作",
+          "en": "Try several small movements on a tight budget"
+        }
+      },
+      {
+        "slug": "seedance-2-0",
+        "row": "seedance-2-0-720p",
+        "when": {
+          "zh-CN": "要交付 1080p 或 4K 的成片",
+          "en": "Finish a shot in 1080p or 4K"
+        },
+        "version": {
+          "zh-CN": "标准版",
+          "en": "Standard"
         }
       },
       {
         "slug": "kling-3-0",
         "row": "kling-3-720p-audio",
         "when": {
-          "zh-CN": "首尾帧已定，优先省预算",
-          "en": "Keep costs down with fixed start and end frames"
+          "zh-CN": "重点是控制动作的首尾画面",
+          "en": "Guide a movement with start and end frames"
         }
       },
       {
@@ -203,6 +253,7 @@
           "en": "A short three-shot request with detailed sound failed on Segmind. The cause is unclear. Try one shot at a time."
         }
       }
-    ]
+    ],
+    "exerciseFilm": "film-seedance-2-0-mini-foam"
   }
 }
