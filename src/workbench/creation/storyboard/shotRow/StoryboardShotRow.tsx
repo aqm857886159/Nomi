@@ -58,6 +58,8 @@ import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
 import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
+import { hasPrimaryModifier } from '../../../../design/platformShortcut'
+import { isShortcutTextTarget } from '../../../shortcutSurface'
 
 /**
  * 分镜表的一行：`[行首 | 视觉列 | 内容列]`（2026-10-06 第二轮，版面由协调会话定；行网格在 `StoryboardRowShell`）。
@@ -291,6 +293,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = visualExec?.status === 'missing-required'
+  const generating = props.actionBusy || exec?.status === 'generating'
+  // 「这一行现在能不能开生成」只在这里算：按钮和快捷键都读它，按钮没有 / 灰着时快捷键也开不出来。
+  const offeredGenerate = statusTag ? undefined : onGenerate
+  const keyboardGenerate = missingRequired || generating ? undefined : offeredGenerate
   const grip = (
     <div className="flex flex-col items-center gap-1">
       {/* 拖动把手。它和下面那颗「⋯」曾经**共用同一个 aria-label**（都叫「镜头操作」），
@@ -498,8 +504,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             onGenerateImage={
               props.onGenerateFrame
                 ? () => props.onGenerateFrame?.(activeFrame.id)
-                : activeFrameIndex === 0 && !statusTag
-                  ? onGenerate
+                : activeFrameIndex === 0
+                  ? offeredGenerate
                   : undefined
             }
             generating={props.actionBusy || exec?.frameStates?.[activeFrame.id]?.status === 'generating'}
@@ -599,8 +605,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               aspect={aspect}
               onChangeAspect={onChangeAspect}
               onUpdate={onUpdate}
-              onGenerate={statusTag ? undefined : onGenerate}
-              generating={props.actionBusy || exec?.status === 'generating'}
+              onGenerate={offeredGenerate}
+              generating={generating}
               queued={Boolean(exec?.queued)}
               queuedNodeId={exec?.queuedNodeId}
               generateDisabled={missingRequired}
@@ -654,18 +660,23 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         props.onSelect?.(event)
       }}
       onKeyDown={(event) => {
-        if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        // 弹出菜单经 portal 冒上来的键不是行的；组字中的键归输入法。
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target) || event.nativeEvent.isComposing) return
+        const arrow = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+        if (hasPrimaryModifier(event) && event.key === 'Enter') {
           event.preventDefault()
-          props.onKeyboardMove?.(event.key === 'ArrowUp' ? -1 : 1)
-        } else if (event.metaKey && event.key === 'Enter') {
-          event.preventDefault()
-          if (!missingRequired) onGenerate?.()
+          keyboardGenerate?.()
+        } else if (arrow !== 0) {
+          // 在框里打字时上下键（含 Alt）归文字；控件自己用掉的（下拉触发钮）也不再挪行。
+          if (event.defaultPrevented || isShortcutTextTarget(event.target)) return
+          if (event.altKey) {
+            event.preventDefault()
+            props.onKeyboardMove?.(arrow)
+          } else props.onKeyboardFocus?.(arrow)
         } else if (event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
           event.preventDefault()
           const box = event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')
           box?.focus()
-        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-          props.onKeyboardFocus?.(event.key === 'ArrowUp' ? -1 : 1)
         }
       }}
       className={cn(props.selected && 'bg-nomi-accent-soft')}
