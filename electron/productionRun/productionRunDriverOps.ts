@@ -86,7 +86,8 @@ export function semanticGenerationReadiness(run: Pick<ProductionRun, 'jobs' | 'a
   for (const job of jobs) {
     if (!job.nodeId?.trim()) return { ready: false, reason: desktopT('production.generationMissingCanvasNode', { jobId: job.jobId }) }
     const artifact = run.artifacts.find((candidate) =>
-      candidate.stageId === 'generate' && candidate.jobId === job.jobId
+      candidate.stageId === 'generate'
+      && candidate.jobId === job.jobId
       && isProductionArtifactReady(candidate.status)
       && typeof candidate.projectRelativePath === 'string'
       && candidate.projectRelativePath.trim().length > 0,
@@ -125,7 +126,6 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     executeInternal(run.projectId, run.runId, run, 'run.status', {
       status: 'needs_attention', reason: 'failed', detail: desktopT('production.generationNoAdoptedShots'),
     }, `driver-${run.runId}-no-shots-${run.revision}`)
-    return undefined
   }
 
   /**
