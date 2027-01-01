@@ -6,7 +6,8 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { integrationSelfCheckOutcome } from './integrationSelfCheckOutcome'
 import {
-  comfyVerificationUnavailable, isComfyVerificationFinished, isComfyVerificationReady, matchesVerification,
+  comfyVerificationNotice, comfyVerificationUnavailable,
+  isComfyVerificationFinished, isComfyVerificationReady, isComfyVerificationRunning, matchesVerification,
   type IntegrationVerificationHandoff,
 } from './comfyuiVerification'
 import type { WorkflowResume } from './modelSettingsNavigation'
@@ -32,6 +33,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const [session, setSession] = React.useState<Record<string, unknown> | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [backBusy, setBackBusy] = React.useState(false)
+  const [stopping, setStopping] = React.useState(false)
   const [error, setError] = React.useState('')
   const bridge = getDesktopBridge()
   const checkingRequest = React.useRef(false)
@@ -49,7 +51,8 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       .then((value) => {
         if (!alive) return
         const current = value && typeof value === 'object' ? value as Record<string, unknown> : null
-        if (!current || (current.kind === 'comfyui-workflow' && !isComfyVerificationReady(current, handoff))) {
+        if (!current || (current.kind === 'comfyui-workflow' && !isComfyVerificationReady(current, handoff)
+          && !isComfyVerificationRunning(current, handoff))) {
           setSession(null)
           setError(comfyVerificationUnavailable(current?.stage))
           return
@@ -67,8 +70,42 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
 
   const sessionStage = typeof session?.stage === 'string' ? session.stage : null
   const canStart = Boolean(session && (!sessionStage || sessionStage === 'ready_to_certify'))
+  const isWorkflow = session?.kind === 'comfyui-workflow'
+  const isRunning = isWorkflow && isComfyVerificationRunning(session, handoff)
+  const reasonCode = (session?.blockingReason as { code?: string } | undefined)?.code
+  const needsRetryConfirmation = reasonCode === 'comfy_previous_unknown' || reasonCode === 'comfy_previous_partner'
+  const canViewPrevious = needsRetryConfirmation || reasonCode === 'comfy_previous_import_failed'
+  const comfyNotice = isWorkflow ? comfyVerificationNotice(sessionStage, reasonCode, isRunning) : ''
 
-  const startSelfCheck = React.useCallback(async () => {
+  React.useEffect(() => {
+    const get = bridge?.onboarding?.integrationSessionGet
+    if (!get || !isWorkflow || (!busy && !isRunning)) return
+    let alive = true
+    const timer = setInterval(() => {
+      void get(handoff.sessionId).then((value) => {
+        if (alive && !stopping && (isComfyVerificationRunning(value, handoff)
+          || (!busy && isComfyVerificationFinished(value, handoff)))) setSession(value as Record<string, unknown>)
+      }).catch(() => undefined)
+    }, 1_000)
+    return () => { alive = false; clearInterval(timer) }
+  }, [bridge, busy, handoff, isRunning, isWorkflow, stopping])
+
+  async function stopSelfCheck() {
+    const stop = bridge?.onboarding?.integrationSessionStopComfySelfCheck
+    if (!stop || !isRunning || stopping) return
+    setStopping(true)
+    setError('')
+    try {
+      const value = await stop(handoff.sessionId)
+      if (isComfyVerificationFinished(value, handoff)) setSession(value as Record<string, unknown>)
+    } catch {
+      setError(t('modelSetup.integrationComfyStopFailed'))
+    } finally {
+      setStopping(false)
+    }
+  }
+
+  const startSelfCheck = React.useCallback(async (confirmRetry = false) => {
     const run = bridge?.onboarding?.integrationSessionStartSelfCheck
     if (!run || !session || !canStart || busy || backBusy || checkingRequest.current) return
     checkingRequest.current = true
@@ -88,13 +125,19 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
           return
         }
       }
-      const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision })
+      const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision,
+        ...(confirmRetry ? { confirmComfyRetry: true } : {}) })
+      if (session.kind === 'comfyui-workflow' && isComfyVerificationReady(projection, handoff)) {
+        setSession(projection as Record<string, unknown>)
+        return
+      }
       if (session.kind === 'comfyui-workflow' && !isComfyVerificationFinished(projection, handoff)) {
         setSession(null)
         setError(t('modelSetup.integrationUnavailable'))
         return
       }
       if (projection && typeof projection === 'object') setSession(projection as Record<string, unknown>)
+      if ((projection as { stage?: string } | null)?.stage === 'cancelled') return
       // 主进程已经把失败原因如实写回来了；不看返回值就 onDone = 弹层默默关掉、
       // 用户回到「还没有接入生成模型」而毫不知情（真机矩阵 §BUG-2 的后半段）。
       const outcome = integrationSelfCheckOutcome(projection)
@@ -109,7 +152,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       await bridge.onboarding.integrationHandoffAck?.(handoff.requestId)
       onDone()
     } catch (value) {
-      setError(value instanceof Error ? value.message : t('modelSetup.integrationSelfCheckFailed'))
+      setError(session.kind !== 'comfyui-workflow' && value instanceof Error ? value.message : t('modelSetup.integrationSelfCheckFailed'))
     } finally {
       checkingRequest.current = false
       setBusy(false)
@@ -121,7 +164,6 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const selections = Array.isArray(session?.selections) ? (session.selections as Array<Record<string, unknown>>) : []
   const displayName = String(config.name || handoff.display?.name || '')
   const origin = String(config.baseUrl || handoff.display?.origin || '')
-  const isWorkflow = session?.kind === 'comfyui-workflow'
   const models = selections.map((item) => String(item.modelKey || '')).filter(Boolean).join('、')
     || (isWorkflow ? String(config.modelKey || '') : t('modelSetup.integrationPending'))
 
@@ -171,16 +213,29 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
           >
             {t('modelSetup.integrationSelfCheckBack')}
           </DesignButton>
-          <DesignButton
+          {canViewPrevious && origin && <DesignButton
+            size="xs"
+            variant="subtle"
+            onClick={() => window.open(origin.trim(), '_blank', 'noopener')}
+          >{t('modelSetup.integrationComfyOpenResults')}</DesignButton>}
+          {isRunning && bridge?.onboarding?.integrationSessionStopComfySelfCheck && <DesignButton
+            data-self-check-stop
+            size="xs"
+            variant="subtle"
+            disabled={stopping}
+            loading={stopping}
+            onClick={() => void stopSelfCheck()}
+          >{t('modelSetup.integrationComfyStop')}</DesignButton>}
+          {!isRunning && <DesignButton
             data-self-check-start
             size="xs"
             variant="filled"
             disabled={!canStart || busy || backBusy}
             loading={busy}
-            onClick={() => void startSelfCheck()}
+            onClick={() => void startSelfCheck(needsRetryConfirmation)}
           >
-            {t('modelSetup.integrationSelfCheckAction')}
-          </DesignButton>
+            {t(needsRetryConfirmation ? 'modelSetup.integrationComfyConfirmRetry' : 'modelSetup.integrationSelfCheckAction')}
+          </DesignButton>}
         </div>
       }
     >
@@ -212,6 +267,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
             {isWorkflow ? t('modelSetup.integrationWorkflowScope') : t('modelSetup.integrationSelfCheckScope')}
           </p>
         </div>}
+        {comfyNotice && <p className="m-0 text-caption text-nomi-ink-70" role="status">{comfyNotice}</p>}
         {error ? (
           <div className="text-caption leading-4 text-workbench-danger-ink" role="alert">
             {error}

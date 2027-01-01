@@ -3,6 +3,9 @@ import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
 import { hardenedFetch } from "../hardenedFetch";
 import type { ComfyProductionRunnerDependencies } from "./comfyuiConnector";
 
+/** The server has not given us a result. Once it has, import errors must not enable resubmission. */
+export class ComfyHistoryUndeterminedError extends Error {}
+
 export function comfyOrigin(address: string | undefined): { baseUrl: string; origin: string } {
   const baseUrl = String(address || "http://127.0.0.1:8188").trim().replace(/\/+$/, "");
   const parsed = parseUrl(baseUrl, "comfy_origin_invalid");
@@ -62,4 +65,17 @@ export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductio
       return { bytes: fetched.bytes, contentType: fetched.contentType };
     },
   };
+}
+
+/** Only a positive membership result proves the same prompt is still queued or running. */
+export async function comfyPromptInQueue(address: string | undefined, promptId: string): Promise<boolean> {
+  const target = comfyOrigin(address);
+  const response = await hardenedFetch(`${target.baseUrl}/queue`, {
+    allowRedirect: false,
+    maxBytes: 8 * 1024 * 1024,
+    allowContentTypes: ["application/json", "text/json", "text/plain"],
+  });
+  const queue = JSON.parse(response.bytes.toString("utf8")) as { queue_pending?: unknown; queue_running?: unknown };
+  return [queue.queue_pending, queue.queue_running].some((rows) =>
+    Array.isArray(rows) && rows.some((row: unknown) => Array.isArray(row) && row[1] === promptId));
 }

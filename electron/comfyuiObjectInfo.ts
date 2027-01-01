@@ -43,6 +43,7 @@ export function isComfyComboValue(value: unknown): value is ComfyComboValue {
 export type ComfyObjectInfoIndex = {
   /** 本机已装的全部节点 class_type。 */
   classNames: Set<string>;
+  executionByClass: Map<string, "local" | "partner">;
   /** class_type → (inputKey → combo 可选值，按 wire 原类型)。老/新两种 spec 格式都收（文件名/采样器这类枚举）；remote 动态下拉不收。 */
   enumsByClass: Map<string, Map<string, ComfyComboValue[]>>;
   /**
@@ -145,12 +146,19 @@ function classifyComboSpec(spec: unknown): ComboClassification {
 /** 纯解析（可单测）：/object_info 全量或 /object_info/{class} 子集 → 能力索引。任何异形都跳过、不抛。 */
 export function parseObjectInfoIndex(json: unknown): ComfyObjectInfoIndex {
   const classNames = new Set<string>();
+  const executionByClass: ComfyObjectInfoIndex["executionByClass"] = new Map();
   const enumsByClass = new Map<string, Map<string, ComfyComboValue[]>>();
   const unknownComboShapes: ComfyUnknownComboSpec[] = [];
-  if (!isRec(json)) return { classNames, enumsByClass, unknownComboShapes };
+  if (!isRec(json)) return { classNames, executionByClass, enumsByClass, unknownComboShapes };
   for (const [classType, def] of Object.entries(json)) {
     if (!isRec(def)) continue;
     classNames.add(classType);
+    if (def.api_node === true) executionByClass.set(classType, "partner");
+    else if ((def.api_node === false || def.api_node === undefined)
+      && typeof def.python_module === "string"
+      && (def.python_module === "nodes" || def.python_module.startsWith("comfy_extras."))) {
+      executionByClass.set(classType, "local");
+    }
     const input = isRec(def.input) ? def.input : {};
     const enums = new Map<string, ComfyComboValue[]>();
     for (const group of [input.required, input.optional]) {
@@ -166,7 +174,7 @@ export function parseObjectInfoIndex(json: unknown): ComfyObjectInfoIndex {
     }
     if (enums.size > 0) enumsByClass.set(classType, enums);
   }
-  return { classNames, enumsByClass, unknownComboShapes };
+  return { classNames, executionByClass, enumsByClass, unknownComboShapes };
 }
 
 function normalizeBase(baseUrl: string): string {

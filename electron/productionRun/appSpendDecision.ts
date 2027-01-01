@@ -47,7 +47,9 @@ export async function askForAppSpend(
   if (source?.kind === "text" || source?.kind === "adapter-compile" || source?.kind === "connector" || (source?.kind === "script-trial" && source.nth === 1)) return true;
   const browser = source?.kind === "browser" ? source : undefined;
   const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
-  const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"));
+  const quoted = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"));
+  // A ComfyUI connection's zero quote does not price the nodes reached by a retry.
+  const price = source?.kind === "certification" && order.priorOutcomeUnknown && quoted?.kind === "local" ? null : quoted;
   if (!mustAsk && (price?.kind === "local" || order.spendDecidedBy === "policy:full_auto")) return true;
   const lines = [{ vendorKey: vendor, modelKey, price }];
   const reply = await requestRendererDecision("spend.confirm", {

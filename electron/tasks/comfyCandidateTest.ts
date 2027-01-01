@@ -7,6 +7,7 @@ import type { ProfileKind } from "../catalog/types";
 import { CertificationMediaError } from "../providerAdapter/certificationMedia";
 import type { TaskResult } from "../runtime";
 import { logError } from "../logging/logger";
+import { isLocalQueryBlockedRaw } from "./taskAdmission";
 
 export type ComfyCandidateTestResult =
   | { ok: true; revisionId: string; active: { vendorKey: string; modelKey: string }; remoteTaskId?: string }
@@ -30,6 +31,7 @@ type CandidateTestDependencies = {
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   pollIntervalMs?: number;
   timeoutMs?: number;
+  signal?: AbortSignal;
 };
 
 const inFlight = new Map<string, Promise<ComfyCandidateTestResult>>();
@@ -59,9 +61,14 @@ function candidateIntent(payload: unknown): { payload: CandidatePayload; revisio
 
 function wait(ms: number, signal: AbortSignal): Promise<void> {
   if (signal.aborted) return Promise.reject(signal.reason);
+  // Use a normal timer here so the existing clock-driven tests can advance it.
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+    const stop = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", stop, { once: true });
   });
 }
 
@@ -102,32 +109,41 @@ async function executeCandidate(
     return { ok: false, revisionId: intent.revisionId, reasonCode: "candidate_stale", params: {} };
   }
   let timedOut = false;
+  let remoteTaskId: string | undefined;
+  let explicitlyFailed = false;
+  const submitting = new AbortController();
   const timeout = setTimeout(() => {
     timedOut = true;
-    controller.abort(Object.assign(new Error("candidate timeout"), { name: "AbortError" }));
+    submitting.abort(Object.assign(new Error("candidate timeout"), { name: "AbortError" }));
   }, dependencies.timeoutMs ?? 300_000);
+  const watching = dependencies.signal
+    ? AbortSignal.any([controller.signal, dependencies.signal])
+    : controller.signal;
+  const submission = AbortSignal.any([watching, submitting.signal]);
   try {
-    let result = await awaitWithAbort(dependencies.runTask(intent.payload, controller.signal), controller.signal);
-    // For ComfyUI the task result id is the remote prompt id (the mapping's
-    // response_mapping reads prompt_id). Preserve it as soon as the create
-    // response crosses the runtime boundary; callers can persist it before
-    // polling and therefore reconcile instead of issuing a second /prompt.
-    const remoteTaskId = result.status !== "failed" && typeof result.id === "string" && result.id.trim()
-      ? result.id.trim()
-      : undefined;
-    if (remoteTaskId) await dependencies.onSubmitted?.(remoteTaskId);
+    submission.throwIfAborted();
+    let result = await awaitWithAbort(dependencies.runTask(intent.payload, submission).then(async (accepted) => {
+      clearTimeout(timeout);
+      remoteTaskId = accepted.status !== "failed" && typeof accepted.id === "string" && accepted.id.trim()
+        ? accepted.id.trim() : undefined;
+      // A stop may win the local wait while the server is accepting the request.
+      // The receipt still belongs to this attempt and must be written.
+      if (remoteTaskId) await dependencies.onSubmitted?.(remoteTaskId);
+      return accepted;
+    }), submission);
     while (result.status === "queued" || result.status === "running") {
-      await (dependencies.sleep || wait)(dependencies.pollIntervalMs ?? 1_000, controller.signal);
+      await (dependencies.sleep || wait)(dependencies.pollIntervalMs ?? 1_000, watching);
       result = (await awaitWithAbort(dependencies.fetchTaskResult({
-        taskId: result.id,
+        taskId: remoteTaskId || result.id,
         vendor: intent.payload.vendor,
         taskKind: intent.taskKind,
         modelKey: intent.modelKey,
         comfyCertificationRevisionId: intent.revisionId,
         certifyOutput: true,
         projectId: intent.payload.request.extras?.projectId,
-      }), controller.signal)).result;
+      }), watching)).result;
     }
+    explicitlyFailed = result.status === "failed" && !isLocalQueryBlockedRaw(result.raw);
     if (result.status !== "succeeded" || !result.assets.length) {
       // 「哪一半不成立」必须写下来：status 不对和「succeeded 但零产物」是两条完全不同的排查路，
       // 只抛一句 Provider candidate failed 等于让下一个人重新装一遍仪器。
@@ -143,12 +159,14 @@ async function executeCandidate(
     if (!active) throw new Error("Candidate completed without atomic promotion");
     return { ok: true, revisionId: intent.revisionId, active, ...(remoteTaskId ? { remoteTaskId } : {}) };
   } catch (error) {
-    failComfyCandidateRevision({
-      revisionId: intent.revisionId,
-      modelKey: intent.modelKey,
-      taskKind: intent.taskKind,
-      ...(error instanceof CertificationMediaError ? { reasonCode: error.reasonCode } : {}),
-    });
+    if (explicitlyFailed || (!remoteTaskId && !watching.aborted)) {
+      failComfyCandidateRevision({
+        revisionId: intent.revisionId,
+        modelKey: intent.modelKey,
+        taskKind: intent.taskKind,
+        ...(error instanceof CertificationMediaError ? { reasonCode: error.reasonCode } : {}),
+      });
+    }
     return safeFailure(intent.revisionId, error, timedOut);
   } finally { clearTimeout(timeout); }
 }

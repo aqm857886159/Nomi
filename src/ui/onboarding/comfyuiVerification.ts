@@ -27,6 +27,22 @@ export function comfyVerificationUnavailable(stage?: unknown): string {
     : i18n.t('modelSetup.integrationUnavailable')
 }
 
+export function comfyVerificationNotice(stage: string | null, reason: string | undefined, running: boolean): string {
+  switch (reason) {
+    case 'comfy_previous_partner': return i18n.t('modelSetup.integrationComfyPreviousPartner')
+    case 'comfy_previous_unknown':
+    case 'comfy_certification_recovery_required': return i18n.t('modelSetup.integrationComfyPreviousUnknown')
+    case 'comfy_previous_running': return i18n.t('modelSetup.integrationComfyPreviousRunning')
+    case 'comfy_previous_import_failed': return i18n.t('modelSetup.integrationComfyImportFailed')
+    case 'comfy_previous_finished': return i18n.t('modelSetup.integrationComfyPreviousFinished')
+  }
+  if (stage === 'cancelled') {
+    return i18n.t(reason === 'certification_abandoned_locally'
+      ? 'modelSetup.integrationComfyStoppedWaiting' : 'modelSetup.integrationComfyStopped')
+  }
+  return running ? i18n.t('modelSetup.integrationWorkflowRunning') : ''
+}
+
 function projectionFor(value: unknown, target: VerificationTarget) {
   const result = workflowProjection.safeParse(value)
   if (!result.success || result.data.id !== target.sessionId || result.data.ownerClientId !== target.ownerClientId) return null
@@ -38,10 +54,15 @@ export function isComfyVerificationReady(value: unknown, target: VerificationTar
   return current?.stage === 'ready_to_certify' && current.revision === target.revision
 }
 
+export function isComfyVerificationRunning(value: unknown, target: VerificationTarget): boolean {
+  const current = projectionFor(value, target)
+  return (current?.stage === 'certifying' || current?.stage === 'committing') && current.revision > target.revision
+}
+
 /** Comfy start waits for certification. Cancellation can win while it runs. */
 export function isComfyVerificationFinished(value: unknown, target: VerificationTarget): boolean {
   const current = projectionFor(value, target)
-  return (current?.stage === 'completed' || current?.stage === 'failed') && current.revision > target.revision
+  return (current?.stage === 'completed' || current?.stage === 'failed' || current?.stage === 'cancelled') && current.revision > target.revision
 }
 
 export function matchesVerification(entry: IntegrationHandoff, expected: VerificationTarget): entry is IntegrationVerificationHandoff {

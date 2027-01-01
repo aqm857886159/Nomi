@@ -49,6 +49,38 @@ describe("Comfy candidate test lifecycle", () => {
     expect(onSubmitted).toHaveBeenCalledWith("prompt-accepted-1");
   });
 
+  it("keeps waiting when a submitted ComfyUI workflow is still running at five minutes", async () => {
+    vi.useFakeTimers();
+    try {
+      const startedAt = Date.now();
+      const accepted: TaskResult = {
+        id: "long-local-video", kind: "text_to_video", status: "queued", assets: [], raw: {},
+      };
+      lifecycle.active.mockReset().mockReturnValue(null);
+      lifecycle.resolve.mockReset();
+      lifecycle.fail.mockReset();
+      const runTask = vi.fn().mockResolvedValue(accepted);
+      const fetchTaskResult = vi.fn(async () => {
+        if (Date.now() < startedAt + 304_000) {
+          return { vendor: payload.vendor, result: { ...accepted, status: "running" as const } };
+        }
+        lifecycle.active.mockReturnValue({ vendorKey: payload.vendor, modelKey: "workflow-1" });
+        return { vendor: payload.vendor, result: { ...accepted, status: "succeeded" as const,
+          assets: [{ type: "video" as const, url: "local" }] } };
+      });
+      const onSubmitted = vi.fn();
+      const result = runComfyCandidateTest(payload, { runTask, fetchTaskResult, onSubmitted });
+      await vi.advanceTimersByTimeAsync(305_000);
+
+      await expect(result).resolves.toMatchObject({ ok: true, remoteTaskId: accepted.id });
+      expect(onSubmitted).toHaveBeenCalledExactlyOnceWith(accepted.id);
+      expect(runTask).toHaveBeenCalledOnce();
+      expect(lifecycle.fail).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("returns an idempotent success after the same revision already promoted", async () => {
     lifecycle.active.mockReset().mockReturnValue({ vendorKey: "candidate-vendor", modelKey: "workflow-1" });
     const runTask = vi.fn();
@@ -75,7 +107,7 @@ describe("Comfy candidate test lifecycle", () => {
     }));
   });
 
-  it.each(["failed", "throw", "poll"])("cleans the exact staged revision on %s", async (failure) => {
+  it.each(["failed", "throw", "poll"])("keeps an accepted candidate available for recovery on %s", async (failure) => {
     lifecycle.active.mockReset().mockReturnValue(null); lifecycle.resolve.mockReset(); lifecycle.fail.mockReset();
     const runTask = failure === "throw" ? vi.fn().mockRejectedValue(new Error("network"))
       : vi.fn().mockResolvedValue({ id: "task-1", kind: "text_to_video", status: failure === "poll" ? "queued" : "failed", assets: [], raw: {} });
@@ -83,7 +115,8 @@ describe("Comfy candidate test lifecycle", () => {
     const sleep = vi.fn().mockResolvedValue(undefined);
     await expect(runComfyCandidateTest(payload, { runTask, fetchTaskResult, sleep, timeoutMs: 2_000 }))
       .resolves.toMatchObject({ ok: false, revisionId: "revision-1" });
-    expect(lifecycle.fail).toHaveBeenCalledWith(expect.objectContaining({ revisionId: "revision-1" }));
+    if (failure === "poll") expect(lifecycle.fail).not.toHaveBeenCalled();
+    else expect(lifecycle.fail).toHaveBeenCalledWith(expect.objectContaining({ revisionId: "revision-1" }));
   });
 
   it("times out a provider submission that never settles, cleans the exact staged revision and frees it for another try", async () => {

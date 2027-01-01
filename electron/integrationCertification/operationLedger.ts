@@ -21,7 +21,7 @@ import {
   TERMINAL_CERTIFICATION_CHECKPOINTS,
   compactOperationLedgerState,
 } from "./operationLedgerArchive";
-import { CERTIFICATION_MAX_FILE_BYTES, CertificationPersistenceError, cleanupStaleTemps, writeCertificationJsonAtomic } from "./certificationPersistence";
+import { CERTIFICATION_MAX_FILE_BYTES, CertificationPersistenceError, certificationToken as safeToken, certificationDigest as digest, certificationTimestamp as iso, cleanupStaleTemps, writeCertificationJsonAtomic } from "./certificationPersistence";
 import { migrateV2Operation } from "./operationLedgerMigration";
 const MAX_OPERATIONS = 1_000;
 const MAX_EVIDENCE = 32;
@@ -38,6 +38,13 @@ export type OperationLedgerBeginResult = {
   canonicalRunId: string;
   operation?: CertificationOperationRecord;
 };
+
+/** The same guarded claim supplies the old order to the ComfyUI recovery path. */
+export class UnresolvedCertificationSubmissionError extends Error {
+  constructor(readonly operation: CertificationOperationRecord) {
+    super("This provider already has an unresolved remote submission; reconcile it before starting another certification");
+  }
+}
 const EVIDENCE_KEYS = new Set(["kind", "contentType", "byteLength", "sha256", "metadata"]);
 const EVIDENCE_METADATA_NUMBERS = new Set([
   "width", "height", "durationSeconds", "fps", "sampleRate", "channels", "streamCount",
@@ -63,28 +70,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hash(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
-function safeToken(value: unknown, name: string, max = 256): string {
-  if (typeof value !== "string" || !value || value.length > max || value.split("").some((character) => character.charCodeAt(0) <= 31 || character.charCodeAt(0) === 127) || /:\/\//.test(value)) {
-    throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
-  }
-  return value;
-}
 function opaqueRemoteTaskId(value: unknown): string {
   if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) {
     throw new CertificationPersistenceError("invalid_state", "Invalid remote task id");
   }
   return value;
-}
-function digest(value: unknown, name: string): string {
-  const normalized = safeToken(value, name, 64);
-  if (!/^[a-f0-9]{64}$/.test(normalized)) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
-  return normalized;
-}
-
-function iso(value: unknown, name: string): string {
-  const normalized = safeToken(value, name, 64);
-  if (!Number.isFinite(Date.parse(normalized))) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
-  return normalized;
 }
 function rejectUnknownKeys(raw: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
   const unknown = Object.keys(raw).find((key) => !allowed.has(key));
@@ -509,6 +499,7 @@ export class OperationLedger {
     customHeaderIdentityFingerprint?: string;
     sourceVendorKey?: string;
     selectedModels?: CertificationOperationRecord["startTransaction"]["selectedModels"];
+    acknowledgedComfySubmission?: { runId: string; revision: number };
     now: string;
   }): OperationLedgerBeginResult {
     return this.mutate((state) => {
@@ -530,7 +521,11 @@ export class OperationLedger {
       const unresolved = state.operations.find((item) => item.lineageRootVendorKey === input.lineageRootVendorKey
         && Object.values(item.modeOperations).some((mode) => ["submitting", "submitted", "unknown"].includes(mode.submissionState))
         && !["finalized", "cancelled", "superseded"].includes(item.checkpoint));
-      if (unresolved) throw new Error("This provider already has an unresolved remote submission; reconcile it before starting another certification");
+      if (!unresolved && input.acknowledgedComfySubmission) throw new Error("comfy_retry_offer_changed");
+      if (unresolved && (unresolved.runId !== input.acknowledgedComfySubmission?.runId
+        || unresolved.revision !== input.acknowledgedComfySubmission.revision)) {
+        throw new UnresolvedCertificationSubmissionError(clone(unresolved));
+      }
       const operation = validateOperation({
         version: 3,
         revision: 1,

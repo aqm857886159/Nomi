@@ -16,13 +16,280 @@
  *
  * 根因合同：docs/fixes/2026-09-11-comfyui-certification-wiring.root-cause.json
  */
+import path from "node:path";
+import { claimAppTask } from "../productionRun/appOrder";
+import { capabilityCoreDir } from "../capabilityCore/security";
+import { mutateCatalog, readCatalog } from "../catalog/catalogStore";
+import { decryptStoredApiKeyRecord } from "../catalog/secrets";
+import { candidateRevisionId } from "../catalog/stagedVendorIdentity";
+import type { ProfileKind } from "../catalog/types";
+import { parseComfyApiWorkflow } from "../catalog/comfyuiWorkflowImport";
+import { promoteCertifiedComfyCandidate, resolveComfyStagedCandidate } from "../catalog/comfyuiCandidateLifecycle";
+import { cancelComfyuiPrompt } from "../comfyuiProgressSocket";
+import { fetchComfyuiObjectInfoIndex } from "../comfyuiObjectInfo";
+import { runComfyCandidateTest } from "../tasks/comfyCandidateTest";
+import { isLocalQueryBlockedRaw } from "../tasks/taskAdmission";
+import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
+import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
+import { ComfyTaskFailedError } from "./comfyuiConnector";
+import { comfyHistoryOf, comfyOrigin, comfyPromptInQueue, ComfyHistoryUndeterminedError } from "./integrationSessionComfyHistory";
+import { findStagedComfyVendor, planComfySourceVendorKey } from "./comfySourceVendor";
+import { enqueueIntegrationHandoff, retireIntegrationHandoffs } from "./handoffQueue";
+import { certificationModeOperationKey } from "./modeIdentity";
+import { OperationLedger } from "./operationLedger";
+import { sessionVendorKey } from "./sessionVendorKey";
+import { getConnectionCertificationService, type ConnectionCertificationService } from "./service";
 import type { ComfyCertificationRuntime } from "./types";
 import {
-  createRuntimeIntegrationSessionService,
+  IntegrationSessionService,
   installRuntimeIntegrationSessionService,
-  type IntegrationSessionService,
+  type IntegrationSession,
+  type IntegrationSessionDependencies,
 } from "./integrationSession";
 
+/** Runtime wiring used by both GUI RPC and packaged stdio. Keeps secrets in main and
+ * injects the same certification/handoff boundaries into every transport. */
+export function createRuntimeIntegrationSessionService(
+  input: ComfyCertificationRuntime & {
+    certification?: ConnectionCertificationService;
+    enqueueHandoff?: IntegrationSessionDependencies["enqueueHandoff"];
+    save?: IntegrationSessionDependencies["save"];
+    filePath?: string;
+    now?: () => string;
+    comfyOperationLedger?: IntegrationSessionDependencies["comfyOperationLedger"];
+  },
+): IntegrationSessionService {
+  const certification = input.certification || getConnectionCertificationService();
+  // Construct one ledger instance for both the service and its Comfy callback.
+  // Capturing the raw optional dependency here would silently disable the
+  // submission callback whenever the runtime used the default ledger.
+  const comfyOperationLedger =
+    input.comfyOperationLedger ||
+    new OperationLedger(path.join(capabilityCoreDir(), "integration-comfy-operations.json"));
+  const resolveCredential = (session: IntegrationSession): string | undefined => {
+    if (session.kind !== "http-api-provider" || !session.config.baseUrl) return undefined;
+    const catalog = readCatalog();
+    const vendorKey = sessionVendorKey(session, catalog.vendors);
+    return vendorKey ? decryptStoredApiKeyRecord(catalog.apiKeysByVendor[vendorKey]) || undefined : undefined;
+  };
+  const runTask = input.runTask;
+  const fetchTaskResult = input.fetchTaskResult;
+  const reconcileComfy = async (session: IntegrationSession, _idempotencyKey: string, remoteTaskId: string) => {
+    const modelKey = String(session.config.modelKey || "").trim();
+    if (!modelKey) throw new Error("comfy_recovery_model_missing");
+    const history = comfyHistoryOf(session.config.baseUrl);
+    const result = await history.readHistory(remoteTaskId).catch((cause: unknown) => {
+      throw new ComfyHistoryUndeterminedError("comfy_history_unavailable", { cause });
+    });
+    if (result.status === "failed") throw new ComfyTaskFailedError(result.error || "comfy_task_failed");
+    if (result.status !== "succeeded") {
+      const running = await comfyPromptInQueue(session.config.baseUrl, remoteTaskId).catch(() => false);
+      throw new ComfyHistoryUndeterminedError(running ? "comfy_previous_running" : "comfy_history_incomplete");
+    }
+    const certification = input.certification || getConnectionCertificationService();
+    const stagedVendor = findStagedComfyVendor(session.config, modelKey);
+    const sourceVendorKey = stagedVendor?.key || planComfySourceVendorKey(session.config).sourceVendorKey;
+    const analyzed = await certification.analyzeComfyWorkflow(
+      session.config.workflow,
+      sourceVendorKey,
+    );
+    if (!analyzed.ok) throw new Error("comfy_workflow_unresolved");
+    const workflow = {
+      workflowText: analyzed.convertedText || String(session.config.workflow || ""),
+      binding: session.config.workflowBinding || analyzed.analysis.suggested,
+      vendorKey: sourceVendorKey,
+      modelKey,
+      labelZh: session.config.name,
+      ...(session.config.workflowEnumOptions ? { enumOptions: session.config.workflowEnumOptions } : {}),
+      ...(session.config.uiWorkflow || analyzed.sourceWorkflowText
+        ? { uiWorkflowText: session.config.uiWorkflow || analyzed.sourceWorkflowText }
+        : {}),
+    };
+    const prepared = certification.prepareComfyWorkflow(workflow);
+    // Old builds cleaned up the staged candidate on local timeout. Rebuild it
+    // from the original session only once its existing video has been found.
+    const revisionId = stagedVendor ? candidateRevisionId(stagedVendor.meta)
+      : certification.updateComfyWorkflow(workflow).revisionId;
+    if (!revisionId) throw new Error("comfy_staged_revision_missing");
+    const candidate = resolveComfyStagedCandidate({ revisionId, modelKey, taskKind: prepared.imported.taskKind });
+    await certification.reconcileComfyProduction(
+      prepared,
+      remoteTaskId,
+      {
+        media: {},
+        ...history,
+        readHistory: async () => result,
+        expectedKind: prepared.imported.kind,
+        promote: async (evidence) => {
+          promoteCertifiedComfyCandidate(candidate, evidence);
+        },
+      },
+    );
+  };
+  const certifyComfy: NonNullable<IntegrationSessionDependencies["certifyComfy"]> = async (session, idempotencyKey, options) => {
+    const workflow = session.config.workflow;
+    if (!workflow) throw new Error("comfy_workflow_missing");
+    const { sourceVendorKey, baseUrl, needsCreate } = planComfySourceVendorKey(session.config);
+    if (needsCreate) {
+      mutateCatalog((tx) => {
+        tx.upsertVendor({ key: sourceVendorKey, name: session.config.name || "本地 ComfyUI", enabled: false, baseUrlHint: baseUrl, authType: "none" });
+      });
+    }
+    const analyzed = await (input.certification || getConnectionCertificationService()).analyzeComfyWorkflow(
+      workflow,
+      sourceVendorKey,
+    );
+    if (!analyzed.ok) throw new Error("comfy_workflow_unresolved");
+    const apiWorkflow = analyzed.convertedText || workflow;
+    const certification = input.certification || getConnectionCertificationService();
+    const stageInput = {
+      workflowText: apiWorkflow,
+      binding: session.config.workflowBinding || analyzed.analysis.suggested,
+      labelZh: session.config.name,
+      vendorKey: sourceVendorKey,
+      ...(session.config.workflowEnumOptions ? { enumOptions: session.config.workflowEnumOptions } : {}),
+      ...(session.config.uiWorkflow || analyzed.sourceWorkflowText
+        ? { uiWorkflowText: session.config.uiWorkflow || analyzed.sourceWorkflowText }
+        : {}),
+    };
+    const staged = session.config.modelKey
+      ? certification.updateComfyWorkflow({ ...stageInput, modelKey: session.config.modelKey })
+      : certification.stageComfyWorkflow(stageInput);
+    // Certification must exercise the exact production inputs. Build the
+    // normalized binding used by the staged mapping, then inject deterministic
+    // per-slot media; an empty request would incorrectly fail image/video
+    // workflows in imageEditGuard before /prompt is ever reached.
+    const prepared = certification.prepareComfyWorkflow({
+      ...stageInput,
+      modelKey: staged.modelKey,
+    });
+    const certificationMedia = buildComfyCertificationFixtureParams({
+      vendorKey: staged.vendorKey,
+      modelKey: staged.modelKey,
+      slots: (prepared.binding.images || []).map((slot) => ({
+        paramKey: slot.paramKey,
+        label: slot.label,
+        mediaKind: slot.mediaKind,
+      })),
+    });
+    const reserved = comfyOperationLedger.getByIdempotencyKey(`${session.id}:${idempotencyKey}`);
+    if (reserved?.checkpoint !== "prepared") throw new Error("comfy_reservation_unavailable");
+    let operation = reserved;
+    const request = {
+      kind: staged.taskKind, prompt: "Nomi ComfyUI workflow certification",
+      extras: { ...certificationMedia, modelKey: staged.modelKey, modelAlias: staged.modelKey, nodeId: reserved.runId,
+        certifyOutput: true, comfyCertificationRevisionId: staged.revisionId, integrationSessionId: session.id },
+    };
+    const markSubmitting = () => {
+      if (session.stage !== "certifying") throw new Error("comfy_session_closed");
+      const operationKey = certificationModeOperationKey(staged.modelKey, staged.taskKind as ProfileKind, 1);
+      operation = comfyOperationLedger.markSubmitting(operation.runId, {
+        operationKey,
+        modelKey: staged.modelKey,
+        taskKind: staged.taskKind as ProfileKind,
+        attempt: 1,
+        providerIdempotency: "unknown",
+        expectedRevision: operation.revision,
+        now: (input.now || (() => new Date().toISOString()))(),
+      });
+    };
+    const recordSubmitted = async (remoteTaskId: string) => {
+      const current = comfyOperationLedger.getByRunId(operation.runId);
+      if (!current || !["submitting", "unknown"].includes(current.submissionState)) return;
+      const receipt = {
+        operationKey: current.operationKey,
+        remoteTaskId,
+        expectedRevision: current.revision,
+        now: (input.now || (() => new Date().toISOString()))(),
+      };
+      operation = current.submissionState === "unknown"
+        ? comfyOperationLedger.markReconciled(operation.runId, receipt)
+        : comfyOperationLedger.markSubmitted(operation.runId, receipt);
+    };
+    let task: ReturnType<typeof claimAppTask> | undefined;
+    let taskFailed = false;
+    const observe = <T extends import("../runtime").TaskResult>(answer: T): T => {
+      taskFailed = answer.status === "failed" && !isLocalQueryBlockedRaw(answer.raw);
+      return answer;
+    };
+    const result = await runComfyCandidateTest(
+      {
+        vendor: staged.vendorKey,
+        candidate: { revisionId: staged.revisionId, modelKey: staged.modelKey, taskKind: staged.taskKind },
+        request,
+      },
+      {
+        runTask: async (_payload, signal) => {
+          task = claimAppTask(reserved.runId, { source: { kind: "certification" }, vendor: staged.vendorKey, model: staged.modelKey,
+            kind: request.kind, prompt: request.prompt, params: request.extras,
+            ...(options?.previousOutcomeUnknown ? { priorOutcomeUnknown: true } : {}) });
+          return observe(await task.submit((payload, admission, options) => {
+            signal.throwIfAborted();
+            markSubmitting();
+            return runTask(payload, admission, options);
+          }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult);
+        },
+        fetchTaskResult: async (payload) => ({
+          vendor: String((payload as { vendor?: unknown }).vendor || staged.vendorKey),
+          result: observe((await fetchTaskResult(payload as never)).result as unknown as import("../runtime").TaskResult),
+        }),
+        onSubmitted: recordSubmitted,
+        signal: options?.signal,
+      },
+    );
+    // 做成了，或对方亲口说没做成（当场拒收、收下后报失败），这一单才算有了结局。断网、超时、说成功却没给东西都还不知道，照旧挂着，不放新的一单。
+    const ended = result.ok || taskFailed || (!!task && endedBeforeAcceptance(task.receipt()));
+    if (ended && operation.remoteTaskId) await task?.finish(result.ok ? "succeeded" : "failed");
+    const current = comfyOperationLedger.getByRunId(operation.runId);
+    if (ended && current && ["submitted", "submitting"].includes(current.submissionState)) {
+      comfyOperationLedger.markSettled(operation.runId, {
+        operationKey: current.operationKey,
+        expectedRevision: current.revision,
+        result: { ok: result.ok, taskKind: staged.taskKind as ProfileKind },
+        now: (input.now || (() => new Date().toISOString()))(),
+      });
+    }
+    if (!result.ok) throw new Error(result.reasonCode || "comfy_certification_failed");
+    // The operation ledger owns the canonical contract digest. The catalog
+    // revision remains discoverable through the staged candidate, but must not
+    // become a second idempotency identity for the same remote submission.
+    return {
+      runId: staged.revisionId,
+      revisionDigest: reserved.childRunRef.revisionDigest,
+      ...(typeof result.remoteTaskId === "string" ? { remoteTaskId: result.remoteTaskId } : {}),
+    };
+  };
+  return new IntegrationSessionService({
+    filePath: input.filePath,
+    certification,
+    enqueueHandoff: input.enqueueHandoff || enqueueIntegrationHandoff,
+    retireHandoff: retireIntegrationHandoffs,
+    save: input.save,
+    now: input.now,
+    credentialResolver: resolveCredential,
+    certifyComfy,
+    comfyOperationLedger,
+    reconcileComfy,
+    cancelComfy: async (session, promptId) => {
+      const result = await cancelComfyuiPrompt(comfyOrigin(session.config.baseUrl).baseUrl, promptId, undefined, { targetedOnly: true });
+      return result.ok && result.mode === "targeted";
+    },
+    comfyBilling: async (session) => {
+      try {
+        const graph = parseComfyApiWorkflow(session.config.workflow || "");
+        const index = await fetchComfyuiObjectInfoIndex(comfyOrigin(session.config.baseUrl).baseUrl);
+        const locations = Object.values(graph).map((node) => typeof node.class_type === "string" ? index?.executionByClass.get(node.class_type) : undefined);
+        if (locations.includes("partner")) return "partner";
+        if (locations.length && locations.every((location) => location === "local")) return "local";
+      } catch {
+        // An unrecognized or unavailable node does not establish a price.
+        return "unknown";
+      }
+      return "unknown";
+    },
+  });
+}
+/** Install the process-wide runtime instance used by RPC, stdio and trusted UI IPC. */
 // runtime.ts 很重（模型目录、供应商适配、导出链），装配期不该为了接线把它整个拉进来。
 // ESM 模块注册表本身就去重，所以这里和别处各自 import() 拿到的是同一个模块实例。
 let runtimeModulePromise: Promise<typeof import("../runtime")> | null = null;

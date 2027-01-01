@@ -34,10 +34,12 @@ afterEach(() => {
 async function mount(load = async () => ready, requests: typeof handoff[] = [handoff]) {
   const ack = vi.fn(async (_id: string) => ({ ok: true }))
   const start = vi.fn(async (): Promise<unknown> => failed)
+  const stop = vi.fn(async (): Promise<unknown> => ({ ...workflow, revision: 4, stage: 'cancelled' }))
   const onBack = vi.fn()
   const onDone = vi.fn()
   const onboarding = {
     integrationSessionGet: load, integrationSessionStartSelfCheck: start, integrationHandoffAck: ack,
+    integrationSessionStopComfySelfCheck: stop,
     integrationHandoffList: async () => requests,
   }
   vi.stubGlobal('window', { nomiDesktop: { onboarding } })
@@ -70,7 +72,7 @@ async function mount(load = async () => ready, requests: typeof handoff[] = [han
     await flush()
   }
   const shows = (text: string) => nodes.some((node) => node.props.children === text)
-  return { ack, start, onBack, onDone, find, click, flush, shows }
+  return { ack, start, stop, onBack, onDone, find, click, flush, shows }
 }
 
 const header = 'data-model-settings-back'
@@ -139,7 +141,7 @@ describe('integration self-check exit', () => {
       expect(onDone).not.toHaveBeenCalled()
       expect(find(startButton).disabled).toBe(true)
       expect(find(back).disabled).toBe(false)
-      expect(find('role', 'alert').children).toBeTruthy()
+      expect(state === 'cancelled' ? find('role', 'status').children : find('role', 'alert').children).toBeTruthy()
     }
   })
 
@@ -151,6 +153,16 @@ describe('integration self-check exit', () => {
     expect(find(header)).toMatchObject({ disabled: false, 'aria-label': i18n.t('modelSetup.integrationSelfCheckBack') })
     expect(find(back)).toMatchObject({ disabled: false, variant: 'subtle' })
     expect(find(startButton)).toMatchObject({ disabled: false, variant: 'filled' })
+  })
+
+  it('can stop the original self-check when reopened while it is running', async () => {
+    const { click, stop, start, ack, shows } = await mount(async () => ({ ...workflow, revision: 3, stage: 'certifying' }))
+    expect(shows(i18n.t('modelSetup.integrationWorkflowRunning'))).toBe(true)
+    await click('data-self-check-stop')
+    expect(stop).toHaveBeenCalledExactlyOnceWith(handoff.sessionId)
+    expect(start).not.toHaveBeenCalled()
+    expect(ack).not.toHaveBeenCalled()
+    expect(shows(i18n.t('modelSetup.integrationComfyStopped'))).toBe(true)
   })
 
   it('keeps failure visible, stops stale retries and returns to the workflow only after ack', async () => {

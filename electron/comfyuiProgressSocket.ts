@@ -399,6 +399,7 @@ export async function cancelComfyuiPrompt(
   baseUrl: string,
   promptId: string,
   fetchImpl: typeof fetch = appFetch,
+  options: { targetedOnly?: boolean } = {},
 ): Promise<ComfyuiCancelResult> {
   const postJson = (url: string, body?: unknown) =>
     fetchImpl(url, {
@@ -416,7 +417,7 @@ export async function cancelComfyuiPrompt(
     return cancelled ? { ok: true, mode: "targeted" } : { ok: true, mode: "nothing-to-cancel" };
   }
   // 404/405 = 老服务端没有 jobs 命名空间；其余状态码是真出错，别再拿老路径试一遍把它盖过去。
-  if (targeted && targeted.status !== 404 && targeted.status !== 405) return { ok: false, mode: "failed" };
+  if (options.targetedOnly || (targeted && targeted.status !== 404 && targeted.status !== 405)) return { ok: false, mode: "failed" };
 
   const [interrupted, dequeued] = await Promise.all([
     postJson(comfyuiEndpoint(baseUrl, "interrupt"), { prompt_id: promptId }),

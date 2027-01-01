@@ -28,6 +28,24 @@ export class CertificationPersistenceError extends Error {
   }
 }
 
+export function certificationToken(value: unknown, name: string, max = 256): string {
+  if (typeof value !== "string" || !value || value.length > max || value.split("").some((character) => character.charCodeAt(0) <= 31 || character.charCodeAt(0) === 127) || /:\/\//.test(value)) {
+    throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
+  }
+  return value;
+}
+export function certificationDigest(value: unknown, name: string): string {
+  const normalized = certificationToken(value, name, 64);
+  if (!/^[a-f0-9]{64}$/.test(normalized)) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
+  return normalized;
+}
+
+export function certificationTimestamp(value: unknown, name: string): string {
+  const normalized = certificationToken(value, name, 64);
+  if (!Number.isFinite(Date.parse(normalized))) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
+  return normalized;
+}
+
 export function writeCertificationJsonAtomic(filePath: string, state: unknown): void {
   const bytes = Buffer.from(serializeCertificationJson(state), "utf8");
   if (bytes.byteLength > CERTIFICATION_MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Certification persistence exceeds size limit");

@@ -147,7 +147,8 @@ export type DesktopOnboardingBridge = {
     enumOptions?: unknown
     uiWorkflow?: string
   }) => Promise<unknown>
-  integrationSessionStartSelfCheck?: (payload: { sessionId: string; expectedRevision: number }) => Promise<unknown>
+  integrationSessionStartSelfCheck?: (payload: { sessionId: string; expectedRevision: number; confirmComfyRetry?: boolean }) => Promise<unknown>
+  integrationSessionStopComfySelfCheck?: (sessionId: string) => Promise<unknown>
   integrationSessionGet?: (sessionId: string) => Promise<unknown>
   antigravityStatus: () => Promise<AntigravityConnectionStatus>
   antigravityTest: (request?: AntigravityTestRequest) => Promise<AntigravityConnectionStatus>
