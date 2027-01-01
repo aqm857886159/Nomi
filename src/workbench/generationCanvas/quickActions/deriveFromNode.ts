@@ -58,7 +58,7 @@ export type DerivedNodePlan = Readonly<{
   title: string
   position: { x: number; y: number }
   categoryId?: string
-  /** 源 → 新节点的那一条参考边。图片源接图片节点是通用参考（`selectConnectionEdgeMode` 同口径）。 */
+  /** 源 → 新图片节点的通用参考边。 */
   edge: Readonly<{ sourceNodeId: string; mode: GenerationCanvasEdgeMode }>
   /** 效果库条目；null = 没有模板（高清：要的是放大能力的模型）。正文在执行时从效果库取。 */
   effectId: string | null

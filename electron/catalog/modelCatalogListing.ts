@@ -16,7 +16,6 @@ import { modelHasPublishedExecution } from "../shared/modelPublication";
 import type { ModelAvailability } from "../shared/modelAvailability";
 import { createCatalogAvailability } from "./catalogModelAvailability";
 import { SINGLE_SHOT_GENERATION_MODULE_ID } from "../shared/generationModuleId";
-import type { ReferenceModelContext } from "../shared/modelArchetypes/referenceKeys";
 import type { ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 
 /** 汇总这个模型各方式的参考承载力，并列明哪些任务能带参考。 */
@@ -109,7 +108,7 @@ export function modelModeBodies(
     .map((m) => ({
       taskKind: m.taskKind,
       body: m.create?.body,
-      selection: { vendorKey, modelKey, modelAlias, modelMeta, taskKind: m.taskKind } satisfies ReferenceModelContext,
+      selection: modelReferenceSelection(vendorKey, { modelKey, modelAlias, meta: modelMeta }, m.taskKind, m.modeId),
     }));
 }
 
@@ -149,7 +148,6 @@ export function modelReferenceSelection(
 type TemplateLimits = Map<string, NonNullable<ReturnType<typeof originalTemplateSlots>> | null>;
 
 function referenceSupportForModel(modelMappings: Mapping[], model: Model, limits: TemplateLimits): ModelReferenceSupport {
-  const context = modelReferenceSelection(model.vendorKey, model);
   const out: ModelReferenceSupport = { image: false, video: false, audio: false, multiImage: false, referenceModes: [] };
   const modes = new Set<ProfileKind>();
   const plan = customCallPlan(model);
@@ -173,7 +171,8 @@ function referenceSupportForModel(modelMappings: Mapping[], model: Model, limits
     if (!mapping.enabled) continue;
     const matching = declared.filter((mode) => plan?.manifest?.modes[mode.id] === mapping.taskKind && (!mapping.modeId || mode.id === mapping.modeId));
     if (matching.length && matching.every((mode) => plan?.modes.has(mode.id))) continue;
-    const support = bodyReferenceSupport(mapping.create?.body, { ...context, taskKind: mapping.taskKind });
+    const selection = modelReferenceSelection(model.vendorKey, model, mapping.taskKind, mapping.modeId);
+    const support = bodyReferenceSupport(mapping.create?.body, selection);
     out.image ||= support.image;
     out.video ||= support.video;
     out.audio ||= support.audio;

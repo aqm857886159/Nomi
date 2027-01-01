@@ -6,7 +6,7 @@
  * `excludes` 在校验里仍报 excluded；发送口按方式列表留下更靠前的一侧，把另一侧的键拿掉再发（接口写的是省略，不是整单作废）。
  */
 import { classifyAssetValue } from '../../catalog/assetValueScheme';
-import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy';
+import { missingSlotCompanions, SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy';
 import { modeForInputs, slotCountsForMode, type ModeInput } from '../modelArchetypes/modeForInputs';
 import type { ModelArchetype } from '../modelArchetypes/types';
 import { isParamValueAllowed } from './paramConstraints';
@@ -336,9 +336,8 @@ export function validateModeConstraints(
       return (evidence.unrouted[slot.kind] ?? 0) >= 1 ? { kind: 'slotUnrouted', slot: slot.kind } : { kind: 'slotMissing', slot: slot.kind };
     }
     for (const slot of mode.slots) {
-      if (slot.requiresAnyOf?.length && filled(slot.kind) && !slot.requiresAnyOf.some(filled)) {
-        return { kind: 'companionMissing', slot: slot.kind, companions: [...slot.requiresAnyOf] };
-      }
+      const missing = missingSlotCompanions(slot, filled);
+      if (missing) return { kind: 'companionMissing', slot: slot.kind, companions: [...missing] };
       const excluded = slot.excludes?.filter(filled) ?? [];
       if (slot.excludes?.length && filled(slot.kind) && excluded.length) {
         return { kind: 'excluded', slot: slot.kind, others: excluded };

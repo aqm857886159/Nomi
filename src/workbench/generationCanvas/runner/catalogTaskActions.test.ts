@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { buildCatalogTaskRequest, runCatalogGenerationTask } from './catalogTaskActions'
+import { compileProfileOperation, prepareGenerationRequest, profileBodySnapshot } from '../../../../electron/catalog/profileHttpRequest'
+import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
+import { taskTemplateParams } from '../../../../electron/catalog/taskParams'
+import { selectTaskMapping } from '../../../../electron/catalog/types'
 import { normalizeCatalogTaskResults } from './catalogTaskResultParse'
 import {
   isRateLimitedPollError,
@@ -11,13 +15,15 @@ import {
   resolvePollIntervalMs,
 } from './catalogTaskPolling'
 import { resolveGenerationReferences } from './generationReferenceResolver'
+import { generationNodePrecheck } from './generationNodeReadiness'
+import { resolveReferencePlacement } from './referenceSlots'
 import { resolveTaskKind } from './catalogTaskResolve'
 import { archetypeModeParams } from '../nodes/controls/archetypeModePresentation'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { PARKED_KEY } from '../../../../electron/shared/canvas/canvasReferenceList'
 import { encodeMention } from '../../assets/promptMentions'
-import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { TaskRequestDto, TaskResultDto } from '../../api/taskApi'
 import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../../api/modelCatalogApi'
 import * as localTaskControl from './localTaskControl'
@@ -312,6 +318,40 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
     expect(build(['first_frame']).extras?.firstFrameUrl).toBe('https://example.invalid/first_frame.png')
   })
 
+  it('Kling v3 sends the uploaded first frame without promoting a library mention to a frame', async () => {
+    const mentioned = 'https://example.invalid/library.png'
+    const uploaded = 'https://example.invalid/upload.png'
+    const node: GenerationCanvasNode = {
+      id: 'kling', kind: 'video', title: '', position: { x: 0, y: 0 },
+      prompt: `Slowly push in on ${encodeMention(mentioned)}`,
+      meta: {
+        modelKey: 'kling-v3', modelVendor: 'apimart',
+        archetype: { id: 'kling-3.0', modeId: 'i2v' },
+        referenceImageUrls: [mentioned, uploaded],
+      },
+    }
+    const referenceContext = { nodes: [node], edges: [] }
+    const references = resolveGenerationReferences(node, referenceContext)
+    const placement = resolveReferencePlacement(node, referenceContext.nodes, referenceContext.edges)
+    expect(references.mentions).toEqual([mentioned])
+    expect(placement.slots.find(slot => slot.slotKind === 'image_ref')?.fills.map(fill => fill.url)).toEqual([uploaded])
+    expect(placement.unused).toContain(mentioned)
+    const built = buildCatalogTaskRequest(node, { references, referenceContext })
+    expect(built.request.kind).toBe('image_to_video')
+
+    const catalog = applyBuiltinSeeds({
+      version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {},
+    }, '2027-01-01T00:00:00.000Z').state
+    const vendor = catalog.vendors.find(row => row.key === built.vendor)!
+    const model = catalog.models.find(row => row.vendorKey === vendor.key && row.modelKey === 'kling-v3')!
+    const mapping = selectTaskMapping(catalog.mappings, vendor.key, 'image_to_video', model.modelKey, 'i2v')!
+    const prepared = prepareGenerationRequest({ vendor, model, mapping, request: built.request })
+    const compiled = await compileProfileOperation({
+      vendor, model, operation: mapping.create!, request: prepared.request, apiKey: '',
+    })
+    expect(profileBodySnapshot(compiled.body)).toMatchObject({ model: 'kling-v3', image_urls: [uploaded] })
+  })
+
   it('全能参考模式：连入的视频引用在最终请求提示词中投影为 @video1', () => {
     const videoUrl = 'nomi-local://asset/project/drone-reference.mp4'
     const node = seedanceVideoNode('omni', {})
@@ -323,6 +363,91 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
 
     expect(request.prompt).toBe('镜头运动参考 @video1')
     expect((request.extras?.archetypeInput as Record<string, unknown>).reference_video_urls).toEqual([videoUrl])
+  })
+})
+
+describe('canvas video frames in the provider request', () => {
+  const modelCases = [
+    { vendor: 'apimart', modelKey: 'flux-3-video', archetypeId: 'flux-3-video', modeId: 'i2v' },
+    { vendor: 'agnes', modelKey: 'agnes-video-v2.0', archetypeId: 'agnes-video', modeId: 'keyframes' },
+    { vendor: 'dreamina', modelKey: 'dreamina-multiframe', archetypeId: 'dreamina-multiframe', modeId: 'multiframe' },
+  ] as const
+
+  const image = (id: string, kind: 'image' | 'character' = 'image'): GenerationCanvasNode => ({
+    ...imageNode(), id, kind, result: { id, type: 'image', url: `https://example.invalid/${id}.png`, createdAt: 0 },
+  })
+  const first = image('first')
+  const middle = image('middle')
+  const last = image('last')
+  const portrait = image('portrait', 'character')
+
+  function canvas(
+    { vendor, modelKey, archetypeId, modeId }: { vendor: string; modelKey: string; archetypeId: string; modeId: string },
+    sources: GenerationCanvasNode[],
+    wires: ReadonlyArray<readonly [GenerationCanvasNode, NonNullable<GenerationCanvasEdge['mode']>, number?]>,
+    referenceImageUrls: string[] = [],
+  ) {
+    const target = {
+      ...generatedVideoNode(), prompt: 'The sun rises.\nThe warmth spreads.',
+      meta: { modelVendor: vendor, modelKey, archetype: { id: archetypeId, modeId, modeChosenBy: 'human' }, referenceImageUrls },
+    }
+    const edges = wires.map(([source, mode, uploadsBefore], order) => ({ id: `edge-${order}`, source: source.id, target: target.id, mode, order, uploadsBefore }))
+    const referenceContext = { nodes: [...sources, target], edges }
+    const references = resolveGenerationReferences(target, referenceContext)
+    const placement = resolveReferencePlacement(target, referenceContext.nodes, edges)
+    const prepare = () => {
+      const built = buildCatalogTaskRequest(target, { references, referenceContext })
+      const catalog = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2027-01-01').state
+      const row = catalog.vendors.find(candidate => candidate.key === built.vendor)!
+      const model = catalog.models.find(candidate => candidate.vendorKey === row.key && candidate.modelKey === modelKey)!
+      const sentMode = references.archetypeMode!.mode.id
+      const mapping = selectTaskMapping(catalog.mappings, row.key, built.request.kind, model.modelKey, sentMode)!
+      return { ...prepareGenerationRequest({ vendor: row, model, mapping, request: built.request }), operation: mapping.create! }
+    }
+    return { references, placement, prepare, precheck: () => generationNodePrecheck(referenceContext, target.id) }
+  }
+
+  it('sends the same explicitly linked Kling image in both frame positions', async () => {
+    const { placement, prepare } = canvas(
+      { vendor: 'kie', modelKey: 'kling-3.0', archetypeId: 'kling-3.0', modeId: 'i2v' },
+      [first, middle], [[first, 'first_frame'], [middle, 'first_frame'], [first, 'last_frame']],
+    )
+    expect.soft(placement.slots[0]?.fills.map(({ url }) => url)).toEqual([first.result?.url, first.result?.url])
+    const compiled = await compileProfileOperation({ ...prepare(), apiKey: '' })
+    expect(profileBodySnapshot(compiled.body)).toMatchObject({ input: { image_urls: [first.result?.url, first.result?.url] } })
+  })
+
+  it.each(modelCases)('keeps $archetypeId keyframes in order and leaves out a character reference', async (model) => {
+    const uploaded = 'https://example.invalid/keyframe-upload.png'
+    const { placement, prepare, precheck } = canvas(model, [first, middle, last, portrait], [
+      [first, 'reference', 1], [portrait, 'character_ref'], [middle, 'reference', 1], [last, 'reference', 1],
+    ], [uploaded])
+    const expected = [first.result?.url, middle.result?.url, last.result?.url, uploaded]
+    expect(precheck()).toMatchObject({ ok: true })
+    expect.soft(placement.heldCards).toEqual([portrait.id])
+    const prepared = prepare()
+    if (model.vendor === 'dreamina') {
+      expect(prepared.operation.process?.fileParams).toContainEqual({ param: 'mf_images', expose: 'mf_image_paths', mode: 'array' })
+      expect(taskTemplateParams(prepared.request, prepared.referenceSelection).mf_images).toEqual(expected)
+    } else {
+      const compiled = await compileProfileOperation({ ...prepared, apiKey: '' })
+      expect(profileBodySnapshot(compiled.body)).toMatchObject(model.vendor === 'agnes'
+        ? { extra_body: { image: expected } }
+        : { image_urls: expected })
+    }
+  })
+
+  it.each([modelCases[1], modelCases[2]])('keeps $archetypeId waiting for a second keyframe', (model) => {
+    const { references, placement, precheck } = canvas(model, [first, portrait], [[first, 'reference'], [portrait, 'character_ref']])
+    expect.soft(references.archetypeMode).toMatchObject({ mode: { id: model.modeId }, status: 'needsInput', taken: 1 })
+    expect.soft(placement.heldCards).toEqual([portrait.id])
+    expect(precheck()).toMatchObject({ ok: false })
+  })
+
+  it('uses the Agnes first-frame mode if the canvas has only one ordinary picture', () => {
+    const { references, precheck } = canvas(modelCases[1], [first], [[first, 'reference']])
+    expect(references.archetypeMode).toMatchObject({ mode: { id: 'i2v' }, status: 'ok', taken: 1 })
+    expect(precheck()).toMatchObject({ ok: true })
   })
 })
 

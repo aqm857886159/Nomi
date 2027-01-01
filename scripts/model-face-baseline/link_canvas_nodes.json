@@ -50,7 +50,7 @@
               "type": "string"
             },
             "role": {
-              "description": "Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. Text nodes supply only prompt context to: text, character, scene, image, keyframe, video, model3d. Only the generic reference mode works for text. These kinds produce nothing to reference: shot_table, clip, shot, output, model3d, agent-artifact. Unsupported edges appear in skippedEdges.",
+              "description": "Omit for generic links. Images: reference for guides, first_frame/last_frame for frames, character_ref for cast, style_ref for style. Approved video end frames: first_frame. Text nodes supply only prompt context to: text, character, scene, image, keyframe, video, model3d. Only the generic reference mode works for text. These kinds produce nothing to reference: shot_table, clip, shot, output, model3d, agent-artifact. Unsupported edges appear in skippedEdges.",
               "enum": [
                 "reference",
                 "first_frame",

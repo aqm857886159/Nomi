@@ -10,6 +10,7 @@ import { resolveIndexedParameterReferenceAssignments } from '../model/parameterR
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { nodeReferenceArm } from './nodeReferenceLayout'
+import { imageMentions } from '../../../../electron/shared/canvas/canvasModeInputs'
 import { awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
 
 export type ResolvedGenerationReferences = {
@@ -18,6 +19,7 @@ export type ResolvedGenerationReferences = {
   referenceImages: string[]
   /** 认得档案的节点：画布上连进来的东西。发送拿它和节点上传走卡上同一个落槽函数，不另排顺序。 */
   connections?: ReferenceConnection[]
+  mentions?: readonly string[]
   /** 连线进来的视频/音频参考（按源节点类型分流，不混进 referenceImages）。喂 omni 的 video_ref/audio_ref
    *  槽——B4 修：此前视频源 URL 漏进 referenceImages 当图片/首帧发，且 video_ref 槽只收 meta 上传。 */
   referenceVideos: string[]
@@ -420,16 +422,21 @@ function resolveReferencesWithFrames(
   const frames = ownsUploadsViaList
     ? (() => {
       const placement = resolveReferencePlacement(node, nodes, edges)
+      const mentions = imageMentions(node)
       const slotOf = (kind: string) => placement.slots.find((slot) => slot.slotKind === kind)
       const urlIn = (kind: string) => slotOf(kind)?.fills.find((fill) => fill.url)?.url ?? ''
       // 两类槽同时存在时，一条线只属于实际落入的格子。保留未落格的超量输入，交由发送口按声明拒发。
       const separateSource = nodeArchetype?.family === 'custom-capability' && slotOf('source_video') && slotOf('video_ref')
       const sourceVideoUrl = separateSource ? urlIn('source_video') : ''
       const inArray = (kind: string, url: string) => slotOf(kind)?.fills.some((fill) => fill.url === url)
+      // 只有真正占到首帧的视频才抽帧。换模型后，多余的视频线可能留在画布上。
+      const relay = slotOf('first_frame')?.fills.find((fill) => fill.status === 'pending-extraction')?.origin
       const first = urlIn('first_frame')
       const last = urlIn('last_frame')
       return {
-        connections: referenceConnections(node, nodes, edges),
+        connections: referenceConnections(node, nodes, edges, mentions),
+        mentions,
+        relay: relay?.type === 'edge' ? findNodeResultUrl(nodesById, relay.sourceNodeId) : '',
         hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last,
         images: slotOf('image_ref') && (first || last)
           ? imageReferenceImages.filter((url) => (url !== first && url !== last) || inArray('image_ref', url))
@@ -456,10 +463,12 @@ function resolveReferencesWithFrames(
   const firstFrameUrl = (frames?.hasFirst ? frames.first : genericFrames ? genericFrames.first?.url : edgeFirst || legacyFirst) || undefined
   const lastFrameUrl = (frames?.hasLast ? frames.last : genericFrames ? genericFrames.last?.url : lastFrameFromEdge || legacyLast) || undefined
 
+  const selectedRelay = frames ? frames.relay : relayFromVideoUrl
   return { genericFrames, references: {
     ...(parameterSlots.length ? { parameterReferenceUrls } : {}),
     referenceImages: frames?.images ?? imageReferenceImages,
     ...(frames ? { connections: frames.connections } : {}),
+    ...(frames?.mentions.length ? { mentions: frames.mentions } : {}),
     referenceVideos: frames?.videos ?? referenceVideos,
     referenceAudios,
     ...(referenceDurations?.size ? { referenceDurations } : {}),
@@ -470,7 +479,7 @@ function resolveReferencesWithFrames(
     compositionReferenceImages,
     ...(stagingComposition ? { stagingComposition } : {}),
     ...(stagingCharacterPositions.length ? { stagingCharacterPositions } : {}),
-    ...(relayFromVideoUrl ? { relayFromVideoUrl } : {}),
+    ...(selectedRelay ? { relayFromVideoUrl: selectedRelay } : {}),
     ...(archetypeMode ? { archetypeMode } : {}),
   } }
 }

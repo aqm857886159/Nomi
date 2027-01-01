@@ -26,6 +26,7 @@ import type { ProjectGateway } from './gateway'
 import { MediaImportRejectedError, importLocalFile } from '../assets/localFileImport'
 import { mcpImportRejectionMessage } from './mcpImportRejectionMessage'
 import { checkImportAsset, contentTypeForExtension } from './importAssetGuard'
+import { plannedCanvasEdgeMode } from '../shared/canvas/edgeAdmission'
 
 type TaskResultLike = {
   id?: string
@@ -180,7 +181,12 @@ export async function connectProjectNodes(gateway: ProjectGateway, connections: 
   skipped: Array<{ connection: ConnectionSpec; reason: string }>
 }> {
   const base = await gateway.readDoc()
-  const result = connectNodes(base, connections)
+  const nodeById = new Map(base.nodes.map(node => [node.id, node]))
+  const planned = connections.map(connection => {
+    const mode = plannedCanvasEdgeMode(nodeById.get(connection.source), connection.mode)
+    return mode === connection.mode ? connection : { ...connection, mode }
+  })
+  const result = connectNodes(base, planned)
   await gateway.apply(result.snapshot, base)
   return { edgeIds: result.edgeIds, skipped: result.skipped }
 }

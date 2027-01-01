@@ -119,20 +119,20 @@ describe('connectToNode — 连一张图进图片节点就按「参考图/改图
     return { id, kind: 'video', title: id, position: { x: 0, y: 0 }, prompt: '', categoryId: 'shots', meta: { archetype: { id: 'seedance-2-apimart', modeId } } }
   }
 
-  it('real connectToNode promotes Seedance to reference mode and records ordered character edges', () => {
+  it('real connectToNode promotes Seedance to reference mode and records ordered plain reference edges', () => {
     useGenerationCanvasStore.getState().restoreSnapshot({
       nodes: [node('src-1', 'shots'), archVideoNode('dst', 't2v')], edges: [], selectedNodeIds: [], groups: [],
     })
     const store = useGenerationCanvasStore.getState()
     store.startConnection('src-1')
     expect(store.connectToNode('dst').ok).toBe(true)
-    expect(useGenerationCanvasStore.getState().edges[0]?.mode).toBe('character_ref')
+    expect(useGenerationCanvasStore.getState().edges[0]?.mode).toBe('reference')
     expect(sendModeOf('dst')).toBe('omni')
 
     const second = useGenerationCanvasStore.getState().addNode({ kind: 'image', title: 'src-2', position: { x: 0, y: 0 }, categoryId: 'shots' })
     useGenerationCanvasStore.getState().startConnection(second.id)
     expect(useGenerationCanvasStore.getState().connectToNode('dst').ok).toBe(true)
-    expect(useGenerationCanvasStore.getState().edges.map((edge) => edge.mode)).toEqual(['character_ref', 'character_ref'])
+    expect(useGenerationCanvasStore.getState().edges.map(({ mode, order }) => [mode, order])).toEqual([['reference', 0], ['reference', 1]])
   })
 
   it('源图 → 目标图片节点停在默认「文生图」(t2i,无参考槽) → 连线后按 edit(改图)发', () => {

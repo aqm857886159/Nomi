@@ -62,6 +62,11 @@ function expectsNumericString(declaration: NumericDeclaration): boolean {
   return declaration.type === "select" && options.length > 0 && options.every((option) => isCanonicalNumericString(option.value));
 }
 
+/** 旧存盘值按档案声明查别名。只认表里声明的原值，自带的对象属性不是别名。 */
+export function storedParamValueAlias(aliases: Readonly<Record<string, string>> | undefined, raw: unknown): string | undefined {
+  return aliases && typeof raw === "string" && Object.prototype.hasOwnProperty.call(aliases, raw) ? aliases[raw] : undefined;
+}
+
 /**
  * 值门：外来的值按声明规整成声明的那一种类型。要数字的声明 → 有限数原样、规范数字串转数字；没过声明门的数字串下拉 →
  * 有限数写成它的字符串；混型下拉（用户目录 / ComfyUI 的 `[5, "auto", 10]`）→ 数值相同的那一档就是它（`"5"` 落 5、5 落 `"5"`）；

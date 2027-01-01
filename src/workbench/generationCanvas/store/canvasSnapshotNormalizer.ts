@@ -12,7 +12,7 @@ import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLi
 import { isGenerationNodeKind } from '../model/generationNodeKinds'
 import { disambiguateSnapshotEdges } from '../../../../electron/shared/canvas/canvasEdgeIds'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
-import { nodeGroupSchema } from '../model/generationCanvasSchema'
+import { generationCanvasEdgeSchema, nodeGroupSchema } from '../model/generationCanvasSchema'
 import { isLegacyScene3DNode, migrateScene3DNode } from '../nodes/director/migration/migrateScene3dNode'
 import { backfillGroupFrameBounds } from '../model/canvasFrameBounds'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
@@ -213,7 +213,11 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
         ) {
           return []
         }
-        return [{ ...(edge as GenerationCanvasEdge), id, source, target }]
+        const knownEdge = { ...(edge as GenerationCanvasEdge), id, source, target }
+        if (knownEdge.uploadsBefore !== undefined && !generationCanvasEdgeSchema.shape.uploadsBefore.safeParse(knownEdge.uploadsBefore).success) {
+          delete knownEdge.uploadsBefore
+        }
+        return [knownEdge]
       })
     : []
   const selectedNodeIds = Array.isArray(raw.selectedNodeIds)

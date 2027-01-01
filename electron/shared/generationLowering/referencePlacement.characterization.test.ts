@@ -101,10 +101,10 @@ describe("Run 授权参考（没有档案模式：旧值兼容）", () => {
   });
 
   it("已有同组值优先：body 只读标准输入键时沿用既有值、不补第二份；读别的同组写法时只补空着的键", () => {
-    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("referenceImageUrls"))).toEqual({ parameters: { imageUrls: [A] }, placedKeys: [], carried: {} });
-    expect(approved({ firstFrameImage: F }, [{ url: F, kind: "image", role: "first_frame" }], body("first_frame_url"))).toEqual({ parameters: { firstFrameImage: F }, placedKeys: [], carried: { firstFrameUrl: F } });
-    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { imageUrls: [A], image_urls: [A] }, placedKeys: ["image_urls"], carried: {} });
-    expect(approved({ image_urls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { image_urls: [A] }, placedKeys: [], carried: {} });
+    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("referenceImageUrls"))).toEqual({ parameters: { imageUrls: [A] }, placedKeys: [], carried: {}, nativeSlots: [] });
+    expect(approved({ firstFrameImage: F }, [{ url: F, kind: "image", role: "first_frame" }], body("first_frame_url"))).toEqual({ parameters: { firstFrameImage: F }, placedKeys: [], carried: { firstFrameUrl: F }, nativeSlots: [] });
+    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { imageUrls: [A], image_urls: [A] }, placedKeys: ["image_urls"], carried: {}, nativeSlots: [] });
+    expect(approved({ image_urls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { image_urls: [A] }, placedKeys: [], carried: {}, nativeSlots: [] });
   });
 
   it("授权地址冲突：合同里写死的值和授权时封存的不一样 → 拒（含沿用既有值那条路、合并键）", () => {
@@ -157,6 +157,20 @@ describe("Run 授权参考（有档案模式）", () => {
     // ③body 读两个同组别名：两个都写（一个槽只有一个键）。
     const list = mode([slot("image_ref", { max: 4, inputKey: "image_urls" })]);
     expect(approved({}, [{ url: A, kind: "image" }], body("image_urls", "imageUrls"), list).parameters).toEqual({ image_urls: [A], imageUrls: [A] });
+  });
+
+  it("原生列表记录模板路径与授权顺序；已有同值参数照用", () => {
+    const list = mode([slot("image_ref", { max: 3, inputKey: "native_images" })]);
+    const createBody = { input: { images: "{{request.params.native_images}}" } };
+    const references = [{ url: A, kind: "image" }, { url: B, kind: "image" }, { url: A, kind: "image" }];
+    const expected = {
+      parameters: { native_images: [A, B, A] },
+      placedKeys: ["native_images"],
+      carried: {},
+      nativeSlots: [{ kind: "image_ref", key: "native_images", path: ["input", "images"], urls: [A, B, A] }],
+    };
+    expect(approved({}, references, createBody, list)).toEqual(expected);
+    expect(approved({ native_images: [A, B, A] }, references, createBody, list)).toEqual({ ...expected, placedKeys: [] });
   });
 });
 

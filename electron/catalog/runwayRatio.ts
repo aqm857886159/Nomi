@@ -13,6 +13,7 @@
  * 字段对账见 docs/research/2026-09-02-docaudit-fal-runway-etc.md。
  */
 import { landAspectRatio, readAspectRatioGeometry } from "../shared/aspectRatioValue";
+import { storedParamValueAlias } from "../shared/videoCapabilities/paramValue";
 import {
   RUNWAY_WAN_FRAME_RATIO_ALIASES, RUNWAY_WAN_FRAME_RATIOS, RUNWAY_WAN_PIXEL_RATIO_ALIASES, runwayVideoRatioEnumForModel,
 } from "../shared/videoCapabilities/runwayWireFacts";
@@ -29,7 +30,7 @@ export function normalizeRunwayVideoRatio(model: string, ratio: string, hasPromp
   let trimmed = ratio.trim();
   if (model === "wan3") {
     const aliases = hasPromptImage ? RUNWAY_WAN_FRAME_RATIO_ALIASES : RUNWAY_WAN_PIXEL_RATIO_ALIASES;
-    if (Object.hasOwn(aliases, trimmed)) trimmed = aliases[trimmed] ?? trimmed;
+    trimmed = storedParamValueAlias(aliases, trimmed) ?? trimmed;
     if (hasPromptImage) return RUNWAY_WAN_FRAME_RATIOS.includes(trimmed) ? trimmed : "auto_720p";
   }
   if (!trimmed || enumValues.includes(trimmed)) return trimmed || undefined;

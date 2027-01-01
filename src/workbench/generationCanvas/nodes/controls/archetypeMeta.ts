@@ -301,9 +301,15 @@ export type EdgeReferenceLists = {
 export type ResolvedReferenceValues = EdgeReferenceLists & {
   /** 画布上连进来的东西（经画布解析时带着）；发送拿它走和卡上同一个落槽函数。 */
   connections?: readonly ReferenceConnection[]
+  mentions?: readonly string[]
   firstFrameUrl?: string | null
   lastFrameUrl?: string | null
   relayFromVideoUrl?: string | null
+}
+
+function arrangedForSending(meta: Record<string, unknown> | undefined, mode: ArchetypeMode, refs?: ResolvedReferenceValues) {
+  const connections = refs?.connections ?? suppliedReferenceConnections(mode, refs)
+  return arrangeReferences(meta || {}, mode, connections, refs?.mentions ? { mentions: refs.mentions } : {})
 }
 
 /**
@@ -315,7 +321,7 @@ export function sentReferenceSlots(
   mode: ArchetypeMode,
   references: ResolvedReferenceValues | undefined,
 ): Omit<ReferenceArrangement, 'slots'> & { slots: string[][] } {
-  const card = arrangeReferences(meta || {}, mode, references?.connections ?? suppliedReferenceConnections(mode, references))
+  const card = arrangedForSending(meta, mode, references)
   const relayed = references?.firstFrameUrl?.trim() || ''
   return {
     unused: card.unused,
@@ -356,7 +362,7 @@ export function hasAnyArchetypeReference(
   mode: ArchetypeMode,
   references?: ResolvedReferenceValues,
 ): boolean {
-  return arrangeReferences(meta || {}, mode, references?.connections ?? suppliedReferenceConnections(mode, references))
+  return arrangedForSending(meta, mode, references)
     .slots.some((slot) => slot.fills.some((fill) => fill.status === 'pending-extraction' || Boolean(fill.url?.trim())))
 }
 

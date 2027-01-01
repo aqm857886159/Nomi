@@ -120,7 +120,7 @@ export const plannedEdgeSchema = z
       .enum(["reference", "first_frame", "last_frame", "style_ref", "character_ref", "composition_ref"])
       .optional()
       .describe(
-        `Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. ${EDGE_ADMISSION_NOTE} Unsupported edges appear in skippedEdges.`,
+        `Omit for generic links. Images: reference for guides, first_frame/last_frame for frames, character_ref for cast, style_ref for style. Approved video end frames: first_frame. ${EDGE_ADMISSION_NOTE} Unsupported edges appear in skippedEdges.`,
       ),
   });
 

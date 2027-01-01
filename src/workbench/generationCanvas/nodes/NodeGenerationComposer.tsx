@@ -23,7 +23,9 @@ import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { NodeWriteAccessProvider, useNodeWriteAccess } from './nodeWriteAccess'
-import { canRunGenerationNode, unmetReferenceDependencyForNode } from '../runner/generationRunController'
+import { unmetReferenceDependencyForNode } from '../runner/generationRunController'
+import { generationNodeRunStatus } from '../runner/generationNodeReadiness'
+import { unsupportedLastFrameRefusal } from '../runner/frameRoleRefusal'
 import { startGenerationFromComposer } from './composerRun'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from './director/model/directorPreviewState'
 import { requestDirectorPreviewRender } from './director/agent/directorPreviewCapture'
@@ -194,12 +196,13 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 导入工作流是否接收提示词由保存下来的 binding 决定。明确不接收时，整组移除无效输入和动作；
   // null 表示非 ComfyUI 或目录尚未就绪，维持普通模型原有体验。
   const acceptsPrompt = comfyWorkflowTakesPrompt(selectedModelOption?.meta) !== false
-  // 「这一镜归制作流程生成」也是 canRunGenerationNode 的一个判据：它读的是制作落地 store，所以单独订它的 runs。
+  // 生成准备检查也会读制作落地 store 的归属，所以单独订它的 runs。
   const productionLandingRuns = useProductionCanvasLandingStore((state) => state.runs)
-  const canGenerate = React.useMemo(
-    () => { void productionLandingRuns; void modelOptionsState; return canRunGenerationNode(node, graph) },
+  const runStatus = React.useMemo(
+    () => { void productionLandingRuns; void modelOptionsState; return generationNodeRunStatus(node, graph) },
     [node, graph, productionLandingRuns, modelOptionsState],
   )
+  const unsupportedLastFrame = runStatus === 'unsupported-last-frame'
   const modelAttempt = React.useMemo(
     () => { void modelOptionsState; return generationNodeModelAttempt(node, graph) },
     [node, graph, modelOptionsState],
@@ -225,7 +228,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const sendCostLowBalance = useSendCostLowBalance(sendCost.vendorKey, sendCost.quote, { idle: !isGenerating && !hasPendingRefs })
   // 视频缺参考本会禁用「生成」；但若缺的是「连了线、只是还没生成」的上游 → 仍可点（去备齐），不禁用。
   // 模型或已存的拆层方式不可用时，即使有待生成参考也先换模型。
-  const canGenerateNow = !modelUnavailable && !layerSplitUnavailable && (canGenerate || hasPendingRefs)
+  const canGenerateNow = !modelUnavailable && !layerSplitUnavailable && !unsupportedLastFrame && (runStatus === 'ready' || hasPendingRefs)
   const productionBinding = productionMetaOf(node)
   const productionRun = useProductionRunStore((state) => state.run?.runId === productionBinding?.runId ? state.run : null)
   const productionClaim = productionRun && productionBinding
@@ -395,7 +398,9 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     : modelUnavailable
     ? t('generationCommon.composer.modelUnavailable')
     : layerSplitUnavailable
-    ? t('generationCommon.composer.layerSplitUnavailable')
+    ? t('generationCommon.composer.layerSplitUnavailableHint')
+    : unsupportedLastFrame
+    ? unsupportedLastFrameRefusal().hint
     : unmetDependency
     ? t('generationCommon.composer.referenceCompanionRequired', {
         slot: unmetDependency.slotLabel,

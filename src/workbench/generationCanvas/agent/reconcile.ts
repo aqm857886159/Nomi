@@ -7,6 +7,7 @@
 // 模型/非法参数回退默认):用户在计划卡上看到并批准了那些 chip,执行悄悄换掉=必须可见。
 
 import { textNodeBody, type TiptapDocShape } from '../../../../electron/shared/canvas/textNodeBody'
+import { plannedCanvasEdgeMode } from '../../../../electron/shared/canvas/edgeAdmission'
 
 /**
  * 对账偏差里「数组参考槽」那一类的 field 前缀：核心只产稳定中文源串（与界面语言无关），
@@ -59,6 +60,7 @@ type NodeLike = {
   prompt?: string
   contentJson?: TiptapDocShape
   meta?: Record<string, unknown>
+  result?: { type?: string } | null
 }
 
 type EdgeLike = { source: string; target: string; mode?: string }
@@ -120,7 +122,10 @@ export function reconcileProposal(input: {
       const source = resolveId(String(edge.sourceClientId || edge.source || '').trim())
       const target = resolveId(String(edge.targetClientId || edge.target || '').trim())
       if (!source || !target) continue
-      const match = input.edges.find((candidate) => candidate.source === source && candidate.target === target)
+      const requestedMode = typeof edge.mode === 'string' && edge.mode ? edge.mode : undefined
+      const plannedMode = plannedCanvasEdgeMode(nodeById.get(source), requestedMode)
+      const matches = input.edges.filter(candidate => candidate.source === source && candidate.target === target)
+      const match = matches.find(candidate => (candidate.mode ?? 'reference') === plannedMode) ?? matches[0]
       if (!match) {
         const code = skipped.get(`${source}→${target}`)
         deviations.push({
@@ -132,9 +137,7 @@ export function reconcileProposal(input: {
         })
         continue
       }
-      // T1：批准的边语义（mode）必须原样落地；计划未指定 mode 则通配（向后兼容旧轨迹）；
-      // 落地侧 mode 缺省视作通用参考（'reference'），与计划里的显式 reference 等价。
-      const plannedMode = typeof edge.mode === 'string' && edge.mode ? edge.mode : undefined
+      // 与执行侧共用语义归一；计划未指定 mode 则通配（向后兼容旧轨迹）。
       if (plannedMode && (match.mode ?? 'reference') !== plannedMode) {
         deviations.push({ where: edgeWhere(source, target), field: '边语义', expected: plannedMode, actual: match.mode ?? '(通用参考)' })
       }

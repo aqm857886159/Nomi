@@ -108,7 +108,7 @@ export type BodyReferenceSupport = {
   video: boolean;
   /** 能发得出参考音频。 */
   audio: boolean;
-  /** 图片参考能不能**多张**（body 引用了数组/多角色键）；false = 至多单图聚合位 1 张。 */
+  /** body 的某个图片参考键能否承载多张（列表或多角色），首尾帧独立键各自只收一张。 */
   multiImage: boolean;
 };
 
@@ -118,20 +118,26 @@ export type ModelModeBody = { taskKind: string; body: unknown; selection?: Refer
 /**
  * 一条 create body 能承载哪些参考类别（纯函数）。**判据 derive 自 body 引用的 `{{request.params.X}}`**，
  * 与第三闸 / modeSlotReach 同源，不 hardcode 任何 vendor：把 body 引用键逐个按共享声明归入 image/video/audio 族，
- * 声明的多值键额外点亮 multiImage。body 不引用任何参数（纯静态）→ 判不出来，一律回全 false（诚实：
- * 与「判不出就不误伤」对称，list_models 不谎称有参考能力）。
+ * 多图优先按模型声明的图片键判断，缺少图片声明时才按键的数组形态推断。纯静态 body 返回全 false。
  */
 export function bodyReferenceSupport(
   createBody: unknown,
   context?: ReferenceModelContext,
 ): BodyReferenceSupport {
   const support: BodyReferenceSupport = { image: false, video: false, audio: false, multiImage: false };
+  let declaredMultiImage: boolean | undefined;
   for (const key of bodyReferencedParamKeys(createBody)) {
     const declaration = referenceKeyCapacityDeclarationFor(key, context);
     if (!declaration) continue;
     support[declaration.family] = true;
-    if (declaration.multiImage) support.multiImage = true;
+    if (declaration.family !== "image") continue;
+    if (declaration.source === "model-declaration") {
+      declaredMultiImage = (declaredMultiImage ?? false) || declaration.multiImage;
+    } else {
+      support.multiImage ||= declaration.multiImage;
+    }
   }
+  support.multiImage = declaredMultiImage ?? support.multiImage;
   return support;
 }
 

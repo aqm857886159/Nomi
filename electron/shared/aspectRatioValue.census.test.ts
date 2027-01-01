@@ -90,25 +90,27 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   //   - PixVerse V6 补齐多图融合 reference 模式（img_references 1–7 + size 比例）：+1 有比例；
   //   - Grok Imagine 2.0 Ext（grok-imagine-image-2/apimart/i2i）改接 APIMart size 7 档比例，不再借 Runway 像素 ratio（+1 共享比例判据，-1 像素档）。
   // MAGI-2.5 新增 3 个模式，均可选比例。
-  it("总数与「有比例控件」的数和验收线对得上：527 个组合，按共享判据 369 个有比例控件", () => {
+  // 2027-01-01：MiniMax H3/Runway 和 H3 Max/fal 各增加三格，共五格有比例、一格无比例。
+  // Runway 移除 HappyHorse 参考和编辑、Veo 3.1 Fast 参考、Gemini Omni 1.1 参考及 Seedream 5 Pro 拆层；fal 移除 Seedream 5 Pro 拆层。
+  // 移除项中三格有比例、两格为像素档。另有 Wan 3.0/Runway 首帧和首尾帧（两变体共四格）由像素档改为随首帧的清晰度档。
+  it("总数与「有比例控件」的数和验收线对得上：527 个组合，按共享判据 371 个有比例控件", () => {
     expect(combos).toHaveLength(527);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(369);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(371);
   });
 
-  it("宿主翻译多认 12 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），146 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 8 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），148 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(146);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(148);
     for (const id of ["kling-v4/*/extend", "gemini-omni-1.2-flash-ext/*/extend"]) {
       expect(outcomes[combos.findIndex((combo) => combo.id === id)], id).toMatchObject({ ok: false, reason: "no_ratio_control" });
     }
-    // 多出来的 5 个就是图层分离那几格（含 seedream-5-pro/fal/layers）。
-    expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(5);
+    expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(3);
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);
   });
 
-  it("像素档的 52 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
+  it("像素档的 46 个组合，说 16:9 / 9:16 全部直接对上（不再拒、不再列一串像素值）", () => {
     const pixel = combos.filter(isPixelControl);
-    expect(pixel).toHaveLength(52);
+    expect(pixel).toHaveLength(46);
     for (const requested of ["16:9", "9:16"]) {
       const misses = pixel.filter((combo) => !resolveAspectRatioChoice(requested, combo.controls).ok).map((combo) => combo.id);
       expect(misses, `${requested} 在这些像素档组合上没对上`).toEqual([]);
@@ -145,13 +147,27 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   });
   // 官网「画幅」导出（scripts/site/export-site-data.mts）用的就是 aspectRatioControlKey，不按键名：
   // 2.6 的比例控件叫 size，以前按键名导出得到空数组。这里钉两件事——
-  //  ① 以前按键名能导出的（叫 aspect_ratio、有选项）一个都不能被判据丢掉，否则那些卡的画幅会悄悄变；
+  //  ① aspect_ratio 有画幅选项就导出；只提供随首帧的清晰度档时没有画幅可导出；
   //  ② 2.6 的比例控件（size）被判据认出，且是官方那 15 档 + auto。
-  it("官网画幅导出走比例控件判据：叫 aspect_ratio 的控件都被它认出，GPT Image 2.6 的 size 也被认出", () => {
+  it("官网画幅导出识别 aspect_ratio 和 GPT Image 2.6 的 size，略过随首帧的清晰度档", () => {
+    const resolutionOnly = [];
     for (const combo of combos) {
-      if (!combo.controls.some((control) => control.key === "aspect_ratio" && control.options.length > 0)) continue;
-      expect(aspectRatioControlKey(combo.controls), `${combo.id} 的 aspect_ratio 控件应被判据认作比例控件`).toBe("aspect_ratio");
+      const control = combo.controls.find((item) => item.key === "aspect_ratio" && item.options.length > 0);
+      if (!control) continue;
+      const values = control.options.map(({ value }) => value);
+      const key = aspectRatioControlKey(combo.controls);
+      if (values.every((value) => typeof value === "string" && /^auto_\d+p$/.test(value))) {
+        expect(values, combo.id).toEqual(["auto_480p", "auto_720p", "auto_1080p"]);
+        expect(key, combo.id).toBeUndefined();
+        resolutionOnly.push(combo.id);
+      } else {
+        expect(key, combo.id).toBe("aspect_ratio");
+      }
     }
+    expect(resolutionOnly.sort()).toEqual([
+      "wan-3.0@prime/runway/first", "wan-3.0@prime/runway/firstlast",
+      "wan-3.0@standard/runway/first", "wan-3.0@standard/runway/firstlast",
+    ]);
     const gpt26 = combos.filter((combo) => combo.id.startsWith("gpt-image-2.6-flare/"));
     expect(gpt26.length).toBeGreaterThan(0);
     for (const combo of gpt26) {

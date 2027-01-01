@@ -8,7 +8,7 @@ import { clearHistory as __resetGenerationCanvasHistoryForTests } from './canvas
 import { referenceChangeBetween } from '../store/referenceChange'
 import { beginCanvasEventSession, setCanvasEventProjectIdProvider, setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
 import { startWriting } from '../runner/textGenerationDocument'
-import { openEventDisk } from '../store/testSupport/canvasEventDisk'
+import { openEventDisk, throughDisk } from '../store/testSupport/canvasEventDisk'
 import { applyCanvasEvent, replayCanvasEvents, type CanvasProjection } from './canvasEventReducer'
 import type { CanvasWriteAction } from './canvasWriteBoundary'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
@@ -272,6 +272,39 @@ describe('重放函数', () => {
   let captured: CanvasShadowEvent[] = []
   beforeEach(() => { captured = []; setCanvasEventSinkForTests((batch) => captured.push(...batch)) })
   afterEach(() => { setCanvasEventSinkForTests(null) })
+
+  it('replays direct and dragged links after upload additions, replacement, swapping and deletion', () => {
+    __resetGenerationCanvasHistoryForTests()
+    store().restoreSnapshot({ nodes: [], edges: [], groups: [] })
+    const early = store().addNode({ kind: 'image', title: 'early', prompt: '' })
+    const linked = store().addNode({ kind: 'image', title: 'linked', prompt: '' })
+    const dragged = store().addNode({ kind: 'image', title: 'dragged', prompt: '' })
+    const target = store().addNode({ kind: 'image', title: 'target', prompt: '' })
+    const initial = { nodes: store().nodes, edges: store().edges, groups: store().groups }
+    captured = []
+
+    const uploadMeta = (...images: string[]) => ({
+      ...store().nodes.find((node) => node.id === target.id)?.meta,
+      referenceImageUrls: images.map((image) => `https://cdn.test/${image}.jpg`),
+    })
+    store().connectNodes(early.id, target.id)
+    store().updateNode(target.id, { meta: uploadMeta('a', 'b') })
+    store().connectNodes(linked.id, target.id)
+    store().startConnection(dragged.id)
+    expect(store().connectToNode(target.id).ok).toBe(true)
+    const order = () => store().edges.map((edge) => [edge.order, edge.uploadsBefore])
+    expect(order()).toEqual([[0, undefined], [1, 2], [2, 2]])
+    store().updateNode(target.id, { meta: uploadMeta('b', 'a') })
+    store().updateNode(target.id, { meta: uploadMeta('b', 'replaced') })
+    store().updateNode(target.id, { meta: uploadMeta('b', 'replaced', 'late') })
+    store().updateNode(target.id, { meta: uploadMeta('b', 'replaced') })
+    expect(order()).toEqual([[0, undefined], [1, 2], [2, 2]])
+    store().updateNodes([{ nodeId: target.id, patch: { meta: uploadMeta('replaced') } }])
+    expect(order()).toEqual([[0, undefined], [1, 1], [2, 1]])
+    store().updateNode(target.id, { meta: uploadMeta() })
+    expect(store().edges.every((edge) => !Object.hasOwn(edge, 'uploadsBefore'))).toBe(true)
+    expect(replayCanvasEvents(throughDisk(captured), initial).edges).toEqual(store().edges)
+  })
 
   it('旧 connected 尾巴沿用旧 edge id，后续改标签与断开仍能命中', () => {
     const connected = applyCanvasEvent(

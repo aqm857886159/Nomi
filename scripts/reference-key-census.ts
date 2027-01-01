@@ -104,6 +104,7 @@ export function buildReferenceKeyCensus() {
       modelAlias: model?.modelAlias,
       modelMeta: model?.meta,
       taskKind: mapping.taskKind,
+      modeId: mapping.modeId,
     };
     return [{
       id: mapping.id,
@@ -111,13 +112,16 @@ export function buildReferenceKeyCensus() {
       taskKind: mapping.taskKind,
       modelKey: mapping.modelKey ?? null,
       archetypeId: archetypeId ?? null,
-      keys: referencedKeys.map((key) => ({
-        key,
-        classifier: referenceKeyDeclarationFor(key),
-        capacity: referenceKeyCapacityDeclarationFor(key, context),
-        capacitySource: referenceKeyCapacityDeclarationFor(key, context)?.source === "model-declaration" ? "模型声明" : "键名形态推断",
-        actual: actualClassification(archetypeId, key),
-      })),
+      keys: referencedKeys.map((key) => {
+        const capacity = referenceKeyCapacityDeclarationFor(key, context);
+        return {
+          key,
+          classifier: referenceKeyDeclarationFor(key),
+          capacity,
+          capacitySource: capacity?.source === "model-declaration" ? "模型声明" : "键名形态推断",
+          actual: actualClassification(archetypeId, key),
+        };
+      }),
     }];
   });
   const falsePositiveRows = rows.filter((row) => row.keys.some((entry) => entry.actual.role !== "reference-input"));

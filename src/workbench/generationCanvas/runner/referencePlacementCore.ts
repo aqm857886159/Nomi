@@ -3,16 +3,15 @@
 // 发送只照着读，不再排、不再编第二套号。这里不认画布：画布怎么变成连接项在 referenceSlots。
 import type { GenerationCanvasEdgeMode } from '../model/generationCanvasTypes'
 import type { ArchetypeReferenceSlot, ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes'
-import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+import { isOrderedKeyframeSlot, isReferenceImageSlot, SLOT_ACCEPTS, takesFramesOnly, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
-import { takesFramesOnly } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+import { imageListCapacity } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { EDGE_MODE_SLOTS } from '../../../../electron/shared/canvas/edgeAdmission'
-import { isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
 import type { ReferenceLayout } from './nodeReferenceLayout'
 
 type ReferenceFillOrigin =
-  | { type: 'edge'; sourceNodeId: string; semantic?: GenerationCanvasEdgeMode }
+  | { type: 'edge'; sourceNodeId: string; semantic?: GenerationCanvasEdgeMode; asReference?: true }
   | { type: 'upload' }
 
 /** resolved=已可用；pending-generation=连了边但源还没出图；pending-extraction=视频源待抽帧成首帧。 */
@@ -44,8 +43,10 @@ export type ReferenceConnection = {
   /** 源此刻的产物地址；还没出图为空串。 */
   url: string
   sourceNodeId: string
+  /** 连进来之前上传列表有几张；只在画面按先后来排时用。 */
+  uploadsBefore?: number
   /** 有源节点时给出实际让位规则。没有源节点时，按连接本身的用途保守判断。 */
-  card?: boolean
+  card?: true
   /** 源是故事板哪一套、哪一镜、哪一帧的画面（排画面顺序用）。只带身份，不带整份节点数据（点头比对会读这一项）。 */
   frame?: { designId: unknown; shotId: unknown; frameId: string | null }
 }
@@ -55,6 +56,8 @@ export type ReferencePlacementOptions = {
   capOf?: (slot: ArchetypeReferenceSlot) => number | undefined
   /** 按这个摆法排（判断「再连一条进来放不放得下」时用连上之后现算的摆法）；不传 = referenceLayoutOf 现算。 */
   layout?: ReferenceLayout
+  /** 提示词引用过的素材地址。仅当前这次摆放使用。 */
+  mentions?: readonly string[]
 }
 
 export type ReferenceArrangement = {
@@ -176,45 +179,86 @@ function framesFirst(connections: readonly ReferenceConnection[], slots: readonl
 /** 这条线是不是参考类图（不自动当尾帧）。 */
 const isCardConnection = (connection: ReferenceConnection): boolean =>
   connection.edgeMode !== 'first_frame' && connection.edgeMode !== 'last_frame'
-  && (connection.card ?? staysOffTail(undefined, connection.edgeMode))
+  && (connection.card || staysOffTail(undefined, connection.edgeMode))
 
 /** 把连接项和节点自己的上传落进这个摆法的每一格。卡上画的、发出去的、@ 编号读的都是这一份结果。 */
 export function arrangeReferences(
   meta: Record<string, unknown>,
   mode: ReferenceLayout,
   connections: readonly ReferenceConnection[],
-  options: Pick<ReferencePlacementOptions, 'capOf'> = {},
+  options: Pick<ReferencePlacementOptions, 'capOf' | 'mentions'> = {},
+): ReferenceArrangement {
+  // 先按原来的图号排。只有普通上传真的放不下，才让角色和 @ 图后排一次；
+  // 视频、音频和图片共用的总上限、渠道上限都由同一套落位规则判断。
+  const framesOnly = takesFramesOnly(mode.slots)
+  const result = placeReferences(meta, mode, connections, options, framesOnly)
+  if (framesOnly || !result.unused.length || (!options.mentions?.length && !connections.some(isCardConnection))) return result
+  const displaced = result.unused.some((url) => !result.parked.includes(url) && !options.mentions?.includes(url))
+  return displaced ? placeReferences(meta, mode, connections, options, true) : result
+}
+
+function placeReferences(
+  meta: Record<string, unknown>,
+  mode: ReferenceLayout,
+  connections: readonly ReferenceConnection[],
+  options: Pick<ReferencePlacementOptions, 'capOf' | 'mentions'>,
+  deferReferences: boolean,
 ): ReferenceArrangement {
   const slots = mode.slots
+  const framesOnly = takesFramesOnly(slots)
+  const interleaveUploads = framesOnly && !slots.some(isOrderedKeyframeSlot)
 
   // 按实际输入增长，不为未公开的上限分配 Infinity/NaN 长度数组，也不编造数量限制。
   const positionsBySlot: (ReferenceFill | null)[][] = slots.map(() => [])
   const seenUrlBySlot: Set<string>[] = slots.map(() => new Set<string>())
+  const countBySlot = slots.map(() => 0)
+  const occupiedUrls = new Set<string>()
+  let totalLeft = mode.maxTotalReferences ?? Infinity
+  let imagesLeft = mode.attachmentLimits?.maxImages === undefined ? undefined : imageListCapacity(mode)
 
   /** 放进去了返回 true；同一张已在这一格（去重）也算放好；槽满返回 false（交给下一个候选槽）。 */
   const placeAt = (slotIndex: number, fill: Omit<ReferenceFill, 'position'>, preferred?: number): boolean => {
     const row = positionsBySlot[slotIndex]
     const max = slots[slotIndex].max
-    if (fill.url && seenUrlBySlot[slotIndex].has(fill.url)) return true
+    if (preferred != null && slots[slotIndex]!.framesByPosition) {
+      if (max !== undefined && preferred >= max) return false
+      // 显式帧按位置去重。同一张图可以各占首尾一格，重复指定首帧不会改占尾帧。
+      const existing = row[preferred]
+      if (existing) return Boolean(fill.url && existing.url === fill.url)
+    } else if (fill.url && seenUrlBySlot[slotIndex].has(fill.url)) {
+      return true
+    }
+    const imageSlot = isImageUploadSlot(slots[slotIndex]!.kind)
+    if (totalLeft <= 0 || (imageSlot && imagesLeft === 0)) return false
     let pos = preferred != null && (max === undefined || preferred < max) && row[preferred] == null ? preferred : -1
     if (pos < 0) pos = row.findIndex((cell) => cell === null)
     if (pos < 0 && (max === undefined || row.length < max)) pos = row.length
     if (pos < 0) return false // 槽已满
     while (row.length <= pos) row.push(null)
-    if (fill.url) seenUrlBySlot[slotIndex].add(fill.url)
+    if (fill.url) {
+      seenUrlBySlot[slotIndex].add(fill.url)
+      occupiedUrls.add(fill.url)
+    }
+    countBySlot[slotIndex]! += 1
+    totalLeft -= 1
+    if (imageSlot && imagesLeft !== undefined) imagesLeft -= 1
     row[pos] = { ...fill, position: pos }
     return true
   }
 
   // 1) 连线：一对一落槽，按传进来的先后（画布上 = edge.order 升序 → 数组参考 character1..N 顺序稳定，audit §1d）。
+  const canPlaceReference = (index: number, added = 0): boolean => {
+    const slot = slots[index]!
+    if (!framesOnly) return isReferenceImageSlot(slot)
+    return slot.kind === 'first_frame' || (slot.kind === 'image_ref' && !positionsBySlot[index]![0] && !added)
+  }
   const placeConnection = (connection: ReferenceConnection): boolean => {
     const { asset } = connection
     const card = isCardConnection(connection)
     // 候选槽依次试：第一格满了落下一格（首尾帧方式下第二条参考连线落尾帧；参考类的图不落）。
     for (const assignment of edgeSlotCandidates(connection.edgeMode, asset, slots)) {
       const slot = slots[assignment.slotIndex]
-      const row = positionsBySlot[assignment.slotIndex]
-      if (card && (slot.kind === 'last_frame' || (slot.framesByPosition && row[0] && !row[1]))) continue
+      if (card && !canPlaceReference(assignment.slotIndex)) continue
       // 待抽帧接力判据按**媒体类型**（asset），不按源节点种类：导入的视频素材 kind='asset'（图/视频同种类），
       // 按种类判会漏判 → 视频 URL 落首帧图槽渲染成 <img src=video.mp4>。
       const isRelay = slot.kind === 'first_frame' && asset === 'video'
@@ -223,17 +267,61 @@ export function arrangeReferences(
         // 待抽帧时不把视频 URL 当填充值（封死「视频/封面冒充首帧」）；待生成时 url 暂空。
         url: isRelay ? null : connection.url || null,
         status,
-        origin: { type: 'edge', sourceNodeId: connection.sourceNodeId, ...(connection.edgeMode ? { semantic: connection.edgeMode } : {}) },
+        origin: {
+          type: 'edge', sourceNodeId: connection.sourceNodeId,
+          ...(connection.edgeMode ? { semantic: connection.edgeMode } : {}),
+          ...(connection.edgeMode === 'last_frame' && isReferenceImageSlot(slot) ? { asReference: true } : {}),
+        },
       }, assignment.preferredPosition)
       if (placed) return true
     }
     return false
   }
-  // 只有画面格的方式里，参考类的图等别的画面（线和上传）落完再补空着的首帧。
-  const framesOnly = takesFramesOnly(slots)
-  const ordered = framesFirst(connections, slots)
-  const late = framesOnly ? ordered.filter(isCardConnection) : []
-  for (const connection of ordered) if (!late.includes(connection)) placeConnection(connection)
+  // 首尾帧按加入顺序穿插上传图。明确指定的帧先占位；旧边没记录上传先后时沿用边在前。
+  // 有序多帧和多图参考数组保留原来的排序。
+  const inputs = listPlacementInputs(meta, mode)
+  const unused: string[] = []
+  const parked: string[] = []
+  const cards: ReferenceConnection[] = []
+  const heldCards: string[] = []
+  const mentioned = options.mentions?.length ? new Set(options.mentions) : null
+  const deferred: string[] = []
+  const putUploads = (urls: readonly string[]) => {
+    if (!urls.length) return
+    const part = placeUploadedImages(mode, urls, {
+      countBySlot, urls: occupiedUrls,
+    }, {
+      totalBudget: totalLeft,
+      firstFrameEmpty: inputs.firstFrameEmpty,
+      parked: inputs.parked,
+      ...(mentioned ? { canPlace: (url: string, i: number, added: number) => !mentioned.has(url) || canPlaceReference(i, added) } : {}),
+      ...(options.capOf ? { capOf: (slotIndex: number) => options.capOf!(slots[slotIndex]!) } : {}),
+    })
+    unused.push(...part.unused)
+    parked.push(...part.parked)
+    part.bySlot.forEach((urls, slotIndex) => {
+      for (const url of urls) placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
+    })
+  }
+  let consumed = 0
+  const putUploadsThrough = (end: number) => {
+    if (end <= consumed) return
+    const batch = inputs.list.slice(consumed, end)
+    consumed = end
+    // 库里 @ 的图与人物连线一样，普通上传优先。
+    if (!deferReferences || !mentioned) return putUploads(batch)
+    const ready: string[] = []
+    for (const url of batch) (mentioned.has(url) && !inputs.parked.has(url) ? deferred : ready).push(url)
+    putUploads(ready)
+  }
+  for (const item of framesFirst(connections, slots)) {
+    if (deferReferences && isCardConnection(item)) {
+      cards.push(item)
+      continue
+    }
+    if (interleaveUploads && item.uploadsBefore) putUploadsThrough(item.uploadsBefore)
+    if (!placeConnection(item) && isCardConnection(item)) heldCards.push(item.sourceNodeId)
+  }
 
   // 2a) 视频 / 音频 / 源视频的上传：各住各的键，填剩余空位。
   slots.forEach((slot, slotIndex) => {
@@ -251,38 +339,25 @@ export function arrangeReferences(
     }
   })
 
-  // 2b) 图片上传：节点上那一份有序参考列表，按唯一规则 placeUploadedImages 依次落进收图的槽（与请求组装同一个函数、同一组输入）。
-  const occupiedUrls = new Set(positionsBySlot.flatMap((row) => row.flatMap((cell) => (cell?.url ? [cell.url] : []))))
-  const occupiedTotal = positionsBySlot.reduce((sum, row) => sum + row.filter(Boolean).length, 0)
-  const inputs = listPlacementInputs(meta, mode)
-  const placement = placeUploadedImages(mode, inputs.list, {
-    countBySlot: positionsBySlot.map((row) => row.filter(Boolean).length),
-    urls: occupiedUrls,
-  }, {
-    totalBudget: mode.maxTotalReferences === undefined ? undefined : mode.maxTotalReferences - occupiedTotal,
-    firstFrameEmpty: inputs.firstFrameEmpty,
-    parked: inputs.parked,
-    ...(options.capOf ? { capOf: (slotIndex: number) => options.capOf!(slots[slotIndex]!) } : {}),
-  })
-  placement.bySlot.forEach((urls, slotIndex) => {
-    for (const url of urls) placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
-  })
-
-  const heldCards = late.filter((connection) => !placeConnection(connection)).map((connection) => connection.sourceNodeId)
+  putUploadsThrough(inputs.list.length)
+  putUploads(deferred)
+  for (const card of cards) {
+    if (!placeConnection(card)) heldCards.push(card.sourceNodeId)
+  }
 
   storyboardSequence(meta, positionsBySlot, connections, inputs.list, mode, options)
   const fills = positionsBySlot.map(row => row.filter((cell): cell is ReferenceFill => cell !== null))
   return {
-    unused: placement.unused,
-    parked: placement.parked,
+    unused,
+    parked,
     heldCards,
     slots: slots.map((slot, slotIndex) => ({
       slotKind: slot.kind,
       label: slot.label,
       min: slot.min,
       // 新连线和 @ 都问实际剩余格。不能用空着的首尾帧挤掉已经在用的上传图。
-      max: placement.imagesLeft !== undefined && isImageUploadSlot(slot.kind)
-        ? Math.min(slot.max ?? Infinity, fills[slotIndex]!.length + placement.imagesLeft)
+      max: imagesLeft !== undefined && isImageUploadSlot(slot.kind)
+        ? Math.min(slot.max ?? Infinity, fills[slotIndex]!.length + imagesLeft)
         : slot.max,
       numbered: Boolean(slot.characterIndexed),
       accept: SLOT_ACCEPTS[slot.kind],

@@ -33,7 +33,10 @@ export const MINIMAX_H3_MAX_ARCHETYPE: ModelArchetype = {
       url: "https://fal.ai/models/minimax/h3-max/reference-to-video/api", checkedAt: "2027-01-01", vendorKey: "fal",
       covers: "reference-to-video：图片、视频、音频可独立或组合，OpenAPI 上限分别为 9、3、3，合计 12。视频和音频每段 2–15 秒，每类合计最多 15 秒。输出 0.92–15 秒、480P / 768P / 1080P，结果 video.url。",
     },
-    { url: "https://platform.minimaxi.com/docs/guides/video-generation", checkedAt: "2026-09-02", vendorKey: "minimax", covers: "POST /v2/video_generation: MiniMax-H3-Max supports text, first/last-frame, and multimodal reference video; 480P/768P, 5–15 seconds." },
+    {
+      url: "https://platform.minimax.io/docs/api-reference/video-generation-v2-create", checkedAt: "2027-01-01", vendorKey: "minimax",
+      covers: "MiniMax Open Platform POST /v2/video_generation：fal 提供推理的扩展模型 MiniMax-H3-Max，使用 content[] 文生、首尾帧或多模态参考；480P / 768P / 1080P，5–15 整秒。",
+    },
     {
       url: "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/max.md", checkedAt: "2026-11-12", vendorKey: "apimart",
       covers:

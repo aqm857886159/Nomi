@@ -10,6 +10,7 @@ import {
   normalizeDeclaredControls,
   paramSeconds,
   parseControlInput,
+  storedParamValueAlias,
 } from "./paramValue";
 import type { ModelParameterControl } from "./types";
 
@@ -53,6 +54,13 @@ describe("值门：只认规范数字串", () => {
     expect(admitParamValue(select(["720p", "1080p"], { key: "resolution" }), "720p")).toBe("720p");
     expect(admitParamValue({ type: "boolean" }, "false")).toBe("false");
     expect(admitParamValue({ type: "text" }, "12")).toBe("12");
+  });
+
+  it("旧存盘别名只接受显式声明的字符串键", () => {
+    const aliases = { "720:720": "960:960", "720": "720p" };
+    expect(storedParamValueAlias(aliases, "720:720")).toBe("960:960");
+    expect(storedParamValueAlias(aliases, "toString")).toBeUndefined();
+    expect(storedParamValueAlias(aliases, 720)).toBeUndefined();
   });
 });
 

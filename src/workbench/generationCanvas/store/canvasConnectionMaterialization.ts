@@ -30,8 +30,9 @@ export function materializeGroupLink(
   const plan = planGroupLinkEdges({ link: { sourceNodeId }, targets, nodes: pre.nodes, edges: pre.edges })
   let edges = pre.edges
   const connected: GroupMaterializedConnection[] = []
+  const targetsById = new Map(targets.map((target) => [target.id, target]))
   for (const item of plan.connect) {
-    const next = connectNodes(edges, item.sourceNodeId, item.targetNodeId, item.mode, item.targetParamKey)
+    const next = connectNodes(edges, item.sourceNodeId, targetsById.get(item.targetNodeId)!, item.mode, item.targetParamKey)
     if (next === edges) continue
     // connectNodes 是 append；给刚加的那条盖上溯源章（成员移出组时据此精确撤边、不误伤手工边）。
     const added = next[next.length - 1]
@@ -69,7 +70,7 @@ export function materializeGroupOutputLink(
       continue
     }
     const { mode, targetParamKey } = connection
-    const next = connectNodes(edges, source.id, target.id, mode, targetParamKey)
+    const next = connectNodes(edges, source.id, target, mode, targetParamKey)
     if (next === edges) continue
     const added = next[next.length - 1]
     if (!added) continue

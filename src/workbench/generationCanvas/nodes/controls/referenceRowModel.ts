@@ -21,7 +21,13 @@ import { resultPreviewUrl } from './parameterControlModel'
 const slotAsset = (kind: ArchetypeReferenceSlotKind): 'image' | 'video' | 'audio' =>
   kind === 'video_ref' || kind === 'source_video' ? 'video' : kind === 'audio_ref' ? 'audio' : 'image'
 
-export type ReferenceSendTally = { sent: ReferenceKindCounts; notSent: ReferenceKindCounts; heldCards?: string[] }
+export type ReferenceSendTally = {
+  sent: ReferenceKindCounts
+  notSent: ReferenceKindCounts
+  heldCards?: string[]
+  unsentImages?: string[]
+  lastFrameAsReference?: boolean
+}
 
 /** 这几个生成方式里，每一样最多的那个收几件（问档案的槽声明；槽没写上限 = 不限）。 */
 export function referenceCapacity(modes: readonly Pick<ArchetypeMode, 'slots'>[]): ReferenceKindCounts {
@@ -44,8 +50,9 @@ export function referenceSendTally(
   node: Pick<GenerationCanvasNode, 'meta'>,
   placement: Pick<ReferenceArrangement, 'slots' | 'parked'> & Partial<Pick<ReferenceArrangement, 'heldCards'>>,
   connections: readonly ReferenceConnection[],
-  /** 不能当尾帧而没发的那几张按名字单说，不进「最多用几张」的报数。 */
+  /** 画布上的连线用源节点的名字。 */
   nameOf: (sourceNodeId: string) => string = (id) => id,
+  uploadNameOf?: (url: string) => string | undefined,
 ): ReferenceSendTally {
   const meta = (node.meta || {}) as Record<string, unknown>
   const sent = { image: 0, video: 0, audio: 0 }
@@ -55,10 +62,20 @@ export function referenceSendTally(
   const sources = new Set(fills.flatMap(({ fill }) => (fill.origin.type === 'edge' ? [fill.origin.sourceNodeId] : [])))
   const seen = new Set(fills.flatMap(({ fill }) => (fill.url ? [fill.url] : [])))
   const held = new Set(placement.heldCards ?? [])
+  const heldSources = new Set<string>()
+  const unsentImages: string[] = []
   for (const item of connections) {
     if (sources.has(item.sourceNodeId) || (item.url && seen.has(item.url))) continue
     if (item.url) seen.add(item.url)
-    if (!held.has(item.sourceNodeId)) notSent[item.asset] += 1
+    if (held.has(item.sourceNodeId)) {
+      heldSources.add(item.sourceNodeId)
+      continue
+    }
+    notSent[item.asset] += 1
+    if (item.asset === 'image' && item.url) {
+      const name = nameOf(item.sourceNodeId)
+      if (name) unsentImages.push(name)
+    }
   }
   const sourceVideo = typeof meta.sourceVideoUrl === 'string' ? meta.sourceVideoUrl.trim() : ''
   const uploads = [
@@ -70,8 +87,11 @@ export function referenceSendTally(
     if (!url || seen.has(url)) continue
     seen.add(url)
     notSent[kind] += 1
+    const name = kind === 'image' ? uploadNameOf?.(url) : undefined
+    if (name) unsentImages.push(name)
   }
-  return { sent, notSent, heldCards: [...held].map(nameOf) }
+  const lastFrameAsReference = fills.some(({ fill }) => fill.origin.type === 'edge' && fill.origin.asReference)
+  return { sent, notSent, heldCards: [...heldSources].map(nameOf), unsentImages, lastFrameAsReference }
 }
 
 export function computeReferenceRowModel(args: {
@@ -130,6 +150,7 @@ export function computeReferenceRowModel(args: {
   const fullMark = args.totalLimit !== undefined ? `${args.totalLimit}/${args.totalLimit}`
     : only?.max !== undefined && only.count >= only.max ? `${only.max}/${only.max}` : ''
   const sendTally = referenceSendTally(node, args.placement, referenceConnections(node, nodes, edges),
-    (id) => nodes.find((candidate) => candidate.id === id)?.title?.trim() || args.fallbackName('image'))
+    (id) => nodes.find((candidate) => candidate.id === id)?.title?.trim() || args.fallbackName('image'),
+    (url) => referenceInfos?.get(url)?.name)
   return { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark, sendTally }
 }

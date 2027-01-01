@@ -121,15 +121,24 @@ export type ReferenceDemand = ModeInput
 
 const REFERENCE_OR_FIRST = ['image_ref', 'first_frame'] as const
 
+export function imageReferenceDemand(): ReferenceDemand {
+  return { slots: REFERENCE_OR_FIRST, asset: 'image', card: true }
+}
+
 export function referenceDemandForEdge(source: EdgeEndpoint | undefined, mode: string = 'reference'): ReferenceDemand | undefined {
   const asset = source && referenceAssetKindForNode(source)
   if (!source || !asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
   if (asset === 'image') {
     const meta = source.meta as Record<string, unknown> | undefined
-    if (staysOffTail({ kind: source.kind, meta }, mode)) return { slots: REFERENCE_OR_FIRST, asset, card: true }
-    if (mode === 'character_ref') return { slots: EDGE_MODE_SLOTS.reference, asset }
+    if (staysOffTail({ kind: source.kind, meta }, mode)) return imageReferenceDemand()
   }
   return { slots: EDGE_MODE_SLOTS[mode as EdgeAdmissionMode], asset }
+}
+
+/** 助手明写普通图片只作参考时，复用参考卡的边语义；省略 mode 仍按通用连线处理。 */
+export function plannedCanvasEdgeMode<Mode extends string | undefined>(source: EdgeEndpoint | undefined, mode: Mode): Mode | 'character_ref' {
+  const demand = mode === 'reference' ? referenceDemandForEdge(source, mode) : undefined
+  return demand?.asset === 'image' && !demand.card ? 'character_ref' : mode
 }
 
 /** 参考的用途 → 对应的连线语义（首 / 尾帧照名；角色、通用、音频都按通用参考，落哪一格由目标的槽位解析定）。 */

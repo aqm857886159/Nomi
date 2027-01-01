@@ -18,6 +18,7 @@ import { planModelNameResolver, resolvePlanModelNames, settlePlanModes, shotSett
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/shared/canvas/plannedNodeMeta'
+import { plannedCanvasEdgeMode } from '../../../../electron/shared/canvas/edgeAdmission'
 import { completeNodeModelRecord, preloadNodeModelRecords } from '../nodes/nodeModelRecord'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
@@ -86,6 +87,7 @@ function normalizePlannedEdges(
   localClientIdToNodeId?: Readonly<Record<string, string>>,
 ): Array<{ source: string; target: string; mode?: GenerationCanvasEdgeMode; order?: number }> {
   const liveNodes = readGenerationCanvasSnapshot().nodes
+  const nodeById = new Map(liveNodes.map(node => [node.id, node]))
   const resolveEndpoint = (raw: string): string => {
     const trimmed = raw.trim()
     if (!trimmed) return ''
@@ -95,12 +97,16 @@ function normalizePlannedEdges(
   }
   return rawEdges
     .map((raw) => (raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}))
-    .map((edge) => ({
-      source: resolveEndpoint(String(edge.sourceClientId || edge.source || '')),
-      target: resolveEndpoint(String(edge.targetClientId || edge.target || '')),
-      ...(normalizeEdgeMode(edge.mode) ? { mode: normalizeEdgeMode(edge.mode) } : {}),
-      ...(typeof edge.order === 'number' && Number.isFinite(edge.order) ? { order: edge.order } : {}),
-    }))
+    .map((edge) => {
+      const source = resolveEndpoint(String(edge.sourceClientId || edge.source || ''))
+      const mode = plannedCanvasEdgeMode(nodeById.get(source), normalizeEdgeMode(edge.mode))
+      return {
+        source,
+        target: resolveEndpoint(String(edge.targetClientId || edge.target || '')),
+        ...(mode ? { mode } : {}),
+        ...(typeof edge.order === 'number' && Number.isFinite(edge.order) ? { order: edge.order } : {}),
+      }
+    })
     .filter((edge) => edge.source && edge.target)
 }
 

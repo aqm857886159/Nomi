@@ -2,7 +2,7 @@ import { createFrameReferenceModeAction } from './canvasFrameReferenceMode'
 import { materializeGroupLink, materializeGroupOutputLink, type GroupMaterializedConnection } from './canvasConnectionMaterialization'
 import { connectNodes, disconnectEdge, removeNodes } from '../model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import { resolveCanvasReferenceConnection, resolvePlainEdgeMode } from '../model/canvasReferenceConnection'
+import { resolveCanvasReferenceConnection } from '../model/canvasReferenceConnection'
 import { canDeriveOutput } from '../model/derivedOutput'
 import { validateReferenceEdge } from '../agent/referenceEdgeCapability'
 import { deriveTargetAfterConnect } from './canvasConnectDerivations'
@@ -74,7 +74,8 @@ function writeCanvasEdge(
     const connection = decide(state)
     if (!connection.ok) return
     const key = connection.targetParamKey
-    let nextEdges = connectNodes(state.edges, sourceNodeId, targetNodeId, connection.mode, key, order)
+    const target = state.nodes.find((node) => node.id === targetNodeId)
+    let nextEdges = connectNodes(state.edges, sourceNodeId, target ?? targetNodeId, connection.mode, key, order)
     if (nextEdges === state.edges) return
     if (key) nextEdges = nextEdges.filter((edge) => edge.target !== targetNodeId || edge.targetParamKey !== key || (edge.source === sourceNodeId && edge.mode === connection.mode))
     state.edges = normalizeParameterEdges(state.nodes, nextEdges)
@@ -90,7 +91,6 @@ function writeCanvasEdge(
         { type: 'canvas.edge.added', payload: { edge: addedEdge } },
       ])
       // agent 计划 / 3D 站位经此入口连线，同样把收不下参考的目标自动切到能收的模式(幂等，见 helper)。
-      // 传落库后的 mode：调用方请求的 mode 可以缺省，decide 还会按目标当前模式改写它。
       deriveTargetAfterConnect(get, sourceNodeId, targetNodeId, addedEdge.mode)
     }
   }
@@ -172,8 +172,6 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
     const targetNodeId = pre.pendingConnectionSourceSide === 'left' ? pendingNodeId : connectedNodeId
     const sourceNode = pre.nodes.find((n) => n.id === sourceNodeId)
     const targetNode = pre.nodes.find((n) => n.id === targetNodeId)
-    // 边语义按**目标当前模式**挑（单一真相源 selectConnectionEdgeMode）：数组参考槽（omni 角色参考）→
-    // character_ref（有序，对应 character1..N）；单帧 i2v → 首/尾帧填空。无源/目标 → 默认通用 reference。
     const connection = sourceNode && targetNode
       ? resolveCanvasReferenceConnection(sourceNode, targetNode, pre.nodes, pre.edges, options?.mode)
       : { ok: false as const, reason: 'dangling' as const }
@@ -192,7 +190,7 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
     const { mode, targetParamKey } = connection
     const beforeEdges = pre.edges
     set((state) => {
-      const nextEdges = normalizeParameterEdges(state.nodes, connectNodes(state.edges, sourceNodeId, targetNodeId, mode, targetParamKey))
+      const nextEdges = normalizeParameterEdges(state.nodes, connectNodes(state.edges, sourceNodeId, targetNode ?? targetNodeId, mode, targetParamKey))
       if (nextEdges !== state.edges) {
         state.edges = nextEdges
         bumpPersistRevision(state)
@@ -288,7 +286,7 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
         ? resolveCanvasReferenceConnection(source, target, state.nodes, state.edges, mode, targetParamKey)
         : source && target && !validateReferenceEdge(source, target, mode).ok
           ? { ok: false as const }
-          : { ok: true as const, mode: resolvePlainEdgeMode(source, target, state.nodes, state.edges, mode), targetParamKey }
+          : { ok: true as const, mode: mode ?? 'reference', targetParamKey }
     })
   },
   addDerivedOutput: ({ sourceNodeId, kind, node, mode }) => {

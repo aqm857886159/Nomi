@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
 import i18n from '../../../../i18n'
-import { modelLimitNotice, notSentText, referenceCountText } from './referenceRowTail'
-import { referenceCapacity } from './referenceRowModel'
+import referenceRowTail, { modelLimitNotice, notSentText, referenceCountText } from './referenceRowTail'
+import { referenceCapacity, referenceSendTally } from './referenceRowModel'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { ModelOption } from '../../../../config/models'
+import type { ResolvedReferenceSlot } from '../../runner/referencePlacementCore'
 
 // 行尾报数（边界样张 K1，用户 2026-11-12「按推荐做」）：只有图 →「参考图 N 张」；两种以上 →「图 30 · 视频 10 · 音频 10」。
 // 用真词典，不在测试里抄第二份文案。
@@ -51,6 +53,53 @@ describe('「哪样不会发」那一句', () => {
 
   it('全发得出 → 不说', () => {
     expect(modelLimitNotice([kling], kling, tally([2, 0], [0, 0]))).toBeNull()
+  })
+
+  it('尾帧当参考图发时说清用途，按名字列出未发的图，同 URL 发过就不用再报', () => {
+    const tail = 'https://example.test/tail.png'
+    const upload = 'https://example.test/upload.png'
+    const references: ResolvedReferenceSlot = {
+      slotKind: 'image_ref', label: '', min: 0, numbered: false, accept: ['image'],
+      fills: [{
+        position: 0, url: tail, status: 'resolved',
+        origin: { type: 'edge', sourceNodeId: 'tail', semantic: 'last_frame', asReference: true },
+      }],
+    }
+    const sendTally = referenceSendTally(
+      { meta: { referenceImageUrls: [tail, upload] } },
+      { slots: [references], parked: [], heldCards: ['duplicate', 'portrait'] },
+      [
+        { asset: 'image', url: tail, sourceNodeId: 'tail', edgeMode: 'last_frame' },
+        { asset: 'image', url: tail, sourceNodeId: 'duplicate' },
+        { asset: 'image', url: 'https://example.test/portrait.png', sourceNodeId: 'portrait' },
+        { asset: 'image', url: 'https://example.test/landscape.png', sourceNodeId: 'landscape' },
+      ],
+      (id) => id,
+      (url) => url === upload ? 'User Upload' : undefined,
+    )
+    expect(sendTally.notSent.image).toBe(2)
+    expect(sendTally.heldCards).toEqual(['portrait'])
+    expect(sendTally.unsentImages).toEqual(['landscape', 'User Upload'])
+    const notice = modelLimitNotice([kling], kling, sendTally)!
+    const onlyTail = (slot: ResolvedReferenceSlot) => modelLimitNotice(
+      [kling], kling, referenceSendTally({ meta: {} }, { slots: [slot], parked: [] }, []),
+    )
+    expect(onlyTail(references)?.lastFrameAsReference).toBe(true)
+    expect(onlyTail({
+      ...references,
+      slotKind: 'last_frame',
+      fills: references.fills.map((fill) => ({ ...fill, origin: { type: 'edge', sourceNodeId: 'tail', semantic: 'last_frame' } })),
+    })).toBeNull()
+    for (const t of [zh, en]) {
+      const text = renderToStaticMarkup(referenceRowTail(t, {
+        modelLimit: notice, unusedListReason: null, unusedCount: 0, counts: sendTally.sent, guidanceNote: null,
+      }))
+      expect(text).toContain(t('assetLibrary.refRow.lastFrameAsReference'))
+      expect(text).toContain('landscape')
+      expect(text).toContain('User Upload')
+      expect(text).toContain('portrait')
+      expect(text).not.toContain('duplicate')
+    }
   })
 
   it('图多了一张 → 最多用几张；视频一段都用不上 → 用不上；两样一起说', () => {

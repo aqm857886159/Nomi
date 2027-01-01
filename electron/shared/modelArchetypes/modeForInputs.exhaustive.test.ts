@@ -5,6 +5,7 @@
 // 任务方式（图层分离 `layerSplit`）另一条规则：按输入挑绝不落到它；选定了它就照它发（多放的不会发、一件没放 = needsInput）。
 // 反例：③ 循环不跳过任务方式 → 「绝不自动落到任务方式」红；选定后仍按输入换走 → 「选定的任务方式照它发」红。
 import { describe, expect, it } from 'vitest'
+import { resolveCanvasMode } from '../canvas/canvasModeInputs'
 import { MODEL_ARCHETYPES } from './builtInCatalog'
 import { SLOT_ACCEPTS } from './anchorPolicy'
 import { modeForInputs, modeIsTaskChoice, modeTakenCount, modeTakesAllInputs, type ModeInput, type ModePreference } from './modeForInputs'
@@ -155,6 +156,22 @@ describe('modeForInputs 穷举（档案 × 存着的方式 × 输入）', () => 
       return human.mode.id !== unknown.mode.id || human.taken !== unknown.taken
     })
     expect(wrong.map(label)).toEqual([])
+  })
+
+  it.each([
+    ['last_frame', 2],
+    ['first_frame', 1],
+  ] as const)('allows a character to fill only the first position on a Kling 3.0 canvas with an explicit %s', (role, taken) => {
+    const kling = MODEL_ARCHETYPES.find((candidate) => candidate.id === 'kling-3.0')!
+    const shot = { id: 'shot', kind: 'video' }
+    const graph = {
+      nodes: [shot, { id: 'portrait', kind: 'character' }, { id: 'frame', kind: 'image' }],
+      edges: [
+        { source: 'portrait', target: 'shot', mode: 'reference' },
+        { source: 'frame', target: 'shot', mode: role },
+      ],
+    }
+    expect(resolveCanvasMode(kling, shot, graph).resolution).toMatchObject({ mode: { id: 'i2v' }, status: 'ok', taken })
   })
 
   it('PixVerse V6：无偏好旧卡 1 图保 i2v、2 图保 firstlast，3–7 图自动切 reference，显式选 reference 1–2 图也走 reference', () => {

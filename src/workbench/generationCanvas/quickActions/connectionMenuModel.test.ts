@@ -50,16 +50,16 @@ describe('which menu a ring opens', () => {
 
 describe('picking 「图片」 from the left menu of a video card', () => {
   it.each([
-    ['first-frame mode', { archetype: { id: 'seedance-2', modeId: 'first' } }, 'first_frame'],
-    ['text-to-video mode (lands as a reference)', { archetype: { id: 'seedance-2', modeId: 't2v' } }, 'character_ref'],
-    ['no model yet', {}, 'first_frame'],
-  ] as const)('creates an image node UPSTREAM — %s', (_label, meta, mode) => {
+    ['first-frame mode', { archetype: { id: 'seedance-2', modeId: 'first' } }],
+    ['text-to-video mode', { archetype: { id: 'seedance-2', modeId: 't2v' } }],
+    ['no model yet', {}],
+  ] as const)('creates an upstream image with a plain reference edge — %s', (_label, meta) => {
     state().restoreSnapshot({ nodes: [node('video', 'video', meta)], edges: [], groups: [] })
     const before = state().readDocumentSnapshot()
     const created = createConnectedNode({ anchorNodeId: 'video', side: 'left', sourceKind: 'node', kind: 'image', position: { x: 200, y: 200 }, exactPosition: true })
     expect(created).toBeTruthy()
     expect(state().nodes.find((candidate) => candidate.id === created)?.kind).toBe('image')
-    expect(state().edges).toEqual([expect.objectContaining({ source: created, target: 'video', mode })])
+    expect(state().edges).toEqual([expect.objectContaining({ source: created, target: 'video', mode: 'reference' })])
     state().undo()
     expect(state().readDocumentSnapshot()).toEqual(before)
   })

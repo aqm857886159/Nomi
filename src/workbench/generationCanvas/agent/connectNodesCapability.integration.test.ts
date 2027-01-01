@@ -118,7 +118,7 @@ describe('T8 集成：connect_nodes 按目标模型能力校验参考边（真�
     expect(useGenerationCanvasStore.getState().edges[0]?.mode).toBe('character_ref')
   })
 
-  it('手动连线(connectToNode)同样按能力校验——文本→图片 prompt 上下文放行、图片→视频首帧放行', () => {
+  it('手动连线(connectToNode)同样按能力校验——文本→图片 prompt 上下文放行、图片→视频参考放行', () => {
     const store = useGenerationCanvasStore.getState()
     // 文本→图片:作为 prompt 上下文边放行,不要求文本产出参考 URL。
     const text = store.addNode({ kind: 'text', title: '稿', prompt: '雨夜' })
@@ -128,12 +128,14 @@ describe('T8 集成：connect_nodes 按目标模型能力校验参考边（真�
     expect(textEdge.ok).toBe(true)
     expect(useGenerationCanvasStore.getState().edges).toHaveLength(1)
 
-    // 图片→视频:seedance 有首帧槽 → 放行,落边。
     const vid = store.addNode({ kind: 'video', title: '视频', prompt: 'p', meta: { archetypeId: 'seedance-2' } })
     store.startConnection(img.id)
     const good = useGenerationCanvasStore.getState().connectToNode(vid.id)
     expect(good.ok).toBe(true)
-    expect(useGenerationCanvasStore.getState().edges).toHaveLength(2)
+    expect(useGenerationCanvasStore.getState().edges).toMatchObject([
+      { source: text.id, target: img.id, mode: 'reference' },
+      { source: img.id, target: vid.id, mode: 'reference' },
+    ])
   })
 
   it('混合一批：好边连、坏边拒——一次 create 里分流正确', async () => {

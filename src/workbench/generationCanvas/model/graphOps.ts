@@ -1,3 +1,4 @@
+import { readReferenceList } from '../../../../electron/shared/canvas/canvasReferenceList'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode, GenerationNodeKind } from './generationCanvasTypes'
 import {
   getGenerationNodeDefaultSize,
@@ -56,11 +57,12 @@ export function createEdgeId(source: string, target: string, order = 0): string 
 export function connectNodes(
   edges: GenerationCanvasEdge[],
   source: string,
-  target: string,
+  targetNode: string | Pick<GenerationCanvasNode, 'id' | 'meta'>,
   mode: GenerationCanvasEdgeMode = 'reference',
   targetParamKey?: string,
   explicitOrder?: number,
 ): GenerationCanvasEdge[] {
+  const target = typeof targetNode === 'string' ? targetNode : targetNode.id
   if (!source || !target || source === target) return edges
   // 去重按 (source,target,mode,targetParamKey)：同图可进入两个声明槽；未声明槽仍保留旧语义。
   // 同两点连第二种语义的参考(如 Kling 首帧+尾帧、或一图既当
@@ -81,7 +83,41 @@ export function connectNodes(
     order = order < Number.MAX_SAFE_INTEGER ? order + 1 : edges.length
     id = createEdgeId(source, target, order)
   }
-  return [...edges, { id, source, target, mode, order, ...(targetParamKey ? { targetParamKey } : {}) }]
+  const uploadsBefore = mode === 'reference' && !targetParamKey && typeof targetNode !== 'string'
+    ? readReferenceList(targetNode.meta).length
+    : 0
+  return [...edges, {
+    id, source, target, mode, order,
+    ...(targetParamKey ? { targetParamKey } : {}),
+    ...(uploadsBefore ? { uploadsBefore } : {}),
+  }]
+}
+
+/** 删掉边之前的上传图才移动边的位置。等长替换、对调和新增保持原位置。 */
+export function reconcileEdgeUploadOrder(
+  edges: GenerationCanvasEdge[],
+  target: string,
+  beforeMeta: GenerationCanvasNode['meta'],
+  afterMeta: GenerationCanvasNode['meta'],
+): GenerationCanvasEdge[] {
+  if (beforeMeta === afterMeta) return edges
+  const before = readReferenceList(beforeMeta)
+  const after = readReferenceList(afterMeta)
+  const removedCount = before.length - after.length
+  if (removedCount <= 0) return edges
+
+  const retained = new Set(after)
+  let changed = false
+  const next = edges.map((edge) => {
+    if (edge.target !== target || !edge.uploadsBefore) return edge
+    const removedBefore = before.slice(0, edge.uploadsBefore).filter((url) => !retained.has(url)).length
+    if (!removedBefore) return edge
+    changed = true
+    const { uploadsBefore, ...rest } = edge
+    const remaining = uploadsBefore - Math.min(removedBefore, removedCount)
+    return remaining > 0 ? { ...rest, uploadsBefore: remaining } : rest
+  })
+  return changed ? next : edges
 }
 
 /** 落入某 target 的下一个 order 序号。删过中间边后也只向前走，不复用存量序号。 */

@@ -3,7 +3,6 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { desktopT } from '../../../../electron/desktopStrings'
 import { LAYER_SPLIT_MODE_ID } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import type { ModelOption } from '../../../config/models'
@@ -101,11 +100,12 @@ it.each([
   expect(generate?.disabled).toBe(true)
   await act(async () => generate?.click())
   expect(startGeneration).not.toHaveBeenCalled()
-  const expectedReason = desktopT('modeInput.layerSplitWireMissing', {}, locale)
+  const disabledReason = i18n.t('generationCommon.composer.layerSplitUnavailableHint')
+  expect(disabledReason).not.toBe(i18n.t('generationCommon.composer.layerSplitUnavailable'))
   const generateWrapper = generate?.parentElement
   const modelPicker = stage.querySelector<HTMLButtonElement>('[data-bar-segment="model-params"] button')
-  expect(generateWrapper?.getAttribute('title')).toBe(expectedReason)
-  expect(modelPicker?.getAttribute('title')).toBe(expectedReason)
+  expect(generateWrapper?.getAttribute('title')).toBe(disabledReason)
+  expect(modelPicker?.getAttribute('title')).toBe(disabledReason)
   await act(async () => generateWrapper?.click())
   expect(document.activeElement).toBe(modelPicker)
   expect(startGeneration).not.toHaveBeenCalled()

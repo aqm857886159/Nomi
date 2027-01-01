@@ -24,6 +24,25 @@ const unknownNode = (id = 'u1', over: Record<string, unknown> = {}) => ({
 })
 
 describe('canvasSavedForm — 保留新版画布未知内容', () => {
+  it('round-trips a plain reference upload count with old edges and unknown edge fields', () => {
+    const file = {
+      nodes: [knownImage('n1'), knownImage('n2')],
+      groups: [],
+      edges: [
+        { id: 'legacy', source: 'n1', target: 'n2', mode: 'reference' },
+        { id: 'interleaved', source: 'n2', target: 'n1', mode: 'reference', order: 1, uploadsBefore: 2, futureEdge: true },
+        { id: 'invalid', source: 'n2', target: 'n1', mode: 'style_ref', uploadsBefore: -1 },
+      ],
+    }
+    const loaded = loadCanvas(file)
+    expect(loaded.snapshot.edges.map(({ id, uploadsBefore }) => [id, uploadsBefore])).toEqual([
+      ['legacy', undefined], ['interleaved', 2], ['invalid', undefined],
+    ])
+    const saved = saveCanvas(loaded.snapshot, loaded.unread)
+    expect(saved.edges).toEqual([file.edges[0], file.edges[1], { id: 'invalid', source: 'n2', target: 'n1', mode: 'style_ref' }])
+    expect(loadCanvas(saved).snapshot.edges).toEqual(loaded.snapshot.edges)
+  })
+
   it('未知节点类型、元数据、连线、分组引用与顶层新字段：改认识的节点并连存两次后全部完整', () => {
     const file = {
       version: 2,

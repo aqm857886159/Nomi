@@ -3,7 +3,8 @@ import { NODE_KIND_CONNECTS, validateReferenceEdge } from '../../../../electron/
 import * as referenceCapabilities from '../agent/referenceEdgeCapability'
 import { SLOT_ACCEPTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import * as referenceLayout from './nodeReferenceLayout'
-import { buildArchetypeInputParams } from '../nodes/controls/archetypeMeta'
+import { encodeMention } from '../../../../electron/shared/storyboard/promptMentions'
+import { buildArchetypeInputParams, sentReferenceSlots } from '../nodes/controls/archetypeMeta'
 import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
 import { resolveCanvasReferenceConnection, resolveMentionReference } from '../model/canvasReferenceConnection'
 import { resolveGenerationReferences } from './generationReferenceResolver'
@@ -218,7 +219,7 @@ describe('resolveReferenceSlots — 能力驱动单一真相源', () => {
   })
 
   it('导入的**视频素材**经**通用 reference 边**连 first-frame-only i2v → 也落 first_frame 槽 pending-extraction（手动连线默认走 reference-mode）', () => {
-    // 手动拖连视频→i2v 时 selectConnectionEdgeMode 给的是 reference（非 first_frame）。assignEdgeToSlot 视频序
+    // 手动拖连视频→i2v 时写入 reference（非 first_frame）。assignEdgeToSlot 视频序
     // ['video_ref','source_video','first_frame'] → 落 first_frame，同样必须显示待抽帧（配合发送侧接力，见 resolver 测）。
     const videoAsset = { ...node('v1', 'asset'), result: { id: 'r', type: 'video', url: 'nomi-local://asset/p/tom.mp4', createdAt: 0 } } as GenerationCanvasNode
     const tgt = target('video', 'hailuo-2.3', 'i2v')
@@ -412,13 +413,84 @@ describe('首帧不反：明说的帧排在普通参考前；首帧格里有上�
       if (mode === 'i2v') expect(urls(list, [...sources, list], [edge('a', 'last_frame', 0), edge('b', 'first_frame', 1)]).image_ref).toEqual(['https://x/b.png', 'https://x/a.png'])
     })
 
-  it.each(['拖线', '直接建线'])('首帧格里是上传图，再%s连一张：上传图留在首帧，这条线记成尾帧', (way) => {
+  it.each(['库里选的', '已连入的'])('@ 提到%s图片，换到按位置读首尾的模型也不占尾帧', (origin) => {
+    const [a, b] = ['https://x/a.png', 'https://x/b.png']
+    const attached = origin === '已连入的'
+    const edges = attached ? [edge('b', 'reference', 0)] : []
+    const form = target('video', 'kling-3.0', 'i2v', { referenceImageUrls: attached ? [a] : [b, a] })
+    const tgt = { ...form, prompt: encodeMention(b) }
+    const nodes = [...sources, tgt]
+    const placed = resolveReferencePlacement(tgt, nodes, edges)
+    expect(placed.slots.flatMap(slot => slot.fills.map(fill => fill.url))).toEqual([a])
+    if (attached) expect(placed.heldCards).toEqual(['b'])
+    else expect(placed.unused).toEqual([b])
+    const refs = resolveGenerationReferences(tgt, { nodes, edges })
+    expect(sentReferenceSlots(tgt.meta, refs.archetypeMode!.mode, refs).slots.flat()).toEqual([a])
+    expect(urls(form, [...sources, form], edges).image_ref).toEqual([b, a])
+  })
+
+  it('库里 @ 的图在多参考方式原位编号，在唯一首帧空着时可补位', () => {
+    const [a, b] = ['https://x/a.png', 'https://x/b.png']
+    const omni = { ...target('video', 'seedance-2', 'omni', { referenceImageUrls: [b, a] }), prompt: encodeMention(b) }
+    expect(urls(omni, [omni], []).image_ref).toEqual([b, a])
+    const single = { ...target('video', 'kling-3.0', 'i2v', { referenceImageUrls: [b] }), prompt: encodeMention(b) }
+    expect(urls(single, [single], []).image_ref).toEqual([b])
+  })
+
+  it('普通手拖与上传按加入顺序排首尾，不因来源互换', () => {
+    for (const draggedFirst of [true, false]) {
+      const src = node('a', 'image', { url: 'https://x/a.png' })
+      const uploaded = ['https://x/b.png']
+      const tgt = target('video', 'kling-3.0', 'i2v', {
+        vendor: 'apimart', modelKey: 'kling-3.0', referenceImageUrls: draggedFirst ? [] : uploaded,
+      })
+      useGenerationCanvasStore.setState({ nodes: [src, tgt], edges: [], pendingConnectionSourceId: src.id })
+      useGenerationCanvasStore.getState().connectToNode(tgt.id)
+      const { edges } = useGenerationCanvasStore.getState()
+      expect(edges.map(({ mode }) => mode)).toEqual(['reference'])
+      const ready = { ...tgt, meta: { ...tgt.meta, referenceImageUrls: uploaded } }
+      const order = ['https://x/a.png', 'https://x/b.png']
+      expect(urls(ready, [src, ready], edges).image_ref).toEqual(draggedFirst ? order : order.reverse())
+    }
+  })
+
+  it('上一镜明说接首帧、又连着定妆卡，放不下两者时保留接力，指出没发的人物卡', () => {
+    const src = node('prev', 'video', { url: 'https://x/prev.mp4' })
+    const person = node('lead', 'character', { url: 'https://x/lead.png', meta: { referenceSheet: true } })
+    const tgt = target('video', 'seedance-2', 'omni', { modelKey: 'seedance-2', modelVendor: 'apimart' })
+    const nodes = [src, person, tgt]
+    const edges = [edge('lead', 'reference', 0), edge('prev', 'first_frame', 1)]
+    const refs = resolveGenerationReferences(tgt, { nodes, edges })
+    expect(refs.archetypeMode?.mode.id).toBe('first')
+    expect(refs.relayFromVideoUrl).toBe('https://x/prev.mp4')
+    expect(resolveReferencePlacement(tgt, nodes, edges).heldCards).toEqual(['lead'])
+  })
+
+  it('换到单首帧时，后连的普通视频不抢先连图片的格子', () => {
+    const pic = node('a', 'image', { url: 'https://x/a.png' })
+    const video = node('v', 'video', { url: 'https://x/v.mp4' })
+    const tgt = target('video', 'gemini-omni-1.1', 'firstlast', {
+      vendor: 'runway', modelVendor: 'runway', modelKey: 'gemini_omni_flash',
+    })
+    const first = (a: string, b: string) => resolveReferenceSlots(tgt, [pic, video, tgt], [
+      edge(a, 'reference', 0), edge(b, 'reference', 1),
+    ])[0]?.fills[0]
+    expect(first('a', 'v')).toMatchObject({ status: 'resolved', url: 'https://x/a.png' })
+    expect(first('v', 'a')).toMatchObject({ status: 'pending-extraction', url: null })
+    const sent = (a: string, b: string) => resolveGenerationReferences(tgt, {
+      nodes: [pic, video, tgt], edges: [edge(a, 'reference', 0), edge(b, 'reference', 1)],
+    })
+    expect(sent('a', 'v').relayFromVideoUrl).toBeUndefined()
+    expect(sent('v', 'a').relayFromVideoUrl).toBe('https://x/v.mp4')
+  })
+
+  it.each(['拖线', '直接建线'])('首帧格里是上传图，再%s连一张：上传图留在首帧，普通边发送时补尾帧', (way) => {
     const tgt = target('video', 'seedance-2', 'firstlast', { referenceImageUrls: ['https://x/b.png'] })
     useGenerationCanvasStore.setState({ nodes: [...sources, tgt], edges: [], pendingConnectionSourceId: 'a' })
     if (way === '拖线') useGenerationCanvasStore.getState().connectToNode('tgt')
     else useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
     const state = useGenerationCanvasStore.getState()
-    expect(state.edges.map((item) => item.mode)).toEqual(['last_frame'])
+    expect(state.edges.map((item) => item.mode)).toEqual(['reference'])
     expect(urls(tgt, state.nodes, state.edges)).toEqual({ first_frame: ['https://x/b.png'], last_frame: ['https://x/a.png'] })
   })
 
@@ -469,13 +541,138 @@ describe('参考类的图不自动当尾帧：角色 / 场景卡只在没有别�
     expect(now()).toEqual(['image_ref:https://x/prev.png'])
   })
 
-  it('旧模型编号的图占住首帧，再拖一张不能挤掉它', () => {
+  it.each(['image', 'asset'] as const)('旧项目里的 %s 角色参考不挤上传、不补尾帧，卡片能点出这张图', (kind) => {
+    const portrait = node('lin', kind, { url: 'https://x/lin.png' })
+    const tgt = target('video', 'veo-3.1', 'frame', {
+      vendor: 'runway', modelVendor: 'runway', modelKey: 'veo3.1', referenceImageUrls: ['https://x/own.png'],
+    })
+    const edges: GenerationCanvasEdge[] = [{ id: 'e', source: portrait.id, target: tgt.id, mode: 'character_ref' }]
+    const placement = resolveReferencePlacement(tgt, [portrait, tgt], edges)
+    expect(placement.slots.flatMap((slot) => slot.fills.map((fill) => [slot.slotKind, fill.url]))).toEqual([
+      ['first_frame', 'https://x/own.png'],
+    ])
+    expect(placement.heldCards).toEqual(['lin'])
+    expect(placement.unused).toEqual([])
+    expect(edges[0].mode).toBe('character_ref')
+  })
+
+  it.each(['character', 'image'] as const)('有真参考格时，%s 的角色图与明说的尾图都作参考，保留尾图提示', (kind) => {
+    const portrait = node('lin', kind, { url: 'https://x/lin.png' })
+    const end = node('end', 'image', { url: 'https://x/end.png' })
+    const tgt = target('video', 'seedance-2', 'omni')
+    const edges: GenerationCanvasEdge[] = [
+      { id: 'portrait', source: portrait.id, target: tgt.id, mode: kind === 'character' ? 'reference' : 'character_ref', order: 0 },
+      { id: 'last', source: end.id, target: tgt.id, mode: 'last_frame', order: 1 },
+    ]
+    const { slots } = resolveReferencePlacement(tgt, [portrait, end, tgt], edges)
+    const photos = slots.find((slot) => slot.slotKind === 'image_ref')?.fills
+    expect(photos?.map((photo) => photo.url)).toEqual(['https://x/lin.png', 'https://x/end.png'])
+    expect(photos?.[1]?.origin).toMatchObject({ semantic: 'last_frame', asReference: true })
+  })
+
+  it('Veo 无方式偏好时，明说的角色和尾图都作参考，不拿角色开场', () => {
+    const tgt = target('video', 'veo-3.1', '', { modelKey: 'veo3.1-fast', modelVendor: 'apimart' })
+    const portrait = node('lin', 'image', { url: 'https://x/lin.png' })
+    const end = node('end', 'image', { url: 'https://x/end.png' })
+    const edges: GenerationCanvasEdge[] = [
+      { id: 'lin', source: portrait.id, target: tgt.id, mode: 'character_ref' },
+      { id: 'end', source: end.id, target: tgt.id, mode: 'last_frame' },
+    ]
+    const nodes = [portrait, end, tgt]
+    expect(resolveGenerationReferences(tgt, { nodes, edges }).archetypeMode?.mode.id).toBe('reference')
+    expect(sent(tgt, nodes, edges)).toEqual(['image_ref:https://x/lin.png', 'image_ref:https://x/end.png'])
+  })
+
+  it.each([
+    ['veo-3.1', 'veo3.1-fast', 'frame'],
+    ['wan-2.7', 'wan2.7', 'i2v'],
+  ])('%s 角色再多也不替换用户明确点名的首尾帧', (id, modelKey, expected) => {
+    const tgt = target('video', id, '', { modelKey, modelVendor: 'apimart' })
+    const sources = ['amy', 'ben', 'last', 'first'].map((name) => node(name, 'image', { url: 'https://x/' + name + '.png' }))
+    const modes = ['character_ref', 'character_ref', 'last_frame', 'first_frame'] as const
+    const edges: GenerationCanvasEdge[] = sources.map(({ id: source }, order) => ({
+      id: source, source, target: tgt.id, mode: modes[order], order,
+    }))
+    const nodes = [...sources, tgt]
+    const refs = resolveGenerationReferences(tgt, { nodes, edges })
+    expect(refs.archetypeMode?.mode.id).toBe(expected)
+    const placement = resolveReferencePlacement(tgt, nodes, edges)
+    expect(placement.slots.flatMap((slot) => slot.fills.map((fill) => fill.url)))
+      .toEqual(['https://x/first.png', 'https://x/last.png'])
+    expect(placement.heldCards).toEqual(['amy', 'ben'])
+  })
+
+  it.each([8, 9])('可灵 4 同时给 %i 张上传、五段视频和一段音频，只有合计超限才让角色让位', (count) => {
+    const uploads = Array.from({ length: count }, (_, i) => 'https://x/' + i + '.png')
+    const videos = Array.from({ length: 5 }, (_, i) => 'https://x/' + i + '.mp4')
+    const audio = ['https://x/a.mp3']
+    const tgt = target('video', 'kling-v4', 'reference', {
+      referenceImageUrls: uploads, referenceVideoUrls: videos, referenceAudioUrls: audio,
+    })
+    const portrait = 'https://x/lin.png'
+    const card = node('lin', 'image', { url: portrait })
+    const placement = resolveReferencePlacement(tgt, [card, tgt], [
+      { id: 'e', source: card.id, target: tgt.id, mode: 'character_ref' },
+    ])
+    expect(placement.slots.flatMap((slot) => slot.fills.map((fill) => fill.url)))
+      .toEqual([...(count === 8 ? [portrait] : []), ...uploads, ...videos, ...audio])
+    expect(placement.unused).toEqual([])
+    expect(placement.heldCards).toEqual(count === 8 ? [] : ['lin'])
+  })
+
+  it.each(['character', 'image'] as const)('Muse 的尾图要求同时有首帧，和 %s 角色放一起时两张都作参考', (kind) => {
+    const tgt = target('video', 'muse-video-ext', 'auto', { modelVendor: 'apimart', modelKey: 'muse-video-ext' })
+    const portrait = node('lin', kind, { url: 'https://x/lin.png' })
+    const last = node('end', 'image', { url: 'https://x/end.png' })
+    const edges: GenerationCanvasEdge[] = [
+      { id: 'portrait', source: portrait.id, target: tgt.id, mode: kind === 'character' ? 'reference' : 'character_ref' },
+      { id: 'last', source: last.id, target: tgt.id, mode: 'last_frame' },
+    ]
+    const placement = resolveReferencePlacement(tgt, [portrait, last, tgt], edges)
+    const images = placement.slots.find((slot) => slot.slotKind === 'image_ref')?.fills
+    expect(images?.map((fill) => fill.url)).toEqual(['https://x/lin.png', 'https://x/end.png'])
+    expect(images?.[1]?.origin).toMatchObject({ asReference: true })
+  })
+
+  it('Muse 按位置读图，不能把单独连的尾帧发成首帧', () => {
+    const tgt = target('video', 'muse-video-ext', 'frames', { modelVendor: 'apimart', modelKey: 'muse-video-ext' })
+    const last = node('end', 'image', { url: 'https://x/end.png' })
+    const edges: GenerationCanvasEdge[] = [{ id: 'last', source: last.id, target: tgt.id, mode: 'last_frame' }]
+    const nodes = [last, tgt]
+    expect(sent(tgt, nodes, edges)).not.toContain('image_ref:https://x/end.png')
+    expect(resolveGenerationReferences(tgt, { nodes, edges }).archetypeMode?.mode.id).not.toBe('frames')
+  })
+
+  it('按位置读首尾帧时，重复指定首帧不能占掉明说的尾帧', () => {
+    const tgt = target('video', 'kling-3.0', 'i2v')
+    const sources = ['first', 'extra', 'last'].map((name) => node(name, 'image', { url: 'https://x/' + name + '.png' }))
+    const edges: GenerationCanvasEdge[] = sources.map(({ id: source }, order) => ({
+      id: source, source, target: tgt.id, mode: source === 'last' ? 'last_frame' : 'first_frame', order,
+    }))
+    expect(sent(tgt, [...sources, tgt], edges)).toEqual(['image_ref:https://x/first.png', 'image_ref:https://x/last.png'])
+  })
+
+  it('Veo 多图参考刚好满格，新增角色不应挤走已上传的图', () => {
+    const self = ['a', 'b', 'c'].map((name) => 'https://x/' + name + '.png')
+    const tgt = target('video', 'veo-3.1', 'reference', { modelKey: 'veo3.1-fast', modelVendor: 'apimart', referenceImageUrls: self })
+    const card = node('lin', 'image', { url: 'https://x/lin.png' })
+    const placement = resolveReferencePlacement(tgt, [card, tgt], [
+      { id: 'e', source: card.id, target: tgt.id, mode: 'character_ref' },
+    ])
+    expect(placement.slots.flatMap((slot) => slot.fills.map((fill) => fill.url))).toEqual(self)
+    expect(placement.heldCards).toEqual(['lin'])
+  })
+
+  it('老的角色边只补空首帧，明说的首帧优先且不丢原边', () => {
     const a = node('a', 'image', { url: 'https://x/a.png' })
     const b = node('b', 'image', { url: 'https://x/b.png' })
     const tgt = target('video', 'kling-3.0-turbo', 'i2v', { vendor: 'apimart', modelKey: 'kling-3.0-turbo' })
     const edges: GenerationCanvasEdge[] = [{ id: 'linked', source: a.id, target: tgt.id, mode: 'character_ref', order: 0 }]
     expect(sent(tgt, [a, b, tgt], edges)).toHaveLength(1)
-    expect(canFitReferenceEdge(b, tgt, [a, b, tgt], edges, 'first_frame')).toBe(false)
+    expect(canFitReferenceEdge(b, tgt, [a, b, tgt], edges, 'first_frame')).toBe(true)
+    const choice = resolveReferencePlacement(tgt, [a, b, tgt], [...edges, { id: 'manual', source: b.id, target: tgt.id, mode: 'first_frame' }])
+    expect(choice.slots.flatMap((slot) => slot.fills.map((fill) => fill.url))).toEqual(['https://x/b.png'])
+    expect(choice.heldCards).toEqual([a.id])
   })
 
   it('同一图连了两种用途，删除显示的那一项按存档用途断边', () => {
@@ -511,6 +708,21 @@ describe('参考类的图不自动当尾帧：角色 / 场景卡只在没有别�
       { id: 'b', source: card.id, target: tgt.id, mode: 'reference', order: 1 },
     ]
     expect(sent(tgt, [a, card, tgt], edges)).toEqual(['image_ref:https://x/a.png', 'image_ref:https://x/b.png'])
+  })
+
+  it('明说了首尾两帧时不能为了多发一张人物图丢掉两端控制', () => {
+    const portrait = node('lin', 'character', { url: 'https://x/lin.png' })
+    const start = node('start', 'image', { url: 'https://x/start.png' })
+    const end = node('end', 'image', { url: 'https://x/end.png' })
+    const tgt = target('video', 'seedance-2-apimart', '', { modelVendor: 'apimart', vendor: 'apimart', modelKey: 'doubao-seedance-2.0' })
+    const edges: GenerationCanvasEdge[] = [
+      { id: 'portrait', source: portrait.id, target: tgt.id, mode: 'reference', order: 0 },
+      { id: 'first', source: start.id, target: tgt.id, mode: 'first_frame', order: 1 },
+      { id: 'last', source: end.id, target: tgt.id, mode: 'last_frame', order: 2 },
+    ]
+    const nodes = [portrait, start, end, tgt]
+    expect(sent(tgt, nodes, edges)).toEqual(['first_frame:https://x/start.png', 'last_frame:https://x/end.png'])
+    expect(resolveReferencePlacement(tgt, nodes, edges).heldCards).toEqual(['lin'])
   })
 
   it('明说了尾帧的角色卡照发尾帧', () => {

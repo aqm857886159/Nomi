@@ -52,7 +52,8 @@ import { normalizeAuthoredCandidate, videoCompileOptions } from "../capabilityCo
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import type { ModelOption } from "../../src/config/models";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
-import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import { resolveCanvasReferenceConnection } from "../../src/workbench/generationCanvas/model/canvasReferenceConnection";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
 import { buildNodeModelChangePatch } from "../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch";
@@ -329,9 +330,13 @@ describe("画布生成方式与实际请求", () => {
         ...createGenerationNode({ id: "s" + i, kind: "image" }),
         result: { id: "r" + i, type: "image", url: REFERENCE_URL(i), createdAt: 0 },
       }));
-      const edges = images.map((source, order) => ({
-        id: "e" + order, source: source.id, target: node.id, order, mode: "character_ref" as const,
-      }));
+      const edges: GenerationCanvasEdge[] = []
+      for (const source of images) {
+        const result = resolveCanvasReferenceConnection(source, node, [...images, node], edges)
+        if (!result.ok) throw new Error(result.reason)
+        expect(result.mode).toBe("reference")
+        edges.push({ id: "e" + edges.length, source: source.id, target: node.id, order: edges.length, mode: result.mode })
+      }
       const target = { ...node, ...buildNodeModelChangePatch({
         node, nodes: [...images, node], edges, modelOptions: [prior.option, next.option], value: next.option.value, vendor,
       }) };
@@ -358,6 +363,29 @@ describe("画布生成方式与实际请求", () => {
       ] });
     }
   });
+
+  it.each(["veo3.1", "gen4.5"] as const)("%s 上传和明确人物图共存，保留上传并指出没用的图", async (modelKey) => {
+    const first = REFERENCE_URL(0)
+    const role = REFERENCE_URL(1)
+    const row = rowOf("runway", modelKey)
+    const node = { ...createGenerationNode({ id: "n", kind: "video", prompt: PROMPT }),
+      meta: { modelKey, modelVendor: row.vendor, vendor: row.vendor, referenceImageUrls: [first] } }
+    const person: GenerationCanvasNode = { ...createGenerationNode({ id: "p", kind: "image" }),
+      result: { id: "r", type: "image", url: role, createdAt: 0 } }
+    const graph = { nodes: [person, node], edges: [{ id: "e", source: person.id, target: node.id, mode: "character_ref" as const }] }
+    const refs = resolveGenerationReferences(node, graph)
+    const card = resolveReferencePlacement(node, graph.nodes, graph.edges)
+    const tally = referenceSendTally(node, card, refs.connections ?? [], () => "林薇")
+    expect(tally.heldCards).toEqual(["林薇"])
+    expect(card.unused).toEqual([])
+    const { request } = buildCatalogTaskRequest(node, { references: refs, referenceContext: graph })
+    const sent = await sendNode(node, request)
+    expect(sent.failure).toBeUndefined()
+    expect(capture.calls).toHaveLength(1)
+    const body = JSON.stringify(capture.calls[0]!.body)
+    expect(body).toContain(first)
+    expect(body).not.toContain(role)
+  })
 
   it.each(["veo3.1", "veo3.1_fast"])("%s 有首尾帧，不把参考图当首帧", async (key) => {
     const row = rowOf("runway", key);

@@ -4,7 +4,9 @@ import { bodyReferencedParamKeys } from "./paramTranslate";
 import { headlessReferenceOverlay } from "./taskParams";
 import { buildReferenceKeyCensus } from "../../scripts/reference-key-census";
 import { applyBuiltinSeeds } from "./seedBuiltins";
+import { modelModeBodies, modelReferenceSelection } from "./modelCatalogListing";
 import { bodyReferenceSupport } from "./referenceReachability";
+import type { Model } from "./types";
 import { referenceKeyCapacityDeclarationFor, referenceKeyDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
 import { desktopT } from "../desktopStrings";
 
@@ -20,10 +22,10 @@ function seededMapping(id: string) {
   return mapping;
 }
 
-function seededContext(mapping: ReturnType<typeof seededMapping>) {
-  const { state } = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, NOW);
-  const model = state.models.find((candidate) => candidate.modelKey === mapping.modelKey && candidate.vendorKey === mapping.vendorKey);
-  return { vendorKey: mapping.vendorKey, modelKey: mapping.modelKey, modelMeta: model?.meta, taskKind: mapping.taskKind };
+function seededContext(mapping: ReturnType<typeof seededMapping>, models?: Model[]) {
+  models ??= applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, NOW).state.models;
+  const model = models.find((candidate) => candidate.modelKey === mapping.modelKey && candidate.vendorKey === mapping.vendorKey);
+  return modelReferenceSelection(mapping.vendorKey, model ?? { modelKey: mapping.modelKey ?? "" }, mapping.taskKind, mapping.modeId);
 }
 
 describe("reference-key projection census — declared reference behavior", () => {
@@ -56,20 +58,31 @@ describe("reference-key projection census — declared reference behavior", () =
 
   it("directory capacity follows each model declaration when one exists", () => {
     const { state } = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, NOW);
-    const modelByKey = new Map(state.models.map((model) => [`${model.vendorKey}:${model.modelKey}`, model]));
     const census = buildReferenceKeyCensus();
     for (const row of census.rows) {
       const mapping = state.mappings.find((candidate) => candidate.id === row.id)!;
-      const model = mapping.modelKey ? modelByKey.get(`${mapping.vendorKey}:${mapping.modelKey}`) : undefined;
-      const context = { vendorKey: mapping.vendorKey, modelKey: mapping.modelKey, modelMeta: model?.meta, taskKind: mapping.taskKind };
+      const context = seededContext(mapping, state.models);
       const declared = row.keys.filter((entry) => entry.capacitySource === "模型声明");
-      if (declared.length === 0) continue;
+      const declaredImages = declared.filter((entry) => entry.capacity?.family === "image");
+      const imageCapacity = declaredImages.length > 0 ? declaredImages : row.keys.filter((entry) => entry.capacity?.family === "image");
       const support = bodyReferenceSupport(mapping.create?.body, context);
-      expect(support.multiImage, row.id).toBe(declared.some((entry) => entry.capacity?.multiImage));
+      expect(support.multiImage, row.id).toBe(imageCapacity.some((entry) => entry.capacity?.multiImage));
       for (const entry of declared) {
         expect(entry.capacity?.source, `${row.id}/${entry.key}`).toBe("model-declaration");
       }
     }
+  });
+
+  it("Runway 的首尾帧数组兼容键不会把帧模式报成多图参考模式", () => {
+    const frames = seededMapping("seed-runway-seedance2-frames");
+    const references = seededMapping("seed-runway-seedance2-refs");
+    const context = seededContext(frames);
+    const [frameMode, referenceMode] = modelModeBodies([frames, references], frames.vendorKey, frames.modelKey!, context.modelAlias, context.modelMeta);
+    expect(bodyReferencedParamKeys(frames.create.body)).toContain("image_urls");
+    expect(frameMode?.selection?.modeId).toBe("firstlast");
+    expect(referenceMode?.selection?.modeId).toBe("omni");
+    expect(bodyReferenceSupport(frameMode?.body, frameMode?.selection)).toMatchObject({ image: true, multiImage: false });
+    expect(bodyReferenceSupport(referenceMode?.body, referenceMode?.selection)).toMatchObject({ image: true, multiImage: true });
   });
 
   it("image-only headless input does not land in a quantity field", () => {
