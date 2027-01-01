@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { getDesktopBridge } from '../../../desktop/bridge'
 import type { AssetRef } from '../../assets/assetTypes'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { DIRECTOR_PROJECT_META_KEY } from '../nodes/director/model/directorNodeMeta'
@@ -22,15 +23,34 @@ export type PreparedCanvasExample =
   | { id: 'stage3d' | 'join'; meta: Record<string, unknown> }
   | { id: 'sample'; source: AssetRef; film: AssetRef }
 
+/** Successfully imported sample references live only for this guide and the issuing project lifetime. */
+export type CanvasExampleImportProgress = WeakMap<AbortSignal, Map<keyof typeof samples, AssetRef>>
+
 /** 全部素材进当前项目后才改画布。每次异步返回都检查项目、空态和本次挂载是否仍有效。 */
 export async function prepareCanvasExample(
   id: CanvasExample,
   project: ProjectExecutionContext,
   active: () => boolean,
   t: TFunction,
+  progress?: CanvasExampleImportProgress,
 ): Promise<PreparedCanvasExample | null> {
+  const imported = progress?.get(project.signal) ?? new Map<keyof typeof samples, AssetRef>()
+  progress?.set(project.signal, imported)
   const load = async (key: keyof typeof samples) => {
     if (!active()) return null
+    project.assertCurrent()
+    const saved = imported.get(key)
+    if (saved) {
+      // The asset drawer can delete a successful sibling while the empty guide is still mounted.
+      const invalid = await getDesktopBridge()?.assets?.missingFiles?.({
+        urls: [saved.renderUrl],
+        verifyUploadContent: { projectId: project.binding.projectId },
+      }).catch(() => null)
+      project.assertCurrent()
+      if (!active()) return null
+      if (invalid && !invalid.includes(saved.renderUrl)) return saved
+      imported.delete(key)
+    }
     const data = await samples[key]()
     project.assertCurrent()
     if (!active()) return null
@@ -40,6 +60,8 @@ export async function prepareCanvasExample(
     const { asset, cancelled, error } = await importClipNodeAsset(file, project)
     if (cancelled || !active()) return null
     if (!asset) throw error ?? new Error('Sample did not enter the project')
+    project.assertCurrent()
+    imported.set(key, asset)
     return asset
   }
   if (id === 'stage3d') {

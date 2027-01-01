@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import { useGenerationPageLayerTenants } from '../../generation/pageLayerContext'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { applyStarterFlowToCanvas } from '../../library/libraryStarterFlows'
@@ -11,11 +12,11 @@ import { normalizeDirectorProject } from '../nodes/director/model/directorProjec
 import { useNodePromptFocusStore } from '../nodes/nodePromptFocus'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { applyCanvasExample } from './applyCanvasExample'
-import { prepareCanvasExample } from './canvasExampleAssets'
+import { prepareCanvasExample, type CanvasExampleImportProgress } from './canvasExampleAssets'
 import { CANVAS_EXAMPLES, showCanvasExamples, type CanvasExample } from './canvasExamplesModel'
 
 // 只替换最后的磁盘回执。随包文件、剪辑装配、导演台、手动连线总闸和撤销都走产品实现。
-const { write } = vi.hoisted(() => ({ write: vi.fn() }))
+const { write, missingFiles } = vi.hoisted(() => ({ write: vi.fn(), missingFiles: vi.fn() }))
 vi.mock('../../api/assetUploadApi', async original => ({
   ...(await original<typeof import('../../api/assetUploadApi')>()), importWorkbenchLocalAssetFile: write,
 }))
@@ -37,6 +38,7 @@ beforeEach(() => {
   clearHistory()
   state().restoreSnapshot({ nodes: [], edges: [], groups: [] })
   useWorkbenchStore.setState({ activeCategoryId: 'shots' })
+  missingFiles.mockReset().mockResolvedValue([])
   write.mockReset().mockImplementation(async (file: File) => {
     expect(file.size).toBeGreaterThan(0)
     const id = `asset-${write.mock.calls.length}`
@@ -45,6 +47,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   useNodePromptFocusStore.setState({ request: null })
   useGenerationPageLayerTenants.setState({ open: {} })
   useWorkbenchStore.setState({ activeCategoryId: 'shots' })
@@ -141,6 +144,41 @@ describe('canvas examples', () => {
     expect(plan).toBeNull()
     expect(write).toHaveBeenCalledTimes(2)
     expect(state().nodes).toEqual([])
+  })
+
+  it('reuses the installed photo after a video failure only within the original project lifetime', async () => {
+    vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
+    const progress: CanvasExampleImportProgress = new WeakMap()
+    const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
+    const controller = new AbortController()
+    const original = { ...project, signal: controller.signal, assertCurrent: () => controller.signal.throwIfAborted() }
+    write.mockImplementationOnce(async (file: File) => ({
+      id: 'original-photo', name: file.name, data: { url: 'nomi-local://asset/test/photo', relativePath: file.name },
+    })).mockRejectedValueOnce(failure)
+    const attempt = (context = original) => prepareCanvasExample('sample', context, () => true, i18n.t, progress)
+    await expect(attempt()).rejects.toBe(failure)
+    expect(state().nodes).toEqual([])
+    expect(write.mock.calls.map(([file]) => file.type)).toEqual(['image/webp', 'video/mp4'])
+    await expect(attempt()).resolves.toMatchObject({ source: { id: 'original-photo' }, film: { id: 'asset-3' } })
+    expect(write.mock.calls.map(([file]) => file.type)).toEqual(['image/webp', 'video/mp4', 'video/mp4'])
+    expect(missingFiles).toHaveBeenCalledExactlyOnceWith({
+      urls: ['nomi-local://asset/test/photo'], verifyUploadContent: { projectId: 'test' },
+    })
+    controller.abort()
+    const reopened = { ...original, signal: new AbortController().signal, assertCurrent: () => undefined }
+    await expect(attempt(reopened)).resolves.toMatchObject({ source: { id: 'asset-4' }, film: { id: 'asset-5' } })
+  })
+
+  it('imports a fresh photo if the asset drawer deleted it after a partial insert', async () => {
+    vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
+    const progress: CanvasExampleImportProgress = new WeakMap()
+    const attempt = () => prepareCanvasExample('sample', project, () => true, i18n.t, progress)
+    write.mockImplementationOnce(async (file: File) => ({
+      id: 'deleted-photo', name: file.name, data: { url: 'nomi-local://asset/test/deleted', relativePath: file.name },
+    })).mockRejectedValueOnce(new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' }))
+    await expect(attempt()).rejects.toMatchObject({ reason: 'no-disk-space' })
+    missingFiles.mockResolvedValueOnce(['nomi-local://asset/test/deleted'])
+    await expect(attempt()).resolves.toMatchObject({ source: { id: 'asset-3' }, film: { id: 'asset-4' } })
   })
 
   it('never overwrites a concurrent edit or applies a late plan in another category', async () => {
