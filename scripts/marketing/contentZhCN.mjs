@@ -1,4 +1,7 @@
 import { macFloor, zhPermissionSummary } from './contentShared.mjs'
+import { homePriceComparison } from './prices.mjs'
+
+const comparison = homePriceComparison('zh-CN')
 
 export const zhCN = {
   path: '/',
@@ -6,7 +9,7 @@ export const zhCN = {
   ogLocale: 'zh_CN',
   meta: {
     title: 'Nomi — 不收订阅费的商业级 AI 视频画布',
-    description: 'Nomi 是不收订阅费的开源 AI 视频画布。用自己的模型账号、中转站或本地 ComfyUI，从剧本做到成片。有报价的镜头，生成前就能看到预估费用。',
+    description: `开源 AI 视频画布，不收订阅费。${comparison.titleLines.join('').replace('，', '')}。支持估价的镜头，点生成前就能看到大概花多少。用自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。`,
     imageAlt: 'Nomi：不收订阅费的商业级 AI 视频画布',
   },
   nav: {
@@ -39,14 +42,13 @@ export const zhCN = {
   films: { title: '先看片子', body: '前面看怎么做的，后面看成片。' },
   stepLabels: { script: '剧本', storyboard: '分镜', reference: '画面', layer: '改图', sound: '声音', formats: '交片' },
   price: {
-    titleLines: ['同样的模型，', '比一比价格'],
-    body: '同一个模型，换一家服务商可能价格就不同。下表以 APIMart 的公开参考价为例，和模型官方价逐项比较。',
+    ...comparison,
     more: '查看完整价格透明页与出处',
   },
   yours: {
-    titleLines: ['不收订阅费，', '模型费用直接付给服务商'],
-    body: '用自己的 Key 连接模型服务，也可以接中转站或本地 ComfyUI。项目和成片都保存在你的电脑上。',
-    beforeYouPay: '有报价时，生成按钮旁会显示预估费用。显示「价未知」或没显示价格时，先查服务商的计费规则。实际费用以账单为准。',
+    titleLines: ['不收订阅费，', '钱直接付给你选的那家'],
+    body: '用自己的 Key、中转站，或者本地 ComfyUI。项目和成片都在你自己的硬盘上。',
+    beforeYouPay: '点生成之前，按钮旁边就写着大概多少钱。有的中转站不公开价格，那就不写。',
     shotAlt: '费用预估示例，放入首尾帧并写好提示词后，生成按钮旁显示约 7.1 点',
   },
   flow: {
@@ -99,7 +101,7 @@ export const zhCN = {
     titleEmphasis: '到第一个镜头',
     steps: [
       { id: 'install', label: '下载安装', title: '下载对应你电脑的安装包', description: '安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。' },
-      { id: 'connect', label: '接模型', title: '接入你要用的模型', description: '在「设置 → 模型」里，按要用的模型选择接入渠道。以图中的 APIMart 为例，粘贴自己的 Key 就能连接。你也可以接入中转站或本地 ComfyUI。需要帮忙时，点「用 AI 帮我接入」。', imageAlt: '以 APIMart 为例，注册、充值、创建 Key 后，在下方的输入框粘贴 Key' },
+      { id: 'connect', label: '接模型', title: '接入你要用的模型', description: '想用哪个模型，就接有它的那一家。图里接的是 APIMart，贴上自己的 Key 就好。中转站和本地 ComfyUI 也能接，弄不明白就点「用 AI 帮我接入」。', imageAlt: '以 APIMart 为例，注册、充值、创建 Key 后，在下方的输入框粘贴 Key' },
       { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: `新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。${zhPermissionSummary}`, imageAlt: '在 Nomi 的输入框里写一句要求，右下角是「批准」和发送' },
       { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', imageAlt: '预览页：四个镜头排在时间轴上，右上角是「导出 MP4」' },
     ],

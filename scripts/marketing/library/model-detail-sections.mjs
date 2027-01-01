@@ -437,8 +437,8 @@ export function renderBottomBandAndSources({
   const isZh = locale === 'zh-CN'
   const bandTitle = isZh ? `在 Nomi 里用 ${name} 做一条片子` : `Make a clip with ${name} in Nomi`
   const bandSub = isZh
-    ? `连接提供 ${name} 的服务商，在画布上选择模型。Nomi 开源，不收订阅费。`
-    : `Connect a provider that offers ${name} and select the model on the canvas. Nomi is open source and subscription-free.`
+    ? `下载 → 接上有 ${name} 的那一家 → 在画布里选 ${name}。Nomi 开源，不收订阅费。`
+    : `Download → connect a provider that offers ${name} → select ${name} on the canvas. Nomi is open source and subscription-free.`
 
   const sourceLinks = []
   const seenUrls = new Set()

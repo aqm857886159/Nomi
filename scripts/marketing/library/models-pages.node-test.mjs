@@ -789,7 +789,8 @@ test('the download step names the requested model without requiring one provider
       const html = renderModelDetail(locale, { ...shared, version: '0.26.0' }, data, entry)
       const step = /<p>([^<]*(?:Nomi 开源，不收订阅费|Nomi is open source and subscription-free)[^<]*)<\/p>/.exec(html)?.[1]
       assert.ok(step, slug)
-      assert.match(step, locale === 'en' ? /provider that offers .+ on the canvas/ : /连接提供 .+ 的服务商，在画布上选择模型/)
+      assert.match(step, locale === 'en' ? /^Download → .+ → .+on the canvas/ : /^下载 → .+ → 在画布里选/)
+      assert.equal(step.split(' → ').length, 3)
       for (const provider of entry.vendors) assert.ok(!step.includes(provider.name + ' Key'))
     }
   }

@@ -1,11 +1,14 @@
 import { english } from './contentEn.mjs'
 import { macFloor } from './contentShared.mjs'
+import { homePriceComparison } from './prices.mjs'
+
+const comparison = homePriceComparison('ja')
 
 export const japanese = {
   path: '/ja/', htmlLang: 'ja', ogLocale: 'ja_JP',
   meta: {
     title: 'Nomi | サブスク不要のAI映像制作ツール',
-    description: '脚本から絵コンテ、カットの生成、MP4の書き出しまで、Nomiひとつで。手持ちのAPIキーやローカルのComfyUIを使えて、料金データがある場合は生成前にカットごとの概算料金も確認できます。',
+    description: `月額料金不要のオープンソースAI動画制作ツール。${comparison.titleLines.join('')}。概算料金がある場合は生成前に確認できます。自分のAPIキーや中継サービス、ローカルのComfyUIも使えます。`,
     imageAlt: 'Nomiの映像制作キャンバス（英語版）',
   },
   nav: {
@@ -28,14 +31,13 @@ export const japanese = {
   films: { title: 'まずは映像で', body: '前半は作業の画面、後半は完成した広告です（英語）。' },
   stepLabels: { script: '脚本', storyboard: '絵コンテ', reference: '画づくり', layer: '修正', sound: '音', formats: '納品' },
   price: {
-    titleLines: ['同じモデルでも、', '料金に差が出ます'],
-    body: '下の表ではAPIMartの公開参考料金とモデルの公式料金を比較しています。使いたいモデルや料金、アカウントに合わせて接続先を選べます。',
+    ...comparison,
     more: '料金表と出典を見る',
   },
   yours: {
-    titleLines: ['月額料金は不要、', '接続先も自由です'],
-    body: 'APIキーを使うか、中継サービスを通すか、手元でComfyUIを動かすか。作品に合わせて選べます。プロジェクトも完成映像も自分のパソコンに残ります。',
-    beforeYouPay: '料金の目安は生成ボタンの横に表示されます。「No estimate」と出るときや金額が表示されないときは、生成前に接続先の料金をご確認ください。実際の費用は接続先の請求額に従います。',
+    titleLines: ['月額料金は不要、', '選んだ接続先に直接お支払い'],
+    body: '自分のAPIキー、中継サービス、ローカルのComfyUIが使えます。プロジェクトも完成した動画も手元のパソコンに保存されます。',
+    beforeYouPay: '生成を押す前に、ボタンの横で料金の目安を確認できます。料金を公開していない中継サービスでは、金額は表示されません。',
     shotAlt: '概算料金の例。最初と最後のフレームとプロンプトを入れ、生成ボタンに「about 7.1 credits」と表示されている',
   },
   flow: {
@@ -71,7 +73,7 @@ export const japanese = {
     titleLead: 'ダウンロードから', titleEmphasis: '最初のカットまで',
     steps: [
       { id: 'install', label: 'インストール', title: 'パソコンに合った版をダウンロード', description: 'インストーラーは署名前のため、初回は警告が出ることがあります。公式の配布元から入手したことを確認してから進めてください。' },
-      { id: 'connect', label: '接続', title: '使いたいモデルをつなぐ', description: '設定のモデル一覧で使いたいモデルに対応する接続先を選び、案内に沿って設定します。図はAPIMartの接続例です。自分のAPIキーを入力します。中継サービスやローカルのComfyUIも使えます。接続作業はClaude CodeやCodexにも頼めます。', imageAlt: 'APIMartの接続例：3つの手順と、キーの貼り付け欄（英語版）' },
+      { id: 'connect', label: '接続', title: '使いたいモデルをつなぐ', description: '使いたいモデルを扱う接続先を選びます。図はAPIMartの例です。自分のキーを貼り付けてください。中継サービスやローカルのComfyUIも使えます。困ったら「Connect with my AI assistant」を選んでください。', imageAlt: 'APIMartの接続例：3つの手順と、キーの貼り付け欄（英語版）' },
       { id: 'ask', label: '指示', title: 'つくりたい映像を伝える', description: '新規プロジェクトを開き、右のエージェントに「夕暮れの路地で少年がロボットを拾う場面を、3カットで15秒に」のように伝えます。初期設定では生成前に確認が入ります。自動実行に切り替えても、取り消せない操作は毎回確認します。', imageAlt: 'Nomiの入力欄に書いた指示（英語版）' },
       { id: 'export', label: '書き出し', title: 'テイクを選び、順番を整えて書き出す', description: '気になるカットだけ、絵コンテでプロンプトやモデルを変えて撮り直せます。人物の顔をそろえるには参照カードを固定します。タイムラインで順番と尺を整え、MP4に書き出しましょう。', imageAlt: 'タイムラインに4カットを並べたプレビュー画面（英語版）' },
     ],

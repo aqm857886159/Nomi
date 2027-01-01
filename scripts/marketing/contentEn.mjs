@@ -1,4 +1,7 @@
 import { enPermissionSummary, macFloor } from './contentShared.mjs'
+import { homePriceComparison } from './prices.mjs'
+
+const comparison = homePriceComparison('en')
 
 export const english = {
   path: '/en/',
@@ -6,7 +9,7 @@ export const english = {
   ogLocale: 'en_US',
   meta: {
     title: 'Nomi — Pro-grade AI video canvas. No subscription.',
-    description: 'Create and edit AI videos in Nomi, a free, open-source canvas. Use your own provider, a relay or local ComfyUI. See cost estimates when available.',
+    description: `Open-source AI video canvas with no subscription. ${comparison.titleLines.join(' ')}. Preview costs when available. Use your own key, relay or local ComfyUI.`,
     imageAlt: 'Nomi: pro-grade AI video canvas, no subscription',
   },
   nav: {
@@ -38,14 +41,13 @@ export const english = {
   films: { title: 'Watch the films first', body: 'Each one shows how it was made, then the finished ad.' },
   stepLabels: { script: 'Script', storyboard: 'Storyboard', reference: 'Pictures', layer: 'Retouch', sound: 'Sound', formats: 'Delivery' },
   price: {
-    titleLines: ['Compare prices', 'for the same model'],
-    body: 'Prices for the same model can vary by provider. This example compares APIMart’s public reference rates with the model makers’ published rates.',
+    ...comparison,
     more: 'See full transparent pricing & sources',
   },
   yours: {
     titleLines: ['No subscription,', 'pay your provider directly'],
-    body: 'Use your own key, a relay or local ComfyUI. Your projects and finished films stay on your computer.',
-    beforeYouPay: 'When available, an estimate appears next to Generate. If you see “No estimate” or no price appears, check your provider’s rates before generating. Your provider’s bill determines the final charge.',
+    body: 'Use your own key, a relay or local ComfyUI. Your projects and finished films stay on your drive.',
+    beforeYouPay: 'See the estimated cost next to Generate before you click. Some relays don’t publish rates, so no price appears.',
     shotAlt: 'Estimate example: first and last frames and a prompt, with about 7.1 credits beside the Generate button',
   },
   flow: {
@@ -98,7 +100,7 @@ export const english = {
     titleEmphasis: 'to your first shot',
     steps: [
       { id: 'install', label: 'Install', title: 'Download the build for your computer', description: 'The installers are not code-signed yet, so the first launch gets a warning. Here’s how to get past it.' },
-      { id: 'connect', label: 'Connect', title: 'Connect the models you want', description: 'In Settings → Models, choose a provider that offers the model you need. In the APIMart example shown here, paste your own API key. You can also connect a relay or local ComfyUI. For help, select “Connect with my AI assistant”.', imageAlt: 'APIMart connection example with three setup steps and a field for your key' },
+      { id: 'connect', label: 'Connect', title: 'Connect the models you want', description: 'Pick a provider that offers the model you want. In this APIMart example, just paste your key. Relays and local ComfyUI work too. Need help? Choose “Connect with my AI assistant”.', imageAlt: 'APIMart connection example with three setup steps and a field for your key' },
       { id: 'ask', label: 'Ask', title: 'Say what you want to make', description: `Create a project and tell the agent panel on the right, in plain words: what, how many shots, roughly how long. ${enPermissionSummary}`, imageAlt: 'A request typed into Nomi, with Ask and Send at the bottom right' },
       { id: 'export', label: 'Export', title: 'Keep the good takes, arrange, export', description: 'For a shot you don’t like, change the prompt or the model in the storyboard and generate again; lock a reference card to keep a character consistent. Arrange the timeline and export MP4.', imageAlt: 'Preview: four shots on the timeline, Export MP4 at the top right' },
     ],

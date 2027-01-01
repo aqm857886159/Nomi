@@ -21,25 +21,27 @@ import { renderFaqPage } from './faq-page.mjs'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
 
-test('home, quickstart and FAQ let the creator choose a provider and disclose unknown estimates', () => {
-  const expected = {
-    'zh-CN': { example: /以 APIMart 为例/, choice: /选择.*渠道/, unknown: /价未知/, missing: /没显示价格/, rateExample: /APIMart.*参考价/, bill: /实际.*账单/ },
-    en: { example: /APIMart.*example/i, choice: /choose.*provider/i, unknown: /No estimate/, missing: /no price appears/i, rateExample: /APIMart.*reference rates/i, bill: /actual.*bill/i },
-    ja: { example: /APIMart.*例/, choice: /接続先.*選/, unknown: /No estimate/, missing: /金額が表示されない/, rateExample: /APIMart.*参考料金/, bill: /実際.*請求/ },
+test('setup shows a provider example and alternatives, with unpriced cases explained in the FAQ', () => {
+  const expectations = {
+    'zh-CN': { example: /(?:图里|举例|例如|为例)/, relay: /中转站/, missing: /没显示价格/, unknown: /价未知/, bill: /实际.*账单/ },
+    en: { example: /example|shown here/i, relay: /relay/i, missing: /no price appears/i, unknown: /No estimate/, bill: /actual.*bill/i },
+    ja: { example: /例/, relay: /中継サービス/, missing: /金額が表示されない/, unknown: /No estimate/, bill: /実際.*請求/ },
   }
-  for (const [locale, { example, choice, unknown, missing, rateExample, bill }] of Object.entries(expected)) {
-    const content = contentByLocale[locale]
-    assert.match(content.price.body, rateExample, locale)
-    const connect = content.quickstart.steps.find((step) => step.id === 'connect')
-    assert.match(connect.description, choice, locale)
-    assert.match(connect.imageAlt, example, locale)
-    assert.match(renderQuickstart(locale, runtimeFacts), example, locale)
-    assert.match(content.yours.beforeYouPay, unknown, locale)
-    assert.match(content.yours.beforeYouPay, missing, locale)
-    const faq = renderFaqPage(locale, runtimeFacts)
-    assert.match(faq, unknown, locale)
-    assert.match(faq.replaceAll('<wbr>', ''), missing, locale)
-    assert.match(faq, bill, locale)
+  for (const [locale, { example, relay, missing, unknown, bill }] of Object.entries(expectations)) {
+    const { price, quickstart, yours } = contentByLocale[locale]
+    const step = quickstart.steps.find(({ id }) => id === 'connect')
+    for (const text of [step.description, step.imageAlt, price.body]) {
+      assert.match(text, /APIMart/, locale)
+      assert.match(text, example, locale)
+    }
+    for (const text of [step.description, yours.body]) {
+      assert.match(text, relay, locale)
+      assert.match(text, /ComfyUI/, locale)
+    }
+    assert.doesNotMatch(yours.body + yours.beforeYouPay, /APIMart/)
+    assert.match(yours.beforeYouPay, relay, locale)
+    const faq = renderFaqPage(locale, runtimeFacts).replaceAll('<wbr>', '')
+    for (const pattern of [unknown, missing, bill]) assert.match(faq, pattern, locale)
     assert.doesNotMatch(faq, /实时预估|estimated live in the canvas composer/, locale)
   }
 })
