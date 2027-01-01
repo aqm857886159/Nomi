@@ -896,3 +896,36 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
       .toBe('agentToolFailure.unknown')
   })
 })
+
+describe('这一轮有图型号没看到', () => {
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
+  const reply = (extra: Record<string, unknown>) => ({ role: 'assistant', api: 'openai-completions', provider: 'f', model: 'f', usage,
+    content: [{ type: 'text', text: '好' }], stopReason: 'stop', timestamp: 1, ...extra })
+  const said = { role: 'user', content: '看看', timestamp: 1 }
+  const view = (...messages: unknown[]) => laneViewModel(projectLaneSnapshot({
+    lane: 'main', tipId: 'tip', operation: null, queues: [], faulted: false,
+    configuration: { model: { provider: 'f', modelId: 'f' }, thinkingLevel: 'off', activeToolNames: [] },
+    stats: { messageCount: messages.length, usage },
+    transcript: messages.map((message, seq) => ({ type: 'message', id: String(seq), parentId: null, seq, timestamp: seq, message })),
+  } as never, { pricing: 'unpriced', supportedThinkingLevels: ['off'] }), labels).items
+    .flatMap((item) => item.kind === 'assistant' ? [item.picturesUnseen] : [])
+
+  it('服务商退了图：写在那一轮的回答上，别的轮没有', () => {
+    const refused = reply({ diagnostics: [{ type: 'nomi.pictures-refused', timestamp: 1 }] })
+    expect(view(said, refused, said, reply({}))).toEqual(['refused', undefined])
+  })
+
+  it('退图记在先调工具的那一步上：仍只写一次，写在这一轮最后那句回答上', () => {
+    const called = reply({ content: [{ type: 'toolCall', id: 'r1', name: 'canvas_read', arguments: {} }], stopReason: 'toolUse',
+      diagnostics: [{ type: 'nomi.pictures-refused', timestamp: 1 }] })
+    const result = { role: 'toolResult', toolCallId: 'r1', toolName: 'canvas_read', isError: false, timestamp: 1, content: [{ type: 'text', text: 'ok' }] }
+    expect(view(said, called, result, reply({}))).toEqual(['refused'])
+  })
+
+  it('读了图而型号看不了：同样写在那一轮的回答上', () => {
+    const called = reply({ content: [{ type: 'toolCall', id: 'r1', name: 'read', arguments: { path: 'a.png' } }], stopReason: 'toolUse' })
+    const result = { role: 'toolResult', toolCallId: 'r1', toolName: 'read', isError: false, timestamp: 1,
+      content: [{ type: 'text', text: 'Read image file [image/png]' }], details: { imageUnsupportedByModel: 'blind' } }
+    expect(view(said, called, result, reply({}))).toEqual(['unsupported'])
+  })
+})

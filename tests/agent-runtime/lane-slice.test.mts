@@ -22,6 +22,7 @@ function shape(part: LanePart): string {
     case 'user': return `user:${part.text}`;
     case 'assistant-text': return `text:${part.text}`;
     case 'thinking': return `thinking:${part.text}`;
+    case 'pictures-unseen': return `pictures-unseen:${part.reason}`;
     case 'tool': return `tool:${part.toolCall.name ?? part.toolCall.title}:${part.toolCall.toolCallId}:${part.toolCall.status}`;
     case 'host-note': return `note:${part.noteType}`;
     case 'tidied': return `tidied:${part.text}`;

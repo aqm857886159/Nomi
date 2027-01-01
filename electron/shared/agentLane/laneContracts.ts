@@ -162,6 +162,8 @@ export type LanePart =
     })
   | (LanePartIdentity & { readonly kind: 'assistant-text'; readonly text: string; readonly streaming: boolean; readonly interrupted?: true; readonly continuationEntryId?: string; readonly retryInputEntryId?: string })
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
+  /** 这一轮有图没给型号看到：`refused` = 服务商退了图、这句是不带图答的；`unsupported` = 助手读了图，型号看不了。 */
+  | (LanePartIdentity & { readonly kind: 'pictures-unseen'; readonly reason: 'refused' | 'unsupported' })
   | LaneToolCallPart
   /** 前面的对话在这里整理成了要点；`text` 就是那份要点。前面的原话照旧在上面。 */
   | (LanePartIdentity & { readonly kind: 'tidied'; readonly entryId: string; readonly text: string; /** 只有最近一次的能改，更早的已经并进它里面。 */ readonly editable?: true })

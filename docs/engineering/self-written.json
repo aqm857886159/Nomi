@@ -8097,7 +8097,8 @@
         "electron/ai/modelCallBridge.ts",
         "electron/ai/modelCallFetch.ts",
         "electron/ai/modelImageInput.ts",
-        "electron/agentLane/laneModelImages.mts"
+        "electron/agentLane/laneModelImages.mts",
+        "electron/agentLane/laneModelPictures.mts"
       ],
       "alternativesChecked": [
         {
@@ -8119,6 +8120,10 @@
         {
           "name": "pi-coding-agent 的 resizeImage（缩图本身用它，不自写；仓内只留「在唯一出口调它、同一张图只缩一次」）",
           "source": "node_modules/@earendil-works/pi-coding-agent/dist/utils/image-resize.js:69"
+        },
+        {
+          "name": "pi-ai 的图片降级 downgradeUnsupportedImages（型号不收图时换占位字用它，不自写；它只看型号声明，服务商退回带图请求时不会去掉图重发）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/api/transform-messages.js:38"
         },
         {
           "name": "pi-ai 的子路径导出（createModels / createProvider / InMemoryCredentialStore 只在入口 index 导出，冷装约 2s，无法按需只装用得到的部分）",

@@ -256,6 +256,8 @@ function mergeAssistantTextPerTurn(
    * 两句话不一样，所以两处都要有（用户反馈 #6：选了技能，对话里一个字都看不到它）。
    */
   skillOfTurn: (turn: number) => string | undefined,
+  /** 这一回合有图没给型号看到：和技能凭据一样，写在合并出来的那个气泡上。 */
+  picturesUnseenOfTurn: (turn: number) => 'refused' | 'unsupported' | undefined,
 ): V4FlowItem[] {
   const texts = new Map<number, string[]>()
   const last = new Map<number, number>()
@@ -275,7 +277,8 @@ function mergeAssistantTextPerTurn(
     if (last.get(turn) !== index) return
     const skill = skillOfTurn(turn)
     // 三态与「继续」的落点取**最后一段**：还在流的是它，被打断的也是它。
-    merged.push({ ...item, text: texts.get(turn)!.filter(Boolean).join('\n\n'), ...(skill ? { skill } : {}) })
+    const picturesUnseen = picturesUnseenOfTurn(turn)
+    merged.push({ ...item, text: texts.get(turn)!.filter(Boolean).join('\n\n'), ...(skill ? { skill } : {}), ...(picturesUnseen ? { picturesUnseen } : {}) })
   })
   return merged
 }
@@ -348,6 +351,7 @@ export function laneViewModel(
   }
   /** 这一回合挂着的技能（来自开启这一回合的那条用户消息）。缺席 = 这一轮没挂技能。 */
   const skillOfTurn = new Map<number, string>()
+  const picturesUnseenOfTurn = new Map<number, 'refused' | 'unsupported'>()
   /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
   const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
@@ -369,6 +373,10 @@ export function laneViewModel(
     // tool result（探针 §4.2 臂 B），所以它只用来把那一行的状态从「坏了」改成它实际是什么
     // ——同一句话说两遍是在骗用户，让他以为发生了两件事。收集在上面那一趟预扫里。
     if (part.kind === 'host-note') continue
+    if (part.kind === 'pictures-unseen') {
+      picturesUnseenOfTurn.set(turn, part.reason)
+      continue
+    }
     if (part.kind === 'error') {
       push(part.recovered
         ? { kind: 'error', reason: labels.assistantRecovered, recovered: true, raw: part.text }
@@ -533,7 +541,7 @@ export function laneViewModel(
   }
 
   return {
-    items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
+    items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at), (at) => picturesUnseenOfTurn.get(at)),
     running: projection.running,
     ...(toolInterrupted ? { toolInterrupted } : {}),
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
