@@ -19,15 +19,28 @@
 //     end_image_url(选,"interpolated into the optional end image") ·
 //     aspect_ratio=16:9(16:9|9:16) · resolution=720p(360p|720p|1080p|4k) · duration=8
 //     —— 无 image_urls / reference_video_urls。
-import { describe, expect, it } from "vitest";
+//   https://fal.ai/models/minimax/h3-max/reference-to-video/api （2027-01-01，含 OpenAPI 的单类上限）
+import { describe, expect, it, vi } from "vitest";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
+import { createCatalogGenerationProvider } from "../capabilityCore/apimartGenerationProvider";
+import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
+import { modeThatFitsInputs, referenceDurationIssue, validateModeConstraints } from "../shared/videoCapabilities/crossFieldConstraints";
+import { MINIMAX_H3_MAX_ARCHETYPE } from "../shared/videoCapabilities/minimaxH3Max";
 import { FAL_OFFICIAL_MODELS, FAL_VENDOR_SEED } from "./falOfficial";
 import { applyParamMap } from "./paramTranslate";
 import { modeSlotReach } from "./referenceReachability";
+import { applyBuiltinSeeds } from "./seedBuiltins";
 import { taskTemplateParams } from "./taskParams";
+import { selectTaskMapping } from "./types";
 
 /** 官方 schema 逐字段快照：endpoint → 该端点允许出现的 wire 键全集（我们 body 不得越界）。 */
 const OFFICIAL_INPUT_KEYS: Record<string, string[]> = {
+  "minimax/h3-max/reference-to-video": [
+    "prompt", "reference_image_urls", "reference_video_urls", "reference_audio_urls", "reference_conditions",
+    "image_url", "middle_image_url", "middle_frame_time", "end_image_url", "target_audio_url", "duration", "resolution",
+    "seed", "enable_safety_checker", "sync_mode", "prompt_expansion_mode", "aspect_ratio", "generate_audio",
+  ],
   "bytedance/seedance-2.5/image-to-video": [
     "prompt", "image_url", "end_image_url", "resolution", "duration", "aspect_ratio", "generate_audio", "bitrate_mode", "end_user_id",
   ],
@@ -40,11 +53,21 @@ const OFFICIAL_INPUT_KEYS: Record<string, string[]> = {
 };
 
 /**
- * 本轮补齐的四个 (modelKey, modeId) → 该模式必须命中的端点与必须送达的 wire 键。
+ * (modelKey, modeId) → 该模式必须命中的端点与必须送达的 wire 键。
  * `slots` 用档案里的 canonical 槽键（DEFAULT_SLOT_INPUT_KEY / 档案显式 inputKey），
  * 断言它们经 paramMap 之后真的落在 `wire` 上——这正是「借线缆」时会塌掉的那一段。
  */
 const MODE_CONTRACTS = [
+  {
+    modelKey: "minimax/h3-max", modeId: "ref",
+    endpoint: "minimax/h3-max/reference-to-video",
+    slots: [
+      { kind: "image_ref", inputKey: "reference_image_urls", url: ["https://assets.test/z.png", "https://assets.test/a.png"], wire: "reference_image_urls" },
+      { kind: "video_ref", inputKey: "reference_video_urls", url: ["https://assets.test/motion.mp4"], wire: "reference_video_urls" },
+      { kind: "audio_ref", inputKey: "reference_audio_urls", url: ["https://assets.test/sound.mp3"], wire: "reference_audio_urls" },
+    ],
+    absent: ["image_url", "end_image_url", "reference_conditions", "image_urls"],
+  },
   {
     modelKey: "bytedance/seedance-2.5", modeId: "first",
     endpoint: "bytedance/seedance-2.5/image-to-video",
@@ -85,6 +108,72 @@ function findMapping(modelKey: string, modeId: string) {
   const model = FAL_OFFICIAL_MODELS.find((item) => item.modelKey === modelKey);
   return model?.mappings.find((item) => item.modeId === modeId);
 }
+
+describe("fal H3-Max reference-to-video", () => {
+  const modelKey = "minimax/h3-max";
+  const profile = specializeArchetypeForVendor(MINIMAX_H3_MAX_ARCHETYPE, "fal");
+
+  it("按首帧拒绝信息切到参考模式，重新批准的两张图按原序进入独立端点", () => {
+    const { state } = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2027-01-01T00:00:00Z");
+    const vendor = state.vendors.find((item) => item.key === "fal")!;
+    const fetchImpl = vi.fn();
+    const provider = createCatalogGenerationProvider({
+      vendorKey: "fal", fetchImpl, resolveConnection: () => ({ apiKey: "test-key" }),
+      catalogReader: () => ({ ...state, vendors: [{ ...vendor, enabled: true }] }),
+    });
+    const urls = ["https://assets.test/z.png", "https://assets.test/a.png"];
+    const request = (modeId: string, firstRole: "first_frame" | "reference") => {
+      const references = urls.map((_, i) => ({
+        kind: "image" as const, role: i ? "reference" as const : firstRole,
+        assetId: `approved-${i}`, contentHash: String(i).repeat(64), version: 1,
+      }));
+      return {
+        moduleId: `video.fal.${modelKey}`, providerId: "fal", modelId: modelKey, mode: "image_to_video", modeId,
+        prompt: "Image 1 meets Image 2", parameters: {}, references, contractHash: "approved", idempotencyKey: "one-shot",
+        referenceUrls: Object.fromEntries(references.map((ref, i) => [spendReferenceKey(ref), urls[i]!])),
+      };
+    };
+    expect(() => provider.buildRequest(request("i2v", "first_frame"))).toThrow(/\bref\b/);
+    const next = modeThatFitsInputs(profile, profile.modes.find((mode) => mode.id === "i2v")!, { first_frame: 1, image_ref: 1 })!;
+    expect(next.id).toBe("ref");
+    const selected = selectTaskMapping(state.mappings, "fal", "image_to_video", modelKey, next.id);
+    expect(selected?.create.path).toBe("/minimax/h3-max/reference-to-video");
+    expect(selected?.result?.response_mapping?.assets).toBe("video.url");
+    const parameters = { resolution: "1080P", duration: 2.5, aspect_ratio: "21:9", seed: 0, generate_audio: false, prompt_expansion_mode: "disabled", enable_safety_checker: true };
+    const approved = request(next.id, "reference");
+    const body = provider.buildRequest({ ...approved, parameters });
+    expect(body).toMatchObject({ ...parameters, reference_image_urls: urls });
+    for (const key of ["image_url", "end_image_url", "image_urls", "reference_conditions"]) expect(body).not.toHaveProperty(key);
+    const incomplete = { [spendReferenceKey(approved.references[0]!)]: urls[0]! };
+    expect(() => provider.buildRequest({ ...approved, referenceUrls: incomplete })).toThrow("Approved reference URL is unavailable");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("仅 fal 可单独参考音频，三类参考合计最多 12 份", () => {
+    const ref = profile.modes.find((mode) => mode.id === "ref")!;
+    const apimart = specializeArchetypeForVendor(MINIMAX_H3_MAX_ARCHETYPE, "apimart").modes.find((mode) => mode.id === "ref")!;
+    expect(validateModeConstraints(ref, {}, {})).toMatchObject({ kind: "referenceMissing" });
+    expect(validateModeConstraints(ref, { duration: 0.92 }, { audio_ref: 1 })).toBeNull();
+    expect(validateModeConstraints(ref, { duration: 0.91 }, { audio_ref: 1 })).toMatchObject({ kind: "parameter", key: "duration" });
+    expect(validateModeConstraints(apimart, {}, { audio_ref: 1 })).toMatchObject({ kind: "companionMissing" });
+    expect(validateModeConstraints(ref, {}, { image_ref: 9, video_ref: 2, audio_ref: 1 })).toBeNull();
+    expect(validateModeConstraints(ref, {}, { image_ref: 9, video_ref: 3, audio_ref: 1 })).toMatchObject({ kind: "references", max: 12 });
+  });
+
+  it.each([
+    ["video_ref", "reference_video_urls"],
+    ["audio_ref", "reference_audio_urls"],
+  ] as const)("%s 按实际落槽的片段核每段和合计时长", (kind, key) => {
+    const ref = profile.modes.find((mode) => mode.id === "ref")!;
+    const issue = (...seconds: number[]) => {
+      const urls = seconds.map((_, i) => `https://assets.test/${kind}/${i}`);
+      return referenceDurationIssue(ref, { [key]: urls }, new Map(urls.map((url, i) => [url, { kind, seconds: seconds[i]! }])));
+    };
+    expect(issue(2, 13)).toBeUndefined();
+    expect(issue(1)).toMatchObject({ kind: "referenceTooShort" });
+    expect(issue(8, 8)).toMatchObject({ kind: "referenceTotalTooLong" });
+  });
+});
 
 describe("fal video modes each own a mode-specific wire (never borrowed)", () => {
   it("declares an explicit modeId on every fal mapping so no mode can silently borrow a sibling", () => {

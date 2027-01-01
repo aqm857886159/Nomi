@@ -15,6 +15,7 @@ import { resolveTaskKind } from './catalogTaskResolve'
 import { archetypeModeParams } from '../nodes/controls/archetypeModePresentation'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
+import { PARKED_KEY } from '../../../../electron/shared/canvas/canvasReferenceList'
 import { encodeMention } from '../../assets/promptMentions'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { TaskRequestDto, TaskResultDto } from '../../api/taskApi'
@@ -239,6 +240,25 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
         refusalCode: 'reference-limit-exceeded', refusalParams: { context: 'image', count: '4', max: '3' },
         message: expect.stringContaining(i18n.t('generationCommon.observability.error.referenceLimitExceeded.hint', { max: '3', count: 4 })),
       }))
+  })
+
+  it('Runway Grok 首帧在截断前拒绝超量上传和连线，主动搁置的图不占用额度', () => {
+    const images = ['https://example.invalid/first.png', 'https://example.invalid/another.png']
+    const meta = {
+      modelVendor: 'runway', modelKey: 'grok_imagine_1_5', referenceImageUrls: images,
+      archetype: { id: 'grok-imagine-1.5-video', modeId: 'i2v', modeChosenBy: 'human' },
+    }
+    const node: GenerationCanvasNode = { id: 'target', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: '向前走', meta }
+    const limit = expect.objectContaining({
+      refusalCode: 'reference-limit-exceeded', refusalParams: { context: 'image', count: '2', max: '1' },
+    })
+    expect(() => buildCatalogTaskRequest(node, { references: {} })).toThrow(limit)
+    const connected = { ...node, meta: { ...meta, referenceImageUrls: [] } }
+    expect(() => buildCatalogTaskRequest(connected, { references: { referenceImages: images } })).toThrow(limit)
+    const parked = { ...node, meta: { ...meta, [PARKED_KEY]: [images[0]] } }
+    expect(buildCatalogTaskRequest(parked, { references: {} }).request.extras).toMatchObject({
+      referenceImages: [images[1]], archetypeInput: { image_url: images[1] },
+    })
   })
 
   it('全能参考模式：连入的视频引用在最终请求提示词中投影为 @video1', () => {

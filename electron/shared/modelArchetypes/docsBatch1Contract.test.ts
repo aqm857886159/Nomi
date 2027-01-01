@@ -13,6 +13,23 @@ const param = (archetypeId: string, modeId: string, key: string) =>
   apimart(archetypeId).modes.find((mode) => mode.id === modeId)?.params.find((control) => control.key === key);
 const values = (control: { options?: ReadonlyArray<{ value: unknown }> } | undefined) => (control?.options ?? []).map((option) => option.value);
 
+describe("Seedream 5.0 Pro 的普通模型与拆层接口", () => {
+  const pro = getArchetypeById("seedream-5-pro")!;
+  it.each(["fal", "fal--studio", "runway", "runway--studio"])("%s 的普通模型只有文生图和改图，不能借用 APIMart 的拆层开关", (vendor) => {
+    const modes = specializeArchetypeForVendor(pro, vendor).modes;
+    expect(modes.map((mode) => mode.id)).toEqual(["t2i", "edit"]);
+    expect(modes.some((mode) => mode.layerSplit || mode.fixedParams?.layer_decomposition)).toBe(false);
+  });
+  it.each(["apimart", "apimart--studio"])("%s 仍能拆一张源图，返回底图和最多 16 个透明层", (vendor) => {
+    const layers = specializeArchetypeForVendor(pro, vendor).modes.find((mode) => mode.id === "layers");
+    expect(layers).toMatchObject({
+      slots: [{ kind: "image_ref", min: 1, max: 1, inputKey: "image_urls" }],
+      fixedParams: { layer_decomposition: "true" },
+      layerSplit: { maxLayers: 17 },
+    });
+  });
+});
+
 describe("Seedream 5.0 Pro（APIMart）", () => {
   it("「use 1K / 1.5K / 2K … 3K / 4K are unsupported」：清晰度只有这三档", () => {
     for (const mode of ["t2i", "edit"]) expect(values(param("seedream-5-pro", mode, "resolution"))).toEqual(["1K", "1.5K", "2K"]);

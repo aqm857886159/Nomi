@@ -250,6 +250,11 @@ export function modeForInputs(
   const preferred = preference ? archetype.modes.find((mode) => mode.id === preference.modeId) : undefined
   const fallback = defaultModeOf(archetype)
 
+  // 同一档案换到没有拆层接口的连接，仍保留人选的任务。未换回支持的连接前，不把已放的图交给普通改图。
+  if (layerSplitUnavailable(archetype, preference)) {
+    return { mode: fallback, status: 'needsInput', taken: 0 }
+  }
+
   // 声音：方式是人选的任务（不是图怎么摆），照旧用存着的方式（声音方式栏不在这一刀）。
   if (modesAreTaskChoices(archetype)) {
     const mode = preferred ?? fallback
@@ -354,6 +359,11 @@ export function isLayerSplitMode(mode: Pick<ArchetypeMode, 'layerSplit'> | null 
 /** 档案里的图层分离方式；没有 → undefined。 */
 export function layerSplitModeOf(archetype: Pick<ModelArchetype, 'modes'> | null | undefined): ArchetypeMode | undefined {
   return archetype?.modes.find((mode) => isLayerSplitMode(mode))
+}
+
+/** 换连接和迁移旧档案都保留拆层任务，不能把当前连接缺少接口当作没有选择。 */
+export function layerSplitUnavailable(archetype: Pick<ModelArchetype, 'modes'>, preference: ModePreference | null): boolean {
+  return preference?.modeId === LAYER_SPLIT_MODE_ID && !layerSplitModeOf(archetype)
 }
 
 /** 这条线缆（create op 读到的参数键）发不发得出图层分离。 */

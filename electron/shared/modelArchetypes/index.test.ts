@@ -106,6 +106,23 @@ describe("resolveModelArchetype — 供应商无关的识别桥", () => {
     expect(arch.modes.find((m) => m.id === "i2v")?.params.map((p) => p.key)).toEqual(["quality", "duration"]);
   });
 
+  it.each(["runway", "runway--studio"])("Grok Imagine 1.5：%s 图生只接一张首帧，时长与 APIMart 各取各的范围", (vendorKey) => {
+    const runway = resolveModelArchetype(m({ modelKey: "grok_imagine_1_5", vendorKey }), { variant: EVERY_VARIANT })!;
+    expect(runway.modes.find((mode) => mode.id === "i2v")?.slots).toMatchObject([
+      { kind: "image_ref", inputKey: "image_url", min: 1, max: 1, asArray: false },
+    ]);
+    for (const id of ["t2v", "i2v"]) {
+      const mode = runway.modes.find((candidate) => candidate.id === id)!;
+      expect(mode.validateParameters).toBe(true);
+      expect(mode.params.find((p) => p.key === "duration")).toMatchObject({ min: 1, max: 15, defaultValue: 6 });
+      expect(mode.params.find((p) => p.key === "resolution")?.options?.map((o) => o.value)).toEqual(["480p", "720p"]);
+    }
+    const apimart = resolveModelArchetype(m({ modelKey: "grok-imagine-1.5-video-apimart", vendorKey: "apimart" }), { variant: EVERY_VARIANT })!;
+    const i2v = apimart.modes.find((mode) => mode.id === "i2v")!;
+    expect(i2v.slots).toMatchObject([{ kind: "image_ref", inputKey: "image_urls", min: 1, max: 14 }]);
+    expect(i2v.params.find((p) => p.key === "duration")).toMatchObject({ min: 6, max: 30, defaultValue: 6 });
+  });
+
   it("火山方舟 Seedance 2.0：标准/Fast/Mini 解析到火山专属档案", () => {
     expect(resolveModelArchetype(m({ modelKey: "doubao-seedance-2-0-260128" }), { variant: EVERY_VARIANT })?.id).toBe("volcengine-seedance-2");
     expect(resolveModelArchetype(m({ modelKey: "doubao-seedance-2-0-fast-260128" }), { variant: EVERY_VARIANT })?.id).toBe("volcengine-seedance-2");

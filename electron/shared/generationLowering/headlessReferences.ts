@@ -92,7 +92,7 @@ export function lowerHeadlessReferences(
     const key = bodyKeys.find((candidate) => {
       const declaration = referenceKeyCapacityDeclarationFor(candidate, context);
       if (!declaration || referenceFrameKindFor(candidate) !== frame) return false;
-      const shape = referenceKeyShapeFor(candidate, declaration.multiImage);
+      const shape = referenceKeyShapeFor(candidate, declaration);
       return shape !== "role-objects" && shape !== "content-items" && !sources.occupied(candidate);
     });
     if (!key) continue;
@@ -110,7 +110,7 @@ export function lowerHeadlessReferences(
     if (used.has(key)) continue;
     const declaration = referenceKeyCapacityDeclarationFor(key, context);
     if (!declaration) continue;
-    const shape = referenceKeyShapeFor(key, declaration.multiImage);
+    const shape = referenceKeyShapeFor(key, declaration);
     if (shape !== "single" && shape !== "list") continue;
     if (pool(declaration.family).length === 0) continue;
     if (key === "reference_images" && sources.standardAggregateCarried) continue;

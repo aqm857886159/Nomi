@@ -1,3 +1,4 @@
+import { builtinVendorKeyOfKey } from "../builtinVendorIdentity";
 import type { ArchetypeMode, ArchetypeTransportTaskKind, ModelArchetype } from "./types";
 
 /**
@@ -37,7 +38,7 @@ export function modeTransportFor(
   archetype: Pick<ModelArchetype, "transportTaskKind"> | null | undefined,
   vendorKey: string | null | undefined,
 ): ArchetypeTransportTaskKind | undefined {
-  const vendor = typeof vendorKey === "string" ? vendorKey.trim() : "";
+  const vendor = builtinVendorKeyOfKey(vendorKey);
   const vendorOverride = vendor ? mode?.vendorTransportTaskKind?.[vendor] : undefined;
   return vendorOverride ?? mode?.transportTaskKind ?? archetype?.transportTaskKind;
 }

@@ -6,11 +6,11 @@
 // params 的坑，都只在"真实参数构建"里暴露，埋在 2500 行 runtime 里既测不到也容易回归。
 import { assertDeclaredCapabilityForTask } from "../shared/modelAvailability";
 import { firstString, isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { builtInSizeIsRatioSemantic, resolveModelArchetype, type ArchetypeVariantRequest } from "../shared/modelArchetypes";
+import { archetypeChoiceInMeta, builtInSizeIsRatioSemantic, resolveModelArchetype, type ArchetypeVariantRequest } from "../shared/modelArchetypes";
 import { referenceInputParams } from "./archetypeInput";
 import { declaredModeParams, effectiveModeParams, explicitModeIdFromFixedParams, modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
 import { resolveArchetypeVariant } from "../shared/modelArchetypes/variantResolution";
-import { bodyReferencedParamKeys } from "./paramTranslate";
+import { bodyReferencedParamKeys, PARAM_TRANSFORMS } from "./paramTranslate";
 import { assertReferenceCapacity, referenceUrlCount, type ReferenceFamily } from "./referenceReachability";
 import { referenceFrameKindFor, referenceKeyCapacityDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
 import { lowerDeclaredHeadlessReferences, lowerHeadlessReferences } from "../shared/generationLowering/headlessReferences";
@@ -28,7 +28,7 @@ import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import type { CustomCapabilityModeV1 } from "../shared/customCapabilityContract";
 import { ModeRouteMissingError, modeInputRefusal } from "./modeInputRefusal";
-import { isLayerSplitMode, layerSplitWireReady } from "../shared/modelArchetypes/modeForInputs";
+import { isLayerSplitMode, layerSplitWireReady, LAYER_SPLIT_MODE_ID, LAYER_SPLIT_WIRE_KEY } from "../shared/modelArchetypes/modeForInputs";
 import { desktopT } from "../desktopStrings";
 import { encodeParamsForWire } from "../shared/videoCapabilities/paramValue";
 import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
@@ -118,6 +118,15 @@ function modeDefaultsOf(selection: Parameters<typeof declaredModeParams>[0]): Re
 }
 
 type HeadlessSelection = ParameterReferenceSelection & { readonly taskKind: string };
+
+// 旧请求可能只存了拆层开关。渠道收窄后，不能等方式回落、参数裁掉后才认这件任务。
+function requestsLayerSplit(selected: HeadlessSelection, extras: JsonRecord | undefined): boolean {
+  if (selected.modeId === LAYER_SPLIT_MODE_ID || archetypeChoiceInMeta(extras).modeId === LAYER_SPLIT_MODE_ID) return true;
+  if (selected.taskKind !== "image_edit" || !extras) return false;
+  const nested = isJsonRecord(extras.archetypeInput) ? extras.archetypeInput : undefined;
+  return [extras[LAYER_SPLIT_WIRE_KEY], nested?.[LAYER_SPLIT_WIRE_KEY]].some((value) =>
+    value === true || (typeof value === "string" && PARAM_TRANSFORMS.toBoolean([value]) === true));
+}
 
 /** Fail before reading fallback parameters if the same operation is named two different ways. */
 function assertConsistentOperation(archetype: ModelArchetype, extras: JsonRecord): void {
@@ -249,6 +258,9 @@ export function prepareHeadlessTaskParams(
   const { taskKind, vendorKey } = selected;
   const selection = resolveHeadlessMode(selected, extras);
   const { mode, modeSelection } = selection;
+  if (selection.wireArchetype && !isLayerSplitMode(mode) && requestsLayerSplit(selected, extras)) {
+    throw new ModeRouteMissingError(desktopT("modeInput.layerSplitWireMissing"));
+  }
   const { withDefaults, encodedNested } = encodeHeadlessExtras(extras, mappingDefaults, taskKind, selection, route, createBody);
   // 内部角色只由下方核量生成，直接调用和嵌套投影都不能提供或覆盖。
   if (route.sends === "script" && (withDefaults?.$nomiReferenceRoles !== undefined ||
@@ -269,8 +281,8 @@ export function prepareHeadlessTaskParams(
   }
   // ③ 参考键形态投影（既有值优先 → 渲染层已填 archetypeInput 时 no-op）。在缺参兜底之后做，看到的是合并后的 extras。
   if (typeof createBody === "undefined") return { extras: withDefaults };
-  const projected = headlessReferenceLowering(withDefaults, createBody, selected);
-  const lowered = projected.placedKeys.length ? withLoweredReferences(withDefaults || {}, projected) : withDefaults;
+  const { source, projected } = headlessReferenceLowering(withDefaults, createBody, selected);
+  const lowered = projected.placedKeys.length ? withLoweredReferences(source || {}, projected) : source;
   // ④ 这个方式收不收这一次的参数和输入（缺必需输入 / 依赖的槽没有 / 选项要的槽没有 / 参数组合 / 参考合计）：
   // 两个发送口都经这里，判在降级之后——数的是真要发出去的那几个键。规则只在 crossFieldConstraints 一处。
   // 互斥槽同时有料时，先按方式列表留下更靠前的一侧，再校验。接口要求省略另一边，不是整单拒发。
@@ -699,7 +711,7 @@ export function headlessReferenceOverlay(
   createBody: unknown,
   selected?: ParameterReferenceSelection,
 ): Readonly<Record<string, unknown>> {
-  return headlessReferenceLowering(extras, createBody, selected).snapshot();
+  return headlessReferenceLowering(extras, createBody, selected).projected.snapshot();
 }
 
 /** headless 参考的解析产物（`headlessReferenceOverlay` 的读法 + 唯一的降级函数）；超量在这里出网前拒。 */
@@ -707,31 +719,45 @@ function headlessReferenceLowering(
   extras: Record<string, unknown> | undefined,
   createBody: unknown,
   selected?: ParameterReferenceSelection,
-): LoweredGeneration {
-  const src = extras || {};
+): { source: JsonRecord | undefined; projected: LoweredGeneration } {
+  let src = extras || {};
   const bodyKeys = bodyReferencedParamKeys(createBody);
-  for (const key of bodyKeys) {
-    const detail = referenceKeyCapacityDeclarationFor(key, selected);
-    if (!detail || detail.max === undefined) continue;
-    // Renderer-produced archetypeInput is already capped by the shared slot writer;
-    // only caller-supplied body values are checked here.
-    assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(src[key]));
-  }
-
-  const archetypeInput = isJsonRecord(src.archetypeInput) ? src.archetypeInput : {};
+  let archetypeInput = isJsonRecord(src.archetypeInput) ? src.archetypeInput : {};
   const hasNonEmpty = (value: unknown): boolean =>
     value !== null && typeof value !== "undefined" && (
       (typeof value === "string" && value.trim() !== "") ||
       (Array.isArray(value) && value.length > 0) ||
       (typeof value !== "string" && !Array.isArray(value))
     );
+  const carried = carriedReferenceUrlsByFamily(src, selected);
+  for (const key of bodyKeys) {
+    const detail = referenceKeyCapacityDeclarationFor(key, selected);
+    if (!detail || detail.max === undefined) continue;
+    assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(src[key]));
+    if (detail.asArray && detail.max === 1) {
+      // 旧稿或直接调用也能填嵌套槽。单槽自身按元素核量，跨层同一张图只计一次。
+      assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(archetypeInput[key]));
+      const direct = referenceUrlsByFamily({ [key]: src[key] });
+      assertReferenceCapacity(detail.family, detail.max, new Set([...carried[detail.family], ...direct[detail.family]]).size);
+      // 已放进槽的值不经过后面的补位。两层都要守住单元素数组，嵌套空值不能盖掉有效来源。
+      if (typeof src[key] === "string" && hasNonEmpty(src[key])) src = { ...src, [key]: [src[key]] };
+      if (Object.hasOwn(archetypeInput, key) && (!hasNonEmpty(archetypeInput[key]) || typeof archetypeInput[key] === "string")) {
+        const value = archetypeInput[key];
+        archetypeInput = { ...archetypeInput };
+        if (hasNonEmpty(value)) archetypeInput[key] = [value];
+        else delete archetypeInput[key];
+        src = { ...src, archetypeInput };
+      }
+    }
+  }
+
   const normalized = referenceInputParams(src, selected);
   const frameUrl = (key: string): string | undefined =>
     typeof normalized[key] === "string" && (normalized[key] as string).trim() ? (normalized[key] as string).trim() : undefined;
   const firstFrame = frameUrl("first_frame_url");
   const lastFrame = frameUrl("last_frame_url");
   const lowered = lowerHeadlessReferences(createBody, {
-    carried: carriedReferenceUrlsByFamily(src, selected),
+    carried,
     placed: referenceUrlsByFamily({
       ...Object.fromEntries(bodyKeys.map(key => [key, src[key]])),
       ...archetypeInput,
@@ -742,5 +768,5 @@ function headlessReferenceLowering(
   }, selected);
   const problem = lowered.problems[0];
   if (problem) assertReferenceCapacity(problem.family, problem.max, problem.count);
-  return lowered.lowered;
+  return { source: extras ? src : undefined, projected: lowered.lowered };
 }

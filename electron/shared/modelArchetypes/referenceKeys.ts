@@ -42,6 +42,8 @@ export type ReferenceModelContext = Readonly<{
 
 export type ReferenceKeyCapacityDeclaration = ReferenceKeyDeclaration & Readonly<{
   max?: number;
+  /** 槽显式要求数组时，即使上限只有一张也要保留数组外壳。 */
+  asArray?: true;
   source: "model-declaration" | "key-shape-inference";
 }>;
 
@@ -198,13 +200,17 @@ const FRAME_REFERENCE_KEYS: ReadonlyMap<string, ReferenceFrameKind> = (() => {
   return frames;
 })();
 
-/** 一个参考键的值形状。`multiImage` 传这个键在当前模型上下文里的声明（容量声明可能按档案改写它）。 */
-export function referenceKeyShapeFor(key: string, multiImage = referenceKeyDeclarationFor(key)?.multiImage ?? false): ReferenceKeyShape {
+/** 有模型上下文时一并读槽的形状与容量；没有上下文时沿用键声明。 */
+export function referenceKeyShapeFor(
+  key: string,
+  declaration: ReferenceKeyCapacityDeclaration | boolean = referenceKeyDeclarationFor(key)?.multiImage ?? false,
+): ReferenceKeyShape {
   const normalized = key.trim();
   if (DERIVED_REFERENCE_CARRIER_KEYS.has(normalized)) return "derived";
   if (ROLE_OBJECT_REFERENCE_KEYS.has(normalized)) return "role-objects";
   if (CONTENT_ITEM_REFERENCE_KEYS.has(normalized)) return "content-items";
-  return multiImage || LIST_REFERENCE_KEYS.has(normalized) ? "list" : "single";
+  const asArray = typeof declaration === "boolean" ? declaration : declaration.asArray ?? declaration.multiImage;
+  return asArray || LIST_REFERENCE_KEYS.has(normalized) ? "list" : "single";
 }
 
 /** 这个键是否声明为首帧 / 尾帧位；null = 不带帧意图。 */
@@ -333,6 +339,7 @@ function modelDeclarationForModeKey(mode: ArchetypeMode, key: string): Reference
       multiImage: max === undefined
         ? sameFamily.length > 1 || sameFamily.some((slot) => slot.max === undefined && loweringAsArray(slot))
         : max > 1,
+      ...(max === 1 && sameFamily.some((slot) => slot.asArray === true) ? { asArray: true as const } : {}),
       ...(max === undefined ? {} : { max }),
       source: "model-declaration",
     };

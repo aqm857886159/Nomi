@@ -13,9 +13,11 @@ import {
   runReferenceGroups,
   runReferenceParameterAccepted,
   RunReferenceError,
+  type RunReferenceSlot,
   type RunReferenceGroup,
 } from "../shared/generationLowering/runReferences";
-import { comparableReferenceUrl } from "../catalog/outboundReferenceUrl";
+import { comparableReferenceUrl, comparableReferenceValues } from "../catalog/outboundReferenceUrl";
+import { isJsonRecord, readNestedRecord } from "../jsonUtils";
 import type { ProviderReferenceValueValidator } from "./generationProviderReferenceValue";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 
@@ -156,6 +158,7 @@ function assertResolvedReferences(
   mode: ArchetypeMode | null,
   combineKey: string | null,
   isDeliverable: ProviderReferenceValueValidator,
+  nativeSlots: readonly RunReferenceSlot[],
 ): void {
   const parameters = input.parameters;
   assertReferenceParameters(parameters, isDeliverable);
@@ -163,14 +166,16 @@ function assertResolvedReferences(
   if (input.references.length === 0) return;
   // 档案模式声明的合并槽可以是任意键（用户自写契约也能声明），它承载的就是这一整组参考。
   const combined = combineKey && !runReferenceGroupOf(combineKey) ? countOf(parameters[combineKey]) : 0;
+  const native = checkedSlotUrls(parameters, nativeSlots, isDeliverable);
   const imageAvailable = Math.max(
+    native.image_ref.length,
     referenceChannelCount(parameters, groupOf("list", "image_urls")),
     referenceChannelCount(parameters, groupOf("role-objects", "image_with_roles")),
     referenceChannelCount(parameters, groupOf("frame", "first_frame_url")) + referenceChannelCount(parameters, groupOf("frame", "last_frame_url")),
     combined,
     combineKey ? 0 : approvedSplitImageCount(input, mode),
   );
-  const videoAvailable = referenceChannelCount(parameters, groupOf("list", "video_urls"));
+  const videoAvailable = Math.max(native.source_video.length, referenceChannelCount(parameters, groupOf("list", "video_urls")));
   const audioAvailable = referenceChannelCount(parameters, groupOf("list", "audio_urls"));
   const required = { image: 0, video: 0, audio: 0, unknown: 0 };
   for (const reference of input.references) {
@@ -188,6 +193,8 @@ function assertResolvedReferences(
 }
 
 export type PlacedRunReferences = GenerationProviderRequestInputV1 & Readonly<{
+  /** 仅供核对批准的原素材，不进入模板参数。 */
+  nativeSlots: readonly RunReferenceSlot[];
   /** 这一步替合同参考写下的参数键（报「参数不支持」时按参考位称呼它们）。 */
   placedReferenceKeys: readonly string[];
   /** 画布携带键（首尾帧）：不是请求体参数，交给参数层推单图位 / 帧键。 */
@@ -227,6 +234,7 @@ export function placeRunReferences(
   if (mode) assertFrameModeTakesReferences(input.references, mode, archetype);
   let parameters = structuredClone(input.parameters);
   let placedReferenceKeys: readonly string[] = [];
+  let nativeSlots: readonly RunReferenceSlot[] = [];
   let carried: Record<string, unknown> = {};
   if (input.referenceUrls) {
     const urls = input.referenceUrls;
@@ -236,7 +244,7 @@ export function placeRunReferences(
       return { url, ...(reference.kind ? { kind: reference.kind } : {}), ...(reference.role ? { role: reference.role } : {}) };
     });
     try {
-      ({ parameters, placedKeys: placedReferenceKeys, carried } = placeApprovedRunReferences(parameters, approved, createBody, mode));
+      ({ parameters, placedKeys: placedReferenceKeys, carried, nativeSlots } = placeApprovedRunReferences(parameters, approved, createBody, mode));
     } catch (error) {
       if (!(error instanceof RunReferenceError)) throw error;
       if (error.reason === "not-in-use") {
@@ -246,8 +254,8 @@ export function placeRunReferences(
       throw new ApimartGenerationProviderError(error.message);
     }
   }
-  assertResolvedReferences({ ...input, parameters: { ...parameters, ...carried } }, mode, combineKey, isDeliverable);
-  return { ...input, parameters, placedReferenceKeys, carriedReferenceParameters: carried };
+  assertResolvedReferences({ ...input, parameters: { ...parameters, ...carried } }, mode, combineKey, isDeliverable, nativeSlots);
+  return { ...input, parameters, placedReferenceKeys, carriedReferenceParameters: carried, nativeSlots };
 }
 
 // Nomi 意图里的标量写法 → 线上标准写法。参考键不在这里：同一参考位的几种写法由 shared 声明表分组，
@@ -319,14 +327,27 @@ function collectProviderUrls(value: unknown, isDeliverable: ProviderReferenceVal
   return out;
 }
 
+/** 只核对当前声明写入的那一格，不拿其他字段里的同名地址补足。保留顺序和重复项。 */
+function checkedSlotUrls(parameters: JsonRecord, slots: readonly RunReferenceSlot[], isDeliverable: ProviderReferenceValueValidator) {
+  const checked: Record<RunReferenceSlot["kind"], string[]> = { image_ref: [], source_video: [] };
+  for (const slot of slots) {
+    const urls = collectProviderUrls(parameters[slot.key], isDeliverable);
+    if (urls.length !== slot.urls.length || urls.some((url, index) => url !== slot.urls[index])) {
+      throw new ApimartGenerationProviderError("catalog reference URL projection conflicts with approved references");
+    }
+    checked[slot.kind].push(...urls);
+  }
+  return checked;
+}
+
 /**
  * 这份参数里已经落位的**全部**参考 URL（跨所有参考通道）。
  * 空参考护栏（`imageEditGuardError`）读的是 headless extras 的标准键，而 Run 路的参考
  * 此刻可能已经落在 body 键上（`image_urls` / `image_with_roles` / `first_frame_image`…，按 shared 声明表分组），
  * 所以要把它们捞回来喂给那把共享的尺子——而不是在 Run 路另写一份「带没带参考」的判据。
  */
-export function resolvedReferenceUrls(parameters: Record<string, unknown>, isDeliverable: ProviderReferenceValueValidator): string[] {
-  const urls: string[] = [];
+export function resolvedReferenceUrls(parameters: Record<string, unknown>, isDeliverable: ProviderReferenceValueValidator, nativeSlots: readonly RunReferenceSlot[] = []): string[] {
+  const urls = Object.values(checkedSlotUrls(parameters, nativeSlots, isDeliverable)).flat();
   for (const group of runReferenceGroups()) collectProviderUrls(groupValue(parameters, group), isDeliverable, urls);
   return [...new Set(urls)];
 }
@@ -337,9 +358,22 @@ export function assertReferencesReachBody(
   parameters: Record<string, unknown>,
   body: JsonRecord,
   isDeliverable: ProviderReferenceValueValidator,
+  nativeSlots: readonly RunReferenceSlot[] = [],
 ): void {
   if (input.references.length === 0) return;
-  const parameterUrls: string[] = [];
+  const parameterUrls = Object.values(checkedSlotUrls(parameters, nativeSlots, isDeliverable)).flat();
+  for (const slot of nativeSlots) {
+    const expected = parameters[slot.key];
+    const first = Array.isArray(expected) ? expected[0] : undefined;
+    const field = readNestedRecord(body, slot.path);
+    // 混合内容按编码产物里的媒体类型取全组。按角色筛会漏掉多塞的一张首帧。
+    const actual = isJsonRecord(first) && Array.isArray(field)
+      ? field.filter((item) => isJsonRecord(item) && item.type === first.type)
+      : field;
+    if (!sameJson(comparableReferenceValues(actual), comparableReferenceValues(expected))) {
+      throw new ApimartGenerationProviderError("catalog mapping dropped a resolved reference");
+    }
+  }
   for (const group of runReferenceGroups()) collectProviderUrls(groupValue(parameters, group), isDeliverable, parameterUrls);
   if (parameterUrls.length < input.references.length) {
     throw new ApimartGenerationProviderError("catalog references must be resolved to provider URLs before submission");

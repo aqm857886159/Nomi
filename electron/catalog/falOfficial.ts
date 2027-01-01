@@ -109,6 +109,14 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
     mappings: [
       mapping("minimax/h3-max", "text_to_video", "t2v", "MiniMax H3-Max · 文生视频", "minimax/h3-max/text-to-video", { prompt: "{{request.prompt}}", duration: p("duration"), resolution: p("resolution"), seed: p("seed"), aspect_ratio: p("aspect_ratio"), enable_safety_checker: p("enable_safety_checker"), prompt_expansion_mode: p("prompt_expansion_mode") }, "video.url"),
       mapping("minimax/h3-max", "image_to_video", "i2v", "MiniMax H3-Max · 图生视频", "minimax/h3-max/image-to-video", { prompt: "{{request.prompt}}", image_url: p("first_frame_image"), end_image_url: p("last_frame_image"), duration: p("duration"), resolution: p("resolution"), seed: p("seed"), enable_safety_checker: p("enable_safety_checker"), prompt_expansion_mode: p("prompt_expansion_mode") }, "video.url"),
+      // https://fal.ai/models/minimax/h3-max/reference-to-video/api
+      // 提示词按 Image 1 / Video 1 / Audio 1 引用每类素材，原序透传，不能与 reference_conditions 混发。
+      mapping("minimax/h3-max", "image_to_video", "ref", "MiniMax H3-Max · 多模态参考", "minimax/h3-max/reference-to-video", {
+        prompt: "{{request.prompt}}",
+        reference_image_urls: p("reference_image_urls"), reference_video_urls: p("reference_video_urls"), reference_audio_urls: p("reference_audio_urls"),
+        duration: p("duration"), resolution: p("resolution"), aspect_ratio: p("aspect_ratio"), seed: p("seed"),
+        generate_audio: p("generate_audio"), enable_safety_checker: p("enable_safety_checker"), prompt_expansion_mode: p("prompt_expansion_mode"),
+      }, "video.url"),
     ],
   },
   {

@@ -41,6 +41,7 @@ const DURATION: ModelParameterControl = {
   key: "duration", label: "时长", type: "number", options: [], min: 4, max: 15, defaultValue: 6,
 };
 
+const RUNWAY_DURATION = { ...DURATION, min: 5 };
 export const MINIMAX_H3_ARCHETYPE: ModelArchetype = {
   // Runway 的 hailuo3 行原挂平台档案 runway-video（已删）；存量节点靠 legacyIds 迁到这里。
   legacyIds: ["runway-video"],
@@ -69,6 +70,7 @@ export const MINIMAX_H3_ARCHETYPE: ModelArchetype = {
       modelEnum: "minimax-h3/text-to-video",
       slots: [],
       params: [RESOLUTION, RATIO_REQUIRED, DURATION],
+      vendorParams: { runway: [RESOLUTION, RATIO_REQUIRED, RUNWAY_DURATION] },
     },
     {
       id: "i2v",
@@ -86,6 +88,7 @@ export const MINIMAX_H3_ARCHETYPE: ModelArchetype = {
         { kind: "last_frame", label: "尾帧", min: 0, max: 1, inputKey: "end_image_url", asArray: false },
       ],
       params: [DURATION],
+      vendorParams: { runway: [RESOLUTION, RATIO_ADAPTIVE, RUNWAY_DURATION] },
     },
     {
       id: "ref",
@@ -108,6 +111,7 @@ export const MINIMAX_H3_ARCHETYPE: ModelArchetype = {
         { kind: "audio_ref", label: "参考音频", min: 0, max: 3 },
       ],
       params: [RESOLUTION, RATIO_ADAPTIVE, DURATION],
+      vendorParams: { runway: [RESOLUTION, RATIO_ADAPTIVE, RUNWAY_DURATION] },
     },
   ],
 };

@@ -96,7 +96,7 @@ export const SEEDREAM_55_ARCHETYPE: ModelArchetype = {
       hint: "把一张图拆成底图 + 透明图层",
       promptRequired: false,
       transportTaskKind: "image_edit",
-      slots: [{ kind: "image_ref", label: "要拆的图", min: 1, max: 1, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "要拆的图", min: 1, max: 1, asArray: true, inputKey: "image_urls" }],
       params: LAYER_PARAMS,
       fixedParams: { [LAYER_SPLIT_WIRE_KEY]: "true" },
       layerSplit: { maxLayers: 100 },

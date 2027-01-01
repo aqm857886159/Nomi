@@ -31,7 +31,7 @@ import type { ImageUrlSlot } from '../../model/parameterReferenceSlots'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { normalizeReferenceListMeta } from './referenceList'
 import { readModePreference, withHumanModePreference } from './modePreference'
-import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
+import { isLayerSplitMode, layerSplitModeOf, layerSplitUnavailable, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
 import { taskSourceFor, validateModeConstraints } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { EDGE_MODE_SLOTS, referenceDemandForRole } from '../../../../../electron/shared/canvas/edgeAdmission'
@@ -163,6 +163,8 @@ export function sendArchetypeMode(
   references?: SuppliedReferences,
 ): ArchetypeMode {
   const resolved = references?.archetypeMode?.mode
+  // 换连接前算出的拆层任务仍要交给发送口核验，不能按 edit 意图匹配到普通改图。
+  if (resolved && isLayerSplitMode(resolved)) return layerSplitModeOf(archetype) ?? resolved
   // 跨档案迁移（同一模型换到另一家的档案）时方式 id 可能不同：按同一种意图对上。
   const matched = archetype.modes.find((mode) => mode.id === resolved?.id)
     ?? (resolved ? archetype.modes.find((mode) => mode.intent === resolved.intent) : undefined)
@@ -525,6 +527,9 @@ export function ensureArchetypeNodeMeta(
 ): Record<string, unknown> | null {
   const stored = readArchetypeNodeMeta(meta)
   if (stored && archetype.legacyIds?.includes(stored.id)) {
+    if (layerSplitUnavailable(archetype, readModePreference(archetype, meta))) {
+      return { ...meta, archetype: { ...storedArchetypeRecord(meta), id: archetype.id } }
+    }
     const mode = storedPreferenceMode(archetype, meta)
     const chosenBy = storedArchetypeRecord(meta).modeChosenBy
     return rewriteArchetypeRecord(preserveLegacyPixelRatio(meta, mode), archetype, mode.id, 'reconcile', chosenBy === undefined ? {} : { modeChosenBy: chosenBy })

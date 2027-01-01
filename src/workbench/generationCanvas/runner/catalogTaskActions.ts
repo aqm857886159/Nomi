@@ -164,14 +164,15 @@ function buildReferenceExtras(
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
-    // 档案写槽时会截到上限。上传列表里放不下的图界面会标「不会发」，不算超限；连线的图和视频、声音超了界面标不出来，严格校验的方式在截取前拒发。
+    // 档案写槽时会截到上限。严格校验的方式在截取前核对连线、视频和声音。
+    // 只收一份素材的严格方式和自定义方式，还要防止旧稿多图悄悄只发第一张。已搁置的图继续留在画布。
     const card = sentReferenceSlots(meta, mode, edgeReferences)
     const custom = sendMode.archetype.family === 'custom-capability'
     if (custom || mode.validateParameters) {
       const inImageSlot = card.slots[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
       const overflow = card.unused.filter((url) => !card.parked.includes(url))
       const refs = {
-        image: [...edgeReferences.referenceImages, ...inImageSlot, ...(custom ? overflow : [])],
+        image: [...edgeReferences.referenceImages, ...inImageSlot, ...(custom || mode.maxTotalReferences === 1 ? overflow : [])],
         video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
         audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
       }

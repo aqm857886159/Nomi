@@ -51,6 +51,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 }));
 
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
+import { modeThatFitsInputs } from "../shared/videoCapabilities/crossFieldConstraints";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { applyHeadlessParamDefaults, sendRouteFor, type SendRoute } from "./taskParams";
 import { selectTaskMapping, type ProfileKind } from "./types";
@@ -74,9 +75,8 @@ afterAll(() => capture.restore());
 
 type Cell = { where: string; outcome: string };
 
-function scan(route: SendRoute): { cells: Cell[]; noMapping: number } {
+function scan(route: SendRoute): Cell[] {
   const cells: Cell[] = [];
-  let noMapping = 0;
   for (const row of seeded.models) {
     const archetype = resolveModelArchetype({ modelKey: row.modelKey, modelAlias: row.modelAlias, vendorKey: row.vendorKey, meta: row.meta }, { variant: EVERY_VARIANT });
     if (!archetype) continue;
@@ -84,7 +84,6 @@ function scan(route: SendRoute): { cells: Cell[]; noMapping: number } {
       const taskKind = modeTransportFor(mode, archetype, row.vendorKey) as ProfileKind | undefined;
       if (!taskKind) continue;
       const mapping = selectTaskMapping(seeded.mappings, row.vendorKey, taskKind, row.modelKey, mode.id);
-      if (!mapping) noMapping++;
       const where = `${row.vendorKey}/${row.modelKey}/${mode.id}`;
       const extras = { modelKey: row.modelKey, archetype: { id: archetype.id, modeId: mode.id }, ...inputsAtFloor(mode) };
       let outcome = "sent";
@@ -96,28 +95,22 @@ function scan(route: SendRoute): { cells: Cell[]; noMapping: number } {
       cells.push({ where, outcome });
     }
   }
-  return { cells, noMapping };
+  return cells;
 }
-
-/** 请求体真没有这个方式要的那一族素材的位置：APIMart 上 Suno V5.5 只有文生音乐那条路（续写 / 翻唱的原曲放不进去）。 */
-// 图层分离：5.0 Pro 与 Runway / fal 共用档案，那两家的线缆不读 layer_decomposition——发出去只是一次普通改图，发送前拒（taskParams 图层分离那一句）。
-const ROUTE_MISSING = ["fal/bytedance/seedream/v5/pro/layers", "runway/seedream5_pro/layers"];
 
 /** 图层分离在自定义脚本接管时确定拒发（自定义脚本拿不到拆图层回执契约，入口与发送口统一拒收）。 */
 const SCRIPT_ROUTE_MISSING = [
   "apimart/doubao-seedream-5-0-pro/layers",
   "apimart/seedream-5-5/layers",
-  "fal/bytedance/seedream/v5/pro/layers",
-  "runway/seedream5_pro/layers",
 ];
 
 describe("性质：每个模型 × 每个方式，给足下限的素材，判定不许说「缺输入」", () => {
-  it("按 mapping body 发（看得清）：缺输入 0 格；「这家没有这个方式」只在点名的格子", () => {
-    const { cells } = scan(sendRouteFor(""));
-    const missing =cells.filter((cell) => cell.outcome === "mode_input_missing").map((cell) => cell.where);
+  it("按 mapping body 发（看得清）：不缺输入，也不缺通道", () => {
+    const cells = scan(sendRouteFor(""));
+    const missing = cells.filter((cell) => cell.outcome === "mode_input_missing").map((cell) => cell.where);
     const routeMissing = cells.filter((cell) => cell.outcome === "mode_route_missing").map((cell) => cell.where).sort();
     expect(missing).toEqual([]);
-    expect(routeMissing).toEqual(ROUTE_MISSING);
+    expect(routeMissing).toEqual([]);
     // 参考件数上限（assertReferenceCapacity）与任何发送前异常：全目录 0 格（含 Higgsfield DoP / RunningHub 首尾帧双图）。
     const others = cells.filter((cell) => cell.outcome.startsWith("other:")).map((cell) => cell.where).sort();
     expect(others).toEqual([]);
@@ -126,7 +119,7 @@ describe("性质：每个模型 × 每个方式，给足下限的素材，判定
   });
 
   it("自定义脚本接管（看不清）：除图层分离确定拒收外，其余格子确定拒收 0 格", () => {
-    const { cells } = scan(sendRouteFor("return 'x'"));
+    const cells = scan(sendRouteFor("return 'x'"));
     const missing = cells.filter((cell) => cell.outcome === "mode_input_missing").map((cell) => cell.where);
     const routeMissing = cells.filter((cell) => cell.outcome === "mode_route_missing").map((cell) => cell.where).sort();
     const others = cells.filter((cell) => cell.outcome.startsWith("other:")).map((cell) => cell.where).sort();
@@ -358,7 +351,7 @@ function standardKeys(refs: RunRef[]): Record<string, unknown> {
 
 type ShapeCell = { vendorKey: string; modelKey: string; modelAlias?: string | null; meta: unknown; archetype: ModelArchetype; mode: ArchetypeMode; taskKind: ProfileKind; shape: string; refs: RunRef[] };
 /** 全目录：内置每一行 × 档案每个方式（有派发路径的）× 上面几种「不够」的输入。 */
-function cells(): ShapeCell[] {
+function cells(shapesFor = inputShapes): ShapeCell[] {
   const out: ShapeCell[] = [];
   for (const row of seeded.models) {
     const archetype = resolveModelArchetype({ modelKey: row.modelKey, modelAlias: row.modelAlias, vendorKey: row.vendorKey, meta: row.meta }, { variant: EVERY_VARIANT });
@@ -366,7 +359,7 @@ function cells(): ShapeCell[] {
     for (const mode of archetype.modes) {
       const taskKind = modeTransportFor(mode, archetype, row.vendorKey) as ProfileKind | undefined;
       if (!taskKind || !selectTaskMapping(seeded.mappings, row.vendorKey, taskKind, row.modelKey, mode.id)?.create?.body) continue;
-      for (const [shape, refs] of inputShapes(mode)) out.push({ vendorKey: row.vendorKey, modelKey: row.modelKey, modelAlias: row.modelAlias, meta: row.meta, archetype, mode, taskKind, shape, refs });
+      for (const [shape, refs] of shapesFor(mode)) out.push({ vendorKey: row.vendorKey, modelKey: row.modelKey, modelAlias: row.modelAlias, meta: row.meta, archetype, mode, taskKind, shape, refs });
     }
   }
   return out;
@@ -406,6 +399,29 @@ const CJK = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
  * 改了再发走的那条：先按角色放参考，再进同一个入口）——验收线量到的三格是 Run 路按角色放参考那一步拒的，只扫入口本身量不到。
  */
 describe("性质：点名即可用——拒收原话点了名的方式，同一份输入只换方式号再发，不被任何发送前检查拒", () => {
+  it("首帧加普通参考图，按推荐换方式后两份素材都在最终请求", async () => {
+    const pairs = cells((mode) => mode.slots.some(slot => slot.kind === "first_frame")
+      && !mode.slots.some(slot => slot.kind === "image_ref")
+      ? [["首帧和普通参考图", [runRef("image", "first_frame", 1), runRef("image", "reference", 2)]]] : []);
+    const broken: string[] = [];
+    let suggested = 0;
+    for (const cell of pairs) {
+      const fits = modeThatFitsInputs(cell.archetype, cell.mode, { first_frame: 1, image_ref: 1 });
+      if (!fits) continue;
+      suggested++;
+      // frameModeReferenceRefusal 会说明首帧是否也要改为普通参考。只换角色，沿用两张获准素材。
+      if (!fits.slots.some(slot => slot.kind === "first_frame")) cell.refs[0]!.role = "reference";
+      const sent = await sendViaRun(cell, fits);
+      const body = JSON.stringify(sent.request?.body ?? {});
+      if (!sent.request || cell.refs.some(ref => !body.includes(ref.assetId))) {
+        broken.push(`${where(cell)} → ${fits.id}: ${sent.failure?.message ?? "请求缺少一张图"}`);
+      }
+    }
+    console.info(`[首帧加图] 推荐 ${suggested} 项，发送缺口 ${broken.length} 项`);
+    expect(suggested).toBeGreaterThan(50);
+    expect(broken).toEqual([]);
+  }, 240_000);
+
   it("Muse: two approved frame URLs plus 18 images survive the Run route; a 21st image never posts", async () => {
     const cell = cells().find(item => item.vendorKey === "apimart" && item.modelKey === "muse-video-ext" && item.mode.id === "first_last")!;
     const first = runRef("image", "first_frame", 1), last = runRef("image", "last_frame", 2);

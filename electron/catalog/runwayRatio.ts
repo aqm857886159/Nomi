@@ -13,7 +13,14 @@
  * 字段对账见 docs/research/2026-09-02-docaudit-fal-runway-etc.md。
  */
 import { landAspectRatio, readAspectRatioGeometry } from "../shared/aspectRatioValue";
-import { runwayVideoRatioEnumForModel } from "../shared/videoCapabilities/runwayWireFacts";
+import { RUNWAY_WAN_TIERS, runwayVideoRatioEnumForModel } from "../shared/videoCapabilities/runwayWireFacts";
+
+// 旧项目的 4:3、1:1、3:4 用短边命名。按同一清晰度档迁移，不能按接近默认像素面积来猜。
+const LEGACY_WAN_PIXELS = new Map([
+  ["640:480", "720:544"], ["480:480", "624:624"], ["480:640", "544:720"],
+  ["960:720", "1104:832"], ["720:720", "960:960"], ["720:960", "832:1104"],
+  ["1440:1080", "1648:1248"], ["1080:1080", "1440:1440"], ["1080:1440", "1248:1648"],
+]);
 
 /**
  * 单一 per-model Runway 视频 ratio 归一化点。ratio 已是该模型合法枚举成员 → 原样返回；否则交给全仓同一个落地
@@ -21,10 +28,16 @@ import { runwayVideoRatioEnumForModel } from "../shared/videoCapabilities/runway
  * Seedance 2.5 选 4:3、21:9 都会发成 1280:720。没有数字比例的写法（`adaptive`）按方形归一；
  * 方形也没有 → undefined（调用方据此 delete，让 Runway 用默认）。
  */
-export function normalizeRunwayVideoRatio(model: string, ratio: string): string | undefined {
+export function normalizeRunwayVideoRatio(model: string, ratio: string, hasPromptImage = false): string | undefined {
   const enumValues = runwayVideoRatioEnumForModel(model);
   if (!enumValues) return ratio || undefined; // 未建模的模型不动
-  const trimmed = ratio.trim();
+  let trimmed = ratio.trim();
+  if (model === "wan3") {
+    trimmed = LEGACY_WAN_PIXELS.get(trimmed) ?? trimmed;
+    if (hasPromptImage) {
+      return RUNWAY_WAN_TIERS.find(({ auto, pixels }) => auto === trimmed || pixels.includes(trimmed))?.auto ?? "auto_720p";
+    }
+  }
   if (!trimmed || enumValues.includes(trimmed)) return trimmed || undefined;
   const control = { key: "ratio", defaultValue: "1280:720", options: enumValues.map((value) => ({ value })) };
   const landed = landAspectRatio(readAspectRatioGeometry(trimmed) ? trimmed : "1:1", [control]);

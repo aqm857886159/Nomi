@@ -51,6 +51,7 @@ import {
   resolvedReferenceUrls,
   sameJson,
 } from "./apimartGenerationProjection";
+import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { archetypeModeForModel, videoArchetypeForModel, referenceCombineChannelFor } from "../shared/videoCapabilities/referenceChannels";
 import { standardizeExplicitRunReferences } from "../shared/generationLowering/runReferences";
 import { bodyReferencedParamKeys } from "../catalog/paramTranslate";
@@ -188,14 +189,17 @@ function projectionRequest(
   const createBody = selection.mapping.create.body;
   const { meta, kind, modelKey } = selection.model;
   const modeIdentity = { meta, kind, modelKey, vendorKey, modeId: input.modeId, variantId: input.variantId };
+  // 视频入口只返回视频或自写档案。改图、放大、图生 3D 也有显式登记的单图位，按请求选的方式读同一份声明。
+  const archetypeId = isJsonRecord(meta) ? meta.archetypeId : undefined;
+  const mode = archetypeModeForModel(modeIdentity) ?? (kind !== "video" && input.modeId && typeof archetypeId === "string"
+    ? resolveModelArchetype(modeIdentity, { variant: { variantId: input.variantId, modelId: modelKey } })
+      ?.modes.find(candidate => candidate.id === input.modeId) ?? null
+    : null);
   const combineKey = referenceCombineChannelFor({ ...modeIdentity, createBody })?.key ?? null;
   const isDeliverable = providerReferenceValueValidator(selection.vendor);
-  const projected = placeRunReferences(input, createBody, archetypeModeForModel(modeIdentity), combineKey, isDeliverable, videoArchetypeForModel(modeIdentity));
+  const projected = placeRunReferences(input, createBody, mode, combineKey, isDeliverable, videoArchetypeForModel(modeIdentity));
   const placed = normalizeParameters(projected.parameters, selection.mapping, projected.placedReferenceKeys);
   const parameters = { ...standardizeExplicitRunReferences(placed, bodyReferencedParamKeys(createBody)), ...projected.carriedReferenceParameters };
-  const archetypeId = selection.model.meta && typeof selection.model.meta === "object" && !Array.isArray(selection.model.meta)
-    ? (selection.model.meta as Record<string, unknown>).archetypeId
-    : undefined;
   let prepared: ReturnType<typeof prepareHeadlessTaskParams>;
   try {
     // 封进合同的变体随请求交给主人（extras.archetype.variantId，与画布路同口径；没有就不带）。与引擎 A（runtime.ts）、清单、第三闸同一份完整身份：自写能力合同声明的参考上限在这里（出网前）就拒。
@@ -232,7 +236,7 @@ function projectionRequest(
       .map((reference) => input.referenceUrls?.[spendReferenceKey(reference)])
       .filter((url): url is string => typeof url === "string" && Boolean(url.trim())),
     // 合同里显式写死的 canonical 参数（付款卡直接给 `image_urls` 的那条路）同样算数。
-    ...resolvedReferenceUrls(defaulted, isDeliverable),
+    ...resolvedReferenceUrls(defaulted, isDeliverable, projected.nativeSlots),
   ])];
   const guardError = imageEditGuardError(
     selection.mapping.taskKind,
@@ -266,7 +270,7 @@ function projectionRequest(
   const transformed = record(profileBodySnapshot(sealed), vendorKey, "transformed catalog request");
   assertNoProjectionCredential(transformed, vendorKey);
   assertReferenceParameters(transformed, isDeliverable);
-  assertReferencesReachBody(input, defaulted, transformed, isDeliverable);
+  assertReferencesReachBody(input, defaulted, transformed, isDeliverable, projected.nativeSlots);
   return { body: transformed, sealed, request };
 }
 

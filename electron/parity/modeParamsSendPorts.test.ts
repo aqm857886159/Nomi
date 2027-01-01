@@ -3,7 +3,7 @@
  *
  * - 第 5 条：同一节点，渲染层 buildCatalogTaskRequest 冻结的请求里，档案管辖的键 ⊆ 这次实际发出的方式声明的键；
  *   主进程 applyHeadlessParamDefaults 对同一份请求再过一遍，管辖键逐值不变（幂等，所以批的 = 发的）。
- * - 尺子 paramsKeysByMode 里画布路剩下的 6 个 happyhorse「X → 编辑」样本是量具假象：画布按输入现算方式，
+ * - 尺子 paramsKeysByMode 里画布路剩下的 3 个 KIE happyhorse「X → 编辑」样本是量具假象：画布按输入现算方式，
  *   没有源视频时发出去的是文生，不是编辑。这里正面证明它们真正发出去的请求只含文生声明的键。
  * - 第 9 条：带变体的节点，渲染层和主进程按同一个变体特化（主进程以前漏了变体特化）。
  */
@@ -32,7 +32,6 @@ import variantsSnapshot from "./modeParamsVariants.snapshot.json";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
 import { applyHeadlessParamDefaults } from "../catalog/taskParams";
-import { ModeRouteMissingError } from "../catalog/modeInputRefusal";
 import { selectTaskMapping, type Mapping } from "../catalog/types";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
@@ -128,7 +127,6 @@ describe("方式参数 owner：渲染层与主进程是同一份答案", () => {
   it("每个多方式档案 × 目录行 × 方式：冻结请求只含这次发出方式声明的键；主进程再过一遍管辖键逐值不变", () => {
     const leaks: string[] = [];
     const diffs: string[] = [];
-    const layerSplitRefused: string[] = [];
     const archetypes = new Set<string>();
     let checked = 0;
     for (const { row, archetype } of multiModeRows()) {
@@ -151,8 +149,6 @@ describe("方式参数 owner：渲染层与主进程是同一份答案", () => {
         } catch (error) {
           // 能力声明闸拒发的组合与本卡无关（两边都不发），只记不比。
           if (/capabilit|声明/i.test((error as Error).message)) continue;
-          // 这一家的线缆拆不了图层：发送前拒（两边都不发），点名冻结在下面。
-          if (error instanceof ModeRouteMissingError && mode.layerSplit) { layerSplitRefused.push(`${row.vendorKey}/${row.modelKey}/${mode.id}`); continue; }
           throw error;
         }
         if (governedProjection(extras, governed, wireStringKeys) !== governedProjection(main, governed, wireStringKeys)) {
@@ -168,8 +164,6 @@ describe("方式参数 owner：渲染层与主进程是同一份答案", () => {
     }
     expect(leaks).toEqual([]);
     expect(diffs).toEqual([]);
-    // 5.0 Pro 与 Runway / fal 共用档案，那两家的线缆不读 layer_decomposition（与 taskParams.modeInputRoutes 同一份点名）。
-    expect(layerSplitRefused.sort()).toEqual(["fal/bytedance/seedream/v5/pro/layers", "runway/seedream5_pro/layers"]);
     expect(archetypes.size).toBeGreaterThan(20);
     expect(checked).toBeGreaterThan(100);
   });
@@ -190,10 +184,9 @@ function bodyOf(record: OutboundRecord): Record<string, unknown> {
   return out;
 }
 
-describe("参数键对比尺画布路剩下的 6 个 happyhorse「X → 编辑」样本：真正发出去的是文生，只含文生声明的键", () => {
+describe("参数键对比尺画布路剩下的 3 个 KIE happyhorse「X → 编辑」样本：真正发出去的是文生，只含文生声明的键", () => {
   const SAMPLES = [
     ["kie", "happyhorse", "i2v"], ["kie", "happyhorse", "ref"], ["kie", "happyhorse", "t2v"],
-    ["runway", "happyhorse_1_0", "i2v"], ["runway", "happyhorse_1_0", "ref"], ["runway", "happyhorse_1_0", "t2v"],
   ] as const;
   for (const [vendorKey, modelKey, fromModeId] of SAMPLES) {
     it(`happyhorse|${vendorKey}|${modelKey}|${fromModeId}->edit`, async () => {

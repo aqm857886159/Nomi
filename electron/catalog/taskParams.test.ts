@@ -2,9 +2,80 @@ import { describe, it, expect } from "vitest";
 import { applyHeadlessParamDefaults, taskTemplateParams, headlessReferenceOverlay } from "./taskParams";
 import { hasImageEditReferences, firstReferenceImage } from "./taskParamsReferences";
 import { unreachableReferenceLabels, imageEditGuardError, NO_MAPPING_FALLBACK_BODY } from "./taskParamsGuard";
-import { referenceKeyDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
+import { referenceKeyCapacityDeclarationFor, referenceKeyDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
 import { modelReferenceSelection } from "./modelCatalogListing";
 import { desktopT } from "../desktopStrings";
+import { APIMART_IMAGE_MODELS } from "./apimartImages";
+import { FAL_OFFICIAL_MODELS } from "./falOfficial";
+import { RUNWAY_IMAGE_SPECS, runwayImageModel } from "./runwayImage";
+import { ModeRouteMissingError } from "./modeInputRefusal";
+
+describe("图层分离不能降级为普通改图", () => {
+  const source = "https://example.invalid/source.png";
+  const id = "seedream-5-pro";
+  const fal = FAL_OFFICIAL_MODELS.find((row) => row.modelKey === "bytedance/seedream/v5/pro")!;
+  const runway = runwayImageModel(RUNWAY_IMAGE_SPECS.find((spec) => spec.modelKey === "seedream5_pro")!);
+  function prepare(vendorKey: string, row: typeof fal | typeof runway | (typeof APIMART_IMAGE_MODELS)[number], modeId: string | undefined, extra: Record<string, unknown> = {}) {
+    const { modelKey, archetypeId } = row;
+    const { create } = row.mappings.find((mapping) => mapping.taskKind === "image_edit")!;
+    return applyHeadlessParamDefaults(
+      { modelKey, referenceImages: [source], archetype: { id: archetypeId, modeId }, ...extra },
+      { vendorKey, modelKey, modelMeta: { archetypeId }, modeId, taskKind: "image_edit" },
+      create.defaultParams, create.body,
+    );
+  }
+  it.each([["fal", fal], ["runway", runway]] as const)("%s 的普通接口拒收旧拆层意图，普通改图仍带原图", (vendor, model) => {
+    expect(() => prepare(vendor, model, "layers")).toThrow(ModeRouteMissingError);
+    expect(() => prepare(vendor, model, "edit", { archetype: { id, modeId: "layers" } })).toThrow(ModeRouteMissingError);
+    expect(() => prepare(vendor, model, undefined, { layer_decomposition: "true" })).toThrow(ModeRouteMissingError);
+    expect(() => prepare(vendor, model, "edit", { archetypeInput: { layer_decomposition: true } })).toThrow(ModeRouteMissingError);
+    expect(prepare(vendor, model, "edit", { layer_decomposition: "false" })).toMatchObject({ image_urls: [source] });
+  });
+  it.each(["doubao-seedream-5-0-pro", "seedream-5-5"])("APIMart %s 拆层只收单元素图片数组，普通改图不发拆层开关", (modelKey) => {
+    const apimart = APIMART_IMAGE_MODELS.find((row) => row.modelKey === modelKey)!;
+    const context = { vendorKey: "apimart", modelKey, archetypeId: apimart.archetypeId, modeId: "layers", taskKind: "image_edit" };
+    expect(referenceKeyCapacityDeclarationFor("image_urls", context)).toMatchObject({ max: 1, multiImage: false });
+    expect(prepare("apimart", apimart, "layers")).toMatchObject({ layer_decomposition: "true", image_urls: [source] });
+    expect(prepare("apimart", apimart, "edit")).not.toHaveProperty("layer_decomposition");
+    const pair = [source, "https://example.invalid/second.png"];
+    for (const extra of [{ referenceImages: pair }, { image_urls: pair }, { archetypeInput: { image_urls: pair } },
+      { archetypeInput: { image_urls: [pair[1]] } }]) {
+      expect(() => prepare("apimart", apimart, "layers", extra)).toThrow(expect.objectContaining({ refusalCode: "reference-limit-exceeded" }));
+    }
+  });
+  it.each([
+    ["直接传一张", { image_urls: source }],
+    ["嵌套传一张", { archetypeInput: { image_urls: source } }],
+    ["顶层一张、嵌套空数组", { image_urls: [source], archetypeInput: { image_urls: [] } }],
+    ["标准图加空嵌套", { referenceImages: [source], archetypeInput: { image_urls: [] } }],
+  ] as const)("单件数组槽在最后写入仍是数组：%s", (_, fields) => {
+    const row = APIMART_IMAGE_MODELS.find((item) => item.modelKey === "seedream-5-5")!;
+    const extras = prepare("apimart", row, "layers", { referenceImages: undefined, ...fields });
+    const selected = { vendorKey: "apimart", modelKey: row.modelKey, modelMeta: { archetypeId: row.archetypeId }, modeId: "layers", taskKind: "image_edit" };
+    expect(taskTemplateParams({ extras }, selected).image_urls).toEqual([source]);
+  });
+  it("没有内置档案的自定义模型仍能读自己的同名参数", () => {
+    const extras = applyHeadlessParamDefaults({ layer_decomposition: true }, { vendorKey: "custom", modelKey: "custom-edit", taskKind: "image_edit" }, undefined);
+    expect(extras?.layer_decomposition).toBe(true);
+  });
+  it("同图跨标准、顶层、嵌套三处携带仍只算一张", () => {
+    const apimart = APIMART_IMAGE_MODELS.find((row) => row.modelKey === "doubao-seedream-5-0-pro")!;
+    const placed = { image_urls: [source] };
+    expect(prepare("apimart", apimart, "layers", { ...placed, archetypeInput: placed })).toMatchObject({
+      layer_decomposition: "true", archetypeInput: placed,
+    });
+  });
+  it("同样限一张图，Gen4 使用单值，HappyHorse 依槽声明使用单元素数组", () => {
+    const one = { referenceImages: [source] };
+    const context = { modeId: "i2v", taskKind: "image_to_video" };
+    expect(headlessReferenceOverlay(one, { image_url: "{{request.params.image_url}}" }, {
+      ...context, modelKey: "gen4.5", vendorKey: "runway", modelMeta: { archetypeId: "runway-gen4.5" },
+    })).toEqual({ image_url: source });
+    expect(headlessReferenceOverlay(one, { image_urls: "{{request.params.image_urls}}" }, {
+      ...context, vendorKey: "kie", modelKey: "happyhorse", modelMeta: { archetypeId: "happyhorse" },
+    })).toEqual({ image_urls: [source] });
+  });
+});
 
 // 「接入即验证」的零额度一环：在不真跑、不花额度的前提下，核对"摊平给模板的参数"是否完整、类型对。
 // 这些坑都只在真实参数构建里暴露（实测）：① duration 是数字被 firstString 吞成 ""；
