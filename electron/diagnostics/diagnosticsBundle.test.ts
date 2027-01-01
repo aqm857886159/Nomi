@@ -2,7 +2,7 @@
 //
 // 最重要的一条不是「包里有什么」，而是「包里**没有**什么」——密钥、提示词产物、
 // 未被声明的东西。所以这里每一条断言都成对：该在的在、不该在的一个字都找不到。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -265,6 +265,52 @@ const ROWS = [
 ].filter((row): row is NonNullable<typeof row> => row !== null);
 
 describe("卡顿时间线的三态（清单要明着说）", () => {
+  describe("从磁盘读回两代时间线", () => {
+    const current = () => path.join(root, STALL_TIMELINE_FILE);
+    const previous = () => current().replace(/\.log$/, ".1.log");
+
+    it.each(["目录", "两代都是目录", "上代为空且当前是目录", "打开失败"])("%s：监视器开关都不能推断没有记录", (fault) => {
+      if (fault === "两代都是目录") fs.mkdirSync(previous());
+      if (fault === "上代为空且当前是目录") write(previous(), "");
+      if (fault === "打开失败") write(current(), "");
+      else fs.mkdirSync(current());
+      const open = fs.openSync;
+      const denied = fault === "打开失败" ? vi.spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
+        if (file === current()) throw Object.assign(new Error("denied"), { code: "EACCES" });
+        return open(file, flags, mode);
+      }) : undefined;
+      let read: ReturnType<typeof readStallTimeline>;
+      try { read = readStallTimeline(root); } finally { denied?.mockRestore(); }
+      for (const running of [true, false]) {
+        const monitor = running ? { running, rowsThisSession: 0 } : { running, reason: "install-failed" as const, rowsThisSession: 0 };
+        const { files, manifest } = build({ stallTimeline: { monitor, read } });
+        const report = manifest.stallTimeline;
+        expect(report).toMatchObject({ file: "unreadable", rows: 0, droppedLines: 0, state: running ? "none-this-session" : "monitor-not-running" });
+        if (!running) expect(report.reason).toBe("install-failed");
+        expect.soft(report.note).toContain("无法读取");
+        expect.soft(report.note).not.toMatch(/还没有时间线文件|没有以前的记录|本次没记到/);
+        expect(report.note).not.toContain(root);
+        expect(files["stall-timeline.jsonl"]).toBeUndefined();
+      }
+    });
+
+    it("内容正好等于旧错误标记也是一行坏数据", () => {
+      write(current(), "\u0000unreadable");
+      expect(readStallTimeline(root)).toEqual({ file: "present", rows: [], droppedLines: 1 });
+    });
+
+    it.each(["当前", "上一代", "都可读"])("两代轮换，%s 可读时保留有效行", (which) => {
+      const expected = which === "都可读" ? ROWS : [which === "当前" ? ROWS[0] : ROWS[1]];
+      if (which === "上一代") fs.mkdirSync(current());
+      else write(current(), JSON.stringify(ROWS[0]));
+      if (which === "当前") fs.mkdirSync(previous());
+      else write(previous(), JSON.stringify(ROWS[1]));
+      const { files, manifest } = build({ stallTimeline: { ...NO_TIMELINE, read: readStallTimeline(root) } });
+      expect(manifest.stallTimeline).toMatchObject({ state: "recorded", file: "present", rows: expected.length, droppedLines: 0 });
+      expect(strFromU8(files["stall-timeline.jsonl"]).trim().split("\n").map(line => JSON.parse(line))).toEqual(expected);
+    });
+  });
+
   it("有记录：行进包（重新序列化过的合格行），清单写行数和本次启动几行", () => {
     const { files, manifest } = build({ stallTimeline: { monitor: { running: true, rowsThisSession: 2 }, read: { rows: ROWS, droppedLines: 0, file: "present" } } });
     expect(manifest.stallTimeline).toMatchObject({ state: "recorded", file: "present", rows: 2, rowsThisSession: 2, droppedLines: 0 });
