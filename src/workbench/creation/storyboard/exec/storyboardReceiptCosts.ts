@@ -95,7 +95,7 @@ export async function readAgentPricedOverview(input: { documentId?: string } = {
           ...(aspect ? { aspect } : {}),
           ...(model ? { model } : {}),
           ...(cost ? { cost } : {}),
-          stored: fieldsOf(shot),
+          stored: { 'params.aspect_ratio': fieldsOf(shot)['params.aspect_ratio'], modelKey: shot.modelKey, modelVendor: shot.modelVendor },
         }
       }),
       ...(totalCost ? { totalCost } : {}),
