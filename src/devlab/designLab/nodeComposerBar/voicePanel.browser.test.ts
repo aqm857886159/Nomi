@@ -5,6 +5,7 @@ import postcss from 'postcss'
 import tailwindcss from 'tailwindcss'
 import { expect, it } from 'vitest'
 import tailwindConfig from '../../../../tailwind.config'
+import i18n from '../../../i18n'
 import { bundleProduct, openProductPage } from '../../../design/productPage.testkit'
 
 const host = `
@@ -36,7 +37,8 @@ it('700 × 720 · 先认人再调声。六个音色一屏看完，长名单过�
   const styles = [readFileSync(require.resolve('@mantine/core/styles.css'), 'utf8'), css.css]
   const browser = await chromium.launch()
   try {
-    for (const [lang, theme, empty] of [['zh-CN', 'light', '选音色'], ['en', 'dark', 'Choose a voice']] as const) {
+    for (const [lang, theme] of [['zh-CN', 'light'], ['en', 'dark']] as const) {
+      const empty = i18n.getFixedT(lang)('generationCommon.parameters.pickVoice')
       const page = await browser.newPage({ viewport: { width: 700, height: 720 }, locale: lang })
       page.setDefaultTimeout(6000)
       await openProductPage(page, { styles, scripts: [
