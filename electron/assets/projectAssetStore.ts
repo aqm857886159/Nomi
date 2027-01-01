@@ -21,6 +21,7 @@ import {
   canonicalAssetFileName,
   assetKindFromContentType,
   localAssetUrl,
+  readLocalAssetAddress,
   stableAssetId,
 } from "./assetPaths";
 import { finalizeAssetMeta, type MoveAssetFileMeta } from "./assetSourceEvidence";
@@ -408,6 +409,17 @@ export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]
 type ProjectReferenceOriginal = Readonly<{ id: string; url: string }>;
 
 /** The project's original-file index also recognizes unambiguous saved provider aliases. */
+/** 这个本机地址此刻就指着这个项目里的一份素材：它自己就是原件，认它不用翻整个素材库。 */
+export function isStoredProjectAsset(projectId: string, address: string): boolean {
+  const local = readLocalAssetAddress(address);
+  if (!local || local.projectId !== projectId || localAssetUrl(projectId, local.relativePath) !== address) return false;
+  const projectDir = projectDirById(projectId);
+  if (!projectDir) return false;
+  const file = path.resolve(projectDir, local.relativePath);
+  if (!file.startsWith(path.resolve(projectDir, "assets") + path.sep) || isStoredAssetPreviewPath(file)) return false;
+  return fs.statSync(file, { throwIfNoEntry: false })?.isFile() === true;
+}
+
 export function readProjectReferenceOriginals(projectId: string): Readonly<{
   byId: ReadonlyMap<string, ProjectReferenceOriginal>;
   byAddress: ReadonlyMap<string, ProjectReferenceOriginal | null>;

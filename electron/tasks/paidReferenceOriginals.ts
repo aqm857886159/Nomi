@@ -1,4 +1,4 @@
-import { readProjectReferenceOriginals } from "../assets/projectAssetStore";
+import { isStoredProjectAsset, readProjectReferenceOriginals } from "../assets/projectAssetStore";
 import { readLocalAssetAddress } from "../assets/assetPaths";
 import { isReferenceUrl } from "../catalog/taskParamsReferences";
 import { desktopT } from "../desktopStrings";
@@ -37,7 +37,14 @@ export function resolvePaidReferenceOriginals(
   function resolve(address: string): string {
     const given = address.trim(), alias = withoutCanvasView(given);
     // 不在项目里的单（试模型）：本机地址自己写着它是哪个项目的，照它去找原件，不能当场说找不到。
-    registry ??= readProjectReferenceOriginals(projectId || readLocalAssetAddress(alias)?.projectId || "");
+    const owner = projectId || readLocalAssetAddress(alias)?.projectId || "";
+    // 现在就在项目里的原件：地址照旧（缩小视图换回它的文件）。只有认老地址、小图时才建一次全库的表。
+    if (!isCanvasPreviewAddress(alias) && isStoredProjectAsset(owner, alias)) {
+      const kept = alias === given ? address : alias;
+      normalized.set(given, kept);
+      return kept;
+    }
+    registry ??= readProjectReferenceOriginals(owner);
     const original = registry.byAddress.get(alias)?.url
       ?? (isCanvasPreviewAddress(alias)
         ? originalBesidePreview(alias, [...registry.byId.values()].map(asset => asset.url))
