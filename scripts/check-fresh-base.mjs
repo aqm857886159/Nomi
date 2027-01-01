@@ -38,12 +38,19 @@ function freshComparison(head, cwd) {
   return { base, shared }
 }
 
+function hasRef(cwd, ref) {
+  try { git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], cwd); return true } catch { return false }
+}
+
 export function freshBaseRef(head = 'HEAD', cwd = process.cwd()) {
   return freshComparison(head, cwd).base
 }
 
 // 已有请求以 GitHub 的目标为准。只有尚无目标时才沿用本地发版分支识别。
-export function prMergeBase(cwd, head, target) {
+// 目标是 main 时和本机 origin/main 取共同祖先：请求记的那个提交号要到下一次推送才更新，分支并过主线以后它是旧的，
+// 主线的改动会全算到这份请求头上。本机没有 origin/main 才退回请求记的。
+export function prMergeBase(cwd, head, target, targetBranch) {
+  if (targetBranch === 'main' && hasRef(cwd, 'origin/main')) return mergeBase(cwd, head, 'origin/main')
   return target ? mergeBase(cwd, head, target) : freshComparison(head, cwd).shared
 }
 

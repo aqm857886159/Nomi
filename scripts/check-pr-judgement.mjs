@@ -46,10 +46,10 @@ function resolveHead() {
   return 'HEAD'
 }
 
-function resolveBase(headRef, target) {
+function resolveBase(headRef, target, targetBranch) {
   const explicit = process.env.PR_JUDGEMENT_BASE_REF?.trim()
   if (explicit && !/^0+$/.test(explicit)) return baseRevision(repoRoot, explicit)
-  if (target) return prMergeBase(repoRoot, headRef, target)
+  if (target) return prMergeBase(repoRoot, headRef, target, targetBranch)
   try { return prMergeBase(repoRoot, headRef) } catch { return null }
 }
 
@@ -93,7 +93,7 @@ function main() {
     console.log(`⏭️ PR 正文判据跳过（${pr.reason}）`)
     return 0
   }
-  const base = resolveBase(headRef, pr.baseRefOid)
+  const base = resolveBase(headRef, pr.baseRefOid, pr.baseRefName)
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
   const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }

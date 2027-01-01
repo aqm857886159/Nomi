@@ -155,6 +155,12 @@ test('单一目标带回可信基线，正文不能指定起点，正式请求�
   const push = (changes) => decide({ drafts: () => [{ ...formalPull, body: 'PR_JUDGEMENT_BASE_REF=HEAD', ...changes }], read: () => '[]' })
   assert.equal(push({}).pullRequest.baseRefOid, formalPull.baseRefOid)
   assert.equal(push({ draft: true }).baseRefOid, formalPull.baseRefOid)
+  // 目标分支名要一路带到算文件的那一处，少带一段就又退回请求记的旧提交。
+  assert.equal(push({ baseRefName: 'main' }).pullRequest.baseRefName, 'main')
+  assert.equal(push({ draft: true, baseRefName: 'main' }).baseRefName, 'main')
+  const branchNames = []
+  overLive({ drafts: () => [{ ...formalPull, baseRefName: 'main' }], checkBase: () => {}, changedFiles: (_target, name) => { branchNames.push(name); return ['docs/notes.md'] } })
+  assert.deepEqual(branchNames, ['main'])
   for (const baseRefOid of [undefined, 'HEAD', '0'.repeat(40)]) assert.equal(push({ baseRefOid }).pullRequest.required, true)
   const targets = []
   overLive({
