@@ -7,7 +7,7 @@ import { stableShotId } from '../../../../../electron/shared/storyboard/storyboa
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { encodeMention, hasMentions, parsePromptSegments } from '../../../assets/promptMentions'
 import { autoReferencePlan, projectReferenceWave, referenceImages, type StoryboardModelDefaults } from './storyboardReferencePlan'
-export { autoReferencePlan, autoReferenceShot, autoReferencedMode, imageReferenceMode, type ReadyAnchorImage, type StoryboardModelDefaults } from './storyboardReferencePlan'
+export { autoReferencePlan, autoReferencedMode, imageReferenceMode, type StoryboardModelDefaults } from './storyboardReferencePlan'
 
 /** Editor effects and the reference-to-shot phase boundary share the same ready/settled census. */
 function canvasReferenceInputs(
