@@ -552,6 +552,8 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   提示词增强: 'Enhance prompt',
   开启: 'On',
   关闭: 'Off',
+  '参考图（最多 50 张）+ 参考视频（最多 10 段）+ 参考音频（最多 10 段）；提示词必填':
+    'Use up to 50 images, 10 videos and 10 audio clips. A prompt is required.',
   '参考图（最多 10 张）+ 参考视频（最多 5 段）+ 参考音频（最多 5 段）；提示词必填':
     'Reference images (up to 10), videos (up to 5), and audio clips (up to 5); prompt required',
   '源视频 + 提示词改写（长度与比例跟随源视频）': 'Source video + prompt rewrite (duration and aspect ratio follow the source)',

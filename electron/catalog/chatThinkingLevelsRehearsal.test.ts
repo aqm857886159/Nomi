@@ -210,7 +210,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
 
     const budgetCapped = await runThinkingLevelsRehearsal({
       tier: 'single',
-      credential: 'sk-never-sent',
+      send: async () => { throw new Error('must not be sent'); },
       modelKeys: ['claude-fable-5.1'],
       maxBudgetUsd: 0.0001,
       maxOutputTokens: 1024,
@@ -228,7 +228,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
       await expect(
         runThinkingLevelsRehearsal({
           tier: 'single',
-          credential: 'sk-never-sent',
+          send: async () => { throw new Error('must not be sent'); },
           modelKeys: ['claude-fable-5.1'],
           maxBudgetUsd: 0.0001,
           pricingOverrides: {
@@ -243,7 +243,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
       await expect(
         runThinkingLevelsRehearsal({
           tier: 'single',
-          credential: 'sk-never-sent',
+          send: async () => { throw new Error('must not be sent'); },
           modelKeys: ['claude-fable-5.1'],
           pricingOverrides: { 'claude-fable-5.1': undefined },
         }),
@@ -252,6 +252,10 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
     } finally {
       fetchSpy.mockRestore();
     }
+
+    // The paid tier has no network path of its own: without the app's sender it refuses before anything runs.
+    await expect(runThinkingLevelsRehearsal({ tier: 'single', modelKeys: ['deepseek-v4-pro'] }))
+      .rejects.toThrow(/starts from tests\/ux\/chat-thinking-levels\.paid\.mjs/);
 
     // 1) Missing pricing fails closed (never $0 fallback).
     expect(() => estimateMaxCallCostUsd(undefined, 1024)).toThrow(/pricing_missing/);
@@ -324,7 +328,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
       ).rejects.toThrow(/pricing_missing/);
       expect(noUsageServerHits).toBe(0);
 
-      // Fable at 8192 tokens with $0.50 cap: req 1 omits usage → charged $0.32968; req 2 projected $0.65936 > $0.50 → blocked!
+      // Fable at 8192 tokens with $0.50 cap: req 1 omits usage → charged $0.391495; req 2 projected $0.78299 > $0.50 → blocked!
       const report = await runThinkingLevelsRehearsal({
         tier: 'mock',
         modelKeys: ['claude-fable-5.1'],
@@ -338,11 +342,11 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
       expect(report.passed).toBe(false);
       expect(report.models[0]?.low.inputTokens).toBeNull();
       expect(report.models[0]?.low.outputTokens).toBeNull();
-      expect(report.models[0]?.low.estimatedCostUsd).toBeCloseTo(0.32968, 6);
+      expect(report.models[0]?.low.estimatedCostUsd).toBeCloseTo(0.391495, 6);
       expect(report.models[0]?.high.requestCount).toBe(0);
       expect(report.models[0]?.high.estimatedCostUsd).toBe(0);
-      expect(report.models[0]?.high.error).toMatch(/^budget_exceeded:.*0\.659360/);
-      expect(report.totalEstimatedCostUsd).toBeCloseTo(0.32968, 6);
+      expect(report.models[0]?.high.error).toMatch(/^budget_exceeded:.*0\.782990/);
+      expect(report.totalEstimatedCostUsd).toBeCloseTo(0.391495, 6);
       expect(report.totalEstimatedCostUsd).toBeLessThanOrEqual(0.5);
     } finally {
       await new Promise<void>((resolve, reject) => {

@@ -1,5 +1,6 @@
 import type { GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import { dismissedFailure, landedRecord, nodeProgressChangesRecovery, nodeRunOutcomePatch, projectNodeDisplay, type LandedNodeOutcome } from './nodeRunOutcome'
+import { makeRoomForGrownResult, markResultLanded } from './makeRoomForGrownResult'
 import { createRunId } from './canvasIds'
 import { bumpPersistRevision } from './canvasGuards'
 import { getRunDurationSeconds, mergeRunRecord } from './runRecordHelpers'
@@ -88,6 +89,7 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
     const outcome: LandedNodeOutcome = { kind: 'result', result, ...(mediaDimensions ? { mediaDimensions } : {}), ...(runId ? { runId } : {}) }
     let changed = false
     let landed: LandedNodeOutcome | undefined
+    const before = get().nodes.find((candidate) => candidate.id === nodeId)
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
@@ -98,7 +100,10 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
       bumpPersistRevision(state)
       changed = true
     })
-    if (changed) emitRunUpdated(nodeId, landed)
+    if (!changed || !before) return
+    emitRunUpdated(nodeId, landed)
+    markResultLanded(nodeId)
+    makeRoomForGrownResult(set, get, before)
   },
   holdRunOutcome: (nodeId, outcome) => {
     // 节点在就不是「暂存」：调用方应走对应的落地动作。

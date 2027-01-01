@@ -9,13 +9,19 @@ export function readAspect(node: GenerationCanvasNode | undefined): string | nul
   return normalizeAspectRatioToWH(nodeAspectRatioValue(node))
 }
 
+/** 这一次要它出几秒，只读参数。花钱前说的是这个数；没定或「自动」= null。 */
+export function requestedDurationSeconds(node: GenerationCanvasNode): number | null {
+  const requested = paramSeconds(node.meta)
+  return requested !== undefined && requested > 0 ? requested : null
+}
+
+/** 这个节点上的片子多长：出过的读真实长度，没出过才读参数。 */
 export function readDurationSeconds(node: GenerationCanvasNode): number | null {
   const result = node.result?.durationSeconds
   if (isFiniteNumber(result) && result > 0) return result
   const measured = admitNumber(node.meta?.videoDuration)
   if (measured !== undefined && measured > 0) return measured
-  const requested = paramSeconds(node.meta)
-  return requested !== undefined && requested > 0 ? requested : null
+  return requestedDurationSeconds(node)
 }
 
 /** 整条片子的长短写成 m:ss（「0:30」「2:41」）。先取整再拆分，59.6 秒不会写成 0:60。 */

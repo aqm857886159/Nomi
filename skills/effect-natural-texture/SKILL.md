@@ -1,6 +1,6 @@
 ---
 name: effect-natural-texture
-description: 去 AI 感：使用连接的参考，保留主体一致性。 用户要求去 AI 感时使用。
+description: "去掉 AI 塑料感与过度磨皮，还原真实皮肤纹理、材质细节与自然光线。 用户要求去 AI 感时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 去 AI 感
         en: Natural texture
       summary:
-        zh-CN: 去 AI 感：使用连接的参考，保留主体一致性。
-        en: 'Natural texture: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "去掉 AI 塑料感与过度磨皮，还原真实皮肤纹理、材质细节与自然光线。"
+        en: "Take off the plastic AI sheen and bring back real skin, materials and light."
       appliesTo:
       - image
       group:

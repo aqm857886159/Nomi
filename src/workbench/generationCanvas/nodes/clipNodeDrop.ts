@@ -2,6 +2,8 @@
 // 来源两种，载荷格式不动：画布素材节点的「拖到时间轴」把手（TIMELINE_GENERATION_NODE_DRAG_MIME），
 // 素材库（ASSET_LIBRARY_DRAG_MIME）。时间轴（timelineDropIn.ts）认的是同一对 MIME。
 import { ASSET_LIBRARY_DRAG_MIME, parseAssetLibraryDragItems, type AssetLibraryDragPayload } from '../../assets/assetLibraryDrag'
+import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
+import { DEFAULT_DURATION_SECONDS } from '../../timeline/buildClipFromAssetRef'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from '../../timeline/timelineDragPayload'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
@@ -28,12 +30,18 @@ export function readClipDropPayload(dataTransfer: Pick<DataTransfer, 'getData'>)
 
 /**
  * 画布节点的结果 -> 轴上的片段，拖进来和连线灌进来都走这里。
- * 视频多长认存文件时量好的；还没有（正在存、老项目）就现读一次，读不出才当 6 秒。
+ * 图片默认时长与主时间轴共用 DEFAULT_IMAGE_SECONDS（若分镜标了 imageDurationSec 则沿用）；
+ * 视频多长认存文件时量好的；还没有（正在存、老项目）就现读一次，读不出回落 DEFAULT_DURATION_SECONDS.video。
  */
-export async function clipNodeSourceFromGenerationNode(node: GenerationCanvasNode, imageSeconds = 4): Promise<ClipNodeSource | null> {
+export async function clipNodeSourceFromGenerationNode(node: GenerationCanvasNode): Promise<ClipNodeSource | null> {
   const result = node.result
   if (!result?.url || (result.type !== 'image' && result.type !== 'video')) return null
-  const durationSeconds = result.type === 'image' ? imageSeconds : result.durationSeconds || await readVideoDurationSeconds(result.url) || 6
+  const imageDuration = typeof node.meta?.imageDurationSec === 'number' && Number.isFinite(node.meta.imageDurationSec) && node.meta.imageDurationSec > 0
+    ? node.meta.imageDurationSec
+    : DEFAULT_IMAGE_SECONDS
+  const durationSeconds = result.type === 'image'
+    ? imageDuration
+    : result.durationSeconds || await readVideoDurationSeconds(result.url) || DEFAULT_DURATION_SECONDS.video
   return {
     id: node.id,
     sourceNodeId: node.id,

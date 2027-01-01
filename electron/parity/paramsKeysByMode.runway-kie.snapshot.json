@@ -15,83 +15,11 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 28
+  "pathsDiffer": 4
  },
  "pathDifferences": [
   {
-   "id": "gemini-omni-1.1|runway|gemini_omni_flash|reference->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "gemini-omni-1.1|runway|gemini_omni_flash|t2v->firstlast",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
    "id": "grok-imagine-1.5-video|runway|grok_imagine_1_5|t2v->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "happyhorse|kie|happyhorse|edit->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "happyhorse|kie|happyhorse|ref->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "happyhorse|kie|happyhorse|t2v->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "happyhorse|runway|happyhorse_1_0|edit->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "happyhorse|runway|happyhorse_1_0|ref->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "happyhorse|runway|happyhorse_1_0|t2v->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "minimax-h3|kie|minimax-h3|ref->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "minimax-h3|kie|minimax-h3|t2v->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "minimax-h3|runway|hailuo3|ref->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "minimax-h3|runway|hailuo3|t2v->i2v",
    "kind": "one-refused",
    "canvasStatus": "sent",
    "runStatus": "refused:apimart_provider_error"
@@ -110,78 +38,6 @@
   },
   {
    "id": "runway-seed-audio|runway|seed_audio|speech->sfx",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2_fast|firstlast->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2_fast|omni->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2_fast|t2v->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2_mini|firstlast->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2_mini|omni->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2_mini|t2v->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2|firstlast->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2|omni->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "seedance-2|runway|seedance2|t2v->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "wan-3.0|runway|wan3|firstlast->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "wan-3.0|runway|wan3|ref->first",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "wan-3.0|runway|wan3|t2v->first",
    "kind": "one-refused",
    "canvasStatus": "sent",
    "runStatus": "refused:apimart_provider_error"
@@ -412,40 +268,6 @@
    }
   },
   {
-   "id": "gemini-omni-1.1|runway|gemini_omni_flash|reference->firstlast",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "gemini-omni-1.1|runway|gemini_omni_flash|t2v->firstlast",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "gemini-omni-1.1|runway|gemini_omni_flash|t2v->reference",
    "canvas": {
     "status": "refused:PreSendError",
@@ -464,23 +286,6 @@
   },
   {
    "id": "grok-imagine-1.5-video|runway|grok_imagine_1_5|t2v->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "happyhorse|kie|happyhorse|edit->i2v",
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",
@@ -531,23 +336,6 @@
    }
   },
   {
-   "id": "happyhorse|kie|happyhorse|ref->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "happyhorse|kie|happyhorse|t2v->edit",
    "canvas": {
     "status": "refused:mode_input_missing",
@@ -565,23 +353,6 @@
    }
   },
   {
-   "id": "happyhorse|kie|happyhorse|t2v->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "happyhorse|runway|happyhorse_1_0|edit->i2v",
    "canvas": {
     "status": "sent",
@@ -591,7 +362,7 @@
     "emptyDuration": null
    },
    "run": {
-    "status": "refused:apimart_provider_error",
+    "status": "sent",
     "statusWithParams": "refused:unknown_parameter",
     "leaks": [],
     "defaultCarried": [],
@@ -693,7 +464,7 @@
     "emptyDuration": null
    },
    "run": {
-    "status": "refused:apimart_provider_error",
+    "status": "sent",
     "statusWithParams": "refused:unknown_parameter",
     "leaks": [],
     "defaultCarried": [],
@@ -722,23 +493,6 @@
    "canvas": {
     "status": "refused:Error",
     "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "happyhorse|runway|happyhorse_1_0|t2v->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -796,74 +550,6 @@
       ]
      }
     ],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3|kie|minimax-h3|ref->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3|kie|minimax-h3|t2v->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3|runway|hailuo3|ref->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3|runway|hailuo3|t2v->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
     "emptyDuration": null
    }
   },
@@ -936,61 +622,10 @@
    }
   },
   {
-   "id": "seedance-2|runway|seedance2_fast|firstlast->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "seedance-2|runway|seedance2_fast|omni->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "seedance-2|runway|seedance2_fast|omni->firstlast",
    "canvas": {
     "status": "refused:PreSendError",
     "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "seedance-2|runway|seedance2_fast|t2v->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -1038,61 +673,10 @@
    }
   },
   {
-   "id": "seedance-2|runway|seedance2_mini|firstlast->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "seedance-2|runway|seedance2_mini|omni->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "seedance-2|runway|seedance2_mini|omni->firstlast",
    "canvas": {
     "status": "refused:PreSendError",
     "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "seedance-2|runway|seedance2_mini|t2v->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -1140,61 +724,10 @@
    }
   },
   {
-   "id": "seedance-2|runway|seedance2|firstlast->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "seedance-2|runway|seedance2|omni->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "seedance-2|runway|seedance2|omni->firstlast",
    "canvas": {
     "status": "refused:PreSendError",
     "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "seedance-2|runway|seedance2|t2v->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null
@@ -1344,61 +877,10 @@
    }
   },
   {
-   "id": "wan-3.0|runway|wan3|firstlast->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "wan-3.0|runway|wan3|ref->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "wan-3.0|runway|wan3|ref->firstlast",
    "canvas": {
     "status": "refused:PreSendError",
     "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "wan-3.0|runway|wan3|t2v->first",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

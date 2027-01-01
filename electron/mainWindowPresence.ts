@@ -8,13 +8,13 @@
 //   · 状态只有 absent / creating / open（可见、藏、最小化）/ quitting，另有 E2E 下没装关窗确认时的 closing；
 //   · 关窗只有两种结果：空闲就退；macOS 上有活就藏起来，活干完自己退；
 //   · 看不见的窗口不发问：先亮出来再问。只有后台冷启、用户从没见过、又空闲的实例直接存盘退出；
-//   · 「退出中」从主人放行主窗关闭那一刻、或更新安装开始前算起，此后不碰窗口；被叫回就在进程退完后重开一次。
+//   · 「退出中」从主人放行主窗关闭那一刻算起，此后不碰窗口；被叫回就在进程退完后重开一次。
 import { app, BrowserWindow } from "electron";
 
 import { getMainWindow, setMainWindow } from "./appWindowRegistry";
 import { isBackgroundWindowUnshown } from "./backgroundIdleExit";
 import { logError, logInfo, logWarn } from "./logging/logger";
-import { exitWithoutConfirmation, isQuitRequested, requestQuit, setRelaunchAfterExit } from "./quitTeardown";
+import { exitWithoutConfirmation, isQuitRequested, reopenAfterExit, requestQuit } from "./quitTeardown";
 
 /** 叫回主窗的 8 个入口（维护重建走 rebuildMainWindow）；关窗确认自己也会要求亮窗。 */
 export type RevealEntry =
@@ -50,10 +50,8 @@ let deps: MainWindowOwnerDependencies | null = null;
 let current: BrowserWindow | null = null;
 let creating: Promise<void> | null = null;
 let quittingReason: string | null = null;
-let closeReleased = false;
 let closing = false;
 let revealAfterClose: RevealEntry | null = null;
-let relaunchRequested = false;
 let hiddenForWork = false;
 let workPoll: ReturnType<typeof setInterval> | null = null;
 const confirmedWindows = new WeakSet<BrowserWindow>();
@@ -120,13 +118,12 @@ function revealSettled(entry: RevealEntry): void {
 }
 
 function requestRelaunchFor(entry: RevealEntry): void {
-  if (!deps || relaunchRequested) return;
-  if (quittingReason === "update-install" || deps.isBackgroundLaunch || !deps.allowRelaunch || entry === "close-confirmation") {
+  if (!deps) return;
+  if (deps.isBackgroundLaunch || !deps.allowRelaunch || entry === "close-confirmation") {
     logInfo("window", "reveal-while-quitting-ignored", { entry, reason: quittingReason ?? "" });
     return;
   }
-  relaunchRequested = true;
-  setRelaunchAfterExit(true);
+  reopenAfterExit();
   logInfo("window", "reveal-while-quitting-relaunch", { entry, reason: quittingReason ?? "" });
 }
 
@@ -207,12 +204,11 @@ export function noteCloseConfirmationInstalled(win: BrowserWindow): void {
 /** 主窗收到 close：proceed = 放行；ask = 拦下并让渲染层问；handled = 拦下，主人已经接手（无人值守退出）。 */
 export function beginMainWindowClose(win: BrowserWindow): CloseStart {
   if (win !== current || !deps) return "proceed";
-  if (quittingReason && closeReleased) return "proceed";
+  if (quittingReason) return "proceed";
   const visible = win.isVisible() && !win.isMinimized();
   if (!visible && isBackgroundWindowUnshown() && !deps.isBusy()) {
     // 后台冷启、用户从没见过、又空闲：没人能回答确认框，直接存盘退出。
     markQuitting("background-unshown-idle");
-    closeReleased = true;
     exitWithoutConfirmation("background-unshown-idle");
     return "handled";
   }
@@ -236,36 +232,13 @@ export function settleConfirmedClose(win: BrowserWindow, options: { force?: bool
       if (!hiddenForWork || current !== win) return stopWorkPoll();
       if (owner.isBusy()) return;
       markQuitting("hidden-work-finished");
-      closeReleased = true;
       exitWithoutConfirmation("hidden-work-finished");
     }, owner.workPollMs ?? 2000);
     workPoll.unref?.();
     return;
   }
   markQuitting(options.force ? "force-quit" : quitAsked ? "quit-confirmed" : "close-confirmed");
-  closeReleased = true;
-  // 更新安装（macOS）先关窗、后发 before-quit：放行安装器发起的那次关窗，由它接着装。其余一律走退出主人。
-  if (quittingReason === "update-install" && !quitAsked) win.close();
-  else requestQuit();
-}
-
-/** 用户在确认框里点了「取消」：还没放行的退出撤销，主窗照常可叫回。 */
-export function cancelMainWindowClose(): void {
-  if (quittingReason && !closeReleased) {
-    logInfo("window", "main-window-quit-cancelled", { reason: quittingReason });
-    quittingReason = null;
-  }
-}
-
-/** installGate 调安装之前：进入退出中（此后叫回不建窗、不重开；关窗仍等用户确认，确认框是存盘点）。 */
-export function markMainWindowQuitting(reason: "update-install"): void {
-  quittingReason = reason;
-  stopWorkPoll();
-  if (relaunchRequested) {
-    relaunchRequested = false;
-    setRelaunchAfterExit(false);
-  }
-  logInfo("window", "main-window-quitting", { reason });
+  requestQuit();
 }
 
 /** 渲染层维护重建（回到项目库、硬刷新）：销毁旧窗、建新窗都在主人里，期间状态是 creating。 */
@@ -300,9 +273,7 @@ export function resetMainWindowOwnerForTests(): void {
   current = null;
   creating = null;
   quittingReason = null;
-  closeReleased = false;
   closing = false;
   revealAfterClose = null;
-  relaunchRequested = false;
   hiddenForWork = false;
 }

@@ -1,6 +1,6 @@
 ---
 name: effect-next-moment
-description: 下一刻：使用连接的参考，保留主体一致性。 用户要求下一刻时使用。
+description: "承接当前画面的人物与场景，顺势推演并生成紧接着发生的下一刻定格。 用户要求下一刻时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 下一刻
         en: Next moment
       summary:
-        zh-CN: 下一刻：使用连接的参考，保留主体一致性。
-        en: 'Render the most plausible moment a few seconds after the reference.'
+        zh-CN: "承接当前画面的人物与场景，顺势推演并生成紧接着发生的下一刻定格。"
+        en: "Carry on from the current frame and generate the moment right after it."
       appliesTo:
       - image
       group:

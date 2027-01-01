@@ -193,6 +193,8 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'custom-script-failed': case 'custom-script-stalled-local': case 'custom-script-stalled':
     case 'model-disabled':
     case 'model-paused':
+    case 'unfit-model':
+    case 'price-changed':
     case 'request-header-invalid':
     case 'connector-invalid':
       return local(outboundCode, facts.refusalParams)

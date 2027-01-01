@@ -1,6 +1,6 @@
 ---
 name: effect-camera-11
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求慢动作升格时使用。
+description: "高帧率慢动作拉长关键动作瞬间，放大水花、衣摆与表情细节。 用户要求慢动作升格时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 慢动作升格
         en: Slow-mo overcrank
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Slow-mo overcrank: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "高帧率慢动作拉长关键动作瞬间，放大水花、衣摆与表情细节。"
+        en: "Stretch the key moment: water, cloth and faces in slow motion."
       appliesTo:
       - video
       group:

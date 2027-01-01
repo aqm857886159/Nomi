@@ -4,6 +4,7 @@ import { backfillShotIndexes } from '../model/shotNumbering'
 // S5-b 翻正后用于磁盘 hydrate。复用 graphOps 纯算子保证与 store 同语义。
 // 未知事件类型原样跳过(前向兼容:老版本重放新日志不崩,§4.1 演进策略)。
 import { connectNodes, disconnectEdge, removeNodes, upsertNode } from '../model/graphOps'
+import { disambiguateSnapshotEdges } from '../../../../electron/shared/canvas/canvasEdgeIds'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 
@@ -177,7 +178,7 @@ export function applyCanvasEvent(projection: CanvasProjection, event: Replayable
       if (!snapshot) return projection
       return {
         nodes: Array.isArray(snapshot.nodes) ? snapshot.nodes : [],
-        edges: Array.isArray(snapshot.edges) ? snapshot.edges : [],
+        edges: Array.isArray(snapshot.edges) ? disambiguateSnapshotEdges(snapshot.edges) : [],
         groups: Array.isArray(snapshot.groups) ? snapshot.groups : [],
       }
     }

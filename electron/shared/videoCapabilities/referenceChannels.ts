@@ -115,13 +115,17 @@ export function archetypeModeForModel(input: {
   if (contract && (!input.kind || contract.kind === trim(input.kind))) {
     return contract.modes.find((mode) => mode.id === modeId) ?? null;
   }
+  return videoArchetypeForModel(input)?.modes.find((mode) => mode.id === modeId) ?? null;
+}
+
+/** 目录行显式登记的内置视频档案（同一模型的各档模式都在上面）；没登记 → null。 */
+export function videoArchetypeForModel(input: Parameters<typeof archetypeModeForModel>[0]) {
   if (!explicitArchetypeId(input.meta)) return null;
   const archetype = resolveModelArchetype(
     { modelKey: input.modelKey, vendorKey: input.vendorKey, meta: input.meta },
     { variant: { variantId: input.variantId, modelId: input.modelKey } },
   );
-  if (archetype?.kind !== "video") return null;
-  return archetype.modes.find((mode) => mode.id === modeId) ?? null;
+  return archetype?.kind === "video" ? archetype : null;
 }
 
 /**

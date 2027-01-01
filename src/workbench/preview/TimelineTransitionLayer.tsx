@@ -75,7 +75,7 @@ export function PreviewStageLayer({ resolved, playing, row, children }: {
     <div
       ref={layerRef}
       className={cn(
-        'absolute inset-0 overflow-hidden pointer-events-none',
+        'absolute inset-0 overflow-hidden pointer-events-none isolate',
         row === 'backdrop' ? 'z-[1]' : 'z-[2]',
         resolved && 'workbench-preview-transition',
       )}

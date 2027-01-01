@@ -454,7 +454,7 @@ async function dispatchTask(
   });
   if (fallbackHit) return fallbackHit as TaskResult;
   await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
-  // 键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死（两处必须同构）；体在装配主人里按固定形状组装。
+  // 核心键形状由 taskParamsGuard.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死；体在装配主人里按该模型声明过的参数白名单组装。
   await checkDispatchConnection(catalog, vendor.key);
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;

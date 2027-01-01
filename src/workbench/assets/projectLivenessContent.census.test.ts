@@ -179,10 +179,10 @@ describe('存活判定的项目内容普查', () => {
     expect(['assets/future-node-asset.png', 'assets/nobody-uses-this'].map(alive)).toEqual([true, false])
   })
 
-  it('主进程三份「不算活引用」的数据：助手输入只按身份 claim（assetId + version）存，不带文件地址', () => {
+  it('主进程「不算活引用」的几份数据：助手输入只按身份 claim（assetId + version）存，不带文件地址', () => {
     // 往 claim 里加字段（比如带上地址）→ 这里编译不过 / 红：先回 MAIN_PROCESS_RECORDS_NOT_LIVE 重判它算不算活引用。
     const claimKeys: Record<keyof ProjectAgentAttachmentClaim, true> = { assetId: true, version: true }
     expect(Object.keys(claimKeys).sort()).toEqual(['assetId', 'version'])
-    expect(Object.keys(MAIN_PROCESS_RECORDS_NOT_LIVE).sort()).toEqual(['agentConversationHistory', 'agentQueuedInputs', 'productionRunLedger'])
+    expect(Object.keys(MAIN_PROCESS_RECORDS_NOT_LIVE).sort()).toEqual(['agentConversationHistory', 'agentQueuedInputs', 'agentUnsentInputs', 'productionRunLedger'])
   })
 })

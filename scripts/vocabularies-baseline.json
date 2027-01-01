@@ -743,6 +743,20 @@
     },
     {
       "members": [
+        "done",
+        "not_started",
+        "not_stopped",
+        "nothing_running",
+        "partly_stopped",
+        "started",
+        "unchanged",
+        "unknown"
+      ],
+      "reason": "助手做完一个动作之后，这个动作做成了什么：面板那一行只认它，没给就不写「完成」。GenerationRunOutcome 只说一次 generate 的结局、还带着给模型看的话；这一张每个动作都要给，只给界面用。",
+      "site": "electron/shared/agentLane/laneToolNextAction.ts::type:LaneActionOutcome/type-union"
+    },
+    {
+      "members": [
         "awaiting-approval",
         "idle",
         "running"
@@ -1504,15 +1518,6 @@
       ],
       "reason": "外部任务响应解析的成功同义词集合（done / ok / succeeded / success / 完成 / 成功），是解析字典而非执行状态。",
       "site": "electron/tasks/responseParsing.ts::variable:NON_FAILURE_TEXTS/set"
-    },
-    {
-      "members": [
-        "busy",
-        "failed",
-        "started"
-      ],
-      "reason": "唯一安装入口 installIfIdleNow 的三种结果（装了 / 因有任务在跑拒绝 / 装包程序没起来）；它是更新安装这一个动作的返回值，不是任务中心按钮色调那套词表。",
-      "site": "electron/update/installGate.ts::type:InstallOutcome/type-union"
     },
     {
       "members": [

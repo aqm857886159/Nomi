@@ -1,8 +1,9 @@
 import { BrowserWindow, dialog, ipcMain } from "electron";
 import { randomUUID } from "node:crypto";
-import { beginMainWindowClose, cancelMainWindowClose, noteCloseConfirmationInstalled, revealMainWindow, settleConfirmedClose } from "./mainWindowPresence";
-import { resetQuitRequest } from "./quitTeardown";
+import { beginMainWindowClose, noteCloseConfirmationInstalled, revealMainWindow, settleConfirmedClose } from "./mainWindowPresence";
+import { isReopenWanted, resetQuitRequest } from "./quitTeardown";
 
+// 关窗的结果（退 / 藏）只由主窗主人决定；这里只负责「问用户」这一步。取消 = resetQuitRequest，撤销还没放行的退出。
 const CLOSE_ACK_DEADLINE_MS = 1500;
 const pendingCloseRequests = new WeakMap<BrowserWindow, { requestId: string; acked: boolean }>();
 const pendingCloseTimers = new WeakMap<BrowserWindow, ReturnType<typeof setTimeout>>();
@@ -24,12 +25,6 @@ function parseCloseResponse(payload: unknown): { requestId: string; kind: "ack" 
   return { requestId, kind: "decision", confirmed: (payload as { confirmed?: unknown }).confirmed === true };
 }
 
-// 关窗的结果（退 / 藏）只由主窗主人决定；这里只负责「问用户」这一步。取消 = 撤销还没放行的退出。
-function cancelClose(): void {
-  resetQuitRequest();
-  cancelMainWindowClose();
-}
-
 function showNativeCloseDialog(mainWindow: BrowserWindow): void {
   const existing = pendingCloseDialogs.get(mainWindow);
   if (existing) {
@@ -48,10 +43,10 @@ function showNativeCloseDialog(mainWindow: BrowserWindow): void {
   }).then((result) => {
     pendingCloseDialogs.delete(mainWindow);
     if (result.response === 0) settleConfirmedClose(mainWindow, { force: true });
-    else cancelClose();
+    else resetQuitRequest();
   }).catch(() => {
     pendingCloseDialogs.delete(mainWindow);
-    cancelClose();
+    resetQuitRequest();
   });
   pendingCloseDialogs.set(mainWindow, dialogPromise);
 }
@@ -74,7 +69,7 @@ function registerCloseResponseIpc(): void {
     }
     clearPendingClose(mainWindow);
     if (!response.confirmed || mainWindow.isDestroyed()) {
-      cancelClose();
+      resetQuitRequest();
       return;
     }
     settleConfirmedClose(mainWindow);
@@ -101,7 +96,8 @@ export function installWindowCloseConfirmation(mainWindow: BrowserWindow): void 
     }, CLOSE_ACK_DEADLINE_MS);
     timer.unref?.();
     pendingCloseTimers.set(mainWindow, timer);
-    mainWindow.webContents.send("nomi:window:close-request", { requestId });
+    // 点的就是「重启以更新」：不再问他要不要关，渲染层存完盘直接放行。没存成照样撤销，下次关窗照常问。
+    mainWindow.webContents.send("nomi:window:close-request", { requestId, confirmed: isReopenWanted() });
   });
   // A renderer that ACKed and then crashed or hung can never deliver the user's decision: the window
   // would refuse every later close and quit forever. Treat it like a missing ACK: ask natively.

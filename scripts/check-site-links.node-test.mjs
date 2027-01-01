@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findLinkProblems } from './check-site-links.mjs'
+import { SITE_STEPS, runSiteChecks } from './check-site.mjs'
 
 const files = new Set([
   'marketing/index.html',
@@ -73,4 +74,38 @@ test('a /clips/<id>.mp4 reference is fine only when the manifest knows the clip 
   const problems = findLinkProblems({ pages, fileExists: () => false, clipIds: new Set(['known-clip-1']) })
   assert.equal(problems.length, 1)
   assert.match(problems[0], /ghost-clip-9/)
+})
+
+test('red: relative links and resource paths are resolved against the current page route and broken ones fail', () => {
+  const problems = run({
+    'marketing/skills/demo.html': page('<a href="references/guide.md">bad</a><img src="../assets/missing.png" alt="" />'),
+  })
+  assert.equal(problems.length, 2)
+  assert.match(problems[0], /按本页解析为 \/skills\/references\/guide\.md/)
+  assert.match(problems[1], /按本页解析为 \/assets\/missing\.png/)
+})
+
+test('green: valid relative links resolving to existing sub-pages or assets pass', () => {
+  const localFiles = new Set([
+    ...files,
+    'marketing/skills/demo.html',
+    'marketing/skills/demo/files/guide.html',
+  ])
+  const problems = findLinkProblems({
+    pages: new Map([
+      ['marketing/skills/demo.html', page('<a href="demo/files/guide">ok</a>')],
+      ['marketing/skills/demo/files/guide.html', page('<a href="../../demo">back</a><img src="../../../assets/library/card-640.webp" alt="" />')],
+    ]),
+    fileExists: (relativePath) => localFiles.has(relativePath),
+  })
+  assert.deepEqual(problems, [])
+})
+
+test('check:site：页面没生成出来就当场停，只报那一步；别的红照旧一次报全', () => {
+  const step = (label, code, generates = false) => ({ label, command: process.execPath, args: ['-e', `process.exit(${code})`], generates })
+  assert.deepEqual(runSiteChecks([step('生成', 1, true), step('链接', 1)]), { failed: ['生成'], stoppedAt: '生成' })
+  assert.deepEqual(runSiteChecks([step('生成', 0, true), step('链接', 1), step('价格', 1)]), { failed: ['链接', '价格'], stoppedAt: null })
+  const labels = SITE_STEPS.map(({ label }) => label)
+  const lastBuild = SITE_STEPS.findLastIndex(({ generates }) => generates)
+  assert.ok(lastBuild >= 0 && lastBuild < labels.findIndex((label) => label.startsWith('check-site-')), '生成页面要排在每一项页面检查之前')
 })

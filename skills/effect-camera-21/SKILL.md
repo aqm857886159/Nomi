@@ -1,6 +1,6 @@
 ---
 name: effect-camera-21
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求长镜头一镜到底时使用。
+description: "不切镜一镜到底连续跟随行动，保留真实时间流逝与空间连贯感。 用户要求长镜头一镜到底时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 长镜头一镜到底
         en: Oner / long take
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Oner / long take: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "不切镜一镜到底连续跟随行动，保留真实时间流逝与空间连贯感。"
+        en: "Follow the action in one unbroken take, in real time and real space."
       appliesTo:
       - video
       group:

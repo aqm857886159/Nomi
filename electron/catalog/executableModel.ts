@@ -175,8 +175,7 @@ export function findExecutableModelInMode(vendorKey: string, modelKey: string, m
   const row = listModelCatalogModels({ kind: billingKindForTaskKind(mode), enabled: true })
     .find((item) => item.vendorKey === resolved.vendor.key && item.modelKey === resolved.model.modelKey);
   if (!row || !rowServesMode(row, mode)) {
-    // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按模式点名的解析口，不在付费发送路
-    throw new Error(`Model does not serve ${mode}: ${modelKey}（published=${(row?.publishedModes ?? []).join("/") || "none"}）`);
+    throw new PreSendError("unfit-model", `Model does not serve ${mode}: ${modelKey}（published=${(row?.publishedModes ?? []).join("/") || "none"}）`, { subject: modelKey, context: mode });
   }
   return resolved;
 }

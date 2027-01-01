@@ -49,7 +49,7 @@ vi.mock("../quitTeardown", () => ({
   requestQuit: vi.fn(),
   exitWithoutConfirmation: vi.fn(),
   exitBeforeBoot: (...args: unknown[]) => exitBeforeBoot(...args),
-  setRelaunchAfterExit: vi.fn(),
+  reopenAfterExit: vi.fn(),
 }));
 vi.mock("./artifactProjection", () => ({ loadOrCreateArtifactPreviewSecret: () => "secret" }));
 vi.mock("./productionRunRepository", () => ({ createProductionRunRepository: () => ({}) }));

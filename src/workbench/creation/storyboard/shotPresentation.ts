@@ -2,6 +2,7 @@ import i18n from '../../../i18n'
 import { getAllowedModelsByKind } from '../../../config/models'
 import { savedModelName } from '../../generationCanvas/nodes/retiredModelChip'
 import { peekCatalogLabelByModelOnly } from '../../../config/modelCatalogCache'
+import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
 import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
 
 /** Shared identity for storyboard rows and approval rows; no persistence or model-specific branches. */
@@ -12,7 +13,7 @@ export function shotPresentation(shot: {
   shotKind?: unknown; kind?: unknown;
 }, index: number): { title: string; description: string } {
   const text = typeof shot.title === 'string' && shot.title.trim() ? shot.title : typeof shot.prompt === 'string' ? shot.prompt : ''
-  const title = Array.from(text.trim().split(/[。！？.!?\n]/u)[0] ?? '').slice(0, 20).join('')
+  const title = Array.from(projectPromptForDisplay(text, []).trim().split(/[。！？.!?\n]/u)[0] ?? '').slice(0, 20).join('')
   const raw = shot.params ?? shot.parameters
   const params = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const model = shot.modelKey ?? shot.modelId

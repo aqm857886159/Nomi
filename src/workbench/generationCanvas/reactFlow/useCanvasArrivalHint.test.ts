@@ -262,3 +262,45 @@ describe('useCanvasArrivalHint shell selection isolation', () => {
     }
   })
 })
+
+// 画布还在动（点「适应」、滚轮、拖动）时来了一张新卡，停下来以后它在屏外：边上要有箭头指过去。
+describe('a card that arrives while the canvas is still moving', () => {
+  /** 画布从 from 挪到 to；新卡在 settledFirst 时等停稳了才来，否则在半路上来。返回停稳以后的提示。 */
+  function arriveDuringMove(settledFirst: boolean) {
+    const viewport = { x: 0, y: 0, zoom: 1 }
+    const arrival: GenerationCanvasNode = { id: 'new', kind: 'image', title: 'Shot', categoryId: 'shots', position: { x: 100, y: 100 } }
+    let hint: unknown
+    let nodes: GenerationCanvasNode[] = []
+    const getViewport = () => viewport
+    const stageSize = { width: 700, height: 600 }
+    function Host({ settled }: { settled: number }) {
+      hint = useCanvasArrivalHint({ ready: true, allNodes: nodes, activeCategoryId: 'shots', getViewport, viewportSettleVersion: settled, stageSize, animateViewportTo: () => {} }).hint
+      return null
+    }
+    const renderer = createReactTestRenderer()
+    const render = (settled: number) => {
+      renderer.render(React.createElement(Host, { settled }))
+      renderer.flushPassiveEffects()
+    }
+    try {
+      render(0)
+      viewport.x = -1000
+      if (settledFirst) render(1)
+      nodes = [arrival]
+      render(settledFirst ? 1 : 0)
+      render(settledFirst ? 1 : 2)
+      return hint
+    } finally {
+      renderer.close()
+    }
+  }
+
+  it('points at it when it arrives after the canvas has settled', () => {
+    expect(arriveDuringMove(true)).toMatchObject({ kind: 'direction', direction: 'left', count: 1, nodeIds: ['new'] })
+  })
+
+  // 今天做不到：半路上按出发时的画面判「看见过」，箭头就没了。修好那天这条会变红，把 `.fails` 去掉就行。
+  it.fails('points at it when it arrives halfway', () => {
+    expect(arriveDuringMove(false)).toMatchObject({ kind: 'direction', direction: 'left', count: 1, nodeIds: ['new'] })
+  })
+})

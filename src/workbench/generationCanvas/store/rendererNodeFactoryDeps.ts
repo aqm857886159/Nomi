@@ -13,7 +13,7 @@ import { createNodeId } from './canvasIds'
 
 /** 渲染层依赖：标题走 i18n（跟当前 App 语言），几何/分类/镜号走 src 单一真相源。 */
 export const RENDERER_NODE_FACTORY_DEPS: NodeFactoryDeps = {
-  createId: (kind) => createNodeId(kind as GenerationNodeKind),
+  createId: createNodeId,
   resolveSize: (kind) => getGenerationNodeDefaultSize(kind as GenerationNodeKind),
   resolveDefaultTitle: (kind) => getGenerationNodeDefaultTitle(kind as GenerationNodeKind),
   resolveCategory: (kind) => getDefaultCategoryForNodeKind(kind as GenerationNodeKind),

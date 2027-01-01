@@ -2,6 +2,7 @@
 // 避免翻译、密封、门卡或持久化逐字段重建时丢失标题。换模型或改候选版本也须保留这些字段。
 import type { PlanShot } from "./storyboard/storyboardPlan";
 import type { LegacyKeyframeInput } from "./storyboard/shotFrames";
+import { projectPromptForDisplay } from "./storyboard/promptMentions";
 import { isShotStill, takesPlanCards, type PlanCardKind } from "./visualAnchorKind";
 
 // 加字段时只改本文件的类型 + 键名常量，两者由下面那行编译期断言钉在一起，漏改当场报错。
@@ -41,7 +42,7 @@ export function shotLabel(shot: { title?: string; role?: string; anchorKind?: st
   // 静帧跟着它那一镜叫（渲染层拼「镜头 N · 静帧」），不拿提示词当名字。
   if (authored || isShotStill(shot)) return authored;
   const isStill = shot.role === "anchor" || /image/i.test(shot.candidate?.mode ?? "");
-  return isStill ? (shot.candidate?.prompt?.trim().slice(0, 24) ?? "") : "";
+  return isStill ? projectPromptForDisplay(shot.candidate?.prompt ?? "", []).trim().slice(0, 24) : "";
 }
 
 export function shotAuthorFields(shot?: ShotAuthorFields): ShotAuthorFields {

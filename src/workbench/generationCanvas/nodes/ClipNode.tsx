@@ -51,6 +51,7 @@ import { useClipNodeFeedback } from './ClipNodeFeedback'
 import { resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { useClipNodeShortcuts } from './useClipNodeShortcuts'
+import { computeTimelineDuration } from '../../timeline/timelineMath'
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
@@ -110,7 +111,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     commitPersistedChange,
   })
   const timelineClips = React.useMemo(() => timeline.tracks[0]?.clips ?? [], [timeline])
-  const durationFrames = timelineClips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
+  const durationFrames = computeTimelineDuration(timeline)
   const { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame } = useExplicitSeekPlayhead(durationFrames)
   const timelineForView = React.useMemo(
     () => ({ ...timeline, playheadFrame: Math.min(playheadFrame, durationFrames) }),
@@ -176,7 +177,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     if (!arrivals.length) return
     // 视频可能要现读长度：等的时候这边变了就作废，按新的重来，落下时用的永远是当前这份。
     let stale = false
-    void Promise.all(arrivals.map((source) => clipNodeSourceFromGenerationNode(source, 6))).then((sources) => {
+    void Promise.all(arrivals.map((source) => clipNodeSourceFromGenerationNode(source))).then((sources) => {
       const additions = sources.filter((source) => source !== null)
       if (stale || !additions.length) return
       persist({

@@ -10,13 +10,13 @@ const state = vi.hoisted(() => ({
   handlers: new Map<string, (event: IpcMainInvokeEvent, payload?: unknown) => Promise<unknown>>(),
   issued: null as null | { binding: { projectId: string }; assertCurrent: () => void },
   roots: new Map<string, string>(),
-  readProject: vi.fn(),
+  projectDirById: vi.fn(),
 }))
 vi.mock('electron', () => ({ ipcMain: { handle: (channel: string, handler: never) => state.handlers.set(channel, handler) } }))
 vi.mock('../../ipcSenderGuard', () => ({ assertTrustedUiSender: () => undefined }))
 vi.mock('../overlay/browserViewOverlay', () => ({ getOwnerWindowForSender: () => ({}) }))
 vi.mock('../../assets/windowProjectCapture', () => ({ issueWindowProject: () => state.issued }))
-vi.mock('../../projects/repository', () => ({ readProject: state.readProject }))
+vi.mock('../../projects/repository', () => ({ projectDirById: state.projectDirById }))
 import { registerBrowserPromptExtractionSettingsIpc } from './browserPromptExtractionSettings'
 
 const event = { sender: {} } as IpcMainInvokeEvent
@@ -26,7 +26,7 @@ beforeEach(() => {
   state.handlers.clear()
   state.issued = null
   for (const projectId of ['a', 'b']) state.roots.set(projectId, fs.mkdtempSync(path.join(os.tmpdir(), `nomi-browser-settings-${projectId}-`)))
-  state.readProject.mockImplementation((projectId: string) => ({ lastKnownRootPath: state.roots.get(projectId) }))
+  state.projectDirById.mockImplementation((projectId: string) => state.roots.get(projectId) ?? null)
   registerBrowserPromptExtractionSettingsIpc()
 })
 afterEach(() => {
@@ -37,7 +37,7 @@ afterEach(() => {
 describe('browser prompt extraction settings are scoped by the window session, not the payload', () => {
   it('reads nothing when the window has no project, whatever projectId the renderer names', async () => {
     await expect(state.handlers.get('browser:prompt-extraction-settings:read')!(event, { projectId: 'a' })).resolves.toEqual({ ok: true, settings: null })
-    expect(state.readProject).not.toHaveBeenCalled()
+    expect(state.projectDirById).not.toHaveBeenCalled()
   })
 
   it('refuses to write without a window project session', async () => {

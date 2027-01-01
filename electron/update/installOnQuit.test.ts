@@ -1,209 +1,128 @@
+import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { exitWithoutConfirmation, installQuitTeardown, quitStartProbeResult, registerQuitDrain, registerQuitStartProbe, resetQuitTeardownForTests } from "../quitTeardown";
-import { createInstallGate, type UpdaterInstaller } from "./installGate";
-import { createInstallOnQuit, type InstallOnQuit } from "./installOnQuit";
+import { exitWithoutConfirmation, installQuitTeardown, quitStartProbeResult, registerQuitDrain, registerQuitStartProbe, reopenAfterExit, requestQuit, resetQuitTeardownForTests, setQuitFinalStep } from "../quitTeardown";
+import { createInstallOnQuit } from "./installOnQuit";
 
-/** 和生产同一条接线：退出排空项 → 唯一安装入口 → 库。busy() 是入口里同步判忙用的。 */
-function wireGate(updater: UpdaterInstaller, busy: () => boolean): InstallOnQuit {
-  const ref: { gate?: InstallOnQuit } = {};
-  const installGate = createInstallGate({
-    getUpdater: () => updater,
-    isBusy: () => busy(),
-    markStarted: () => ref.gate?.markInstallStarted(),
-    markFailed: () => ref.gate?.markInstallFailed(),
-  });
-  ref.gate = createInstallOnQuit({ registerDrain: registerQuitDrain, install: () => installGate.installIfIdleNow("quit") });
-  return ref.gate;
-}
-
-// 走真实的退出 owner（installQuitTeardown）：排空项是不是真的在 will-quit 里、在别的排空项之后、被调用，
-// 不靠假的 registerDrain 自说自话。
+// 走真实的退出 owner：装更新是不是真的排在最后、装完谁来重开，不靠假的登记自说自话。
 type Listener = (event: { preventDefault: () => void }) => void;
 
-function fakeApp() {
+function setup(options: { busy?: () => boolean; abortExports?: () => number } = {}) {
+  const order: string[] = [];
   const listeners = new Map<string, Listener>();
   const app = {
     on: vi.fn((event: string, listener: Listener) => { listeners.set(event, listener); return app; }),
     whenReady: vi.fn(() => Promise.resolve()),
-    quit: vi.fn(),
+    quit: vi.fn(() => {
+      listeners.get("before-quit")?.({ preventDefault: vi.fn() });
+      listeners.get("will-quit")?.({ preventDefault: vi.fn() });
+    }),
+    relaunch: vi.fn(),
     exit: vi.fn(),
   };
-  return { app, emit: (event: "before-quit" | "will-quit") => listeners.get(event)?.({ preventDefault: vi.fn() }) };
-}
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 40; i += 1) await Promise.resolve();
-}
-
-function setup(installResult = true) {
-  const order: string[] = [];
-  const { app, emit } = fakeApp();
   installQuitTeardown(app as never, {
     disposeBackgroundLifecycle: () => { order.push("background"); },
     stopDesktopCapabilityCore: () => { order.push("core"); },
-    abortAllActiveExports: () => 0,
+    abortAllActiveExports: options.abortExports ?? (() => 0),
     disposeDesktopLaneIpc: async () => { order.push("lane"); },
   });
-  registerQuitDrain("startup-drain", () => { order.push("startup-drain"); });
-  const install = vi.fn(() => { order.push("install"); return installResult; });
-  const gate = wireGate({ quitAndInstall: vi.fn(), install: install as unknown as UpdaterInstaller["install"] }, () => false);
-  return { app, emit, order, install, gate };
+  const install = vi.fn((_silent: boolean, _reopen: boolean) => { order.push("install"); return true; });
+  const updater = Object.assign(new EventEmitter(), { install });
+  const attempts: boolean[] = [];
+  const update = createInstallOnQuit({ setFinalStep: setQuitFinalStep, getUpdater: () => updater, isBusy: options.busy ?? (() => false), onAttempt: (started) => attempts.push(started) });
+  const quit = async (reopen?: true) => {
+    requestQuit(reopen ? { reopen } : {});
+    await vi.waitFor(() => expect(app.exit).toHaveBeenCalledWith(0));
+  };
+  return { app, order, install, updater, update, attempts, quit };
 }
 
-describe("退出时自动装更新（走退出 owner 的排空项）", () => {
+describe("装更新是退出的最后一步", () => {
   beforeEach(() => resetQuitTeardownForTests());
 
-  it("同意 + 下好了：正常退出时装，而且排在启动期排空项和 Agent 通道收尾之后", async () => {
-    const { app, emit, order, install, gate } = setup();
-    gate.consent();
-    gate.markDownloaded();
-    emit("before-quit");
-    emit("will-quit");
-    await settle();
-    expect(install).toHaveBeenCalledTimes(1);
-    expect(order.at(-1)).toBe("install");
-    expect(order.indexOf("lane")).toBeLessThan(order.indexOf("install"));
-    expect(order.indexOf("startup-drain")).toBeLessThan(order.indexOf("install"));
-    expect(app.exit).toHaveBeenCalledWith(0);
+  it("点了下载、下好了：退出时静默装，不重开", async () => {
+    const { app, install, update, attempts, quit } = setup();
+    update.consent();
+    update.consent();
+    update.markDownloaded();
+    await quit();
+    expect(install).toHaveBeenCalledExactlyOnceWith(true, false);
+    expect(app.relaunch).not.toHaveBeenCalled();
+    expect(attempts).toEqual([true]);
   });
 
-  it("没点下载（没同意）、或还没下好：退出什么都不装", async () => {
-    const a = setup();
-    a.emit("will-quit");
-    await settle();
-    expect(a.install).not.toHaveBeenCalled();
-
-    resetQuitTeardownForTests();
-    const b = setup();
-    b.gate.consent();
-    b.emit("will-quit");
-    await settle();
-    expect(b.install).not.toHaveBeenCalled();
-    expect(b.app.exit).toHaveBeenCalled();
+  it("比装更新登记得还晚的收尾，也在它前面做完：安装程序一起来就会强关 Nomi", async () => {
+    const { order, update, quit } = setup();
+    update.consent();
+    update.markDownloaded();
+    registerQuitDrain("late-save", async () => { await new Promise((resolve) => { setTimeout(resolve, 5); }); order.push("late-save"); });
+    await quit();
+    expect(order).toEqual(["background", "core", "lane", "late-save", "install"]);
   });
 
-  it("下载失败撤销同意：退出不装", async () => {
-    const { emit, install, gate } = setup();
-    gate.consent();
-    gate.markDownloaded();
-    gate.revoke();
-    emit("will-quit");
-    await settle();
+  it("点「重启以更新」：装完由安装程序打开，Nomi 自己不再开一份", async () => {
+    const { app, install, update, quit } = setup();
+    update.consent();
+    update.markDownloaded();
+    await quit(true);
+    expect(install).toHaveBeenCalledExactlyOnceWith(true, true);
+    expect(app.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("退出时顺手装，收尾途中又被叫回来：交给安装程序装完打开，不会一边装一边把旧版打开", async () => {
+    const { app, install, update, quit } = setup();
+    update.consent();
+    update.markDownloaded();
+    registerQuitDrain("double-click-meanwhile", () => reopenAfterExit());
+    await quit();
+    expect(install).toHaveBeenCalledExactlyOnceWith(true, true);
+    expect(app.relaunch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["当场没起来", (updater: EventEmitter) => { updater.emit("error", new Error("spawn")); return false; }],
+    ["抛错", () => { throw new Error("spawn EACCES"); }],
+    ["下一拍才报没起来", (updater: EventEmitter) => { process.nextTick(() => updater.emit("error", new Error("spawn EACCES"))); return true; }],
+  ])("点了「重启」但安装程序%s：Nomi 自己打开，不让人对着空桌面", async (_label, attempt) => {
+    const { app, install, update, updater, attempts, quit } = setup();
+    install.mockImplementation(() => attempt(updater));
+    update.consent();
+    update.markDownloaded();
+    await quit(true);
+    expect(app.relaunch).toHaveBeenCalledOnce();
+    expect(attempts).toEqual([false]);
+    expect(update.isDownloaded()).toBe(true);
+  });
+
+  it.each([
+    ["没点下载", () => undefined],
+    ["还没下好", (update: { consent(): void }) => update.consent()],
+    ["下载失败、或这一版被停住", (update: { consent(): void; markDownloaded(): void; revoke(): void }) => { update.consent(); update.markDownloaded(); update.revoke(); }],
+  ])("%s：退出什么都不装", async (_label, act) => {
+    const { install, update, quit } = setup();
+    act(update);
+    await quit();
     expect(install).not.toHaveBeenCalled();
   });
 
-  it("连点「下载」只登记一次；用户已点「重启以更新」时退出排空项不重复装", async () => {
-    const { emit, install, gate } = setup();
-    gate.consent();
-    gate.consent();
-    gate.markDownloaded();
-    gate.markInstallStarted();
-    emit("will-quit");
-    await settle();
-    expect(install).not.toHaveBeenCalled();
-  });
-
-  it("起装包程序失败后撤销「已开始」：下次退出还会再试", async () => {
-    const { emit, install, gate } = setup();
-    gate.consent();
-    gate.markDownloaded();
-    gate.markInstallStarted();
-    gate.markInstallFailed();
-    emit("will-quit");
-    await settle();
-    expect(install).toHaveBeenCalledTimes(1);
-  });
-
-  it("系统关机 / 登出这类无人值守退出只跑关键排空项，不装更新", async () => {
-    const { app, install, gate } = setup();
-    gate.consent();
-    gate.markDownloaded();
+  it("系统关机 / 登出这类无人值守退出不装", async () => {
+    const { app, install, update } = setup();
+    update.consent();
+    update.markDownloaded();
     exitWithoutConfirmation("session-end");
-    await settle();
+    await vi.waitFor(() => expect(app.exit).toHaveBeenCalledWith(0));
     expect(install).not.toHaveBeenCalled();
-    expect(app.exit).toHaveBeenCalled();
   });
 
-  it("装包程序没起来：排空项报失败，退出照常结束；「已开始」被原子撤回、「已下载」保留（还能再试）", async () => {
-    const { app, emit, gate } = setup(false);
-    gate.consent();
-    gate.markDownloaded();
-    emit("will-quit");
-    await settle();
-    expect(app.exit).toHaveBeenCalledWith(0);
-    expect(gate.isDownloaded()).toBe(true);
-    expect(gate.isArmed()).toBe(true);
-  });
-
-  it("装包程序抛错同样原子撤回「已开始」", async () => {
-    const { emit, gate, install } = setup();
-    install.mockImplementation(() => { throw new Error("spawn EACCES"); });
-    gate.consent();
-    gate.markDownloaded();
-    emit("will-quit");
-    await settle();
-    expect(gate.isArmed()).toBe(true);
-  });
-
-  it("有活在跑（入口里同步判忙为真）：退出时不装，状态保留", async () => {
-    const { app, emit } = fakeApp();
-    installQuitTeardown(app as never, {
-      disposeBackgroundLifecycle: () => undefined,
-      stopDesktopCapabilityCore: () => undefined,
-      abortAllActiveExports: () => 0,
-      disposeDesktopLaneIpc: async () => undefined,
-    });
-    const install = vi.fn(() => true);
-    const gate = wireGate({ quitAndInstall: vi.fn(), install }, () => true);
-    gate.consent();
-    gate.markDownloaded();
-    emit("will-quit");
-    await settle();
-    expect(install).not.toHaveBeenCalled();
-    expect(gate.isArmed()).toBe(true);
-    expect(app.exit).toHaveBeenCalledWith(0);
-  });
-
-  it("退出开始时有导出在跑：owner 先 abort 导出（计数随即归零），更新排空项仍读到退出开始的快照 → 不装", async () => {
-    const { app, emit } = fakeApp();
+  it("退出开始时有导出在跑：收尾先把导出停掉（计数随即归零），仍按退出开始那一刻算忙，不装", async () => {
     const exportsRunning = { count: 1 };
-    const order: string[] = [];
-    installQuitTeardown(app as never, {
-      disposeBackgroundLifecycle: () => undefined,
-      stopDesktopCapabilityCore: () => undefined,
-      // 和真实现一致：abort 之后计数在异步收尾里才变；这里最坏情形——abort 立刻让计数归零。
-      abortAllActiveExports: () => { const aborted = exportsRunning.count; exportsRunning.count = 0; order.push("abort-exports"); return aborted; },
-      disposeDesktopLaneIpc: async () => undefined,
+    const { install, update, quit } = setup({
+      busy: () => (quitStartProbeResult("update-busy") ?? false) || exportsRunning.count > 0,
+      abortExports: () => { const aborted = exportsRunning.count; exportsRunning.count = 0; return aborted; },
     });
     registerQuitStartProbe("update-busy", () => exportsRunning.count > 0);
-    const install = vi.fn(() => { order.push("install"); return true; });
-    const gate = wireGate({ quitAndInstall: vi.fn(), install }, () => (quitStartProbeResult("update-busy") ?? false) || exportsRunning.count > 0);
-    gate.consent();
-    gate.markDownloaded();
-    emit("before-quit");
-    emit("will-quit");
-    await settle();
-    expect(order).toEqual(["abort-exports"]);
+    update.consent();
+    update.markDownloaded();
+    await quit();
     expect(install).not.toHaveBeenCalled();
-    expect(app.exit).toHaveBeenCalledWith(0);
-  });
-
-  it("没有活在跑时快照为假，照常装（快照不会把正常退出变成永远不装）", async () => {
-    const { app, emit } = fakeApp();
-    installQuitTeardown(app as never, {
-      disposeBackgroundLifecycle: () => undefined,
-      stopDesktopCapabilityCore: () => undefined,
-      abortAllActiveExports: () => 0,
-      disposeDesktopLaneIpc: async () => undefined,
-    });
-    registerQuitStartProbe("update-busy", () => false);
-    const install = vi.fn(() => true);
-    const gate = wireGate({ quitAndInstall: vi.fn(), install }, () => quitStartProbeResult("update-busy") ?? false);
-    gate.consent();
-    gate.markDownloaded();
-    emit("before-quit");
-    emit("will-quit");
-    await settle();
-    expect(install).toHaveBeenCalledTimes(1);
   });
 });

@@ -195,6 +195,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/preview/PreviewScreeningStage.tsx",
+      "reason": "大预览、生成页小窗、画布剪辑节点共用的放映画面组件，本身不是一处；它只是把「这里没有画面」那一句原样带进这几处，没有新样式"
+    },
+    {
       "file": "src/workbench/timeline/useClipSound.ts",
       "reason": "只判断这一段有没有声音、波形读出来没有，不画东西；画在 TimelineClipLayers.tsx 里"
     },

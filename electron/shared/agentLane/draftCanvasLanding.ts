@@ -5,6 +5,7 @@ import { effectiveModeParams } from "../modelArchetypes/modeParams";
 import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDemand } from "../canvas/edgeAdmission";
 import { taskSourceFor, validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
 import type { SavedStoryboardRows } from "../storyboard/storyboardSubjectAdapter";
+import { projectPromptForDisplay } from "../storyboard/promptMentions";
 import { modelHandleOf } from "../agentCapabilities/modelHandle";
 import { isShotStill } from "../visualAnchorKind";
 import { LEAST_REMAKE_DENSITY, type RemakePace } from "../canvas/remake";
@@ -215,7 +216,7 @@ function formatParamPairs(entries: ReadonlyArray<readonly [string, unknown]>): s
 }
 
 function shortQuote(shot: DraftShotLike): string {
-  const raw = (shot.title || shot.candidate.prompt || "").replace(/\s+/g, " ").trim();
+  const raw = (shot.title || projectPromptForDisplay(shot.candidate.prompt ?? "", [])).replace(/\s+/g, " ").trim();
   if (!raw) return "";
   const clipped = raw.length > 36 ? `${raw.slice(0, 35)}…` : raw;
   return ` "${clipped}"`;

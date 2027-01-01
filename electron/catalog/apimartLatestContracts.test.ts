@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import contracts from '../../tests/fixtures/apimart/audio-contracts.json';
 import pricingApi from '../../tests/fixtures/apimart/text-pricing-api.json';
+import { APIMART_PRICE_FIELDS, declaredApimartPrice, type ApimartPriceField, type ApimartPricingRecord } from './apimartTextPriceRule';
 import generations from '../../tests/fixtures/apimart/model-generations.json';
 import { buildHttpRequest, buildTemplateContext } from '../ai/requestPipeline';
 import { nomiModelConfigFor } from '../ai/vendorModelConnection';
@@ -170,29 +171,11 @@ describe('APIMart audio official field contracts and request previews', () => {
 });
 
 // ── 价目：从 APIMart 公开价目接口的原始快照重算（tests/fixtures/apimart/text-pricing-api.json），不抄一份算好的数 ──
-// 规则：列表价 × price_factor；分档取最高档；峰谷取峰；
-// 缓存读取（隐式 / 显式）取高，缓存写入（5 分钟 / 1 小时）取高；接口里整个没有的字段 = 不填。
-type PriceRow = Record<string, number | undefined>;
-type PricingRecord = { fetchedAt?: string; price_factor: number; rates: PriceRow; tiers?: PriceRow[]; time_pricing?: { windows: Array<{ rate: number }> } };
-const PRICE_FIELDS = {
-  inputPerMTokUsd: ['input'],
-  outputPerMTokUsd: ['output'],
-  cacheReadPerMTokUsd: ['cached_input', 'explicit_cached_input'],
-  cacheWritePerMTokUsd: ['cache_write', 'cache_write_5m', 'cache_write_1h'],
-} as const;
+// 取价规则在 apimartTextPriceRule.ts（每日文档雷达用同一条）。
+type PricingRecord = ApimartPricingRecord & { fetchedAt?: string };
 const snapshot = pricingApi as unknown as {
   url: string; fetchedAt: string; priced: string[]; unpricedOnPurpose: Record<string, string>; models: Record<string, PricingRecord>;
 };
-
-function declaredFromPricingApi(record: PricingRecord): Record<keyof typeof PRICE_FIELDS, number | undefined> {
-  const rows = [record.rates, ...(record.tiers ?? [])];
-  const peak = Math.max(1, ...(record.time_pricing?.windows ?? []).map(window => window.rate));
-  const highest = (fields: readonly string[]) => {
-    const values = rows.flatMap(row => fields.map(field => row[field]).filter((value): value is number => typeof value === 'number'));
-    return values.length ? Math.max(...values) * record.price_factor * peak : undefined;
-  };
-  return Object.fromEntries(Object.entries(PRICE_FIELDS).map(([key, fields]) => [key, highest(fields)])) as Record<keyof typeof PRICE_FIELDS, number | undefined>;
-}
 
 describe('text prices follow the APIMart public pricing API, recomputed from its raw answer', () => {
   it.each(snapshot.priced)('%s: every declared rate is the API effective rate (highest tier, peak, longest cache write)', modelKey => {
@@ -201,8 +184,8 @@ describe('text prices follow the APIMart public pricing API, recomputed from its
     const { source, ...declared } = definition!.tokenPricing ?? {};
     const record = snapshot.models[modelKey]!;
     expect(source).toEqual({ url: apimartTextPricingApi(modelKey), checkedAt: record.fetchedAt ?? snapshot.fetchedAt });
-    const expected = declaredFromPricingApi(record);
-    for (const key of Object.keys(PRICE_FIELDS) as Array<keyof typeof PRICE_FIELDS>) {
+    const expected = declaredApimartPrice(record);
+    for (const key of Object.keys(APIMART_PRICE_FIELDS) as ApimartPriceField[]) {
       const want = expected[key];
       if (want === undefined) expect(declared[key as keyof typeof declared], `${modelKey}.${key}: the API has no such rate`).toBeUndefined();
       else expect(declared[key as keyof typeof declared], `${modelKey}.${key}`).toBeCloseTo(want, 9);
@@ -215,14 +198,19 @@ describe('text prices follow the APIMart public pricing API, recomputed from its
     expect(chat.filter(row => !row.tokenPricing && !row.free).map(row => row.modelKey)).toEqual(Object.keys(snapshot.unpricedOnPurpose));
   });
 
+  it('a fetch during off-peak hours still declares the peak price', () => {
+    const offPeak = { price_factor: 0.4, time_rate: 0.5, rates: { input: 1, output: 2 }, time_pricing: { windows: [{ rate: 1 }, { rate: 0.5 }] } };
+    expect(declaredApimartPrice(offPeak).inputPerMTokUsd).toBeCloseTo(0.8, 9);
+  });
+
   it('the recomputation itself is not a copy: tiers, peak windows and cache variants all change the answer', () => {
     const base = { price_factor: 0.8, rates: { input: 1, output: 2, cache_write: 0, cache_write_1h: 3 } };
-    const tiered = declaredFromPricingApi({ ...base, tiers: [{ input: 1, output: 2 }, { input: 5, output: 6 }] });
+    const tiered = declaredApimartPrice({ ...base, tiers: [{ input: 1, output: 2 }, { input: 5, output: 6 }] });
     expect(tiered.inputPerMTokUsd).toBeCloseTo(4, 9);
     expect(tiered.outputPerMTokUsd).toBeCloseTo(4.8, 9);
-    expect(declaredFromPricingApi({ ...base, time_pricing: { windows: [{ rate: 1 }, { rate: 0.5 }] } }).inputPerMTokUsd).toBeCloseTo(0.8, 9);
-    expect(declaredFromPricingApi(base).cacheWritePerMTokUsd).toBeCloseTo(2.4, 9);
-    expect(declaredFromPricingApi({ price_factor: 0.8, rates: { input: 1, output: 2 } }).cacheReadPerMTokUsd).toBeUndefined();
+    expect(declaredApimartPrice({ ...base, time_pricing: { windows: [{ rate: 1 }, { rate: 0.5 }] } }).inputPerMTokUsd).toBeCloseTo(0.8, 9);
+    expect(declaredApimartPrice(base).cacheWritePerMTokUsd).toBeCloseTo(2.4, 9);
+    expect(declaredApimartPrice({ price_factor: 0.8, rates: { input: 1, output: 2 } }).cacheReadPerMTokUsd).toBeUndefined();
   });
 });
 

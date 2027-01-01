@@ -56,7 +56,6 @@ async function expectedSeconds(projectId: string, asset: ProjectMediaAsset): Pro
 
 function start(projectId: string, asset: ProjectMediaAsset, key: string, seconds: number): Job {
   const leg = resolveTranscribeLeg({ vendorKey: LOCAL_SPEECH_VENDOR_KEY, modelKey: LOCAL_SPEECH_MODEL_KEY });
-  if (!leg.ok) throw new Error(leg.reason === "requested-unavailable" ? leg.detail : desktopT("deconstruct.noTranscribeModel"));
   // 面板上只有一行宽：名字太长会把「还要多久」挤出去。
   const title = [...asset.title];
   const name = title.length > LONGEST_NAME ? `${title.slice(0, LONGEST_NAME).join("")}…` : asset.title;

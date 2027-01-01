@@ -4,7 +4,9 @@ import { partitionUnitsByTimelinePresence } from '../adoption/adoptStoryboardBat
 import { storyboardIdToScope } from '../creation/storyboard/activeStoryboardDesign'
 import { storyboardLabelSource } from '../generation/list/storyboardLabels'
 import { planActiveStoryboardTimeline } from '../generationCanvas/agent/storyboardTimelinePlan'
+import { assetAspectRatioFromMetadata } from '../assets/assetTypes'
 import { DEFAULT_IMAGE_SECONDS } from '../generationCanvas/model/buildClipFromGenerationNode'
+import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -32,6 +34,7 @@ export type ArrangeableShotPreview = {
   url: string
   thumbnailUrl: string
   durationSeconds: number
+  sourceAspectRatio?: number
 }
 
 export type ArrangeableShots = {
@@ -59,6 +62,9 @@ function previewOfNode(node: GenerationCanvasNode | undefined): ArrangeableShotP
   const imageDuration = typeof meta?.imageDurationSec === 'number' && Number.isFinite(meta.imageDurationSec) && meta.imageDurationSec > 0
     ? meta.imageDurationSec
     : DEFAULT_IMAGE_SECONDS
+  const sourceAspectRatio = readNodeMediaAspectRatio(node)
+    ?? assetAspectRatioFromMetadata(result, mediaType)
+    ?? assetAspectRatioFromMetadata(result?.raw, mediaType)
   return {
     nodeId: node.id,
     label: node.title?.trim() || '',
@@ -66,6 +72,7 @@ function previewOfNode(node: GenerationCanvasNode | undefined): ArrangeableShotP
     url,
     thumbnailUrl,
     durationSeconds: mediaType === 'image' ? imageDuration : (recorded ?? DEFAULT_VIDEO_PREVIEW_SECONDS),
+    ...(sourceAspectRatio !== undefined ? { sourceAspectRatio } : {}),
   }
 }
 

@@ -11,6 +11,7 @@ import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { app, screen, type BrowserWindow } from "electron";
 import { redactLogValue } from "../logging/redact";
+import { workspaceProjectFile } from "../workspace/workspacePaths";
 import type { DiagnosticsHardware, DiagnosticsProjectSize } from "../shared/contracts/diagnostics";
 
 type FactValue = string | number | boolean;
@@ -122,9 +123,10 @@ function sumEventLogBytes(projectDir: string): number {
 
 export async function collectProjectSize(projectDir: string | null, unavailableReason = "no-active-project"): Promise<DiagnosticsProjectSize> {
   if (!projectDir) return { available: false, reason: unavailableReason };
-  const projectJson = path.join(projectDir, ".nomi", "project.json");
+  let projectJson: string;
   let projectJsonBytes: number;
   try {
+    projectJson = workspaceProjectFile(projectDir);
     projectJsonBytes = fs.statSync(projectJson).size;
   } catch {
     return { available: false, reason: "project-file-not-found" };
