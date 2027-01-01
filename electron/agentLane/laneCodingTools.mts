@@ -11,7 +11,7 @@ import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
 import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
-import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
+import { walkShellHome, type LaneBashOperations, type LaneSandbox } from './laneCodingSandbox.mjs';
 
 export { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES };
 /** @internal 只给测试用 */
@@ -42,9 +42,13 @@ export function sanitizeSpawnEnvironment(source: NodeJS.ProcessEnv): NodeJS.Proc
 export interface LaneBashSpawnContext { command: string; cwd: string; env: NodeJS.ProcessEnv }
 
 export function laneBashSpawnHook(projectDir: string) {
-  return (context: LaneBashSpawnContext): LaneBashSpawnContext => ({
-    command: context.command, cwd: path.resolve(projectDir), env: sanitizeSpawnEnvironment(context.env),
-  });
+  return (context: LaneBashSpawnContext): LaneBashSpawnContext => {
+    const home = walkShellHome(context.env);
+    return {
+      command: context.command, cwd: path.resolve(projectDir),
+      env: { ...sanitizeSpawnEnvironment(context.env), ...(home ? { HOME: home, USERPROFILE: home } : {}) },
+    };
+  };
 }
 
 export interface PiCodingToolFactories {

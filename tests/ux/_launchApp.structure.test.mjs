@@ -487,6 +487,24 @@ describe('buildNomiLaunchEnv', () => {
     }
   })
 
+  test('launchNomiApp 给每一趟一个自己的助手命令行家目录，走查的 env 盖不掉', async () => {
+    // 走查里助手的命令行以前带着开发机的真家目录：`find ~` 读得到真实文件名，读到的会发给模型。
+    const launches = []
+    const launch = vi.spyOn(playwrightElectron, 'launch').mockImplementation(async (launchOptions) => {
+      launches.push(launchOptions)
+      return { process: () => ({}), close: async () => {} }
+    })
+    try {
+      const root = makeTempDir('nomi-launch-shell-home-')
+      const handle = await launchNomiApp({ tempRoot: root, executablePath: '/fixture/Nomi', waitForWindow: false, allowUntrackedProcessForTest: true, env: { NOMI_WALK_SHELL_HOME: os.homedir() } })
+      expect(launches[0].env.NOMI_WALK_SHELL_HOME).toBe(path.join(root, 'shell-home'))
+      expect(fs.statSync(launches[0].env.NOMI_WALK_SHELL_HOME).isDirectory()).toBe(true)
+      await handle.close()
+    } finally {
+      launch.mockRestore()
+    }
+  })
+
   test('额外 env 照常透传（走查各自的开关不受影响）', () => {
     const env = buildNomiLaunchEnv({ ...dirs, baseEnv: { PATH: '/usr/bin' }, extraEnv: { NOMI_TEST_SYSTEM_LOCALE: '1' } })
     expect(env.NOMI_TEST_SYSTEM_LOCALE).toBe('1')
