@@ -1,7 +1,7 @@
 import { buildAgentModelEntries } from '../../src/workbench/generationCanvas/agent/availableModels.ts'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../electron/shared/canvas/plannedNodeMeta.ts'
-import { buildNodeModelChangePatch } from '../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts'
-import { applyArchetypeVariantSwitch, applyHumanModeChoice, currentArchetypeVariant } from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts'
+import { resolveNodeModelChange } from '../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts'
+import { resolveArchetypeVariantSwitch, resolveHumanModeChoice, currentArchetypeVariant } from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts'
 import { effectiveModeParams } from '../../electron/shared/modelArchetypes/modeParams.ts'
 import { modeWrittenInMeta } from '../../src/workbench/generationCanvas/nodes/controls/modeTestHelpers.ts'
 import { createGenerationNode } from '../../src/workbench/generationCanvas/model/graphOps.ts'
@@ -55,18 +55,20 @@ export const columnsOf = entrance => entrance.axis === 'kinds' ? ['legal', 'open
 export const entrances = [
   { id: 'canvas-model', axis: 'same-kind-models', batchSize: 1372, readSurface: 'canvas', write({ source, target, params }) {
     const node = { ...createGenerationNode({ id: 'ruler', kind: source.row.model.kind }), meta: metaOf(source, params) }
-    const result = buildNodeModelChangePatch({ node, nodes: [node], edges: [], modelOptions: options, value: target.row.option.value, vendor: target.row.option.vendor })
-    return { saved: result.meta, target: selectedSurface(target.row, result.meta), receipt: result }
+    const result = resolveNodeModelChange({ node, nodes: [node], edges: [], modelOptions: options, value: target.row.option.value, vendor: target.row.option.vendor })
+    return { saved: result.patch.meta, target: selectedSurface(target.row, result.patch.meta), receipt: result }
   } },
   { id: 'canvas-mode', axis: 'modes', batchSize: 256, readSurface: 'canvas', write({ source, target, params }) {
-    // 底栏方式菜单只写偏好；发出去的参数问方式参数 owner（effectiveModeParams），这里量的是发出去的那份。
-    const chosen = applyHumanModeChoice(metaOf(source, params), source.row.archetype, target.mode.id)
+    // 底栏选择方式时同步收窄数值，发出去的参数问方式参数 owner（effectiveModeParams），这里量的是发出去的那份。
+    const receipt = resolveHumanModeChoice(metaOf(source, params), source.row.archetype, target.mode.id)
+    const chosen = receipt.meta
     const saved = effectiveModeParams({ archetype: source.row.archetype, variantId: currentArchetypeVariant(source.row.archetype, chosen)?.id, modeId: target.mode.id, stored: chosen }).params
-    return { saved, target: selectedSurface(target.row, saved), receipt: saved }
+    return { saved, target: selectedSurface(target.row, saved), receipt }
   } },
   { id: 'canvas-variant', axis: 'variants', batchSize: 256, readSurface: 'canvas', write({ source, target, params }) {
-    const saved = applyArchetypeVariantSwitch(metaOf(source, params), source.row.archetype, target.variantId)
-    return { saved, target: selectedSurface(target.row, saved), receipt: saved }
+    const receipt = resolveArchetypeVariantSwitch(metaOf(source, params), source.row.archetype, target.variantId)
+    const saved = receipt.meta
+    return { saved, target: selectedSurface(target.row, saved), receipt }
   } },
   { id: 'storyboard-model', axis: 'same-kind-models', batchSize: 1372, readSurface: 'storyboard', write({ source, target, params }) {
     const next = updateShotAt(planOf(shotOf(source, params)), 0, planModelSelection(target.row.model.modelKey, target.row.model.vendorKey)).shots[0]
@@ -78,13 +80,14 @@ export const entrances = [
   } },
   { id: 'storyboard-mode', axis: 'modes', batchSize: 128, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, params)
-    const patch = composerWrite(old, source.row.option, props => props.onModeChange(target.mode.id))
-    return savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target)
+    let receipt
+    const patch = composerWrite(old, source.row.option, props => { receipt = props.onModeChange(target.mode.id) })
+    return { ...savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target), receipt }
   } },
   { id: 'storyboard-reference-mode', axis: 'modes', batchSize: 64, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, params)
-    const patch = referenceModeWrite(old, source.row.option, target.mode.id)
-    return savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target)
+    const { patch, receipt } = referenceModeWrite(old, source.row.option, target.mode.id)
+    return { ...savedShot(updateShotAt(planOf(old), 0, patch).shots[0], target), receipt }
   } },
   { id: 'storyboard-duration', axis: 'values', batchSize: 128, readSurface: 'storyboard', write({ source, target, params }) {
     const old = shotOf(source, defaults(source.mode))

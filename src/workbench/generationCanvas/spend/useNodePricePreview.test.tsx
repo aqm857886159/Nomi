@@ -15,7 +15,7 @@ const harness = vi.hoisted(() => ({
 }))
 
 vi.mock('../runner/catalogTaskActions', () => ({
-  buildCatalogTaskRequest: (node: { prompt?: string; meta?: { duration?: number; vendor?: string } }) => ({
+  projectCatalogPrice: (node: { prompt?: string; meta?: { duration?: number; vendor?: string } }) => ({
     vendor: node.meta?.vendor ?? 'apimart',
     request: { kind: 'text_to_video', prompt: node.prompt, extras: { modelKey: 'm', archetypeInput: { duration: node.meta?.duration } } },
   }),

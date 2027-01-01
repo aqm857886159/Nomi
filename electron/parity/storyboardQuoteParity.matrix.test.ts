@@ -88,6 +88,8 @@ import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
+import { storyboardParameterEdit } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
+
 const VENDOR = "apimart";
 const NOW = "2026-12-26T00:00:00.000Z";
 const world = buildWorld({ projects: [], encryptedApiKeys: { [VENDOR]: makeApiKeyRecordFromPlain("test-key", VENDOR, true, NOW, NOW) } });
@@ -343,7 +345,7 @@ const SCENARIOS: Scenario[] = [
     sends: ["gpt-image-2 · t2i · 4K · auto", "doubao-seedance-2.0 · mini · omni · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "Seedance 写着 5 秒、换成只有 4 / 6 / 8 秒的 Veo 3.1：按最近的 4 秒报、按 4 秒发",
     before: landedAs(planOf([seedanceShot()])),
-    plan: planOf([seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, params: { aspect_ratio: "9:16" } })]),
+    plan: planOf([seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, durationSec: 4, params: { aspect_ratio: "9:16" } })]),
     card: ["Veo 3.1 Fast 官方 · 9:16 · 720p · 4s"],
     sends: ["veo3.1-fast-official · t2v · 720p · 9:16 · 4 秒"] },
 ];
@@ -404,6 +406,22 @@ describe("分镜表报价 = 真要发的那一份", () => {
       }, 120_000);
     }
   }
+
+  it("Veo 旧分镜 5 秒不能直接发，只有行内换模型才按等距较小的 4 秒存入并按 4 秒报发", async () => {
+    const raw = seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, params: { aspect_ratio: "9:16" } });
+    await landedAs(planOf([seedanceShot()]))();
+    const blocked = await runBatch(planOf([raw]));
+    expect(blocked.card[0]).toMatch(/发不出去.*5.*4/);
+    expect(blocked.sent).toHaveLength(0);
+    expect(raw.durationSec).toBe(5);
+    const option = (await preloadModelOptions("video", "any-published")).find(item => item.modelKey === raw.modelKey && item.vendor === VENDOR)!;
+    const chosen = { ...raw, ...storyboardParameterEdit(raw, option, raw.params) };
+    expect(chosen.durationSec).toBe(4);
+    const { card, quoted, sent } = await runBatch(planOf([chosen]));
+    expect(card).toEqual(["Veo 3.1 Fast 官方 · 9:16 · 720p · 4s"]);
+    expect(sent.map(item => summary(item.request))).toEqual(["veo3.1-fast-official · t2v · 720p · 9:16 · 4 秒"]);
+    expect(quoted).toEqual(sent);
+  });
 
   for (const scenario of SCENARIOS) {
     it(`整批走一遍：${scenario.name}`, async () => {

@@ -10086,6 +10086,30 @@
       "revisitWhen": "顶栏出现第二个要按 Agent 状态变长相的入口（那时把入口数据层并成共用的一份），或常驻 Agent 的角标投影换成别的状态来源时"
     },
     {
+      "id": "generation-parameter-adjustment",
+      "capability": "画布与分镜参数行的改动说明。拿已保存原值、这次实际可选档和对应报价区分旧项目待采用与主动换档后的反馈。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/controls/useParameterAdjustment.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用参数行已有的建议值，按这次可选范围说明变更",
+          "source": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts:293"
+        },
+        {
+          "name": "Mantine usePrevious 在渲染时返回上一个值",
+          "source": "https://mantine.dev/hooks/use-previous/"
+        },
+        {
+          "name": "沿用 React useRef 在提交后的 effect 里读上次已提交的项目参数，按钮复用 WorkbenchButton",
+          "source": "https://react.dev/reference/react/useRef"
+        }
+      ],
+      "whyNotIntegrated": "旧项目即使尚无上一帧也要显示原数、建议和费用，只有主动采用才能写回。换档后价格异步返回，说明必须随新价保留，用户另选、撤销或切到不再适用的范围时再清掉。只读前一帧无法判断这两种状态，原数和建议仍由参数行与模型约束提供。",
+      "revisitWhen": "画布和分镜可直接在参数行读取同一份带有效期的编辑结果及原值时，删去本地对比，直接呈现结果。"
+    },
+    {
       "id": "variant-axis-live-of-row-hook",
       "capability": "模型菜单每一行（不是选中那一行）的「变体轴起不起作用」：逐家供应商、逐个模式按那条渠道自己的线缆问同一把判据，写死型号的渠道那几行不长出变体行",
       "status": "justified",

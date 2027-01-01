@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { buildCatalogTaskRequest, runCatalogGenerationTask } from './catalogTaskActions'
+import { projectPriceCandidate } from '../spend/useNodePricePreview'
 import { normalizeCatalogTaskResults } from './catalogTaskResultParse'
 import {
   isRateLimitedPollError,
@@ -37,6 +38,25 @@ function imageNode(): GenerationCanvasNode {
 function generatedVideoNode(): GenerationCanvasNode {
   return { id: 'v1', kind: 'video', title: '', position: { x: 0, y: 0 }, meta: { modelKey: 'comfyui-local-video' } }
 }
+
+describe('旧卡上的时长超出当前清晰度的范围', () => {
+  const node = {
+    ...generatedVideoNode(), prompt: '晨光洒向港湾。',
+    meta: Object.freeze({ modelKey: 'MiniMax-H3', modelVendor: 'metaso', resolution: '2K', duration: 20,
+      archetype: { id: 'minimax-h3-metaso', modeId: 't2v' } }),
+  }
+  it('只读问价按最近可用时长，不改旧节点', () => {
+    const before = JSON.stringify(node)
+    const quote = projectPriceCandidate(node, { nodes: [node], edges: [] }, node.id)
+    expect(quote.request?.request.extras).toMatchObject({ resolution: '2K', duration: 15 })
+    expect(JSON.stringify(node)).toBe(before)
+  })
+  it('到了创建请求还超界就拒绝，改正后发出的秒数与报价相同', () => {
+    expect(() => buildCatalogTaskRequest(node)).toThrow(/15/)
+    const fixed = { ...node, meta: { ...node.meta, duration: 15 } }
+    expect(buildCatalogTaskRequest(fixed).request.extras).toMatchObject({ resolution: '2K', duration: 15 })
+  })
+})
 
 function chatResult(raw: unknown, status: TaskResultDto['status'] = 'succeeded'): TaskResultDto {
   return { id: 'task-1', kind: 'chat', status, assets: [], raw }

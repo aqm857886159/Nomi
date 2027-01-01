@@ -209,8 +209,9 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const resolvedMode = resolved?.mode ?? null
   // 没选模型的镜头，画面写「发 / 这次不发」、参考写「用不上」，照它真会用的那个模型（与行状态同一个判定口）。
   const defaultOption = useStoryboardDefaultModel(isImageShot ? 'image' : 'video', modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys)
+  const sendingOption = shotModelOption(modelOptions ?? NO_MODEL_OPTIONS, shot, exec?.node, defaultOption)
   const sending = resolved ?? (shot.modelKey ? null
-    : resolveShotArchetypeMode(shotModelOption(modelOptions ?? NO_MODEL_OPTIONS, shot, exec?.node, defaultOption), { ...shot, ...shotModelChoice(shot, exec?.node) }))
+    : resolveShotArchetypeMode(sendingOption, { ...shot, ...shotModelChoice(shot, exec?.node) }))
   const resolvedImageModels = React.useMemo(
     () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
     [props.imageModelOptions, modelOptions],
@@ -252,7 +253,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
   const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.displayUrl && exec?.status !== 'generating' }
   const referenceNotice = useReferenceNotice()
-  const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode)
+  const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode, sendingOption, variantId)
 
   // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
   const startMention = () => {
@@ -592,7 +593,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             <ShotComposerBar
               shot={shot}
               variantId={variantId}
-              effectiveModeId={resolvedMode?.id}
+              effectiveModeId={sending?.mode.id}
+              effectiveOption={sendingOption}
               modelOptions={modelOptions}
               aspect={aspect}
               onChangeAspect={onChangeAspect}

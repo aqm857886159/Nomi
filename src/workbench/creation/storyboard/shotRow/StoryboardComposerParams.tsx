@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
 import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
@@ -41,6 +42,8 @@ import {
 
 type Props = {
   target: ComposerTarget
+  shot?: PlanShot
+  effectiveOption?: ModelOption | null
   kind: 'image' | 'video'
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
   modelOptions: readonly ModelOption[]
@@ -56,18 +59,26 @@ type Props = {
 }
 
 export default function StoryboardComposerParams({
-  target, kind, modelGroupLabels, modelOptions, extraControls = [], onModelChange, onModeChange, onChange, onExtraChange, footer,
+  target, shot, effectiveOption, kind, modelGroupLabels, modelOptions, extraControls = [], onModelChange, onModeChange, onChange, onExtraChange, footer,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const option = findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
-  const meta = React.useMemo(() => storyboardComposerMeta(target, composerEntryIndex(option)), [target, option])
+  const defaultModel = useStoryboardDefaultModel(kind, modelOptions, orderedVendorKeys)
+  const active = effectiveOption ?? (target.modelKey ? option : defaultModel)
+  const meta = React.useMemo(() => {
+    const display = !target.modelKey && active
+      ? { ...target, modelKey: active.modelKey ?? active.value, modelVendor: active.vendor }
+      : target
+    return storyboardComposerMeta(display, composerEntryIndex(active))
+  }, [target, active])
+  const authored = React.useMemo(() => ({ ...meta, ...target.params }), [meta, target.params])
   const readMappings = useVendorMappingsReader()
-  const modelControls = React.useMemo(() => storyboardComposerControls(option, meta, kind, readMappings), [option, meta, kind, readMappings])
+  const modelControls = React.useMemo(() => storyboardComposerControls(active, meta, kind, readMappings, shot), [active, meta, kind, readMappings, shot])
   const controls: DynamicModelControl[] = React.useMemo(
     // 记着的模型此刻不可用时，分镜自己的选项（停留时长）仍可改。
-    () => (option || target.modelKey ? [...modelControls, ...extraControls] : []),
-    [option, target.modelKey, modelControls, extraControls],
+    () => (active || target.modelKey ? [...modelControls, ...extraControls] : []),
+    [active, target.modelKey, modelControls, extraControls],
   )
   const extraKeys = React.useMemo(() => new Set(extraControls.map((control) => control.key)), [extraControls])
 
@@ -117,7 +128,6 @@ export default function StoryboardComposerParams({
   const catalogState = useModelOptionsState(kind, 'any-published')
   // 「默认模型」那一行：和别的行同一个排法（品牌图 + 名字 + 一句说明）。点它 = 这一镜不存模型、跟随默认
   // （落画布时按设置里的默认模型解析，见 resolveStoryboard*Default）。说明里写现在解析到的是哪个。
-  const defaultModel = useStoryboardDefaultModel(kind, modelOptions, orderedVendorKeys)
   const defaultIdentity = defaultModel ? modelOptionIdentity(modelOptions, defaultModel) : null
   const leadingModelOption = {
     label: t('storyboardEditor.defaultModel'),
@@ -147,6 +157,7 @@ export default function StoryboardComposerParams({
         selectedModelOption={option}
         archetype={archetype}
         meta={meta}
+        adjustmentMeta={authored}
         onModelChange={(modelKey, modelVendor) => onModelChange({ modelKey, modelVendor })}
         variantMenu={variantMenu}
         onCatalogControlChange={(control, value) => route({ key: control.key, type: undefined as never, options: [] }, value)}
