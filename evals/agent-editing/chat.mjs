@@ -22,7 +22,7 @@ export function classifyPaidRequest(rawUrl, method, model) {
 
 // quote permits one choice/candidate. Its terminal reason can precede a usage-only SSE
 // frame. Keep one entry per response, including null for a missing reason.
-export function recordChatResponse(trial, raw, price, settle) {
+export function recordChatResponse(trial, raw, price, settle, { strictText = false } = {}) {
   const protocol = price?.protocol ?? 'openai'
   const trimmed = raw.trimStart()
   const jsonObject = trimmed.startsWith('{')
@@ -48,6 +48,15 @@ export function recordChatResponse(trial, raw, price, settle) {
     }
   }
   if (packets.some(p => p.error)) throw Error('Invalid usage')
+  if (strictText) {
+    const terminal = packets.flatMap(packet => (packet.choices ?? []).filter(choice => choice.finish_reason != null))
+    const usage = packets.filter(packet => packet.usage != null)
+    if (protocol !== 'openai' || jsonObject || jsonArray || !/data: \[DONE\]\s*$/.test(raw) ||
+        packets.some(packet => !Array.isArray(packet.choices) || packet.choices.length > 1 || packet.choices.some(choice => choice.index !== 0)) ||
+        terminal.length !== 1 || !['stop', 'tool_calls'].includes(terminal[0].finish_reason) || usage.length !== 1) {
+      throw Error('Incomplete or abnormal text chat stream')
+    }
+  }
   const isGemini = protocol === 'gemini'
   const reason = packets.map(p => isGemini ? p.candidates?.[0]?.finishReason : p.choices?.[0]?.finish_reason)
     .findLast(value => typeof value === 'string')
@@ -89,7 +98,19 @@ export const allowedReads = ['/v1/user/balance', '/v1/balance', '/models', '/v1/
 // and are never printed or saved. The listed reads pass through. The metered chat/Gemini routes pass only during the measured turn,
 // priced before leaving via the single quote/reserve owner. Nothing else does.
 // It cannot be started on its own: the vendor address comes only from an upstream the paid entry handed out.
-export async function chatRelay({ upstream, model, rates, ledger, trial, persist }) {
+export function assertTextOnlyChat(body, route) {
+  const fields = ['model', 'messages', 'stream', 'stream_options', 'store', 'tools', 'tool_choice', 'parallel_tool_calls',
+    'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'stop', 'reasoning_effort', 'n', 'thinking']
+  if (route.protocol !== 'openai' || body.stream !== true || Object.keys(body).some(key => !fields.includes(key)) ||
+      !Array.isArray(body.messages) || !body.messages.length || body.messages.some(message => {
+        const content = message.content
+        return content != null && typeof content !== 'string' && (!Array.isArray(content) || content.some(part => part?.type !== 'text' || typeof part.text !== 'string'))
+      }) || (body.tools !== undefined && (!Array.isArray(body.tools) || body.tools.some(tool => tool?.type !== 'function')))) {
+    throw Error('Only text chat is allowed')
+  }
+}
+
+export async function chatRelay({ upstream, model, rates, ledger, trial, persist, strictText = false }) {
   if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
   const issued = issuedUpstream(upstream)
   if (!issued) throw Error('The relay takes its vendor address from the paid entry only')
@@ -136,7 +157,10 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       } catch { res.writeHead(502).end() }
       return
     }
-    if (!active || failure || busy) return refuse()
+    if (!active || failure || busy) {
+      if (strictText) failure ??= Error('Unexpected write outside the authorized text turn')
+      return refuse()
+    }
     const route = classifyPaidRequest(req.url, req.method, model)
     if (!route) {
       failure = Error('Unpriced request ' + req.method + ' ' + req.url.split('?')[0])
@@ -147,6 +171,7 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       let raw = ''
       for await (const chunk of req.setEncoding('utf8')) raw += chunk
       const body = JSON.parse(raw)
+      if (strictText) assertTextOnlyChat(body, route)
       const price = quote(rates, model, body, route.protocol)
       if (!active) throw Error('Turn closed')
       const settle = reserve(ledger, trial, price.upper)
@@ -155,7 +180,7 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       // Settle before delivering the reply, so a tool continuation cannot outrun its charge.
       const response = await upstream.text()
       if (!upstream.ok) throw Error('Chat HTTP ' + upstream.status + ' ' + response)
-      const contentType = recordChatResponse(trial, response, price, settle)
+      const contentType = recordChatResponse(trial, response, price, settle, { strictText })
       persist()
       res.writeHead(200, { 'Content-Type': contentType }).end(response)
     } catch (error) {
