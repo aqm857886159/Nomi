@@ -70,7 +70,7 @@ export function V4ConsentCard({
         // 每次现找：面板节点会在各页之间挪，挂上观察时它可能还没进文档，量不到样式。
         let area: HTMLElement | null = card.parentElement
         while (area && !/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement
-        const room = area?.clientHeight ?? window.innerHeight
+        const room = area?.clientHeight ?? seen.rootBounds?.height ?? tall
         // 放不下的那一种留一成余量：滚到最底时下方有内边距，卡占不满整个对话区。
         const fits = tall <= room
         const show = tall > 0 && part.height >= (fits ? tall * 0.98 : room * 0.9)

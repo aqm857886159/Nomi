@@ -158,16 +158,15 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     let report: (top: number) => void = () => {}
     vi.stubGlobal('IntersectionObserver', class {
       constructor(callback: (entries: unknown[]) => void) {
-        // 卡高 330，对话区是 92..369（jsdom 里高度取 window.innerHeight）；传卡的上边在哪。
+        // 卡高 330，对话区是 92..369（jsdom 里找不到滚动区，高度取回报里的 rootBounds）；传卡的上边在哪。
         report = (top) => {
           const from = Math.max(top, 92), to = Math.min(top + 330, 369)
-          callback([{ boundingClientRect: { height: 330, top, bottom: top + 330 }, intersectionRect: { height: to - from, top: from, bottom: to } }])
+          callback([{ boundingClientRect: { height: 330, top, bottom: top + 330 }, intersectionRect: { height: to - from, top: from, bottom: to }, rootBounds: { height: 277 } }])
         }
       }
       observe() {}
       disconnect() {}
     })
-    vi.stubGlobal('innerHeight', 277)
     markChecklistStep('generated')
     await mount({ wholeOnly: true })
 
