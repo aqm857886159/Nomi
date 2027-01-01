@@ -16,30 +16,34 @@ export function legacyJsonFingerprint(value: unknown): string {
   return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-/** 初次迁移的主备是新文件。核对源稿及目的地，且只认此次事务实际发布的备份。 */
+/** 首次迁移以完整正本为提交点。先保留根稿的决定权，提交后才补备份；已有项目的保存顺序不变。 */
 export function createLegacyManifestPublication(proof: LegacyDraftProof, main: string, backup: string) {
-  let publishedBackup: { stamp: string; contentHash: string } | undefined;
+  let publishedMain: { stamp: string; contentHash: string } | undefined;
   const stale = (): never => { throw new Error("project_binding_stale"); };
   const stamp = (entry: fs.BigIntStats | undefined) => entry?.isFile() ? workspaceFileStamp(entry) : undefined;
   const verifyContent = (raw: unknown, expected: string) => {
     if (legacyJsonFingerprint(raw) !== expected) stale();
   };
   const before = (target: string, mainEntry: fs.BigIntStats | undefined, backupEntry: fs.BigIntStats | undefined) => {
-    if (mainEntry) stale();
-    if (target === backup && !publishedBackup && !backupEntry) return;
-    if (target !== main || !publishedBackup || stamp(backupEntry) !== publishedBackup.stamp) stale();
+    if (backupEntry) stale();
+    if (target === main && !publishedMain && !mainEntry) return;
+    if (target !== backup || !publishedMain || stamp(mainEntry) !== publishedMain.stamp) stale();
   };
-  const rememberBackup = (raw: unknown, bytes: Buffer, observed: string | undefined, confirmed: string | undefined) => {
+  const verifyMain = (raw: unknown, observed: string | undefined) => {
+    if (!publishedMain || observed !== publishedMain.stamp) throw new Error("project_binding_stale");
+    verifyContent(raw, publishedMain.contentHash);
+  };
+  const record = (target: string, raw: unknown, bytes: Buffer, observed: string | undefined, confirmed: string | undefined) => {
     const contentHash = legacyJsonFingerprint(JSON.parse(bytes.toString("utf8")));
     verifyContent(raw, contentHash);
     if (!observed || confirmed !== observed) throw new Error("project_binding_stale");
-    publishedBackup = { stamp: observed, contentHash };
+    if (target === main) publishedMain = { stamp: observed, contentHash };
   };
   return {
     beforeSync(target: string) {
       proof.verifySource();
       verifyContent(readJsonFile(proof.sourcePath), proof.contentHash);
-      if (target === main && publishedBackup) verifyContent(readJsonFile(backup), publishedBackup.contentHash);
+      if (target === backup && publishedMain) verifyContent(readJsonFile(main), publishedMain.contentHash);
       proof.verifySource();
       before(target, lstatIfPresent(main), lstatIfPresent(backup));
     },
@@ -49,22 +53,22 @@ export function createLegacyManifestPublication(proof: LegacyDraftProof, main: s
       await proof.verifyRegistration?.();
       await verifySource();
       verifyContent(await readJsonFileAsync(proof.sourcePath), proof.contentHash);
-      if (target === main && publishedBackup) verifyContent(await readJsonFileAsync(backup), publishedBackup.contentHash);
+      if (target === backup && publishedMain) verifyContent(await readJsonFileAsync(main), publishedMain.contentHash);
       await verifySource();
       const [mainEntry, backupEntry] = await Promise.all([lstatIfPresentAsync(main), lstatIfPresentAsync(backup)]);
       before(target, mainEntry, backupEntry);
     },
     recordSync(target: string, bytes: Buffer) {
-      if (target !== backup) return;
-      const observed = stamp(lstatIfPresent(backup));
-      const raw = readJsonFile(backup);
-      rememberBackup(raw, bytes, observed, stamp(lstatIfPresent(backup)));
+      const observed = stamp(lstatIfPresent(target));
+      const raw = readJsonFile(target);
+      record(target, raw, bytes, observed, stamp(lstatIfPresent(target)));
+      if (target === backup) verifyMain(readJsonFile(main), stamp(lstatIfPresent(main)));
     },
     async recordAsync(target: string, bytes: Buffer) {
-      if (target !== backup) return;
-      const observed = stamp(await lstatIfPresentAsync(backup));
-      const raw = await readJsonFileAsync(backup);
-      rememberBackup(raw, bytes, observed, stamp(await lstatIfPresentAsync(backup)));
+      const observed = stamp(await lstatIfPresentAsync(target));
+      const raw = await readJsonFileAsync(target);
+      record(target, raw, bytes, observed, stamp(await lstatIfPresentAsync(target)));
+      if (target === backup) verifyMain(await readJsonFileAsync(main), stamp(await lstatIfPresentAsync(main)));
     },
   };
 }

@@ -17,7 +17,8 @@ import {
   tryAcquireWorkspaceManifestLock,
 } from "./workspaceManifestLock";
 import { bindWorkspaceLocation } from "./workspaceRegistry";
-import { readWorkspaceProjectAsync } from "./workspaceRepository";
+import { diagnoseWorkspaceProject, readWorkspaceProjectAsync, recoverWorkspaceProject } from "./workspaceRepository";
+import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
 import { initializeWorkspace, readWorkspaceManifest, withWorkspaceManifestMutationSync } from "./workspaceManifest";
 import { workspaceAssetsGeneratedDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 
@@ -126,11 +127,15 @@ describe("migrateLegacyProjectFolder", () => {
     expect(result).toMatchObject({ id: current.id, name: current.name, revision: 3, payload });
   });
 
-  it("同步旧稿首次迁移写出备份后换入新版，旧稿不回写也不发布过期正本", () => {
+  it("首次迁移正本暂存期间换入新版，拒绝本次后重开直接取得最新旧稿", async () => {
     const root = makeTempDir();
+    const settingsRoot = makeTempDir();
+    const deps = { settingsRoot, defaultProjectsRoot: makeTempDir() };
     writeLegacyProject(root, { payload: { image: "data:image/png;base64,aGVsbG8=" } });
     const original = fs.readFileSync(legacyProjectFile(root));
-    const newer = JSON.stringify({ ...JSON.parse(original.toString()), revision: 3, payload: { cut: 2 } });
+    const draft = JSON.parse(original.toString());
+    bindWorkspaceLocation(settingsRoot, { id: draft.id, name: draft.name, rootPath: root, origin: { source: "folder" } });
+    const newer = JSON.stringify({ ...draft, revision: 3, payload: { cut: 2 } });
     const backup = workspaceProjectBackupFile(root);
     const main = workspaceProjectFile(root);
     const rename = fs.renameSync.bind(fs);
@@ -138,26 +143,67 @@ describe("migrateLegacyProjectFolder", () => {
     let keptSource = false;
     const hook = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
       rename(from, to);
-      if (String(to) === backup && !delivered) {
+      // 真正的暂存文件写好，尚未进入正式正本的 beforeReplace。
+      if (path.basename(String(to)).startsWith(".project.json.") && String(to).endsWith(".tmp") && !delivered) {
         keptSource = fs.readFileSync(legacyProjectFile(root)).equals(original);
         expect(fs.existsSync(main)).toBe(false);
         delivered = true;
         fs.writeFileSync(legacyProjectFile(root), newer);
       }
     });
-    const migrate = () => migrateLegacyProjectFolder(root);
     let failure: unknown;
-    try { migrate(); } catch (error) { failure = error; }
+    try { migrateLegacyProjectFolder(root); } catch (error) { failure = error; }
     finally { hook.mockRestore(); }
     expect(delivered).toBe(true);
     expect(keptSource).toBe(true);
     expect(failure).toMatchObject({ message: "project_binding_stale" });
     expect(fs.readFileSync(legacyProjectFile(root), "utf8")).toBe(newer);
     expect(fs.existsSync(main)).toBe(false);
-    expect(JSON.parse(fs.readFileSync(backup, "utf8")).revision).toBe(2);
+    const leftoverBackup = fs.existsSync(backup);
+    expect(fs.existsSync(path.join(settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+
+    // 从真实打开和诊断入口重试。如果它给出唯一显式恢复，模拟创作者按下确认。
+    let reopened = await readWorkspaceProjectAsync(draft.id, deps).catch(() => null);
+    if (!reopened && diagnoseWorkspaceProject(draft.id, deps).recoverable) reopened = recoverWorkspaceProject(draft.id, deps);
+    expect(reopened).toMatchObject({ revision: 3, payload: { cut: 2 } });
+    expect(leftoverBackup).toBe(false);
+    expect(fs.readFileSync(legacyProjectFile(root), "utf8")).toBe(newer);
+    expect(JSON.parse(fs.readFileSync(main, "utf8")).revision).toBe(3);
+    expect(JSON.parse(fs.readFileSync(backup, "utf8")).revision).toBe(3);
   });
 
-  it("首次迁移发布备份后，外部正本与备份到达，保留这两份而非继续发布旧主清单", async () => {
+  it("首次迁移正本已提交但备份失败，重开可读完整正本并补齐备份", async () => {
+    const root = makeTempDir();
+    const settingsRoot = makeTempDir();
+    const deps = { settingsRoot, defaultProjectsRoot: makeTempDir() };
+    writeLegacyProject(root);
+    const original = fs.readFileSync(legacyProjectFile(root));
+    const draft = JSON.parse(original.toString());
+    bindWorkspaceLocation(settingsRoot, { id: draft.id, name: draft.name, rootPath: root, origin: { source: "folder" } });
+    const main = workspaceProjectFile(root);
+    const backup = workspaceProjectBackupFile(root);
+    const rename = fs.renameSync.bind(fs);
+    let failed = false;
+    const hook = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (String(to) === backup) {
+        failed = true;
+        throw Object.assign(new Error("backup disk write interrupted"), { code: "EIO" });
+      }
+      rename(from, to);
+    });
+    try { expect(() => migrateLegacyProjectFolder(root)).toThrow("backup disk write interrupted"); }
+    finally { hook.mockRestore(); }
+    expect(failed).toBe(true);
+    expect(fs.readFileSync(legacyProjectFile(root))).toEqual(original);
+    expect(fs.existsSync(backup)).toBe(false);
+    expect(fs.existsSync(path.join(settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(main, "utf8"))).toMatchObject({ revision: 2, payload: draft.payload });
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ revision: 2, payload: draft.payload });
+    await ensureWorkspaceProjectIdentity(root, { settingsRoot });
+    expect(JSON.parse(fs.readFileSync(backup, "utf8"))).toEqual(JSON.parse(fs.readFileSync(main, "utf8")));
+  });
+
+  it("首次迁移发布正本后，外部正本与备份到达，保留外来主备且不登记旧稿", async () => {
     const folder = makeTempDir();
     const settingsRoot = makeTempDir();
     const deps = { settingsRoot, defaultProjectsRoot: makeTempDir() };
@@ -169,9 +215,8 @@ describe("migrateLegacyProjectFolder", () => {
     const backup = workspaceProjectBackupFile(folder);
     const main = workspaceProjectFile(folder);
     let delivered = false;
-    const afterBackup = (target: fs.PathLike) => {
-      if (String(target) !== backup || delivered) return;
-      expect(fs.existsSync(main)).toBe(false);
+    const afterMain = (target: fs.PathLike) => {
+      if (String(target) !== main || delivered) return;
       delivered = true;
       fs.writeFileSync(main, newer);
       fs.writeFileSync(backup, newer);
@@ -179,10 +224,10 @@ describe("migrateLegacyProjectFolder", () => {
     const rename = fs.rename.bind(fs);
     const renameAsync = fs.promises.rename.bind(fs.promises);
     const unchecked = vi.spyOn(fs, "rename").mockImplementation((from, to, done) =>
-      rename(from, to, error => { if (!error) afterBackup(to); done(error); }));
+      rename(from, to, error => { if (!error) afterMain(to); done(error); }));
     const checked = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
       await renameAsync(from, to);
-      afterBackup(to);
+      afterMain(to);
     });
     const outcome = await readWorkspaceProjectAsync(draft.id, deps)
       .then(record => ({ record }), error => ({ error })).finally(() => { checked.mockRestore(); unchecked.mockRestore(); });

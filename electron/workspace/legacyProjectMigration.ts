@@ -72,7 +72,7 @@ function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecord
   }
 }
 
-/** 旧稿变成清单只有这一处。锁内判断：等锁时别的写者可能已经放好了清单。备份和正本同一次事务落盘，从此单丢一份也认得出升级过。 */
+/** 旧稿变成清单只有这一处。锁内判断其他写者是否已放好清单。首次迁移以完整正本发表为提交点，随后同事务补备；提交前不能留下会挡住较新根稿的旧备份。 */
 function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext, proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash">, projectId?: string): WorkspaceProjectRecordV2 | null {
   if (context.current) return context.current;
   if (hasEverHadManifest(context.canonicalRootPath)) return null;
@@ -81,8 +81,9 @@ function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutati
   // 先认登记里的编号，再准许发布暂存的旧稿和内嵌媒体。
   if (projectId !== undefined && (!("id" in raw) || raw.id !== projectId)) throw new Error("project_binding_stale");
   const record = toWorkspaceRecord(rootPath, raw as Record<string, unknown>);
+  const staged = context.replace(record);
   context.replaceBackup(record);
-  return context.replace(record);
+  return staged;
 }
 
 /** 取锁会建 `.nomi`，没有旧稿的文件夹在这里就停，不往里建东西。升没升级过只在锁内判。 */
