@@ -110,6 +110,27 @@ describe("Agent 模型清单：全部内置档案经真实投影都过真实入�
     expect(agentModelEntrySchema.safeParse(parsed).success).toBe(false);
   });
 
+  it("preserves Runway Wan 3 stored aliases through both model capability boundaries", () => {
+    const isRunwayWan = (entry: AgentModelEntry) => entry.vendor === "runway" && entry.modelId === "wan3";
+    const rendererEntry = fromRenderer.find(isRunwayWan)!;
+    const approvalPolicy = { mode: PROJECT_AGENT_APPROVAL_MODES[0] };
+    const parsed = parseLaneComposerContext({ approvalPolicy, availableModels: [rendererEntry] });
+    expect(parsed.availableModels).toEqual([rendererEntry]);
+
+    const detail = modelSpecDetail(fromCatalog.find(isRunwayWan)!);
+    const textRatio = detail.modes.find((mode) => mode.modeId === "t2v")?.params
+      .find((control) => control.key === "aspect_ratio");
+    expect(textRatio?.storedValueAliases).toMatchObject({ "720:720": "960:960" });
+    const listModels = readVerbs().find((verb) => verb.name === "list_models")!;
+    expect(listModels.outputSchema!.parse({ model: detail })).toEqual({ model: detail });
+
+    const tampered = structuredClone(rendererEntry);
+    const aliasedControl = tampered.modes.flatMap((mode) => mode.params)
+      .find((control) => control.storedValueAliases)!;
+    Object.assign(aliasedControl, { storedValueAliases: { "720:720": 960 } });
+    expect(() => parseLaneComposerContext({ approvalPolicy, availableModels: [tampered] })).toThrow(/storedValueAliases/);
+  });
+
   it("两道门仍拒未知键：放宽成照单全收（去掉 strict）的改法在这里红", () => {
     const sample = fromRenderer.find((entry) => entry.modes.some((mode) => mode.params.length > 0))!;
     const target = sample.modes.findIndex((mode) => mode.params.length > 0);

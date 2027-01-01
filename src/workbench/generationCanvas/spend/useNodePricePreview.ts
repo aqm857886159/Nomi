@@ -49,7 +49,7 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
 export function projectPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string, regionEdit?: RegionEditRequest): PriceCandidate {
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
-    const draft = layerSplitComposerState(node, graph)?.inputCount === 0
+    const draft = layerSplitComposerState(node, graph).layerSplit?.inputCount === 0
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })

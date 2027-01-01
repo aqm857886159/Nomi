@@ -10,9 +10,8 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
-import { LAYER_SPLIT_WIRE_MISSING } from "./shared/contracts/layerSplitMessages";
 import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE } from "./shared/contracts/pausedFeatures";
-import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
+import { LAYER_SPLIT_WIRE_MISSING, MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {

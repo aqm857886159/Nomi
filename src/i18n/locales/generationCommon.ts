@@ -1,5 +1,5 @@
 import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
-import { LAYER_SPLIT_WIRE_MISSING } from '../../../electron/shared/contracts/layerSplitMessages'
+import { LAYER_SPLIT_WIRE_MISSING } from '../../../electron/shared/nomiErrorCodes'
 
 export const zhGenerationCommon = {
   // 节点/素材的默认标题:用户没给名字时显示的那几个词(建节点、拖素材、粘贴网页图都用这一份)。

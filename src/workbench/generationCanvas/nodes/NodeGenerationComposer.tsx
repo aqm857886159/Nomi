@@ -205,11 +205,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     [node, graph, modelOptionsState],
   )
   const modelUnavailable = modelAttempt === 'unavailable'
-  const layerSplitUnavailable = React.useMemo(() => {
-    if (!isImageLikeGenerationNodeKind(node.kind)) return false
-    const archetype = archetypeForNode(node)
-    return Boolean(archetype && effectiveArchetypeMode(archetype, node, graph).blockReason === 'layerSplitUnavailable')
-  }, [node, graph])
+  // 图层分离（板 2026-11-26-layer-split）：占位、效果小胶囊、没放图的禁用原因、底栏上方那一句都问这一份。
+  const { layerSplit, layerSplitUnavailable } = React.useMemo(() => layerSplitComposerState(node, graph), [node, graph])
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。
   // 文案仍留到渲染时用 t() 格式化，保证切语言能实时重渲。
@@ -245,8 +242,6 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     return archetype ? effectiveArchetypeMode(archetype, node, { nodes: [node], edges: [] }).mode : null
   }, [isAudioKind, node])
   const audioIsTranscribe = audioMode?.transportTaskKind === 'transcribe'
-  // 图层分离（板 2026-11-26-layer-split）：占位、效果小胶囊、没放图的禁用原因、底栏上方那一句都问这一份。
-  const layerSplit = React.useMemo(() => (isImageLikeGenerationNodeKind(node.kind) ? layerSplitComposerState(node, graph) : null), [node, graph])
   const hasPromptPickerButton = Boolean(nodeExecutionKind) && acceptsPrompt && !audioIsTranscribe
   const hasReferenceControls =
     isImageLikeGenerationNodeKind(node.kind) ||
