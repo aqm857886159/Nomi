@@ -49,8 +49,6 @@ export function laneBashSpawnHook(projectDir: string) {
 }
 
 export interface PiCodingToolFactories {
-  /** pi 认图用的那一个（按文件头认）：读工具换了读盘那几样之后要把它接回去，不然图按文字读出来。 */
-  detectImageMimeType(absolutePath: string): Promise<string | null | undefined>;
   createReadTool(cwd: string, options?: unknown): PiAgentTool;
   createGrepTool(cwd: string, options?: unknown): PiAgentTool;
   createFindTool(cwd: string, options?: unknown): PiAgentTool;
@@ -75,7 +73,6 @@ export interface PiAgentTool {
 export async function loadPiCodingToolFactories(): Promise<PiCodingToolFactories> {
   const pi = await import('@earendil-works/pi-coding-agent');
   return {
-    detectImageMimeType: pi.detectSupportedImageMimeTypeFromFile,
     createReadTool: pi.createReadToolDefinition,
     createGrepTool: pi.createGrepToolDefinition,
     createFindTool: pi.createFindToolDefinition,
@@ -134,13 +131,16 @@ export async function createLaneCodingTools(
   const { factories } = input;
   const platform = input.platform ?? process.platform;
   const readPath = async (target: string) => paths.read(target, input.canReadProject ? await input.canReadProject() : true);
+  // 认图用 pi 自带的那一个（按文件头认）：读工具换了读盘那几样之后要把它接回去，不然图按文字读出来。
+  // 它不是造工具的工厂，不放进 `factories`——那一组里的每一个都会被当成工具数。
+  const { detectSupportedImageMimeTypeFromFile } = await import('@earendil-works/pi-coding-agent');
 
   const tools: PiAgentTool[] = [
     factories.createReadTool(projectDir, {
       operations: {
         readFile: async (absolutePath: string) => fileSystem.readFile(await readPath(absolutePath)),
         access: async (absolutePath: string) => fileSystem.access(await readPath(absolutePath)),
-        detectImageMimeType: async (absolutePath: string) => factories.detectImageMimeType(await readPath(absolutePath)),
+        detectImageMimeType: async (absolutePath: string) => detectSupportedImageMimeTypeFromFile(await readPath(absolutePath)),
       },
       // 读进会话的图按发给模型的同一个尺寸缩：转录里存的就是发出去的那份大小。
       resizeOptions: MODEL_IMAGE_LIMITS,
