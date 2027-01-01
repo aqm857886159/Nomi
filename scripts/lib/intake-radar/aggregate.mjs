@@ -437,7 +437,7 @@ const UNKNOWN_EXIT = 'unknown'
  *   ① failureByPatch：按补丁版 × 能力的生成失败率（取消不进分母，和版本健康同一口径）；
  *   ② unknown：带 upstreamStatus 的失败里「上游怎么答的说不清」的占比，以及本机拒绝里 uncoded 的占比——
  *      这两个数高说明码还没覆盖到，要回头补码，而不是去猜原因；
- *   ③ lastExit：带 lastExit 的启动里，上一次没正常结束的占比（unknown 不进分母），按补丁版；
+ *   ③ lastExit：带 lastExit 的启动里，上一次没正常结束的占比（unknown 不进分母），按补丁版；另数那些没正常结束的走到哪一步；
  *   ④ mainStall：perf 汇总里主进程停顿最长一次 / 次数的分布（unknown = 监视器没在跑）。
  */
 export function summarizeDiagnosis(events) {
@@ -493,6 +493,8 @@ export function summarizeDiagnosis(events) {
     abnormal: abnormalStarts.length,
     abnormalRate: ratio(abnormalStarts.length, knownStarts.length),
     byValue: tally(starts.map((e) => e.props.lastExit)),
+    // 没好好结束时最远走到哪一步（单独一条事件；不带它的版本这里是空的）。
+    byStage: tally(events.filter((e) => e.eventName === 'app.previous_exit').map((e) => e.props?.stage ?? 'unknown')),
     byVersion: [...exitRows.values()].map((row) => ({ ...row, abnormalRate: ratio(row.abnormal, row.known) })).sort((a, b) => compareVersions(b.version.replace('?', '0'), a.version.replace('?', '0'))),
   }
 

@@ -7,6 +7,7 @@ import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
 import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
+import { takeCost } from './filmCost'
 import {
   priceOrUnknown,
   BUILTIN_USD_TO_CNY_DATE,
@@ -77,6 +78,15 @@ describe('一条片子的预算行', () => {
   it('有一段估不出：那段不印数，总数说「至少」', () => {
     expect(priceLinesText([[usd(0.2)], [{ vendorKey: 'apimart', price: null }]], 'zh-CN', 'cny', zhT)).toMatchObject({ lines: [[{ unit: 'cny' }], []], total: [{ unit: 'cny' }], atLeast: true })
     expect(priceLinesText([[], []], 'zh-CN', 'cny', zhT)).toEqual({ lines: [[], []], total: [], atLeast: false })
+  })
+
+  it('供应商实扣 0 是已知金额，未结算的零报价仍是未知', () => {
+    const settled = takeCost({ id: 'done', type: 'video', url: 'nomi-local://done.mp4', createdAt: 1, settledCredits: 0 }, 'apimart')
+    const { lines, total, atLeast } = priceLinesText([[settled], [usd(0.2)]], 'zh-CN', 'credits', zhT)
+    expect(numbers(lines[0]!)).toEqual([0])
+    expect(numbers(total)).toEqual([2])
+    expect(atLeast).toBe(false)
+    expect(priceTotalsForDisplay([usd(0)])).toMatchObject({ unknownCount: 1, subtotals: [] })
   })
 
   it('供应商自己的点数不换成钱，和美元分开写', () => {

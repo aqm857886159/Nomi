@@ -83,6 +83,7 @@ export function projectIntegrationSession(
       ...(rawConfig.docs ? { docs: rawConfig.docs } : {}),
       ...(rawConfig.workflowBinding ? { workflowBinding: rawConfig.workflowBinding } : {}),
       ...(rawConfig.workflowEnumOptions ? { workflowEnumOptions: rawConfig.workflowEnumOptions } : {}),
+      ...(rawConfig.workflowVendorKey ? { workflowVendorKey: rawConfig.workflowVendorKey } : {}),
       ...(rawConfig.modelKey ? { modelKey: rawConfig.modelKey } : {}),
       ...(workflow !== undefined ? { workflow: { present: true, bytes: Buffer.byteLength(workflow, "utf8") } } : {}),
       ...(uiWorkflow !== undefined

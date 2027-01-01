@@ -146,6 +146,7 @@ export function ShellHelpMenu({ workspaceMode }: ShellHelpMenuProps): JSX.Elemen
             role="dialog"
             aria-label={t('appShell.help.title')}
             data-shell-help-menu="true"
+            data-topbar-popup
             className={cn(
               'w-[min(372px,calc(100vw-16px))] max-h-[calc(100vh-56px)] overflow-y-auto',
               'rounded-nomi-lg bg-nomi-paper p-3.5 text-nomi-ink shadow-nomi-lg ring-1 ring-nomi-line-soft',

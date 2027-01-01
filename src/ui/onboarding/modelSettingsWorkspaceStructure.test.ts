@@ -133,7 +133,8 @@ describe('model settings workspace structure', () => {
     expect(drawer).not.toContain('handleWizardRunChange')
     expect(drawer).not.toContain('alertDialog(')
     expect(drawer).toContain("reportError('retry', error instanceof CertificationUiError")
-    expect(drawer).toContain('errors[feedbackOwner]')
+    expect(drawer).toContain('useOnboardingPageFeedback(page)')
+    expect(read('src/ui/onboarding/useOnboardingDrawerCatalog.ts')).toContain('errors[feedbackOwner]')
     expect(drawer).toContain('role="alert"')
     expect(read('src/ui/onboarding/AdapterTaskWorkspace.tsx')).toContain('onRetry={onRetry}')
     expect(read('src/ui/onboarding/AdapterVerificationScreen.tsx')).toContain('onRetry(model.modelKey)')
@@ -147,8 +148,12 @@ describe('model settings workspace structure', () => {
   ])('%s keeps operation failures in the owning settings surface', (file) => {
     const text = read(file)
     expect(text).not.toMatch(/\b(?:alertDialog|toast)\(/)
-    expect(text).toContain("level: 'inline'")
-    expect(text).toContain('present:')
+    const owner = file.endsWith('/OnboardingDrawer.tsx')
+      ? read('src/ui/onboarding/useOnboardingDrawerCatalog.ts').split('export function useOnboardingPageFeedback(')[1]?.split('export function ')[0]
+      : text
+    expect(owner).not.toMatch(/\b(?:alertDialog|toast)\(/)
+    expect(owner).toContain("level: 'inline'")
+    expect(owner).toContain('present:')
     expect(text).toMatch(/role=(?:"alert"|\{feedback.error)/)
   })
 

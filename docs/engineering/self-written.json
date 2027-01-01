@@ -6552,6 +6552,10 @@
       "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
     },
     {
+      "path": "src/ui/app-shell/StartupRescueBanner.tsx",
+      "reason": "项目库顶上的通知条：换方式打开时说清发生了什么，给正常重开和发送日志"
+    },
+    {
       "path": "src/ui/app-shell/Update*",
       "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
     },

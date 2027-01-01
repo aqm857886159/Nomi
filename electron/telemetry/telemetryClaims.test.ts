@@ -484,6 +484,11 @@ describe('遥测告知口径与 T8 承诺对账', () => {
         installAgeBucket: ['安装至今的天数区间', 'days-since-install range'],
       },
     },
+    // 客户端还没开始发。开始发之前，设置里那份清单要补上「走到启动的哪一步」，这里跟着换成那半句。
+    'app.previous_exit': {
+      samples: [{ stage: 'before-window' }, { stage: 'first-frame' }],
+      fields: { stage: ['停在启动的哪一步', 'which startup step it stopped at'] },
+    },
     'onboarding.step': {
       samples: [
         { step: 'verify_failed', providerClass: 'builtin', class: 'account', code: 'generation.balance' },
@@ -597,7 +602,7 @@ describe('遥测告知口径与 T8 承诺对账', () => {
   }
   const clean = (sample: Record<string, unknown>) => Object.fromEntries(Object.entries(sample).filter(([, value]) => value !== undefined))
 
-  it('说明清单覆盖全部 11 个事件、每一格；样例都过真校验器，格子集合与登记表恰好相等', () => {
+  it('说明清单覆盖全部 12 个事件、每一格；样例都过真校验器，格子集合与登记表恰好相等', () => {
     expect(Object.keys(DISCLOSURE).sort()).toEqual([...TELEMETRY_EVENT_NAMES].sort())
     for (const name of TELEMETRY_EVENT_NAMES) {
       const entry = DISCLOSURE[name]

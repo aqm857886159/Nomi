@@ -19,7 +19,7 @@ import { extractVendorExtraHeaders } from "./vendorExtraHeaders";
 import type { CatalogState, Model, Vendor } from "./types";
 import { vendorLineageClosure } from "./vendorLineageLifecycle";
 
-export { ADAPTER_CANDIDATE_MODEL_PREDECESSORS, candidateModelPredecessors, candidateRevisionId, candidateSourceVendorKey, isCandidateVendor, type CandidateModelPredecessors } from "../shared/vendorLineage";
+export { ADAPTER_CANDIDATE_MODEL_PREDECESSORS, candidateModelPredecessors, candidateRevisionId, candidateSourceVendorKey, type CandidateModelPredecessors } from "../shared/vendorLineage";
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);

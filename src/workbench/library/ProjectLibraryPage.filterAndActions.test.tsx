@@ -142,6 +142,18 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     return input
   }
 
+  it('returns focus to the same pencil when Enter closes the editor, even if a frame runs before React commits', async () => {
+    const input = beginRename()
+    const pencil = container.querySelector<HTMLButtonElement>('[data-project-rename="a"]')!
+    expect(document.activeElement).toBe(input)
+    // Force the old race deterministically. The input still owns focus during the callback.
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { callback(0); return 1 })
+    await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    expect(rename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(initial), 'final')
+    expect(input.isConnected).toBe(false)
+    expect(document.activeElement).toBe(pencil)
+  })
+
   it('keeps the edited name across a list refresh, retries explicitly and undoes only that commit', async () => {
     rename.mockRejectedValueOnce(new ProjectNameConflictError(receipt.previousName)).mockResolvedValueOnce(receipt)
     const input = beginRename()

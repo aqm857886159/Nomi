@@ -37,14 +37,14 @@ export function dedupeSubmission<T>(
   const now = options.now ?? Date.now
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS
 
-  const existing = ledger.get(key)
-  if (existing) {
-    // 进行中(expiresAt=null) → 重放；已 settle 且未过期 → 重放；已过期 → 落到下面重新执行。
-    if (existing.expiresAt == null || existing.expiresAt > now()) {
-      return existing.promise
-    }
-    ledger.delete(key)
+  // 先清过期的（所有键，不只这一个：多数键跑完就不会再来，不清就一直留在内存里）。进行中的 expiresAt=null，永远不清。
+  const at = now()
+  for (const [settledKey, { expiresAt }] of ledger) {
+    if (expiresAt != null && expiresAt <= at) ledger.delete(settledKey)
   }
+  // 还在的 = 进行中，或已 settle 且没过期 → 重放。
+  const existing = ledger.get(key)
+  if (existing) return existing.promise
 
   // 首次（或过期后重跑）：执行 fn，登记进行中（不过期），settle 后打 TTL 戳。
   const promise = fn()
@@ -76,15 +76,4 @@ export function runTaskWithIdempotency<T>(payload: unknown, run: () => Promise<T
   const key = readIdempotencyKey(payload)
   if (!key) return run()
   return dedupeSubmission(defaultLedger as Map<string, LedgerEntry<T>>, key, run, options)
-}
-
-/** 清掉所有已过期条目（可选的主动 GC；不调也会在同键再次访问时惰性清理）。 @internal 只给测试用 */
-export function pruneExpiredSubmissions(
-  ledger: Map<string, LedgerEntry<unknown>>,
-  now: () => number = Date.now,
-): void {
-  const t = now()
-  for (const [key, entry] of ledger) {
-    if (entry.expiresAt != null && entry.expiresAt <= t) ledger.delete(key)
-  }
 }

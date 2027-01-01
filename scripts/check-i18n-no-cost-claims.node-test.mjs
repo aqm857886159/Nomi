@@ -75,6 +75,15 @@ test('试跑停止那句：登记的整句绿；「可能」换成「会」、�
   assert.deepEqual(scan(zh, en, 'testFailed'), ['zh-CN', 'en'])
 })
 
+test('ComfyUI 自检只披露可能发生的费用，改成收费断言或改到普通自检都拦住', () => {
+  const { 'zh-CN': zh, en } = CHARGE_RISK_DISCLOSURE_EXACT['modelSetup.integrationWorkflowScope']
+  const scan = (zhValue, enValue, leaf = 'integrationWorkflowScope') => scanDictionaries(dict(
+    { modelSetup: { [leaf]: zhValue } }, { modelSetup: { [leaf]: enValue } })).hits.map((hit) => hit.locale)
+  assert.deepEqual(scan(zh, en), [])
+  assert.deepEqual(scan(zh.replace('可能', '一定'), en.replace('may charge', 'will charge')), ['zh-CN', 'en'])
+  assert.deepEqual(scan(zh, en, 'integrationSelfCheckScope'), ['zh-CN', 'en'])
+})
+
 test('「至少有一笔费用未知」只放行登记键的精确原句：写成数、挪到别的键都红', () => {
   const { 'zh-CN': zh, en } = COST_LABEL_EXACT['shotTable.remade.spentUnknown']
   const scan = (zhValue, enValue, leaf = 'spentUnknown') => scanDictionaries(dict(
