@@ -54,8 +54,11 @@ export async function suspendProjectSession(
 ) {
   if (unbind || pendingLaneDeletes().size) {
     // 换项目的那次保存已经问过了（条子就是凭据）；走到这里还失败的只有同项目重读，内容由保存队列留着并在红字里报。
-    if (unbind) await saveBeforeProjectExit(unbind).catch((error) => ignoreExpectedError('outgoing-project-save-already-reported', error))
-    else await flushLaneDeletes()
+    if (unbind) {
+      const reported = (error: unknown) => ignoreExpectedError('outgoing-project-save-already-reported', error)
+      // 这条路不留人：哪一步没成，交出去之前订阅都得解开，不然它手里的旧底子会盖掉外面写的（解过的不会再解一次）。
+      await saveBeforeProjectExit(unbind).catch(async (error) => { reported(error); await unbind().catch(reported) })
+    } else await flushLaneDeletes()
     if (!isCurrent()) throw new ProjectHydrationSupersededError()
   }
   if (permissionPending()) {

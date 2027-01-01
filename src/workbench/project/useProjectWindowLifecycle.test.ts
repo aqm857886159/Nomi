@@ -91,6 +91,20 @@ describe('switching straight from one open project to another', () => {
     expect(reattach).toHaveBeenCalledOnce()
   })
 
+  it('has released the subscription by the time main hears it left, even when a lane delete failed', async () => {
+    deleteLaneWithUndo({
+      client: {
+        context: () => ({ subscriptionId: 'w' }), lanes: () => [{ laneName: 'x', sessionId: 's' }, { laneName: 'y', sessionId: 't' }],
+        projection: () => ({ ...EMPTY_LANE_PROJECTION, lane: 'y' }), selectLane: vi.fn(), createLane: vi.fn(), deleteLane: async () => { throw new Error('lane busy') },
+      } as never,
+      name: 'x', newLaneName: () => 'n', checked: command => command, onError: () => {},
+    })
+    const order: string[] = []
+    const unbind = vi.fn(async () => { order.push('unbound') })
+    await suspendProjectSession({ beginHydration: () => { order.push('left'); return fakeEpoch() } }, () => true, pass, unbind)
+    expect(order).toEqual(['unbound', 'left'])
+  })
+
   it('stays on the open project while its save fails, so the only copy is not left behind unseen', async () => {
     deps.save.mockRejectedValueOnce(new Error('read only'))
     const unbind = vi.fn(async () => {})

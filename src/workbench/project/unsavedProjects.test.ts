@@ -4,8 +4,8 @@ import { openPersistenceFixture } from '../../../tests/fixtures/openPersistenceS
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import * as session from './workbenchProjectSession'
 import { deleteLaneWithUndo } from '../ai/lane/pendingLaneDeletes'
-import { clearBlockedExit, passToOpen } from './projectExit'
-import { saveBeforeProjectExit } from './useProjectWindowLifecycle'
+import { clearBlockedExit, passForDeletedProject, passToOpen } from './projectExit'
+import { saveBeforeProjectExit, suspendProjectSession } from './useProjectWindowLifecycle'
 
 vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -110,5 +110,14 @@ describe('没存上的项目', () => {
     await vi.waitFor(() => expect(diskPrompt()).toBe('typed after being stopped'), { timeout: 3000 })
     clearBlockedExit()
     await dispose()
+  })
+  it('同项目按盘上内容重读、存盘失败：订阅照样解开，没存上的那份重读后还在', async () => {
+    const { disk, dispose, service, guard, nodeId, original, prompt } = await openUnwritableProject()
+    disk.writable = false
+    canvas().updateNodePrompt(nodeId, 'kept across the reread')
+    const epoch = { signal: guard.signal, assertCurrent: () => {}, waitUntilSuspended: async () => {} }
+    await suspendProjectSession({ beginHydration: () => epoch as never }, () => true, passForDeletedProject(), dispose)
+    await service.hydrateProject(original.id, guard)
+    expect(prompt()).toBe('kept across the reread')
   })
 })

@@ -18,6 +18,15 @@ import { createProject, projectDirById, readProject, saveProjectCopy } from "./r
 import { workspaceProjectFile } from "../workspace/workspacePaths";
 import { localAssetUrl } from "../assets/assetPaths";
 
+/** 临时盘分不分大小写：分的话两个名字撞不到一起。 */
+const caseSensitiveDisk = (() => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-case-"));
+  fs.writeFileSync(path.join(dir, "a"), "");
+  const sensitive = !fs.existsSync(path.join(dir, "A"));
+  fs.rmSync(dir, { recursive: true, force: true });
+  return sensitive;
+})();
+
 describe("saveProjectCopy（另存一份）", () => {
   const roots: string[] = [];
   beforeEach(() => {
@@ -85,12 +94,11 @@ describe("saveProjectCopy（另存一份）", () => {
 
 
   // 原盘分大小写、新盘不分时两个名字落成一个文件；不分大小写的盘上用两种写法引用同一个文件就能走到。
-  it("两个名字在新盘上撞成一个：先复制好的那张不许删", async () => {
+  it.skipIf(caseSensitiveDisk)("两个名字在新盘上撞成一个：先复制好的那张不许删", async () => {
     const original = createProject({ name: "片子" });
     const root = projectDirById(original.id)!;
     fs.mkdirSync(path.join(root, "assets"), { recursive: true });
     fs.writeFileSync(path.join(root, "assets", "a.png"), "picture");
-    if (!fs.existsSync(path.join(root, "assets", "A.png"))) return; // 分大小写的盘撞不出来
 
     const copy = await saveProjectCopy(original.id, "片子 副本", {
       lower: localAssetUrl(original.id, "assets/a.png"), upper: localAssetUrl(original.id, "assets/A.png"),
