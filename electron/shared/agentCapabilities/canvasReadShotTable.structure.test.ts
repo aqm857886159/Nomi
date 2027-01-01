@@ -57,6 +57,59 @@ function canvasWith(meta: Row, extra: Row = {}) {
 
 const tableOf = (result: ReturnType<typeof projectCanvasRead>) => result.nodes.find((node) => node.kind === "shot_table")!.shotTable;
 
+describe("canvas.read · 单片拆解", () => {
+  function analysis(visible = true) {
+    const base = tableMeta({
+      columns: ["visual", "dialogue", "purpose"].map((columnId, order) => ({
+        columnId, order, kind: columnId === "purpose" ? "custom" : "builtin", labelKey: columnId, visible: visible || columnId !== "purpose",
+      })),
+      rows: [1, 2, 3, 4, 5].map(n => fact(n, {
+        rowId: `cut-${9 - n}`, cells: { visual: "空屋", dialogue: "谁呀？", speakers: "访客", purpose: `用意${n}` },
+      })),
+    });
+    return { shotTable: base.shotTable, shotTableFilm: {
+      cuts: (base.shotTable as { rows: { endSeconds: number }[] }).rows.map(row => row.endSeconds),
+      hook: "门自己开了", parts: [
+        { firstRowId: "cut-8", lastRowId: "cut-5", title: "没有人", how: "反复切空镜" },
+        { firstRowId: "cut-4", lastRowId: "cut-4", title: "找到原因", how: "给出门底特写", purpose: "换题材的办法" },
+      ],
+    } };
+  }
+
+  it("整片和每镜都来自画布同一张表，按实际行找镜号，不读隐藏的人名和技能假设", () => {
+    const result = canvasWith(analysis());
+    const table = tableOf(result)!;
+    expect(canvasReadShotTableSchema.parse(table)).toMatchObject({
+      film: { hook: "门自己开了", parts: [
+        { firstShot: 1, lastShot: 4, title: "没有人", how: "反复切空镜" },
+        { firstShot: 5, lastShot: 5, title: "找到原因", how: "给出门底特写" },
+      ] },
+    });
+    const text = formatCanvasForAgent(result);
+    expect(text).toContain("门自己开了");
+    expect(text).toContain("镜 1–4");
+    expect(text).toContain("找到原因");
+    expect(text).toContain("给出门底特写");
+    expect(text).toMatch(/镜 5 \(cut-4\)[^\n]*用意5/);
+    expect(JSON.stringify(table)).not.toMatch(/访客|换题材的办法|nomi-local/);
+    expect(formatCanvasForAgent(canvasWith(analysis(false)))).not.toContain("用意5");
+    expect(tableOf(canvasWith(tableMeta()))).not.toHaveProperty("film");
+  });
+
+  it("压掉长提示词后还说得出第 5 镜用途，整片分析受原字数上限约束", () => {
+    const meta = analysis();
+    const rows = (meta.shotTable as Row).rows as Row[];
+    for (const row of rows) Object.assign(row.cells as Row, { visual: "画".repeat(400) });
+    const brief = formatShotTableForAgent({ id: "t", title: "片", table: tableOf(canvasWith(meta))! }, 1400);
+    expect(brief.length).toBeLessThanOrEqual(1400);
+    expect(brief).toMatch(/镜 5 \(cut-4\)[^\n]*用意5/);
+    meta.shotTableFilm.hook = "问".repeat(900);
+    const table = canvasReadShotTableSchema.parse(tableOf(canvasWith(meta)));
+    expect(table.truncated).toBe(true);
+    expect(table).toMatchObject({ film: { hook: "问".repeat(SHOT_TABLE_READ_LIMITS.fieldCharacters - 1) + "…" } });
+  });
+});
+
 describe("canvas.read · 分镜表的行（canonical）", () => {
   it("5 镜的表：镜号、勾选、可见列、提示词都在；运镜与 motion 列相同时不重复", () => {
     const table = tableOf(canvasWith(tableMeta({ selectedRowIds: ["fact-2", "fact-3", "fact-gone"] })))!;
@@ -134,6 +187,23 @@ describe("canvas.read · 分镜表的行（canonical）", () => {
   it("只有 shot_table 节点读表：别的节点 meta 里塞了 shotTable 也不出", () => {
     const result = projectCanvasRead({ nodes: [{ id: "img", kind: "image", position: { x: 0, y: 0 }, meta: tableMeta() }], edges: [], groups: [], selectedNodeIds: [] });
     expect(result.nodes[0]!.shotTable).toBeUndefined();
+  });
+  it("勾选的镜放不下就全停，短的没勾选镜不插进来；精简行里用途和出图提示词各带一半", () => {
+    const long = "长".repeat(SHOT_TABLE_READ_LIMITS.fieldCharacters);
+    const selected = Array.from({ length: 30 }, (_, index) => fact(index + 1, {
+      cells: { ...Object.fromEntries(BUILTIN.map((columnId) => [columnId, long])), purpose: "用".repeat(300) },
+      imagePrompt: "图".repeat(300),
+    }));
+    const short = fact(31, { cells: { visual: "短" }, imagePrompt: "", motionPrompt: "" });
+    const columns = [...BUILTIN, "purpose"].map((columnId, order) => ({ columnId, order, kind: columnId === "purpose" ? "custom" : "builtin", labelKey: columnId, visible: true }));
+    const table = tableOf(canvasWith(tableMeta({ rows: [...selected, short], columns, selectedRowIds: selected.map((row) => row.rowId as string) })))!;
+    expect(table.truncated).toBe(true);
+    expect(table.rows.length).toBeGreaterThan(0);
+    expect(table.rows.every((row) => row.selected)).toBe(true);
+    const text = formatShotTableForAgent({ id: "t", title: "片", table }, 2_500);
+    const line = text.split("\n").find((item) => item.startsWith("镜 1 ("))!;
+    expect(line).toContain(`purpose: ${"用".repeat(99)}…`);
+    expect(line).toContain(`imagePrompt: ${"图".repeat(99)}…`);
   });
 });
 
