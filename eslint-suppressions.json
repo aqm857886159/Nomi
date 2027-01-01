@@ -220,11 +220,6 @@
       "count": 4
     }
   },
-  "electron/catalog/taskParams.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/configFileStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 7
@@ -1107,11 +1102,6 @@
     }
   },
   "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/workbench/generationCanvas/runner/catalogTaskActions.ts": {
     "complexity": {
       "count": 1
     }

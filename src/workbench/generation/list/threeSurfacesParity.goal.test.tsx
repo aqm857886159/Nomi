@@ -787,9 +787,9 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       },
     ]
     for (const aspect_ratio of ['21:9', '9:16']) {
-      expect(reconcileModeSwitchParams(sizeControls, { aspect_ratio, size: '999:999' })).toEqual({ aspect_ratio })
+      expect(reconcileModeSwitchParams(sizeControls, { aspect_ratio, size: '999:999' }).params).toEqual({ aspect_ratio })
     }
-    expect(reconcileModeSwitchParams(sizeControls, { size: '999:999' })).toEqual({ size: '1024:1024' })
+    expect(reconcileModeSwitchParams(sizeControls, { size: '999:999' }).params).toEqual({ size: '1024:1024' })
 
     // N2a: one-shot list unmount grace only absorbs the first unmount cleanup; a second dispose cancels
     useGenerationViewStore.setState({ view: 'list', inspectorKey: 'shot-1' })

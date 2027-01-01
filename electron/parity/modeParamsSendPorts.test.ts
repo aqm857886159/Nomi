@@ -27,6 +27,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 }));
 
 import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant } from "../shared/modelArchetypes";
+import { resolveParameterBounds } from "../shared/videoCapabilities/crossFieldConstraints";
 import { declaredModeParams, effectiveModeParams } from "../shared/modelArchetypes/modeParams";
 import variantsSnapshot from "./modeParamsVariants.snapshot.json";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
@@ -60,7 +61,7 @@ const refUrl = (i: number) => `https://assets.example.com/ref/img-${i}.png`;
 /** 节点上存的值：下拉取第一个非默认档、数值取上限、布尔取反（与参数键对比尺同一取法），图片地址类不放。 */
 function storedValueOf(control: Control): string | number | boolean | undefined {
   if (control.type === "image-url") return undefined;
-  const fallback = control.defaultValue ?? control.options[0]?.value ?? (typeof control.min === "number" ? control.min : control.type === "boolean" ? false : "stored");
+  const fallback = control.defaultValue ?? control.options[0]?.value ?? (typeof control.min === "number" ? control.min : control.type === "boolean" ? false : control.type === "number" ? 1 : "stored");
   if (control.options.length) return control.options.find((option) => option.value !== fallback)?.value ?? fallback;
   if (control.type === "boolean") return !fallback;
   if (typeof control.max === "number" && control.max !== fallback) return control.max;
@@ -136,7 +137,13 @@ describe("方式参数 owner：渲染层与主进程是同一份答案", () => {
       const wireStringKeys = new Set(archetype.modes.flatMap((mode) => mode.params.filter((control) => control.wireEncoding === "numeric-string").map((control) => control.key)));
       const stored = storedOf(archetype.modes);
       for (const mode of archetype.modes) {
-        const request = canvasRequest(row, archetype, mode.id, stored, imageRefCountFor(mode, archetype, row.vendorKey));
+        // 存量夹具混有其他方式的档位。先模拟人手选这个方式，同时断言原值越界不能偷发。
+        const refs = imageRefCountFor(mode, archetype, row.vendorKey);
+        const edited = resolveParameterBounds(mode.params, stored, undefined, "numeric");
+        const request = canvasRequest(row, archetype, mode.id, edited.params, refs);
+        if (edited.changes.length && sentModeIdOf(request.extras!) === mode.id) {
+          expect(() => canvasRequest(row, archetype, mode.id, stored, refs)).toThrow();
+        }
         const extras = request.extras as Record<string, unknown>;
         const where = `${archetype.id}@${row.vendorKey}/${row.modelKey} 存 ${mode.id} → 发 ${sentModeIdOf(extras)}`;
         const leaked = undeclaredGovernedKeys(extras, archetype);
