@@ -158,9 +158,11 @@ export async function importWorkbenchLocalAssetFile(
       desktop.assets.importFile({ ...request, ...address, bytes }))
     meta.assertCurrent()
   }
+  if (imported?.ok) {
+    if (!storedImportAssetUrl(imported.asset, request.projectId)) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+    presentLowImportStorageNotice(request.projectId, imported.lowStorageFreeBytes)
+  }
   const asset = unwrapAssetImportResult(imported)
-  if (!storedImportAssetUrl(asset, request.projectId)) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
-  if (imported.ok) presentLowImportStorageNotice(request.projectId, imported.lowStorageFreeBytes)
   if (asset.warning) reportCanvasFeedback(asset.warning, 'warning', {
     projectId: request.projectId, identity: `asset-import:${asset.id}`, reason: 'video-playback',
     ...(request.ownerNodeId ? { nodeIds: [request.ownerNodeId] } : {}),
@@ -185,10 +187,12 @@ export async function importWorkbenchRemoteAssetUrl(
     fileName: name,
     ownerNodeId: meta.ownerNodeId || null,
   })
+  if (imported?.ok && !storedImportAssetUrl(imported.asset as WorkbenchAssetDto, meta.projectBinding.projectId)) {
+    meta.assertCurrent()
+    throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+  }
   meta.assertCurrent()
-  const asset = unwrapAssetImportResult(imported) as WorkbenchAssetDto
-  if (!storedImportAssetUrl(asset, meta.projectBinding.projectId)) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
-  return asset
+  return unwrapAssetImportResult(imported) as WorkbenchAssetDto
 }
 
 export type InterruptedUpload = {
