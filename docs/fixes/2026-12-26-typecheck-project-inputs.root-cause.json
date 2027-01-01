@@ -184,7 +184,7 @@
     "scripts/pre-push-structure.node-test.mjs",
     "scripts/merged-typecheck-check.node-test.mjs",
     "scripts/electron-build.test.mjs",
-    "scripts/agent-runtime-wiring.test.mjs"
+    "scripts/agent-runtime-wiring.structure.test.mjs"
   ],
   "class_regression_tests": [
     "scripts/typecheck.node-test.mjs",

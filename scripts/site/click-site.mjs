@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { downloadUrls } from '../marketing/downloads.mjs'
 import { refs } from './settled.mjs'
 // 单独跑也读代理设置，和 go-live.sh 是同一个开关。Node 只在启动时认它，所以带上它再启动一次自己。
@@ -155,7 +156,7 @@ if (!a.includes('--links-only')) {
       return true
     }
     const ready = async (e) => await e.isVisible().catch(() => false) && await e.isEnabled().catch(() => false)
-    const click = (e) => e.click({ timeout: 1500 }).then(() => { clicked++; return '' }, (x) => x.message.replace(/\s+/g, ' '))
+    const click = (e) => e.click({ timeout: 1500 }).then(() => { clicked++; return '' }, (x) => stripVTControlCharacters(x.message).replace(/\s+/g, ' '))
     try {
       await start()
       if (new URL(p.url()).origin !== base.origin) throw new Error('页面跳到站外')

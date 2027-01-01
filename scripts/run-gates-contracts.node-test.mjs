@@ -116,7 +116,11 @@ test('信号中断当失败处理，不当通过', async () => {
   assert.equal(result.exitCode, 1)
 })
 
-test('加一条 check: 命令就会每次跑，只在自己场合跑的（verify:、gen:）不带', () => {
-  const scripts = { 'check:new': 'node x.mjs', 'verify:icons': 'node y.mjs', 'gen:ledger': 'node z.mjs', 'lint:ci': 'eslint .', typecheck: 'tsc' }
-  assert.deepEqual(contractGates(scripts), ['check:new', 'lint:ci', 'typecheck'])
+test('新检查按命令前缀进同一条链，联网报告和发布专用步骤不进门检', () => {
+  const scripts = {
+    'check:new': 'node x.mjs', 'ci:new': 'node cloud.mjs', 'report:ci-waste': 'node report.mjs',
+    'verify:icons': 'node y.mjs', 'gen:ledger': 'node z.mjs', 'lint:ci': 'eslint .', typecheck: 'tsc',
+  }
+  assert.deepEqual(contractGates(scripts), ['check:new', 'ci:new', 'lint:ci', 'typecheck'])
+  assert.deepEqual(contractGates(scripts, { local: true }), ['check:new', 'lint:changed', 'typecheck'])
 })

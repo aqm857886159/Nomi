@@ -75,6 +75,8 @@ export type DesktopAssetsSurface = {
     rejected: Array<{ fileName: string; rejection: MediaImportRejection }>
     failedCount: number
   }>
+  /** 这批文件进项目实际要新写多少（同盘能直接复用的记 0）；没有本机路径的回 null。 */
+  importWriteBytes?: (files: File[], projectId: string) => Promise<(number | null)[]>
   /** 项目盘剩余空间快照：导入上限从磁盘派生，不是常量。量不到 → null。 */
   storageCapacity?: (payload: { projectId: string }) => Promise<StorageCapacity | null>
   /** 本机能解哪些视频 codec：启动时探一次送进主进程，决定导入要不要转码。 */

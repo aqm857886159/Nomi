@@ -12,14 +12,14 @@ pnpm exec vitest run tests/model-params/contracts.test.mjs
 
 启动时按目录顺序预计算模型表面、默认值、参数键和种子。普通 `it` 串行分批测量，每批按入口最多写 64、128、256、1,250 或 1,372 条，每个样本只写一次，同时统计 `legal` 和 `explanation`。画布、分镜、起草操作三个读面每批最多打开 32 条，各入口按自己的范围复用观测。
 
-14 个入口的 40 格裁决均设 `{ retry: 0 }`，按原样本顺序汇总并保留第一个反例。只有固定登记的 34 格使用 `it.fails`，修好后须移出集合，意外通过会报错。
+14 个入口的 40 格裁决均设 `{ retry: 0 }`，按原样本顺序汇总并保留第一个反例。只有固定登记的 32 格使用 `it.fails`，修好后须移出集合，意外通过会报错。
 用 `-t "canvas-model/legal"` 等过滤裁决时，会按序补齐所需批次。全文件运行要求每批独立执行并完成、零补跑、零基础设施异常，且每格非空并与预计算样本数一致。过滤运行时，收尾检查也会拦住未完成的裁决。
 
 | 入口 id | 实际写边界 | 枚举轴 | 打开读面 |
 |---|---|---|---|
-| canvas-model | buildNodeModelChangePatch | 同类型模型两两 | 画布项目解析/参数条 |
-| canvas-mode | applyHumanModeChoice + effectiveModeParams | 模式两两 | 画布项目解析/参数条 |
-| canvas-variant | applyArchetypeVariantSwitch | 变体两两 | 画布项目解析/参数条 |
+| canvas-model | resolveNodeModelChange 的 patch | 同类型模型两两 | 画布项目解析/参数条 |
+| canvas-mode | resolveHumanModeChoice 的 meta + effectiveModeParams | 模式两两 | 画布项目解析/参数条 |
+| canvas-variant | resolveArchetypeVariantSwitch 的 meta | 变体两两 | 画布项目解析/参数条 |
 | storyboard-model | planModelSelection → updateShotAt | 同类型模型两两 | 分镜项目解析/行标记 |
 | storyboard-kind | shotKindPatch → updateShotAt | 图片↔视频 | 分镜项目解析/行标记 |
 | storyboard-mode | ShotComposerBar 的真实 onModeChange | 模式两两 | 分镜项目解析/行标记 |
@@ -39,7 +39,7 @@ pnpm exec vitest run tests/model-params/contracts.test.mjs
 观测规则：
 - 只用 owner `isParamValueAllowed` 判合法；不在尺子里再造规整函数。只检查本次目标模式声明的参数，以及不应保留的来源参数。
 - 存储缺省参数按目标档案默认读取；显式存值保持原样，不调用产品修正器给测试擦错。
-- 说明读取原生变更回执，今天 canvas 的 changeset 有旧/新值但没有理由，不能当作完整说明。其它写边界今天没有结构化调整回执，不能由测试自行生成解释。未来实现接共享结果时适配其真实返回值，须同时保留旧/新值与理由校验。
+- 说明读取原生变更回执。画布切模型、方式、变体及分镜底栏切方式的回执与实际写补丁分开。只用产品返回的 changes，逐项核对旧值、新值及理由。没有回执的入口仍会报缺口，不能由测试自行补出解释。
 - 打开先从隔离文件读 JSON，再走 normalizeRecord。画布读取 resolveRenderedControls + 真 InlineParameterBar；分镜读取 validatePlan、真实策略引擎/shotDurationWarnings 和真行组件。可见标记来自实际可访问状态/警告文本，按问题字段及旧值匹配，不能把引擎中未显示的 issue 冒充行标记。
 - 起草打开通过真实 generation handler 的 read，检查原生参数/时长诊断，并统计合同存储 patch；读取时自动清残留也不能冒充只读成功。
 - 文件字节、传入对象、同步 fs 写入口和 operation store patch 同时核对。多个 writer 共用同一读面时缓存相同输入的观察，避免重复渲染；每行是该入口的合同覆盖数，不是独立读实现数量。

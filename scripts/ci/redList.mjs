@@ -10,22 +10,12 @@ import { fileURLToPath } from 'node:url'
 import { parseGitHubRepository } from '../git-delivery.mjs'
 import { gitPaths } from '../lib/gitPaths.mjs'
 import { readReds } from '../lib/pushRound.mjs'
-import { TEST_FILE } from '../lib/scanGuardDetect.mjs'
 import { execGhReadSync } from '../lib/transientRetry.mjs'
-import { implementationFiles } from '../pre-push-gate-inputs.mjs'
+import { gateFiles, implementationFiles } from '../lib/implementationFiles.mjs'
 import { pathTokens, tokenReferences } from '../pre-push-related-tests.mjs'
 
-const SCRIPT_FILE = /(?:^|[\s"'])((?:scripts|tests|electron|src|evals|docs|workers)\/[^\s"']+\.[cm]?[jt]sx?)/g
 /** 每处最多写几条、几份文件、几笔提交：再多就没人看了，全的在日志和提交记录里。 */
 const SHOWN = 3
-
-/** 一道门岗由哪几份脚本判：从 package.json 的命令里读，`pnpm run x` 往里接着读。 */
-function gateFiles(name, scripts, seen = new Set()) {
-  if (!scripts[name] || seen.has(name)) return []
-  seen.add(name)
-  return [...scripts[name].matchAll(SCRIPT_FILE)].map((match) => match[1])
-    .concat([...scripts[name].matchAll(/pnpm run (\S+)/g)].flatMap((match) => gateFiles(match[1], scripts, seen)))
-}
 
 /**
  * 按判它的那份检查并成一行：{ job, test, names, message, last: 检查上次改, own: 这次改没改它, touched: 这次改了的、它读的文件, more: 没列出来的份数 }。
@@ -36,7 +26,7 @@ export function traceReds(reds, { cwd, base = 'origin/main' }) {
   const read = (file) => fs.readFileSync(path.join(cwd, file), 'utf8')
   const changed = gitPaths(['diff', '--name-only', '--no-renames', `${base}...HEAD`], { cwd })
   const { scripts } = JSON.parse(read('package.json'))
-  const testOf = (red) => (TEST_FILE.test(red.path ?? '') ? red.path : undefined)
+  const testOf = (red) => (/\.(?:node-)?test\.[cm]?[jt]sx?$/.test(red.path ?? '') ? red.path : undefined)
   return [...Map.groupBy(reds, (red) => testOf(red) ?? `${red.job} ${red.what}`).values()].map((group) => {
     const { job, what } = group[0]
     const test = testOf(group[0])

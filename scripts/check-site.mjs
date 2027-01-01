@@ -27,6 +27,7 @@ export const SITE_STEPS = [
   node('marketing site (verify)', 'scripts/build-marketing-site.mjs', '--check'),
   node('sitemap (verify)', 'scripts/build-marketing-sitemap.mjs', '--check'),
   node('docs-site (tests)', '--test', './tests/ux/marketing-pages.static.mjs', './scripts/marketing/docs-site.node-test.mjs', './scripts/marketing/fonts.node-test.mjs', './scripts/marketing/community-qr.node-test.mjs', './scripts/marketing/home-features-quickstart-resources.node-test.mjs', './scripts/marketing/changelog.node-test.mjs', './scripts/marketing/page-dates.node-test.mjs', './scripts/marketing/library/skills-pages.node-test.mjs'),
+  node('site browser (tests)', '--test', './scripts/marketing/library/prompts-pages.node-test.mjs', './scripts/site/click-site.node-test.mjs'),
   node('alternatives (tests)', '--test', './scripts/marketing/alternatives.node-test.mjs'),
   ...pair('check-site-live-demos'),
   ...pair('check-site-editorial', ['./scripts/marketing/library/models-pages.node-test.mjs']),
@@ -51,7 +52,7 @@ export const SITE_STEPS = [
 export function runSiteChecks(steps = SITE_STEPS, cwd = repoRoot) {
   const failed = []
   for (const step of steps) {
-    console.log(`▶ check:site · ${step.label}`)
+    console.log(`▶ ci:site · ${step.label}`)
     const result = spawnSync(step.command, step.args, { cwd, stdio: 'inherit', shell: step.shell === true })
     if ((result.status ?? 1) === 0) continue
     failed.push(step.label)
@@ -63,14 +64,14 @@ export function runSiteChecks(steps = SITE_STEPS, cwd = repoRoot) {
 function main() {
   const { failed, stoppedAt } = runSiteChecks()
   if (stoppedAt) {
-    console.error(`\n✖ check:site 停在「${stoppedAt}」：页面没有生成出来，后面的检查没有跑。原因就是上面这一步自己打印的那几行。`)
+    console.error(`\n✖ ci:site 停在「${stoppedAt}」：页面没有生成出来，后面的检查没有跑。原因就是上面这一步自己打印的那几行。`)
     return 1
   }
   if (failed.length > 0) {
-    console.error(`\n✖ check:site 红了（${failed.length} 项）：${failed.join('、')}`)
+    console.error(`\n✖ ci:site 红了（${failed.length} 项）：${failed.join('、')}`)
     return 1
   }
-  console.log(`\n✅ check:site：${SITE_STEPS.length} 个子项全部通过`)
+  console.log(`\n✅ ci:site：${SITE_STEPS.length} 个子项全部通过`)
   return 0
 }
 

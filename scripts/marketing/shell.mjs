@@ -160,6 +160,12 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
     .map((key) => `<a href="${escapeAttr(localizedPath(locale, NAV_ITEMS.find((item) => item.key === key).path))}">${escapeText(content.nav[key])}</a>`)
     .join('\n      ')
   const communityHref = pageKey === 'home' ? '#community' : `${localizedPath(locale, '/')}#community`
+  // Nomi Publisher 的两页条款：TikTok 要求首页直接看得到。
+  const [publisherPrivacy, publisherTerms] = {
+    'zh-CN': ['Publisher 隐私政策', 'Publisher 服务条款'],
+    en: ['Publisher Privacy Policy', 'Publisher Terms of Service'],
+    ja: ['Publisher プライバシー', 'Publisher 利用規約'],
+  }[locale]
   return `<footer class="footer">
   <div class="wrap">
     <span class="wordmark">${WORDMARK}</span>
@@ -173,6 +179,8 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
       <a href="${escapeAttr(communityHref)}" data-board="topbar.community-in-footer">${escapeText(content.footer.community)}</a>
     </nav>
     <a href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(content.footer.openSource)}</a>
+    <a href="/publisher/privacy/">${escapeText(publisherPrivacy)}</a>
+    <a href="/publisher/terms/">${escapeText(publisherTerms)}</a>
     <a href="${escapeAttr(shared.licenseUrl)}" ${externalAttrs}>${escapeText(content.footer.license)}</a>
     <a href="${escapeAttr(shared.twitterUrl)}" ${externalAttrs}>X / Twitter</a>
     ${languageLinks(locale, alternateHref, true)}
@@ -228,7 +236,7 @@ const IMPACT_SITE_VERIFICATION = `<meta name='impact-site-verification' value='0
 
 /** 问答清单：全站的常见问题（问答页、首页、模型页、对比页、算钱页、快速上手）都从这里出。答案里要放链接的传 `aHtml`。 */
 export function renderFaqList(items) {
-  return `<div class="faq">${items.map((item) => `<details${item.id ? ` id="${escapeAttr(item.id)}"` : ''}><summary>${escapeText(item.q)}</summary><p>${item.aHtml ?? escapeText(item.a)}</p></details>`).join('\n')}</div>`
+  return `<div class="faq">${items.map((item) => `<details${item.id ? ` id="${escapeAttr(item.id)}"` : ''}${item.open ? ' open' : ''}><summary>${escapeText(item.q)}</summary><p>${item.aHtml ?? escapeText(item.a)}</p></details>`).join('\n')}</div>`
 }
 
 /**

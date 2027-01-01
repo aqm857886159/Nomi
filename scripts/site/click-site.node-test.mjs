@@ -320,3 +320,10 @@ test('来路完整链路：/go/site-check → 登记页 → 地址栏干净 → 
     } finally { s.server.close() }
   } finally { cleanupTestTemp(dir) }
 })
+
+test('搬家表里带斜杠的旧地址单独打开，打不开就报红', async () => {
+  const site = { '/': '<a href="/a">好的</a>', '/a': 'ok', get '/old'() { return { to: '/a' } } }
+  const { code, out } = await run(site, 'text/html', { moved: '/old /a 301\n/old/ /a 301\n' })
+  assert.equal(code, 1)
+  assert.match(out, /404 \/old\/ /)
+})

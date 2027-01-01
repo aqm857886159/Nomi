@@ -14,6 +14,7 @@
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
+import { repoPicturesMissing } from './lib/uiShortWords.mjs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -27,10 +28,10 @@ import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { evaluatePrBody, ledgerChanges, resolveJudgementStage } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
+import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { permissionListDrift } from './lib/bottomLinePaths.mjs'
 import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { newDependencies, prChanges } from './lib/prChanges.mjs'
 import { detectNewUiShortWords } from './lib/uiShortWords.mjs'
 
@@ -151,17 +152,22 @@ function main() {
     const headAllowlist = touchedAllowlist
       ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show(headRef, GENERATED_ALLOWLIST_FILE)))
       : undefined
+    const newDependencyNames = newDependencies({ git, base, head: headRef })
+    const newUiShortWords = detectNewUiShortWords({ files, show, base, head: headRef }).words
     // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
     const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
     const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
-    const newDependencyNames = newDependencies({ git, base, head: headRef })
-    const newUiShortWords = detectNewUiShortWords({ files, show, base, head: headRef }).words
-    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable,
+      missingPictures: (text) => repoPicturesMissing(text, gitPaths(['ls-tree', '-r', '--name-only', headRef], { cwd: repoRoot })) })
   }
+  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
+  const waitingForReview = result.waitingForReview && !drift.length
+  if (waitingForReview) console.log('⏳ 在等人签。请非作者核对当前提交，签字写进正文后会自动重判。')
+  else if (result.blocked || drift.length) console.log('✖ 正文或改动有错，请按下方原因修正。')
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
-  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
+  if (waitingForReview) return 1
   if (drift.length) {
     for (const line of drift) console.error(`✖ ${line}`)
     return 1

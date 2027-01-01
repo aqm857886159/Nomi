@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectShotNode, projectShotOntoNodeByPlanMode, projectStoryboardDesign } from './storyboardProjection'
+import { projectShotNode, projectShotOntoNodeByPlanMode, projectStoryboardDesign, shotParameterIssue } from './storyboardProjection'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
@@ -201,4 +201,21 @@ it('projectShotOntoNodeByPlanMode preserves stored modelLabel when mode switches
 
   const framePatch = projectShotOntoNodeByPlanMode(plan, plan.shots[0], existingNode, [], { kind: 'frame', frameId: 'frame-1' })
   expect(framePatch.meta?.modelLabel).toBe('GPT Image 2')
+})
+
+it('checks Seedream 4.5 output budget against the two actually placed references', async () => {
+  const { resolveShotArchetypeMode } = await import('../shotRow/shotRowModel')
+  const shot = { ...planOf().shots[0], shotKind: 'image' as const, modelKey: 'doubao-seedream-4.5', modelVendor: 'apimart', modeId: 'edit', params: { n: 14, resolution: '2K' }, referenceBindings: {
+    image_ref: [{ url: 'https://fixture.invalid/a.png' }, { url: 'https://fixture.invalid/b.png' }],
+  } }
+  const mode = resolveShotArchetypeMode({ value: shot.modelKey, modelKey: shot.modelKey, vendor: 'apimart', label: 'Seedream 4.5', kind: 'image', meta: { archetypeId: 'seedream' } }, shot)?.mode ?? null
+  expect(mode).toBeTruthy()
+  const plan = { ...planOf(), shots: [shot] }
+  const issue = shotParameterIssue(plan, shot, mode)
+  expect(issue).toMatch(/14.*13/)
+  const { generationFailureActions } = await import('../../../observability/generationFailureActions')
+  expect(generationFailureActions(issue!).reason).toMatch(/14.*13/)
+  const node = { ...nodeOf(), meta: { storyboardDesignId: 'design', shotId: shot.shotId, overriddenFields: ['params.n'], n: 13 } }
+  expect(shotParameterIssue(plan, shot, mode, node)).toBeUndefined()
+  expect(shotParameterIssue(plan, { ...shot, params: { ...shot.params, n: 13 } }, mode)).toBeUndefined()
 })
