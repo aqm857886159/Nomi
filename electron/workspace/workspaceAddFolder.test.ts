@@ -12,15 +12,17 @@ import { makeTempDir } from "../../scripts/_test-temp.mjs";
 import { restoreProjectBackup } from "../../tests/world/replicateProject";
 import { copyOldUserData, resolveOldUserData } from "../../tests/world/oldUserData.mjs";
 import { desktopT } from "../desktopStrings";
+import { deleteProject, listProjects } from "../projects/repository";
+import { resetLegacyDiscoveryGuard } from "./legacyProjectMigration";
 import { registerOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSource";
-import { legacyProjectFile } from "./legacyProjectSnapshot";
+import { legacyProjectFile, removedFromLibraryMarkerPath } from "./legacyProjectSnapshot";
 import { createWorkspacePicker } from "./workspaceIpc";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { prepareOpenedWorkspaceIdentity } from "./workspaceProjectIdentity";
 import { bindWorkspaceLocation, listRecentWorkspaces, recentWorkspacesPath } from "./workspaceRegistry";
 import { inspectWorkspaceRecovery, prepareWorkspaceRegistration, type RegistrationRefusal } from "./workspaceRegistryRecovery";
-import { createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProjectAsync } from "./workspaceRepository";
+import { createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProject, readWorkspaceProjectAsync, resolveWorkspaceProjectDir } from "./workspaceRepository";
 
 const OLD_ID = "workspace-28b80026-eb11-4e70-bacc-7965fa2cee0a";
 const OLD_NAME = "示例：修好一个小机器人";
@@ -234,6 +236,63 @@ describe("老工程本身选得进来", () => {
     await refused(copy, "same-project", { name: draft.name, rootPath: folder });
     fs.unlinkSync(workspaceProjectFile(folder));
     await refused(folder, "main-missing");
+    fs.unlinkSync(workspaceProjectBackupFile(folder));
+    const remaining = fingerprint(folder);
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull();
+    expect(readWorkspaceProject(draft.id, deps)).toBeNull();
+    expect(fingerprint(folder)).toEqual(remaining);
+  });
+
+  const rootDraft = async (folder: string, marker = false) => {
+    const draft = { id: "root-only-cut", name: "初剪", version: 1, createdAt: 100, updatedAt: 200, payload: { cut: 1 } };
+    fs.mkdirSync(folder, { recursive: true });
+    await overwrite(folder, legacyProjectFile, JSON.stringify(draft));
+    if (marker) {
+      await overwrite(folder, removedFromLibraryMarkerPath, "removed");
+    } else fs.rmdirSync(workspaceNomiDir(folder));
+    return draft;
+  };
+
+  it("没打开过的根目录旧稿只解除登记、留下 marker，重启不回来，手选后直到打开才迁移", async () => {
+    const folder = path.join(deps.defaultProjectsRoot, "draft");
+    const draft = await rootDraft(folder);
+    const before = fingerprint(folder);
+    await add(folder);
+    await listProjects();
+    await deleteProject(draft.id, "unbind");
+    const { [path.relative(folder, removedFromLibraryMarkerPath(folder))]: marker, ...files } = fingerprint(folder);
+    expect(marker).toBeDefined();
+    expect(files).toEqual(before);
+    resetLegacyDiscoveryGuard();
+    expect((await listProjects()).map(project => project.id)).toEqual([]);
+    await add(folder);
+    expect(fingerprint(folder)).toEqual({ ...files, [path.relative(folder, removedFromLibraryMarkerPath(folder))]: marker });
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ id: draft.id, payload: draft.payload });
+    expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(true);
+  });
+
+  it("仅有移出标记的旧稿可手选搬过来的位置，后台发现仍跳过它", async () => {
+    const folder = path.join(deps.defaultProjectsRoot, "moved-draft");
+    const draft = await rootDraft(folder, true);
+    const before = fingerprint(folder);
+    resetLegacyDiscoveryGuard();
+    expect((await listProjects()).map(project => project.id)).toEqual([]);
+    await add(folder);
+    expect(await listWorkspaceProjects(deps)).toMatchObject([{ id: draft.id, name: draft.name }]);
+    expect(fingerprint(folder)).toEqual(before);
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ id: draft.id, payload: draft.payload });
+  });
+
+  it("在首次打开前被换入另一个编号的根目录旧稿，原件和素材一个字节都不写", async () => {
+    const folder = path.join(base, "draft");
+    const draft = await rootDraft(folder);
+    await add(folder);
+    await overwrite(folder, legacyProjectFile, JSON.stringify({ ...draft, id: "another-cut", payload: { cut: 2, image: "data:image/png;base64,aGVsbG8=" } }));
+    const before = fingerprint(folder);
+    expect(resolveWorkspaceProjectDir(draft.id, deps)).toBeNull();
+    expect(readWorkspaceProject(draft.id, deps)).toBeNull();
+    await expect(readWorkspaceProjectAsync(draft.id, deps)).resolves.toBeNull();
+    expect(fingerprint(folder)).toEqual(before);
   });
 
   it("加进来时一个字节不动，点开以后才补上备份和身份", async () => {

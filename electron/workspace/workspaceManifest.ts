@@ -23,6 +23,7 @@ import {
 } from "./workspacePaths";
 import {
   manifestIdentity,
+  isValidMainManifest,
   normalizeWorkspaceProjectRecord,
   workspaceProjectRecordSchema,
   WorkspaceProjectIdentityUnavailableError,
@@ -589,8 +590,8 @@ export function inspectManifestPair(
   main: Record<string, unknown> | null,
   backup: { raw: Record<string, unknown> | null } | null,
 ): ManifestPair {
-  if (!main || !workspaceProjectRecordSchema.safeParse(main).success) return { problem: "main-damaged" };
-  if (backup && !workspaceProjectRecordSchema.safeParse(backup.raw).success) return { problem: "backup-damaged" };
+  if (!isValidMainManifest(main)) return { problem: "main-damaged", ...(manifestIdentity(main).state === "partial" ? { identityConflict: true } : {}) };
+  if (backup && !isValidMainManifest(backup.raw)) return { problem: "backup-damaged", ...(manifestIdentity(backup.raw).state === "partial" ? { identityConflict: true } : {}) };
   return pairIdentity(main, backup?.raw ?? null);
 }
 

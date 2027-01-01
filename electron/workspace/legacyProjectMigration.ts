@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ensureWorkspaceFolders, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
+import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
-import { listRegisteredRootPaths } from "./workspaceRegistry";
-import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths, listRegisteredWorkspaceRoots } from "./workspaceRegistry";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
-import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyProjectFile, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
+import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyProjectFile, readLegacyProjectSnapshot, readLegacyProjectSnapshotSync, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
 
 export { hasEverHadManifest, isLegacyProjectSuppressed, legacyProjectFile } from "./legacyProjectSnapshot";
 
@@ -31,14 +31,24 @@ export async function renamedNativeForRemoval(entry: RecentWorkspaceEntry, setti
   }
 }
 
-export function suppressLegacyProjectRediscovery(rootPath: string, instance?: string): void {
-  if (instance) {
-    // 摘登记会等锁。目录被换过就收手，不建文件夹，也不覆写已有的文件或链接。
-    if (nativeDirectoryInstance(rootPath) !== instance || isLegacyProjectSuppressed(rootPath)) return;
-  } else {
-    ensureWorkspaceFolders(rootPath);
+export async function suppressLegacyProjectRediscovery(rootPath: string, instance?: string, draftInstance?: string): Promise<void> {
+  const sameFolder = async () => (!instance || await nativeDirectoryInstanceAsync(rootPath) === instance)
+    && (!draftInstance || legacyDraftInstance(rootPath) === draftInstance);
+  if (isLegacyProjectSuppressed(rootPath) || !await sameFolder()) return;
+  const marker = removedFromLibraryMarkerPath(rootPath);
+  try {
+    await fsp.mkdir(path.dirname(marker));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return; // 目录已经不在，不建回旧项目。
+    if (code !== "EEXIST") throw error;
   }
-  fs.writeFileSync(removedFromLibraryMarkerPath(rootPath), `${Date.now()}\n`, { flag: instance ? "wx" : "w" });
+  if (!await sameFolder()) return; // 摘登记会等锁，认过的目录或旧稿被换过就收手。
+  try {
+    await fsp.writeFile(marker, `${Date.now()}\n`, { flag: "wx" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
 }
 
 function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecordV2, "payload"> | null {
@@ -62,20 +72,21 @@ function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecord
 }
 
 /** 旧稿变成清单只有这一处。锁内判断：等锁时别的写者可能已经放好了清单。备份和正本同一次事务落盘，从此单丢一份也认得出升级过。 */
-function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext): WorkspaceProjectRecordV2 | null {
+function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext, projectId?: string): WorkspaceProjectRecordV2 | null {
   if (context.current) return context.current;
   if (hasEverHadManifest(context.canonicalRootPath)) return null;
   const raw = context.readProjectJsonWithEmbeddedMediaSlimming(legacyProjectFile(context.canonicalRootPath));
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  ensureWorkspaceFolders(context.canonicalRootPath);
+  // 先认登记里的编号，再准许发布暂存的旧稿和内嵌媒体。
+  if (projectId !== undefined && (!("id" in raw) || raw.id !== projectId)) throw new Error("project_binding_stale");
   const record = toWorkspaceRecord(rootPath, raw as Record<string, unknown>);
   context.replaceBackup(record);
   return context.replace(record);
 }
 
 /** 取锁会建 `.nomi`，没有旧稿的文件夹在这里就停，不往里建东西。升没升级过只在锁内判。 */
-function hasDraftToMigrate(rootPath: string): boolean {
-  return !isLegacyProjectSuppressed(rootPath)
+function hasDraftToMigrate(rootPath: string, registered = false): boolean {
+  return (registered || !isLegacyProjectSuppressed(rootPath))
     && Boolean(fs.lstatSync(legacyProjectFile(rootPath), { throwIfNoEntry: false })?.isFile());
 }
 
@@ -84,39 +95,73 @@ function unreadableDraftIsNoDraft(error: unknown): null {
   throw error;
 }
 
-export function migrateLegacyProjectFolder(rootPath: string): WorkspaceProjectRecordV2 | null {
-  if (!hasDraftToMigrate(rootPath)) return null;
+type LegacyOpenTarget = { settingsRoot: string; projectId: string; instance?: string };
+
+export function migrateLegacyProjectFolder(rootPath: string, target?: LegacyOpenTarget): WorkspaceProjectRecordV2 | null {
+  if (!hasDraftToMigrate(rootPath, !!target)) return null;
+  const draft = target && readLegacyProjectSnapshotSync(rootPath, target.projectId);
+  if (target && !draft) return null;
+  const verifyDraft = () => {
+    if (target && (!draft || legacyDraftInstance(rootPath) !== draft.nativeDirectoryInstance
+      || listRegisteredWorkspaceRoots(target.settingsRoot).get(target.projectId) !== rootPath
+      || readWorkspaceSyncBaseline(target.settingsRoot, target.projectId, rootPath, "registered") !== null)) throw new Error("project_binding_stale");
+  };
   try {
-    return withWorkspaceManifestMutationSync(rootPath, (context) => applyLegacyMigration(rootPath, context));
+    const migrated = withWorkspaceManifestMutationSync(rootPath, (context) => {
+      if (target) verifyDraft();
+      const record = applyLegacyMigration(rootPath, context, target?.projectId);
+      if (!record || context.current) return { record };
+      ensureWorkspaceFolders(context.canonicalRootPath);
+      if (target) verifyDraft();
+      const contentHash = context.manifestContentHash();
+      const nativeInstance = nativeDirectoryInstance(rootPath);
+      return { record, baseline: contentHash && { rootPath, revision: record.revision, contentHash, nativeInstance } };
+    });
+    if (target && migrated.baseline && readWorkspaceSyncBaseline(target.settingsRoot, target.projectId, rootPath, "registered") === null) {
+      writeWorkspaceSyncBaseline(target.settingsRoot, target.projectId, migrated.baseline);
+    }
+    return migrated.record;
   } catch (error) {
     return unreadableDraftIsNoDraft(error);
   }
 }
 
-type LegacyRenameTarget = { settingsRoot: string; projectId: string; expectedName: string; expectedInstance: string };
+type LegacyRenameTarget = LegacyOpenTarget & { expectedName: string; expectedInstance: string };
 
-export async function migrateLegacyProjectFolderAsync(rootPath: string, target?: LegacyRenameTarget): Promise<(WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string }) | null> {
-  if (!hasDraftToMigrate(rootPath)) return null;
-  // 改名核对列卡时的旧稿，首次打开核对取锁前的旧稿。取锁会创建 .nomi。
-  const expected = target?.expectedInstance ?? legacyDraftInstance(rootPath);
+export async function migrateLegacyProjectFolderAsync(rootPath: string, target?: LegacyOpenTarget | LegacyRenameTarget): Promise<(WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string }) | null> {
+  if (!hasDraftToMigrate(rootPath, !!target)) return null;
+  const rename = target && "expectedName" in target ? target : undefined;
+  // 首次打开之前先读旧稿的身份。已有新版凭据、文件换成别人的或登记不可读时，不再迁移根目录的旧稿。
+  const draft = target ? await readLegacyProjectSnapshot(rootPath, target.projectId) : undefined;
+  if (target && (!draft || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) return null;
+  const expected = rename?.expectedInstance ?? draft?.nativeDirectoryInstance ?? legacyDraftInstance(rootPath);
   const verifyDraft = () => {
-    if (legacyDraftInstance(rootPath) !== expected) throw new Error("project_binding_stale");
+    if (legacyDraftInstance(rootPath) !== expected || (target?.instance && nativeDirectoryInstance(rootPath) !== target.instance)) {
+      throw new Error("project_binding_stale");
+    }
+  };
+  const beforeCommit = async () => {
+    if (target && (await findRegisteredWorkspaceRootAsync(target.settingsRoot, target.projectId, target.instance) !== rootPath
+      || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) throw new Error("project_binding_stale");
+    verifyDraft();
+    // 此时还没有发布任何文件，包括迁入的媒体。
+    await ensureWorkspaceFoldersAsync(rootPath);
+    verifyDraft();
   };
   if (target) verifyDraft();
   const migrated = await withWorkspaceManifestStagedMutation(rootPath, (context) => {
     if (target || !context.current) verifyDraft();
-    const record = applyLegacyMigration(rootPath, context);
+    const record = applyLegacyMigration(rootPath, context, target?.projectId);
     if (!record || context.current) return { record };
-    // 只有本次迁移新建的清单才交出锁内目录凭据。凭据不写入清单。
+    if (!target) ensureWorkspaceFolders(context.canonicalRootPath);
     const nativeInstance = nativeDirectoryInstance(rootPath);
-    if (!target) return { record: { ...record, nativeDirectoryInstance: nativeInstance } };
     const contentHash = context.manifestContentHash();
-    if (!contentHash || !nativeInstance || record.id !== target.projectId || record.name !== target.expectedName) {
+    if (rename && (!contentHash || !nativeInstance || record.id !== rename.projectId || record.name !== rename.expectedName)) {
       throw new Error("project_binding_stale");
     }
-    return { record, baseline: { rootPath, revision: record.revision, contentHash, nativeInstance } };
-  }).catch(unreadableDraftIsNoDraft);
-  // 只登记本次事务实际发布的字节。随后改名照常在清单锁里核对原文、登记和目录身份。
+    return { record: { ...record, nativeDirectoryInstance: nativeInstance }, baseline: contentHash && { rootPath, revision: record.revision, contentHash, nativeInstance } };
+  }, {}, target ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit } } : {}).catch(unreadableDraftIsNoDraft);
+  // 明确打开或改名完成旧稿首次迁移，当次发布的主清单就是第一份同步凭据。
   if (target && migrated?.baseline && migrated.record) {
     await writeWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, migrated.baseline, { created: true });
     return { ...migrated.record, nativeDirectoryInstance: migrated.baseline.nativeInstance };

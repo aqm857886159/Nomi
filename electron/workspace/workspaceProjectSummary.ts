@@ -7,7 +7,7 @@ import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepa
 import { hasEverHadManifest, readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
 import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
-import { canMigrateWorkspaceMedia, hasWorkspaceReadTarget, nativeDirectoryInstanceAsync, WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
+import { canMigrateWorkspaceMedia, hasWorkspaceReadTarget, nativeDirectoryInstanceAsync, readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
 import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
 import { workspaceNomiDirAsync } from "./workspacePaths";
 import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
@@ -27,8 +27,8 @@ async function readManifestOrMigrateLegacyAsync(
   rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
 ): Promise<WorkspaceReadRecord | null> {
   const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
-    ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
-  return manifest ?? migrateLegacyProjectFolderAsync(rootPath);
+    ?? (hasEverHadManifest(rootPath) ? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance) : null);
+  return manifest ?? migrateLegacyProjectFolderAsync(rootPath, registered);
 }
 
 export async function readWorkspaceProjectAsync(
@@ -164,7 +164,8 @@ export async function readWorkspaceProjectSummary(
     // 列库时已验证过的目录实例只在这次读取中复用，绝不落进位置表。
     instance = entry.verifiedInstance ?? await nativeDirectoryInstanceAsync(entry.rootPath);
     manifest = await readWorkspaceManifestSnapshotAsync(entry.rootPath, "library");
-    if (!manifest && !hasEverHadManifest(entry.rootPath)) {
+    if (!manifest && !hasEverHadManifest(entry.rootPath)
+      && await readWorkspaceSyncBaselineAsync(settingsRoot, entry.id, entry.rootPath) === null) {
       const draft = await readLegacyProjectSnapshot(entry.rootPath, entry.id);
       return draft ? { ...draft, rootPath: entry.rootPath, missing: false, source } : registryCard(false);
     }

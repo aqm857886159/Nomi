@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { lstatIfPresent } from "../fileIdentity";
+import { readJsonFile } from "../jsonFile";
 import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
@@ -64,22 +65,35 @@ export function toWorkspaceRecord(rootPath: string, raw: LegacyProjectRecord): W
 export function legacyDraftInstance(rootPath: string): string | undefined {
   const root = lstatIfPresent(rootPath);
   const draft = lstatIfPresent(legacyProjectFile(rootPath));
-  if (!root?.isDirectory() || !draft?.isFile() || isLegacyProjectSuppressed(rootPath) || hasEverHadManifest(rootPath)) return;
+  if (!root?.isDirectory() || !draft?.isFile() || hasEverHadManifest(rootPath)) return;
   return crypto.createHash("sha256").update([root.dev, root.ino, root.birthtimeNs, workspaceFileStamp(draft)].join(":")).digest("hex");
 }
 
-/** 选文件夹、列卡和查同步共用的只读快照。未登记的外部目录须认出旧稿格式，不能给缺编号的文件编一个。 */
+function legacySnapshot(rootPath: string, raw: unknown, instance: string, projectId?: string) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || typeof raw.id !== "string"
+    || !raw.id || raw.id.trim() !== raw.id || legacyDraftInstance(rootPath) !== instance) return null;
+  if (projectId === undefined ? !("version" in raw && raw.version === 1 && "payload" in raw) : raw.id !== projectId) return null;
+  const { payload: _payload, ...summary } = toWorkspaceRecord(rootPath, raw);
+  return { ...summary, nativeDirectoryInstance: instance };
+}
+
+/** 手选文件夹或检查已登记项目的只读快照。移出标记只阻后台发现，不阻用户手选过的旧稿。 */
 export async function readLegacyProjectSnapshot(rootPath: string, projectId?: string) {
   try {
     const instance = legacyDraftInstance(rootPath);
     if (!instance) return null;
     const bytes = await fs.promises.readFile(legacyProjectFile(rootPath));
-    const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || typeof raw.id !== "string"
-      || !raw.id || raw.id.trim() !== raw.id || legacyDraftInstance(rootPath) !== instance) return null;
-    if (projectId === undefined ? !("version" in raw && raw.version === 1 && "payload" in raw) : raw.id !== projectId) return null;
-    const { payload: _payload, ...summary } = toWorkspaceRecord(rootPath, raw);
-    return { ...summary, nativeDirectoryInstance: instance };
+    return legacySnapshot(rootPath, JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), instance, projectId);
+  } catch {
+    return null;
+  }
+}
+
+/** 仅旧同步目录查询入口用；读时遵循和异步快照一样的身份及边界。 */
+export function readLegacyProjectSnapshotSync(rootPath: string, projectId: string) {
+  try {
+    const instance = legacyDraftInstance(rootPath);
+    return instance ? legacySnapshot(rootPath, readJsonFile(legacyProjectFile(rootPath)), instance, projectId) : null;
   } catch {
     return null;
   }

@@ -19,6 +19,7 @@ import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
 import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { hasEverHadManifest, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
@@ -121,11 +122,10 @@ function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   return entry?.id === projectId ? entry : null;
 }
 
-function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2 | null {
+function readManifestByPath(rootPath: string): WorkspaceProjectRecordV2 | null {
   // 同步查询没有发布授权。已有清单的媒体迁移只走异步打开的登记核验与提交。
   return readWorkspaceManifestSnapshot(rootPath)
-    ?? readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false })
-    ?? migrateLegacyProjectFolder(rootPath);
+    ?? (hasEverHadManifest(rootPath) ? readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false }) : null);
 }
 
 function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): WorkspaceOrigin {
@@ -252,8 +252,9 @@ export function readWorkspaceProject(
     return null;
   }
   let instance: string | undefined;
+  let baseline: ReturnType<typeof readWorkspaceSyncBaseline>;
   try {
-    readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
+    baseline = readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
   } catch (error) {
     // 只有只读快照证实登记指向另一项目，才是查无此项。同号副本或身份不明都不能降级为缺失。
     if (error instanceof WorkspaceFolderChangedError) {
@@ -263,7 +264,8 @@ export function readWorkspaceProject(
     throw error;
   }
   instance ??= nativeDirectoryInstance(entry.rootPath);
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath);
+  const manifest = readManifestByPath(entry.rootPath)
+    ?? (baseline === null ? migrateLegacyProjectFolder(entry.rootPath, { settingsRoot: deps.settingsRoot, projectId, instance }) : null);
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
@@ -579,7 +581,12 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
   const known = resolvedProjectDirs.get(key);
   if (known && stamp && known.manifestStamp === stamp) return entry.rootPath;
   projectDirManifestReads += 1;
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath);
+  // 查位置不升级旧稿。真正打开时才迁移；查到的旧稿只能是登记里没有新版凭据的那份。
+  if (!hasEverHadManifest(entry.rootPath)) {
+    return readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered") === null
+      && readLegacyProjectSnapshotSync(entry.rootPath, projectId) ? entry.rootPath : null;
+  }
+  const manifest = readManifestByPath(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
     resolvedProjectDirs.delete(key);
     return null;

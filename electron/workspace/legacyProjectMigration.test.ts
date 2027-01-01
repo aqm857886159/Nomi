@@ -227,8 +227,8 @@ describe("discoverLegacyProjectsOnce（列举热路径解耦：一次性发现 g
     const defaultRoot = makeTempDir();
     const projectRoot = path.join(defaultRoot, "Suppressed Project");
     writeLegacyProject(projectRoot, { id: "suppressed-id" });
-    // 用户把它从库里移除：写抑制标记，且把它迁成 workspace（顶层 json 仍在）。
-    suppressLegacyProjectRediscovery(projectRoot);
+    // 用户把它从库里移除：写抑制标记（顶层 json 仍在）。
+    await suppressLegacyProjectRediscovery(projectRoot);
 
     const discovered = await discoverLegacyProjectsOnce(defaultRoot);
 

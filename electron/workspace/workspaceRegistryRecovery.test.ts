@@ -443,7 +443,7 @@ describe("explicit location recovery", () => {
     expect(getWorkspaceRepositoryDeps()).toEqual(f.deps);
     const removed = path.join(f.deps.defaultProjectsRoot, "removed");
     f.create(removed, "removed");
-    suppressLegacyProjectRediscovery(removed);
+    await suppressLegacyProjectRediscovery(removed);
     const current = JSON.parse(fs.readFileSync(workspaceProjectFile(f.y), "utf8"));
     await withWorkspaceManifestStagedTransaction(f.y, tx => {
       tx.replaceJson(tx.manifestPath, { ...current, name: "external" });

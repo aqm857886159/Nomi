@@ -130,7 +130,7 @@ describe("reselect a project through the desktop registration gate", () => {
     await saveWorkspaceProject(f.id, { kind: "content", baseRevision: f.revision, payload: { cut: 2 } }, f.deps);
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(f.next), "utf8")).payload).toMatchObject({ cut: 1 });
     await removeWorkspaceReference(f.deps.settingsRoot, f.id);
-    suppressLegacyProjectRediscovery(f.root);
+    await suppressLegacyProjectRediscovery(f.root);
     const reopened = await f.select(f.root);
     if (reopened.status !== "candidate") throw new Error(reopened.status);
     expect(await reopened.commit(confirm)).toMatchObject({ status: "committed" });
