@@ -47,7 +47,7 @@ import { getCatalogStoreGeneration, preloadModelOptions } from "../../src/config
 import { encodeMention, mentionUrlsInOrder } from "../../src/workbench/assets/promptMentions";
 import type { MentionSuggestionItem } from "../../src/workbench/assets/AssetMentionSuggestionList";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
-import type { PlanAnchor, PlanShot, StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
+import { shotFrameClientId, type PlanAnchor, type PlanShot, type StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { applyPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
@@ -58,7 +58,7 @@ import { useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { createStoryboardActionGuard } from "../../src/workbench/creation/storyboard/exec/storyboardActionGuard";
 import { autoReferenceFromCanvas } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
-import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
+import { projectPlanShotsOntoCreatedNodes, projectStoryboardDesign } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
@@ -461,5 +461,25 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
     expect(requestOf(landedFrame).request.extras?.referenceImages).toEqual([FULL_URL, DELETED_THUMB_URL]);
     expect(requestOf(landedVideo).request.extras?.referenceImages).toContain(FULL_URL);
     expect(requestOf(landedVideo).request.extras?.referenceImages).not.toContain(THUMB_URL);
+
+    // 点过头以后只改别的镜（方案里这一镜还存着小图）：这一镜要发的一字不差，不会换回小图、同意不会被收回
+    const sent = () => [landedFrame.id, landedVideo.id].map((id) => requestOf(canvas().nodes.find((node) => node.id === id)!).request);
+    const agreed = sent();
+    const edited = { ...legacyPlan, shots: legacyPlan.shots.map((shot, at) => (at === 1 ? { ...shot, prompt: `${shot.prompt}，雨更大` } : shot)) };
+    projectStoryboardDesign({ id: DESIGN, plan: edited }, canvas());
+    expect(sent()).toEqual(agreed);
+
+    // 整个方案落画布那条路也一样
+    projectPlanShotsOntoCreatedNodes(legacyPlan, (clientId) =>
+      ({ "shot-1": landedVideo.id, [shotFrameClientId(legacyShot1, "frame-1")]: landedFrame.id })[clientId] ?? clientId, canvas());
+    expect(sent()).toEqual(agreed);
+
+    // 画布上自己改过词的镜：词是他的，里面的 @ 同样认回原图，编号对得上
+    canvas().updateNode(landedVideo.id, { prompt: `他自己写的一句${encodeMention(THUMB_URL)}`, meta: { ...landedVideo.meta, overriddenFields: ["prompt"] } });
+    projectStoryboardDesign({ id: DESIGN, plan: edited }, canvas());
+    const overridden = sent()[1]!;
+    expect(overridden.prompt).toMatch(/^他自己写的一句@image\d+/);
+    expect(overridden.prompt).not.toContain("@[asset:");
+    expect(overridden.extras?.referenceImages).not.toContain(THUMB_URL);
   }, 60_000);
 });

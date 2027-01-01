@@ -291,7 +291,6 @@ export async function shotFrameDraft(
   readEntries: () => Promise<ModelEntries>,
   rowId?: string,
 ): Promise<RowDraft | null> {
-  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return null
   const { entries, quote } = await entriesOrUnknown(readEntries)
@@ -305,7 +304,7 @@ export async function shotFrameDraft(
       ...landed,
       ...projectFrameForGeneration(
         ctx.plan, shot, landed, { kind: 'frame', frameId }, entries,
-        (await storyboardModelDefaults()).image,
+        (await storyboardModelDefaults()).image, canvasState().nodes,
       ),
     }
     : landed
@@ -439,6 +438,7 @@ export async function shotRowDrafts(
       landedShot,
       'shot',
       entries,
+      canvasState().nodes,
       prepared.mode,
       edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined,
     ),
@@ -449,7 +449,7 @@ export async function shotRowDrafts(
     if (existingFrame && !hasUsableResult(existingFrame)) {
       graph = replaceNode(graph, {
         ...existingFrame,
-        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.imageDefaults),
+        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.imageDefaults, canvasState().nodes),
       })
     }
     const frameNode = nodeIn(graph, existingFrame?.id ?? shotFrameClientId(shot, frameId))

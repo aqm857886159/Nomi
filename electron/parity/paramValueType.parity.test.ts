@@ -486,7 +486,7 @@ function createdNode(row: Row, plan: StoryboardPlan, shot: PlanShot): Generation
  */
 function writtenBackNode(row: Row, plan: StoryboardPlan, shot: PlanShot): GenerationCanvasNode {
   const node = canvasNode(row, shot.modeId!, { modelLabel: row.option.label });
-  const projected = projectShotOntoNodeByPlanMode(plan, shot, node);
+  const projected = projectShotOntoNodeByPlanMode(plan, shot, node, []);
   return { ...node, ...projected, meta: { ...(projected.meta ?? metaOf(node)), ...requiredSlotMeta(modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
 }
 

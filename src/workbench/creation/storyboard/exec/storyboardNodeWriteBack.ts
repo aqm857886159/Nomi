@@ -7,7 +7,6 @@ import type { GenerationCanvasNode } from '../../../generationCanvas/model/gener
 import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { readQueuedSendState } from '../../../generationCanvas/runner/queueJump'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
-import { upgradeShotReferenceUrls } from './storyboardAutoReference'
 import { projectAnchorNode, projectShotNode } from './storyboardProjection'
 import type { RowActionContext } from './storyboardRowActions'
 import { canvasState, liveModelEntryIndex, switchedOffKeyframeEdges } from './storyboardRowDrafts'
@@ -46,12 +45,11 @@ export function syncShotNodeWithRow(
   mode?: ArchetypeMode | null,
   edgeFrameIds?: ReadonlySet<string>,
 ): Promise<void> {
-  const resolvedShot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   return writeBackToNode(
     ctx,
     node.id,
-    (current, entries) => projectShotNode(ctx.plan, resolvedShot, current, part, entries, mode, edgeFrameIds ? { edgeFrameIds } : undefined),
-    () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, resolvedShot, canvasState(), mode) : []),
+    (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, canvasState().nodes, mode, edgeFrameIds ? { edgeFrameIds } : undefined),
+    () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, shot, canvasState(), mode) : []),
   )
 }
 

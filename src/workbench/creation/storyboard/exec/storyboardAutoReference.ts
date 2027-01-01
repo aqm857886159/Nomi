@@ -245,8 +245,13 @@ export function autoReferenceFromCanvas<P extends StoryboardPlan>(
   return autoReferencePlan(plan, ready, settled, defaults)
 }
 
+const fullUrlMaps = new WeakMap<readonly GenerationCanvasNode[], ReadonlyMap<string, string>>()
+/** 画布上每张图的小图地址 → 原图地址。一份画布只算一次：改一处方案要把每一镜都投影一遍。 */
 function thumbnailToFullUrlMap(nodes: readonly GenerationCanvasNode[]): ReadonlyMap<string, string> {
+  const known = fullUrlMaps.get(nodes)
+  if (known) return known
   const map = new Map<string, string>()
+  fullUrlMaps.set(nodes, map)
   for (const node of nodes) {
     for (const entry of [...(node.history ?? []), node.result]) {
       if (!entry) continue
@@ -257,6 +262,10 @@ function thumbnailToFullUrlMap(nodes: readonly GenerationCanvasNode[]): Readonly
   }
   return map
 }
+
+/** 一段词里的 @ 若还指着小图，换成原图。画布上自己改过的词和方案里的词用同一条。 */
+export const upgradePromptReferenceUrls = (prompt: string, nodes: readonly GenerationCanvasNode[]): string =>
+  upgradeMentionUrls(prompt, thumbnailToFullUrlMap(nodes))
 
 function upgradeMentionUrls(prompt: string, map: ReadonlyMap<string, string>): string {
   if (!prompt || !hasMentions(prompt)) return prompt
