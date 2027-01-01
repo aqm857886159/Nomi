@@ -6,16 +6,17 @@ import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { isCanvasPreviewAddress, originalBesidePreview, withoutCanvasView } from "../shared/canvas/canvasReferenceUrl";
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import { GENERIC_REFERENCE_KEYS, REFERENCE_PARKED_KEY } from "../shared/modelArchetypes/referenceKeys";
-import { tagNomiError } from "../shared/nomiErrorCodes";
+import { referenceFailure } from "../shared/referenceFailure";
 
 /** 他点过头的那一份在这里会变样（同一张图的两个地址并成一张）：不照发，回卡上看新价再点。 */
 const requoteRequired = (): Error => Object.assign(new Error("generation_requote_required"),
   { code: "generation_input_changed", reason: "generation_requote_required" });
 
-function invalidReference(position: number): Error {
-  const params = { position: String(position) };
-  return new Error(tagNomiError("asset-invalid", desktopT("tasks.referenceOriginalRequired", params), params));
-}
+const invalidReference = (address: string, nodeId: unknown): Error => referenceFailure({
+  address,
+  nodeId: typeof nodeId === "string" ? nodeId : undefined,
+  message: name => desktopT("tasks.referenceOriginalRequired", { name }),
+});
 
 /**
  * 付费前把参考图换成原件。是不是小图只认地址的来路：只有本机项目里的小图要找回原图，找不回才拦、点名第几张；
@@ -32,10 +33,8 @@ export function resolvePaidReferenceOriginals(
   const exactKeys = new Set(readSelectedComfyReferenceContract(extras, selection)?.slots.map(slot => slot.key));
   const normalized = new Map<string, string>();
   let registry: ReturnType<typeof readProjectReferenceOriginals> | undefined;
-  let ordinal = 0;
 
   function resolve(address: string): string {
-    const position = ++ordinal;
     const given = address.trim(), alias = withoutCanvasView(given);
     // 不在项目里的单（试模型）：本机地址自己写着它是哪个项目的，照它去找原件，不能当场说找不到。
     registry ??= readProjectReferenceOriginals(projectId || readLocalAssetAddress(alias)?.projectId || "");
@@ -45,7 +44,7 @@ export function resolvePaidReferenceOriginals(
         : alias === given ? address : alias);
     if (original === undefined) {
       if (beforeQuote) return address;
-      throw invalidReference(position);
+      throw invalidReference(alias, extras?.nodeId);
     }
     normalized.set(given, original);
     return original;

@@ -5,6 +5,7 @@ import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { storedReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { awaitedFrameOf } from '../../../../electron/shared/canvas/approvedRequest'
+import { referenceFailure } from '../../../../electron/shared/referenceFailure'
 
 /**
  * **接力帧解析器（唯一真相源）**：把「first_frame 边的源是视频」这件事，统一收口成
@@ -30,7 +31,10 @@ export async function applyRelayFirstFrame(
   const sourceId = references.relayFromVideoAssetId ?? assets?.identify(savedAddress)
   const relayVideoUrl = sourceId && assets ? assets.original(sourceId) : savedAddress
   if (!relayVideoUrl || assets?.isPreview(relayVideoUrl)) {
-    throw new Error(i18n.t('generationCommon.runner.referenceOriginalMissing'))
+    throw referenceFailure({
+      address: relayVideoUrl || savedAddress,
+      message: name => i18n.t('generationCommon.observability.error.assetInvalid.reasonNamed', { name }),
+    })
   }
 
   // 这段视频在同一批里还没出（点头那一刻造请求）→ 尾帧也先占位，轮到这一镜时才真抽。

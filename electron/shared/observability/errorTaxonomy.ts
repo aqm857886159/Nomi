@@ -200,14 +200,13 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'connector-invalid':
       return local(outboundCode, facts.refusalParams)
     case 'asset-invalid': {
-      const { position } = facts.refusalParams
-      if (!/^[1-9][0-9]*$/.test(position ?? '')) return local('asset-invalid')
-      const params = { position }
-      const reason = facts.refusalParams.ambiguous === 'true' ? 'ambiguousAtPosition' : 'reasonAtPosition'
+      const { ref, name, node, ambiguous } = facts.refusalParams
+      if (!ref || !name) return local('asset-invalid')
+      // 只说是哪一张；怎么办是那颗「去掉这张」键，不写操作说明。
       return {
         ...local('asset-invalid'),
-        reason: { key: keyOf('asset-invalid', reason), params },
-        hint: { key: keyOf('asset-invalid', 'hintAtPosition'), params },
+        reason: { key: keyOf('asset-invalid', ambiguous === 'true' ? 'ambiguousNamed' : 'reasonNamed'), params: { ref, name, node: node ?? '' } },
+        hint: { text: '' },
       }
     }
     case 'model-config':

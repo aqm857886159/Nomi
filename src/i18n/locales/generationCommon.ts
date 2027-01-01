@@ -504,9 +504,8 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
-        reasonAtPosition: '找不到第 {{position}} 项参考素材的原件',
-        ambiguousAtPosition: '第 {{position}} 项旧引用关联了多个素材',
-        hintAtPosition: '请重新导入原件，或在参考栏手动移除第 {{position}} 项及提示词中的对应 @ 引用。修改后重新报价并确认，才会提交。',
+        reasonNamed: '找不到「{{name}}」的原图',
+        ambiguousNamed: '「{{name}}」对应不止一张原图',
         hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
@@ -610,7 +609,7 @@ export const zhGenerationCommon = {
         detail: '这次生成结束时没有带回任何错误信息——这是 Nomi 这侧的缺口，不是你的操作问题。请用这张卡片上的「反馈此问题」把它发给我们，技术详情里是我们目前能拿到的全部线索。',
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
-      generationPriceChanged: '原报价已失效，这一镜没发。请重新报价并确认，再提交生成。',
+      generationPriceChanged: '价变了，这一镜没发',
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
       nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
@@ -2265,8 +2264,6 @@ export const zhGenerationCommon = {
   },
   // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
   runner: {
-    referenceOriginalMissing: '找不到第 {{position}} 项参考素材的原件。请重新导入原件，或移除该项及对应 @ 引用后重新报价并确认。',
-    referenceAmbiguous: '第 {{position}} 项旧引用指向多个素材。请移除该引用，再选择要用的原件，然后重新报价并确认。',
     sampleModelUnknown: '这条样片的模型认不出来了，出不了高清。',
     vendorRequired: '请先在模型管理里选择一个可用模型',
     modelRequired: '请先选择模型',
@@ -2790,9 +2787,8 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
-        reasonAtPosition: 'The original for reference {{position}} is unavailable',
-        ambiguousAtPosition: 'Old reference {{position}} matches more than one asset',
-        hintAtPosition: 'Re-import the original, or remove reference {{position}} from the reference panel and remove its @ mention. Get a new quote and confirm it before submitting.',
+        reasonNamed: 'Can’t find the original of “{{name}}”',
+        ambiguousNamed: '“{{name}}” matches more than one original',
         hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
@@ -2890,7 +2886,7 @@ export const enGenerationCommon = {
         detail: "This generation ended without carrying back any error information - that is a gap on Nomi's side, not something you did. Use \"Report this problem\" on this card to send it to us; the technical details hold everything we currently have.",
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
-      generationPriceChanged: 'The previous quote is no longer valid. This shot wasn’t sent. Get a new quote and confirm it to generate the shot.',
+      generationPriceChanged: 'The price changed, so this shot wasn’t sent',
       storyboardContentChanged: 'This shot changed, so it was not submitted',
       nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
@@ -4504,8 +4500,6 @@ export const enGenerationCommon = {
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
   },
   runner: {
-    referenceOriginalMissing: 'The original for reference {{position}} is unavailable. Re-import the original, or remove that reference and its @ mention, then get a new quote and confirm it.',
-    referenceAmbiguous: 'Old reference {{position}} points to several assets. Remove the reference, select the intended original, then get a new quote and confirm it.',
     sampleModelUnknown: 'Nomi can’t identify the model used for this draft, so it can’t generate an HD version.',
     vendorRequired: 'Choose an available model in Settings › Models first.',
     modelRequired: 'Choose a model first.',

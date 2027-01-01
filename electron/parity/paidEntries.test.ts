@@ -26,6 +26,10 @@ import { runTask, fetchTaskResult } from "../runtime";
 import * as runtimeModule from "../runtime";
 import { migrateReferenceImageUrlsToEdges } from "../../src/workbench/generationCanvas/model/referenceImageUrlsToEdges";
 import { tryModel } from "../capabilityCore/modelOnboarding/tryModel";
+import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { removeReferencePicture } from "../../src/workbench/generationCanvas/nodes/referencePicture";
+import { generationFailureActions } from "../../src/workbench/observability/generationFailureActions";
+import { failedReferenceRef } from "../shared/referenceFailure";
 import { claimAppTask } from "../productionRun/appOrder";
 import { registerBrowserPromptExtractionIpc } from "../browser/prompt/browserPromptExtractionRun";
 import { deconstructVideo } from "../video/deconstructVideo";
@@ -271,6 +275,41 @@ async function deconstruct(): Promise<Got> {
   return { shown: nodded(), sent };
 }
 
+/** 认不回原件的那一张：卡上那道和主进程那道点同一个名字；「去掉这张」只拿掉它、不发，之后照发剩下的。 */
+async function removeUnresolvable(): Promise<Got> {
+  const kept = await save("kept");
+  const lost = `nomi-local://asset/${projectId}/assets/imported/lost.preview.jpg`;
+  const good = card("src-a", { url: kept.url, assetId: kept.id });
+  const broken = { ...card("src-b", { url: "", thumbnailUrl: lost }), title: "林晚" };
+  const node = shot({ referenceImageUrls: [kept.url, viewOf(kept)] }, `${encodeMention(lost)} then ${encodeMention(kept.url)}`);
+  const graph = { nodes: [node, good, broken], edges: edges([good, broken]) };
+  useGenerationCanvasStore.setState({ nodes: graph.nodes, edges: graph.edges });
+
+  const refused = await approveCanvasRequests({ plan: { waves: [[node.id]], edgesUsed: [] }, graph, projectTarget: project() });
+  const onCard = [...refused.unsendable.values()].map(error => error.message)[0];
+  // 主进程那道：同一张卡的请求里混进这张。
+  const alone = await approveCanvasRequests({ plan: { waves: [[node.id]], edgesUsed: [] }, graph: { nodes: [node, good], edges: edges([good]) }, projectTarget: project() });
+  const request = structuredClone(alone.shots[0].approved.requests[0]);
+  Object.assign(request.extras!, { referenceImages: [kept.url, viewOf(kept), lost], archetypeInput: { image_urls: [kept.url, lost] } });
+  received.length = 0;
+  const onMain = await send({ vendor: "apimart", request }).then(() => "", (error: Error) => error.message);
+  expect([onCard, onMain].map(message => generationFailureActions(message).reason)).toEqual(["找不到「图片2 · 林晚」的原图", "找不到「图片2 · 林晚」的原图"]);
+
+  useGenerationCanvasStore.getState().setNodeStatus(node.id, "error", onCard);
+  removeReferencePicture(node.id, failedReferenceRef(onCard)!);
+  const now = () => useGenerationCanvasStore.getState();
+  const after = now().nodes.find(item => item.id === node.id)!;
+  expect(received, "去掉这张不发请求").toHaveLength(0);
+  expect(now().edges.map(edge => edge.source)).toEqual(["src-a"]);
+  expect(JSON.stringify([after.meta, after.prompt])).not.toContain("lost.preview");
+  expect(after.status).not.toBe("error");
+  now().undo();
+  expect(now().edges.map(edge => edge.source)).toEqual(["src-a", "src-b"]);
+  expect(now().nodes.find(item => item.id === node.id)!.prompt).toBe(node.prompt);
+  now().redo();
+  return canvas(now().nodes.find(item => item.id === node.id)!, [good]);
+}
+
 let trials = 0;
 /** 一个模型只给试一次（再叫是看上一次的结果），所以每行换一个模型。 */
 async function trial(modelKey: string, references: string[]): Promise<Got> {
@@ -400,6 +439,17 @@ const ENTRIES: ReadonlyArray<{ entry: string; run: () => Promise<Got>; got: Got 
   { entry: "试模型：原图和旁边的小图并排", got: { shown: 1, sent: ["beside"] },
     run: async () => { const saved = await save("beside"); return trial("doubao-seedream-4.5", [sideThumbnail(saved), saved.url]); } },
   { entry: "连接自检（样图是内联字节，没有清单可喂）", got: { shown: 2, sent: ["fixture-1", "fixture-2"] }, run: selfCheck },
+  { entry: "画布点发送：清单里原图和缩小视图并排，原图那张卡又连着线", got: { shown: 1, sent: ["wired"] },
+    run: async () => {
+      const wired = await save("wired");
+      return canvas(shot({ referenceImageUrls: [wired.url, viewOf(wired)] }), [card("src-wired", { url: wired.url, assetId: wired.id })]);
+    } },
+  { entry: "网址只差参数的是两张图（不按名字猜）：卡上连着一张，清单里两张", got: { shown: 2, sent: ["https://cdn.example/pic.png?id=1", "https://cdn.example/pic.png?id=2"] },
+    run: async () => {
+      const urls = ["https://cdn.example/pic.png?id=1", "https://cdn.example/pic.png?id=2"];
+      return canvas(shot({ referenceImageUrls: urls }), [card("src-web-one", { url: urls[0] })]);
+    } },
+  { entry: "认不回原件的那一张：两道点同一个名，去掉这张后照发其余的", got: { shown: 1, sent: ["kept"], prompt: "then @image1" }, run: removeUnresolvable },
 ];
 
 describe("付费入口：供应商收到的就是他点头的那几张", () => {

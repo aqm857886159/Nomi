@@ -17,6 +17,7 @@ import { buildWorld, type World } from "../../tests/world";
 import { writeAsset } from "../assets/projectAssetStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { installFetchCapture } from "../parity/generationParityTestUtils";
+import { referencePictureRef } from "../shared/referenceFailure";
 import { nomiErrorParams } from "../shared/nomiErrorCodes";
 import { runTask } from "../runtime";
 import { approvedSend } from "./approvedRunTestUtils";
@@ -64,7 +65,7 @@ it("sends originals, keeps web addresses as given, and refuses only a local prev
   try {
     const failure = await send([webPictures[0], orphan]).catch(error => String(error));
     expect(String(failure)).toContain("NOMI_ERR::asset-invalid");
-    expect(nomiErrorParams(String(failure))).toEqual({ position: "2" });
+    expect(nomiErrorParams(String(failure))).toEqual({ ref: referencePictureRef(orphan), name: "gone" });
     expect(admitted).not.toHaveBeenCalled();
     expect(capture.calls).toEqual([]);
     // Two different addresses of one picture would become the same original twice: agree again before paying.

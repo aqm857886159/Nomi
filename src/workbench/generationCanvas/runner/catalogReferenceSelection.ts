@@ -1,7 +1,7 @@
 import { asUrl, originalBesidePreview, type ReferenceAssetId, type ReferenceAssetIndex, withoutCanvasView } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
-import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { referenceFailure } from '../../../../electron/shared/referenceFailure'
 import { mergeReferenceDurations, type ReferenceDurationEvidence } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import i18n from '../../../i18n'
 import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
@@ -31,11 +31,13 @@ export function catalogReferenceSelection(
   assets: ReferenceAssetIndex,
   meta: Record<string, unknown>,
   raw: Partial<ResolvedGenerationReferences>,
+  /** 认不回原件时点名用：哪张卡要发、这张图在它参考栏上叫什么。 */
+  naming: { nodeId?: string; name?: (address: string) => string | undefined } = {},
 ): CatalogReferenceSelection {
   const assetKeys = new Map<ReferenceAssetId, string>()
   const storedKeys = new Map<string, string>()
   const byKey = new Map<string, BoundReference>()
-  const projectedPositions = new Map<string, number>()
+  const addressByKey = new Map<string, string>()
   const listed = readStringArray(meta.referenceImageUrls)
   const bind = (address: string, sourceId?: ReferenceAssetId, extractedOriginal?: string): string => {
     const id = sourceId ? assets.canonical(sourceId) : assets.identify(address)
@@ -47,6 +49,7 @@ export function catalogReferenceSelection(
     const prior = id ? assetKeys.get(id) : storedKeys.get(original)
     if (prior) return prior
     const key = 'nomi-reference-slot:' + byKey.size
+    addressByKey.set(key, original)
     if (id) {
       assetKeys.set(id, key)
       byKey.set(key, { kind: 'asset', id, extractedOriginal })
@@ -61,21 +64,22 @@ export function catalogReferenceSelection(
   const resolve = (value: string): string => {
     const bound = byKey.get(value)
     if (!bound) return value
-    if (!projectedPositions.has(value)) projectedPositions.set(value, projectedPositions.size + 1)
-    const position = projectedPositions.get(value)!
-    if (bound.kind === 'ambiguous') throw referenceIssue(position, true)
+    if (bound.kind === 'ambiguous') throw referenceIssue(value, true)
     const original = bound.kind === 'asset' ? bound.extractedOriginal ?? assets.original(bound.id)
       : bound.kind === 'legacy' ? bound.original : undefined
     if (original === undefined) {
-      throw referenceIssue(position)
+      throw referenceIssue(value)
     }
     return original
   }
-  const referenceIssue = (position: number, ambiguous = false) => {
-    const params = { position: String(position) }
-    return new Error(tagNomiError('asset-invalid', i18n.t(ambiguous
-      ? 'generationCommon.runner.referenceAmbiguous' : 'generationCommon.runner.referenceOriginalMissing', params),
-    { ...params, ...(ambiguous ? { ambiguous: 'true' } : {}) }))
+  const referenceIssue = (key: string, ambiguous = false) => {
+    const address = addressByKey.get(key)!
+    return referenceFailure({
+      address, ambiguous, nodeId: naming.nodeId, name: naming.name?.(address),
+      message: name => i18n.t(ambiguous
+        ? 'generationCommon.observability.error.assetInvalid.ambiguousNamed'
+        : 'generationCommon.observability.error.assetInvalid.reasonNamed', { name }),
+    })
   }
   const list = (urls: readonly string[] | undefined, kind: 'image' | 'video' | 'audio', role?: string) => urls && uniqueStrings(
     urls.flatMap(url => {

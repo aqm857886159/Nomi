@@ -9,6 +9,9 @@ import React from 'react'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { canvasNodeToAssetRefs, type AssetKind, type AssetRef } from './assetTypes'
 import { withoutImageSuffix } from './promptMentions'
+import { nameFromUrl } from '../../../electron/shared/referenceFailure'
+
+export { nameFromUrl }
 
 type ReferenceSource = 'canvas' | 'library' | 'upload'
 
@@ -32,16 +35,6 @@ const REFERENCE_CHIP_NAME_MAX = 8
 export function clipReferenceName(name: string, max = REFERENCE_CHIP_NAME_MAX): string {
   const chars = [...name.trim()]
   return chars.length > max ? `${chars.slice(0, max).join('')}…` : chars.join('')
-}
-
-/** 文件名当名字：取 url 最后一段，解码、去扩展名。 */
-export function nameFromUrl(url: string): string {
-  try {
-    const last = decodeURIComponent(new URL(url, 'http://x').pathname.split('/').filter(Boolean).pop() ?? '')
-    return last.replace(/\.[A-Za-z0-9]{1,5}$/, '')
-  } catch {
-    return ''
-  }
 }
 
 /** 给一组按顺序排好的名字去重：第二个同名的加「·2」，第三个「·3」。 */

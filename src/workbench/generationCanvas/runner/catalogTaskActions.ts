@@ -80,6 +80,8 @@ import { SAMPLE_FINAL_MODE_ID, sampleSourceTaskId } from '../../../../electron/s
 import { sampleByTaskId } from '../model/sampleFacts'
 import { modelText } from '../../ai/systemPrompt/modelText'
 import { withRegionPaint } from '../regionEdit/regionEdit'
+import { referenceBarName } from '../nodes/referencePicture'
+import { referencePictureRef } from '../../../../electron/shared/referenceFailure'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
@@ -387,7 +389,11 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   const savedListMeta = normalized && hasIndexedStoryboardFrames(rawMeta) && Array.isArray(rawMeta.referenceImageUrls)
     ? { ...normalized, referenceImageUrls: rawMeta.referenceImageUrls }
     : normalized ?? rawMeta
-  const selection = catalogReferenceSelection(assets, savedListMeta, rawReferences)
+  const graph = options.referenceContext
+  const selection = catalogReferenceSelection(assets, savedListMeta, rawReferences, {
+    nodeId: node.id,
+    name: (address: string) => referenceBarName(node, graph?.nodes ?? [node], graph?.edges ?? [], referencePictureRef(address)) ?? undefined,
+  })
   const listMeta = selection.meta
   const modeSelection = sendMode
     ? { archetype: sendMode.archetype, variantId: currentArchetypeVariant(sendMode.archetype, listMeta)?.id, modeId: sendMode.mode.id }

@@ -1,4 +1,5 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { failedReferenceRef } from '../../../../../electron/shared/referenceFailure'
 import { pickFailureButtons } from '../../../../../electron/shared/generationFailureCopy'
 import { FAILURE_ACTION_ICON, failureVendorKeyOf, focusReferencesIn, openModelAccess, openModelPickerIn, openVendorTopUp, customCallTargetOf, openCustomCallScript } from '../../../observability/failureActionPorts'
 import { narrateErrorActionLabel, type GenerationErrorAction } from '../../../observability/narrate'
@@ -108,7 +109,7 @@ export default function StoryboardFrameActions({
     {/* 五件动作要在 136px 的列宽里排成一行（4 枚 24px 图标钮 + 一枚带计数的变体钮 ≈ 132px）。
         给了 gap 就会挤到第二行——第二行会让"这镜做完没有"的竖向节奏错开，正是 v6 要修的那种噪音。 */}
     <div className="flex items-center">
-      {failed && generationFailureActions(exec.errorMessage ?? '').primary !== 'release-regenerate' ? <StoryboardFailureActions message={exec.errorMessage} node={exec.failedNode} busy={actionBusy} onRetry={onGenerate} /> : null}
+      {failed && !failedReferenceRef(exec.errorMessage ?? '') && generationFailureActions(exec.errorMessage ?? '').primary !== 'release-regenerate' ? <StoryboardFailureActions message={exec.errorMessage} node={exec.failedNode} busy={actionBusy} onRetry={onGenerate} /> : null}
       {hasResult && !locked ? (
         <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={actionBusy}>
           <IconRefresh size={14} stroke={1.8} />
