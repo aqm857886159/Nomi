@@ -29,6 +29,7 @@ import { confirmAndRunPlan, countUnretrieved, reportOpenRunSkips } from '../../.
 import i18n from '../../../../i18n'
 import { toggleNodeBatchFrozen } from '../../../generationCanvas/fixation/freezeAnchor'
 import {
+  afterReferenceWave,
   anchorCardArgs,
   anchorCardDraft,
   anchorNodeFor,
@@ -177,9 +178,10 @@ export async function generateShotRow(
     if (current !== shot) mode = autoReferencedMode(current, await storyboardModelDefaults()) ?? mode
     shot = current
   }
-  if (missingRequiredSlots(mode, shot, ctx.plan.anchors).length > 0) return
-  // 画布上还连着没出图的卡：单独发这一镜发不出去，和它们一起报、它们先出。
-  if (cardsLinkedAbove(ctx, { shot, mode }).length > 0) {
+  // 有来源的必填图走既有的整批确认，卡和这一镜一起报价；真缺仍在落地前拦住。
+  const unfilledMode = missingRequiredSlots(mode, shot).length ? mode : null
+  if (unfilledMode && !(await afterReferenceWave(ctx)).firstRequiredCard(shot, unfilledMode)) return
+  if (unfilledMode || cardsLinkedAbove(ctx, { shot, mode }).length > 0) {
     await runStoryboardBatch(ctx, (await currentShotRows(ctx, [shot])).map(row => ({ ...row, mode })))
     return
   }
@@ -424,7 +426,7 @@ function beginStoryboardGroup(ctx: RowActionContext): RowActionContext {
 /**
  * 「生成未生成的 N 镜」：把就绪行（含失败重试）一次 materialize，再交给既有批量通路
  * confirmAndRunPlan（一次花钱确认 + 依赖波次「首帧先、镜头后」+ 失败汇总/重试）。
- * 等待/缺料/待锁定/已锁/生成中的行由 deriveStoryboardBatch 提前排除，footer 写明原因。
+ * 缺料/待锁定/已锁/生成中的行由 deriveStoryboardBatch 提前排除，footer 写明原因。
  */
 export async function runStoryboardBatch(
   ctx: RowActionContext,

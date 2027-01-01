@@ -27,6 +27,7 @@ import { settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 import { projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import i18n from '../../../../i18n'
+import { needsReferenceText } from '../shotPresentation'
 import type { RowActionContext } from './storyboardRowActions'
 import type { deriveStoryboardBatch, StoryboardRowRuntime } from './storyboardRowStatus'
 
@@ -204,7 +205,7 @@ export async function buildStoryboardBatchPlanRows(
     const unsendable = project ? await rowUnsendable(own, project.binding) : undefined
     if (unsendable) return { id, label, checked: false, disabled: true, group, detail: unsendable }
     const detail = await rowMadeWith(own)
-    const needs = cards.map(({ rowId, name }) => ({ rowId, missing: i18n.t('storyboardEditor.batch.needsReference', { name }) }))
+    const needs = cards.map(({ rowId, name }) => ({ rowId, missing: needsReferenceText(name) }))
     return { id, label, checked: true, group, ...(detail ? { detail } : {}), ...(needs.length ? { needs } : {}) }
   }
   return settlePlanRows(await Promise.all([
