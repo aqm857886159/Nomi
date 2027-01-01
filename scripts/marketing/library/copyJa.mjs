@@ -61,6 +61,7 @@ export const japanese = {
   },
   skills: {
     path: '/skills',
+    finder: { search: 'スキルを検索（絵コンテ・広告・ナレーション）', empty: '該当するスキルがありません。別の言葉で試してください。', showAll: 'すべて表示' },
     name: 'スキル集',
     metaTitle: (count) => `AI映像制作スキル集（${count}種）｜工程別に選べるNomi標準スキル`,
     metaDescription: (count) => `Nomiで使える${count}種の映像制作スキルを、広告・脚本・絵コンテ・世界観・カット生成・見直し・編集・仕上げの8工程で整理。標準SKILL.md形式です。`,

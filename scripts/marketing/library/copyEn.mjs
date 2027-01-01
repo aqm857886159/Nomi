@@ -221,6 +221,7 @@ export const english = {
     upstream: 'Upstream repository',
   },
   skills: {
+    finder: { search: 'Search skills: storyboard, ad, voice', empty: 'No skill matches. Try another word.', showAll: 'Show all' },
     path: '/skills',
     name: 'Skills',
     metaTitle: (count) => `${count} AI video skills by production stage | Nomi`,

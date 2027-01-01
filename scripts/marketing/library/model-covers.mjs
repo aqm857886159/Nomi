@@ -1,9 +1,13 @@
-// 模型库卡片的封面。只放「这个模型给 Nomi 自己真出过的画面」：项目文件里记着是哪个模型出的才算。
-// 同行的图、官方演示、上传的参考图都不算。没有的模型卡上只有字，不拿别的模型的图顶。
+// 模型库卡片的封面，按这个次序取：
+// 1. 这个模型给 Nomi 自己真出过的画面（项目文件里记着是哪个模型出的才算）；
+// 2. 这个模型页作品墙上第一条横屏短片的静帧（别人的作品，卡上写作者；照 docs/engineering/site-clips.md 转存，下架即一起消失）。
+// 借母型号作品的版本页不借封面。都没有的模型卡上只有字，不拿别的模型的图顶。
 //
 // 一张封面只有一个出处：模型有自家样片页（marketing/content/launches/<slug>.json 里有成片），封面就是那条记录的
 // poster，不用改这里；下面的登记表只管还没有自家样片页的模型。两处都写了同一个模型是错，直接停。
+import { clipPosterSrc } from './clips.mjs'
 import { hasClip } from './launches.mjs'
+import { selectWorksForLocale } from './works.mjs'
 
 const cover = (slug, alt) => ({ src: `/assets/library/model-${slug}.webp`, alt })
 
@@ -25,11 +29,26 @@ const REGISTERED = {
   }),
 }
 
-export function modelCovers(launches) {
+const CREDIT = { 'zh-CN': '画面', en: 'Footage', ja: '映像' }
+
+function wallCover(slug, name, locale, worksDir, clipsDir) {
+  const { clips, borrowed } = selectWorksForLocale(slug, locale === 'ja' ? 'en' : locale, worksDir, clipsDir)
+  const first = borrowed ? undefined : clips.find(({ clip }) => clip.width > clip.height)
+  if (!first) return null
+  const author = first.work.authorDisplay || first.work.author
+  const alt = { 'zh-CN': `${author} 用 ${name} 做的作品画面`, en: `A frame from ${author}'s work made with ${name}`, ja: `${author} が ${name} で作った作品の一場面` }
+  return { src: clipPosterSrc(first.clip.id), alt, width: first.clip.width, height: first.clip.height, credit: `${CREDIT[locale]}${locale === 'en' ? ': ' : '：'}${author}` }
+}
+
+export function modelCovers(launches, models = [], locale = 'zh-CN', { worksDir, clipsDir } = {}) {
   const covers = { ...REGISTERED }
   for (const { slug, sample } of launches.filter(hasClip)) {
     if (slug in REGISTERED) throw new Error(`${slug} 有自家样片页，封面只认 launches/${slug}.json 的 poster：从 model-covers.mjs 的登记表里删掉它`)
     covers[slug] = { src: sample.clip.poster, alt: sample.title }
+  }
+  for (const { slug, label } of models) {
+    const borrowed = covers[slug] ? null : wallCover(slug, label, locale, worksDir, clipsDir)
+    if (borrowed) covers[slug] = borrowed
   }
   return covers
 }

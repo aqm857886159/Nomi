@@ -8,6 +8,7 @@ import { fitDescription } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { authorCredit, copyFor, localized, renderAttribution, renderCardGrid, renderLibraryBand, renderLibraryHero, renderPromptBlock } from './common.mjs'
 import { libraryPaths } from './data.mjs'
+import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
 import { localizedChanges, skillChineseBody, skillSummary, skillTitle } from './skill-i18n.mjs'
 import { loadSkillReferences, renderReferencesSection, renderSkillMarkdown, SKILL_REF_READER_JS } from './skill-references.mjs'
 import { skillStages } from './skill-stages.mjs'
@@ -74,6 +75,7 @@ const skillCard = (item, locale) => ({
   body: skillSummary(item, locale),
   media: skillMedia(item, locale, skillTitle(item, locale)),
   href: libraryPaths.skill(item.name),
+  find: [skillTitle(item, locale), skillSummary(item, locale), item.name].join(' ').toLowerCase(),
   locale,
 })
 
@@ -156,6 +158,9 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     ],
     crumbs,
     locale,
+    after: `<form class="finder" data-finder role="search">
+      ${renderFinder({ search: copy.skills.finder.search })}
+    </form>`,
   })
   const stageBar = `<div class="jump-bar"><div class="wrap"><nav class="jump" data-stage-jump aria-label="${escapeAttr(copy.skills.name)}">${stageAnchors}</nav></div></div>`
   // 来接广告活的人多半要的是现成的词：这一组后面跟一张卡，去广告提示词那一页（日文没有提示词库，去英文）。
@@ -178,6 +183,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     hero,
     stageBar,
     sections,
+    `<div class="wrap">${renderFinderEmpty(copy.skills.finder)}</div>`,
     renderFilmShowcase({ filmKey: 'relay', locale, id: 'same-beat' }),
     renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
     renderLibraryBand(locale),
@@ -207,7 +213,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     css: skillPageCss() + filmShowcaseCss,
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.skills),
-    extraScripts: [SKILL_STAGE_FILTER_JS],
+    extraScripts: [SKILL_STAGE_FILTER_JS, FINDER_JS],
   })
 }
 

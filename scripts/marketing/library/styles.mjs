@@ -111,7 +111,7 @@ const libraryOnlyCss = `
 .finder [hidden] { display: none; }
 .page-hero .actions + .finder { margin-top: var(--space-4); }
 .finder-results { padding-top: 0; border-top: 0; }
-.finder-results :is(.card-grid, .card, .media-card)[hidden], .finder-empty[hidden] { display: none; }
+.finder-results :is(.card-grid, .card, .media-card)[hidden], [data-stage-section] :is(.card-grid, .card, .media-card)[hidden], .finder-empty[hidden] { display: none; }
 .finder-empty { display: grid; justify-items: start; gap: var(--space-3); }
 @media (max-width: 760px) {
   .finder { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
@@ -152,7 +152,11 @@ const libraryOnlyCss = `
 /** 技能页的附属资料：左栏分组目录（手机收成下拉），右栏正文。 */
 const skillRefsCss = `
 .card-grid .is-extra { min-width: 0; }
-[data-folded="true"] .is-extra { display: none; }
+/* 技能库在搜字时：折起来的、别的工序里的都搜得到；一张都对不上的那一节收起。 */
+body:not(:has([data-finder] input:not(:placeholder-shown))) [data-folded="true"] .is-extra { display: none; }
+body:has([data-finder] input:not(:placeholder-shown)) section[data-stage-section][hidden] { display: block; }
+body:has([data-finder] input:not(:placeholder-shown)) [data-stage-more] { display: none; }
+section[data-stage-section]:has([data-find]):not(:has([data-find]:not([hidden]))) { display: none !important; }
 .ref-mobile-bar { display: none; }
 .ref-select { width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); text-overflow: ellipsis; }
 .ref-group + .ref-group { margin-top: var(--space-4); }
