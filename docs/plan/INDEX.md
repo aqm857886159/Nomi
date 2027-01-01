@@ -1,7 +1,7 @@
 # docs/plan 索引地图
 
 > 方案/执行文档按**主题**分组的查找表。文件本身保持平铺（彼此有大量路径互链，移动会断链），本表负责「按主题/状态秒定位」。
-> 本索引仍有历史存量缺口；查不到时必须继续全量搜索。`check:docs-index` 保证缺口只减不增。
+> 本索引仍有历史存量缺口；查不到时必须继续全量搜索。
 > 跨阶段总纲另见 [`docs/superpowers/plans/`](../superpowers/plans/)；当前主文档是 [Nomi 统一 Agent 总体方案](../superpowers/plans/2026-08-24-unified-agent-master-plan.md)。
 > 新增 plan 时**顺手在本表对应主题下加一行**。
 > 状态图例：✅ 已交付 ｜ 🚧 进行中 ｜ ⏳ 已拍板·未开工 ｜ 🧊 暂缓/远期 ｜ 📋 方案待拍板 ｜ ⛔ 已废弃 ｜ 📎 交接/日志
@@ -12,10 +12,8 @@
 | 文件 | 一句话 | 状态 |
 |---|---|---|
 | [2026-12-16-spend-a3-migration-design-card.md](2026-12-16-spend-a3-migration-design-card.md) | **A3 附属付费口迁入 ProductionRun**。浏览器读图、工作流认证和模型试跑共用提交与确认流程，断线后可核对原单。 | 🚧 |
-| [2026-09-04-nomi-convergence-execution-plan.md](2026-09-04-nomi-convergence-execution-plan.md) | **Nomi 收敛总执行方案**：以 M0–M5 为主轴，统一 Agent/MCP/分镜表/画布/视频/TikHub/真实 Provider/持久化/重启/视觉和 PR 收敛门槛；current baseline `origin/main@8ff53610`，#471 UI 合同与 #474 Skill 修复已合入但主轴未毕业 | 🚧 |
 | [2026-09-05-storyboard-table-v6-design-contract.md](../design/2026-09-05-storyboard-table-v6-design-contract.md) | **分镜表 v6 设计合同**（方向 A，用户已拍板）：信息架构、行/锚状态表、参考列规则+六档案槽矩阵、旧版 15 条功能对账、token/选择器契约草案、不做项与验收清单；样张 `docs/design/mockups/2026-09-05-storyboard-table-v6/` | 📋 |
 | [2026-09-05-editing-panel-design-contract.md](../design/2026-09-05-editing-panel-design-contract.md) | **剪辑面设计合同**：布局 C′ + 时间轴补齐 11 条（用户 09-05 拍板），四路实施任务书依据 | ⏳ |
-| [2026-09-04-main-convergence-follow-ups.md](2026-09-04-main-convergence-follow-ups.md) | Main 收敛后续明细；历史执行拆解，状态以总方案和 current-main 审计为准 | 📎 |
 | [2026-09-07-agent-runtime-rebuild.md](2026-09-07-agent-runtime-rebuild.md) | **Agent 运行时重做方案**（用户 09-06 拍板「整体错了就重做」）：重做/保留七对七边界、以 pi lane 为运行时与转录真相源的九层目标架构、模型优先工具契约规范、切换同 commit 删旧与旧数据分档迁移、8 条验收门、6 阶段与在途分支处置、**3 条待拍板岔路**、两条重做期门岗草案 | 📋 |
 | [../architecture-review/2026-09-05-agent-mcp-architecture-review.md](../architecture-review/2026-09-05-agent-mcp-architecture-review.md) | **Agent 与 MCP 架构评审**：五个质疑（两张嘴 / 审批过度通用 / MCP 按内部机制命名 / 每轮失忆 / 接模型主路径顺序）逐条 file:line 证实或推翻，含 6 角色评审与 R3 决策对比表；docs-only 待拍板 | 📋 |
 
@@ -53,14 +51,12 @@
 
 | 文件 | 一句话 | 状态 |
 |---|---|---|
-| [2026-09-04-cross-device-min-energy-redesign.md](2026-09-04-cross-device-min-energy-redesign.md) | **跨设备继续编辑最低能量轨迹**：设置归位、三步同步说明与双机真实验收边界 | 🚧 |
 
 ## 应用壳 / 反馈与社区
 
 | 文件 | 一句话 | 状态 |
 |---|---|---|
 | [2026-09-04-real-user-test-contract.md](../qa/2026-09-04-real-user-test-contract.md) | **真实用户测试契约与验收报告模板**：Electron/packaged → H/B/E/T/N → 边界 mock → 持久化/重启 → image2 视觉确认 → changed scope raw V8 | 📋 |
-| [2026-09-04-main-convergence-follow-ups.md](2026-09-04-main-convergence-follow-ups.md) | current main 收敛后续：Agent/MCP/storyboard/canvas/同步/live provider/durable handoff/架构三期与 image2 gate | 📋 |
 
 ## 性能 / 技术地基 / 巨壳拆分 / 管线
 
@@ -90,7 +86,6 @@
 > 这里只补登链接，方便查找，
 > 不代表已归好类。顺手把某一行挪进上面对应主题的表里即可——挪走后本区自然变短。
 
-- [2026-09-08-g1-use-case-suite](2026-09-08-g1-use-case-suite.md)
 
 
 
@@ -113,7 +108,6 @@
 - [2026-10-05-agent-aspect-ratio-semantic](2026-10-05-agent-aspect-ratio-semantic.md)
 - [2026-10-05-mcp-official-sdk](2026-10-05-mcp-official-sdk.md)
 - [2026-10-06-test-routing](2026-10-06-test-routing.md)
-- [2026-10-07-ledger-one-file-per-entry](2026-10-07-ledger-one-file-per-entry.md)
 - [2026-10-08-shell-redesign](2026-10-08-shell-redesign.md)
 - [2026-10-08-update-reminder](2026-10-08-update-reminder.md)
 - [2026-10-09-mcp-host-migration](2026-10-09-mcp-host-migration.md)
@@ -122,7 +116,6 @@
 - [2026-10-11-clip-reference](2026-10-11-clip-reference.md)
 - [2026-10-12-agent-permission-two-tiers](2026-10-12-agent-permission-two-tiers.md)
 - [2026-10-16-manuscript-plan-own-run](2026-10-16-manuscript-plan-own-run.md)
-- [2026-10-18-design-lab-macos-ci](2026-10-18-design-lab-macos-ci.md)
 - [2026-10-18-shot-table-node](2026-10-18-shot-table-node.md)
 - [2026-10-19-creation-ai-rewrite](2026-10-19-creation-ai-rewrite.md)
 - [2026-10-21-select-to-iterate](2026-10-21-select-to-iterate.md)

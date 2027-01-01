@@ -98,7 +98,7 @@ import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../../events/canvasPatchHistory'
 import { toGenerationFlowNode, type GenerationFlowNode } from '../../reactFlow/generationCanvasReactFlowAdapter'
 import { GenerationFlowNodeView } from '../../reactFlow/GenerationCanvasReactFlowNodes'
-import { isEditableKeyboardTarget } from './whiteboardCanvasGeometry'
+import { isTextEntryTarget } from '../../../../design/textEntry'
 import WhiteboardDrawingTool from './WhiteboardDrawingTool'
 import InlineWhiteboard from './InlineWhiteboard'
 
@@ -179,9 +179,9 @@ describe('Whiteboard Escape cancel with BODY focus & real-store undo integrity (
     const slider = container.querySelector<HTMLInputElement>('[data-testid="wb-brush-size"]')!
     const color = container.querySelector<HTMLInputElement>('[data-testid="wb-color-picker"]')!
     const textInput = container.querySelector<HTMLInputElement>('[data-testid="wb-text-input"]')!
-    expect(isEditableKeyboardTarget(slider)).toBe(false)
-    expect(isEditableKeyboardTarget(color)).toBe(false)
-    expect(isEditableKeyboardTarget(textInput)).toBe(true)
+    expect(isTextEntryTarget(slider)).toBe(false)
+    expect(isTextEntryTarget(color)).toBe(false)
+    expect(isTextEntryTarget(textInput)).toBe(true)
 
     // Positive contrast: text input keeps Escape suppressed.
     textInput.focus()

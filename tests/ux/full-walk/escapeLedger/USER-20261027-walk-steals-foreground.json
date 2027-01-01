@@ -14,7 +14,7 @@
   "status": "fixed",
   "manualReview": "reviewed",
   "evidence": [
-    "tests/ux/_launchApp.test.mjs",
+    "tests/ux/_launchApp.structure.test.mjs",
     "tests/ux/_quietWalk.test.mjs",
     "docs/fixes/2026-10-27-walk-steals-foreground.root-cause.json",
     "evals/loop/appBridge.test.mjs",
@@ -30,7 +30,7 @@
   ],
   "classCheck": {
     "kind": "matrix",
-    "file": "tests/ux/_launchApp.test.mjs"
+    "file": "tests/ux/_launchApp.structure.test.mjs"
   },
   "fixedInPr": 1343
 }

@@ -25,7 +25,7 @@
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "src/workbench/generationCanvas/store/canvasRunActions.idle.test.ts",
+  "parity_test": "src/workbench/generationCanvas/store/canvasRunActions.idle.structure.test.ts",
   "allowed_consumers": [
     "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx",
     "src/workbench/generationCanvas/comfyuiProgressBridge.ts",

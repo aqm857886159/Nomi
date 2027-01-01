@@ -24,6 +24,7 @@ import type { PlanRow } from '../../shared/PlanRows'
 import { approvalPointsText, priceTotalsForDisplay } from './sendCostFormat'
 import { PriceTotalsEstimate } from './PriceTotalsEstimate'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 // 付费生成确认对话框（单一收口，挂一次于工作区根）。极简：标题 + 一句人话 + 取消/确认。
 // 三种来源共用这一个对话框（不另造并行卡，P1）：
@@ -217,7 +218,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
         // 上一下没松手的回车不算点头（isConfirmEnter）。焦点在「确认」键上也一样：按住会连着点它，把排在后面的下一张也点掉。
         if (!isConfirmEnter(event)) return event.preventDefault()
         const target = event.target as HTMLElement | null
-        if (target?.closest('button, input, textarea, select, [contenteditable="true"]')) return
+        if (target?.closest('button') || isShortcutTextTarget(target)) return
         event.preventDefault()
         onEnter()
       }}

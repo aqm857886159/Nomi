@@ -40,6 +40,7 @@ import {
   laneToolMetaOf,
   laneToolTextOf,
 } from '../../../../electron/shared/agentLane/laneContracts'
+import { LANE_WINDOWS_CODING_TOOL_NAMES } from '../../../../electron/shared/agentLane/laneToolGroupNames'
 import { handEditReason, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
@@ -280,7 +281,7 @@ function mergeAssistantTextPerTurn(
 }
 
 /** 原生文件/终端工具名集合（无结构化信封时走清洗兜底摘要）。 */
-const NATIVE_TOOL_NAMES = new Set(['read', 'ls', 'grep', 'find', 'edit', 'write', 'bash', 'powershell'])
+const NATIVE_TOOL_NAMES = new Set<string>(LANE_WINDOWS_CODING_TOOL_NAMES)
 
 /** 收据七态里，「结果回来了」只有三种可能：成了 / 被闸拒了 / 坏了。 */
 function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {

@@ -1,3 +1,5 @@
+import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+import type { LaneToolDisplayCode } from '../../../electron/shared/observability/errorTaxonomy'
 import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
 
 // Agent 工具失败码 → 用户读到的那句话（C5，2026-09-18）。
@@ -10,16 +12,24 @@ import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
 // 认得出的只有 schema 校验一种，其余一律落回英文。
 //
 // 现在结构化信封（`details.failure`）一路带到渲染层，这里按 `code` 查词条。
-// 码表真相源有两处：传输那一族是 `electron/shared/surfacePortBinding.ts` 的
-// `SURFACE_PORT_WIRE_ERROR_CODE_LIST` + `CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST`，
-// lane 工具自有的是 `laneToolFailureEnvelope.ts` 的 `LANE_TOOL_OWN_FAILURE_CODE_LIST`；
-// 少一条或多一条由 `check:error-surface` 规则④ 报红。
+// LaneToolDisplayCode 从传输层和 lane 工具各自的码表推导，类型检查逐码核对。
 //
 // 写法约束（R2 用户视角 + 极简）：每句只说**发生了什么** + **他现在该做什么**。
 // 不出现 lane / port / capability / binding 这些我们内部的词——用户那里没有这些指称。
-import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+type DetailTextInitial =
+  | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M'
+  | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z'
+type DetailTextKey = 'unknown' | 'argumentsWithField' | 'allowedValues'
+  | `${'problem' | 'issue' | 'type' | 'list'}${DetailTextInitial}${string}`
 
 export const zhAgentToolFailure = {
+  generation_held_by_user: '照你说的，先没生成。想生成了再跟它说。',
+  coding_access_denied: '它没有权限动这个文件，所以没做。',
+  generation_approval_unavailable: '没等到你点头，没有生成。',
+  question_has_no_one_to_ask: '现在没法问你，这个问题没问出去。',
+  director_preview_pending: '3D 预演还用不上，先没生成。',
+  generation_unconfirmed: '没等到你点头，没有生成。',
+  generation_declined: '照你说的，先没生成。想生成了再跟它说。',
   task_reference_required: '任务信息不完整。请刷新任务或画布后重试，尚未取消任何任务。',
   generation_operation_not_found: '当前项目中没有找到这个生成任务。请刷新任务信息，先核对原任务，勿重复提交。',
   production_run_not_found: '当前项目中没有找到这个任务。请刷新任务信息，勿重复提交。',
@@ -103,9 +113,16 @@ export const zhAgentToolFailure = {
   listSeparator: '、',
   listMore: '{{values}} 等',
   allowedValues: '可选值：{{values}}',
-} as const
+} as const satisfies Record<LaneToolDisplayCode, string> & Partial<Record<DetailTextKey, string>>
 
 export const enAgentToolFailure = {
+  generation_held_by_user: 'Nothing was generated, as you asked. Tell it when you want it.',
+  coding_access_denied: 'It isn’t allowed to touch this file, so it didn’t.',
+  generation_approval_unavailable: 'Your approval didn’t come through, so nothing was generated.',
+  question_has_no_one_to_ask: 'It couldn’t reach you, so the question wasn’t asked.',
+  director_preview_pending: 'The 3D preview can’t be used yet, so nothing was generated.',
+  generation_unconfirmed: 'Your approval didn’t come through, so nothing was generated.',
+  generation_declined: 'Nothing was generated, as you asked. Tell it when you want it.',
   task_reference_required: 'The task reference is incomplete. Refresh tasks or the canvas and try again. No task was cancelled.',
   generation_operation_not_found: 'This generation task was not found in the current project. Refresh task information and reconcile the original task before submitting it again.',
   production_run_not_found: 'This task was not found in the current project. Refresh task information before submitting again.',

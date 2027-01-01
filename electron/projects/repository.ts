@@ -42,6 +42,7 @@ import { prepareWorkspaceConflict } from "../workspace/workspaceSync";
 import { hasWorkspaceReadTarget } from "../workspace/workspaceSyncBaseline";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
+import type { ResolveTrustedCase } from "./prepareCaseProject";
 import { logCanvasChange } from "./canvasChangeLog";
 import { moveProjectFolderToTrash } from "./projectTrash";
 import {
@@ -221,12 +222,16 @@ export async function listProjects(): Promise<Array<Omit<ProjectRecord, "payload
 // ~/Documents/Nomi Projects）下自动生成一个项目文件夹，再复用 workspace 那套
 // 初始化/注册/资源落盘逻辑。这样用户「新建项目」无需每次选文件夹也能立刻开工，
 // 而「打开文件夹」仍是显式选目录（见 NomiStudioApp 的两个入口）。
-function prepareDefaultProjectTarget(input: unknown): { root: string; rootPath: string } {
+function defaultCreationRoot(): string {
   const location = getProjectLocationState();
   // 默认位置在 Nomi 自己的目录里（0.24.0 允许这样设）就拒绝新建，不静默改设置、不换目录：渲染层说清为什么、去设置换。
   // 环境变量托管的位置不判（见 workspaceLocationPolicy 文件头）。
   if (location.source !== "environment") assertUserOwnedLocation(location.path);
-  const root = location.path;
+  return location.path;
+}
+
+function prepareDefaultProjectTarget(input: unknown): { root: string; rootPath: string } {
+  const root = defaultCreationRoot();
   const rawName =
     input && typeof input === "object" && !Array.isArray(input) ? (input as JsonRecord).name : undefined;
   const folderBase = sanitizeName(rawName, "project");
@@ -260,6 +265,20 @@ async function createDefaultProjectAsync(input: unknown): Promise<ProjectRecord>
     },
     getWorkspaceRepositoryDeps(),
   );
+}
+
+/** 仅供主进程。调用方提供已核的案例索引，项目号及保存位置不接受案例包指定。 */
+export function openCaseProject(
+  key: string, resolveTrusted: ResolveTrustedCase,
+  deps = { settingsRoot: getSettingsRoot(), defaultProjectsRoot: defaultCreationRoot() },
+): Promise<{ id: string }> {
+  const id = "workspace-" + crypto.randomUUID();
+  return enqueueProjectWrite(id, deps, async () => {
+    const { prepareCaseCreation } = await import("./prepareCaseProject");
+    const input = await prepareCaseCreation(id, key, resolveTrusted, deps.defaultProjectsRoot);
+    const created = await createWorkspaceProjectAsync(input, deps);
+    return { id: created.id };
+  });
 }
 
 /** 恢复时才拷素材并创建普通项目。只接登记过的项目号和原件摘要，不接受客户端指定文件、路径或新项目号。 */

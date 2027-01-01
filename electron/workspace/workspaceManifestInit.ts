@@ -1,10 +1,15 @@
 import crypto from "node:crypto";
+import type { BigIntStats } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { workspaceNomiDir, workspaceAssetsGeneratedDir, workspaceAssetsImportedDir, workspaceExportsDir } from "./workspacePaths";
+import { sameFileIdentity } from "../fileIdentity";
+import {
+  workspaceNomiDir, workspaceAssetsGeneratedDir, workspaceAssetsImportedDir, workspaceExportsDir,
+  workspaceProjectFile, workspaceProjectBackupFile,
+} from "./workspacePaths";
 
-import type { WorkspaceManifestMutationContext } from "./workspaceManifest";
-import type { WorkspaceProjectRecordV2 } from "./workspaceTypes";
+import type { WorkspaceManifestMutationContext, withWorkspaceManifestStagedMutation } from "./workspaceManifest";
+import { WorkspaceProjectIdentityUnavailableError, type ManifestIdentity, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 export function workspaceSubdirs(canonicalRootPath: string): string[] {
   return [
@@ -15,7 +20,7 @@ export function workspaceSubdirs(canonicalRootPath: string): string[] {
   ];
 }
 
-export async function ensureWorkspaceFoldersAsync(rootPath: string): Promise<void> {
+async function ensureWorkspaceFoldersAsync(rootPath: string): Promise<void> {
   const resolvedRootPath = path.resolve(rootPath);
   await fsp.mkdir(resolvedRootPath, { recursive: true });
   const canonicalRootPath = await fsp.realpath(resolvedRootPath);
@@ -69,10 +74,7 @@ export function workspaceCreateInitInput(recordInput: unknown): InitializeWorksp
   };
 }
 
-type ManifestIdentityView =
-  | { state: "none" }
-  | { state: "partial" }
-  | { state: "complete"; immutableProjectUuid: string; projectGeneration: number };
+type ReadIdentity = (record: Record<string, unknown> | null) => ManifestIdentity;
 
 function workspaceId(): string {
   return `workspace-${crypto.randomUUID()}`;
@@ -82,7 +84,7 @@ export function applyInitializeWorkspace(
   context: WorkspaceManifestMutationContext,
   rootPath: string,
   input: InitializeWorkspaceInput,
-  readIdentity: (record: Record<string, unknown> | null) => ManifestIdentityView,
+  readIdentity: ReadIdentity,
 ): WorkspaceProjectRecordV2 {
   if (context.current && context.currentRaw) {
     const mainIdentity = readIdentity(context.currentRaw as Record<string, unknown>);
@@ -142,4 +144,51 @@ export function applyInitializeWorkspace(
   } satisfies WorkspaceProjectRecordV2;
   context.replaceBackup(candidate);
   return context.replace(candidate);
+}
+
+/** 只用清单模块的事务和身份判据，不从这里反向加载清单模块。 */
+export function createAsyncWorkspaceInitializers(
+  mutate: typeof withWorkspaceManifestStagedMutation,
+  readIdentity: ReadIdentity,
+) {
+  async function initializeWorkspaceAsync(
+    rootPath: string,
+    input: InitializeWorkspaceInput = {},
+  ): Promise<WorkspaceProjectRecordV2> {
+    await ensureWorkspaceFoldersAsync(rootPath);
+    return mutate(rootPath, (context) => applyInitializeWorkspace(context, rootPath, input, readIdentity));
+  }
+
+  /** 仅供已经独占的空白工作区。锁内预读之前再次排除旧文件（包括 JSON null），不采纳或修复已有项目。 */
+  async function initializeFreshWorkspaceAsync(
+    rootPath: string,
+    expectedRoot: BigIntStats,
+    input: InitializeWorkspaceInput,
+    destination = rootPath,
+  ) {
+    async function requireUnused(root: string) {
+      const existing = [workspaceProjectFile(root), workspaceProjectBackupFile(root), path.join(root, "project.json")];
+      const [found, nomi, ...files] = await Promise.all([root, workspaceNomiDir(root), ...existing].map(file =>
+        fsp.lstat(file, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== "ENOENT") throw error;
+          return undefined;
+        })));
+      if (path.relative(rootPath, root) || !found?.isDirectory() || !sameFileIdentity(expectedRoot, found) ||
+        (nomi && !nomi.isDirectory()) || files.some(Boolean)) {
+        throw new WorkspaceProjectIdentityUnavailableError("Workspace is no longer a new folder");
+      }
+    }
+    await requireUnused(await fsp.realpath(rootPath));
+    await ensureWorkspaceFoldersAsync(rootPath);
+    return mutate<{ record: WorkspaceProjectRecordV2; contentHash: string }>(rootPath, (context) => {
+      if (context.current || context.currentBackup) throw new WorkspaceProjectIdentityUnavailableError("Workspace already exists");
+      // 只有定位提示记录最终位置；读写、身份核验和锁都使用实际暂存目录。
+      const record = applyInitializeWorkspace(context, destination, input, readIdentity);
+      const contentHash = context.manifestContentHash();
+      if (!contentHash) throw new WorkspaceProjectIdentityUnavailableError("Missing initial manifest content hash");
+      return { record, contentHash };
+    }, {}, { localizeEmbeddedMedia: false }, requireUnused);
+  }
+
+  return { initializeWorkspaceAsync, initializeFreshWorkspaceAsync };
 }

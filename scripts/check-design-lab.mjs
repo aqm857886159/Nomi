@@ -26,7 +26,7 @@
 //
 // 画面有没有变不在这里判（2026-12-27）：主干每天在一台 Linux 上把改前、改后各拍一遍再比（.github/workflows/lab-daily.yml），
 // 变了哪几格写在一条固定的 Issue 上，不拦合并。仓库里不再存参考图，也不再要一台固定的 Mac。
-// 本机想先看一屏变了什么：`pnpm run check:design-lab --screen <屏>`，和同机渲染的主分支 merge-base 比，
+// 本机想先看一屏变了什么：`pnpm run ci:design-lab --screen <屏>`，和同机渲染的主分支 merge-base 比，
 // 变化不阻断；服务器、页面或基准渲染失败非零，不能冒充没变（tests/ux/design-lab/localRelative.mjs）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -45,7 +45,7 @@ const { createStageClock } = await import(pathToFileURL(path.join(repoRoot, 'tes
 const screenFlagIndex = process.argv.indexOf('--screen')
 const requestedScreenArg = screenFlagIndex >= 0 ? process.argv[screenFlagIndex + 1] : undefined
 // 推送前钩子用（2026-10-09，#1145 在 CI 才撞到 mirrors 行号越界）：只跑注册表 / mirrors 这些纯 node 的结构检查，跳过要几十秒的 tsc。
-// 判据一字未动，只是少跑一块；完整版仍是 pnpm run check:design-lab（CI）。
+// 判据一字未动，只是少跑一块；完整版仍是 pnpm run ci:design-lab（CI）。
 const MIRRORS_ONLY = process.argv.includes('--mirrors-only')
 // CI 矩阵用（2026-12-14，docs/engineering/direction-checks/2026-12-14-design-lab-per-state-check-budget.md）：
 // `--lane orphan` 只跑逐格短末行，可带 `--shard i/n`（Playwright 原生分片，按格切）；不带就跑类型 + 结构。
@@ -303,7 +303,7 @@ console.log(
   + `${MIRROR_REQUIRED_SCREENS.length} 块陈列屏的每一格都声明了它镜像的真实调用点`,
 )
 if (requestedScreenArg === undefined) {
-  console.log('↷ 画面有没有变，主干每天比一次；本机先看一屏：pnpm run check:design-lab --screen <屏>')
+  console.log('↷ 画面有没有变，主干每天比一次；本机先看一屏：pnpm run ci:design-lab --screen <屏>')
   finish(0)
 }
 

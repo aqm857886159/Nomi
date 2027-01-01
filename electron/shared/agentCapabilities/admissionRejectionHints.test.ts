@@ -1,4 +1,5 @@
 // 准入拒绝的指引表只有一份：MCP 与 lane 读的是同一张，而且每一条都说了「没提交、没扣钱、改完再调同一个工具」。
+import { foreignFailureCode } from '../agentLane/laneToolContract';
 import { describe, expect, it } from "vitest";
 
 import {
@@ -47,11 +48,11 @@ describe("准入拒绝指引表（唯一 owner）", () => {
 
   it("lane：真正「提交状态不明」的码仍保留「不要重复提交」；认不出的码也不放松", () => {
     const unknownOutcome = laneFailureFromDecision({
-      toolName: "generate", code: "generation_execution_failed", message: undefined, fallbackCode: "x", nextAction: "n",
+      toolName: "generate", code: "generation_execution_failed", message: undefined, fallbackCode: foreignFailureCode("x"), nextAction: "n",
     });
     expect(unknownOutcome.nextAction).toContain("Do not request payment or submit again");
     const unrecognized = laneFailureFromDecision({
-      toolName: "add_shots", code: "something_new", message: "m", fallbackCode: "x", nextAction: "Do not repeat an unknown paid submission.",
+      toolName: "add_shots", code: foreignFailureCode("something_new"), message: "m", fallbackCode: foreignFailureCode("x"), nextAction: "Do not repeat an unknown paid submission.",
     });
     expect(unrecognized.nextAction).toContain("Do not repeat an unknown paid submission");
   });

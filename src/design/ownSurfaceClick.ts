@@ -1,7 +1,8 @@
 import type { SyntheticEvent } from 'react'
+import { FORM_CONTROL_SELECTOR } from './textEntry'
 
 // 子控件自己处理点击：落在它们身上的点击，容器（行 / 卡片）不再当成「点在我身上」。
-const OWN_CONTROLS = 'button, a, input, textarea, select'
+const OWN_CONTROLS = `${FORM_CONTROL_SELECTOR}, button, a`
 
 /**
  * 容器 onClick / onPointerDown 判「这次点击是点在我这块空白或内容上」的唯一入口。

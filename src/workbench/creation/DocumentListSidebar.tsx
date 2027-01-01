@@ -26,6 +26,7 @@ import {
   visibleDocStoryboardDesigns,
 } from './creationDocsDrawerModel'
 import { requestCreationEditorFocus } from './creationEditorFocus'
+import { isImeComposing, isShortcutTextTarget } from '../../design/textEntry'
 
 type EditingTarget = { kind: 'document' | 'storyboard'; id: string } | null
 
@@ -176,7 +177,7 @@ export default function DocumentListSidebar(): JSX.Element {
 
   // 中日韩输入法组字期间的 Enter / Escape 归输入法自己，绝不提前提交或放弃改名（E84-09）。
   const handleRenameKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    if (isImeComposing(event)) return
     if (event.key === 'Enter') commitRename()
     else if (event.key === 'Escape') cancelRename()
   }, [cancelRename, commitRename])
@@ -331,7 +332,7 @@ export default function DocumentListSidebar(): JSX.Element {
           data-storyboard-status={status}
           onKeyDown={(event) => {
             if (event.key !== 'Delete' && event.key !== 'Backspace') return
-            if ((event.target as HTMLElement).closest('input, textarea')) return
+            if (isShortcutTextTarget(event.target)) return
             event.preventDefault()
             onDeleteStoryboard(design.id, doc.id)
           }}

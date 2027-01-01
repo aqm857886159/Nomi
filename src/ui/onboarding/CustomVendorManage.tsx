@@ -23,6 +23,7 @@ import { VendorBaseUrlField } from './VendorBaseUrlField'
 import { VendorFieldLossNotice } from './VendorFieldLossNotice'
 import { withoutVendorFieldLossNotice } from '../../../electron/shared/vendorFieldLossNotice'
 import type { ModelSettingsConnectionFocus } from './modelSettingsNavigation'
+import { textEntryKey } from '../../design/textEntry'
 
 type CustomVendorManageProps = {
   vendorKey: string
@@ -170,7 +171,7 @@ export function CustomVendorManage({
               value={keyDraft}
               onChange={(e) => setKeyDraft(e.currentTarget.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') handleSaveKey()
+                if (textEntryKey(e) === 'submit') handleSaveKey()
               }}
               disabled={busy}
               className="min-w-[10rem] flex-[1_1_10rem] h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-body-sm text-nomi-ink placeholder:text-nomi-ink-40"

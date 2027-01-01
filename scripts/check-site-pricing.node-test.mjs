@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
+import { findPriceMentions, pageText, priceBlockProblems, launchBlockProblems } from './check-site-pricing.mjs'
 import {
   ALL_PRICING_ROWS,
   MODEL_PRICE_CHECKED,
@@ -13,6 +13,8 @@ import {
   renderPriceTable as renderTable,
 } from './marketing/prices.mjs'
 import { readRelative, repoRoot, withoutBreakMarks } from './marketing/html-scan.mjs'
+import { unitRate } from './marketing/library/creator-guide.mjs'
+import snapshot from '../electron/catalog/priceSnapshot.json' with { type: 'json' }
 
 // 只管断行的记号不算字：比的是读者念到的那句话
 const renderPriceTable = (...args) => withoutBreakMarks(renderTable(...args))
@@ -262,3 +264,34 @@ test('价格页只有一张单价表，日期写在出处那一行（中英日�
   }
 })
 
+test('新上架页：金额或取价日和价目表对不上就红', () => {
+  const pricing = { alpha: { checkedAt: '2026-10-01', rows: [{ apimart: '$0.08' }] } }
+  const block = (amount, day) => `<section data-price-launch data-price-model="alpha" data-checked="${day}"><p>${amount}（2026-10-01 查）</p></section>`
+  assert.deepEqual(launchBlockProblems(block('$0.08', '2026-10-01'), pricing), [])
+  assert.equal(launchBlockProblems(block('$0.80', '2026-10-01'), pricing).length, 1)
+  assert.equal(launchBlockProblems(block('$0.08', '2026-09-01'), pricing).length, 1)
+})
+
+test('比较表按软件的 APIMart 版本取 720p 单价和核对日，不能拿旧详情页的日期或其他档位替代', () => {
+  const { asOf, models } = snapshot.vendors.apimart
+  assert.equal(PRICE_CHECKED, asOf)
+  const slug = 'seedance-2-0'
+  const displays = { '': '$0.142', '-fast': '$0.0856', '-mini': '$0.039' }
+  for (const [suffix, display] of Object.entries(displays)) {
+    const cell = unitRate(slug, `${slug}${suffix}-720p`)
+    const rate = models[`seedance-2.0${suffix}`].unitRates['720p']
+    assert.equal(cell.split('>')[1].split('<')[0], display)
+    if (suffix === '-mini') assert.equal(rate, 0.0390344, '原始快照保留完整精度')
+    else assert.equal(Number(display.slice(1)), rate)
+    const checked = `${cell}<p>${asOf}</p>`
+    assert.deepEqual(launchBlockProblems(checked), [])
+    if (suffix === '-mini') assert.ok(launchBlockProblems(checked.replace(display, `$${rate}`)).length > 0)
+    for (const wrong of [cell, checked.replace(display, '$0.01'), checked.replace(asOf, '2000-01-01')]) {
+      assert.ok(launchBlockProblems(wrong).length > 0)
+    }
+    assert.deepEqual(rules(pageText(checked)), [])
+    assert.ok(rules(pageText(checked + ' $0.142')).includes('currency-next-to-number'))
+  }
+  assert.throws(() => unitRate(slug, 'seedance-2-0-720p-ref'), /720p/)
+  assert.throws(() => unitRate('seedance-2-0-fast', 'seedance-2-0-fast-720p'), /720p/)
+})

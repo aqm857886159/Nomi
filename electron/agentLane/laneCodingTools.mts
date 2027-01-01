@@ -5,16 +5,15 @@ import { isLaneCommand, laneExecutionFields, type LaneToolEffect } from '../shar
 // 工具定义完全同形，0.85.1 时期 6 参数 `AgentHarnessTool` 签名转接胶水已同提交删除；
 // 同时在 Windows（`platform === 'win32'`）原生接通 `createPowerShellToolDefinition`（`report.md:52`），
 // 与 `bash` 共用同一份 `laneBashSpawnHook`（摘密钥环境变量 + 锁项目根 `cwd`）、超时上限与审批闸策略。
+import { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES } from '../shared/agentLane/laneToolGroupNames.js';
 import path from 'node:path';
 import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
 import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
-import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
+import { walkShellHome, type LaneBashOperations, type LaneSandbox } from './laneCodingSandbox.mjs';
 
-/** 跨平台常驻的 7 个 coding 工具名。 */
-export const LANE_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash'] as const;
-export const LANE_WINDOWS_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash', 'powershell'] as const;
+export { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES };
 /** @internal 只给测试用 */
 export type LaneCodingToolName = (typeof LANE_CODING_TOOL_NAMES)[number];
 export type AnyLaneCodingToolName = (typeof LANE_WINDOWS_CODING_TOOL_NAMES)[number];
@@ -43,9 +42,13 @@ export function sanitizeSpawnEnvironment(source: NodeJS.ProcessEnv): NodeJS.Proc
 export interface LaneBashSpawnContext { command: string; cwd: string; env: NodeJS.ProcessEnv }
 
 export function laneBashSpawnHook(projectDir: string) {
-  return (context: LaneBashSpawnContext): LaneBashSpawnContext => ({
-    command: context.command, cwd: path.resolve(projectDir), env: sanitizeSpawnEnvironment(context.env),
-  });
+  return (context: LaneBashSpawnContext): LaneBashSpawnContext => {
+    const home = walkShellHome(context.env);
+    return {
+      command: context.command, cwd: path.resolve(projectDir),
+      env: { ...sanitizeSpawnEnvironment(context.env), ...(home ? { HOME: home, USERPROFILE: home } : {}) },
+    };
+  };
 }
 
 export interface PiCodingToolFactories {
