@@ -114,6 +114,23 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
   return problems
 }
 
+/**
+ * Cloudflare 的 _redirects 逐字匹配：只写 `/docs/guides`，带结尾斜杠的 `/docs/guides/` 就是 404（别人手写的链接、旧收录多半带斜杠）。
+ * 手写的搬家规则只写不带斜杠的那一条，带斜杠的一条在这里照着生成；构建的过期检查保证两条一直成对。
+ */
+export function withSlashTwins(redirectsText) {
+  const rules = new Map(parseRedirects(redirectsText).map((rule) => [rule.from, rule]))
+  const isTwin = ({ from, to, status }) => {
+    const base = from.endsWith('/') ? rules.get(from.slice(0, -1)) : undefined
+    return base?.to === to && base.status === status
+  }
+  return redirectsText.split('\n').flatMap((line) => {
+    const [rule] = parseRedirects(line)
+    if (!rule || rule.from.endsWith('/')) return rule && isTwin(rule) ? [] : [line]
+    return [line, `${rule.from}/  ${rule.to}  ${rule.status}`]
+  }).join('\n')
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const checkOnly = process.argv.includes('--check')
   const checkTrackedOnly = process.argv.includes('--check-tracked')
@@ -165,6 +182,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const fonts = () => neededFonts([...generatedOutputs.filter(({ relativePath }) => relativePath.endsWith('.html')).map(({ contents }) => contents), ...prebuiltPages.map(({ contents }) => contents)])
   const trackedOutputs = [
     { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
+    { relativePath: 'marketing/_redirects', contents: withSlashTwins(fs.readFileSync(path.join(siteDir, '_redirects'), 'utf8')) },
   ]
   const outputs = [...generatedOutputs, ...trackedOutputs]
 
