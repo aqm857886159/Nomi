@@ -57,6 +57,8 @@ test('5 行极简正文与旧版长正文：不碰底线时一律放行，不再
     [{ path: 'src/design/tokens.ts', status: 'M' }],
     [{ path: 'scripts/check-x.mjs', status: 'M' }],
     [{ path: 'electron/generation/spendLedger.test.ts', status: 'M' }],
+    [{ path: 'electron/submissionLedger.test.ts', status: 'M' }],
+    [{ path: 'electron/productionRun/submissionOutbox.test.ts', status: 'M' }],
   ]) {
     const slim = evaluatePrBody({ title: 'feat(ui): 调样式', body: FIVE_LINE, files, evidence: { headSha: HEAD40 } })
     assert.equal(slim.blocked, false, `${files[0].path}\n${slim.lines.join('\n')}`)
@@ -78,6 +80,8 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     'electron/tasks/anythingMoved.ts',
     'electron/vendor/apimartClient.ts',
     'electron/billing/ledger.ts',
+    'electron/submissionLedger.ts',
+    'electron/productionRun/submissionOutbox.ts',
     'electron/capabilityCore/appIntegrationCanvasShot.ts',
     'electron/capabilityCore/canvasResendDecision.ts',
     'electron/shared/canvas/canvasResendDecide.ts',
