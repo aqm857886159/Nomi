@@ -136,6 +136,7 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'storyboard-agent-bulk-real.paid.mjs': { endsAt: 'brain', why: '只让 Agent 编辑当前分镜，不提交媒体生成' },
   'text-tasks-pi-ai-real.paid.mjs': { endsAt: 'brain', why: '文本任务单次调用：只花文字模型的钱' },
   'default-assistant-real.paid.mjs': { endsAt: 'brain', why: '新装没挑过助手，用默认那个先看画布再改一镜的字：只花文字模型的钱，不生成媒体' },
+  'script-to-film-real.paid.mjs': { endsAt: 'brain', why: '从贴剧本拆镜到出首帧、出视频、排时间轴、导出 MP4 整条走完；演练由本机替身应答对话与媒体生成，一直走到导出和成片校验' },
   'tool-schema-real.paid.mjs': { endsAt: 'brain', why: '一回合文字模型的工具调用，不生成媒体' },
 })
 export function rehearsalEndpointOf(script, table = REHEARSAL_ENDPOINTS) {
