@@ -1,4 +1,6 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
+import { overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
+import { listPlacementInputs, placeUploadedImages } from '../../../../../electron/shared/canvas/canvasReferenceList'
 import { dismissedIds } from '../../../generationCanvas/store/canvasAutoReference'
 import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
@@ -12,8 +14,8 @@ import type { PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } 
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
-import { missingRequiredSlots, resolveKeyframeModel, shotModelChoice } from '../shotRow/shotRowModel'
-import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { effectiveShotValue, missingRequiredSlots, resolveKeyframeModel, shotModelChoice } from '../shotRow/shotRowModel'
+import { effectiveArchetypeMode, slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { appendBinding, bindingsOf, boundUrls } from '../shotRow/shotReferenceSlots'
 
 /**
@@ -179,15 +181,60 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: reado
   }
 }
 
-/** @internal 只给测试用：外部按整份方案调用 autoReferencePlan，单镜入口仅用于验证各模型的槽位。 */
+type CanvasPromptEdit = { before: string; after: string }
+
+/** 画布那张卡已经存在时，待补参考必须以实际使用的正文和格子为输入。先保留已上传图的顺序及原绑定记录。 */
+function referenceTargetOnCanvas(shot: PlanShot, node: GenerationCanvasNode, model: PlanModelChoice, ready: readonly ReadyAnchorImage[]): PlanShot {
+  const archetype = shotArchetype(model)
+  const mode = archetype && effectiveArchetypeMode(archetype, node, { nodes: [node], edges: [] }).mode
+  const uploads = listPlacementInputs(node.meta, mode)
+  const prior = bindingsOf(shot.referenceBindings, 'image_ref')
+  const elsewhere = new Set(Object.keys(shot.referenceBindings ?? {}).filter(key => key !== 'image_ref').flatMap(key => bindingsOf(shot.referenceBindings, key).map(ref => ref.url)))
+  for (const frame of shot.frames ?? []) if (frame.source.kind !== 'generate') elsewhere.add(frame.source.binding.url)
+  if (mode) {
+    const placed = placeUploadedImages(mode, uploads.list, undefined, uploads)
+    mode.slots.forEach((slot, index) => {
+      if (slot.kind === 'first_frame' || slot.kind === 'last_frame') for (const url of placed.bySlot[index] ?? []) elsewhere.add(url)
+    })
+  }
+  const sameImage = (left: string, right: string) => left === right || ready.some(image =>
+    (image.url === left && image.legacyUrl === right) || (image.legacyUrl === left && image.url === right))
+  const refs = uploads.list.filter(url => !elsewhere.has(url)).map(url => ({
+    ...prior.find(ref => sameImage(ref.url, url)), url,
+  }))
+  let prompt = String(effectiveShotValue(shot, node, 'prompt') ?? '')
+  const kept = [...uploads.list, ...elsewhere]
+  for (const ref of prior) if (!kept.some(url => sameImage(ref.url, url))) prompt = removeMention(prompt, ref.url)
+  const referenceBindings = shot.referenceBindings || refs.length ? { ...shot.referenceBindings, image_ref: refs } : undefined
+  return { ...shot, prompt, referenceBindings }
+}
+
+/** 外部按整份方案调用；单镜计算由同一计划调用。 */
 export function autoReferenceShot(
   shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [],
   defaults: StoryboardModelDefaults = {}, node?: GenerationCanvasNode,
+  canvasPrompts?: Map<string, CanvasPromptEdit>,
 ): PlanShot {
   const choice = shotModelChoice(shot, node)
+  const model = choice.modelKey ? choice : modelInUse(shot, defaults)
   const dismissed = node && dismissedIds(node)
   const offered = dismissed?.length ? ready.filter(image => !image.sourceId || !dismissed.includes(image.sourceId)) : ready
-  return autoReferenceTarget(shot, offered, knownNames, choice.modelKey ? choice : modelInUse(shot, defaults))
+  const target = node ? referenceTargetOnCanvas(shot, node, model, ready) : shot
+  const next = autoReferenceTarget(target, offered, knownNames, model)
+  // 只是画布已有用户编辑、没有新增自动参考时，绝不因读它而写计划。
+  if (next === target) return shot
+  if (!node || !overriddenShotFields(node).includes('prompt')) return next
+  const before = node.prompt ?? ''
+  if (next.prompt !== before) canvasPrompts?.set(node.id, { before, after: next.prompt })
+  // 画布正文有显式覆盖；保持方案正文自己的身份，只增删这次确认的参考标记。
+  const kept = new Set(bindingsOf(next.referenceBindings, 'image_ref').map(ref => ref.url))
+  const prior = bindingsOf(shot.referenceBindings, 'image_ref')
+  let prompt = shot.prompt
+  for (const ref of prior) if (!kept.has(ref.url)) prompt = removeMention(prompt, ref.url)
+  const existing = new Set(bindingsOf(target.referenceBindings, 'image_ref').map(ref => ref.url))
+  const added = offered.filter(image => kept.has(image.url) && !existing.has(image.url)).map(image => ({ key: image.anchorId, name: image.name, url: image.url }))
+  prompt = insertAutoMentions(prompt, added, shot.autoReferenced ?? [], knownNames).prompt
+  return { ...next, prompt }
 }
 
 /**
@@ -200,13 +247,14 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   settledShotIds: ReadonlySet<string> = new Set(),
   defaults: StoryboardModelDefaults = {},
   landed?: ReadonlyMap<PlanShot, GenerationCanvasNode>,
+  canvasPrompts?: Map<string, CanvasPromptEdit>,
 ): P {
   if (!ready.length) return plan
   const knownNames = plan.anchors.map((anchor) => anchor.name)
   let changed = false
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
-    let next = autoReferenceShot(shot, ready, knownNames, defaults, landed?.get(shot))
+    let next = autoReferenceShot(shot, ready, knownNames, defaults, landed?.get(shot), canvasPrompts)
     const framePlan = openingGeneratedFramePlan(shot)
     if (framePlan) {
       const resolved = resolveKeyframeModel(shot, defaults.image)

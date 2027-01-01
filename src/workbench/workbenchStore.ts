@@ -25,7 +25,7 @@ import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
 import { copyStoryboardPlan } from './creation/storyboard/exec/storyboardNodeBinding'
-import { attachOpeningFrameImages, autoReferenceFromCanvas } from './creation/storyboard/exec/storyboardAutoReference'
+import { attachPlanEditReferences, autoReferenceFromCanvas } from './creation/storyboard/exec/storyboardAutoReference'
 import { useGenerationQueueStore } from './generationCanvas/runner/generationQueueStore'
 import {
   cloneBuiltinCategories,
@@ -270,7 +270,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       useGenerationCanvasStore.getState,
       derived ? before : undefined,
     )
-    if (before && !derived) attachOpeningFrameImages(design, before, get, useGenerationCanvasStore.getState)
+    if (before && !derived) attachPlanEditReferences(design, before, get, useGenerationCanvasStore.getState)
   }, design => copyStoryboardPlan(design, useGenerationCanvasStore.getState()), () => useGenerationCanvasStore.getState(),
   (plan, designId) => autoReferenceFromCanvas(plan, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)),
   persistRevision: 0,

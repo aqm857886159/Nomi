@@ -73,9 +73,10 @@ export function autoReferenceFromCanvas<P extends StoryboardPlan>(
   entries: readonly GenerationQueueEntry[],
   defaults?: StoryboardModelDefaults,
   scope: ReferenceScope = {},
+  canvasPrompts?: Map<string, { before: string; after: string }>,
 ): P {
   const { cards, settled, landed } = canvasReferenceInputs(plan, designId, nodes, entries, scope)
-  return autoReferencePlan(plan, referenceImages(cards, false, scope.sourceIds).images, settled, defaults, landed)
+  return autoReferencePlan(plan, referenceImages(cards, false, scope.sourceIds).images, settled, defaults, landed, canvasPrompts)
 }
 
 export function referenceWaveFromCanvas(
@@ -103,8 +104,14 @@ function attachReadyImages(
   const generation = getUndoJournalGeneration()
   const apply = (defaults?: StoryboardModelDefaults) => {
     if (generation !== getUndoJournalGeneration()) return
-    workbench().editStoryboardPlan({ documentId, designId, recordHistory: false }, latest =>
-      autoReferenceFromCanvas(latest, designId, canvas().nodes, useGenerationQueueStore.getState().entries, defaults, scope))
+    const canvasPrompts = new Map<string, { before: string; after: string }>()
+    const edited = workbench().editStoryboardPlan({ documentId, designId, recordHistory: false }, latest =>
+      autoReferenceFromCanvas(latest, designId, canvas().nodes, useGenerationQueueStore.getState().entries, defaults, scope, canvasPrompts))
+    if (!edited) return
+    for (const [id, { before, after }] of canvasPrompts) {
+      const current = canvas().nodes.find(node => node.id === id)
+      if (current && (current.prompt ?? '') === before) canvas().updateNode(id, { prompt: after }, { origin: 'storyboard-projection', history: false })
+    }
   }
   const needsDefaults = plan.shots.some(shot => {
     const frame = openingGeneratedFramePlan(shot)
@@ -147,11 +154,13 @@ export function attachNewStoryboardImages(before: readonly GenerationCanvasNode[
   }
 }
 
-/** 首帧在定妆图之后启用时，只补新启用的行。普通打字不触发。 */
-export function attachOpeningFrameImages(design: StoryboardDesign, before: StoryboardPlan, workbench: Workbench, canvas: Canvas): void {
+/** 用户明确新增镜头、或在定妆图之后启用首帧时，只补该新行。普通打字不触发。 */
+export function attachPlanEditReferences(design: StoryboardDesign, before: StoryboardPlan, workbench: Workbench, canvas: Canvas): void {
   if (!design.plan.anchors.length || before.shots === design.plan.shots) return
+  const previous = new Set(before.shots.map(stableShotId))
   const enabled = new Set(before.shots.filter(openingGeneratedFramePlan).map(stableShotId))
-  const shotIds = new Set(design.plan.shots.filter(shot => openingGeneratedFramePlan(shot) && !enabled.has(stableShotId(shot))).map(stableShotId))
+  const shotIds = new Set(design.plan.shots.filter(shot => !previous.has(stableShotId(shot))
+    || (openingGeneratedFramePlan(shot) && !enabled.has(stableShotId(shot)))).map(stableShotId))
   if (shotIds.size) attachReadyImages(design, { shotIds }, workbench, canvas)
 }
 
