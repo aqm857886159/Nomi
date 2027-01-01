@@ -487,7 +487,7 @@ describe('遥测告知口径与 T8 承诺对账', () => {
     // 客户端还没开始发。开始发之前，设置里那份清单要补上「走到启动的哪一步」，这里跟着换成那半句。
     'app.previous_exit': {
       samples: [{ stage: 'before-window' }, { stage: 'first-frame' }],
-      fields: { stage: ['上一次是正常退出还是崩溃', 'previous session quit normally or crashed'] },
+      fields: { stage: ['停在启动的哪一步', 'which startup step it stopped at'] },
     },
     'onboarding.step': {
       samples: [

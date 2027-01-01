@@ -77,6 +77,11 @@ export const zhAppShell = {
     tour: '新手引导',
     newProject: '新建项目',
   },
+  startupRescue: {
+    message: '之前没能打开，这次关了显卡加速，画面可能慢一点。',
+    reopen: '正常重开',
+    sendLogs: '发送日志',
+  },
   docSwitcher: {
     aria: '切换文稿：{{title}}',
     documents: '文稿',
@@ -162,6 +167,11 @@ export const enAppShell: typeof zhAppShell = {
     openFolder: 'Open folder',
     tour: 'Tour',
     newProject: 'New project',
+  },
+  startupRescue: {
+    message: 'Nomi didn’t open before, so graphics acceleration is off this time. Things may feel slower.',
+    reopen: 'Restart normally',
+    sendLogs: 'Send logs',
   },
   docSwitcher: {
     aria: 'Switch document: {{title}}',

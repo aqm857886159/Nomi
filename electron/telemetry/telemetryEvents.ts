@@ -122,7 +122,6 @@ type PerfSessionSummaryProps = PerfSummaryProps & { mainStallMax: MainStallMax; 
 
 export type TelemetryProps =
   | { eventName: 'app.started'; props: { appMajor: number; appMinor: number; osFamily: 'macos' | 'windows' | 'linux' | 'other'; locale: 'zh-CN' | 'en'; /** 上一次启动是怎么结束的（本机退出标记，下次启动才知道）。 */ lastExit: LastExit; /** 安装至今粗账龄分档（兼容旧队列可选）。 */ installAgeBucket?: InstallAgeBucket } }
-  // 上一次没好好结束时最远走到哪一步。收件口和日报已认得；客户端发送要等设置里的清单补上这半句。
   | { eventName: 'app.previous_exit'; props: { stage: StartupStage } }
   | { eventName: 'onboarding.step'; props: OnboardingStepProps }
   | { eventName: 'generation.completed'; props: GenerationCompletedProps }

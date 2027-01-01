@@ -99,6 +99,7 @@ import { issueChildWindowProject } from "./assets/windowProjectCapture";
 import { installWindowNavigation } from "./windowNavigation";
 import { isQuitRequested, registerQuitDrain } from "./quitTeardown";
 import { beginAppSessionExitTracking, recordAppStartupFailure } from "./telemetry/sessionExit";
+import { registerStartupRescueIpc } from "./telemetry/startupRescueIpc";
 import { installMainQuitOwner } from "./quitOwnerMain";
 import { backgroundWindowOptions, disposeBackgroundLifecycle, installBackgroundLifecycle, installBackgroundWindowBehavior, isBackgroundLaunch, touchBackgroundActivity } from "./backgroundLaunch";
 // profile 重定向必须排在 installMainProcessLifecycle **之前**：崩溃处理与日志一装上就会写盘，
@@ -130,7 +131,8 @@ const startupGate = runDesktopLaunchGate({
 const isUnexpectedHelperMain = startupGate.kind === "exited-unexpected-helper";
 const { hasSingleInstanceLock, ensureArtifactPreviewSecret, flushPendingProductionDeepLink } = startupGate;
 // 越早越好：标记写下之前死掉的启动，下次启动看不见。第二个实例没有锁，不许盖掉正在跑那个的标记。
-if (hasSingleInstanceLock) beginAppSessionExitTracking({ app });
+// true = 上两次没等到画面就结束了，这一次关硬件加速打开（下面那一档）。
+const startupRescue = hasSingleInstanceLock && beginAppSessionExitTracking({ app });
 if (!isUnexpectedHelperMain)
   protocol.registerSchemesAsPrivileged([
     {
@@ -216,7 +218,8 @@ if (!isUnexpectedHelperMain) {
   }
   if (
     (lowMemoryMode && process.env.NOMI_KEEP_HARDWARE_ACCELERATION !== "1") ||
-    process.env.NOMI_DISABLE_HARDWARE_ACCELERATION === "1"
+    process.env.NOMI_DISABLE_HARDWARE_ACCELERATION === "1" ||
+    startupRescue
   ) {
     app.disableHardwareAcceleration();
   }
@@ -409,6 +412,7 @@ function registerIpc(): void {
   registerRendererLogIpc({ onMessage: ipcMain.on.bind(ipcMain), assertTrusted: assertTrustedUiSender });
   // 窗口按钮是系统原生的（titleBarOverlay / 红绿灯）；渲染层只报主题色，作用于发起请求的那个窗口。
   registerMainWindowChromeIpc();
+  registerStartupRescueIpc();
   registerProjectsIpc({
     registerSyncIpc,
     listProjects,

@@ -67,6 +67,13 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       return () => ipcRenderer.removeListener("nomi:window:zoom-shortcut", listener);
     },
   },
+  // 打不开之后换方式打开的那一次：项目库顶上那一条读它（事实在主进程 `telemetry/sessionExit`）。
+  startupRescue: {
+    get: (): Promise<{ offerLogs: boolean } | null> => ipcRenderer.invoke("nomi:startup-rescue:get"),
+    dismiss: () => ipcRenderer.invoke("nomi:startup-rescue:dismiss"),
+    logsAsked: () => ipcRenderer.invoke("nomi:startup-rescue:logs-asked"),
+    reopenNormally: () => ipcRenderer.invoke("nomi:startup-rescue:reopen-normally"),
+  },
   // 渲染层 → 主进程日志的唯一通道。渲染层只经 src/desktop/rendererLog.ts 调它；形状校验、脱敏、限流在主进程。
   log: {
     report: (entry: unknown) => ipcRenderer.send("nomi:log:renderer", entry),
