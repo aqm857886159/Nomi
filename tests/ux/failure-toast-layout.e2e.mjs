@@ -20,11 +20,17 @@ fs.mkdirSync(evidence, { recursive: true })
 /** Supported window sizes: everyday laptop, dockable compact desktop, and narrowest window (electron/shared/mainWindowSize.json). */
 const SIZES = [{ width: 1280, height: 800 }, { width: 1100, height: 690 }, { ...MIN_WINDOW }]
 
-const server = await createServer({ root, configFile: false, logLevel: 'error', server: { host: '127.0.0.1', port: 5299, strictPort: true } })
-await server.listen()
-const browser = await chromium.launch({ headless: true })
+const entry = 'tests/ux/fixtures/failure-toast-layout/index.html'
+const server = await createServer({
+  root, configFile: false, logLevel: 'error',
+  optimizeDeps: { entries: [entry] },
+  server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+})
+let browser
 const failures = []
 try {
+  await server.listen()
+  browser = await chromium.launch({ headless: true })
   for (const locale of ['zh-CN', 'en']) {
     for (const size of SIZES) {
       const tag = `${locale}-${size.width}x${size.height}`
@@ -32,7 +38,7 @@ try {
       await page.addInitScript((loc) => { localStorage.setItem('nomi-color-scheme', 'light'); localStorage.setItem('nomi:locale:v1', loc) }, locale)
       const pageErrors = []
       page.on('pageerror', (error) => pageErrors.push(error.message))
-      await page.goto('http://127.0.0.1:5299/tests/ux/fixtures/failure-toast-layout/index.html', { timeout: 120_000 })
+      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${entry}`, { timeout: 120_000 })
       await page.waitForFunction(() => Boolean(window.__toastFixture))
       const toasts = page.locator('.mantine-Notification-root')
       const closer = toasts.locator('.mantine-Notification-closeButton')
@@ -231,7 +237,7 @@ try {
     }
   }
 } finally {
-  await browser.close()
+  await browser?.close()
   await server.close()
 }
 if (failures.length) {
