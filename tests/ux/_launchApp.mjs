@@ -708,6 +708,9 @@ export function withPackagedPlaywrightOrigin(args, isPackaged) {
  * @param {(win: import('playwright').Page) => Promise<void>} [options.observeWindow] Optional measurement observer
  * @param {boolean} [options.syntheticCredentialStorage]  仅供隔离目录里的非秘密测试凭据；Linux CI 使用 basic 后端。
  *   已弃用为来源开关：仅核对资料来源；真实副本必须带 REAL_CREDENTIAL_MARKER。
+ *
+ * 起来的窗口关掉时**不问，也不等存盘**（为了让自动化关得掉），用户的窗口是「问一句 → 存完盘 → 关」。
+ * 要验「关掉 / 退出 / 重启更新以后东西还在不在」，先换成用户那种窗口，不然验的不是用户走的那条路，换法见 useUserWindow。
  * @returns {Promise<{app: import('playwright').ElectronApplication, win: import('playwright').Page,
  *   tempRoot: string, userDataDir: string, settingsDir: string, projectsDir: string, hostConfigDir: string | null, close: () => Promise<void>}>}
  */
@@ -719,6 +722,25 @@ export function withPackagedPlaywrightOrigin(args, isPackaged) {
 export function instrumentWalkWindow(page, name) {
   boundRawInput(page, { label: name })
   return installFeelObserver(page, { name })
+}
+
+/**
+ * 把走查的窗口换成和用户一样的：关窗、退出会问一句，存完盘才关。返回新窗口，旧的那个 win 已经没了。
+ *
+ * 走查带着 NOMI_E2E=1，主进程见到它就不装「关窗前先问、先存盘」那一步（electron/mainWindowInteractions.ts）。
+ * 默认窗口靠的是网页卸载时补发的那一次存盘，多半也存得下，但那是另一条路：问的那一句、等存盘、没存成就不关，它一样都不走，
+ * 这几样坏了它照样绿。
+ *   · 隔离资料：起的时候带 `mainRequire: [tests/ux/_realCloseConfirmation.cjs]`，第一扇窗就是用户那种，用不着这里；
+ *   · 非隔离（isolate: false，不许带 mainRequire）：起来以后调这里，摘掉标记，再用软件自己的「重载窗口」重建一次。
+ */
+export async function useUserWindow({ app, win }) {
+  await app.evaluate(() => { delete process.env.NOMI_E2E })
+  const rebuilt = app.waitForEvent('window')
+  // 旧窗口随即销毁，这句问话断在半路是正常的。
+  await win.evaluate(() => { window.nomiDesktop.app.hardReloadWindow() }).catch(() => undefined)
+  const next = await rebuilt
+  await next.waitForFunction(() => Boolean(window.nomiDesktop && document.querySelector('.nomi-library-page__main, [data-shell-topbar]')))
+  return next
 }
 
 const LAUNCHER_DIRS_LIST = path.join(repoRoot, 'tests/ux/not-yet-migrated/launcherDirs.json')

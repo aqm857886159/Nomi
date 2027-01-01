@@ -18,24 +18,7 @@ import { backToLibrary, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER, approvePendingIntervention, createRuntimeWalk, sendCanvas } from './agent-runtime-walk-support.mjs'
 import { scriptTurn, toolResultText } from './full-walk/brain.mjs'
-
-const LANGUAGES = [{
-  locale: 'zh-CN', tag: 'zh',
-  shots: ['雨夜的窗边，一杯咖啡冒着热气', '杯子慢慢转过来，露出杯底的字', '店门推开，风铃响了一声'],
-  make: '这三镜都帮我生成', made: '好，开始生成了。',
-  stop: '停掉', where: '出到哪了', stopRest: '剩下的也别出了',
-  stopped: ({ sent, held }) => `第 ${sent.join('、')} 镜已经交给供应商，撤不回，会照常出片、照常扣费。${held.length ? `第 ${held.join('、')} 镜还没发出去，已经停住，没花钱，也不会再发。` : ''}`,
-  progress: ({ running, left }) => `还有 ${running} 镜在出，另外 ${left} 镜没有生成。`,
-}, {
-  locale: 'en', tag: 'en',
-  shots: ['A rainy window at night, a cup of coffee steaming', 'The cup slowly turns to show the words under it', 'The shop door opens and the bell rings once'],
-  make: 'Generate all three shots', made: 'Generation has started.',
-  stop: 'Stop it', where: 'How far along is it', stopRest: 'Cancel the rest too',
-  stopped: ({ sent, held }) => `Shots ${sent.join(' and ')} are already with the provider. They can't be recalled, so they will finish and be billed.${held.length ? ` Shot ${held.join(', ')} was never sent. It is stopped, cost nothing and won't be sent.` : ''}`,
-  progress: ({ running, left }) => `${running} shots are still generating. The other ${left} hasn't been generated.`,
-}]
-const factsOf = text => JSON.parse(text.split('\n')[0])
-const numbers = shots => (shots ?? []).map(shot => shot.number)
+import { STOP_TALKS, factsOf, readProgress, readStop, thirdShotBusy } from './_stopMidway.mjs'
 
 const walk = await createRuntimeWalk('agent-stop-his-own-storyboard', { generationProvider: 'apimart' })
 let failure
@@ -51,11 +34,7 @@ async function stopMidway(win, words) {
     await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER}`), `${tag}：这一轮说完了`).not.toHaveAttribute('data-mode', 'running')
   }
 
-  // 供应商只收得下前两镜，第三镜一直说「同时在跑的满了」、没收。用平台的原话：换成笼统的「请求太多」，Nomi 会当场报失败，不排队。
-  let busy = true
-  walk.fixture.setMediaBehavior(({ body }) => busy && JSON.stringify(body).includes(shots[2])
-    ? { reject: { status: 429, json: { error: { message: 'concurrent video task limit reached, please retry later (1002)' } } } } : undefined)
-  const receivedFor = index => walk.fixture.videos.filter(record => JSON.stringify(record.body).includes(shots[index]))
+  const { free, receivedFor, accepted } = thirdShotBusy(walk.fixture, shots)
 
   // ── 点头生成 ──
   const made = scriptTurn(walk.fixture, { label: `${tag}-make`, marker: words.make, steps: [
@@ -66,7 +45,7 @@ async function stopMidway(win, words) {
   const { previous: approved } = await made.done
   const task = factsOf(approved).taskRef
   expect(task?.domain, `${tag}：生成的结果里有任务号`).toBe('generation')
-  await expect.poll(() => shots.map((_, index) => receivedFor(index).filter(record => record.taskId).length),
+  await expect.poll(accepted,
     { timeout: stationTimeout({ operations: 6 }), message: `${tag}：供应商收下第 1、2 镜` }).toEqual([1, 1, 0])
   await expect.poll(() => receivedFor(2).length,
     { timeout: stationTimeout({ operations: 6 }), message: `${tag}：第 3 镜供应商说忙，在自己重试` }).toBeGreaterThan(1)
@@ -74,7 +53,6 @@ async function stopMidway(win, words) {
   await walk.snap(`${tag}-1-two-running-one-waiting`)
 
   // ── 停掉 ──
-  const readStop = text => { const stop = factsOf(text).operation?.stop; return { sent: numbers(stop?.alreadySent), held: numbers(stop?.notSent) } }
   const stopped = scriptTurn(walk.fixture, { label: `${tag}-stop`, marker: words.stop, steps: [
     { name: 'cancel_job', args: task }, { text: ({ previous }) => words.stopped(readStop(previous)) },
   ] })
@@ -91,13 +69,10 @@ async function stopMidway(win, words) {
   await walk.snap(`${tag}-3-stopped`)
 
   // ── 供应商空出来了，再问「出到哪了」 ──
-  busy = false
+  free()
   const asked = scriptTurn(walk.fixture, { label: `${tag}-where`, marker: words.where, steps: [
     { name: 'check_job', args: task },
-    { text: ({ previous }) => {
-      const { inFlightShots = [], completedShots = [] } = factsOf(previous).batchProgress ?? {}
-      return words.progress({ running: inFlightShots.length, left: shots.length - inFlightShots.length - completedShots.length })
-    } },
+    { text: ({ previous }) => words.progress(readProgress(previous, shots.length)) },
   ] })
   await sendCanvas(win, words.where)
   await asked.done
@@ -118,7 +93,7 @@ async function stopMidway(win, words) {
   await expect.poll(async () => Promise.all([0, 1].map(async index => Boolean((await cardOf(index)).result))),
     { timeout: stationTimeout({ operations: 12 }), message: `${tag}：两镜的片子落回原来那两张卡` }).toEqual([true, true])
   expect(receivedFor(2), `${tag}：停掉以后，第 3 镜一次都没再发`).toHaveLength(triesWhenStopped)
-  expect(shots.map((_, index) => receivedFor(index).filter(entry => entry.taskId).length), `${tag}：供应商一共收下两笔`).toEqual([1, 1, 0])
+  expect(accepted(), `${tag}：供应商一共收下两笔`).toEqual([1, 1, 0])
   const third = await cardOf(2)
   expect({ result: third.result ?? null, status: third.status ?? 'idle' }, `${tag}：第 3 镜还是空卡，能再点生成`).toEqual({ result: null, status: 'idle' })
   await walk.snap(`${tag}-5-two-landed`)
@@ -126,7 +101,7 @@ async function stopMidway(win, words) {
 
 try {
   const { win } = await walk.start({ first: true })
-  for (const [index, words] of LANGUAGES.entries()) {
+  for (const [index, words] of STOP_TALKS.entries()) {
     if (index) {
       await setAppLanguage(win, words.locale)
       await backToLibrary(win, { timeout: DEFAULT_TIMEOUT_MS })

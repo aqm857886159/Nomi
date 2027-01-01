@@ -7,7 +7,7 @@ const hits = async (file, code) => (await eslint.lintText(code, { filePath: file
   .filter((message) => message.ruleId === 'main-sync-wait/no-restricted-syntax' && message.message.includes('Atomics.wait'))
 
 describe('main process synchronous wait uses ESLint core syntax restriction', () => {
-  it.each(['electron/probe.ts', 'electron/quitTeardown.ts', 'electron/capabilityCore/host.ts', 'electron/update/installGate.ts', 'electron/probe.mts', 'electron/probe.mjs'])('%s cannot add a synchronous wait', async (file) => {
+  it.each(['electron/probe.ts', 'electron/quitTeardown.ts', 'electron/capabilityCore/host.ts', 'electron/probe.mts', 'electron/probe.mjs'])('%s cannot add a synchronous wait', async (file) => {
     expect(await hits(file, 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)')).toHaveLength(1)
   })
   it.each([

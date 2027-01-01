@@ -2,15 +2,15 @@
 //
 // 数只有一个来源——每一镜问价目主人要回来的那一份（`SpendCardMoneyShot.price`，和这一镜发送键同一份请求）；
 // 停在便宜档的那几镜两档一起问回来（`starter.prices`），所以格子上写的、按钮上写的、点下去真发出去的是同一个数。
-// 求和只走 `sumPricesByUnit`，说法只走 `priceTotalsText`：有估不出的就说「至少」，一个都估不出就说「价未知」，不写 0。
+// 求和只走 `priceTotalsForDisplay`（粗估也算数，和发送键、「重拍」菜单同一句），说法只走 `priceTotalsText`：有估不出的就说「至少」，一个都估不出就说「价未知」，不写 0。
 import {
   STARTER_VIDEO_RESOLUTIONS,
   type StarterVideoResolution,
 } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
 import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { sumPricesByUnit, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
-import { actionWithPrice, priceOrUnknown, priceTotalsText, printableQuote, type PriceTotalsPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { actionWithPrice, priceOrUnknown, priceTotalsForDisplay, priceTotalsText, printableCost, printableRough, type PriceTotalsPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import type { InterventionData } from './agentPanelV4Types'
 
@@ -39,11 +39,11 @@ export type SpendCardMoneyOptions = Readonly<{
 
 /** 这几镜一共多少（`at` 给了就按那一格算归两格管的那几镜）。非正数 / 坏价按估不出，本机跑的不要钱、跳过。 */
 export function spendCardTotals(shots: readonly SpendCardMoneyShot[], at?: StarterVideoResolution): PriceTotals {
-  return sumPricesByUnit(shots.map((shot) => {
+  return priceTotalsForDisplay(shots.map((shot) => {
     const price = at && shot.starter ? shot.starter.prices[at] : shot.price
     return {
       vendorKey: shot.vendorKey ?? shot.selected?.providerId ?? '',
-      price: price?.kind === 'local' || printableQuote(price) ? price : null,
+      price: price?.kind === 'local' || printableCost(price) ? price : null,
     }
   }))
 }
@@ -152,12 +152,14 @@ export function spendCardAccount(shots: readonly SpendCardMoneyShot[], options: 
   const { payee } = options
   if (!payee || !shots.some((shot) => shot.starter)) return undefined
   const balance = balanceOf(spendCardTotals(shots), options, t)
+  // 粗估可能比真扣的高：余额照写，但不拿它说「还差」、也不把按钮换成去充值（和发送键同一条）。
+  const short = shots.some((shot) => printableRough(shot.price)) ? null : balance?.short
   return {
     text: balance
       ? t('agentPanelV4.spendCard.account.balance', { vendor: payee.vendorName, amount: balance.left })
       : t('agentPanelV4.spendCard.account.fromAccount', { vendor: payee.vendorName }),
     hint: t('agentPanelV4.spendCard.account.payee', { vendor: payee.vendorName }),
     ...(payee.topUpUrl ? { url: payee.topUpUrl } : {}),
-    ...(balance?.short ? { short: t('agentPanelV4.spendCard.account.short', { amount: balance.short }) } : {}),
+    ...(short ? { short: t('agentPanelV4.spendCard.account.short', { amount: short }) } : {}),
   }
 }

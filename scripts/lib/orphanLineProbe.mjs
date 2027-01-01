@@ -14,7 +14,7 @@
 // 短末行要等断行碰巧露出来，换一套字体就换一批（两边各清查一遍：Mac 抓到 83 格，Linux 漏 11 格）；规则有没有被盖掉不看字体。
 // 两把都要：规则没被盖掉时，超长不可断的词、很窄的格子照样会剩一两个字，只有短末行看得见。
 //
-// 第三把量具 `probeSplitWords`（2026-12-31 立，官网用）：标题和表格的每一格里，两个字的词不许拆在两行上。
+// 第三把量具 `probeSplitWords`（2026-12-31 立，官网用）：标题、标题下的短说明和表格的每一格里，两个字的词不许拆在两行上。
 // 教程里那张表的第一列只有一个字宽，「创作」竖成两行，是用户看出来的；短末行量具只看最后一行剩几个字，漏了它。
 //
 // 三个 probe 都会被 `page.evaluate` 序列化进浏览器，所以必须自包含：不许引用模块里的任何别的名字。
@@ -125,12 +125,12 @@ export function probeWrapOverrides(unbalancedSelector) {
   return [...found.values()]
 }
 
-/** 在页面里跑：标题和表格里被拆成两行的两字词（空 = 通过）。词由浏览器自己的分词（Intl.Segmenter）认。 */
+/** 在页面里跑：标题、短说明和表格里被拆成两行的两字词（空 = 通过）。词由浏览器自己的分词（Intl.Segmenter）认。 */
 export function probeSplitWords() {
   const HAN = /^[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}]{2}$/u
   const segmenter = new Intl.Segmenter(document.documentElement.lang || 'zh', { granularity: 'word' })
   const out = []
-  for (const el of document.querySelectorAll('h1, h2, h3, h4, th, td')) {
+  for (const el of document.querySelectorAll('h1, h2, h3, h4, th, td, p.lede, p.body, p.section-intro')) {
     const hidden = (box) => box && (box.getBoundingClientRect().width < 8 || hidden(box.parentElement))
     if (!el.checkVisibility({ checkVisibilityCSS: true }) || hidden(el)) continue
     const chars = []

@@ -112,7 +112,8 @@ describe('卡上摆的就是发出去的', () => {
         }
       }
     }
-    expect(checked).toBeGreaterThan(50)
+    // 只有一个图位的方式不在其内：那一位给明说的首帧，@ 的尾帧那张不发，也就没有编号可核。
+    expect(checked).toBeGreaterThan(40)
   })
 
   it('首帧接上一镜：点头时那份和轮到它时那份先后一致，取到帧就发得出', async () => {

@@ -11,7 +11,8 @@
 //   ⑤ 他在对话里那张「片子好了」上按「导出」，磁盘上真有一条片子，长度等于剪出来的长度；
 //   ⑥ 他说「第三镜换成白天」：只重拍第三镜；新旧两条摆在一起，他点「换进片子」之前片子里还是旧的那条，点了才换，别的镜头和位置一个不动；
 //   ⑦ 他在拆解表里点第一镜的「重拍」挑了另一档：一个字不用打，助手拿那一档只重拍这一镜，他说行，助手换进片子；
-//   ⑧ 点头之前表底就写着拍完一共约多少、是哪几笔，按官方价目算；这趟流程加的卡表里都列着，画布边上不再弹「新节点」挡住表。
+//   ⑧ 点头之前表底就写着拍完一共约多少、是哪几笔，按官方价目算；这趟流程加的卡表里都列着，画布边上不再弹「新节点」挡住表；
+//   ⑨ 拍完以后「花了」只算点过头的：每一版按它自己点头时的价，挑了另一档还没点头、点了不拍，都不动。
 //
 // 两个反面都会红：什么都不做（助手只会说「请先点拆解」）过不了 ①；每一步都弹卡、走不到出片过不了点头次数和 ⑤。
 // 只有远端供应商是本机回环夹具（零额度）；大脑按剧本出牌，工具、写表、付费卡、画布、剪辑、导出全是真的。
@@ -26,7 +27,7 @@ import {
 } from './_remakeFilm.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, USER_BUBBLE, createRuntimeWalk, openCanvas, readProject, sendCanvas,
+  APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, INTERVENTION_REJECT, USER_BUBBLE, createRuntimeWalk, openCanvas, readProject, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import { draftShotIdsOf, operationIdOf, scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
@@ -127,14 +128,17 @@ try {
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   let nods = 0
   let cardSeen
+  const asking = (button) => new RegExp(`^${button.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · .*\\d`)
   const nod = async (label, button) => {
     await expect(card, `${label}：付费卡在对话里等他`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜`).toHaveAccessibleName(button, { timeout: stationTimeout({ operations: 2 }) })
+    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜、大概多少钱`).toHaveAccessibleName(asking(button), { timeout: stationTimeout({ operations: 2 }) })
     cardSeen = await proveProbe(card, label)
     await waitForVisualQuiescence(win)
     await walk.snap(label)
+    const said = { prices: await printedPrices(card.locator(INTERVENTION_CONFIRM)), text: await card.innerText() }
     await clickOrFail(card.locator(INTERVENTION_CONFIRM), label, { noWaitAfter: true })
     nods += 1
+    return said
   }
 
   await made.arrivals[7]
@@ -145,15 +149,15 @@ try {
   expect((await hints()).filter((text) => !tableOnly.includes(text)), '新写的几张卡没算进那颗提示里').toEqual([])
   const planned = await lookAtTable(win, seen.tableNodeId)
   await hints()
-  // ⑧ 一笔一笔加得起来；四镜那一笔按每秒价算得出来。
+  // ⑧ 一笔一笔加得起来；四镜那一笔按每秒价算得出来。带着参考图出人物图，官方价目没公开参考图怎么计费，所以写「至少」。
   const cost = planned.locator('[data-testid="remade-cost"]')
   const remadeWords = (key, values) => uiTextWith(locale, `shotTable.remade.${key}`, values)
-  for (const words of [remadeWords('whole', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsLocal')}`]) {
+  for (const words of [remadeWords('wholeAtLeast', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsLocal')}`]) {
     await expect(cost, '表底写着拍完一共约多少，是哪几笔').toContainText(words, { timeout: stationTimeout({ operations: 2 }) })
   }
   await expect(cost, '不用往下滚就看得见').toBeInViewport({ ratio: 1 })
   walk.report.cost = (await cost.innerText()).replace(/\s+/g, ' ')
-  expect(walk.report.cost, '数字和前面的字之间有空格').toContain(remadeWords('whole', { price: '' }))
+  expect(walk.report.cost, '数字和前面的字之间有空格').toContain(remadeWords('wholeAtLeast', { price: '' }))
   const [whole, ...parts] = (await printedPrices(cost)).map((price) => price.amount)
   expect(parts, `拆片、参考图、${SHOTS.length} 镜各一笔`).toHaveLength(3)
   expect(Math.abs(parts.reduce((sum, part) => sum + part, 0) - whole), '几笔加起来就是总数').toBeLessThan(0.03)
@@ -242,6 +246,16 @@ try {
   await expect(table.locator('[data-testid="shot-table-remade-total"]'), '表头那句和片子一样长').toHaveText(remadeWords('total', { count: SHOTS.length, duration: seconds }))
   await expect(table.locator('[data-remade-row]')).toHaveCount(SHOTS.length)
   await walk.snap('film-done-canvas')
+  // ⑨ 供应商没回真扣多少：表底「花了」按他每次点头时键上那个价加。换档、还没点头、点了不拍，都一分不动。
+  walk.report.spent = {}
+  const spentWhen = async (when) => {
+    const line = (await lookAtTable(win, seen.tableNodeId)).locator('[data-testid="remade-cost"]')
+    const spent = { words: (await line.innerText()).replace(/\s+/g, ' '), whole: (await printedPrices(line))[0].amount }
+    walk.report.spent[when] = spent
+    return spent
+  }
+  const filmCost = await spentWhen('四镜拍完')
+  expect(filmCost.words, '拍完了，说的是花了').toContain(remadeWords('spentAtLeast', { price: '' }))
 
   // ⑤ 他自己按「导出」。
   const cut = await timelineOf(win, projectId)
@@ -284,6 +298,8 @@ try {
   await expect(pick, '就在他说这句话的下面').toBeInViewport()
   await waitForVisualQuiescence(win)
   await walk.snap('pick-between-two')
+  const thirdAgain = await spentWhen('第三镜原档重拍一次')
+  expect(thirdAgain.whole - filmCost.whole, '多出来的就是这一镜的价').toBeCloseTo(SHOOT_SECONDS * CREDITS_PER_SECOND, 1)
   const onlySwapped = async (which) => {
     await expect.poll(async () => (await timelineOf(win, projectId))[which].url, { message: '他说了行，片子里换成新的那条', timeout: DEFAULT_TIMEOUT_MS }).not.toBe(cut[which].url)
     const after = await timelineOf(win, projectId)
@@ -295,22 +311,53 @@ try {
   await onlySwapped(2)
 
   // ⑦ 在表里那一镜上点「重拍」，挑另一档：替他把话说给助手。
-  const filmTable = await lookAtTable(win, seen.tableNodeId)
-  await clickOrFail(filmTable.locator(`[data-remade-row="${seen.nodeIds[0]}"] [data-testid="remade-reshoot"]`), '第一镜的重拍')
   const other = win.getByRole('menuitemradio', { name: /Fast/ }).first()
-  await expect(other).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const openReshoot = async (which) => {
+    const row = (await lookAtTable(win, seen.tableNodeId)).locator(`[data-remade-row="${seen.nodeIds[which]}"]`)
+    await clickOrFail(row.locator('[data-testid="remade-reshoot"]'), `第 ${which + 1} 镜的重拍`)
+    await expect(other).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  }
+  // 第二镜先挑了另一档，看了价又不拍了。
+  const second = scriptTurn(walk.fixture, { label: 'second', marker: remadeWords('reshootShot', { shot: 2 }), steps: [
+    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[1], variantId: 'fast', options: [{ name: 'resolution', value: '720p' }] }] }) },
+    { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[1]], anotherTake: true }) },
+    { text: '好，这一镜先不拍。' },
+  ] })
+  await openReshoot(1)
+  await clickOrFail(other, '第二镜换一档重拍')
+  await expect(card.locator(INTERVENTION_CONFIRM), '付费卡问的是第二镜').toHaveAccessibleName(asking(remadeWords('reshootShot', { shot: 2 })), { timeout: stationTimeout({ operations: 2 }) })
+  expect((await spentWhen('第二镜换了档、还没点头')).words).toBe(thirdAgain.words)
+  await walk.snap('second-shot-not-agreed')
+  await clickOrFail(card.locator(INTERVENTION_REJECT), '第二镜先不拍')
+  await second.done
+  await expectAbsent(card, { provenBy: cardSeen, message: '不拍了，卡收走' })
+  expect((await spentWhen('第二镜点了不拍')).words).toBe(thirdAgain.words)
+  await walk.snap('second-shot-cancelled')
+
+  await openReshoot(0)
   walk.report.reshootMenu = await win.getByRole('menuitemradio').allInnerTexts()
+  expect(await printedPrices(win.getByRole('menuitemradio')), '每一档都写着大约多少钱').toHaveLength(walk.report.reshootMenu.length)
+  const picked = await printedPrices(other)
   await waitForVisualQuiescence(win)
   await walk.snap('reshoot-menu')
   const clearer = scriptTurn(walk.fixture, { label: 'clearer', marker: remadeWords('reshootShot', { shot: 1 }), steps: [
-    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[0], variantId: 'fast' }] }) },
+    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[0], variantId: 'fast', options: [{ name: 'resolution', value: '720p' }] }] }) },
     { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[0]], anotherTake: true }) },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
     { text: '第 1 镜的新一条好了。原来那条还在，你点了才换。' },
   ] })
   await clickOrFail(other, '换一档重拍')
-  await nod('nod-again-first-shot', remadeWords('reshootShot', { shot: 1 }))
+  await expect(card.locator(INTERVENTION_CONFIRM)).toHaveAccessibleName(asking(remadeWords('reshootShot', { shot: 1 })), { timeout: stationTimeout({ operations: 2 }) })
+  expect((await spentWhen('第一镜换了档、还没点头')).words).toBe(thirdAgain.words)
+  const asked = await nod('nod-again-first-shot', remadeWords('reshootShot', { shot: 1 }))
+  expect(asked.prices, '条上按钮写的就是菜单里那一档的价').toEqual(picked)
+  // 供应商最短拍 4 秒，这一镜就要 4 秒；节点上旧的那条片子是 5 秒，条上不能写它。
+  expect(asked.text, '写的是这次要拍几秒').toMatch(/(?<!\d)4s/)
   await clearer.done
+  const firstAgain = await spentWhen('第一镜点头换档重拍')
+  const agreed = asked.prices[0].amount
+  expect(firstAgain.whole - thirdAgain.whole, '多出来的就是点头时键上那个价').toBeCloseTo(agreed, 1)
+  expect(agreed, '另一档比原来那档贵').toBeGreaterThan(SHOOT_SECONDS * CREDITS_PER_SECOND)
   expect(walk.fixture.videos.slice(SHOTS.length + 1).map(promptOf), '只重拍第一镜，提示词没动').toEqual([expect.stringContaining(SHOTS[0].prompt)])
   expect(walk.fixture.videos.at(-1).body.model, '用的是他挑的那一档').not.toBe(walk.fixture.videos[0].body.model)
   const swap = scriptTurn(walk.fixture, { label: 'swap', marker: '行，换上', steps: [

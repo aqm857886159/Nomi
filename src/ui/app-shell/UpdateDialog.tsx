@@ -29,6 +29,9 @@ function TrustMetaStrip(): JSX.Element {
   )
 }
 
+/** 装更新时 Nomi 从屏上消失大约几秒。云端 Windows 三种装法量到 16～20 秒，装机场景 A17 / A19 每次都印出来，变了改这里。 */
+const INSTALL_AWAY_SECONDS = 20
+
 /** 失败话术：先说原因，再说下一步（不承诺「会接着下」）。 */
 function failureKey(stage: UpdaterErrorStage | null | undefined, reason: UpdaterErrorReason | null | undefined): string {
   if (stage === 'install') return 'updateReminder.dialog.failedInstall'
@@ -101,6 +104,7 @@ export function UpdateDialogCard({
         : view === 'mac-steps'
           ? t('updateReminder.dialog.macTitle', { version: shown })
           : t('updateReminder.dialog.availableTitle', { version: shown })
+  const failure = t(failureKey(errorStage, errorReason), { seconds: INSTALL_AWAY_SECONDS })
   const link = releaseUrl ? <FullNotesLink href={releaseUrl} /> : undefined
   if (view === 'available' || view === 'downloading') {
     const download = t(canAutoInstall ? 'updateReminder.dialog.download' : 'updateReminder.dialog.goDownload')
@@ -220,7 +224,7 @@ export function UpdateDialogCard({
 
         {view === 'ready' && !blocked ? (
           <>
-            <p className="m-0 text-body-sm text-nomi-ink-80">{t('updateReminder.dialog.installOnQuit')}</p>
+            <p className="m-0 text-body-sm text-nomi-ink-80">{t('updateReminder.dialog.restartOrLater', { seconds: INSTALL_AWAY_SECONDS })}</p>
             <TrustMetaStrip />
           </>
         ) : null}
@@ -234,13 +238,13 @@ export function UpdateDialogCard({
                 className="mt-0.5 shrink-0 text-workbench-danger"
                 aria-hidden="true"
               />
-              <span className="min-w-0" data-update-failure={errorReason ?? 'other'}>{t(failureKey(errorStage, errorReason))}</span>
+              <span className="min-w-0" data-update-failure={errorReason ?? 'other'}>{failure}</span>
             </p>
             {/* 原文是英文技术串，不当正文：折叠在「技术详情」里，和节点错误卡同一个做法。 */}
             {errorMessage ? (
               <div className="mt-2 pl-6">
                 <ErrorDetailsDisclosure raw={errorMessage}>
-                  <FeedbackButton request={{ summary: t(failureKey(errorStage, errorReason)) }} />
+                  <FeedbackButton request={{ summary: failure }} />
                 </ErrorDetailsDisclosure>
               </div>
             ) : null}

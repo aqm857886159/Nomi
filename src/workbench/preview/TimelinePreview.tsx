@@ -1,10 +1,8 @@
 import { userFailureText } from '../observability/userText'
 import { useShallow } from 'zustand/react/shallow'
-import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { SurfaceFailure } from '../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
-import equal from 'fast-deep-equal'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useTimelineEditSession } from '../timeline/timelineGesture'
@@ -14,22 +12,17 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from '../timeline/timelineCommit'
 import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
-import { computeTimelineDuration, isTimelineBlank, resolveActiveTextClipsAtFrame, shownFrameAt, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
+import { computeTimelineDuration, pictureShownAt, resolveActiveTextClipsAtFrame, shownFrameAt, toFiniteNonNegativeInteger } from '../timeline/timelineMath'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
-import { frameSize } from '../timeline/kernel/timelineReading'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
 import { PreviewControlBar } from './PreviewControlBar'
 import { framingOffsetFromDrag } from './previewMediaFraming'
-import { fitPreviewStageSize } from './previewStageLayout'
-import PreviewTextLayer from './PreviewTextLayer'
 import { FirstFilmHint } from '../onboarding/FirstFilmHint'
-import { drawnTextClips } from '../timeline/textOverlayCanvas'
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { PreviewAudioHost } from './PreviewMediaHost'
-import { usePreviewBgmPlayback, useShortAudioSlots } from './usePreviewBgmPlayback'
+import { useShortAudioSlots } from './usePreviewBgmPlayback'
 import { resumePreviewAudioOutput } from './previewAudioOutput'
-import { aspectName, previewRatioOf } from './previewAspectRatios'
+import { aspectName } from './previewAspectRatios'
 import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure, type ExportProgressStatus } from '../export/exportApi'
 import { markChecklistStep } from '../onboarding/onboardingState'
 import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previewExportFeedback'
@@ -37,13 +30,11 @@ import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSu
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
-import { PlayheadNotice } from './PlayheadNotice'
 import { ShotCover } from './ShotCover'
 import { arrangeScope, listArrangeableShots } from '../timeline/arrangeableShots'
 import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
-import { PreviewVideoStage } from './PreviewVideoStage'
-import { usePreviewStagePlan } from './usePreviewVideoPlayheadSync'
+import { PreviewScreeningStage, type StageSize } from './PreviewScreeningStage'
 import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
   onPreviewExportRequested,
@@ -57,38 +48,6 @@ import {
   registerPreviewExportCancelHandler,
   takePreviewTextEdit,
 } from './previewExportRequest'
-
-type PreviewAudioTrackProps = {
-  onDurationChange: React.ReactEventHandler<HTMLAudioElement>
-  clip: TimelineClip
-  playing: boolean
-  playheadFrame: number
-  fps: number
-  seekEpoch: number
-  volume: number
-  muted: boolean
-}
-
-function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volume, muted, onDurationChange }: PreviewAudioTrackProps): JSX.Element | null {
-  const { audioRef, audioUrl } = usePreviewBgmPlayback(clip, { playing, playheadFrame, fps, seekEpoch })
-  if (!audioUrl) return null
-  return (
-    <PreviewAudioHost
-      ref={audioRef}
-      stageRole="visible"
-      clip={clip}
-      playing={playing}
-      playheadFrame={playheadFrame}
-      volume={volume}
-      muted={muted}
-      src={audioUrl}
-      onDurationChange={onDurationChange}
-      preload="auto"
-      className="hidden"
-      aria-hidden="true"
-    />
-  )
-}
 
 /** 按钮那一排窄于这个数，「文字」收成图标，画幅只写数。1440 的窗口两边都开着时是 668。 */
 const ROOMY_ROW = 660
@@ -121,7 +80,7 @@ export default function TimelinePreview({
   const playerRef = React.useRef<HTMLDivElement | null>(null)
   const startEditSession = useTimelineEditSession()
   const roomRef = React.useRef<HTMLDivElement | null>(null)
-  const [room, setRoom] = React.useState({ width: 0, height: 0 })
+  const [roomWidth, setRoomWidth] = React.useState(0)
   // 说的是哪份时间轴导不出来：再点导出、或内容改了就收掉。网好了不收，创作者可能还没看见。
   const [exportError, setExportError] = React.useState<{ projectId: string; message: string; failure: ExportFailure } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
@@ -164,18 +123,11 @@ export default function TimelinePreview({
   const audioNotice = short.length ? t('timelinePreview.jianying.difference.audioShort', {
     shots: short.map(({ clip }) => clip.label || t('assetLibrary.audio')).join(t('timelinePreview.jianying.shotSeparator')),
   }) : ''
-  const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(playable, shownFrameAt(timeline, playheadFrame), playing)
-  const activeRatio = previewRatioOf(aspectRatio)
-  const stageSize = React.useMemo(() => {
-    const size = fitPreviewStageSize({ containerWidth: room.width, containerHeight: room.height, ratioWidth: activeRatio.width, ratioHeight: activeRatio.height })
-    return size.width > 0 ? size : null
-  }, [activeRatio, room])
+  const visibleMediaClip = pictureShownAt(playable, shownFrameAt(timeline, playheadFrame))
   // 拖动取景跟随最上层画面，属性编辑跟随选中的片段。
   const framingTarget = resolveFramingTarget(timeline, selectedClipIds, aspectRatio)
   const framingClipId = framingTarget?.clipId ?? ''
   const framing = framingOfTarget(framingTarget)
-  const visibleFraming = resolveClipFraming(visibleMediaClip, aspectRatio)
-  const isEmpty = isTimelineBlank(timeline)
   const totalFrames = computeTimelineDuration(timeline)
   const readyScope = useWorkbenchStore(useShallow(arrangeScope))
   const firstReadyShot = useGenerationCanvasStore((state) => (
@@ -184,6 +136,9 @@ export default function TimelinePreview({
   const totalTime = timelineTimecodePrecise(totalFrames, timeline.fps)
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
   const resumePlayback = React.useCallback(() => setTimelinePlaying(true), [setTimelinePlaying])
+  const handleStageLayout = React.useCallback(({ room }: { room: StageSize }) => {
+    setRoomWidth((prev) => (prev === room.width ? prev : room.width))
+  }, [])
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
@@ -210,19 +165,6 @@ export default function TimelinePreview({
     return () => window.removeEventListener(PREVIEW_FULLSCREEN_EVENT, toggleFullscreen)
   }, [toggleFullscreen])
 
-  React.useLayoutEffect(() => {
-    const target = roomRef.current
-    if (!target) return
-    const measure = () => setRoom((prev) => {
-      const next = { width: target.clientWidth, height: target.clientHeight }
-      return equal(prev, next) ? prev : next
-    })
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(measure)
-    observer.observe(target)
-    return () => observer.disconnect()
-  }, [])
   const rewind = React.useCallback(() => setTimelinePlayhead(0), [setTimelinePlayhead])
 
   const addText = React.useCallback((style: 'caption' | 'title') => {
@@ -335,37 +277,37 @@ export default function TimelinePreview({
 
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
 
-  const beginDrag = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+  const beginDrag = React.useCallback((
+    event: React.PointerEvent<HTMLDivElement>,
+    context: { visibleMediaClip: TimelineClip | undefined; stageSize: StageSize | null },
+  ) => {
     // 拖的是「舞台上看得见的那一段」，不是「当前选中的那一段」——否则会出现
     // 「拖你看见的画面、却改了另一段」。同时把它选中：编辑目标、时间轴高亮、控件读数三者从此指向同一段
     // （DaVinci 的 selection-follows-playhead 也是这么同步真实选中的，不是偷偷改一个隐藏目标）。
-    const clipId = visibleMediaClip?.id ?? ''
+    const clipId = context.visibleMediaClip?.id ?? ''
     if (!clipId) return
     if (!isClickOnOwnSurface(event)) return
     event.preventDefault()
     if (clipId !== framingClipId) setTimelineSelection([clipId])
+    const currentFraming = resolveClipFraming(context.visibleMediaClip, aspectRatio)
     const drag = {
       clipId,
       startX: event.clientX,
       startY: event.clientY,
       // 拖动起点时的取景偏移（归一化分数），拖动据此 + 像素位移 / stage 尺寸算新偏移
-      originOffsetX: visibleFraming.offsetX,
-      originOffsetY: visibleFraming.offsetY,
+      originOffsetX: currentFraming.offsetX,
+      originOffsetY: currentFraming.offsetY,
     }
     startEditSession({
       event,
       onMove: (move) => {
-        if (!stageSize) return
-        const next = framingOffsetFromDrag(drag, { x: move.clientX - drag.startX, y: move.clientY - drag.startY }, stageSize)
+        if (!context.stageSize) return
+        const next = framingOffsetFromDrag(drag, { x: move.clientX - drag.startX, y: move.clientY - drag.startY }, context.stageSize)
         setTimelineClipFraming([drag.clipId], next)
       },
     })
-  }, [visibleMediaClip, visibleFraming.offsetX, visibleFraming.offsetY, framingClipId, setTimelineSelection, startEditSession, stageSize, setTimelineClipFraming])
+  }, [aspectRatio, framingClipId, setTimelineSelection, startEditSession, setTimelineClipFraming])
 
-  // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip。怎么画、放哪见 PreviewTextLayer。
-  const { width: filmWidth, height: filmHeight } = frameSize(exportResolution, aspectRatio), { tracks, textClips } = timeline
-  const drawnText = React.useMemo(() => drawnTextClips({ tracks, textClips }, filmWidth, filmHeight), [tracks, textClips, filmWidth, filmHeight])
-  const activeTextClips = resolveActiveTextClipsAtFrame({ textClips: drawnText }, shownFrameAt(timeline, playheadFrame))
   const visibleExportError = exportError && isProjectOpen(exportError.projectId) && exportFailureStands(exportError.failure, timeline) ? exportError : null
   return (
     <section className={cn(
@@ -396,92 +338,58 @@ export default function TimelinePreview({
         'workbench-preview-player__stage-area relative flex w-full min-w-0 flex-1 flex-col p-3',
         visibleExportError?.failure.sentence ? 'min-h-52' : 'min-h-0',
       )}>
-      <div ref={roomRef} className="grid min-h-0 w-full flex-1 place-items-center [&:fullscreen]:bg-black">
-      <div
-        className={cn(
-          'workbench-preview-player__stage',
-          'relative max-w-full max-h-full grid place-items-center overflow-hidden rounded-field',
-          'cursor-default touch-none',
-          hasMedia && 'cursor-grab active:cursor-grabbing',
-          fileDrop.over && 'outline outline-2 outline-offset-2 outline-nomi-ink',
-        )}
-        data-drop-valid={fileDrop.over ? 'true' : undefined}
-        {...{ [RELEASES_OUTSIDE_FOCUS_ATTRIBUTE]: true }}
-        data-aspect-ratio={activeRatio.value}
-        data-fit-mode={framing.fit}
-        data-has-media={hasMedia ? 'true' : 'false'}
-        style={{
-          backgroundColor: isEmpty ? 'var(--nomi-ink-05)' : filmFrame.background,
-          aspectRatio: activeRatio.css,
-          ...(stageSize ? { width: `${stageSize.width}px`, height: `${stageSize.height}px` } : null),
+      <PreviewScreeningStage
+        roomRef={roomRef}
+        timeline={timeline}
+        playheadFrame={playheadFrame}
+        playing={playing}
+        aspectRatio={aspectRatio}
+        resolution={exportResolution}
+        fps={fps}
+        seekEpoch={seekEpoch}
+        volume={volume}
+        muted={muted}
+        mediaClockRef={mediaClockRef}
+        onPlaybackStop={stopPlayback}
+        onPlaybackResume={resumePlayback}
+        renderPlaybackFailure={(raw) => <SurfaceFailure surface="playback" raw={raw} />}
+        emptyBackground="var(--nomi-ink-05)"
+        stageClassName={fileDrop.over ? 'outline outline-2 outline-offset-2 outline-nomi-ink' : undefined}
+        stageAttributes={{
+          'data-drop-valid': fileDrop.over ? 'true' : undefined,
+          [RELEASES_OUTSIDE_FOCUS_ATTRIBUTE]: true,
+          'data-fit-mode': framing.fit,
         }}
-        onPointerDown={beginDrag}
-      >
-        <div className={cn(
-          'workbench-preview-player__canvas',
-          'absolute inset-0 grid place-items-center pointer-events-none',
-        )} aria-hidden={hasMedia ? 'true' : 'false'}>
-          {!hasMedia ? <PlayheadNotice clip={visibleMediaClip} empty={isEmpty} /> : null}
-        </div>
-        {!hasMedia && firstReadyShot ? (
+        emptyCover={firstReadyShot ? (
           <div className="pointer-events-none absolute inset-0" data-preview-ready-cover="true" aria-hidden="true">
             <ShotCover
               type={firstReadyShot.mediaType}
               url={firstReadyShot.url}
               thumbnailUrl={firstReadyShot.thumbnailUrl}
-              fit={resolveClipFraming({ type: firstReadyShot.mediaType }, aspectRatio).fit}
+              fit={resolveClipFraming({ type: firstReadyShot.mediaType, sourceAspectRatio: firstReadyShot.sourceAspectRatio }, aspectRatio).fit}
             />
           </div>
         ) : null}
-        <PreviewVideoStage
-          aspectRatio={aspectRatio}
-          plan={plan}
-          fps={fps}
-          seekEpoch={seekEpoch}
-          mediaClockRef={mediaClockRef}
-          stageSize={stageSize}
-          volume={volume}
-          muted={muted}
-          onPlaybackStop={stopPlayback}
-          onPlaybackResume={resumePlayback}
-          renderPlaybackFailure={raw => <SurfaceFailure surface="playback" raw={raw} />}
-        />
-        {activeAudioSlots.map(({ key, clip }) => (
-          <PreviewAudioTrack
-            key={key}
-            onDurationChange={event => measureAudio(key, event.currentTarget)}
-            clip={clip}
-            playing={playing}
-            playheadFrame={playheadFrame}
-            fps={fps}
-            seekEpoch={seekEpoch}
-            volume={volume}
-            muted={muted}
-          />
-        ))}
-        {stageSize && activeTextClips.length > 0 ? (
-          <PreviewTextLayer
-            clips={activeTextClips}
-            frame={{ width: filmWidth, height: filmHeight }}
-            stage={stageSize}
-            selectedIds={selectedClipIds}
-            editingId={editingTextId}
-            editingDraft={editingDraft}
-            playing={playing}
-            onDraft={setEditingDraft}
-            onCommit={commitEditText}
-            onCancel={() => setEditingTextId('')}
-            onSelect={selectTimelineClip}
-            onBeginEdit={beginEditText}
-            onTransform={updateTimelineTextClipTransform}
-          />
-        ) : null}
-      </div>
-      </div>
+        audioSlots={activeAudioSlots}
+        onAudioDurationChange={measureAudio}
+        textEditor={{
+          selectedIds: selectedClipIds,
+          editingId: editingTextId,
+          editingDraft,
+          onDraft: setEditingDraft,
+          onCommit: commitEditText,
+          onCancel: () => setEditingTextId(''),
+          onSelect: selectTimelineClip,
+          onBeginEdit: beginEditText,
+          onTransform: updateTimelineTextClipTransform,
+        }}
+        onStagePointerDown={beginDrag}
+        onLayoutChange={handleStageLayout}
+      />
       <FirstFilmHint room={playerRef} editing={editingTextId} tell={tellDrop} />
       {dropNote?.text && dropNote.tracks === timeline.tracks && dropNote.textClips === timeline.textClips ? <p role="status" data-preview-drop-note className="pointer-events-none absolute bottom-14 left-1/2 z-[4] m-0 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] text-nomi-paper">{dropNote.text}</p> : null}
       <PreviewControlBar
-        narrow={room.width > 0 && room.width < ROOMY_ROW}
+        narrow={roomWidth > 0 && roomWidth < ROOMY_ROW}
         cornerTaken={cornerTaken}
         clip={visibleMediaClip}
         playing={playing}

@@ -40,12 +40,14 @@ export const zhCN = {
   stepLabels: { script: '剧本', storyboard: '分镜', reference: '画面', layer: '改图', sound: '声音', formats: '交片' },
   price: {
     titleLines: ['同样的模型，', '价格更低'],
-    body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。',
+    body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。',
     more: '查看完整价格透明页与出处',
   },
   yours: {
     titleLines: ['不收订阅费，', '钱直接付给模型'],
     body: '用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。',
+    beforeYouPay: '选好模型和清晰度，生成按钮上就写着这次大约花多少，点之前看得见。估不出的写「价未知」，没有公开价的中转站不写数。',
+    shotAlt: '首尾帧放好、写好提示词，生成按钮上写着约 7.1 积分',
   },
   flow: {
     titleLines: ['一个故事，', '拆成一镜一镜'],
@@ -77,7 +79,6 @@ export const zhCN = {
   footer: {
     sitemapLabel: '站内导航',
     pricing: '价格透明',
-    calculator: '成本计算器',
     changelog: '更新日志',
     faq: '常见问题',
     alternatives: '对比 LibTV',

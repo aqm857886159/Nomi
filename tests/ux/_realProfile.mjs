@@ -196,12 +196,17 @@ export function realProfileFingerprint(profile = realNomiProfile()) {
 }
 
 /**
- * 用户自己的 Nomi（安装版）此刻开着没有。开着就不许拷资料目录：它随时在写目录与钥匙，
- * 拷到的是半新半旧的一份；而跑后指纹一变，也分不清是走查写穿了还是用户自己在用。
- * 开发构建跑的是 electron 可执行文件，不在此列。
+ * 真资料目录此刻有没有一个活着的 Nomi 占着。占着就不许拷：它随时在写目录与钥匙，拷到的是半新半旧的一份；
+ * 而跑后指纹一变，也分不清是走查写穿了还是用户自己在用。
+ *
+ * macOS / Linux：问这份目录本身，不猜进程名（本机测旧版本的安装包、打出来的测试包都叫 Nomi，但各用各的资料目录）。
+ * Electron 单实例锁是资料目录里的软链 `SingletonLock`，指向「主机名-进程号」；只读这一条软链，目录里别的一律不碰。
+ * 正常退出会删掉它；崩掉 / 强杀会留下，所以还要看那个进程活着没有。主机名不参与判断：资料目录在本机，
+ * 换个网络主机名就会变。没有锁 → 没占；读不到、认不出、查不了进程 → 抛错拒跑。
+ * Windows 没有这条软链，仍按进程与可执行文件路径认（realNomiProcessesAlive）。
  */
-export function realNomiIsRunning(platform = process.platform) {
-  if (platform === 'win32') {
+export function realNomiIsRunning(profile = realNomiProfile()) {
+  if (profile.platform === 'win32') {
     // 只看进程名会误报：本仓打出来的测试包（release*/win-unpacked/Nomi.exe，用临时资料目录）同名；
     // 已退出但句柄没被回收的僵尸进程（0 个线程）也还在列表里。只算「活着、且不是本仓测试包」的 Nomi.exe；
     // 路径读不到（权限）但活着的照样算开着——宁可拒跑。
@@ -212,9 +217,24 @@ export function realNomiIsRunning(platform = process.platform) {
     const rows = [JSON.parse(probe.stdout.trim() || '[]')].flat()
     return realNomiProcessesAlive(rows)
   }
-  const probe = spawnSync('pgrep', ['-x', platform === 'darwin' ? 'Nomi' : APP_NAME], { encoding: 'utf8' })
-  if (probe.error) throw new Error(`查不了 Nomi 是否在运行：${probe.error.message}`)
-  return probe.status === 0
+  const refuse = (why) => new Error(`查不了真实资料目录是否被占用（${why}）——宁可拒跑`)
+  let target
+  try {
+    target = fs.readlinkSync(path.join(profile.userDataDir, 'SingletonLock'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return false
+    throw refuse(`单实例锁读不了：${error.code}`)
+  }
+  const pid = Number(/-(\d+)$/.exec(target)?.[1])
+  if (!Number.isInteger(pid) || pid <= 0) throw refuse('单实例锁里认不出进程号')
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    if (error.code === 'ESRCH') return false
+    if (error.code === 'EPERM') return true
+    throw refuse(`进程 ${pid} 查不了：${error.code}`)
+  }
 }
 
 /** Windows 进程行 → 用户自己的 Nomi 开着没有（纯函数，见 realNomiIsRunning）。 */

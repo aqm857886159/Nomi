@@ -59,12 +59,12 @@ describe('clip node sequence editing', () => {
   })
 
   it('splits a video and preserves source offsets for both resulting pieces', () => {
-    const result = splitClipNode(seedMeta(), 'clip-video-b', 180)
+    const result = splitClipNode(seedMeta(), 'clip-video-b', 150)
     const clips = clipNodeTimelineFromMeta(result).tracks[0]?.clips ?? []
 
     expect(clips).toHaveLength(3)
-    expect(clips[1]).toMatchObject({ id: 'clip-video-b', endFrame: 180, offsetEndFrame: 120 })
-    expect(clips[2]).toMatchObject({ startFrame: 180, offsetStartFrame: 60, offsetEndFrame: 0 })
+    expect(clips[1]).toMatchObject({ id: 'clip-video-b', endFrame: 150, offsetEndFrame: 90 })
+    expect(clips[2]).toMatchObject({ startFrame: 150, offsetStartFrame: 60, offsetEndFrame: 0 })
     expect(result.clips.map((clip) => clip.id)).toEqual(['image-a', 'video-b', 'video-b-split'])
   })
 
@@ -80,8 +80,8 @@ describe('clip node sequence editing', () => {
     const result = resizeClipNode(seedMeta(), 'clip-video-b', 'left', 30)
     const clip = clipNodeTimelineFromMeta(result).tracks[0]?.clips.find((candidate) => candidate.id === 'clip-video-b')
 
-    expect(clip).toMatchObject({ startFrame: 150, offsetStartFrame: 30, frameCount: 180 })
-    expect(clip?.endFrame).toBe(300)
+    expect(clip).toMatchObject({ startFrame: 120, offsetStartFrame: 30, frameCount: 150 })
+    expect(clip?.endFrame).toBe(240)
   })
 
   it('removes a clip and compacts the following clip to the previous end', () => {
@@ -110,12 +110,13 @@ describe('insertClipNodeSourceAt', () => {
     expect(starts(insertClipNodeSourceAt(base, src('n', 1), 60))).toEqual(['clip-a:0', 'clip-n:60', 'clip-b:90'])
   })
 
-  it('appends in empty space without moving anything', () => {
-    expect(starts(insertClipNodeSourceAt(base, src('n', 1), 200))).toEqual(['clip-a:0', 'clip-b:60', 'clip-n:200'])
+  it('snaps to the tail when dropped past the end, matching the main timeline', () => {
+    expect(starts(insertClipNodeSourceAt(base, src('n', 1), 200))).toEqual(['clip-a:0', 'clip-b:60', 'clip-n:120'])
   })
 
   it('pushes later clips only by the overlap, not by the whole length', () => {
-    const gap = insertClipNodeSourceAt(base, src('x', 1), 150)
+    const withX = insertClipNodeSourceAt(base, src('x', 1), 120)
+    const gap = moveClipNode(withX, 'clip-x', 150)
     expect(starts(insertClipNodeSourceAt(gap, src('n', 1), 130))).toEqual(['clip-a:0', 'clip-b:60', 'clip-n:130', 'clip-x:160'])
   })
 

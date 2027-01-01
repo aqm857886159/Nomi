@@ -114,9 +114,10 @@ const PRODUCT_LINES = '\n量到它的走查：tests/ux 里按标记找过。交�
 // 默认指到一个空目录：这份测试里别的任务书不去真仓库、真网络里找谁在改
 process.env.NOMI_OPEN_WORK_ROOT = makeTempDir('brief-no-repo-')
 const HOOK = fileURLToPath(new URL('./claude-hooks/dispatch-brief-gate.sh', import.meta.url))
+const ANSWERS = '\n为什么不给 Gemini：合之前最后一眼\n照谁做：不适用，测别的规则'
 function runHook(prompt) {
   return spawnSync('bash', [HOOK], {
-    input: JSON.stringify({ tool_name: 'Agent', tool_input: { prompt } }),
+    input: JSON.stringify({ tool_name: 'Agent', tool_input: { prompt: `${prompt}${ANSWERS}` } }),
     encoding: 'utf8',
     timeout: 20_000, // 只防挂死；机器忙时起一个进程就可能超过一秒
   })
@@ -164,7 +165,7 @@ describe('Claude 派线执行点', () => {
     fs.mkdirSync(path.dirname(hook), { recursive: true })
     fs.copyFileSync(HOOK, hook)
     const run = (prompt) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_input: { prompt } }), encoding: 'utf8' })
-    assert.equal(run('请分析这个问题').status, 0)
+    assert.equal(run('请分析这个问题').status, 1) // 退 1 不拦派工，只报错
     assert.equal(run(`读任务书 ${writeBrief(GOOD)}`).status, 2)
   })
   test('审方案：只读任务书齐全就放行，被审的方案不当任务书查；任务书自己缺项照拦并点名是哪一份', () => {
@@ -840,7 +841,7 @@ describe('现在谁在改同样的文件：派工时自动写进末尾，只摆�
   const brief = (scope, not = '别的') => `# I-x：某事${GOAL}\n${OWNER}\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为\n范围：${scope}\n不碰：${not}\n停点：做完就停。\n${SELF_CHECK}${PRODUCT_LINES}`
   const dispatch = (text, root, name) => {
     const file = writeBrief(text, name)
-    const run = () => spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书：${file}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
+    const run = () => spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书：${file}${ANSWERS}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
     return { run, read: () => fs.readFileSync(file, 'utf8') }
   }
   test('撞上了：照样派得出去，末尾写着是谁、撞哪个文件；再派一次仍是一段', () => {
@@ -870,7 +871,7 @@ describe('现在谁在改同样的文件：派工时自动写进末尾，只摆�
     const save = (name, text) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), text); return path.join(dir, name) }
     const lacking = '# I-x：改报价\n范围：只改 `src/quote/price.ts`。\n'
     const [mine, material] = [save('I-x.txt', lacking), save('I-y.txt', lacking)]
-    const sent = spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书全文在 ${mine} ，先整份读完再照它做。旧的一份在 ${material}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
+    const sent = spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书全文在 ${mine} ，先整份读完再照它做。旧的一份在 ${material}${ANSWERS}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
     assert.equal(sent.status, 0, sent.stderr)
     assert.match(fs.readFileSync(mine, 'utf8'), /- #80 /)
     assert.equal(fs.readFileSync(material, 'utf8'), lacking)
@@ -983,9 +984,59 @@ describe('⑯ 不另派一个人判别人做过、发现的东西', () => {
     const file = path.join(dir, 'R-old.txt')
     fs.writeFileSync(file, OLD)
     const script = fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url))
-    const run = () => spawnSync(process.execPath, [script, '--prompt'], { input: JSON.stringify({ tool_input: { prompt: `完整任务书：${file}` } }), encoding: 'utf8' })
+    const run = () => spawnSync(process.execPath, [script, '--prompt'], { input: JSON.stringify({ tool_input: { prompt: `完整任务书：${file}${ANSWERS}` } }), encoding: 'utf8' })
     const blocked = run()
     assert.equal(blocked.status, 2)
     assert.match(blocked.stderr, /在主线上写一条会红的测试/)
+  })
+})
+
+describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemini、照谁做', () => {
+  const work = '把设置页的快捷键清单做出来。'
+  const gemini = '为什么不给 Gemini：合之前最后一眼'
+  const whom = '照谁做：不适用，修毛病'
+  const run = (tool_input, hook = HOOK) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_name: 'Agent', tool_input }), encoding: 'utf8' })
+  test('空着：两条都拦，拦下的话里给出两行的样子', () => {
+    const result = run({ prompt: work })
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /为什么不给 Gemini：<事实>/)
+    assert.match(result.stderr, /照谁做：不适用，<为什么>/)
+  })
+  test('坏理由照拦', () => {
+    for (const why of ['', '这样更快', '我来更放心', '习惯了', '更快，反正只差收尾', '这件比较难']) {
+      assert.equal(checker.dispatchAnswerProblems(`${work}\n为什么不给 Gemini：${why}\n${whom}`).length, 1, why)
+    }
+    for (const bad of ['照谁做：看过几家', '照谁做：不适用']) assert.equal(checker.dispatchAnswerProblems(`${gemini}\n${bad}`).length, 1, bad)
+  })
+  test('好理由放行', () => {
+    for (const why of ['合之前最后一眼', '要我签字', '它们两轮没过', '已经第三轮了', '要听他本人的录音', '只差推送']) {
+      assert.deepEqual(checker.dispatchAnswerProblems(`为什么不给 Gemini：${why}\n照谁做：资料/某页/照谁做.md`), [], why)
+    }
+  })
+  test('写额度用完：当场量，剩不到 5% 才认；还有、量不出来都拦；没写额度的不去量', () => {
+    const say = (why) => `为什么不给 Gemini：${why}\n${whom}`
+    const usage = (percent) => () => `Gemini Models\tWeekly Limit Remaining\t${percent}%\t2027-01-02T22:00:40Z\nClaude and GPT models\tWeekly Limit Remaining\t50%\n`
+    assert.deepEqual(checker.dispatchAnswerProblems(say('额度用完了'), usage(1)), [])
+    assert.match(checker.dispatchAnswerProblems(say('额度用完了'), usage(38))[0], /还剩 38%/)
+    assert.match(checker.dispatchAnswerProblems(say('额度快没了，只差收尾'), usage(38))[0], /还剩 38%/)
+    assert.match(checker.dispatchAnswerProblems(say('额度用完了'), () => '')[0], /量不出来/)
+    checker.dispatchAnswerProblems(say('要我签字'), () => assert.fail('没写额度，不该去量'))
+  })
+  test('两行写在任务书里也认', () => {
+    const file = path.join(makeTempDir('dispatch-answers'), 'film.md')
+    fs.writeFileSync(file, `${work}\n${gemini}\n${whom}\n`)
+    assert.equal(run({ prompt: `任务书：${file}` }).status, 0)
+  })
+  test('只读不产出的子代理类型不问', () => {
+    for (const subagent_type of ['claude-code-guide', 'Explore', 'web-fetch', 'Plan']) {
+      assert.equal(run({ prompt: work, subagent_type }).status, 0, subagent_type)
+    }
+  })
+  test('检查脚本坏了：没提任务书的派工放行，提到的仍拦', () => {
+    const hook = path.join(makeTempDir('dispatch-broken'), 'scripts', 'claude-hooks', 'dispatch-brief-gate.sh')
+    fs.mkdirSync(path.dirname(hook), { recursive: true })
+    fs.copyFileSync(HOOK, hook)
+    assert.equal(run({ prompt: work }, hook).status, 1)
+    assert.equal(run({ prompt: '任务书：/某处/I-x.md' }, hook).status, 2)
   })
 })

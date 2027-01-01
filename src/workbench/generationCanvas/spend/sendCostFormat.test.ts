@@ -567,17 +567,23 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     expect(fs.readFileSync(path.join(root, owner), 'utf8')).toContain('https://www.chinamoney.com.cn/chinese/bkccpr/')
   })
 
+  it('画面上的合计只从 priceTotalsForDisplay 出：同一份价不会在菜单里有数、到付费条上变成「价未知」', () => {
+    expect(users(/\bsumPricesByUnit\b/).filter((file) => file.startsWith('src/'))).toEqual(['src/workbench/generationCanvas/spend/sendCostFormat.ts'])
+  })
+
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {
     const button = 'src/workbench/generationCanvas/nodes/ComposerSendButton.tsx'
     const preview = 'src/workbench/generationCanvas/spend/useNodePricePreview.ts'
     // 换参考后要能识别卡上是否还印着旧价，只准拿可展示性判据，不在这里格式化。
     expect(fs.readFileSync(path.join(root, preview), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
-      "import { printableQuote } from './sendCostFormat'",
+      "import { printableCost } from './sendCostFormat'",
     ])
     expect(fs.readFileSync(path.join(root, button), 'utf8').split(/\r?\n/).filter(line => line.includes('sendCostFormat'))).toEqual([
       "import type { SendCostLabel } from '../spend/sendCostFormat'",
     ])
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
+      // 批量条的合计：和付费条、「重拍」菜单同一个 priceTotalsForDisplay。
+      'src/workbench/generationCanvas/components/useBatchPlanCost.ts',
       button,
       'src/workbench/generationCanvas/spend/MultiShotContractSummary.tsx',
       // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。
