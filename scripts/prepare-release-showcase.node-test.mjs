@@ -19,6 +19,7 @@ import {
 } from './prepare-release-showcase.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { extractBuiltinVendors, extractBuiltinVendorsFromSource } from './lib/releaseHighlightAudit.mjs'
+import { releasePullRequests } from './lib/releasePullRequests.mjs'
 import { loadReleaseEntries } from './marketing/changelog-page.mjs'
 import { METADATA, planMetadata } from './release-rollout.mjs'
 
@@ -87,7 +88,7 @@ test('website, updater metadata, and the previous client digest consume the same
     assert.equal(digest[locale].groups[0].items[0], data.highlights[0][locale].headline)
     assert.deepEqual(digest[locale].telemetryFixes, data.telemetryFixes[locale])
   }
-  assert.deepEqual(loadReleaseEntries({ notesDir: dir, tagDates: new Map() }), [{ ...changelogEntry(data), latest: true }])
+  assert.deepEqual(loadReleaseEntries({ notesDir: dir, tagDates: new Map(), releasedVersion: data.version }), [{ ...changelogEntry(data), latest: true }])
   const text = yaml.dump({ version: data.version, files: [{ url: 'app.zip' }] })
   const hash = createHash('sha256').update(text).digest('hex')
   const files = Object.fromEntries(METADATA.map((name) => [name, text]))
@@ -206,8 +207,8 @@ test('highlight audit finds bundled and closed PRs by their own commits and comp
   const prevTag = commit()
   fs.unlinkSync(path.join(tempRepo, 'src/i18n/locales/before.ts'))
   write('src/i18n/locales/after.ts', "import { copy } from '../../../electron/shared/copy'\n" +
-    "export const zh = { renamed: '保留', nested: { word: `新${copy.zh}` }, duplicate: '新增' } as const")
-  write('electron/shared/copy.ts', "export const copy = { zh: '增' }")
+    "export const zh = { renamed: '保留', nested: { word: `新${copy.zh.replace('加', '增')}` }, duplicate: '新增' } as const")
+  write('electron/shared/copy.ts', "export const copy = Object.freeze({ zh: '加' } as const)")
   write('src/i18n/locales/fake.test.ts', "export const zh = { test: '测试文案' }")
   write('electron/shared/voices.ts', "export const voices = { a: { name: '甲', label: '旧值' }, b: { name: '甲', label: '新名' }, c: { name: '乙', label: 'Other' } }")
   const dictionary = (pair) => "import { voices as presets } from '../../../electron/shared/voices'\n" +
@@ -356,7 +357,8 @@ test('check-release-notes gates a changelog without a showcase and pins the tagg
   const commit = (file, title) => {
     const dest = path.join(dir, file)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
-    fs.writeFileSync(dest, file.endsWith('builtinVendorSeeds.ts') ? 'const BUILTIN_VENDOR_SEEDS = []' : title)
+    const body = file === 'package.json' ? '{}' : title
+    fs.writeFileSync(dest, file.endsWith('builtinVendorSeeds.ts') ? 'const BUILTIN_VENDOR_SEEDS = []' : body)
     git('add', file)
     git('commit', '-m', title)
   }
@@ -366,6 +368,7 @@ test('check-release-notes gates a changelog without a showcase and pins the tagg
   commit('src/画布.ts', 'Improve canvas (#41)')
   commit('electron/catalog/model.test.ts', 'feat: add model (#42)')
   commit('scripts/check-catalog.mjs', 'feat: add model (#44)')
+  commit('package.json', 'perf(packaging): drop unused files (#45)')
   git('tag', 'v0.25.3')
   commit('electron/render.ts', 'Later (#43)')
   fs.mkdirSync(path.join(dir, 'docs/release-notes'), { recursive: true })
@@ -380,6 +383,32 @@ test('check-release-notes gates a changelog without a showcase and pins the tagg
   assert.match(invalid.stderr, /#42.*测试.*model\.test\.ts/)
   assert.match(invalid.stderr, /#43.*v0\.25\.2\.\.v0\.25\.3/)
   assert.match(invalid.stderr, /#44.*门岗.*check-catalog\.mjs/)
-  const valid = check('- 画布更新\n  （#41）')
+  const valid = check('- 画布更新\n  （#41）\n- 装完更小（#45）')
   assert.equal(valid.status, 0, valid.stderr)
+})
+
+test('the release audit still finds a pull request that reached main before the last tag was cut', { skip: process.platform === 'win32' && '假 gh 是带解释器行的脚本' }, (t) => {
+  const { dir } = fixture(t)
+  const git = (day, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgSign=false', ...args],
+    { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, GIT_COMMITTER_DATE: `2026-12-${day}T00:00:00Z` } }).trim()
+  git(10, 'init', '-q', '-b', 'main')
+  git(10, 'commit', '--allow-empty', '-m', 'cut')
+  git(10, 'branch', 'release')
+  git(12, 'commit', '--allow-empty', '-m', 'Early (#1)')
+  const early = git(12, 'rev-parse', 'HEAD')
+  git(20, 'switch', '-q', 'release')
+  git(20, 'commit', '--allow-empty', '-m', 'last release')
+  git(20, 'tag', 'v0.25.2')
+  const pageOf = (number, day, oid, hasNextPage) => ({ data: { repository: { pullRequests: {
+    pageInfo: { hasNextPage, endCursor: 'next' },
+    nodes: [{ number, title: `PR ${number}`, body: '', state: 'MERGED', updatedAt: `2026-12-${day}T00:00:00Z`, headRefOid: oid,
+      commits: { pageInfo: { hasNextPage: false }, nodes: [{ commit: { oid } }] }, files: { totalCount: 0, nodes: [] } }],
+  } } } })
+  fs.mkdirSync(path.join(dir, 'bin'))
+  fs.writeFileSync(path.join(dir, 'bin/gh'), `#!${process.execPath}\nconst pages = ${JSON.stringify([pageOf(2, 15, '0'.repeat(40), true), pageOf(1, 12, early, false)])}\n` +
+    "console.log(JSON.stringify(pages[process.argv.includes('cursor=next') ? 1 : 0]))\n", { mode: 0o755 })
+  const before = process.env.PATH
+  t.after(() => { process.env.PATH = before })
+  process.env.PATH = `${path.join(dir, 'bin')}${path.delimiter}${before}`
+  assert.ok(releasePullRequests(dir, 'v0.25.2', 'main').some((pr) => pr.number === 1))
 })

@@ -4,11 +4,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'node:test'
-import { pathToFileURL } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
 import { loadSiteData } from '../../scripts/marketing/library/data.mjs'
-import { derivePageDates, nextPageDates, parseGitDateLog, prepareSiteHistory, readGitSourceDates } from '../../scripts/marketing/page-dates.mjs'
+import { derivePageDates, nextPageDates, parseGitDateLog, readGitSourceDates } from '../../scripts/marketing/page-dates.mjs'
 import { computeSitemapEntries, ownContentOf, siteOutputPlan, sitemapEntriesFor } from '../../scripts/marketing/pages.mjs'
 import { renderSitemap } from '../../scripts/build-marketing-sitemap.mjs'
 
@@ -160,11 +159,10 @@ test('derivePageDates uses git history in full clones and falls back determinist
   assert.match(shallowA['/models/kling-3-0'], /^\d{4}-\d{2}-\d{2}$/)
 })
 
-test('a Workers shallow checkout retains published dates and advances only the edited page', (t) => {
+test('a full checkout retains published dates and advances only the edited page', (t) => {
   const tmp = makeTempDir('site-publication-history-')
   t.after(() => cleanupTestTemp(tmp))
   const origin = path.join(tmp, 'published')
-  const clone = path.join(tmp, 'worker')
   fs.mkdirSync(origin)
   const git = (cwd, args, env = {}) => execFileSync('git', ['-c', 'user.name=Site Test', '-c', 'user.email=site@example.org',
     '-c', 'commit.gpgsign=false', ...args], { cwd, env: { ...process.env, ...env }, encoding: 'utf8', stdio: 'pipe' }).trim()
@@ -174,8 +172,7 @@ test('a Workers shallow checkout retains published dates and advances only the e
     git(origin, ['commit', '-qm', day], { GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp })
   }
   git(origin, ['init', '-q'])
-  git(origin, ['config', 'uploadpack.allowFilter', 'true'])
-  fs.writeFileSync(path.join(origin, 'old.md'), 'outside the requested history')
+  fs.writeFileSync(path.join(origin, 'old.md'), 'older than the published dates')
   publish('2026-12-20')
   const legacy = path.join(origin, 'marketing/data/page-dates.json')
   const article = path.join(origin, 'scripts/marketing/faq-page.mjs')
@@ -191,26 +188,11 @@ test('a Workers shallow checkout retains published dates and advances only the e
   publish('2027-01-05')
   fs.writeFileSync(path.join(origin, 'unrelated.md'), 'unrelated')
   publish('2027-01-06')
-  git(origin, ['clone', '-q', '--no-tags', '--depth=1', pathToFileURL(origin).href, clone])
-  const head = git(clone, ['rev-parse', 'HEAD'])
-  prepareSiteHistory(clone, {})
-  assert.equal(git(clone, ['rev-list', '--count', 'HEAD']), '1', 'a normal preview stays offline')
-  const env = { WORKERS_CI: '1' }
-  prepareSiteHistory(clone, env)
-  const gitInfo = readGitSourceDates(clone)
-  assert.equal(gitInfo.shallow, true, 'does not pull the entire repository history')
+  const gitInfo = readGitSourceDates(origin)
+  assert.equal(gitInfo.shallow, false)
   assert.deepEqual(gitInfo.previousDates, published)
-  const derived = derivePageDates({ repoRoot: clone, routes: ['/pricing', '/faq'], gitInfo })
+  const derived = derivePageDates({ repoRoot: origin, routes: ['/pricing', '/faq'], gitInfo })
   const dates = nextPageDates(gitInfo.previousDates, { '/pricing': 'pricing', '/faq': 'second' }, derived)
   assert.equal(dates['/pricing'].date, '2027-01-02')
   assert.equal(dates['/faq'].date, '2027-01-05')
-  assert.equal(git(clone, ['rev-parse', 'HEAD']), head)
-  assert.equal(git(clone, ['status', '--porcelain']), '')
-  assert.equal(git(clone, ['tag', '--list']), '')
-  git(clone, ['remote', 'remove', 'origin'])
-  prepareSiteHistory(clone, env)
-  const missing = path.join(tmp, 'missing')
-  git(origin, ['clone', '-q', '--no-tags', '--depth=1', pathToFileURL(origin).href, missing])
-  git(missing, ['remote', 'remove', 'origin'])
-  assert.throws(() => prepareSiteHistory(missing, env), /部署缺少官网迁移前的页面日期/)
 })

@@ -1,3 +1,4 @@
+import { describeOpaqueFailure } from '../../../observability/opaqueFailure'
 import { lastDeconstructModelChoice } from './shotTableModelChoice'
 import { readShotTable, type DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { getDesktopBridge } from '../../../../desktop/bridge'
@@ -162,17 +163,20 @@ export async function deconstructToShotTable(
     })
     // 主进程回 null = 这次拆解被停下了（用户取消 / 项目换了 / 窗口没了）：不写结果、不落失败；
     // 表的终态由取消那一下（已取消）或下面 finally 的收敛（已中断）给。
-    if (!result || result.retryShot) return id
+    if (!result) return id
     // A completion from a departed project must never write into its successor.
     if (!canWrite()) return id
     // 用户在这次跑的中途按了「取消」：结果作废，取消态是终态，不许被迟到的 ready 拽回去。
     if (isDeconstructionRunCancelled(id, requestId)) return id
+    // 报价卡上他说了不：和点「取消拆解」是同一件事，不是失败。
+    if ('declined' in result) { cancelDeconstruction(id); return id }
+    if (result.retryShot) return id
     await writeTable(id, canWrite, current => deconstructionResultToShotTable({ ...current, source: { ...current.source, progressDetail: undefined } }, withRereads(result, id)))
   } catch (error) {
     if (!canWrite()) return id
     if (isDeconstructionRunCancelled(id, requestId)) return id
     // 引擎侧任何一条挂了（ffmpeg 子进程被杀 / 供应商超时 / 抽帧失败）都在这里落失败态并带上原话。
-    await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', progressDetail: undefined, errorMessage: error instanceof Error ? error.message : String(error) } }))
+    await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', progressDetail: undefined, errorMessage: describeOpaqueFailure(error) } }))
   } finally {
     project.signal.removeEventListener('abort', stopMain)
     unsubscribe?.()
@@ -258,8 +262,9 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
     noteShotReread(tableNodeId, order, reading?.read)
     throw error
   }).finally(() => project.signal.removeEventListener('abort', stopMain))
-  // 主进程回 null = 这次重试被停下了（项目换了 / 窗口没了）：不写表、不报错。
+  // 主进程回 null = 这次重试被停下了（项目换了 / 窗口没了）；报价卡上他说了不：都不写表、不报错。
   if (!result) return
+  if ('declined' in result) { noteShotReread(tableNodeId, order, reading?.read); return }
   const canWrite = () => getUndoJournalGeneration() === generation && isProjectExecutionContextCurrent(project)
   if (!canWrite()) return
   // 那次拆解还没完：先记在它名下，整份回来时一起落进表；已经完了，直接改这一行。

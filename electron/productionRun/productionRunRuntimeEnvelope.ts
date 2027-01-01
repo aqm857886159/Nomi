@@ -5,7 +5,9 @@ import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { createHmac } from "node:crypto";
 
-import { writeJsonFileAtomic } from "../jsonFile";
+import { writeJsonFileAtomic, writeJsonFileAtomicOnce } from "../jsonFile";
+import { registerQuitDrain } from "../quitTeardown";
+import { isSharingViolation, retryOnSharingViolationAsync, untilReleasedDelayMs } from "../sharingRetry";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import { createProductionRunLock, ProductionRunLockBusyError, type ProductionRunLockLease } from "./productionRunLock";
 
@@ -87,6 +89,31 @@ function sameSemanticInput(left: RuntimeEnvelopeSealInput, right: ProductionRunR
  */
 const LIFECYCLE_WAIT_MS = 45_000;
 
+/** 手里有单号、还没写进信封的那几笔（写完即删）。 */
+const unsavedAcceptances = new Set<Promise<unknown>>();
+let releaseQuitDrains: (() => void) | undefined;
+
+/** 关软件时还有单号没落盘：退出流程在它自己的期限内等这几笔（正常退出一项、系统关机一项，同 workspace 存盘的登记法）。 */
+function holdQuitUntilSaved<T>(saving: Promise<T>): Promise<T> {
+  unsavedAcceptances.add(saving);
+  if (!releaseQuitDrains) {
+    const drain = async () => { await Promise.allSettled([...unsavedAcceptances]); };
+    const releases = [
+      registerQuitDrain("paid-receipt-write", drain),
+      registerQuitDrain("paid-receipt-write-session-end", drain, { critical: true, timeoutMs: 400 }),
+    ];
+    releaseQuitDrains = () => releases.forEach((release) => release());
+  }
+  const done = () => {
+    unsavedAcceptances.delete(saving);
+    if (unsavedAcceptances.size) return;
+    releaseQuitDrains?.();
+    releaseQuitDrains = undefined;
+  };
+  void saving.then(done, done);
+  return saving;
+}
+
 export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now?: () => string; lifecycleWaitMs?: number; receiptKey?: string | NodeJS.TypedArray }) {
   const now = deps.now ?? (() => new Date().toISOString());
 
@@ -105,6 +132,8 @@ export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now
       if (deps.receiptKey && value.acceptance && value.acceptanceMac !== receiptMac(value)) throw new Error("Invalid acceptance signature");
       return value;
     } catch (error) {
+      // 被占着读不开不是「坏了」：照原样抛，写单号的那一路才知道该等。
+      if (isSharingViolation(error)) throw error;
       throw new RuntimeEnvelopeConflictError(`Runtime envelope is corrupt: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -125,7 +154,22 @@ export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now
     return envelope;
   }
 
-  function markProviderAccepted(input: { providerTaskId: string; rawReceipt?: unknown; acceptance?: PaidSubmissionReceipt }): ProductionRunRuntimeEnvelope {
+  type Acceptance = { providerTaskId: string; rawReceipt?: unknown; acceptance?: PaidSubmissionReceipt };
+
+  /**
+   * 供应商回过话、单号在手里以后的唯一落盘口。文件被占着就一直等（定时器退避），单号留在内存里，绝不因此放手。
+   * 第一次尝试在返回之前同步做完，没人占时和以前一样当场落盘。`onSaved` 紧跟着写成的那一下跑（记账那一步），
+   * 它撞上占用也一起重来。每次尝试整段重读再写，不会拿旧快照盖掉别人写的东西。
+   */
+  function markProviderAccepted(input: Acceptance, onSaved?: () => void): Promise<ProductionRunRuntimeEnvelope> {
+    return holdQuitUntilSaved(retryOnSharingViolationAsync(() => {
+      const saved = writeAcceptance(input);
+      onSaved?.();
+      return saved;
+    }, { delayMs: untilReleasedDelayMs }));
+  }
+
+  function writeAcceptance(input: Acceptance): ProductionRunRuntimeEnvelope {
     const current = read();
     if (!current) throw new RuntimeEnvelopeConflictError("Cannot accept a provider task before sealing the runtime envelope");
     const providerTaskId = input.providerTaskId.trim();
@@ -141,7 +185,7 @@ export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now
       updatedAt: now(),
     };
     if (input.acceptance && !current.acceptance) next.acceptanceMac = receiptMac(next);
-    writeJsonFileAtomic(deps.filePath, next);
+    writeJsonFileAtomicOnce(deps.filePath, next);
     if (input.acceptance && !current.acceptance) fsyncDirectoryIfDurable(path.dirname(deps.filePath));
     return next;
   }

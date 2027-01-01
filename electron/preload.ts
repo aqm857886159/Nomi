@@ -43,8 +43,8 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       ipcRenderer.send("nomi:window:close-response", { requestId, confirmed: true }),
     cancelClose: (requestId: string) =>
       ipcRenderer.send("nomi:window:close-response", { requestId, confirmed: false }),
-    onCloseRequest: (cb: (payload: { requestId: string }) => void) => {
-      const listener = (_: unknown, payload: { requestId: string }) => {
+    onCloseRequest: (cb: (payload: { requestId: string; confirmed: boolean }) => void) => {
+      const listener = (_: unknown, payload: { requestId: string; confirmed: boolean }) => {
         ipcRenderer.send("nomi:window:close-response", { requestId: payload.requestId, ack: true });
         cb(payload);
       };
@@ -240,6 +240,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       }>,
     modelAccount: (vendorKey: string, refresh?: boolean) => ipcRenderer.invoke("nomi:onboarding:model-account", vendorKey, refresh) as Promise<import("./shared/contracts/modelSettingsAccount").ModelAccountBalance | null>,
     modelUsage: (vendorKey: string) => ipcRenderer.invoke("nomi:onboarding:model-usage", vendorKey) as Promise<import("./shared/contracts/modelSettingsAccount").ModelUsagePeriods | null>,
+    modelChatUsage: (vendorKey: string) => ipcRenderer.invoke("nomi:onboarding:model-chat-usage", vendorKey) as Promise<import("./shared/contracts/modelSettingsAccount").ModelChatUsagePeriods | null>,
     modelUnitPrices: (vendorKey: string) => ipcRenderer.invoke("nomi:onboarding:model-unit-prices", vendorKey) as Promise<import("./shared/contracts/modelSettingsAccount").ModelUnitPrice[]>,
     vendorPricePreview: (payload: import("./shared/contracts/vendorPricePreview").VendorPriceRequest) =>
       ipcRenderer.invoke("nomi:onboarding:vendor-price-preview", payload) as Promise<import("./shared/contracts/vendorPricePreview").VendorPricePreview | null>,

@@ -292,6 +292,12 @@ function dictionaryWords({ locales, readFile }) {
         const parts = value(node.expression.expression)
         if (Array.isArray(parts)) return parts.join(node.arguments.length ? value(node.arguments[0]) : undefined)
       }
+      // 冻起来的和没冻的是同一份字（uiActionLabels.ts）。
+      if (ts.isCallExpression(node) && node.arguments.length === 1 && node.expression.getText(source) === 'Object.freeze') return value(node.arguments[0])
+      if (ts.isCallExpression(node) && node.arguments.length === 2 && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'replace') {
+        const [text, from, to] = [node.expression.expression, ...node.arguments].map(value)
+        if ([text, from, to].every((part) => typeof part === 'string')) return text.replace(from, () => to)
+      }
       const projected = projectedEntries(node, value)
       if (projected) return projected
       throw new Error(`Unsupported dictionary expression in ${file}: ${node.getText(source).slice(0, 100)}`)
@@ -436,7 +442,8 @@ function checkPullRequests(changelog, version, commits, range) {
     for (const ref of refs) {
       const commit = byPr.get(Number(ref.slice(1)))
       if (!commit) errors.push(`CHANGELOG.md ${ref} 不在 ${range} 的可解析 PR 中`)
-      else if (commits.internal.includes(commit)) errors.push(`CHANGELOG.md ${ref} 仅涉及内部工程，${fileSummary(commit.files)}`)
+      // package.json 决定装进软件的是什么（体积、随包文件），光改它用户也感觉得到。
+      else if (commits.internal.includes(commit) && !commit.files.includes('package.json')) errors.push(`CHANGELOG.md ${ref} 仅涉及内部工程，${fileSummary(commit.files)}`)
     }
   }
   return errors

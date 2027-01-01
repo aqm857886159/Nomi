@@ -1,0 +1,344 @@
+/**
+ * 「选文件夹」加一个工程：只看所选的这个，和库里别的工程好不好、在不在盘上无关。
+ * 老工程取自 0.18.0 自己写下的真实数据：只有 project.json，没有备份，也没有后来才有的身份。
+ */
+import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import type { MessageBoxOptions } from "electron";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeTempDir } from "../../scripts/_test-temp.mjs";
+import { restoreProjectBackup } from "../../tests/world/replicateProject";
+import { copyOldUserData, resolveOldUserData } from "../../tests/world/oldUserData.mjs";
+import { desktopT } from "../desktopStrings";
+import { createWorkspacePicker } from "./workspaceIpc";
+import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
+import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { prepareOpenedWorkspaceIdentity } from "./workspaceProjectIdentity";
+import { bindWorkspaceLocation, listRecentWorkspaces, recentWorkspacesPath } from "./workspaceRegistry";
+import { inspectWorkspaceRecovery, prepareWorkspaceRegistration, type RegistrationRefusal } from "./workspaceRegistryRecovery";
+import { createWorkspaceProjectAsync, readWorkspaceProjectAsync } from "./workspaceRepository";
+
+const OLD_ID = "workspace-28b80026-eb11-4e70-bacc-7965fa2cee0a";
+const OLD_NAME = "示例：修好一个小机器人";
+
+let base = "";
+let deps = { settingsRoot: "", defaultProjectsRoot: "" };
+beforeEach(() => {
+  base = fs.realpathSync(makeTempDir("nomi-add-folder-"));
+  deps = { settingsRoot: path.join(base, "settings"), defaultProjectsRoot: path.join(base, "projects") };
+  fs.mkdirSync(deps.settingsRoot);
+  fs.mkdirSync(deps.defaultProjectsRoot);
+  vi.stubEnv("NOMI_SETTINGS_DIR", deps.settingsRoot);
+  vi.stubEnv("NOMI_PROJECTS_DIR", deps.defaultProjectsRoot);
+});
+
+/** 0.18.0 写下的工程，原样放到 folder。 */
+function oldProject(folder: string): string {
+  const from = path.join(resolveOldUserData("projects/v0.18.0-robot-example").dir, "userData/Nomi Projects/robot-example");
+  copyOldUserData(from, folder);
+  return folder;
+}
+const register = (rootPath: string, id: string, name: string) =>
+  bindWorkspaceLocation(deps.settingsRoot, { id, name, rootPath, origin: { source: "folder" } });
+/** 在另一台电脑上建好的正常工程：文件齐全，这台电脑的登记里没有它。 */
+async function goodProject(folder: string, id?: string) {
+  const { id: created } = await createWorkspaceProjectAsync(
+    { rootPath: folder, record: { ...(id ? { id } : {}), name: "正常工程", payload: { cut: 1 } }, origin: { source: "folder" } },
+    { ...deps, settingsRoot: path.join(base, "another-computer") });
+  return created;
+}
+/** 文件夹里有哪些文件、每个文件的字节指纹和改动时间。 */
+function fingerprint(root: string): Record<string, string> {
+  return Object.fromEntries((fs.readdirSync(root, { recursive: true }) as string[]).sort().flatMap(rel => {
+    const full = path.join(root, rel);
+    const stat = fs.lstatSync(full, { bigint: true });
+    return stat.isFile() ? [[rel, `${stat.mtimeNs}:${crypto.createHash("sha256").update(fs.readFileSync(full)).digest("hex")}`]] : [];
+  }));
+}
+const library = () => listRecentWorkspaces(deps.settingsRoot).map(row => row.id).sort();
+const select = (folder: string) => prepareWorkspaceRegistration(deps, folder);
+/** 换位置才问的那一道。纯新增不该走到这里。 */
+const busy = vi.fn(() => false);
+/** 真的从「选文件夹」走一遍；answer 是他在每个提示框里点的那个按钮。 */
+async function pick(folder: string, answer = 1, whileAsking?: () => void) {
+  const shown: MessageBoxOptions[] = [];
+  const folders: string[] = [];
+  const picker = createWorkspacePicker({
+    dialog: {
+      showOpenDialog: async () => ({ canceled: false, filePaths: [folder] }),
+      showMessageBox: async options => {
+        shown.push(options);
+        if (options.type === "question") whileAsking?.();
+        return { response: answer };
+      },
+    },
+    prepare: select, isSafe: busy, openPath: async opened => folders.push(opened),
+    createProject: () => { throw new Error("加进来不该新建工程"); },
+  });
+  const owner = { mainFrame: {}, isDestroyed: () => false };
+  await picker.select(owner);
+  const result = await picker.open(owner, { rootPath: folder, initialize: false });
+  return { result, shown, folders };
+}
+async function add(folder: string) {
+  busy.mockClear();
+  const { result, shown } = await pick(folder);
+  expect(result, JSON.stringify(shown)).toEqual({ registeredOnly: true });
+  expect(shown).toHaveLength(1);
+  expect(shown[0]!.detail).toContain(folder);
+  expect(busy, "只多写一行，不问别的工程忙不忙").not.toHaveBeenCalled();
+}
+/** 没加进来，提示里说清是哪一个、在哪。 */
+async function refused(folder: string, reason: RegistrationRefusal["reason"], where = { name: "", rootPath: folder }) {
+  const table = recentWorkspacesPath(deps.settingsRoot);
+  const before = fs.existsSync(table) ? fs.readFileSync(table) : null;
+  const { result, shown, folders } = await pick(folder);
+  expect(result).toEqual({ canceled: true });
+  expect(shown.map(({ detail }) => detail)).toEqual([desktopT(`workspace.recovery.${reason}`, { name: where.name, path: where.rootPath })]);
+  expect(shown[0]!.detail).toContain(where.rootPath);
+  expect(fs.existsSync(table) ? fs.readFileSync(table) : null).toEqual(before);
+  return { message: shown[0]!.message, folders };
+}
+/** 用工程文件自己的写口弄坏它。 */
+const overwrite = (root: string, file: (root: string) => string, bytes: Buffer | string) =>
+  withWorkspaceManifestStagedTransaction(root, tx => tx.writeFile(file(tx.canonicalRootPath), Buffer.from(bytes)));
+
+describe("库里别的工程不挡住加一个正常的", () => {
+  const neighbours: Array<[string, () => Promise<string>]> = [
+    ["老工程登记在外部文件夹", async () => {
+      const root = oldProject(path.join(base, "client", "robot"));
+      register(root, OLD_ID, OLD_NAME);
+      return root;
+    }],
+    ["老工程躺在默认项目目录、没登记", async () => oldProject(path.join(deps.defaultProjectsRoot, "robot"))],
+    ["现在的工程被删掉备份", async () => {
+      const root = path.join(base, "client", "no-backup");
+      register(root, await goodProject(root), "缺备份");
+      fs.unlinkSync(workspaceProjectBackupFile(root));
+      return root;
+    }],
+    ["另一个正常工程躺在默认项目目录、没登记", async () => {
+      const root = path.join(deps.defaultProjectsRoot, "neighbour");
+      await goodProject(root);
+      return root;
+    }],
+    ["库里的工程正被别处保存", async () => {
+      const root = path.join(base, "client", "saving");
+      register(root, await goodProject(root), "正在保存");
+      fs.mkdirSync(path.join(root, ".nomi", "manifest-transaction.lock"));
+      return root;
+    }],
+    ["库里的工程文件夹还在、内容没了", async () => {
+      const root = path.join(base, "client", "emptied");
+      register(root, await goodProject(root), "空了");
+      fs.renameSync(path.join(root, ".nomi"), path.join(base, "moved-away"));
+      return root;
+    }],
+    ["库里工程的移动硬盘没接上", async () => {
+      const root = path.join(base, "drive", "offline");
+      register(root, await goodProject(root), "在移动硬盘上");
+      fs.renameSync(path.join(base, "drive"), path.join(base, "drive-unplugged"));
+      return path.join(base, "drive-unplugged", "offline");
+    }],
+  ];
+
+  it.each(neighbours)("%s", async (_name, place) => {
+    const neighbour = await place();
+    const rows = library();
+    const before = fingerprint(neighbour);
+    const folder = path.join(base, "work", "good");
+    const id = await goodProject(folder);
+    const chosen = fingerprint(folder);
+
+    await add(folder);
+
+    expect(library()).toEqual([...rows, id].sort());
+    expect(fingerprint(neighbour), "看别人的时候一个字节都不写").toEqual(before);
+    expect(fingerprint(folder), "加进来只登记位置，不改所选文件夹").toEqual(chosen);
+  });
+
+  it("确认框开着时，别的工程保存了一次，不影响这次加入", async () => {
+    const other = path.join(base, "client", "other");
+    register(other, await goodProject(other), "别的工程");
+    const folder = path.join(base, "work", "good");
+    await goodProject(folder);
+    const { result } = await pick(folder, 1, () => fs.utimesSync(workspaceProjectFile(other), new Date(), new Date()));
+    expect(result).toEqual({ registeredOnly: true });
+  });
+
+  it("确认框开着时，另一个进程往库里登记了一个：那一行还在，再选一次两个都在", async () => {
+    const folder = path.join(base, "work", "good");
+    const id = await goodProject(folder);
+    const other = path.join(base, "client", "other");
+    const otherId = await goodProject(other);
+    const script = path.join(base, "writer.ts");
+    fs.writeFileSync(script, `import { bindWorkspaceLocation } from ${JSON.stringify(path.resolve(__dirname, "workspaceRegistry.ts"))};
+      bindWorkspaceLocation(${JSON.stringify(deps.settingsRoot)}, { id: ${JSON.stringify(otherId)}, name: "另一个进程", rootPath: ${JSON.stringify(other)}, origin: { source: "folder" } });`);
+    const { result, shown } = await pick(folder, 1, () => {
+      const writer = spawnSync(process.execPath, [path.resolve(__dirname, "../../node_modules/tsx/dist/cli.mjs"), script], { encoding: "utf8" });
+      expect(writer.status, writer.stderr).toBe(0);
+    });
+    expect(result).toEqual({ canceled: true });
+    expect(shown.at(-1)!.message).toBe(desktopT("workspace.recovery.changed"));
+    expect(library()).toEqual([otherId]);
+    await add(folder);
+    expect(library()).toEqual([id, otherId].sort());
+  });
+});
+
+describe("老工程本身选得进来", () => {
+  it("加进来时一个字节不动，点开以后才补上备份和身份", async () => {
+    const folder = oldProject(path.join(base, "from-old-computer", "robot"));
+    const before = fingerprint(folder);
+    await add(folder);
+    expect(library()).toEqual([OLD_ID]);
+    expect(fingerprint(folder)).toEqual(before);
+    expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(false);
+
+    const opened = await readWorkspaceProjectAsync(OLD_ID, deps);
+    expect(opened).toMatchObject({ id: OLD_ID, name: OLD_NAME });
+    const identity = await prepareOpenedWorkspaceIdentity(OLD_ID, opened)();
+    for (const file of [workspaceProjectFile(folder), workspaceProjectBackupFile(folder)]) {
+      expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ id: OLD_ID, immutableProjectUuid: identity.immutableProjectUuid });
+    }
+  });
+
+  it("库里已有两个认不出新身份的老工程，也不会互相当成同一个", async () => {
+    register(oldProject(path.join(base, "client", "robot")), OLD_ID, OLD_NAME);
+    const release = resolveOldUserData("projects/v0.20.0-library").dir;
+    const folder = path.join(base, "from-old-computer", "External Project");
+    copyOldUserData(path.join(release, "home/Elsewhere/External Project"), folder);
+    await add(folder);
+    expect(library()).toHaveLength(2);
+  });
+
+  it("已经在库里的老工程，再选它自己的文件夹：直接打开", async () => {
+    const folder = oldProject(path.join(base, "client", "robot"));
+    register(folder, OLD_ID, OLD_NAME);
+    const before = fingerprint(folder);
+    expect(await pick(folder)).toMatchObject({ result: { id: OLD_ID }, shown: [] });
+    expect(fingerprint(folder)).toEqual(before);
+  });
+});
+
+describe("所选文件夹自己有问题：说是哪个、缺什么坏了什么，带他去看", () => {
+  const good = async () => {
+    const folder = path.join(base, "work", "good");
+    await goodProject(folder);
+    return folder;
+  };
+
+  it("项目文件没了", async () => {
+    const folder = await good();
+    fs.unlinkSync(workspaceProjectFile(folder));
+    const { message, folders } = await refused(folder, "main-missing");
+    expect(message).toBe(desktopT("workspace.recovery.notAdded"));
+    expect(folders).toEqual([path.join(folder, ".nomi")]);
+  });
+
+  it.each(["{", "{}", "[]"])("项目文件坏了（%s）", async bytes => {
+    const folder = await good();
+    await overwrite(folder, workspaceProjectFile, bytes);
+    await refused(folder, "main-damaged");
+  });
+
+  it("只有备份坏了：照提示移走备份再选，就加得进、打得开", async () => {
+    const folder = await good();
+    await overwrite(folder, workspaceProjectBackupFile, "{");
+    await refused(folder, "backup-damaged");
+    fs.renameSync(workspaceProjectBackupFile(folder), path.join(base, "moved-out.json"));
+    await add(folder);
+    expect(await readWorkspaceProjectAsync(library()[0]!, deps)).toMatchObject({ name: "正常工程" });
+  });
+
+  it("正本和备份不是同一个工程：照提示移走备份再选，就加得进", async () => {
+    const folder = await good();
+    const other = path.join(base, "work", "other");
+    await goodProject(other);
+    await overwrite(folder, workspaceProjectBackupFile, fs.readFileSync(workspaceProjectFile(other)));
+    await refused(folder, "backup-differs");
+    fs.renameSync(workspaceProjectBackupFile(folder), path.join(base, "moved-out.json"));
+    await add(folder);
+  });
+
+  it("选完以后盘被拔了：说读不了这个文件夹，不说读不到项目位置列表", async () => {
+    const { folders } = await refused(path.join(base, "drive", "film"), "folder-unreadable");
+    expect(folders).toEqual([]);
+  });
+});
+
+describe("同一个工程仍然只登记一份，说清和哪个撞、它在哪", () => {
+  it("老工程已在库里，再选它的另一份", async () => {
+    const rootPath = oldProject(path.join(base, "client", "robot"));
+    register(rootPath, OLD_ID, OLD_NAME);
+    const { message, folders } = await refused(oldProject(path.join(base, "backup", "robot")), "same-project", { name: OLD_NAME, rootPath });
+    expect(message).toBe(desktopT("workspace.recovery.inLibrary", { name: OLD_NAME }));
+    expect(folders).toEqual([]);
+  });
+
+  it("库里的老工程和选的这个编号相同、内容不同", async () => {
+    const rootPath = oldProject(path.join(base, "client", "robot"));
+    register(rootPath, OLD_ID, OLD_NAME);
+    const folder = path.join(base, "work", "same-id");
+    await goodProject(folder, OLD_ID);
+    await refused(folder, "same-project", { name: OLD_NAME, rootPath });
+  });
+
+  it("登记里的编号对不上、文件夹里其实是同一个工程：按文件夹里的认", async () => {
+    const rootPath = path.join(base, "client", "original");
+    await goodProject(rootPath);
+    register(rootPath, "stale-id", "登记写错了编号");
+    const copy = path.join(base, "work", "copy");
+    fs.mkdirSync(path.dirname(copy));
+    restoreProjectBackup(rootPath, copy);
+    await refused(copy, "same-project", { name: "登记写错了编号", rootPath });
+  });
+
+  it("同一个文件夹换一条路径选", async () => {
+    const rootPath = path.join(base, "client", "same");
+    register(rootPath, await goodProject(rootPath), "同一个");
+    fs.symlinkSync(path.join(base, "client"), path.join(base, "alias"), "junction");
+    await refused(path.join(base, "alias", "same"), "same-project", { name: "同一个", rootPath });
+  });
+
+  it("库里那个的移动硬盘没接上：不当成已经搬走", async () => {
+    const rootPath = path.join(base, "drive", "film");
+    register(rootPath, await goodProject(rootPath), "在移动硬盘上");
+    const copy = path.join(base, "work", "copy");
+    fs.mkdirSync(path.dirname(copy));
+    restoreProjectBackup(rootPath, copy);
+    fs.renameSync(path.join(base, "drive"), path.join(base, "unplugged"));
+    await refused(copy, "same-project-offline", { name: "在移动硬盘上", rootPath });
+  });
+
+  it("确认框开着时库里加进了同一个工程：作废，只留先加的那一份", async () => {
+    const folder = path.join(base, "work", "good");
+    const id = await goodProject(folder);
+    const copy = path.join(base, "client", "copy");
+    fs.mkdirSync(path.dirname(copy));
+    restoreProjectBackup(folder, copy);
+    const { result } = await pick(folder, 1, () => register(copy, id, "先加的那一份"));
+    expect(result).toEqual({ canceled: true });
+    expect(listRecentWorkspaces(deps.settingsRoot)).toMatchObject([{ id, rootPath: copy }]);
+  });
+});
+
+describe("登记表坏了，整份重建仍然逐个核清", () => {
+  it.each(["老工程", "缺备份的工程"])("默认项目目录里有%s：不许替换整张表", async kind => {
+    const root = path.join(deps.defaultProjectsRoot, "one");
+    if (kind === "老工程") oldProject(root);
+    else {
+      await goodProject(root);
+      fs.unlinkSync(workspaceProjectBackupFile(root));
+    }
+    await goodProject(path.join(deps.defaultProjectsRoot, "two"));
+    fs.writeFileSync(recentWorkspacesPath(deps.settingsRoot), "{}");
+    const state = await inspectWorkspaceRecovery(deps);
+    if (state.status !== "damaged") throw new Error(state.status);
+    const preview = await state.preview([]);
+    expect(preview.canCommit).toBe(false);
+    expect(preview.items).toContainEqual(expect.objectContaining({ rootPath: root, state: "blocked" }));
+  });
+});

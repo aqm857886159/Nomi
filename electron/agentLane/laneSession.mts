@@ -6,9 +6,9 @@
 //   2. 谁在持有它（进程内同一份 `.jsonl` 只允许一个所有者，防双写损坏，见上游 #8852）；
 //   3. 文件与目录权限（Windows 沿用项目的访问权限，POSIX 尽力收紧为 0o600 / 0o700）；
 //   4. 存量 `0.85.1` v4 JSONL 打开前单向无损升级至 v3（`laneSessionV4Migration.mts`）。
-import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
-import { join, relative, resolve, sep } from 'node:path';
+import { open, readdir, readFile, rm, stat, type FileHandle } from 'node:fs/promises';
 import { assertPlainDirectories } from '../fileIdentity.js';
+import { join, relative, resolve, sep } from 'node:path';
 import { ignoreExpectedError } from '../shared/expectedError.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { LANE_INPUT_TYPE } from '../shared/agentLane/laneInputMessage.js';
@@ -41,15 +41,20 @@ import {
 import { readOpeningWords } from './laneOpeningWords.mjs';
 import { laneTraceDirectory, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
 import { refreshLiveLaneTrace } from './laneTraceRecorder.mjs';
-
-const LANE_LEAF_POINTER_NOTE = 'nomi.session.leaf';
+import type { LaneMetric } from '../shared/agentLane/laneContracts.js';
+import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
+import type { ProjectChatUsagePeriods } from '../shared/contracts/modelSettingsAccount.js';
+import {
+  addChatCosts, emptyProjectChatUsage, incomplete, isLocalAssistantProvider,
+  markProjectChatUsageIncomplete, mergeProjectChatUsage, recordedCosts, summarizeSessionChatUsage,
+} from './laneChatCosts.mjs';
+import {
+  entryStats, indexLaneEntries, isLeafPointerEntry, LANE_LEAF_POINTER_NOTE,
+  readProjectSessionEntries, toTimestampMs,
+} from './laneSessionEntries.mjs';
 
 function isDetachedTraceEntry(entry: SessionEntry): boolean {
   return entry.type === 'custom' && entry.parentId === null && LANE_TRACE_CUSTOM_TYPES.has(entry.customType);
-}
-
-function isLeafPointerEntry(entry: SessionEntry): entry is Extract<SessionEntry, { type: 'custom' }> {
-  return entry.type === 'custom' && entry.parentId === null && entry.customType === LANE_LEAF_POINTER_NOTE;
 }
 
 function restorePersistedLeaf(manager: PiSessionManager): void {
@@ -143,10 +148,10 @@ export interface LaneSessionSummary {
 
 const HEADER_READ_BYTES = 4_096;
 
-async function readFirstLine(filePath: string): Promise<string | undefined> {
+async function readFirstLine(filePath: string, source?: FileHandle): Promise<string | undefined> {
   let handle;
   try {
-    handle = await open(filePath, 'r');
+    handle = source ?? await open(filePath, 'r');
     const buffer = Buffer.allocUnsafe(HEADER_READ_BYTES);
     const { bytesRead } = await handle.read(buffer, 0, HEADER_READ_BYTES, 0);
     if (bytesRead === 0) return undefined;
@@ -157,7 +162,7 @@ async function readFirstLine(filePath: string): Promise<string | undefined> {
     rethrowLaneAccessFailure(error);
     return undefined;
   } finally {
-    await handle?.close().catch(() => undefined);
+    if (!source) await handle?.close().catch(() => undefined);
   }
 }
 
@@ -218,105 +223,36 @@ async function listAllSessionMetadata(projectDir: string, laneName?: string): Pr
   return all;
 }
 
-function emptyUsage(): Usage {
-  return {
-    input: 0,
-    output: 0,
-    cacheRead: 0,
-    cacheWrite: 0,
-    totalTokens: 0,
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-  };
-}
+const projectSessionDeps = {
+  sessionsRoot: laneSessionsRoot,
+  readFirstLine,
+  loadParser: async () => (await loadSessionManagerModule()).parseSessionEntries,
+};
 
-function addUsage(target: Usage, delta: Usage | undefined): void {
-  if (!delta) return;
-  target.input += delta.input ?? 0;
-  target.output += delta.output ?? 0;
-  target.cacheRead += delta.cacheRead ?? 0;
-  target.cacheWrite += delta.cacheWrite ?? 0;
-  target.totalTokens += delta.totalTokens ?? 0;
-  if (delta.cost) {
-    target.cost.input += delta.cost.input ?? 0;
-    target.cost.output += delta.cost.output ?? 0;
-    target.cost.cacheRead += delta.cost.cacheRead ?? 0;
-    target.cost.cacheWrite += delta.cost.cacheWrite ?? 0;
-    target.cost.total += delta.cost.total ?? 0;
+/** 只在工作区开、切、删时读其他会话。pi 解析原文，不开第二个写者，不生成轨迹。 */
+export async function otherChatCosts(projectDir: string, activeId: string, activeLane: string, signal?: AbortSignal): Promise<LaneMetric> {
+  let sum: LaneMetric = { state: 'unknown', reason: 'no-settled-turn' };
+  try {
+    for await (const session of readProjectSessionEntries(projectDir, projectSessionDeps, { skipActive: { id: activeId, lane: activeLane }, signal })) {
+      if (session.kind === 'incomplete') return incomplete;
+      sum = addChatCosts(sum, recordedCosts(session.entries).cost);
+    }
+    return sum;
+  } catch {
+    // 费用不可知不应阻止打开对话。
+    return incomplete;
   }
 }
 
-function toTimestampMs(iso: string): number {
-  const parsed = Date.parse(iso);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function toLaneEntry(entry: SessionEntry, seq: number): LaneEntry {
-  const base = {
-    id: entry.id,
-    parentId: entry.parentId,
-    seq,
-    timestamp: toTimestampMs(entry.timestamp),
-  };
-  switch (entry.type) {
-    case 'message':
-      return { ...base, type: 'message', message: entry.message as AgentMessage };
-    case 'custom':
-      return { ...base, type: 'custom', customType: entry.customType, ...(entry.data === undefined ? {} : { data: entry.data as JsonValue }) };
-    case 'compaction':
-      return {
-        ...base,
-        type: 'compaction',
-        summary: entry.summary,
-        firstKeptEntryId: entry.firstKeptEntryId,
-        tokensBefore: entry.tokensBefore,
-        ...(entry.details === undefined ? {} : { details: entry.details as JsonValue }),
-        ...(entry.usage ? { usage: entry.usage } : {}),
-        ...(entry.fromHook === undefined ? {} : { fromHook: entry.fromHook }),
-      };
-    case 'branch_summary':
-      return {
-        ...base,
-        type: 'branch_summary',
-        fromId: entry.fromId,
-        summary: entry.summary,
-        ...(entry.details === undefined ? {} : { details: entry.details as JsonValue }),
-        ...(entry.usage ? { usage: entry.usage } : {}),
-        ...(entry.fromHook === undefined ? {} : { fromHook: entry.fromHook }),
-      };
-    case 'context_edit':
-      return { ...base, type: 'context_edit', targetId: entry.targetId, replacement: entry.replacement };
-    case 'model_change':
-      return { ...base, type: 'model_change', provider: entry.provider, modelId: entry.modelId };
-    case 'thinking_level_change':
-      return { ...base, type: 'thinking_level_change', thinkingLevel: entry.thinkingLevel };
-    case 'usage':
-      return {
-        ...base,
-        type: 'usage',
-        kind: entry.kind,
-        provider: entry.provider,
-        model: entry.model,
-        usage: entry.usage,
-        ...(entry.note === undefined ? {} : { note: entry.note }),
-      };
-    case 'label':
-      return { ...base, type: 'label', targetId: entry.targetId, label: entry.label };
-    case 'session_info':
-      return { ...base, type: 'session_info', ...(entry.name === undefined ? {} : { name: entry.name }) };
-    case 'custom_message':
-      return {
-        ...base,
-        type: 'message',
-        message: {
-          role: 'custom',
-          customType: entry.customType,
-          content: entry.content,
-          display: entry.display,
-          ...(entry.details === undefined ? {} : { details: entry.details }),
-          timestamp: base.timestamp,
-        } as AgentMessage,
-      };
+/** 复用同一份项目对话只读遍历与同一份算钱规则，按供应商与时间窗口汇总用量页聊天估价。 */
+export async function readProjectChatUsage(projectDir: string, vendor: string, now = Date.now()): Promise<ProjectChatUsagePeriods> {
+  const total = emptyProjectChatUsage();
+  if (!vendor || isLocalAssistantProvider(vendor)) return total;
+  for await (const session of readProjectSessionEntries(projectDir, projectSessionDeps)) {
+    if (session.kind === 'incomplete') markProjectChatUsageIncomplete(total);
+    else mergeProjectChatUsage(total, summarizeSessionChatUsage(session.entries, vendor, now));
   }
+  return total;
 }
 
 export interface LaneSession {
@@ -329,7 +265,7 @@ export interface LaneSession {
   getEntry(id: string): LaneEntry | undefined;
   getEntries(ids: readonly string[]): Map<string, LaneEntry>;
   getTipId(): string | null;
-  getStats(): LaneSnapshot['stats'];
+  getStats(settled?: boolean): LaneSnapshot['stats'];
   buildSessionContext(): PiSessionContext;
   /** 发给模型的那份对话，每条带着它在对话文件里的出处。给了 `atId` 就是停在那一条时的样子。 */
   projection(atId?: string | null): SessionProjection;
@@ -347,7 +283,10 @@ export interface LaneSession {
   appendContextEdit(targetId: string, replacement: { content: Array<{ type: 'text'; text: string }> } | null): Promise<string>;
   appendModelChange(provider: string, modelId: string): Promise<string>;
   /** 记一笔不属于任何一条回复的花费（后台写要点）。只进「已花」，不进发给模型的内容。 */
-  appendUsage(kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage): Promise<string>;
+  appendUsage(
+    kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage,
+    origin: { pricing: NomiPricingBasis; tipId: string | null },
+  ): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -360,21 +299,7 @@ function createLaneSessionAdapter(
     if (metadata.path && !manager.isPersisted()) throw new Error('agent_lane_read_only');
   };
 
-  const indexedEntries = (): { list: LaneEntry[]; byId: Map<string, LaneEntry> } => {
-    const raw = manager.getEntries();
-    const list: LaneEntry[] = [];
-    const byId = new Map<string, LaneEntry>();
-    let seq = 0;
-    for (let index = 0; index < raw.length; index += 1) {
-      const item = raw[index]!;
-      if (isLeafPointerEntry(item)) continue;
-      seq += 1;
-      const converted = toLaneEntry(item, seq);
-      list.push(converted);
-      byId.set(converted.id, converted);
-    }
-    return { list, byId };
-  };
+  const indexedEntries = () => indexLaneEntries(manager.getEntries());
 
   const branchEntries = (fromId?: string | null): LaneEntry[] => {
     if (fromId === null) return [];
@@ -454,21 +379,13 @@ function createLaneSessionAdapter(
       return result;
     },
     getTipId: () => manager.getLeafId(),
-    getStats: () => {
-      const { list } = indexedEntries();
-      const usage = emptyUsage();
-      let messageCount = 0;
-      for (const entry of list) {
-        if (entry.type === 'message') {
-          messageCount += 1;
-          if (entry.message.role === 'assistant') addUsage(usage, entry.message.usage);
-        } else if ((entry.type === 'compaction' || entry.type === 'branch_summary') && entry.usage) {
-          addUsage(usage, entry.usage);
-        } else if (entry.type === 'usage') {
-          addUsage(usage, entry.usage);
-        }
-      }
-      return { messageCount, usage };
+    getStats: (settled = true) => {
+      const entries = indexedEntries();
+      const { messageCount, usage } = entryStats(entries);
+      const chatCosts = settled
+        ? recordedCosts(entries, manager.getLeafId())
+        : { cost: incomplete, turnCost: incomplete };
+      return { messageCount, usage, chatCosts };
     },
     buildSessionContext: () => manager.buildSessionContext(),
     projection: (atId) => (atId === undefined ? manager.buildSessionProjection() : buildSessionProjection(manager.getEntries(), atId)),
@@ -504,9 +421,9 @@ function createLaneSessionAdapter(
       await beforeAppend();
       return manager.appendModelChange(provider, modelId);
     },
-    appendUsage: async (kind, model, usage) => {
+    appendUsage: async (kind, model, usage, { pricing, tipId }) => {
       await beforeAppend();
-      const { id } = manager.appendUsage(kind, model.provider, model.id, usage);
+      const { id } = manager.appendUsage(kind, model.provider, model.id, usage, JSON.stringify({ pricing, tipId }));
       return id;
     },
     close: async () => {

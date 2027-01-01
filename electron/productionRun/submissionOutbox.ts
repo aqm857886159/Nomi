@@ -1,4 +1,5 @@
 import { isStoppedRunStatus } from "../shared/productionRunStop";
+import { isSharingViolation } from "../sharingRetry";
 import { AnsweredScriptStall, definitiveAnsweredFailure, receiptQueryMapping, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { CustomCallScriptError } from "../catalog/customCallScriptError";
 import { dedupeSubmission } from "../submissionLedger";
@@ -6,7 +7,7 @@ import { answeredSubmissionFailure, providerExplicitlyRejected, rejectedForConcu
 import { observeGenerationSubmission, ProviderBusyError } from "../tasks/generationSettlement";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { authorizeSubmission } from "./approvalPolicy";
-import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { explainedMessageOf } from "../shared/generationDefiniteSendRefusal";
 import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunIntentLog } from "./productionRunIntentLog";
 import { ProductionRunLockBusyError, ProductionRunLockLostError, type ProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
@@ -24,11 +25,18 @@ export class SubmissionNotDispatchedError extends Error {
 
   // 只收原错误：原因跟着原错误走进消息和 cause，「包了一层就丢原因」写不出来。
   constructor(original: Error, reason: NotDispatchedReason) {
-    const refusal = explainedRefusalOf(original);
-    super(refusal && !matchNomiErrorCode(original.message) ? tagNomiError(refusal.refusalCode, original.message, refusal.refusalParams) : original.message, { cause: original });
+    super(explainedMessageOf(original), { cause: original });
     this.name = "SubmissionNotDispatchedError";
     this.reason = reason;
   }
+}
+
+/**
+ * 只用在「请求还没交给供应商」的地方：那时本机文件被占着写不下去，事实是没发出去，不是结果未知。
+ * 交出去以后的错不许经过这里。
+ */
+export function notSentIfOccupied(error: unknown): unknown {
+  return isSharingViolation(error) ? new SubmissionNotDispatchedError(error as Error, "never_reached_network") : error;
 }
 
 export class SubmissionReceiptUnknownError extends Error {
@@ -47,7 +55,7 @@ export async function recoverFencedSubmission<T>(
   error: unknown,
   runLock: ProductionRunLock,
   sentUnder: ProductionRunLockLease | undefined,
-  finish: () => T | null,
+  finish: () => T | null | Promise<T | null>,
 ): Promise<T> {
   if (!sentUnder || !isLockConflict(error)) throw error;
   // A PID cannot distinguish two writers in this host. Only recover our own
@@ -122,7 +130,11 @@ export type SubmissionOutboxDependencies = {
   assertDispatchSnapshot?: (input: Pick<ProviderDispatchInput, "run" | "job">) => void;
   /** Keep a paid reply in memory for fenced recovery only. */
   onFencedReceipt?: (receipt: PaidSubmissionReceipt) => void;
-  persistAcceptance?: (receipt: PaidSubmissionReceipt, input: ProviderDispatchInput) => void;
+  /**
+   * 存收据。返回的 promise 完成 = 已经落盘；文件被占着时它一直不完成，出口就一直等着，不往「结果未知」走。
+   * `onSaved` 由实现方在写成的那一下同步调（出口借它当场记「已受理」）；没调的，出口在 promise 完成后补调。
+   */
+  persistAcceptance?: (receipt: PaidSubmissionReceipt, input: ProviderDispatchInput, onSaved: () => void) => void | Promise<unknown>;
   afterDispatch?: (result: ProviderDispatchResult, input: ProviderDispatchInput) => void | Promise<void>;
   /** Callers with a durable cross-call retry budget can keep retries there instead. */
   safeRetryLimit?: 0 | 1;
@@ -258,17 +270,6 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     }).run;
   }
 
-  function budgetCommand(request: SubmissionOutboxRequest, suffix: string, entry: Record<string, unknown>): ProductionRun {
-    const run = requiredRun(deps.repository, request.projectId, request.runId);
-    return deps.repository.execute(request.projectId, request.runId, {
-      commandId: `${request.runId}:${request.jobId}:${requiredJob(run, request.jobId).attempt}:budget:${suffix}`,
-      expectedRevision: run.revision,
-      type: "budget.entry",
-      payload: { entry },
-      issuedAt: now(),
-    }).run;
-  }
-
   function markSubmissionUnknown(request: SubmissionOutboxRequest, evidence: "interrupted" | "unconfirmed_script" = "interrupted"): ProductionRun {
     const run = requiredRun(deps.repository, request.projectId, request.runId);
     return markSubmissionUnconfirmed(deps.repository, run, requiredJob(run, request.jobId), now(), evidence);
@@ -312,26 +313,50 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
    * 判据不在这里：它由 `outboundDispatchEvidence.ts` 一个人答，而且拿不出证据就算 unknown。
    */
   function markNotDispatched(request: SubmissionOutboxRequest, reason: string): ProductionRun {
-    let run = requiredRun(deps.repository, request.projectId, request.runId);
+    const run = requiredRun(deps.repository, request.projectId, request.runId);
     const job = requiredJob(run, request.jobId);
-    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
-      run = jobCommand(request, "not-dispatched", "needs_attention", {
-        errorCode: "provider_not_reached",
-        errorMessage: reason,
-      });
-    }
     const reservationId = `${request.runId}:${request.jobId}:${job.attempt}`;
-    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
-    if (ledger.reservations[reservationId]?.status === "reserved") {
-      run = budgetCommand(request, "release-not-dispatched", {
-        billingEntryId: `${reservationId}:release-not-dispatched`,
-        kind: "release",
-        reservationId,
-        providerSafe: true,
-        occurredAt: now(),
+    // 状态和放预留一次落盘：分两次写，第一次撞上占用就会断在中间，留下一笔永远占着的预留。
+    const issuedAt = now();
+    const commands: Array<Omit<RunCommand, "expectedRevision">> = [];
+    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
+      commands.push({
+        commandId: `${reservationId}:not-dispatched`,
+        type: "job.status",
+        payload: { jobId: request.jobId, status: "needs_attention", patch: { errorCode: "provider_not_reached", errorMessage: reason } },
+        issuedAt,
       });
     }
-    return run;
+    if (deps.repository.readBudgetLedger(request.projectId, request.runId).reservations[reservationId]?.status === "reserved") {
+      commands.push({
+        commandId: `${reservationId}:budget:release-not-dispatched`,
+        type: "budget.entry",
+        payload: { entry: {
+          billingEntryId: `${reservationId}:release-not-dispatched`,
+          kind: "release",
+          reservationId,
+          providerSafe: true,
+          occurredAt: issuedAt,
+        } },
+        issuedAt,
+      });
+    }
+    return commands.length ? deps.repository.executeBatch(request.projectId, request.runId, run.revision, commands).at(-1)!.run : run;
+  }
+
+  /** 发之前的那几笔账写不下去：能记就记成「没发出去」，记不下也照样这么说（此时一个字节都没交给网络）。 */
+  function beforeSend<T>(request: SubmissionOutboxRequest, write: () => T): T {
+    try {
+      return write();
+    } catch (error) {
+      if (!isSharingViolation(error)) throw error;
+      try {
+        markNotDispatched(request, (error as Error).message);
+      } catch (ledgerError) {
+        if (!isSharingViolation(ledgerError)) throw ledgerError;
+      }
+      throw notSentIfOccupied(error);
+    }
   }
 
   async function submitOnce(
@@ -420,7 +445,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     }
     preDispatch.push({ commandId: `${commandPrefix}:submitting`, type: "job.status", issuedAt, payload: { jobId: request.jobId, status: "submitting", patch: {} } });
     assertOwned();
-    run = deps.repository.executeBatch(request.projectId, request.runId, run.revision, preDispatch).at(-1)!.run;
+    run = beforeSend(request, () => deps.repository.executeBatch(request.projectId, request.runId, run.revision, preDispatch).at(-1)!.run);
     let acceptedId: string | undefined;
     function recordAcceptance(taskId: string): void {
       if (acceptedId === taskId) {
@@ -478,7 +503,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
       costCeiling: request.costCeiling,
     };
 
-    const submitIntent = deps.intentLog?.prepare({
+    const submitIntent = beforeSend(request, () => deps.intentLog?.prepare({
       runId: request.runId,
       kind: "provider.submit",
       key: intentKey,
@@ -492,25 +517,36 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
         idempotencyKey: dispatchInput.idempotencyKey,
       },
       fencingEpoch,
-    });
-    if (submitIntent) deps.intentLog!.commit(submitIntent.intentId, { fencingEpoch });
+    }));
+    if (submitIntent) beforeSend(request, () => deps.intentLog!.commit(submitIntent.intentId, { fencingEpoch }));
 
     return observeGenerationSubmission(async () => {
       let durableId: string | undefined;
       let canQuery = false;
-      const dispatch = () => withPaidReceiptWriter((receipt) => {
-        if (durableId || !deps.persistAcceptance) return;
+      let saving: Promise<void> | undefined;
+      // 供应商那一路回话时当场开始存；派发结束（成败都算）先等它存完，再往下判这次提交落在哪一档。
+      const dispatch = async () => {
         try {
-          assertOwned();
-        } catch (error) {
-          deps.onFencedReceipt?.(receipt);
-          throw error;
+          return await withPaidReceiptWriter((receipt) => {
+            if (saving || !deps.persistAcceptance) return;
+            try {
+              assertOwned();
+            } catch (error) {
+              deps.onFencedReceipt?.(receipt);
+              throw error;
+            }
+            const accept = () => {
+              durableId = receipt.taskId;
+              canQuery = Boolean(receipt.source === "script" ? receiptQueryMapping(receipt) : receipt.remoteTaskId);
+              recordAcceptance(durableId);
+            };
+            saving = Promise.resolve(deps.persistAcceptance(receipt, dispatchInput, accept)).then(accept);
+            saving.catch(() => undefined); // 由下面的 await 如实抛出
+          }, () => deps.dispatch(dispatchInput));
+        } finally {
+          await saving;
         }
-        deps.persistAcceptance(receipt, dispatchInput);
-        durableId = receipt.taskId;
-        canQuery = Boolean(receipt.source === "script" ? receiptQueryMapping(receipt) : receipt.remoteTaskId);
-        recordAcceptance(durableId);
-      }, () => deps.dispatch(dispatchInput));
+      };
 
       let response: ProviderDispatchResult;
       try {

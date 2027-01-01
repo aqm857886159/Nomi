@@ -1,5 +1,5 @@
 // 软件里的更新：查 → 下 → 重启装上，和界面上三个按钮走同一组口子（window.nomiDesktop.update）。
-// 只给 windows-installer-scenarios.mjs 的 A17 用；按钮本身长什么样、点不点得动，另有走查管。
+// 只给 windows-installer-scenarios.mjs 的 A17–A19 用；弹窗怎么点，见 user-steps.mjs。
 import { clearTimeout, setTimeout } from 'node:timers'
 import { URL } from 'node:url'
 

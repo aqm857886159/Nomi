@@ -3,7 +3,7 @@ import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
 import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { maskResidentSensitiveText, redactResidentSensitiveText } from '../resident/residentToolText'
-import { undoSurfaceOf } from '../resident/residentToolDisplay'
+import { isReadOnlyToolName, undoSurfaceOf } from '../resident/residentToolDisplay'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
 //
@@ -26,6 +26,7 @@ import type {
   LaneApprovalNote,
   LaneCanvasReference,
   LaneContextUsage,
+  LaneMetric,
   LanePart,
   LanePendingApproval,
   LaneProjection,
@@ -128,7 +129,14 @@ function partShares(parts: NonNullable<LaneContextUsage['parts']>, percent: numb
 }
 
 /** 主进程量好的数 → 圈和弹窗能印的字。没有的数就缺着，绝不画 0。 */
-function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: LaneViewModelLabels): ContextUsage {
+function contextUsageOf({ context, cost, turnId, turnCost, projectCost }: LaneProjection['usage'], labels: LaneViewModelLabels, lastInput?: string): ContextUsage {
+  const estimate = (metric?: LaneMetric): ContextUsage['cost'] => {
+    if (!metric) return undefined
+    if (metric.state === 'known') return { amount: labels.formatCost(metric.value) }
+    if (metric.state === 'not-applicable') return metric.reason === 'local-assistant' ? 'local' : undefined
+    // 新开空对话没有应计项。旧投影只给会话一项，仍保留原来的未知态。
+    return metric.reason === 'no-settled-turn' && projectCost ? undefined : 'unknown'
+  }
   const { tokens, capacity, parts, tidyCost } = context
   const known = tokens.state === 'known'
   const percent = known && capacity ? Math.min(100, Math.round((tokens.value / capacity) * 100)) : undefined
@@ -138,12 +146,13 @@ function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: Lane
     ...(known ? { used: labels.formatTokens(tokens.value) } : {}),
     ...(context.full ? { full: true as const } : {}),
     ...(percent === undefined || !parts ? {} : { parts: partShares(parts, percent) }),
-    // 不按量收费的模型整行不画：界面不谈钱，也不替它说「免费」。
-    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? { amount: labels.formatCost(cost.value) } : 'unknown' as const }),
+    // 整理后原话可能不在这一页；还看得见时，旧回执不能冒充新一句。
+    turnCost: turnId && (!lastInput || turnId === lastInput) ? estimate(turnCost) : undefined,
+    cost: estimate(cost),
+    projectCost: estimate(projectCost),
     tidyAt: context.tidyAt,
-    // 是个大概数：不到一分钱也写一分，不写成 0。
     tidyCost: tidyCost === 'nothing' ? tidyCost
-      : tidyCost.state === 'known' ? { amount: labels.formatCost(Math.max(0.01, tidyCost.value)) }
+      : tidyCost.state === 'known' ? { amount: labels.formatCost(tidyCost.value) }
         : tidyCost.state === 'unknown' ? 'unknown' : 'free',
   }
 }
@@ -271,7 +280,7 @@ function mergeAssistantTextPerTurn(
 }
 
 /** 原生文件/终端工具名集合（无结构化信封时走清洗兜底摘要）。 */
-const NATIVE_TOOL_NAMES = new Set(['read', 'ls', 'grep', 'find', 'edit', 'write', 'bash'])
+const NATIVE_TOOL_NAMES = new Set(['read', 'ls', 'grep', 'find', 'edit', 'write', 'bash', 'powershell'])
 
 /** 收据七态里，「结果回来了」只有三种可能：成了 / 被闸拒了 / 坏了。 */
 function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {
@@ -297,7 +306,7 @@ function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {
  */
 function laneApprovalWasAnswer(note: LaneApprovalNote, args: unknown): boolean {
   if (note.decision === 'answered') return true
-  return note.decision === 'denied' && parseQuestionSheet(args) !== undefined
+  return note.decision === 'denied' && Boolean(note.reason) && parseQuestionSheet(args) !== undefined
 }
 
 /**
@@ -402,7 +411,7 @@ export function laneViewModel(
         }
       })
       const chips = [...fileChips, ...(skillChip ? [skillChip] : []), ...canvasChips]
-      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(chips.length ? { chips } : {}) })
+      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(part.pointed ? { pointed: part.pointed } : {}), ...(chips.length ? { chips } : {}) })
       continue
     }
     if (part.kind === 'assistant-text') {
@@ -470,6 +479,9 @@ export function laneViewModel(
       }
       const text = laneToolTextOf(toolCall)
       const undone = meta?.nextAction?.undone
+      // 读到了、文件和命令跑完没报错，就是做完了；别的动作自己说结果，没说就是不知道。
+      const outcome = isError ? undefined : meta?.nextAction?.outcome
+        ?? (NATIVE_TOOL_NAMES.has(toolName) || isReadOnlyToolName(toolName, args) ? 'done' : undefined)
       let failureEnvelope = isError ? meta?.failure : undefined
       let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
       // 展开体和「没做成」那一行写的都是它：整段原因，字段一条一行。
@@ -495,11 +507,14 @@ export function laneViewModel(
       push({
         kind: 'tool',
         receipt: denial !== undefined
-          ? laneApprovalWasAnswer(denial, args) && denial.reason
-            ? { ...withoutSummary, status: 'output-denied', answered: true as const,
-                label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
+          ? laneApprovalWasAnswer(denial, args)
+            // 没带原话的，是他在输入框里打字答的：那句话就是下面那条消息，这一行只说「已回答」。
+            ? { ...withoutSummary, status: 'output-denied', answered: true as const, label: labels.answered,
+                ...(denial.reason ? { summary: redactResidentSensitiveText(denial.reason) } : {}), trailing: '' }
             : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
-          : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+          // 摘要说的是打算做什么。没做成的不留它，只留结果那个词。
+          : { ...(isError || (outcome && outcome !== 'done') ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(outcome ? { outcome } : {}),
             ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
@@ -525,7 +540,7 @@ export function laneViewModel(
     ...(projection.retry ? { retry: projection.retry } : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
-    usage: contextUsageOf(projection.usage, labels),
+    usage: contextUsageOf(projection.usage, labels, turnId),
   }
 }
 

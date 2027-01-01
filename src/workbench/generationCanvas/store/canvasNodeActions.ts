@@ -2,6 +2,7 @@ import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboa
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveAspectUpdates, resolveInsertionPosition } from './resolveInsertionPosition'
+import { makeRoomForGrownResult } from './makeRoomForGrownResult'
 import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoints } from './canvasVisibleArea'
 import { createCanvasTidyActions } from './canvasTidyActions'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
@@ -12,7 +13,7 @@ import { assignClonedShotIndexes, backfillShotIndexes, changesShotIdentity, isSh
 import { textNodeBody, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { buildCanvasNode } from '../../../../electron/shared/canvas/canvasNodeFactory'
 import { RENDERER_NODE_FACTORY_DEPS } from './rendererNodeFactoryDeps'
-import { CLIPBOARD_OFFSET, createClipboardNodeId, createNodeId } from './canvasIds'
+import { CLIPBOARD_OFFSET, createNodeId } from './canvasIds'
 import { bumpPersistRevision, isCategoryId, shouldEmitCanvasMutation, shouldPersistCanvasMutation } from './canvasGuards'
 import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration, pushUndoSnapshot, sealUndoStep } from '../events/canvasPatchHistory'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
@@ -154,7 +155,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
           : { area, areaSize: undefined }
         const stageArea = autoSelected ? stageCanvasRect(categoryId, view) : null
         nextNode.position = resolveInsertionPosition(
-          input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area,
+          nextNode, requested, siblings, 6, bounds.area, bounds.areaSize, stageArea, area,
           autoSelected ? landing?.preferred : undefined,
         )
       }
@@ -219,6 +220,8 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
         emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
       }
     }
+    // 量到媒体尺寸（不是他的编辑）：卡可能这会儿才长高。
+    if (options?.history === false && 'meta' in patch) makeRoomForGrownResult(set, get, existing)
   },
   updateNodes: (updates) => {
     const currentState = get()
@@ -286,7 +289,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       else delete node.resultStackSide
     })
   },
-  setNodeMainResult: (nodeId, identity, meta) => {
+  setNodeMainResult: (nodeId, identity, meta, dimensions) => {
     const existing = get().nodes.find((node) => node.id === nodeId)
     if (!existing || (existing.result && resultIdentity(existing.result) === identity)) return
     const lifecycle = setNodeMainResultPatch(existing, identity)
@@ -301,8 +304,8 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       Object.assign(state, getHistoryFlags())
     })
     emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
+    if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected, ...(dimensions ? { media: { dimensions } } : {}) })
     sealUndoStep(selected)
-    if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected })
   },
   ...createBodyActions(set, get, store),
   setNodeText: (nodeId, text, mode = 'replace') => {
@@ -431,22 +434,15 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     // 变体落点经同分类避让：默认贴在原卡右下 +40，被占则螺旋挪开，不压住原卡或邻卡。
     const dupSiblings = state.nodes.filter((candidate) => (candidate.categoryId || 'shots') === (node.categoryId || 'shots'))
     const preferredDupPosition = { x: node.position.x + 40, y: node.position.y + 40 }
-    let dupPosition = resolveInsertionPosition(node.kind, preferredDupPosition, dupSiblings, 6, null, occupiedSize(node))
+    let dupPosition = resolveInsertionPosition(node, preferredDupPosition, dupSiblings)
     // Keep a duplicate in the usable canvas when the first free spiral slot
     // happens to be above/left of the origin. The below-source fallback still
     // goes through the shared collision resolver and preserves spacing.
     if (dupPosition.x < 0 || dupPosition.y < 0) {
-      dupPosition = resolveInsertionPosition(
-        node.kind,
-        { x: node.position.x, y: node.position.y + resolveNodeVisualSize(node).height + 48 },
-        dupSiblings,
-        6,
-        null,
-        occupiedSize(node),
-      )
+      dupPosition = resolveInsertionPosition(node, { x: node.position.x, y: node.position.y + resolveNodeVisualSize(node).height + 48 }, dupSiblings)
     }
     const nextNode = createGenerationNode({
-      id: createNodeId(node.kind),
+      id: createNodeId(),
       kind: node.kind,
       title: node.title,
       prompt: node.prompt,
@@ -472,7 +468,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       .filter((edge) => edge.target === nodeId)
       .map((edge, index) => ({
         ...structuredClone(edge),
-        id: createEdgeId(edge.source, copiedNode.id, edge.order ?? index),
+        id: createEdgeId(edge.source, copiedNode.id, index),
         target: copiedNode.id,
       }))
     pushUndoSnapshot(state)
@@ -540,16 +536,13 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     // 固定偏移会直接压上去）。比同分类——目标分类 id，不是源分类。
     const copySiblings = get().nodes.filter((candidate) => (candidate.categoryId || 'shots') === (id || 'shots'))
     const copyPosition = resolveInsertionPosition(
-      source.kind,
+      source,
       { x: source.position.x + CLIPBOARD_OFFSET, y: source.position.y + CLIPBOARD_OFFSET },
       copySiblings,
-      6,
-      null,
-      occupiedSize(source),
     )
     const copiedNode: GenerationCanvasNode = {
       ...rest,
-      id: createClipboardNodeId(source.id),
+      id: createNodeId(),
       title: source.title ? i18n.t('generationCommon.whiteboard.copyName', { name: source.title }) : source.title,
       position: copyPosition,
       categoryId: id,

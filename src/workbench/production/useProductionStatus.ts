@@ -1,3 +1,4 @@
+import { userFailureText } from '../observability/userText'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -95,13 +96,13 @@ export function useProductionStatus(options: { enabled?: boolean } = {}) {
   const actionInFlightRef = React.useRef(false)
   const [failure, setFailure] = React.useState<{ identity: string; message: string } | null>(null)
   const identity = production.run ? `production-run:${production.run.projectId}:${production.run.runId}` : ''
-  const reportFailure = React.useCallback((error: unknown, reason: string) => {
+  const reportFailure = React.useCallback((error: unknown, reason: Parameters<typeof userFailureText>[0]) => {
     notify({
       identity, reason, level: 'inline', type: 'error',
-      message: `${t(reason)}: ${error instanceof Error ? error.message : String(error)}`,
+      message: userFailureText(reason, error),
       present: (message) => setFailure({ identity, message }),
     })
-  }, [identity, t])
+  }, [identity])
   const unknownJob = React.useMemo(
     () => production.run?.jobs.find((job) => productionJobOpenAs(job.status) === 'needs_reconcile'),
     [production.run],
@@ -216,7 +217,7 @@ export function useProductionStatus(options: { enabled?: boolean } = {}) {
               if (decision.action !== 'ask' || !await confirmGenerationResend({ resultUnknown: decision.resultUnknown, kind: 'other', nodeDeleted })) return
               for (const entry of decision.release) await releaseUnknownSubmission(run.projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
               await useProductionRunStore.getState().loadRun(run.projectId, run.runId)
-            } catch (error) { reportFailure(error, 'generationCommon.observability.releaseConfirm.failed') }
+            } catch (error) { reportFailure(error, 'generationCommon.observability.releaseConfirm.unconfirmed') }
           }
           const target = resolveUnknownCanvasTarget(run, targetJob, useGenerationCanvasStore.getState())
           if (action === 'abandon-unknown') {
@@ -431,10 +432,10 @@ export function useProductionStatus(options: { enabled?: boolean } = {}) {
           const openSettings = await confirmDialog({
             title: incompletePolicy
               ? t('generationCommon.production.gate.missingPolicyFallbackTitle')
-              : t('generationCommon.production.gate.failed'),
+              : t('generationCommon.production.runPanel.aria'),
             message: incompletePolicy
               ? t('generationCommon.production.gate.missingPolicyMessage')
-              : error instanceof Error ? error.message : String(error),
+              : userFailureText('generationCommon.production.gate.failed', error),
             confirmLabel: incompletePolicy
               ? t('generationCommon.production.gate.openProductionPolicy')
               : t('generationCommon.production.gate.openSettings'),

@@ -14,6 +14,11 @@ function center(node: GenerationCanvasNode): { x: number; y: number } {
   return { x: node.position.x + size.width / 2, y: node.position.y + size.height / 2 }
 }
 
+function pastedNodes(originals: readonly GenerationCanvasNode[]) {
+  const originalIds = new Set(originals.map((node) => node.id))
+  return useGenerationCanvasStore.getState().nodes.filter((node) => !originalIds.has(node.id))
+}
+
 describe('Cmd/Ctrl+V pastes the cluster centred on the pointer placement', () => {
   beforeEach(() => {
     useGenerationCanvasStore.getState().restoreSnapshot({
@@ -29,7 +34,7 @@ describe('Cmd/Ctrl+V pastes the cluster centred on the pointer placement', () =>
     store.selectNodes(['a', 'b'])
     store.copySelectedNodes()
     store.pasteNodes({ x: -900, y: 50 }, CENTER_PLACEMENT_ANCHOR)
-    const pasted = useGenerationCanvasStore.getState().nodes.filter((node) => node.id.includes('-copy-'))
+    const pasted = pastedNodes(store.nodes)
     const left = Math.min(...pasted.map((node) => node.position.x))
     const right = Math.max(...pasted.map((node) => node.position.x + resolveNodeVisualSize(node).width))
     const top = Math.min(...pasted.map((node) => node.position.y))
@@ -55,7 +60,7 @@ describe('Cmd/Ctrl+V pastes the cluster centred on the pointer placement', () =>
     // Pointer was on the left half of the source node near the left edge of the stage.
     store.pasteNodes({ x: 200, y: 280 }, CENTER_PLACEMENT_ANCHOR, { visibleBounds, zoom: 1 })
     const state = useGenerationCanvasStore.getState()
-    const pasted = state.nodes.filter((node) => node.id.includes('-copy-'))
+    const pasted = pastedNodes(store.nodes)
     expect(pasted).toHaveLength(1)
     const copy = pasted[0]!
     const src = state.nodes.find((node) => node.id === 'src')!
@@ -87,7 +92,7 @@ describe('Cmd/Ctrl+V pastes the cluster centred on the pointer placement', () =>
     store.copySelectedNodes()
     const visibleBounds = { x: 0, y: 0, width: 1372, height: 812 }
     store.pasteNodes({ x: 30, y: 260 }, CENTER_PLACEMENT_ANCHOR, { visibleBounds, zoom: 1 })
-    const copy = useGenerationCanvasStore.getState().nodes.find((node) => node.id.includes('-copy-'))!
+    const [copy] = pastedNodes(store.nodes)
     const copySize = resolveNodeVisualSize(copy)
     expect(copy.position.x).toBeGreaterThanOrEqual(visibleBounds.x)
     expect(copy.position.x + copySize.width / 2 - 300).toBeGreaterThanOrEqual(visibleBounds.x)
@@ -108,7 +113,7 @@ describe('interactive paste in the measured viewport', () => {
     store.pasteNodes(point, CENTER_PLACEMENT_ANCHOR, {
       visibleBounds: { x: 0, y: 0, width: width / zoom, height: height / zoom }, zoom,
     })
-    return useGenerationCanvasStore.getState().nodes.filter((node) => node.id.includes('-copy-'))
+    return pastedNodes(nodes)
   }
 
   it.each([

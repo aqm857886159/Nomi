@@ -259,6 +259,7 @@ function useEditingReceiptFlow({ undone = false, failed = false }: { undone?: bo
           action: 'timeline',
           label: t('agentResident.toolTimelineWrite'),
           status: 'output-available',
+          outcome: 'done',
           toolCallId: 'lab-partial',
           ownRow: true,
           summary: partialLine,
@@ -276,6 +277,7 @@ function useEditingReceiptFlow({ undone = false, failed = false }: { undone?: bo
         action: 'timeline',
         label: t('agentResident.toolTimelineWrite'),
         status: 'output-available',
+        outcome: 'done',
         toolCallId: undone ? 'lab-undone' : 'lab-done',
         ownRow: true,
         changes: 3,
@@ -345,7 +347,7 @@ function EditingComposerPanel({ focused = false, typing = false }: { focused?: b
         focused: focused || typing,
         draft,
         onAddFile: () => undefined,
-        onAddReference: () => undefined,
+        onPoint: () => undefined,
       }}
       card={{
         title: t('timelinePreview.rightCard.wholeFilm'),

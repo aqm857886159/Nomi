@@ -365,6 +365,12 @@ export const zhGenerationCommon = {
     },
     minimapAria: '画布缩略导航',
   },
+  queueJump: {
+    shot: '先生成这镜',
+    card: '先生成这张',
+    hint: '排队中，点一下排到最前，不会多发一次',
+    aria: '{{label}}。{{hint}}',
+  },
   observability: {
     // 错误卡的动作按钮。main = 当主按钮时的说法，alt = 降为次要小字时的说法。
     action: {
@@ -382,6 +388,7 @@ export const zhGenerationCommon = {
       editReferences: { main: '去改参考', alt: '去改参考' },
     },
     releaseConfirm: {
+      unconfirmed: '没能确认是否已记录核对结果',
       failed: '没能记录你的核对结果，这一镜还没有放行。再点一次。',
       blockedKeepOpen: '{{reason}}。这次没有重新发送，上一笔待核对任务仍保留。',
       catalogUnloaded: '还没读取到当前模型状态，请稍后再试',
@@ -541,6 +548,11 @@ export const zhGenerationCommon = {
       modelNotPublished: { reason: '这个模型还没发布', hint: '到模型接入把 {{subject}} 发布，再生成。' },
       modelDisabled: { reason: '{{subject}} 已停用', reason_removed: '{{subject}} 已删除', reason_removedProvider: '原来的服务商已删除', hint: '到模型接入把它打开，再生成。', hint_removed: '换一个模型，再生成。', hint_removedProvider: '换一个模型，再生成。' },
       modelPaused: { reason: '{{subject}} 暂时停用', hint: '换一个能接着做，这一次没有发出去。' },
+      unfitModel: {
+        reason: '{{subject}} 做不了这一步', reason_vision: '{{subject}} 看不了图', reason_transcribe: '{{subject}} 听不了对白', reason_noVision: '还没有能读图的模型', reason_noTranscribe: '还没有能转写对白的模型',
+        hint: '换一个模型，再试一次。', hint_vision: '在拆解表下面换一个能读图的，再拆一次。', hint_transcribe: '在拆解表下面换一个能转写的，再拆一次。', hint_noVision: '到模型接入打开一个，再拆一次。', hint_noTranscribe: '到模型接入打开一个，再拆一次。',
+      },
+      priceChanged: { reason: '报价变了，先停在这里', hint: '后面的没有再发。再点一次接着来：已经读到的不会重读，剩下的按新报价来。' },
       requestHeaderInvalid: { reason: '密钥或请求头里有发不出去的字符', hint: '到模型接入检查密钥和请求头，改掉中文或全角字符。' },
       connectorInvalid: { reason: '这条接入的配置不完整', hint: '到模型接入补齐地址和请求写法，再生成。' },
       referenceLimitExceeded: {
@@ -592,6 +604,7 @@ export const zhGenerationCommon = {
         detail: '这次生成结束时没有带回任何错误信息——这是 Nomi 这侧的缺口，不是你的操作问题。请用这张卡片上的「反馈此问题」把它发给我们，技术详情里是我们目前能拿到的全部线索。',
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
+      generationPriceChanged: '原报价已失效，这一镜没发。请在重试前查看新报价。',
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
       nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
@@ -1034,6 +1047,7 @@ export const zhGenerationCommon = {
     sourceVideo: '源视频',
     missingVideoUrl: '服务器没有返回视频 URL',
     imageOnly: '只能选择图片文件',
+    referenceFailed: '没能添加参考素材',
     videoOnly: '只能选择视频文件',
     missingImageUrl: '服务器没有返回图片 URL',
     audioOnly: '只能选择音频文件',
@@ -1699,6 +1713,7 @@ export const zhGenerationCommon = {
     blocked: ' · {{count}} 个被拦（看 ⚠）',
     cancel: '取消',
     generate: '生成',
+    runFailed: '没有拿到生成结果',
     authorizationFailed: '生成授权失败',
     waitingUpstream: '{{count}} 个在等上游参考（参考卡）先生成',
     cyclicReferences: '{{count}} 个存在循环引用',
@@ -1816,7 +1831,6 @@ export const zhGenerationCommon = {
     saveWorkflow: '保存为流程',
     shortSaveWorkflow: '存流程',
     shortGroup: '编组',
-    askNomi: '交给助手',
     defaultWorkflowName_one: '流程 · {{count}} 个节点',
     defaultWorkflowName_other: '流程 · {{count}} 个节点',
     workflowSaved: '已保存流程「{{name}}」',
@@ -1960,7 +1974,7 @@ export const zhGenerationCommon = {
     },
     gate: {
       approve: '批准并继续',
-      failed: '确认没有生效',
+      failed: '没能确认当前制作状态',
       openSettings: '打开自动化设置',
       openProductionPolicy: '接入模型',
       missingPolicyTitle: '还有 {{count}} 项没接入',
@@ -2021,7 +2035,7 @@ export const zhGenerationCommon = {
       notFoundTitle: '确认供应商没有这项任务？',
       notFoundMessage: '确认后 Nomi 会记录“未找到”，继续保持暂停；不会自动重新提交。',
       confirmNotFound: '确认未找到',
-      failed: '对账没有生效',
+      failed: '没能确认对账结果',
     },
     roughCut: {
       title: '确认粗剪审看结果',
@@ -2165,7 +2179,7 @@ export const zhGenerationCommon = {
     },
   },
   savePrompt: {
-    saveFailed: '存入提示词库失败：{{message}}',
+    saveFailed: '存入提示词库失败',
     imageType: '图片提示词',
     videoType: '视频提示词',
     title: '保存提示词',
@@ -2178,7 +2192,8 @@ export const zhGenerationCommon = {
   error: {
     surface: {
       playback: { reason: '这段素材播放不了。', hint: '请确认原素材还能打开，再回到时间轴播放。' },
-      shotTable: { reason: '镜头表没有生成。', hint: '请检查源素材，再重新拆解。' },
+      shotTable: { reason: '这次没拆成。', hint: '请检查源素材，再重新拆解。' },
+      shotTableDialogue: { reason: '画面拆好了，对白没取到。', hint: '在拆解表下面换一个转写模型，再拆一次。已经读到的镜不会重读。' },
       rewrite: { reason: '这次没有得到可用的改写结果。', hint: '可以修改要求后再试一次。' },
     },
     /** 任务报成功但产物是空的：按类型说清缺的是哪一样，别让用户对着「失败」猜。 */
@@ -2245,7 +2260,7 @@ export const zhGenerationCommon = {
     referenceTotalTooLong: '{{media}}合计不能超过 {{seconds}} 秒，请裁短或移除部分素材。',
     unsupportedNodeKind: '暂不支持「{{kind}}」类型节点的生成',
     upstreamFailed: '上游「{{title}}」本批生成失败,本节点未执行',
-    relayFrameFailed: '视频接力抽帧失败：{{reason}}',
+    relayFrameFailed: '视频接力抽帧失败',
     relayNoExtractor: '视频接力失败：当前环境不支持抽帧（需桌面端）',
     relayNoLastFrame: '视频接力失败：未能从源视频取到尾帧',
     videoNodeNeedsUpstream: '视频节点缺少上游真实图片或视频资产 URL。请先生成或选择首帧/参考图后再生成视频。',
@@ -2623,6 +2638,12 @@ export const enGenerationCommon = {
     },
     minimapAria: 'Canvas minimap navigation',
   },
+  queueJump: {
+    shot: 'Generate this shot first',
+    card: 'Generate this one first',
+    hint: 'Queued. Click to move it to the front. It will not be sent twice',
+    aria: '{{label}}. {{hint}}',
+  },
   observability: {
     action: {
       reconcile: { main: 'View task', alt: 'View in task center first' },
@@ -2639,6 +2660,7 @@ export const enGenerationCommon = {
       editReferences: { main: 'Edit references', alt: 'Edit references' },
     },
     releaseConfirm: {
+      unconfirmed: 'Could not confirm whether your check was saved.',
       failed: 'Your check could not be recorded, so this shot was not released. Try again.',
       blockedKeepOpen: '{{reason}}. Nothing new was sent, and the previous unconfirmed task is still kept.',
       catalogUnloaded: 'Could not verify the current model status yet. Try again in a moment',
@@ -2797,6 +2819,11 @@ export const enGenerationCommon = {
       modelNotPublished: { reason: 'This model is not published', hint: 'Publish {{subject}} in model access, then generate.' },
       modelDisabled: { reason: '{{subject}} is turned off', reason_removed: '{{subject}} was removed', reason_removedProvider: 'Its provider was removed', hint: 'Turn it on in model access, then generate.', hint_removed: 'Choose another model, then generate.', hint_removedProvider: 'Choose another model, then generate.' },
       modelPaused: { reason: '{{subject}} is paused for now', hint: 'Pick another model to keep going. This one was not sent.' },
+      unfitModel: {
+        reason: '{{subject}} can’t do this step', reason_vision: '{{subject}} can’t read images', reason_transcribe: '{{subject}} can’t transcribe speech', reason_noVision: 'No model can read images yet', reason_noTranscribe: 'No model can transcribe speech yet',
+        hint: 'Choose another model, then try again.', hint_vision: 'Pick one that can below the breakdown table, then run it again.', hint_transcribe: 'Pick one that can below the breakdown table, then run it again.', hint_noVision: 'Turn one on in model access, then run it again.', hint_noTranscribe: 'Turn one on in model access, then run it again.',
+      },
+      priceChanged: { reason: 'The estimate changed, so this stopped', hint: 'Nothing further was sent. Run it again to continue: what was already read is kept, and the rest uses the new estimate.' },
       requestHeaderInvalid: { reason: 'Bad characters in key or headers', hint: 'Check the key and headers in model access and remove non-ASCII characters.' },
       connectorInvalid: { reason: 'This connection is incomplete', hint: 'Complete its address and request format in model access, then generate.' },
       referenceLimitExceeded: {
@@ -2840,6 +2867,7 @@ export const enGenerationCommon = {
         detail: "This generation ended without carrying back any error information - that is a gap on Nomi's side, not something you did. Use \"Report this problem\" on this card to send it to us; the technical details hold everything we currently have.",
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
+      generationPriceChanged: 'The estimate expired. This shot wasn’t sent. Check the new estimate before retrying.',
       storyboardContentChanged: 'This shot changed, so it was not submitted',
       nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
@@ -3259,6 +3287,7 @@ export const enGenerationCommon = {
     sourceVideo: 'Source video',
     missingVideoUrl: 'The server did not return a video URL',
     imageOnly: 'Choose an image file',
+    referenceFailed: 'Could not add the reference.',
     videoOnly: 'Choose a video file',
     missingImageUrl: 'The server did not return an image URL',
     audioOnly: 'Choose an audio file',
@@ -3903,6 +3932,7 @@ export const enGenerationCommon = {
     blocked: ' · {{count}} blocked (see ⚠)',
     cancel: 'Cancel',
     generate: 'Generate',
+    runFailed: 'No generation result was received.',
     authorizationFailed: 'Generation authorization failed',
     waitingUpstream: '{{count}} waiting for upstream reference cards to generate first',
     cyclicReferences: '{{count}} have cyclic references',
@@ -4021,7 +4051,6 @@ export const enGenerationCommon = {
     saveWorkflow: 'Save as workflow',
     shortSaveWorkflow: 'Save flow',
     shortGroup: 'Group',
-    askNomi: 'Ask Nomi',
     defaultWorkflowName_one: 'Workflow · 1 node',
     defaultWorkflowName_other: 'Workflow · {{count}} nodes',
     workflowSaved: 'Saved workflow “{{name}}”',
@@ -4163,7 +4192,7 @@ export const enGenerationCommon = {
     },
     gate: {
       approve: 'Approve and continue',
-      failed: 'Approval did not take effect',
+      failed: 'Could not confirm the current production status.',
       openSettings: 'Open automation settings',
       openProductionPolicy: 'Connect models',
       missingPolicyTitle: '{{count}} not connected',
@@ -4224,7 +4253,7 @@ export const enGenerationCommon = {
       notFoundTitle: 'Confirm the provider has no such task?',
       notFoundMessage: 'Nomi will record “not found” and remain paused. It will not resubmit automatically.',
       confirmNotFound: 'Confirm not found',
-      failed: 'Reconciliation did not take effect',
+      failed: 'Could not verify the reconciliation result.',
     },
     roughCut: {
       title: 'Confirm rough-cut review',
@@ -4371,7 +4400,7 @@ export const enGenerationCommon = {
     },
   },
   savePrompt: {
-    saveFailed: 'Failed to save to prompt library: {{message}}',
+    saveFailed: 'Could not save to the prompt library.',
     imageType: 'Image prompt',
     videoType: 'Video prompt',
     title: 'Save prompt',
@@ -4384,7 +4413,8 @@ export const enGenerationCommon = {
   error: {
     surface: {
       playback: { reason: 'This clip could not be played.', hint: 'Check that the source file opens, then play it again in the timeline.' },
-      shotTable: { reason: 'The shot table could not be created.', hint: 'Check the source clip, then run the breakdown again.' },
+      shotTable: { reason: 'This breakdown did not finish.', hint: 'Check the source clip, then run the breakdown again.' },
+      shotTableDialogue: { reason: 'The shots are ready, but the dialogue is missing.', hint: 'Pick another transcription model below the breakdown table, then run it again. Shots already read are kept.' },
       rewrite: { reason: 'The rewrite did not produce a usable result.', hint: 'Try changing the instructions and running the edit again.' },
     },
     noText: 'The model task finished but returned no text content',
@@ -4452,7 +4482,7 @@ export const enGenerationCommon = {
     referenceTotalTooLong: '{{media}} exceeds {{seconds}} seconds in total. Trim or remove some clips.',
     unsupportedNodeKind: 'Generation isn\'t supported for "{{kind}}" nodes yet',
     upstreamFailed: 'Upstream "{{title}}" failed in this batch, so this node was not run',
-    relayFrameFailed: 'Couldn\'t extract the last frame for video relay: {{reason}}',
+    relayFrameFailed: 'Couldn\'t extract the last frame for video relay',
     relayNoExtractor: 'Video relay failed: frame extraction isn\'t available here (needs the desktop app)',
     relayNoLastFrame: 'Video relay failed: couldn\'t get the last frame from the source video',
     videoNodeNeedsUpstream: 'This video node has no upstream image or video asset URL. Generate or pick a first frame or reference image first, then generate the video.',

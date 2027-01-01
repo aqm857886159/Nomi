@@ -31,6 +31,9 @@ import type { HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./catal
 import { executeSynchronousAudioOperation } from "./audio/synchronousAudioResponse";
 import { withTimedSegments } from "./catalog/transcriptSegments";
 import { requestBinary, requestMultipart, VendorRequestError } from "./vendor/vendorHttp";
+import { buildNormalizedRecipe } from "./vendor/provenance";
+import { readTaskCostActual } from "./tasks/taskResultReading";
+import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
 
 const TTS_PATH = "/v1/audio/speech";
 const TRANSCRIBE_PATH = "/v1/audio/transcriptions";
@@ -68,14 +71,28 @@ async function runTextToSpeech(input: AudioTaskInput): Promise<TaskResult> {
   // 其余（缺省/binary，OpenAI 兼容裸音频字节）走下方通用路径。
   if (op.audioResponse === "ndjson-base64") return runDoubaoUnidirectionalTts(input, op);
   input.beforeDispatch?.();
-  const decoded = await executeSynchronousAudioOperation({ vendor, model, apiKey, request, operation: op, taskId });
-  const saved = await saveGeneratedAudio(input, decoded.bytes, `tts-${taskId}.${decoded.extension}`, decoded.contentType);
-  if (!saved) throw new Error(desktopT("dubbing.diskWriteFailed"));
-  return {
-    id: taskId, kind, status: "succeeded",
-    assets: [saved],
-    raw: { audio_url: saved.url, response_format: decoded.extension, byte_length: decoded.bytes.byteLength },
-  };
+  const recipe = buildNormalizedRecipe({ vendor, model, mappingId: trim((input.mapping as unknown as JsonRecord | null)?.id), request });
+  traceVendorRequested(input.projectId, { runId: taskId, nodeId: input.nodeId, recipe });
+  try {
+    const decoded = await executeSynchronousAudioOperation({ vendor, model, apiKey, request, operation: op, taskId });
+    const actualCost = decoded.rawResponse !== undefined
+      ? readTaskCostActual({ vendorKey: vendor.key, response: decoded.rawResponse, responseMapping: op.response_mapping ?? null }).actualCost
+      : undefined;
+    const saved = await saveGeneratedAudio(input, decoded.bytes, `tts-${taskId}.${decoded.extension}`, decoded.contentType);
+    if (!saved) throw new Error(desktopT("dubbing.diskWriteFailed"));
+    traceVendorCompleted(input.projectId, {
+      runId: taskId, nodeId: input.nodeId, status: "succeeded", assetCount: 1,
+      ...(actualCost ? { cost: actualCost } : {}),
+    });
+    return {
+      id: taskId, kind, status: "succeeded",
+      assets: [saved],
+      raw: { audio_url: saved.url, response_format: decoded.extension, byte_length: decoded.bytes.byteLength },
+    };
+  } catch (error) {
+    traceVendorCompleted(input.projectId, { runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0, thrown: error });
+    throw error;
+  }
 }
 
 // 豆包语音 2.0 配音（火山原生 unidirectional）。OpenAI 兼容套不进，故手搓（先例：runTranscribe 手搓 multipart）：
@@ -101,46 +118,54 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
 
   let audioBytes: Buffer;
   input.beforeDispatch?.();
+  const recipe = buildNormalizedRecipe({ vendor, model, mappingId: trim((input.mapping as unknown as JsonRecord | null)?.id), request });
+  traceVendorRequested(input.projectId, { runId: taskId, nodeId: input.nodeId, recipe });
   try {
-    // 豆包的 NDJSON 只是响应编解码差异，付费 POST 仍必须经过 vendorHttp 的统一出口：
-    // 新连接、响应上限、重定向规则和写出证据都由 requestBinary 负责。
-    audioBytes = (await requestBinary(
-      vendor,
-      apiKey,
-      "POST",
-      url,
-      {
-        "Content-Type": "application/json",
-        "X-Api-App-Id": appId,
-        "X-Api-Access-Key": accessKey,
-        "X-Api-Resource-Id": resourceId,
-      },
-      {},
-      body,
-      undefined,
-      { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true, acceptanceOperation: op },
-    )).bytes;
-  } catch (error: unknown) {
-    if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
-    if (error instanceof VendorRequestError && error.structured.httpStatus) {
-      throw Object.assign(new Error(desktopT("dubbing.httpError", {
-        vendor: vendor.key,
-        status: error.structured.httpStatus,
-        detail: error.structured.upstreamMsg || desktopT("common.noDetail"),
-      })), { cause: error });
+    try {
+      // 豆包的 NDJSON 只是响应编解码差异，付费 POST 仍必须经过 vendorHttp 的统一出口：
+      // 新连接、响应上限、重定向规则和写出证据都由 requestBinary 负责。
+      audioBytes = (await requestBinary(
+        vendor,
+        apiKey,
+        "POST",
+        url,
+        {
+          "Content-Type": "application/json",
+          "X-Api-App-Id": appId,
+          "X-Api-Access-Key": accessKey,
+          "X-Api-Resource-Id": resourceId,
+        },
+        {},
+        body,
+        undefined,
+        { maxResponseBytes: MAX_AUDIO_BYTES, paidSubmit: true, acceptanceOperation: op },
+      )).bytes;
+    } catch (error: unknown) {
+      if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
+      if (error instanceof VendorRequestError && error.structured.httpStatus) {
+        throw Object.assign(new Error(desktopT("dubbing.httpError", {
+          vendor: vendor.key,
+          status: error.structured.httpStatus,
+          detail: error.structured.upstreamMsg || desktopT("common.noDetail"),
+        })), { cause: error });
+      }
+      throw new Error(desktopT("dubbing.networkError", { vendor: vendor.key, detail: (error instanceof Error ? error.message : String(error)).slice(0, 256) }), { cause: error });
     }
-    throw new Error(desktopT("dubbing.networkError", { vendor: vendor.key, detail: (error instanceof Error ? error.message : String(error)).slice(0, 256) }));
+    checkpointAudioResponse({ vendor, model, modeId: kind, taskId, bytes: audioBytes, audio: { contentType: "audio/mpeg", format: "mp3", codec: "ndjson-base64" } });
+    const audio = decodeDoubaoNdjsonAudio(audioBytes.toString("utf8"));
+    if (audio.byteLength === 0) throw new Error(desktopT("dubbing.emptyAudio"));
+    const saved = await saveGeneratedAudio(input, audio, `tts-${taskId}.mp3`, "audio/mpeg");
+    if (!saved) throw new Error(desktopT("dubbing.diskWriteFailed"));
+    traceVendorCompleted(input.projectId, { runId: taskId, nodeId: input.nodeId, status: "succeeded", assetCount: 1 });
+    return {
+      id: taskId, kind, status: "succeeded",
+      assets: [saved],
+      raw: { audio_url: saved.url, response_format: "mp3" },
+    };
+  } catch (error) {
+    traceVendorCompleted(input.projectId, { runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0, thrown: error });
+    throw error;
   }
-  checkpointAudioResponse({ vendor, model, modeId: kind, taskId, bytes: audioBytes, audio: { contentType: "audio/mpeg", format: "mp3", codec: "ndjson-base64" } });
-  const audio = decodeDoubaoNdjsonAudio(audioBytes.toString("utf8"));
-  if (audio.byteLength === 0) throw new Error(desktopT("dubbing.emptyAudio"));
-  const saved = await saveGeneratedAudio(input, audio, `tts-${taskId}.mp3`, "audio/mpeg");
-  if (!saved) throw new Error(desktopT("dubbing.diskWriteFailed"));
-  return {
-    id: taskId, kind, status: "succeeded",
-    assets: [saved],
-    raw: { audio_url: saved.url, response_format: "mp3" },
-  };
 }
 
 /** 配音 / 音乐 / 音效的字节进项目只有这一处：生成产物、期望音频（runtime 已在发请求前保证有项目号）。没写进去回 null。 */
@@ -206,39 +231,59 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
   };
   const built = buildProfileHttpRequest({ vendor, model, apiKey, request, operation: op });
   const context = templateContext(request, model, apiKey, {}, op);
-  const executed = await executeMultipartOperation({
-    multipart,
-    context,
-    resolveFile: async () => audio,
-    send: async (form) => {
-      const headers = Object.fromEntries(Object.entries(built.headers).filter(([key]) => key.toLowerCase() !== "content-type"));
-      // 表单已齐。拒发要原样上抛，不能被下面的网络错误翻译吃掉。
-      input.beforeDispatch?.();
-      try {
-        return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true, acceptanceOperation: op });
-      } catch (error: unknown) {
-        if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
-        if (error instanceof VendorRequestError && error.structured.httpStatus) {
-          // 原错误挂在 cause 上（同 `dubbing.httpError`）：供应商当场说了「不」这件事由它带着走，丢了就会被当成「结果未知」锁住这一镜。
-          throw Object.assign(new Error(desktopT("transcribe.httpError", {
-            vendor: vendor.key,
-            status: error.structured.httpStatus,
-            detail: error.structured.upstreamMsg || desktopT("common.noDetail"),
-          })), { cause: error });
+  const recipe = buildNormalizedRecipe({ vendor, model, mappingId: trim((input.mapping as unknown as JsonRecord | null)?.id), request });
+  let traced = false;
+  let actualCost: ReturnType<typeof readTaskCostActual>["actualCost"];
+  try {
+    const executed = await executeMultipartOperation({
+      multipart,
+      context,
+      resolveFile: async () => audio,
+      send: async (form) => {
+        const headers = Object.fromEntries(Object.entries(built.headers).filter(([key]) => key.toLowerCase() !== "content-type"));
+        // 表单已齐。拒发要原样上抛，不能被下面的网络错误翻译吃掉。
+        input.beforeDispatch?.();
+        traced = true;
+        traceVendorRequested(input.projectId, { runId: taskId, nodeId: input.nodeId, recipe });
+        try {
+          return await requestMultipart(vendor, apiKey, built.url, headers, built.query, form, undefined, { paidSubmit: true, acceptanceOperation: op });
+        } catch (error: unknown) {
+          if (isRedirectRefusal(error)) throw Object.assign(new Error(desktopT("network.credentialRedirect")), { cause: error });
+          if (error instanceof VendorRequestError && error.structured.httpStatus) {
+            // 原错误挂在 cause 上（同 `dubbing.httpError`）：供应商当场说了「不」这件事由它带着走，丢了就会被当成「结果未知」锁住这一镜。
+            throw Object.assign(new Error(desktopT("transcribe.httpError", {
+              vendor: vendor.key,
+              status: error.structured.httpStatus,
+              detail: error.structured.upstreamMsg || desktopT("common.noDetail"),
+            })), { cause: error });
+          }
+          throw new Error(desktopT("transcribe.networkError", { vendor: vendor.key, detail: (error instanceof Error ? error.message : String(error)).slice(0, 256) }), { cause: error });
         }
-        throw new Error(desktopT("transcribe.networkError", { vendor: vendor.key, detail: (error instanceof Error ? error.message : String(error)).slice(0, 256) }));
-      }
-    },
-  });
-  // 出口统一成带 segments 的同一形状：只回逐词时间戳的家（ElevenLabs Scribe）在这里收成句段，
-  // 读的人（拆解分镜头、音频节点导 SRT）只认 segments 一种（见 catalog/transcriptSegments.ts）。
-  const json = withTimedSegments(executed.response);
-  const text = firstMappedString(json, (op.response_mapping || null) as JsonRecord | null, "text")
-    || firstString(isJsonRecord(json) ? json.text : undefined);
-  // 供应商答了、只是没有字（静音、太短）：不是「结果未知」，标成「答了、没落成」，这一镜能直接再试，不用先去对账。
-  if (!text) throw withResultLandingEvidence(new Error(desktopT("transcribe.noText")));
-  const raw = isJsonRecord(json) && !firstString(json.text) ? { ...json, text } : json;
-  return { id: taskId, kind, status: "succeeded", assets: [], raw };
+      },
+    });
+    actualCost = readTaskCostActual({ vendorKey: vendor.key, response: executed.response, responseMapping: (op.response_mapping || null) as JsonRecord | null }).actualCost;
+    // 出口统一成带 segments 的同一形状：只回逐词时间戳的家（ElevenLabs Scribe）在这里收成句段，
+    // 读的人（拆解分镜头、音频节点导 SRT）只认 segments 一种（见 catalog/transcriptSegments.ts）。
+    const json = withTimedSegments(executed.response);
+    const text = firstMappedString(json, (op.response_mapping || null) as JsonRecord | null, "text")
+      || firstString(isJsonRecord(json) ? json.text : undefined);
+    // 供应商答了、只是没有字（静音、太短）：不是「结果未知」，标成「答了、没落成」，这一镜能直接再试，不用先去对账。
+    if (!text) throw withResultLandingEvidence(new Error(desktopT("transcribe.noText")));
+    const raw = isJsonRecord(json) && !firstString(json.text) ? { ...json, text } : json;
+    traceVendorCompleted(input.projectId, {
+      runId: taskId, nodeId: input.nodeId, status: "succeeded", assetCount: 0,
+      ...(actualCost ? { cost: actualCost } : {}),
+    });
+    return { id: taskId, kind, status: "succeeded", assets: [], raw };
+  } catch (error) {
+    if (traced) {
+      traceVendorCompleted(input.projectId, {
+        runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0, thrown: error,
+        ...(actualCost ? { cost: actualCost } : {}),
+      });
+    }
+    throw error;
+  }
 }
 
 /** 从请求里找参考音频 URL（whisper 的 file 来源）。档案 input(file/reference_audio_urls) + camelCase 兜底。 */

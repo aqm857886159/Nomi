@@ -21,23 +21,6 @@ const GLOBAL_INPUTS = [
   /^tests\/ux\/design-lab\/(?:vite\.lab\.config|labStates|labPage)\./,
 ]
 
-// 再加画面会读到的其余文件。这段时间里没动过它们，就不用打包、不用拍。具体影响哪几格由打包出来的真实依赖图算；
-// 图里有哪个文件这里没认领，对照当场点名判红（unclaimedInputs），所以漏一处不会变成「没比所以没变」。
-const PICTURE_INPUTS = [
-  ...GLOBAL_INPUTS,
-  /^tests\/ux\/(?:design-lab|fixtures\/b3-refs)\//,
-  /^(?:src|electron\/(?:shared|catalog))\/(?!.*\.md$)/,
-  /^electron\/(?:assets\/mediaTypes|connectors\/(?:referenceSearch|__fixtures__\/[^/]+)|desktopLocale|desktopStrings|jsonUtils)\.(?:ts|json)$/,
-  /^electron\/productionRun\/(?:budgetLedger|productionPolicyReadiness|productionRunTypes)\.ts$/,
-  /^evals\/director\/(?:cardSchema\.ts|cards\/all\.json|s1OraclePlans\.ts)$/,
-  /^resources\/onboarding-demo\//,
-  // 界面直接把这几类文档的正文印出来。
-  /^docs\/release-notes\/v[^/]+\.(?:md|showcase\.json)$/,
-  /^agent-skills\/nomi-add-model\/SKILL\.md$/,
-]
-
-export const isLabPictureInput = file => PICTURE_INPUTS.some(pattern => pattern.test(file))
-
 const fileName = id => id.replaceAll('\\', '/').split('?')[0]
 
 export function tilesByFile(modules, states, styleInputs = []) {
@@ -99,14 +82,6 @@ export function affectedTiles(files, base, head) {
   return { tiles, parts: !tiles.length ? 0 : tiles.length <= 120 ? 1 : 4 }
 }
 
-// 画面真实依赖、PICTURE_INPUTS 却没认领的仓内文件。漏认领的下场是改了它不比画面，所以在算图的时候就判红。
-export function unclaimedInputs({ bundled, styles }, exists) {
-  return [...bundled, ...styles].filter(file => !path.isAbsolute(file) && !/^(?:\.\.|node_modules)\/|\0/.test(file)
-    && exists(file) && !isLabPictureInput(file)).sort()
-}
-
-// Resolve the aliases and plugins of the revision being measured, including old
-// revisions where the selection helper did not yet exist.
 export async function labGraph(root) {
   const from = createRequire(path.join(root, 'package.json'))
   const { build, loadConfigFromFile } = await import(pathToFileURL(from.resolve('vite')).href)

@@ -335,7 +335,7 @@
   },
   "electron/productionRun/canvasShotRunIndex.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 7
+      "count": 5
     }
   },
   "electron/productionRun/productionGenerationAuthorizationState.ts": {
@@ -370,7 +370,7 @@
   },
   "electron/productionRun/productionRunRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 13
+      "count": 12
     }
   },
   "electron/productionRun/productionRunRuntimeEnvelope.ts": {
@@ -468,7 +468,7 @@
   },
   "electron/workspace/legacyProjectMigration.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 8
+      "count": 6
     }
   },
   "electron/workspace/workspaceFileDelete.ts": {
@@ -730,11 +730,6 @@
   },
   "scripts/comfyui-real-user-journey.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/concept-owners-scan.mjs": {
-    "no-useless-assignment": {
       "count": 1
     }
   },
@@ -1080,11 +1075,6 @@
     }
   },
   "src/workbench/capability/multiShotCanvasLanding.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/workbench/creation/storyboard/exec/storyboardRowActions.ts": {
     "complexity": {
       "count": 1
     }
@@ -1802,11 +1792,6 @@
   "tests/ux/node-actions-off-image.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "tests/ux/node-toolbar-one-row.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "tests/ux/onboarding-auto-fetch.walk.mjs": {

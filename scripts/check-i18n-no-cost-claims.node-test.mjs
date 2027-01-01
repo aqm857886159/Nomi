@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHARGE_RISK_DISCLOSURE_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
+import { CHARGE_RISK_DISCLOSURE_EXACT, COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
 
 const dict = (zh, en = {}) => ({ 'zh-CN': zh, en })
 
@@ -82,6 +82,15 @@ test('ComfyUI 自检只披露可能发生的费用，改成收费断言或改到
   assert.deepEqual(scan(zh, en), [])
   assert.deepEqual(scan(zh.replace('可能', '一定'), en.replace('may charge', 'will charge')), ['zh-CN', 'en'])
   assert.deepEqual(scan(zh, en, 'integrationSelfCheckScope'), ['zh-CN', 'en'])
+})
+
+test('「至少有一笔费用未知」只放行登记键的精确原句：写成数、挪到别的键都红', () => {
+  const { 'zh-CN': zh, en } = COST_LABEL_EXACT['shotTable.remade.spentUnknown']
+  const scan = (zhValue, enValue, leaf = 'spentUnknown') => scanDictionaries(dict(
+    { shotTable: { remade: { [leaf]: zhValue } } }, { shotTable: { remade: { [leaf]: enValue } } })).hits.map((h) => h.locale)
+  assert.deepEqual(scan(zh, en), [])
+  assert.deepEqual(scan('至少有一笔费用 0 元', 'At least one cost is $0'), ['zh-CN', 'en'])
+  assert.deepEqual(scan(zh, en, 'spent'), ['zh-CN'])
 })
 
 test('只在本机做的事可以说「不花钱」：只放行登记键的精确原句，改字、换键都红', () => {

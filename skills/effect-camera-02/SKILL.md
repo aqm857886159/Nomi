@@ -1,6 +1,6 @@
 ---
 name: effect-camera-02
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求过肩对话时使用。
+description: "越过前景人物肩膀拍对方反应，保持站位与光影一致的经典对话镜。 用户要求过肩对话时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 过肩对话
         en: OTS dialogue
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'OTS dialogue: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "越过前景人物肩膀拍对方反应，保持站位与光影一致的经典对话镜。"
+        en: "Shoot over one person's shoulder at the other's reaction, with positions and light kept consistent."
       appliesTo:
       - video
       group:

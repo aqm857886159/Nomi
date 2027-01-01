@@ -81,6 +81,24 @@ describe('resident ContextSnapshot', () => {
     ])
   })
 
+  it('uses the scoped storyboard number and canvas title for both a shot and its first frame', () => {
+    const meta = { storyboardDesignId: 'rain', shotId: 'rain-3' }
+    const selection = resolveResidentSelection({ canvas: {
+      revision: 8, selectedNodeIds: ['frame', 'video'],
+      labels: [
+        { designId: 'rain', title: '雨夜', shots: [{ shotId: 'rain-3', index: 3 }] },
+        { designId: 'sun', title: '晴天', shots: [{ shotId: 'sun-1', index: 1 }] },
+      ],
+      nodes: [
+        { id: 'video', kind: 'video', meta, shotIndex: 17, title: '夜航' },
+        { id: 'frame', kind: 'image', meta: { ...meta, storyboardKeyframe: true }, title: '镜头 3' },
+      ],
+    } })
+    const names = ['雨夜 · 镜 03', '雨夜 · 镜 03 · 夜航']
+    expect(selection.canvasMembers.map(member => member.title)).toEqual(names)
+    expect(selection.snapshot.handles.map(handle => handle.display.title)).toEqual(names)
+  })
+
   it('freezes a detached copy so later UI mutations cannot rewrite the sent context', () => {
     const selectedNodeIds = ['node-a']
     const snapshot = snapshotOf({
@@ -176,7 +194,7 @@ describe('resident ContextSnapshot', () => {
   })
 
   // 生产构造器 → 生产投影：选区多大都不许静默少（事故：12 个只收到 7 个、16 个以上只收到 6 个，没有任何标记）。
-  it.each([1, 12, 16, 40, 256])('selecting %i canvas nodes: the model gets all of them or an explicit total and omitted count', (count) => {
+  it.each([1, 12, 15, 16, 24, 40, 256])('selecting %i canvas nodes: the model gets all of them or an explicit total and omitted count', (count) => {
     const nodes = Array.from({ length: count }, (_, index) => ({ id: `gen-v2-image-lw9x${index.toString(36)}-ab${index}z`, title: `镜头${index + 1}`, kind: 'image' }))
     const snapshot = snapshotOf({
       canvas: { revision: 8, nodes, selectedNodeIds: nodes.map((node) => node.id) },

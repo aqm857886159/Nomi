@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { fullWalkProblems } from '../../../scripts/check-full-walk-catalog.mjs'
 import { runCanvasScenario } from '../canvas-real-suite.mjs'
 import { FULL_WALK_INVENTORY, FULL_WALK_JOURNEYS, FULL_WALK_PLAYBOOKS } from './catalog.mjs'
 import { INVARIANTS, loadLimits } from './invariants.mjs'
@@ -77,7 +78,10 @@ function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
 }
 
-export function runFullWalk({ only = null, locale = null, reportOnly = null, env = process.env } = {}) {
+export function runFullWalk({ only = null, locale = null, reportOnly = null, env = process.env, catalogProblems = fullWalkProblems } = {}) {
+  // 目录坏了就不开跑：跑完一两个钟头才发现报告里的状态、铁律对不上代码，那一趟等于白跑
+  const problems = reportOnly ? [] : catalogProblems()
+  if (problems.length) throw new Error(`全功能走查目录不成立（${problems.length} 处），先改对再跑：\n  ${problems.join('\n  ')}`)
   const runStamp = reportOnly ?? stamp()
   const runDir = path.join(repoRoot, 'tests', 'ux', 'shots', 'full-walk', runStamp)
   if (reportOnly && !fs.existsSync(runDir)) throw new Error(`--report-only：找不到 ${path.relative(repoRoot, runDir)}`)

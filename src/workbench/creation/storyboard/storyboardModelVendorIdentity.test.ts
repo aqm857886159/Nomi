@@ -116,7 +116,7 @@ describe('③ 锚行模型框：两家同名模型是两个可区分的选项，
     const onUpdate = vi.fn()
     renderToStaticMarkup(createElement(StoryboardAnchorRow, {
       runtime: {
-        anchor, node: null, visual: true, resultUrl: null, generating: false, failed: false, recoverable: false,
+        anchor, node: null, visual: true, displayUrl: null, referenceUrl: null, generating: false, failed: false, recoverable: false,
         errorMessage: null, progressPercent: null, locked: false, referencedByCount: 0,
       },
       aspect: '16:9', modelOptions: OPTIONS, onUpdate: edit => { onUpdate(edit(anchor)); return anchor },

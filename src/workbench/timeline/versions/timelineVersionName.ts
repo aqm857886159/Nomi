@@ -53,13 +53,21 @@ function factText({ what, count = 1, clip, aspect }: TimelineVersionDone, t: TFu
   return words.only && count === 1 && name ? t(words.only, { clip: name }) : t(words.all, { count })
 }
 
-/** 一版动了什么。列表里最多说 most 样，后面还有就带个「等」；不给 most 就全说。 */
+/** 一版动了什么。列表里最多说 most 样，不带「等」；不给 most 就全说。 */
 export function versionName(done: readonly TimelineVersionDone[], t: TFunction, most = Infinity): string {
   const said = [...new Set(done.map((fact) => factText(fact, t)))]
   if (said.length === 0) return t('timelineVersions.done.other')
   // 英文里第二件事起小写开头，中文照旧。
-  const facts = said.slice(0, most).map((fact, index) => index ? fact.charAt(0).toLowerCase() + fact.slice(1) : fact).join(t('timelineVersions.join'))
-  return said.length > most ? t('timelineVersions.more', { facts }) : facts
+  return said.slice(0, most).map((fact, index) => index ? fact.charAt(0).toLowerCase() + fact.slice(1) : fact).join(t('timelineVersions.join'))
+}
+
+/** 列表里的一行：最多说两样。和下面那行说得一模一样时（两版都从同一版改出来），先说下面那版没有的。 */
+export function versionRowName(done: readonly TimelineVersionDone[], below: readonly TimelineVersionDone[] | undefined, t: TFunction): string {
+  const name = versionName(done, t, 2)
+  if (!below || name !== versionName(below, t, 2)) return name
+  const saidBelow = new Set(below.map((fact) => factText(fact, t)))
+  const shared = (fact: TimelineVersionDone) => saidBelow.has(factText(fact, t))
+  return versionName([...done.filter((fact) => !shared(fact)), ...done.filter(shared)], t, 2)
 }
 
 /** 哪天、几点：今天、昨天，再早写日期，不是今年的带上年。 */

@@ -7,7 +7,7 @@ import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/g
 import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
-import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
+import { holdRelayFirstFrame, resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { sampleByTaskId, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
@@ -18,7 +18,7 @@ import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { createComposerGraphSelector } from '../nodes/composerGraphSnapshot'
 import { STARTER_VIDEO_RESOLUTIONS } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { starterResolutionOfNode, withStarterResolution } from './starterResolutionOfNode'
-import { printableQuote } from './sendCostFormat'
+import { printableCost } from './sendCostFormat'
 
 /** 改参数后等这么久再问价（连着改只问最后一次）。 */
 export const PRICE_DEBOUNCE_MS = 100
@@ -48,6 +48,7 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
+    holdRelayFirstFrame(references)
     // 改一块的比例按源图定（建请求时从这张图里读源图尺寸），问价和真发给的是同一张图，约价才不会按方图报。
     const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
     const spokenSeconds = node.prompt?.trim() && request.extras?.preset_voice ? spokenLineSeconds(request.prompt, request.extras.speech_rate) : null
@@ -87,7 +88,7 @@ export async function readPricePreviewOnce(input: VendorPriceRequest | null): Pr
   return read(input).catch(() => null)
 }
 
-/** 一批问价请求一起读回来，排成合计函数要的那一份（`sumPricesByUnit` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
+/** 一批问价请求一起读回来，排成合计函数要的那一份（`priceTotalsForDisplay` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
 function readPricedItems(requests: readonly (VendorPriceRequest | null)[], onItems: (items: PricedItem[]) => void): void {
   void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
     onItems(requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })))
@@ -98,7 +99,7 @@ function readPricedItems(requests: readonly (VendorPriceRequest | null)[], onIte
  * 付费确认卡上的一项要问的价：这一笔属于卡上哪一行（逐项勾选按行过滤；一行可以有几笔，比如分镜的首帧 + 镜头），
  * 问的就是发送那一刻的那一份请求。`request: null` = 这一笔不约价（计入估不出，不当 0）。
  */
-export type PriceCandidate = Readonly<{ rowId: string; request: VendorPriceRequest | null; outputCount?: number }>
+export type PriceCandidate = Readonly<{ rowId: string; quoteId?: string; request: VendorPriceRequest | null; outputCount?: number }>
 
 /**
  * 一个要发出去的节点的问价单——确认卡唯一的造法（画布批量、列表「生成全部」、单节点、任务中心重试、分镜批量都从这里造）：
@@ -233,7 +234,7 @@ function createPriceRequestsSelector(nodeIds: readonly string[], requestsOf: Nod
  */
 export function useNodesPricePreview(nodeIds: readonly string[]) {
   const { prices, currentFor } = useHeldNodePrices(nodeIds, sendRequestOnly)
-  const items = React.useMemo(() => prices?.map(([price]) => price!), [prices])
+  const items = React.useMemo(() => prices?.map(([item]) => ({ vendorKey: item!.vendorKey, price: item!.price })), [prices])
   return { items, currentFor }
 }
 
@@ -246,10 +247,12 @@ export function useSpendCardPrices(nodeIds: readonly string[], bothTiers: boolea
 }
 
 /** 每个节点一组价，次序和张数跟着 `NodePriceRequests`；还没有能印的 = undefined。 */
-type Batch = Readonly<{ key: string; items: readonly (readonly PricedItem[])[] }>
+type HeldItem = PricedItem & Readonly<{ request: VendorPriceRequest | null }>
+type Batch = Readonly<{ key: string; revision: number; items: readonly (readonly HeldItem[])[] }>
 type HeldNodePrices = Readonly<{
   prices: Batch['items'] | undefined
   settled: boolean
+  refreshPrices: () => void
   currentFor: (selected: ReadonlySet<string>) => boolean
 }>
 
@@ -259,12 +262,13 @@ function useHeldNodePrices(nodeIds: readonly string[], requestsOf: NodePriceRequ
   const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds, requestsOf, context), [idsKey, requestsOf, context])
   const key = useGenerationCanvasStore(selector)
   const [result, setResult] = React.useState<Batch>()
+  const [revision, refreshPrices] = React.useReducer((n: number) => n + 1, 0)
   const [expiredFor, setExpiredFor] = React.useState<string | null>(null)
   // 和 usePricePreview 同一个写法：上一次印着的整组、请求变了那一刻要暂留的整组，都在渲染里同步定（不等 effect，否则闪一帧）。
   const shown = React.useRef<{ idsKey: string; batch: Batch } | null>(null)
   const change = React.useRef<{ key: string | null; prior?: Batch }>({ key: null })
   if (change.current.key !== key) change.current = { key, prior: shown.current?.idsKey === idsKey ? shown.current.batch : undefined }
-  const batch = result?.key === key ? result : expiredFor !== key ? change.current.prior : undefined
+  const batch = result?.key === key ? (result.revision === revision ? result : undefined) : expiredFor !== key ? change.current.prior : undefined
   shown.current = batch ? { idsKey, batch } : null
   React.useEffect(() => {
     let active = true
@@ -273,10 +277,10 @@ function useHeldNodePrices(nodeIds: readonly string[], requestsOf: NodePriceRequ
     const groups = JSON.parse(key) as (VendorPriceRequest | null)[][]
     readPricedItems(groups.flat(), (items) => {
       let from = 0
-      if (active) setResult({ key, items: groups.map((group) => items.slice(from, from += group.length)) })
+      if (active) setResult({ key, revision, items: groups.map(group => group.map(request => ({ ...items[from++]!, request }))) })
     })
     return () => { active = false; globalThis.clearTimeout(hold) }
-  }, [key])
+  }, [key, revision])
   // 只在点击时核对。用问价的同一个选择器，带上上游参考。暂留的数只属于原来的请求。
   // 两档同问时，换档不会改变这组请求。当前选中哪一档由确认卡的 shownInputs 对照节点 meta。
   const currentFor = (selected: ReadonlySet<string>) => {
@@ -288,7 +292,7 @@ function useHeldNodePrices(nodeIds: readonly string[], requestsOf: NodePriceRequ
     const latest = live === key ? rendered : requests(live)
     const priced = batch && batch.key !== key ? requests(batch.key) : rendered
     return nodeIds.every((id, index) => !selected.has(id) || (latest[index] === rendered[index]
-      && (priced[index] === rendered[index] || !batch?.items[index]?.some(item => printableQuote(item.price)))))
+      && (priced[index] === rendered[index] || !batch?.items[index]?.some(item => printableCost(item.price)))))
   }
-  return { prices: batch?.items, settled: result?.key === key, currentFor }
+  return { prices: batch?.items, settled: result?.key === key && result.revision === revision, currentFor, refreshPrices }
 }

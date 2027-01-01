@@ -1,8 +1,10 @@
-import { formatV4Tokens } from './agentPanelV4UsageFormat'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { formatV4Cost, formatV4Tokens } from './agentPanelV4UsageFormat'
 // The lane owns conversation state; workbenchStore owns unsent input.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LanePendingApproval, LaneThinking, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
+import type { TFunction } from 'i18next'
+import type { LanePendingApproval, LaneQueuedMessage, LaneThinking, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import { getCommittedProposal, subscribeCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
@@ -16,6 +18,7 @@ import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Int
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import { useCatalogStoreState } from '../../../config/useModelOptions'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
+import { pointedAsSent } from '../../../../electron/shared/pointedContext'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
@@ -77,6 +80,20 @@ function createToolDisplayCache(t: (key: string, options?: Record<string, unknow
   }
 }
 
+/** 输入框上面一行里他说的那句话：和发出去的气泡写同样的字、同样的标签。排队的和没发出去的都从这里取。 */
+export function spokenRow(said: Readonly<{ displayText?: string | null; text: string; intent?: { contextSnapshot?: Parameters<typeof pointedAsSent>[0] } | null }>, untitled: string): Pick<QueueRowData, 'title' | 'pointed'> {
+  return { title: said.displayText || said.text || untitled, pointed: pointedAsSent(said.intent?.contextSnapshot) }
+}
+
+/** 助手还在忙时他又说的一句：排在输入框上面，和发出去的气泡写同样的字。 */
+export function queuedRow(entry: LaneQueuedMessage, t: TFunction): QueueRowData {
+  return {
+    ...spokenRow(entry, t('agentPanelV4.queueUntitled')),
+    status: 'queued',
+    actions: [t('agentPanelV4.queueDelete')],
+  }
+}
+
 export function shareFlowItems(previous: readonly V4FlowItem[], next: readonly V4FlowItem[]): readonly V4FlowItem[] {
   return replaceEqualDeep(previous, next)
 }
@@ -132,6 +149,7 @@ export type AgentPanelV4Data = Readonly<{
 
 export function useAgentPanelV4Data(): AgentPanelV4Data {
   const { t, i18n } = useTranslation()
+  const [costUnit] = useSendCostUnit()
   const labels = useV4Labels()
   const toolDisplayCache = React.useMemo(() => createToolDisplayCache(t), [t])
   const previousFlowRef = React.useRef<readonly V4FlowItem[]>([])
@@ -270,7 +288,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     assistantRecovered: t('agentPanelV4.errorRecovered'),
     thinkingLabel: t('agentPanelV4.thinkingLabel'),
     formatTokens: formatV4Tokens,
-    formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
+    formatCost: (usd) => formatV4Cost(usd, i18n.language, costUnit),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
     interrupted: t('agentPanelV4.toolInterrupted'),
@@ -284,7 +302,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       return found ? { cover: found.cover, preview: found.preview } : undefined
     },
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
-  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
+  [snapshot.active, skills, skillLabel, t, i18n.language, costUnit, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
   const awaitingUser = Boolean(primaryPending || spend.pending || spend.slot)
   const flow = React.useMemo(() => {
@@ -329,12 +347,11 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     uncheckedPlanRows: plan.unchecked,
     ...(targetSummary ? { targetSummary } : {}),
   }, labels.interventionCopy, t) : undefined
-  const queue = view.queues.map((entry) => ({
-    title: entry.text || t('agentPanelV4.queueUntitled'),
-    status: 'queued' as const,
-    actions: [t('agentPanelV4.queueDelete')],
-  }))
-  const context = view.usage
+  const queue = view.queues.map((entry) => queuedRow(entry, t))
+  // 扫描期间先报未知。全新项目还没有其他对话，别让空圈闪一下。
+  const context = view.usage.used === undefined && view.usage.cost === undefined && view.usage.projectCost === 'unknown'
+    && !snapshot.lanes.some(lane => lane.laneName !== snapshot.active.lane)
+    ? { ...view.usage, projectCost: undefined } : view.usage
 
   return {
     connectionFailure,

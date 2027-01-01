@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findLocaleProblems, parseSitemap } from './check-site-locales.mjs'
 
-import { findLinkProblems } from './check-site-links.mjs'
+import { findLinkProblems, listClipIds } from './check-site-links.mjs'
 import { isFile, listIndexableHtmlFiles, readRelative, repoRoot, tagAttributes } from './marketing/html-scan.mjs'
 
 const siteUrl = 'https://nomiaqm.com'
@@ -126,8 +126,14 @@ const builtSitemap = () => readRelative(repoRoot, 'marketing/sitemap.xml')
 test('built Japanese static pages have reciprocal language switches, sitemap entries and working links', () => {
   const pages = builtPages()
   const jaFiles = [...pages.keys()].filter((file) => file.startsWith('marketing/ja/'))
-  assert.deepEqual(jaFiles.sort(), phaseOne.map((name) => `marketing/ja/${name}.html`).sort())
-  for (const name of phaseOne) {
+  const zhSkillFiles = [...pages.keys()].filter((file) => file.startsWith('marketing/skills/'))
+  const expectedJa = [
+    ...phaseOne.map((name) => `marketing/ja/${name}.html`),
+    'marketing/ja/skills.html',
+    ...zhSkillFiles.map((file) => `marketing/ja/${file.slice('marketing/'.length)}`),
+  ]
+  assert.deepEqual(jaFiles.sort(), expectedJa.sort())
+  for (const name of [...phaseOne, 'skills']) {
     const suffix = name === 'index' ? '' : name
     const routes = { 'zh-CN': '/' + suffix, en: '/en/' + suffix, ja: '/ja/' + suffix }
     for (const [lang, route] of Object.entries(routes)) {
@@ -140,7 +146,7 @@ test('built Japanese static pages have reciprocal language switches, sitemap ent
     }
   }
   const models = pages.get('marketing/ja/models.html')
-  const cards = (html) => tagAttributes(html, 'a').filter((a) => a.class === 'card-frame').map((a) => a.href)
+  const cards = (html) => tagAttributes(html, 'a').filter((a) => /^(?:media-)?card$/.test(a.class ?? '')).map((a) => a.href)
   assert.deepEqual(cards(models), cards(pages.get('marketing/en/models.html')), 'same published models and destinations')
   const summaries = [...models.matchAll(/<p class="card-text">([^<]+)<\/p>/g)]
   assert.ok(summaries.length > 0)
@@ -149,7 +155,7 @@ test('built Japanese static pages have reciprocal language switches, sitemap ent
   const index = JSON.parse(readRelative(repoRoot, 'marketing/pagefind/pagefind-entry.json'))
   assert.equal(index.languages.ja.page_count, 1, 'Starlight fallback articles must not enter Japanese search')
   assert.deepEqual(run(pages, builtSitemap()), [])
-  assert.deepEqual(findLinkProblems({ pages: new Map(jaFiles.map((file) => [file, pages.get(file)])), fileExists: (file) => isFile(repoRoot, file) }), [])
+  assert.deepEqual(findLinkProblems({ pages: new Map(jaFiles.map((file) => [file, pages.get(file)])), fileExists: (file) => isFile(repoRoot, file), clipIds: listClipIds(repoRoot) }), [])
 })
 
 test('red: wrong Japanese language, lost return link and stale sitemap alternate are detected independently', () => {
@@ -175,7 +181,7 @@ test('red: Japanese copy leaks, unresolved placeholders and missing destinations
   assert.ok(findLinkProblems({ pages: new Map([[file, broken]]), fileExists: (path) => isFile(repoRoot, path) }).some((p) => p.includes('/ja/missing')))
 })
 
-test('Japanese homepage embeds both live demos with English controls and Japanese titles', () => {
+test('Japanese homepage embeds the section-03 list-view live demo with English controls and a Japanese title', () => {
   const html = readRelative(repoRoot, 'marketing/ja/index.html')
   const slots = [...tagAttributes(html, 'div'), ...tagAttributes(html, 'figure')].filter((tag) => tag['data-live-demo'])
   assert.deepEqual(slots.map((tag) => {
@@ -183,6 +189,6 @@ test('Japanese homepage embeds both live demos with English controls and Japanes
     assert.equal(searchParams.get('lang'), 'en')
     assert.match(tag['data-live-demo-title'], /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
     return searchParams.get('demo')
-  }), ['canvas-tour', 'list-view'])
+  }), ['list-view'])
   assert.doesNotMatch(html, /data-demo-canvas/)
 })

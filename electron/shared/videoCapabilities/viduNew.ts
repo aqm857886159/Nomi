@@ -35,7 +35,7 @@ function viduQ3(modelId: string, label: string): ModelArchetype {
       { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: [Q3_ASPECT, Q3_RESOLUTION, Q3_DURATION, Q3_AUDIO] },
       {
         id: "i2v", intent: "firstlast", vendorTerm: "图生视频", hint: "1 张图 = 首帧，2 张图 = 首帧 + 尾帧；比例跟随图片", promptRequired: false, transportTaskKind: "image_to_video",
-        slots: [{ kind: "image_ref", label: "首帧 / 首尾帧", min: 1, max: 2, inputKey: "image_urls" }],
+        slots: [{ kind: "image_ref", label: "首帧 / 首尾帧", min: 1, max: 2, inputKey: "image_urls", framesByPosition: true }],
         params: [Q3_RESOLUTION, Q3_DURATION, Q3_AUDIO],
       },
     ],

@@ -1,6 +1,8 @@
 import type { AssetRef } from '../../assets/assetTypes'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
+import { DEFAULT_DURATION_SECONDS } from '../../timeline/buildClipFromAssetRef'
 import type { TimelineState, TimelineClip } from '../../timeline/timelineTypes'
 import i18n from '../../../i18n'
 import { useShallow } from 'zustand/react/shallow'
@@ -62,10 +64,10 @@ export function readClipNodeMeta(meta: Record<string, unknown> | undefined): Cli
 export function clipNodeSourceFromAsset(asset: AssetRef, resolvedDurationSeconds?: number | null): ClipNodeSource | null {
   if (asset.kind !== 'image' && asset.kind !== 'video') return null
   const durationSeconds = asset.kind === 'image'
-    ? 4
+    ? DEFAULT_IMAGE_SECONDS
     : Number.isFinite(resolvedDurationSeconds) && Number(resolvedDurationSeconds) > 0
       ? Number(resolvedDurationSeconds)
-      : 6
+      : DEFAULT_DURATION_SECONDS.video
   return {
     id: asset.id,
     type: asset.kind,

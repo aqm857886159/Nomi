@@ -1,3 +1,4 @@
+import type { LaneUnsentClient, LaneUnsentLoad } from './laneUnsentContracts'
 import type { ToolCall, ToolCallContent, ToolKind } from '@agentclientprotocol/sdk'
 import type { LaneAssistantFault } from './laneAssistantFault.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevel } from '../modelFacts.generated.js';
@@ -25,6 +26,7 @@ import type { LaneToolNextAction } from './laneToolNextAction'
 import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
 import type { LaneDraftIntent } from './laneDesktopContracts'
 import type { AgentContextHandle } from '../agentContextSnapshot'
+import type { PointedAsSent } from '../pointedContext'
 
 /** 一段 = 模型一轮回复里的一个小块，或转录里的一条记录。顺序由 `sequence` 唯一决定。 */
 export interface LanePartIdentity {
@@ -149,6 +151,8 @@ export type LanePart =
       readonly storyboardTarget?: StoryboardRequestTarget
       /** 发这句话时在片子里选着的那一段（只选了一段才有）；叫什么由界面现算。 */
       readonly aboutClipId?: string
+      /** 这句话里指着的几样，发的那一刻各是什么样。 */
+      readonly pointed?: PointedAsSent
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
       readonly canvasReferences?: readonly LaneCanvasReference[]
@@ -193,6 +197,7 @@ export type LaneMetric =
   | { readonly state: 'not-applicable'; readonly reason: LaneMetricNotApplicableReason }
 
 export type LaneMetricUnknownReason =
+  | 'incomplete-cost-history'
   /** 一条结算过的助手回复都还没有（首轮）。此时任何数都还没产生，估算又不含系统提示词与工具 schema。 */
   | 'no-settled-turn'
   /** 目录里这个模型没有 per-token 价目（`Model.tokenPricing` 缺席）。 */
@@ -201,6 +206,8 @@ export type LaneMetricUnknownReason =
   | 'provider-omits-reasoning'
 
 export type LaneMetricNotApplicableReason =
+  /** 本地助手的费用不在这里结算。 */
+  | 'local-assistant'
   /** 目录明说这个模型不按 token 计费。 */
   | 'model-is-free'
   /** `getSupportedThinkingLevels(model)` 只返回 `["off"]` —— 这个模型没有推理这回事。 */
@@ -255,6 +262,11 @@ export interface LaneUsage {
    * 判据改为目录声明的 `NomiPricingBasis`（`electron/shared/agentLane/laneModelConfig.ts`）。
    */
   readonly cost: LaneMetric
+  /** 当前分支最近一次创作者输入及其请求估值。以下金额同为美元，不代表实扣。 */
+  readonly turnId?: string
+  readonly turnCost?: LaneMetric
+  /** 项目内保留的所有助手对话，含整理。不含生图、视频或预留。 */
+  readonly projectCost?: LaneMetric
   /** 这段对话现在占了多少、能装多少、到多少自动整理。 */
   readonly context: LaneContextUsage
   /**
@@ -515,9 +527,13 @@ export type LaneHoldOutcome =
    * 卡待决时用户在输入框里打了字（裁决 E：那句话就是对这道闸的回答，绝不石沉大海）。
    * 它**不是** ×：「把第二镜改短点」不是在说「这份方案我不要了」。所以收回的只是这一次出价，
    * 计划留着——模型照那句话改完，对同一份草稿再出一次价。
+   * `text` 只给宿主认「先别生成」；模型读的是紧跟着的那条消息，工具结果里不再写一遍。
    */
   | Readonly<{ kind: "redirected"; text: string }>
   | Readonly<{ kind: "cancelled"; cause: LaneApprovalCancelCause }>
+
+/** 他怎么答的提问卡。在输入框里打字答的，那句话是紧跟着的一条平常消息（画面、附件都在），工具结果只说「在下一条」。 */
+export type LaneApprovalAnswer = Readonly<{ words: string; inNextMessage: boolean }>
 
 export interface LaneApprovalNote {
   readonly toolCallId: string
@@ -738,6 +754,9 @@ export type LaneSwitchFrom = LaneConversationRef & Readonly<{ operationId?: stri
 
 export interface LaneWorkspaceHandle {
   readonly isRestartRecovery?: () => boolean
+  /** 还没发出去的话：打开时读一次；之后界面每次变了整份送来。 */
+  loadUnsent?(): LaneUnsentLoad
+  saveUnsent?(client: LaneUnsentClient): void
   /** Main-only: capture before async configuration; Stop retires this conversation admission scope. */
   captureInputSignal(): AbortSignal
   /** Main-only configuration; credentials never enter the IPC projection. */

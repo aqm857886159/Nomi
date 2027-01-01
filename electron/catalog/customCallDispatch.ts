@@ -2,7 +2,7 @@ import { checkpointPaidResponse } from "../productionRun/paidSubmissionReceipt";
 import { profileAcceptanceIdentity } from "../tasks/responseParsing";
 import { extractTaskId } from "../ai/requestPipeline";
 import { isJsonRecord } from "../jsonUtils";
-import { expectedMediaKind, readTaskResponse, requestEchoUrls } from "../tasks/taskResultReading";
+import { expectedMediaKind, readTaskCostActual, readTaskResponse, requestEchoUrls } from "../tasks/taskResultReading";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 // 自定义调用脚本的**任务派发**（从 runtime.runTask 抽出，R12 巨壳门岗净减）。
 // 与 mapping 路径同语义：指纹缓存 → 付费守卫 → 参考素材本地化 → 跑脚本 → 结果落地 → 溯源。
@@ -11,6 +11,7 @@ import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import crypto from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { buildNormalizedRecipe, buildTaskProvenance } from "../vendor/provenance";
+import type { ProviderCostActual } from "../vendor/cost";
 import { readCachedTaskResult, recipeFingerprint, rememberTaskResult } from "../vendor/fingerprintCache";
 import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
 import { traceVendorCompleted, traceVendorRequested } from "../events/vendorCallTrace";
@@ -165,6 +166,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
   const params = taskTemplateParams(effectiveRequest, { vendorKey: vendor.key, modelKey: model.modelKey, modelAlias: model.modelAlias, modelMeta: model.meta, operation: input.operation });
   catalogAfterWait(current, vendor.key);
   let executed;
+  let lastActualCost: ProviderCostActual | undefined;
   try {
     executed = await runCustomCallScript({
       vendor,
@@ -174,6 +176,12 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
       script,
       admission: WHOLE_SCRIPT_APPROVED,
       onHttpResponse: (call, response) => {
+        const costMapping = input.mapping?.result?.response_mapping
+          ?? input.mapping?.query?.response_mapping
+          ?? input.operation?.response_mapping
+          ?? null;
+        const foundCost = readTaskCostActual({ vendorKey: vendor.key, response, responseMapping: costMapping }).actualCost;
+        if (foundCost) lastActualCost = foundCost;
         if (!isScriptWrite(call.method)) return;
         const create = input.operation;
         const declaredUrl = create && new URL(joinCustomCallUrl(vendor.baseUrlHint || "", create.path));
@@ -209,12 +217,11 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
       saveFile: (bytes, ext, contentType) => saveCustomCallMedia({ projectId, nodeId, model, vendor, taskId, type }, bytes, ext, contentType),
     });
   } catch (error) {
-    traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "failed", assetCount: 0 });
     // 只把本次提交自身的拒绝交给鉴权与余额分类。查询失败不能覆盖前一笔提交。
-    if (error instanceof CustomCallScriptError && !error.unconfirmedSubmission && error.causeError instanceof VendorRequestError) {
-      throw error.causeError;
-    }
-    throw error;
+    const thrown = error instanceof CustomCallScriptError && !error.unconfirmedSubmission && error.causeError instanceof VendorRequestError
+      ? error.causeError : error;
+    traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "failed", assetCount: 0, thrown, ...(lastActualCost ? { cost: lastActualCost } : {}) });
+    throw thrown;
   }
   // 转写的正文与音频执行器一致，同时保留脚本的 choices 回执。
   if (executed.text !== undefined) {
@@ -228,9 +235,9 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
         choices: [{ message: { role: "assistant", content: executed.text } }],
         customCall: true,
       },
-      provenance: buildTaskProvenance({ vendor, model, request, vendorRequestId: taskId }),
+      provenance: buildTaskProvenance({ vendor, model, request, vendorRequestId: taskId, actualCost: lastActualCost }),
     };
-    traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "succeeded", assetCount: 0 });
+    traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "succeeded", assetCount: 0, ...(lastActualCost ? { cost: lastActualCost } : {}) });
     rememberTaskResult(projectId, fingerprint, textResult);
     return textResult;
   }
@@ -248,9 +255,9 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
     status: "succeeded",
     assets,
     raw: { customCall: true, assets: executed.assets },
-    provenance: buildTaskProvenance({ vendor, model, request, vendorRequestId: taskId }),
+    provenance: buildTaskProvenance({ vendor, model, request, vendorRequestId: taskId, actualCost: lastActualCost }),
   };
-  traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "succeeded", assetCount: assets.length });
+  traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "succeeded", assetCount: assets.length, ...(lastActualCost ? { cost: lastActualCost } : {}) });
   rememberTaskResult(projectId, fingerprint, finalResult);
   return finalResult;
 }

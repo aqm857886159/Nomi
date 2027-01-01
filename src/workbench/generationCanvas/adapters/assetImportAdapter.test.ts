@@ -10,7 +10,7 @@ import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSur
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as capacitySnapshot from '../../assets/storageCapacitySnapshot'
 import { diskFootprintMultiplier, IMPORT_DISK_RESERVE_BYTES } from '../../../../electron/shared/contracts/mediaImportPolicy'
-import { getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 
 function currentProject(): ProjectExecutionContext {
@@ -80,12 +80,13 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
   it.each(['upload', 'duration'])('permanently cancels %s completion across A → B → A', async (stage) => {
     const wait = deferred<null>()
     const uploadFile = vi.fn(async () => { if (stage === 'upload') await wait.promise; return asset })
-    const duration = vi.fn(async () => { await wait.promise; return 3 })
+    // 第一次是摆之前读本地文件（读不出），第二次才是存好以后那次。
+    const duration = vi.fn(async () => { await wait.promise; return { durationSeconds: 3 } }).mockResolvedValueOnce({ durationSeconds: null as unknown as number })
     const recoverFile = vi.fn(async () => null)
     const pending = importLocalMediaFilesToGenerationCanvas([makeVideoFile()], { projectContext: currentProject(),
-      basePosition: { x: 0, y: 0 }, capacity: null, uploadFile, recoverFile, readVideoDuration: duration,
+      basePosition: { x: 0, y: 0 }, capacity: null, uploadFile, recoverFile, readVideoMetadata: duration,
     })
-    await vi.waitFor(() => expect(stage === 'upload' ? uploadFile : duration).toHaveBeenCalled())
+    await vi.waitFor(() => stage === 'upload' ? expect(uploadFile).toHaveBeenCalled() : expect(duration).toHaveBeenCalledTimes(2))
     const oldNode = useGenerationCanvasStore.getState().nodes[0]
     await switchProject('project-b'); expect(useGenerationCanvasStore.getState().nodes).toEqual([])
     await switchProject('project-a')
@@ -189,7 +190,7 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
     expect(result.succeededNodeIds).toEqual(nodes.map((node) => node.id))
     const [first, , below] = nodes
     expect(below!.position.x).toBe(first!.position.x)
-    expect(below!.position.y - first!.position.y).toBeGreaterThan(getGenerationNodeFootprintSize('asset', { width: 340, height: 453 }).height)
+    expect(below!.position.y - first!.position.y).toBeGreaterThan(453 + NODE_RENDER_SAFETY)
   })
 
   it.each(['recovery', 'data-url'])('does not publish %s completion after project replacement', async (stage) => {
@@ -301,7 +302,7 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
       createObjectUrl: () => 'blob:preview',
       revokeObjectUrl: vi.fn(),
       readImageDimensions: async () => null,
-      readVideoDuration: async () => 12.5,
+      readVideoMetadata: async () => ({ durationSeconds: 12.5 }),
       uploadFile,
       recoverFile: async () => null,
     })
@@ -318,7 +319,7 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
       basePosition: { x: 10, y: 20 },
       uploadFile,
       recoverFile: async () => null,
-      readVideoDuration: async () => null,
+      readVideoMetadata: async () => null,
     })
 
     const node = useGenerationCanvasStore.getState().nodes[0]
@@ -438,7 +439,7 @@ describe('拖多少进多少（2026-12-24）', () => {
       rows[index] = receipt(file, index, { ownerNodeId: meta.ownerNodeId, importAttemptId: meta.importAttemptId })
       if (index >= 42) await gate.promise
       return rows[index]!
-    }), { readVideoDuration: async () => 2 })
+    }), { readVideoMetadata: async () => ({ durationSeconds: 2 }) })
     await vi.waitFor(() => {
       expect(state().nodes.filter((n) => n.status === 'success')).toHaveLength(42)
       expect(rows.filter(Boolean)).toHaveLength(45)
@@ -475,7 +476,7 @@ describe('拖多少进多少（2026-12-24）', () => {
     const mixed = await run([bad, makeVideoFile()], vi.fn(async (file: File) => {
       if (file === bad) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'decode-failed' })
       return asset
-    }), { recoverFile, readVideoDuration: async () => 1 })
+    }), { recoverFile, readVideoMetadata: async () => ({ durationSeconds: 1 }) })
     expect(recoverFile).not.toHaveBeenCalled()
     expect(mixed.rejected).toEqual([{ fileName: 'bad.png', rejection: { reason: 'decode-failed' } }])
     expect(state().nodes).toHaveLength(2)

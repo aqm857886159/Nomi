@@ -92,7 +92,7 @@ try {
         kept = evidence
         trial.process = processFacts(evidence.calls, id)
         console.log(model ? named(model) : 'offline', mode, id, result.bucket ?? 'PASS', result.why ?? '', trial.spent + ' micro-USD')
-        if (!desktop && result.bucket !== expectedBucket(id)) throw Error('Unexpected fixture outcome for ' + id)
+        if (dry && result.bucket !== expectedBucket(id, Boolean(desktop))) throw Error('Unexpected fixture outcome for ' + id)
         if (stage === 'smoke' && !sample && id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
       } catch (error) {
         // A run that never reached a verdict is not a wrong answer. One slow or expensive run lets the rest go on;

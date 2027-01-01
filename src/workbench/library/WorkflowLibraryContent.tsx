@@ -1,3 +1,4 @@
+import { userFailureText } from '../observability/userText'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +38,7 @@ import {
   WORKFLOW_LIBRARY_UPDATED_EVENT,
   type WorkflowLibraryEntry,
 } from './workflowLibrary'
+import { resolveNodeVisualSize } from '../generationCanvas/nodes/nodeSizing'
 
 type WorkflowLibraryContentProps = {
   projectId: string | null
@@ -53,7 +55,7 @@ const FILTERS: WorkflowFilter[] = ['all', 'recent', 'favorites']
 function insertionPosition(): { x: number; y: number } {
   const nodes = useGenerationCanvasStore.getState().nodes
   if (!nodes.length) return { x: 120, y: 120 }
-  const right = Math.max(...nodes.map((node) => node.position.x + (node.size?.width || 280)))
+  const right = Math.max(...nodes.map((node) => node.position.x + resolveNodeVisualSize(node).width))
   const top = Math.min(...nodes.map((node) => node.position.y))
   return { x: Math.round(right + 80), y: Math.max(80, Math.round(top)) }
 }
@@ -392,7 +394,7 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
       if (materialized.failed) report(entry.id, t('libraries.workflow.assetCopyFailed'))
     } catch (error) {
       if (!isProjectExecutionContextCurrent(project)) return
-      report(entry.id, error instanceof Error ? error.message : String(error))
+      report(entry.id, userFailureText('libraries.workflow.addFailed', error))
     } finally {
       setCopyingId(null)
     }
@@ -411,7 +413,7 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
       await applyStarterFlowToCanvas(starter.id, project, insertionPosition(), t)
     } catch (error) {
       if (!isProjectExecutionContextCurrent(project)) return
-      report(starter.id, error instanceof Error ? error.message : String(error))
+      report(starter.id, userFailureText('libraries.workflow.addFailed', error))
     } finally {
       setCopyingId(null)
     }

@@ -92,6 +92,28 @@ describe('点开', () => {
     expect(find('[data-v4-tidy-cost]')!.textContent).toBe('整理一次约 ¥0.05，原话都留着')
   })
 
+  it('同一处读上一句、这段对话和本片保留对话，缺价、本地助手不冒充零', () => {
+    open({ turnCost: { amount: '¥0.0067' }, projectCost: { amount: '¥1.24' } })
+    expect(rows().slice(-3)).toEqual([zh.contextTurn + '≈¥0.0067', zh.contextTitle + '≈¥0.83', zh.contextProject + '≈¥1.24'])
+    open({ turnCost: 'local', projectCost: 'unknown', tidyCost: 'unknown' })
+    expect(rows().slice(-3)).toEqual([zh.contextTurn + zh.contextLocal, zh.contextTitle + '≈¥0.83', zh.contextProject + '价未知'])
+    open({ turnCost: 'local', cost: 'local', projectCost: 'local' })
+    expect(rows().slice(2)).toEqual([zh.contextSpent + zh.contextLocal])
+    open({ turnCost: 'unknown', cost: 'unknown', projectCost: 'unknown', tidyCost: 'unknown' })
+    expect(rows().slice(2)).toEqual([zh.contextSpent + '价未知'])
+  })
+
+  it('新开空对话可看本片留存金额，不虚构用量或整理动作', () => {
+    const { toggle } = open({ used: undefined, percent: undefined, parts: undefined, cost: undefined,
+      projectCost: { amount: '¥0.0067' }, tidyCost: 'nothing' })
+    expect(ring()?.getAttribute('aria-label')).toBe(zh.contextSpent)
+    expect(rows()).toEqual([zh.contextProject + '≈¥0.0067'])
+    expect(find('[data-v4-context-amount]')).toBeNull()
+    expect(find('[data-v4-block="tidy-form"]')).toBeNull()
+    click(ring()!)
+    expect(toggle).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
   it('改什么时候自动整理：按数字存，「不自动」存成 off', () => {
     const { at } = open()
     const pick = (label: string) => click([...document.querySelectorAll('[role="radio"]')].find((option) => option.textContent === label)!)

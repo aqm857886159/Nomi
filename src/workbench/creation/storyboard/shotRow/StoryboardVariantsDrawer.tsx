@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMaximize, IconTrash, IconX } from '../../../../vendor/tablerIcons'
 import { NomiImage } from '../../../../design/media'
+import { projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import { orderedVariants, type ShotVariant } from './shotVariants'
 
 /**
@@ -90,8 +91,8 @@ export default function StoryboardVariantsDrawer({
                 <span className="truncate text-micro text-nomi-ink-60" title={`${variant.modelLabel} · ${variant.modeLabel}`}>
                   {variant.modelLabel} · {variant.modeLabel}
                 </span>
-                <span className="line-clamp-2 text-micro text-nomi-ink-40" title={variant.prompt}>
-                  {variant.prompt}
+                <span className="line-clamp-2 text-micro text-nomi-ink-40" title={projectPromptForDisplay(variant.prompt, [])}>
+                  {projectPromptForDisplay(variant.prompt, [])}
                 </span>
                 <div className="mt-0.5 flex items-center gap-1">
                   <button

@@ -61,7 +61,8 @@ import { createGenerationNode } from '../model/graphOps'
 import { buildNodeModelChangePatch } from '../nodes/buildNodeModelChangePatch'
 import { applyHumanModeChoice } from '../nodes/controls/archetypeMeta'
 import { computeReferenceRowModel } from '../nodes/controls/referenceRowModel'
-import { archetypeModeArraySlots, effectiveArchetypeMode, referenceSlotStorage } from '../nodes/controls/archetypeMeta'
+import { archetypeModeArraySlots, effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
+import { referenceSlotStorage } from './referencePlacementCore'
 import { modeWrittenInMeta } from '../nodes/controls/modeTestHelpers'
 import { normalizeReferenceListMeta, readParkedReferences } from '../nodes/controls/referenceList'
 import { metaWithParkedRestored } from '../nodes/controls/referenceWrites'
@@ -69,6 +70,10 @@ import { buildCatalogTaskRequest } from './catalogTaskActions'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveReferencePlacement, resolveReferenceSlots } from './referenceSlots'
 import { applyRelayFirstFrame } from './relayFrameResolver'
+import { priceRequest } from '../spend/useNodePricePreview'
+import { planQuotes } from '../spend/shownQuote'
+import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { quoteFinalRequest } from '../../../../electron/ai/onboarding/vendorPricePreview'
 import { awaitedFrameToken, awaitedMediaToken } from '../../../../electron/shared/canvas/approvedRequest'
 
 // 使用项目素材的正式地址形状，保留同一个前缀逐项追踪模板和最终请求。
@@ -752,6 +757,44 @@ describe('场景 5：首帧接上一镜的视频，自己再放一张尾帧（�
     const seen = `首尾两格 ${pairs} 个，只有首帧格 ${firstOnly} 个；发之前就拒的 ${refused.length} 个：${refused.join('、')}`
     expect(pairs >= 45 && firstOnly >= 5, seen).toBe(true)
   })
+
+  it('键上的价和首帧放一张图时一样：不因为首帧要等生成时才取，就写成「价未知」', () => {
+    const wrong: string[] = []
+    let priced = 0
+    for (const model of SEEDED.models.filter((candidate) => candidate.kind === 'video')) {
+      const archetype = resolveModelArchetype({ modelKey: model.modelKey, vendorKey: model.vendorKey, meta: model.meta as Record<string, unknown> | undefined }, { variant: EVERY_VARIANT })
+      for (const mode of archetype?.modes.filter((candidate) => candidate.slots.some((slot) => slot.kind === 'first_frame')) ?? []) {
+        const { node } = graphOn(archetype!, model.modelKey, model.vendorKey, mode.id, {})
+        for (const tail of [false, true]) {
+          const quote = (first: GenerationCanvasNode) => {
+            const edges = [{ id: 'e1', source: 'prev', target: 'n', mode: 'first_frame', order: 0 }, ...(tail ? [{ id: 'e2', source: 'tail', target: 'n', mode: 'last_frame', order: 1 }] : [])] as GenerationCanvasEdge[]
+            const asked = priceRequest(node, { nodes: [node, first, step('tail', 'image', TAIL)], edges })
+            return asked && quoteFinalRequest(asked, SEEDED)
+          }
+          const picture = quote(step('prev', 'image', img('first')))
+          if (!picture || picture.kind === 'unknown') continue
+          priced += 1
+          const previousShot = quote(step('prev', 'video', `${REF}prev.mp4`))
+          if (JSON.stringify(previousShot) !== JSON.stringify(picture)) wrong.push(`${model.vendorKey}/${model.modelKey} ${mode.id}${tail ? ' 带尾帧' : ''}: ${JSON.stringify(previousShot)}`)
+        }
+      }
+    }
+    expect(wrong).toEqual([])
+    expect(priced).toBeGreaterThanOrEqual(60)
+  })
+
+  it('一镜接一镜的一批，合计里一镜不少：三镜都有价，和三镜都放图时同一个数', () => {
+    const shot = (id: string) => ({ ...createGenerationNode({ id, kind: 'video', prompt: 'x' }), meta: { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', vendor: 'apimart',
+      archetype: { id: 'seedance-2-apimart', modeId: 'firstlast', variantId: 'mini' }, size: '9:16', aspect_ratio: '9:16', resolution: '480p', duration: 4 } }) as GenerationCanvasNode
+    const total = (follows: boolean) => {
+      const nodes = [step('open', 'image', img('first')), shot('a'), shot('b'), shot('c')]
+      const edges = [['open', 'a'], [follows ? 'a' : 'open', 'b'], [follows ? 'b' : 'open', 'c']].map(([source, target]) => ({ id: `${source}-${target}`, source, target, mode: 'first_frame', order: 0 })) as GenerationCanvasEdge[]
+      const quotes = planQuotes({ waves: follows ? [['a'], ['b'], ['c']] : [['a', 'b', 'c']], edgesUsed: follows ? edges.slice(1).map(({ source, target }) => ({ source, target, gives: 'reference' as const })) : [] }, { nodes, edges })
+      return sumPricesByUnit(quotes.map(({ rowId, request }) => ({ rowId, vendorKey: 'apimart', price: request && quoteFinalRequest(request, SEEDED) })))
+    }
+    expect(total(true)).toEqual(total(false))
+    expect(total(true)).toMatchObject({ unknownCount: 0, itemCount: 3 })
+  })
 })
 
 describe('没误伤：当前方式声明了、界面在用的图照常发出', () => {
@@ -947,7 +990,7 @@ describe('免费抓包：本机假上游收到的请求体（四个场景 + 没�
 // 来历：方向检查 D-b1a-refslots 的特征测试（原 referenceInUseIsSent.characterization.test.ts，10 条 it.fails）。
 // 「发出去的 ⊆ 在用」那 7 条与上面的性质 / 场景同一把尺子，并进上面；这里只留另一半性质：在用 ∪ 未用到 = 原来那一份。
 
-/** 参考行淡显「未用到」的图：和 NodeParameterControls 一样，槽值和 unusedUploads 都取 resolveReferencePlacement。 */
+/** 参考行淡显「未用到」的图：和 NodeParameterControls 一样，槽值和落槽结果都取 resolveReferencePlacement。 */
 function unusedOf(graph: Graph, archetype: ModelArchetype): string[] {
   const meta = graph.node.meta || {}
   const mode = effectiveArchetypeMode(archetype, graph.node, { nodes: graph.nodes, edges: graph.edges }).mode
@@ -959,7 +1002,7 @@ function unusedOf(graph: Graph, archetype: ModelArchetype): string[] {
   }
   return computeReferenceRowModel({
     node: graph.node, nodes: graph.nodes, edges: graph.edges, meta, assetSlots: [], assetValuesByKey,
-    arraySlots: archetypeModeArraySlots(mode), unusedUploads: placement.unused, showReferences: false, fallbackName: () => '',
+    arraySlots: archetypeModeArraySlots(mode), placement, showReferences: false, fallbackName: () => '',
   }).unusedUrls
 }
 const everyReference = (graph: Graph, archetype: ModelArchetype) => new Set([...inUse(graph), ...unusedOf(graph, archetype)])

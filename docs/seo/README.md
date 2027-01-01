@@ -4,9 +4,9 @@
 
 - page title, description, canonical, robots, Open Graph, Twitter card, language, image alt and JSON-LD;
 - sitemap coverage and whether its `lastmod` is behind the checked-in page manifest;
-- optional mobile PageSpeed data when the GitHub Actions secret `PAGESPEED_API_KEY` is configured.
+- optional mobile PageSpeed data when `PAGESPEED_API_KEY` is configured.
 
-SEO Radar runs on Mondays at 01:31 UTC and on manual dispatch. It checks the live site in a temporary directory. A complete audit with errors creates or updates one open issue. Identical findings, optional performance warnings and clean runs leave issues untouched. An incomplete live audit fails the workflow. A missing PageSpeed key remains `not_configured`.
+Run it against the live site with `pnpm seo:audit -- --base-url https://nomiaqm.com` from an ordinary network. The site's bot protection rejects requests from cloud runner addresses, so a run there reports pages as broken when they are not. A missing PageSpeed key remains `not_configured`.
 
 ## Optimization loop
 

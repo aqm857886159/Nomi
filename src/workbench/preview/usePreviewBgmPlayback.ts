@@ -1,4 +1,5 @@
 import React from 'react'
+import { availableSourceFrames } from '../../../electron/shared/timeline/mediaFrames'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
@@ -58,7 +59,7 @@ export function useShortAudioSlots(slots: readonly AudioSlot[], fps: number) {
   const short = slots.filter(({ key, clip }) => {
     const entry = measured.get(key)
     return !clip.audio?.muted && entry && entry.url === clip.url && Number.isFinite(entry.seconds) && entry.seconds > 0
-      && Math.round(entry.seconds * fps) < clip.offsetStartFrame + clip.endFrame - clip.startFrame
+      && availableSourceFrames(entry.seconds, fps) < clip.offsetStartFrame + clip.endFrame - clip.startFrame
   })
   return { short, measure }
 }

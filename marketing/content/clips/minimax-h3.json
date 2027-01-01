@@ -29,6 +29,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "7862986b2a0e344021c3e86de5635456b808b5051fbf492ca48632d151a49417",
+        "names": []
       }
     },
     {
@@ -59,6 +63,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "7b455068d0b3587d5cf3f254f5f79801420574d449946e3c45cf7cceb6ae06a6",
+        "names": []
       }
     },
     {
@@ -89,6 +97,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "316d9e88763e9b7a9ed0bde12228d6075b46bab3dcc84a952ef89f5dc9caab2a",
+        "names": [
+          [
+            0.3,
+            "Sh MINIMAXT"
+          ],
+          [
+            7.7,
+            "Sih MINIMAX1 ◎ Hailuo AI"
+          ]
+        ]
       }
     },
     {
@@ -119,6 +140,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "bf114cc472bbc0a5ad30168c4553bba02634462e7e634f42c725642a1776fcf6",
+        "names": []
       }
     },
     {
@@ -149,6 +174,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "98ffa0e04e36f4b7ea0db380faf19019a9afc534191db2f79d7674a81cfef16f",
+        "names": [
+          [
+            0.3,
+            "SOh MINIMAX1"
+          ],
+          [
+            0.3,
+            "◎ Hailuo AI"
+          ]
+        ]
       }
     },
     {
@@ -179,6 +217,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "2625384c73a0f9dca53033e719b405dc624c33f3576085fc763f10da49b843ee",
+        "names": [
+          [
+            1,
+            "Sn MINIMAX"
+          ],
+          [
+            2,
+            "JID MINIMAX1"
+          ]
+        ]
       }
     }
   ]

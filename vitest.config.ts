@@ -9,7 +9,7 @@ export { OTHER_LANES, VITEST_LANE, findOrphanTests, ruleClaims };
 
 /**
  * 真素材腿的文件名约定 —— 这份清单只有这一个 owner。
- * 默认车道按它 exclude，`vitest.realMedia.config.ts` 按它 include，两边读同一个常量，
+ * 默认车道按它 exclude，`tests/vitest.realMedia.config.ts` 按它 include，两边读同一个常量，
  * 不会出现「一边排掉了、另一边没收进来」的静默空洞（正是本分支在修的那类根因）。
  */
 export const REAL_MEDIA_TESTS = ["**/*.realMedia.test.ts"];

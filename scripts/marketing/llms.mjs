@@ -2,7 +2,7 @@
 // 让 AI 搜索爬虫与回答引擎（GPTBot / OAI-SearchBot / ClaudeBot / PerplexityBot 等）直接读取结构化事实、公开网址与最新旗舰模型列表。
 import { comparedModelCounts } from './library/compare-page.mjs'
 import { publicModels } from './library/data.mjs'
-import { PRICE_CHECKED, REFERENCE_ONLY_ROWS, VERIFIED_PRICING_ROWS } from './prices.mjs'
+import { OFFICIAL_PRICE_CHECKED, PRICE_CHECKED, REFERENCE_ONLY_ROWS, VERIFIED_PRICING_ROWS } from './prices.mjs'
 import { lessonIndex } from './watch-pages.mjs'
 
 export function renderLlmsTxt(siteData, runtimeFacts, detailed = false) {
@@ -13,11 +13,10 @@ export function renderLlmsTxt(siteData, runtimeFacts, detailed = false) {
 > Pro-grade AI video canvas. No subscription. Open source (AGPL-3.0-only), local-first desktop app for macOS and Windows that connects your own API keys (APIMart, Kie.ai, Volcano Engine Ark, ModelScope, OpenAI-compatible relays) or local ComfyUI.
 
 ## Core Pages
-- [Homepage (zh-CN)](${base}/): No-subscription commercial AI video canvas, pricing table, interactive canvas demo, and direct desktop downloads.
-- [Homepage (en)](${base}/en/): English overview of Nomi, pricing comparison, interactive shot canvas demo, and downloads.
-- [10 Core Capabilities](${base}/features): Storyboard table, character/scene anchors, multi-version canvas, list view, sample mode & cost estimation, agent ask cards, two-tier permissions, external MCP & ComfyUI, @ asset mentions, and timeline MP4 export ([en](${base}/en/features)).
-- [Transparent Pricing](${base}/pricing): Verified APIMart vs vendor pricing sheet (checked ${PRICE_CHECKED}), zero-subscription breakdown, and per-shot estimation rules ([en](${base}/en/pricing)).
-- [AI Video Cost Calculator](${base}/tools/ai-video-cost-calculator): Interactive project-level cost estimator by format, shots, duration, retakes, video/keyframe/music models using verified APIMart public rates (${PRICE_CHECKED}) ([en](${base}/en/tools/ai-video-cost-calculator)).
+- [Homepage (zh-CN)](${base}/): What Nomi is, finished films made with it, each step of making an ad from script to export, what a film costs, and direct desktop downloads.
+- [Homepage (en)](${base}/en/): The same page in English.
+- [Features](${base}/features): Storyboard table, character/scene anchors, multi-version canvas, list view, sample mode & cost estimation, agent ask cards, two-tier permissions, external MCP & ComfyUI, @ asset mentions, and timeline MP4 export ([en](${base}/en/features)).
+- [Transparent Pricing](${base}/pricing): APIMart rates (checked ${PRICE_CHECKED}) vs official vendor pricing (checked ${OFFICIAL_PRICE_CHECKED}), one unit price per model and tier; when a run can be estimated, the app shows the price on the Generate button first ([en](${base}/en/pricing)).
 - [Changelog](${base}/changelog): Reverse-chronological creator release notes for every Nomi desktop build with upgrade guidance and GitHub release links ([en](${base}/en/changelog)).
 - [FAQ (24 Q&As)](${base}/faq): High-intent answers on zero-subscription billing, ComfyUI workflows, MCP clients, local key storage, and explicit unsupported boundaries ([en](${base}/en/faq)).
 - [Nomi vs LibTV](${base}/alternatives/libtv): Side-by-side comparison with LibTV (platforms, storage, pricing structure, models, export, agents, teamwork) with a dated source for every LibTV fact and who each tool suits ([en](${base}/en/alternatives/libtv)).
@@ -54,10 +53,10 @@ ${lessonIndex(base, detailed)}
 
 export function renderLlmsFullTxt(siteData, runtimeFacts) {
   const base = String(runtimeFacts.siteUrl).replace(/\/$/, '')
-  const verifiedLines = VERIFIED_PRICING_ROWS.map((row) => `- ${row.label.en} (${row.label['zh-CN']}): Official ${row.official} -> APIMart ${row.apimart} (${row.unit}) [checked ${PRICE_CHECKED}]`).join('\n')
-  const refLines = REFERENCE_ONLY_ROWS.map((row) => `- ${row.label.en} (${row.label['zh-CN']}): APIMart ${row.apimart} (${row.unit}) [checked ${PRICE_CHECKED}; no matched vendor rate]`).join('\n')
+  const verifiedLines = VERIFIED_PRICING_ROWS.map((row) => `- ${row.label.en} (${row.label['zh-CN']}): Official ${row.official} -> APIMart ${row.apimart} (${row.unit}) [APIMart checked ${row.checked}, official ${OFFICIAL_PRICE_CHECKED}]`).join('\n')
+  const refLines = REFERENCE_ONLY_ROWS.map((row) => `- ${row.label.en} (${row.label['zh-CN']}): APIMart ${row.apimart} (${row.unit}) [checked ${row.checked}; no matched vendor rate]`).join('\n')
   return `${renderLlmsTxt(siteData, runtimeFacts, true)}
-## Pricing & Cost Transparency (Checked ${PRICE_CHECKED})
+## Pricing & Cost Transparency
 Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and zero platform surcharge.
 
 ### Official-Matched Rates (APIMart vs Vendor Public Pricing)

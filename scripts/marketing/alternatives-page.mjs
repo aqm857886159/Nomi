@@ -6,14 +6,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { libtv } from './alternatives/libtv.mjs'
-import { contentByLocale } from './content.mjs'
+import { contentByLocale, homeShot } from './content.mjs'
 import { note } from './note.mjs'
-import { libraryGroups, publicModels } from './library/data.mjs'
+import { publicModels } from './library/data.mjs'
+import { totalSiteSkills } from './library/skill-stages.mjs'
 import { renderBreadcrumbs, renderCompareTable } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { clipDescription } from './seo-limits.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from './shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderFaqList } from './shell.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -30,7 +31,7 @@ export function nomiFacts(siteData) {
   return {
     license: pkg.license,
     modelCount: publicModels(siteData).length,
-    skillCount: libraryGroups(siteData, 'skill').reduce((sum, group) => sum + group.items.length, 0),
+    skillCount: totalSiteSkills(siteData),
     maxExportP: Math.max(...heights),
   }
 }
@@ -74,7 +75,7 @@ const zhCN = {
   sourcesLabel: '出处',
   detail: '原话与细节',
   report: '发现写错了？提给我们 ↗',
-  calculator: '算一算整条片',
+  modelPrices: '看模型单价',
   shotAlt: 'Nomi 生成画布真实界面',
   verdicts: { platform: '桌面应用', storage: '你电脑上的文件夹', openSource: '开源', pricing: '不订阅，直付渠道', models: '接自己的渠道', canvas: '三样都有', export: '本机出 MP4', agent: '内置，加本机 MCP', team: '没有', noLogin: '不用账号' },
   trademark: 'LibTV 是其所有者的商标。本页只做公开信息的事实对比，和 LibTV 没有合作关系。',
@@ -97,7 +98,7 @@ const english = {
   sourcesLabel: 'Sources',
   detail: 'Wording and detail',
   report: 'Spotted a mistake? Tell us ↗',
-  calculator: 'Estimate a film',
+  modelPrices: 'See model prices',
   shotAlt: 'The Nomi generation canvas',
   verdicts: { platform: 'Desktop app', storage: 'A folder on your computer', openSource: 'Open source', pricing: 'No subscription', models: 'Your own provider', canvas: 'All three', export: 'MP4 on your computer', agent: 'Built in, plus local MCP', team: 'None', noLogin: 'No account needed' },
   trademark: 'LibTV is a trademark of its owner. This page is a factual comparison of public information and is not affiliated with LibTV.',
@@ -122,7 +123,7 @@ function nomiCopy(locale, facts, hasTry) {
         team: '目前没有团队协作，一台电脑一个人用',
         noLogin: hasTry
           ? '在浏览器里打开完整工作台，改剧本、排分镜、看预估价'
-          : `官网上不用登录就能看功能介绍、${facts.modelCount} 个模型的资料、提示词和技能库，还能用成本计算器估整条片的钱；要用工作台，需要下载安装`,
+          : `官网上不用登录就能看功能介绍、${facts.modelCount} 个模型的资料和单价、提示词和技能库；要用工作台，需要下载安装`,
       }
     : {
         platform: 'Desktop app for macOS and Windows',
@@ -136,33 +137,33 @@ function nomiCopy(locale, facts, hasTry) {
         team: 'No team features for now: one computer, one person',
         noLogin: hasTry
           ? 'Open the full workbench in your browser, edit the script, lay out shots and see the estimate'
-          : `Without signing in, the site lets you read the feature pages, browse ${facts.modelCount} model profiles, the prompt and skill libraries, and size a whole film with the cost calculator; the workbench needs a download`,
+          : `Without signing in, the site lets you read the feature pages, browse ${facts.modelCount} model profiles with their prices, and read the prompt and skill libraries; the workbench needs a download`,
       }
   const picks = zh
     ? [
         `想看源码、自己改（${facts.license}）`,
         '项目和素材想放在自己电脑的普通文件夹里，不想建账号',
         '不想按月交会员费，生成花多少就付渠道多少',
-        '想在每一镜点生成之前就看到这一镜的预估价',
+        '想先看到这一镜大约花多少，再决定点不点生成',
         '想让 Claude Code、Codex 通过本机 MCP 直接操作项目',
       ]
     : [
         `You want to read and modify the source (${facts.license})`,
         'You want projects and assets in a plain folder on your own computer, with no account',
         'You do not want a monthly membership and prefer to pay only for what you generate',
-        'You want to see an estimate for each shot before you press generate',
+        'You want to see roughly what a shot costs before you decide to generate it',
         'You want Claude Code or Codex to drive the project through the local MCP server',
       ]
   const faq = zh
     ? [
         { q: 'LibTV 的项目能搬进 Nomi 吗？', a: 'Nomi 没有导入 LibTV 项目文件的功能。已经下载到电脑上的图片和视频，可以拖进 Nomi 的素材里接着用。' },
-        { q: '用 Nomi 一条片要花多少钱？', a: '软件本身不收费，钱花在模型上。可以先用 AI 视频成本计算器按公开价估一下整条片。', link: { href: '/tools/ai-video-cost-calculator', label: 'AI 视频成本计算器' } },
+        { q: '用 Nomi 一条片要花多少钱？', a: '软件本身不收费，钱花在模型上，看你选的模型、清晰度和重做几次。能估价的模型，点生成之前按钮上就写着这次大约花多少。', link: { href: '/pricing', label: '看模型单价' } },
         { q: 'LibTV 要花多少钱？', a: libtv.priceFaq.text[locale], lineRef: libtv.priceFaq },
         { q: 'Nomi 有手机版吗？', a: '没有。Nomi 只有 macOS 和 Windows 桌面版。' },
       ]
     : [
         { q: 'Can I move a LibTV project into Nomi?', a: 'Nomi cannot import LibTV project files. Images and videos you have already downloaded can be dropped into Nomi as assets.' },
-        { q: 'How much does a film cost with Nomi?', a: 'The app is free; the money goes to models. Use the AI video cost calculator to estimate a whole film at public rates first.', link: { href: '/tools/ai-video-cost-calculator', label: 'AI video cost calculator' } },
+        { q: 'How much does a film cost with Nomi?', a: 'The app is free; the money goes to models, so it depends on the models you pick, the resolution and how often you redo a shot. When a run can be estimated, the Generate button shows roughly what it costs before you click.', link: { href: '/pricing', label: 'See model prices' } },
         { q: 'How much does LibTV cost?', a: libtv.priceFaq.text[locale], lineRef: libtv.priceFaq },
         { q: 'Does Nomi have a phone app?', a: 'No. Nomi is a desktop app for macOS and Windows only.' },
       ]
@@ -172,8 +173,8 @@ function nomiCopy(locale, facts, hasTry) {
 function answerText(locale, facts) {
   const zh = locale === 'zh-CN'
   return zh
-    ? `${libtv.summary.text[locale]}Nomi 是开源桌面应用（${facts.license}）：项目是你电脑上的一个普通文件夹，生成费用直接付给你接入的渠道，每一镜点生成之前先看到预估价。要团队协作、一个账号就用上很多模型，选 LibTV；要开源、本地项目文件夹、不订阅、看清每一镜的钱，选 Nomi。`
-    : `${libtv.summary.text[locale]} Nomi is an open-source desktop app (${facts.license}): a project is a plain folder on your computer, you pay your connected provider directly, and you see an estimate before every shot. Pick LibTV for teamwork and many models behind one account; pick Nomi for open source, a local project folder, no subscription and a clear price per shot.`
+    ? `${libtv.summary.text[locale]}Nomi 是开源桌面应用（${facts.license}）：项目是你电脑上的一个普通文件夹，生成费用直接付给你接入的渠道；能估价的模型，点生成之前先看到大约花多少。要团队协作、一个账号就用上很多模型，选 LibTV；要开源、本地项目文件夹、不订阅，选 Nomi。`
+    : `${libtv.summary.text[locale]} Nomi is an open-source desktop app (${facts.license}): a project is a plain folder on your computer, you pay your connected provider directly, and when a run can be estimated you see the price before you click. Pick LibTV for teamwork and many models behind one account; pick Nomi for open source, a local project folder and no subscription.`
 }
 
 export function metaFor(locale) {
@@ -195,14 +196,17 @@ export function metaFor(locale) {
 function renderSources(locale, page, repositoryUrl) {
   const urls = libtvSources()
   const links = urls.map((url) => `<li><a href="${escapeAttr(url)}" ${externalAttrs}>${escapeText(pathOf(url))}</a></li>`).join('')
-  const head = locale === 'zh-CN' ? `${page.sourcesLabel}（${libtv.checkedOn} 核对）` : `${page.sourcesLabel} (checked ${libtv.checkedOn})`
-  return `<footer class="alt-sources-box" data-board="alt.sources">
-  <p class="alt-sources-head">${escapeText(head)}</p>
-  <ul class="alt-sources">${links}</ul>
-  <p><a class="alt-report" href="${escapeAttr(`${repositoryUrl}/issues/new`)}" ${externalAttrs}>${escapeText(page.report)}</a></p>
-  ${note(escapeText(page.staleNote))}
-  ${note(escapeText(page.trademark), 'data-board="alt.trademark"')}
-</footer>`
+  return `<section class="block fine-print" data-board="alt.sources">
+  <div class="wrap reading">
+    <h2>${escapeText(page.sourcesLabel)}</h2>
+    <div class="stack">
+      <ul class="alt-sources">${links}</ul>
+      <p><a class="text-link" href="${escapeAttr(`${repositoryUrl}/issues/new`)}" ${externalAttrs}>${escapeText(page.report)}</a></p>
+      ${note(escapeText(page.staleNote))}
+      ${note(escapeText(page.trademark), 'data-board="alt.trademark"')}
+    </div>
+  </div>
+</section>`
 }
 
 export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes = new Set() } = {}) {
@@ -221,7 +225,7 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
 
   const cell = (verdict, detail) => `<strong>${escapeText(verdict)}</strong>${detail}`
   const tableRows = Object.keys(page.rowHeads).map((key) => {
-    const own = `<span>${escapeText(copy.rows[key])}</span>${key === 'pricing' ? `<a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calculator)}</a>` : ''}`
+    const own = `<span>${escapeText(copy.rows[key])}</span>${key === 'pricing' ? `<a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(page.modelPrices)}</a>` : ''}`
     const other = libtv.rows[key]
     return {
       headHtml: escapeText(page.rowHeads[key]),
@@ -232,48 +236,56 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     }
   })
   const list = (items) => items.map((item) => `<li>${escapeText(item)}</li>`).join('')
-  const faqHtml = copy.faq.map((item) => {
-    const link = item.link ? ` <a href="${escapeAttr(localizedPath(locale, item.link.href))}">${escapeText(item.link.label)}</a>` : ''
-    return `<h3>${escapeText(item.q)}</h3><p>${escapeText(item.a)}${link}</p>`
-  }).join('\n')
+  const faqHtml = renderFaqList(copy.faq.map((item) => (item.link
+    ? { ...item, aHtml: `${escapeText(item.a)} <a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.href))}">${escapeText(item.link.label)}</a>` }
+    : item)))
   const tryButton = hasTry ? `<a class="button primary" href="${escapeAttr(localizedPath(locale, TRY_ROUTE))}">${escapeText(page.tryButton)}</a>` : ''
-  const download = `<a class="button ${hasTry ? 'quiet' : 'primary'}" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>`
+  const download = `<a class="button${hasTry ? '' : ' primary'}" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>`
 
-  const main = `<article class="alt-page">
-  <div class="wrap alt-wrap">
-    <header class="alt-head">
+  const shot = homeShot('live-demo', locale)
+  const main = `<article>
+  <header class="page-hero">
+    <div class="wrap">
       ${renderBreadcrumbs(crumbs, locale)}
-      <h1 class="display alt-title" data-board="alt.hero">${escapeText(page.title)}</h1>
-      <div class="alt-answer" data-board="alt.answer"><p>${escapeText(answerText(locale, facts))}</p></div>
-      ${note(escapeText(checkedLine))}
-    </header>
-    <section aria-labelledby="alt-table-title" data-board="alt.table">
+      <h1 data-board="alt.hero">${escapeText(page.title)}</h1>
+      <p class="lede" data-board="alt.answer">${escapeText(answerText(locale, facts))}</p>
+      <p class="maker-line">${escapeText(checkedLine)}</p>
+    </div>
+  </header>
+  <section class="block" aria-labelledby="alt-table-title" data-board="alt.table">
+    <div class="wrap">
       <h2 id="alt-table-title">${escapeText(page.tableTitle)}</h2>
-      <div class="alt-scroll cmp-wrap" tabindex="0">${renderCompareTable({
-        locale,
+      ${renderCompareTable({
+        tableClass: 'alt-table',
         headHtml: `<th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th>`,
         cols: ['', 'Nomi', 'LibTV'],
         rows: tableRows,
-      })}</div>
-      <img class="alt-shot" loading="lazy" width="2400" height="1008" src="/assets/home-2026-12-07/canvas-${zh ? 'zh' : 'en'}.webp" alt="${escapeAttr(page.shotAlt)}" />
-    </section>
-    <section aria-labelledby="alt-pick-title" data-board="alt.pick">
+      })}
+      <figure class="shot"><img loading="lazy" width="${shot.width}" height="${shot.height}" src="${shot.src}" alt="${escapeAttr(page.shotAlt)}" /></figure>
+    </div>
+  </section>
+  <section class="block" aria-labelledby="alt-pick-title" data-board="alt.pick">
+    <div class="wrap">
       <h2 id="alt-pick-title">${escapeText(page.pickTitle)}</h2>
-      <div class="alt-picks">
-        <div class="alt-card"><h3>${escapeText(page.libtvBetter)}</h3><ul>${list(libtv.picks.map((item) => item.text[locale]))}</ul></div>
-        <div class="alt-card alt-card-nomi"><h3>${escapeText(page.nomiBetter)}</h3><ul>${list(copy.picks)}</ul></div>
+      <div class="card-grid two">
+        <div class="card"><h3>${escapeText(page.libtvBetter)}</h3><ul class="bullets">${list(libtv.picks.map((item) => item.text[locale]))}</ul></div>
+        <div class="card"><h3>${escapeText(page.nomiBetter)}</h3><ul class="bullets">${list(copy.picks)}</ul></div>
       </div>
-    </section>
-    <section class="alt-faq" aria-labelledby="alt-faq-title" data-board="alt.faq">
+    </div>
+  </section>
+  <section class="block" aria-labelledby="alt-faq-title" data-board="alt.faq">
+    <div class="wrap reading">
       <h2 id="alt-faq-title">${escapeText(page.faqTitle)}</h2>
       ${faqHtml}
-    </section>
-    <section class="alt-go" aria-labelledby="alt-go-title" data-board="alt.actions">
+    </div>
+  </section>
+  <section class="block" aria-labelledby="alt-go-title" data-board="alt.actions">
+    <div class="wrap download-band-inner">
       <h2 id="alt-go-title">${escapeText(hasTry ? page.tryTitle : page.downloadTitle)}</h2>
-      <div class="alt-actions">${tryButton}${download}</div>
-    </section>
-    ${renderSources(locale, page, runtimeFacts.repositoryUrl)}
-  </div>
+      <div class="actions">${tryButton}${download}</div>
+    </div>
+  </section>
+  ${renderSources(locale, page, runtimeFacts.repositoryUrl)}
 </article>`
 
   const canonical = `${runtimeFacts.siteUrl}${page.path}`
@@ -303,45 +315,15 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
 }
 
 const altCss = `
-.alt-page { padding-block: 24px 96px; }
-.alt-wrap { display: flex; flex-direction: column; gap: 64px; }
-.alt-head { display: flex; flex-direction: column; gap: 18px; max-width: 52em; }
-.alt-title { font-size: clamp(34px, 4.6vw, 56px); line-height: 1.15; margin: 0; }
-.alt-answer { padding: 20px 24px; border-radius: var(--radius-lg); background: var(--paper); border: 1px solid var(--line-strong); }
-.alt-answer p { margin: 0; font-size: 18px; line-height: 1.75; }
-.alt-page h2 { margin: 0 0 20px; font-size: clamp(26px, 3vw, 36px); line-height: 1.25; }
-.alt-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.alt-scroll table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; text-align: left; }
-.alt-scroll th, .alt-scroll td { padding: 14px 20px; vertical-align: top; border-bottom: 1px solid var(--line); }
-.alt-scroll tbody tr:last-child th, .alt-scroll tbody tr:last-child td { border-bottom: 0; }
-.alt-scroll thead th { background: var(--paper); font-weight: 600; width: 41%; }
-.alt-scroll thead th:first-child { width: 18%; }
-.alt-scroll tbody th { width: 18%; font-weight: 500; color: var(--ink-2); }
-.alt-scroll .alt-other { color: var(--ink-2); }
-.alt-scroll td > strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
-.alt-scroll td > span { display: block; color: var(--ink-2); }
-.alt-scroll td > a { display: inline-block; margin-top: 4px; color: var(--ink); }
-.alt-scroll summary { cursor: pointer; font-size: 13px; color: var(--ink-3); }
-.alt-scroll details p { margin: 6px 0 0; font-size: 14px; }
-.alt-shot { display: block; width: 100%; height: auto; margin-top: 24px; border-radius: var(--radius-lg); border: 1px solid var(--line); }
-.alt-sources-box .alt-report { color: var(--ink); }
-.alt-picks { display: flex; flex-wrap: wrap; gap: 20px; }
-.alt-card { flex: 1 1 420px; min-width: 0; padding: 24px; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 10px; }
-.alt-card-nomi { background: var(--paper); }
-.alt-card h3 { margin: 0; font-size: 20px; }
-.alt-card ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--ink-2); }
-.alt-faq { max-width: 52em; }
-.alt-faq h3 { margin: 22px 0 6px; font-size: 18px; }
-.alt-faq p { margin: 0; color: var(--ink-2); }
-.alt-faq a { color: var(--ink); text-decoration: underline; }
-.alt-go { border-top: 1px solid var(--line); padding-top: 40px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }
-.alt-go h2 { margin: 0; flex: 1 1 420px; }
-.alt-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.alt-sources-box { display: flex; flex-direction: column; gap: 8px; max-width: 60em; }
-.alt-sources-box p { margin: 0; }
-.alt-sources { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.alt-sources a { color: var(--ink-3); overflow-wrap: anywhere; }
-@media (max-width: 560px) { .alt-wrap { gap: 48px; } .alt-answer { padding: 16px; } .alt-answer p { font-size: 16px; } .alt-card { padding: 18px; } }
+.alt-table thead th { width: 41%; }
+.alt-table thead th:first-child { width: 18%; }
+.alt-table td > div > strong { display: block; color: var(--fg-primary); }
+.alt-table td > a { color: var(--accent); }
+.alt-table td > :is(span, a) { display: block; }
+.alt-table details { margin-top: var(--space-1); }
+.alt-table details p { margin-top: var(--space-1); }
+.alt-sources { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
+.alt-sources a { overflow-wrap: anywhere; }
 `
 
 export function alternativesPages(siteData) {

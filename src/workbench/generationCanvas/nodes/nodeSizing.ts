@@ -242,6 +242,10 @@ export function readNodeMediaAspectRatio(node: VisualMediaNode): number | null {
     const video = node.result.type === "video";
     const width = readFiniteNumber(video ? node.meta?.videoWidth : node.meta?.imageWidth);
     const height = readFiniteNumber(video ? node.meta?.videoHeight : node.meta?.imageHeight);
+    // 版本拖出的素材卡可能只量到预览比例。原件像素到齐后仍以它们为准。
+    if (node.kind === "asset" && !width && !height) {
+        return readFiniteNumber(video ? node.meta?.videoAspectRatio : node.meta?.imageAspectRatio);
+    }
     const ratio = width && height ? width / height : null;
     return ratio && Number.isFinite(ratio) ? ratio : null;
 }

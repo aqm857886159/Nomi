@@ -143,15 +143,15 @@ export function requestPreviewFullscreen(): void {
 
 /** 时间轴上双击字幕、第一屏点「改这行字」→ 预览画面里打开那一条改字。预览还没画出来就先记着，它一出来就取走。 */
 export const PREVIEW_TEXT_EDIT_EVENT = 'nomi-preview-text-edit'
-let askedTextClip = ''
-export function requestPreviewTextEdit(textClipId: string): void {
-  askedTextClip = textClipId
+let askedTextClip: { id: string; draft?: string } | null = null
+export function requestPreviewTextEdit(textClipId: string, draft?: string): void {
+  askedTextClip = { id: textClipId, ...(draft !== undefined ? { draft } : {}) }
   window.dispatchEvent(new Event(PREVIEW_TEXT_EDIT_EVENT))
 }
-export function takePreviewTextEdit(): string {
-  const id = askedTextClip
-  askedTextClip = ''
-  return id
+export function takePreviewTextEdit(): { id: string; draft?: string } | null {
+  const next = askedTextClip
+  askedTextClip = null
+  return next
 }
 
 export function requestPreviewExportCancel(signal: AbortSignal): void {

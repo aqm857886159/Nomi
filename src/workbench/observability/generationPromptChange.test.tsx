@@ -19,6 +19,7 @@ import { NodeGenerationStatus } from '../generationCanvas/nodes/NodeGenerationSt
 import { NodeStageSurface } from '../generationCanvas/nodes/NodeStageSurface'
 import { buildTaskCenterView } from '../taskCenter/taskCenterEntries'
 import { TaskRow } from '../taskCenter/TaskCenterRow'
+import { encodeMention } from '../../../electron/shared/storyboard/promptMentions'
 import { approvedPromptForNode, hasPromptChangedSinceApproval, type ApprovedRequestPromptSource } from './generationPromptChange'
 
 let host: HTMLDivElement
@@ -112,6 +113,24 @@ describe('#80 「这次用的是改之前的词」三态与未改反例', () => 
     expect(hasPromptChangedSinceApproval({ ...base, prompt: editedPrompt }, { approvedRequest })).toBe(true)
     expect(hasPromptChangedSinceApproval({ ...base, prompt: approvedPrompt }, { approvedRequest })).toBe(false)
     expect(hasPromptChangedSinceApproval({ ...base, prompt: `  ${approvedPrompt}  ` }, { approvedRequest })).toBe(false)
+  })
+
+  it('没改词就不说改过：首帧占了第 1 张、参考图改号，末尾补的话，@ 换了张图都不算；改了词照说', () => {
+    const umbrella = encodeMention('nomi-local://asset/p/umbrella.png')
+    const authored = `墨绿折伞 ${umbrella}，缓缓撑开`
+    const sent = (prompt: string, current = authored): GenerationCanvasNode => ({
+      ...createGenerationNode({ id: 'shot-ref', kind: 'video', title: 'Shot' }),
+      status: 'success',
+      prompt: current,
+      meta: { referenceImageUrls: ['nomi-local://asset/p/umbrella.png'] },
+      result: { id: 'res-ref', type: 'video', url: 'nomi-local://asset/p/1.mp4', createdAt: 1, provenance: { timestamp: 1, prompt } },
+    })
+    expect(hasPromptChangedSinceApproval(sent('墨绿折伞 @image2，缓缓撑开'))).toBe(false)
+    expect(hasPromptChangedSinceApproval(sent('墨绿折伞，缓缓撑开'))).toBe(false)
+    expect(hasPromptChangedSinceApproval(sent('墨绿折伞 @image2，缓缓撑开\n\n（构图参考仅用于确定人物站位）'))).toBe(false)
+    expect(hasPromptChangedSinceApproval(sent('墨绿折伞 @image2，缓缓撑开', `墨绿折伞 ${encodeMention('nomi-local://asset/p/other.png')}，缓缓撑开`))).toBe(false)
+    expect(hasPromptChangedSinceApproval(sent('墨绿折伞 @image2，缓缓撑开', `墨绿折伞 ${umbrella}，猛地撑开`))).toBe(true)
+    expect(hasPromptChangedSinceApproval(sent('墨绿折伞 @image2，缓缓撑开', `${authored}\n\n雨水滑落`))).toBe(true)
   })
 
   it('idle / error 状态即使提示词不同也不误报', () => {

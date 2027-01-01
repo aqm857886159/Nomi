@@ -14,15 +14,16 @@
 // 跨「所有模式」union 校验(非当前模式):拒的是「这个模型根本不吃这类参考」的硬错(用户两例),
 // 不拒「模型支持但当前选错模式」的软错(那个由 availableModels 喂能力给 agent + 用户在计划卡
 // 改模式兜)——避免误伤可恢复的模式选择问题。目标未声明档案时按节点种类判断。
+import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefinition } from '../model/generationNodeKinds'
 import { nodeReferenceArm } from '../runner/nodeReferenceLayout'
-import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
+import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
 import { effectiveArchetypeMode, effectiveArchetypeModeWithUpload } from '../nodes/controls/archetypeMeta'
-import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+import { type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 // 「这条边合不合法」的规则只有 electron/shared/canvas/edgeAdmission 一份（主进程 headless 写图也要过它）；这里只 re-export 给渲染层调用方。
-import { EDGE_MODE_SLOTS, archetypeForNode, edgeModeForReferenceRole, genericAcceptedReferenceAssets, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
-export { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+import { archetypeForNode, edgeModeForReferenceRole, genericAcceptedReferenceAssets, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
+export { type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 export { archetypeForNode, isTextPromptEdge, referenceAssetKindForNode, validateReferenceEdge }
 import type { EdgeCapabilityResult, EdgeSkipReason } from '../../../../electron/shared/canvas/edgeAdmission'
 export type { EdgeCapabilityResult, EdgeSkipReason }
@@ -141,8 +142,10 @@ export function selectConnectionEdgeMode(
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
 ): GenerationCanvasEdgeMode {
-  if (referenceAssetKindForNode(source) === 'image' && target.kind === 'video') return preferredIncomingImageEdgeMode(target, nodes, edges)
-  return 'reference'
+  if (referenceAssetKindForNode(source) !== 'image' || target.kind !== 'video') return 'reference'
+  const mode = preferredIncomingImageEdgeMode(target, nodes, edges)
+  // 角色 / 场景 / 道具卡连线不记成首帧或尾帧：记了首帧，后接的上一镜画面就排不到前面；记了尾帧，片子收在定妆图上。
+  return staysOffTail(source) && archetypeForNode(target) && (mode === 'first_frame' || mode === 'last_frame') ? 'reference' : mode
 }
 
 function edgeModeForArchetypeMode(mode: ArchetypeMode, existingEdgesToTarget: readonly GenerationCanvasEdge[]): GenerationCanvasEdgeMode {
@@ -174,19 +177,7 @@ function preferredIncomingImageEdgeMode(
   return acceptsIncomingImage(after) ? edgeModeForArchetypeMode(after, existingEdgesToTarget) : 'reference'
 }
 
-/** 按用途给出的参考 → 槽偏好：住在共享层（主进程归一候选也用它），这里只转出去。 */
 export { edgeModeForReferenceRole, referenceDemandForRole }
-
-/**
- * 一条边（语义 × 源资产）可落的槽，**按偏好排好序**——落槽（referenceSlots.assignEdgeToSlot）与现算方式
- * （modeForInputs 读的 EDGE_MODE_SLOTS）同一份顺序，不各写一张。
- */
-export function preferredSlotKinds(
-  mode: GenerationCanvasEdgeMode | undefined,
-  asset: ReferenceAssetKind,
-): ArchetypeReferenceSlotKind[] {
-  return EDGE_MODE_SLOTS[mode ?? 'reference'].filter((kind) => SLOT_ACCEPTS[kind].includes(asset))
-}
 
 /** 从一个编组的右侧「+」拖到空白处：组内任一成员接得上就算接得上（落下后组内每个成员各连一条，收不下的由连线侧说明）；都接不上时给第一个成员的原因。 */
 export function connectionCreateVerdictsForSources<K extends GenerationNodeKind>(

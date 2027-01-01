@@ -3,7 +3,7 @@
   字：The update could not be installed
   按钮 「Close」 图标：svg(0 0 15 15)
   图标：alert-triangle
-  字：The installer could not start. Retry to install again.
+  字：The installer did not finish. Retry to install again. Nomi closes for about 20 seconds.
   按钮 「Copy details」
   按钮 「Report Issue」
   按钮 「Technical details」 图标：chevron-right

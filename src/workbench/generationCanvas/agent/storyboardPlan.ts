@@ -1,4 +1,4 @@
-import { autoReferenceFromCanvas } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { autoReferenceFromCanvas, upgradeShotReferenceUrls } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { resolveFrameModel } from '../../creation/storyboard/shotRow/shotRowModel'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
@@ -16,7 +16,8 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { landedSeconds, resolveFrameParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
+import { landedSeconds, resolveFrameParams, resolveShotParams, shotModeControls, withDefaultStoryboardAspect } from './storyboardShotScope'
+import { storyboardProjectAspect } from './storyboardProfiles'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { openingGeneratedFrame, shotFrameById } from '../../../../electron/shared/storyboard/shotFrames'
@@ -32,12 +33,10 @@ export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor,
  * surface reachable before the user (or Agent) supplies the actual prompts.
  * New plans default to the project aspect ratio (16:9 unless overridden by the caller).
  */
-export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): StoryboardPlan {
-  const aspectRatio = defaultAspectRatio.trim()
-  return {
+export function createEmptyStoryboardPlan(defaultAspectRatio?: string, explicit = false): StoryboardPlan {
+  return withDefaultStoryboardAspect({
     title: '',
     anchors: [],
-    ...(aspectRatio ? { aspectRatio } : {}),
     shots: [1, 2].map((index) => ({
       index,
       shotId: `shot-${index}`,
@@ -46,7 +45,7 @@ export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): 
       anchorIds: [],
       prompt: '',
     })),
-  }
+  }, storyboardProjectAspect(defaultAspectRatio, explicit))
 }
 
 export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
@@ -407,7 +406,7 @@ export function prepareStoryboardPlanMaterialization(
   nodesOnCanvas: GenerationCanvasNode[] = [],
   queueEntries: readonly GenerationQueueEntry[] = [],
 ) {
-  plan = autoReferenceFromCanvas(plan, options.storyboardDesignId ?? '', nodesOnCanvas, queueEntries, defaultModelOf(options, 'image'))
+  plan = autoReferenceFromCanvas(plan, options.storyboardDesignId ?? '', nodesOnCanvas, queueEntries, { image: defaultModelOf(options, 'image'), video: defaultModelOf(options, 'video') })
   const nodes: PlanCreatedNode[] = []
   const edges: PlanCreatedEdge[] = []
 
@@ -424,7 +423,8 @@ export function prepareStoryboardPlanMaterialization(
   // 布局按数组顺序排格子，若 LLM 把镜头乱序吐出来，画布空间顺序就会与镜头编号错位。钉死「数组序=镜序」。
   const orderedShots = [...plan.shots].sort((a, b) => a.index - b.index)
   for (const shot of orderedShots) {
-    const row = buildShotRowNodes(plan, shot, { ...options, mode: shotLandingMode(shot, options) })
+    const resolvedShot = upgradeShotReferenceUrls(shot, nodesOnCanvas)
+    const row = buildShotRowNodes(plan, resolvedShot, { ...options, mode: shotLandingMode(resolvedShot, options) })
     nodes.push(...row.nodes)
     edges.push(...row.edges)
   }

@@ -5,10 +5,11 @@ import path from "node:path";
 import { assertPlainDirectories, readRegularFile } from "../fileIdentity";
 import { fsyncIfDurable } from "../durability";
 import { createRunListPublisher, inProductionRunList } from "./productionRunEventTap";
-import { writeJsonFileAtomic } from "../jsonFile";
+import { retryOnSharingViolation, writeJsonFileAtomic } from "../jsonFile";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
 import { initialPlaybookStages, requireProductionPlaybook } from "./productionPlaybooks";
+import { readOptionalRunData } from "./productionRunErrors";
 import { productionRunPaths, productionRunsRoot } from "./productionRunPaths";
 import { createProductionRunLock, withHostSubmissions } from "./productionRunLock";
 import { applyProductionCommand, type ProductionCommandEffect } from "./productionRunReducer";
@@ -106,33 +107,34 @@ function envelopeFor(run: ProductionRun): SnapshotEnvelope {
 }
 
 function appendDurableJsonLine(filePath: string, value: unknown): void {
-  appendDurableJsonLines(filePath, [value]);
+  appendDurableJsonLines([[filePath, [value]]]);
 }
 
-/** 几行一次写、一次落盘（同一条命令批里的几条事件 / 命令记录）。每一行仍是一条完整的 JSON，格式与逐行追加逐字相同。 */
-function appendDurableJsonLines(filePath: string, values: readonly unknown[]): void {
-  if (values.length === 0) return;
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const fd = fs.openSync(filePath, "a");
+/**
+ * 几本账的几行一起追加。先把要写的账全部打开（被占着按共享退避重试），都打开了才写第一行：
+ * 事件账写进去而花费账 / 命令账打不开的「半批」造不出来——那会让没发出去的一笔看着像发了一半。
+ * 只重试打开：追加写到一半再重来会留下半行和重复行。每一行仍是一条完整的 JSON，格式与逐行追加逐字相同。
+ */
+function appendDurableJsonLines(batches: ReadonlyArray<readonly [filePath: string, values: readonly unknown[]]>): void {
+  const opened: Array<{ fd: number; lines: string }> = [];
   try {
-    fs.writeSync(fd, values.map((value) => `${JSON.stringify(value)}\n`).join(""), undefined, "utf8");
-    fsyncIfDurable(fd);
+    for (const [filePath, values] of batches) {
+      if (values.length === 0) continue;
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const fd = retryOnSharingViolation(() => fs.openSync(filePath, "a"));
+      opened.push({ fd, lines: values.map((value) => `${JSON.stringify(value)}\n`).join("") });
+    }
+    for (const { fd, lines } of opened) {
+      fs.writeSync(fd, lines, undefined, "utf8");
+      fsyncIfDurable(fd);
+    }
   } finally {
-    fs.closeSync(fd);
-  }
-}
-
-function readOptional<T>(read: () => T): T | null {
-  try { return read(); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    // Never turn permissions, I/O failure or an inaccessible path into trusted absence.
-    throw Object.assign(new Error("Production run storage read failed"), { cause: error });
+    for (const { fd } of opened) fs.closeSync(fd);
   }
 }
 
 function readOptionalRecord(filePath: string): string | null {
-  return readOptional(() => fs.readFileSync(filePath, "utf8"));
+  return readOptionalRunData(() => fs.readFileSync(filePath, "utf8"));
 }
 
 function readJsonLines<T>(filePath: string, content = readOptionalRecord(filePath)): T[] {
@@ -302,7 +304,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     const snapshotContent = readRecord(paths.snapshot);
     if (eventContent === null && snapshotContent === null) {
       // Windows can report ENOENT for both children when a file occupies the Run directory.
-      const entry = readOptional(() => fs.lstatSync(paths.dir));
+      const entry = readOptionalRunData(() => fs.lstatSync(paths.dir));
       if (entry && !entry.isDirectory()) throw new Error("Production run storage read failed");
       return null;
     }
@@ -605,10 +607,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       results.push({ run: next, events });
       current = next;
     }
-    appendDurableJsonLines(paths.events, allEvents);
-    appendDurableJsonLines(paths.approvals, sideLedgers.newApprovals);
-    appendDurableJsonLines(paths.budgetLedger, sideLedgers.newBudgetEntries);
-    appendDurableJsonLines(paths.commands, records);
+    appendDurableJsonLines([
+      [paths.events, allEvents],
+      [paths.approvals, sideLedgers.newApprovals],
+      [paths.budgetLedger, sideLedgers.newBudgetEntries],
+      [paths.commands, records],
+    ]);
     commitSnapshot(paths.snapshot, current, previous, results);
     return results;
   }
@@ -654,8 +658,8 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       const open = canvasOpenDir(dir);
       assertPlainDirectories(path.dirname(root), root, path.dirname(open), open);
     }
-    if (!fs.existsSync(root)) return [];
-    const entries = fs.readdirSync(root, { withFileTypes: true });
+    const entries = readOptionalRunData(() => fs.readdirSync(root, { withFileTypes: true }));
+    if (!entries) return [];
     if (deps.unregistered && entries.some(entry => entry.isSymbolicLink())) throw new Error("Linked production run directory");
     const runs = entries
       .filter((entry) => entry.isDirectory() && !isCanvasRunId(entry.name))

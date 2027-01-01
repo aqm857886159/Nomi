@@ -23,6 +23,7 @@ import type {
 } from '../../../workbench/ai/v4/agentPanelV4Types'
 import type { V4FlowItem } from '../../../workbench/ai/v4/AgentPanelV4Panel'
 import type { V4CommandRow, V4ModelRow } from '../../../workbench/ai/v4/AgentPanelV4Composer'
+import { formatV4Cost } from '../../../workbench/ai/v4/agentPanelV4UsageFormat'
 import { reasoningRow } from '../../../workbench/ai/v4/agentPanelV4ModelRows'
 import { catalogModelBrandIcon, chatModelBrandIcon } from '../../../config/modelFamilyIcons'
 import type { LaneViewModelLabels } from '../../../workbench/ai/lane/laneViewModel'
@@ -103,7 +104,7 @@ export function labViewModelLabels(fx: ReturnType<typeof useV4Fixtures>, toolLab
     assistantRecovered: fx.t('agentPanelV4.errorRecovered'),
     thinkingLabel: fx.t('agentPanelV4.thinkingLabel'),
     formatTokens: (value) => String(value),
-    formatCost: (usd) => `$${usd.toFixed(2)}`,
+    formatCost: (usd) => formatV4Cost(usd, fx.locale, 'usd'),
     attachmentUnavailable: fx.t('agentPanelV4.attachmentUnavailable'),
     answered: fx.t('agentPanelV4.questionAnswered'),
     interrupted: fx.t('agentPanelV4.toolInterrupted'),
@@ -129,6 +130,7 @@ function buildFixtures(t: TFunction) {
     label: t('agentPanelV4.fixtureReadTimeline'),
     action: 'timeline',
     status: 'output-available',
+    outcome: 'done',
     summary: t('agentPanelV4.fixtureReadTimelineSummary'),
     trailing: t('agentPanelV4.fixtureElapsedFast'),
     ...over,
@@ -157,6 +159,7 @@ function buildFixtures(t: TFunction) {
       label: t('agentPanelV4.fixtureLoadSkill'),
       action: 'skill',
       status: 'output-available',
+      outcome: 'done',
       summary: t('agentPanelV4.fixtureLoadSkillSummary'),
       trailing: '',
     } satisfies ToolReceipt,
@@ -164,6 +167,7 @@ function buildFixtures(t: TFunction) {
       label: t('agentPanelV4.fixtureReadAttachment'),
       action: 'attachment',
       status: 'output-available',
+      outcome: 'done',
       summary: t('agentPanelV4.fixtureReadAttachmentSummary'),
       trailing: '',
     } satisfies ToolReceipt,
@@ -171,6 +175,7 @@ function buildFixtures(t: TFunction) {
       label: t('agentPanelV4.fixtureCollapseInspector'),
       action: 'layout',
       status: 'output-available',
+      outcome: 'done',
       trailing: '',
       undoable: true,
     } satisfies ToolReceipt,
@@ -191,6 +196,7 @@ function buildFixtures(t: TFunction) {
       label: t('agentPanelV4.fixtureReadDoc'),
       action: 'document',
       status: 'output-available',
+      outcome: 'done',
       summary: t('agentPanelV4.fixtureReadDocSummary'),
       trailing: t('agentPanelV4.fixtureElapsedRead'),
       output: t('agentPanelV4.fixtureReadTimelineOutput'),
@@ -204,6 +210,7 @@ function buildFixtures(t: TFunction) {
       label: t('agentPanelV4.fixtureLoadSkill'),
       action: 'skill',
       status: 'output-available',
+      outcome: 'done',
       summary: `${t('agentPanelV4.skillShots')} /shots`,
       trailing: '',
     } satisfies ToolReceipt,
@@ -211,6 +218,7 @@ function buildFixtures(t: TFunction) {
       label: t('agentPanelV4.fixtureDraftEdits'),
       action: 'plan',
       status: 'output-available',
+      outcome: 'done',
       trailing: '',
     } satisfies ToolReceipt,
   }

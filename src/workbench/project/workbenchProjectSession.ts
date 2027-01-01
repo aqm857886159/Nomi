@@ -46,15 +46,25 @@ export function restoreWorkbenchProjectPayload(payload: WorkbenchProjectPayload,
 }
 
 /**
+ * 从日志的哪一条之后接画布。没有日志位置（或是 0）= 盘上这份画布从没带着位置存过：
+ * 盘上是空的（新项目，卡只在日志里）就从头接；盘上有卡的是加这个数以前的老项目，从头重放会把卡盖回旧样子，不接。
+ */
+function canvasRecoveryStart({ generationCanvasLastSeq: seq, generationCanvas: canvas }: WorkbenchProjectPayload): number | null {
+  if (seq) return seq
+  return canvas.nodes.length || canvas.edges.length || canvas.groups?.length ? null : 0
+}
+
+/**
  * 上次离开时还没存进项目文件的那几笔。先读好、再换画布：装上存盘内容和接上尾巴是同一拍，
  * 中间没有空子让别的写入（付费结果先到）落进来又被尾巴盖掉。哪几条能用由主进程判，这里拿到就用。
  */
-export async function readCanvasRecoveryTail(projectId: string, payload: WorkbenchProjectPayload): Promise<readonly CanvasRecoveryEvent[]> {
+export async function readCanvasRecoveryTail(projectId: string, saved: WorkbenchProjectPayload): Promise<readonly CanvasRecoveryEvent[]> {
   const api = getDesktopBridge()?.events
-  if (!api || !projectId || !payload.generationCanvasLastSeq) return []
+  const after = canvasRecoveryStart(saved)
+  if (!api || !projectId || after === null) return []
   try {
     await settleCanvasEventAppends(projectId)
-    return await api.recoveryTail(projectId, payload.generationCanvasLastSeq)
+    return await api.recoveryTail(projectId, after)
   } catch (error) {
     // 尾巴读不到，项目照样用存盘的那份打开。
     logRendererError('canvas-recovery-tail-unreadable', error)

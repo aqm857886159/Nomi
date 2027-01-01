@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { jumpQueuedNode, useQueuedSendState } from '../../../generationCanvas/runner/queueJump'
 import { useTranslation } from 'react-i18next'
 import {
   IconArrowLeft,
@@ -80,6 +81,10 @@ type Props = {
   onDeleteFrame: () => void
   onGenerateImage?: (() => void) | undefined
   generating?: boolean
+  /** 这张画面还在排队：钮上写「排队中」。 */
+  queued?: boolean
+  /** 排队中的那张画面的卡：钮要能换成「先生成这镜」。 */
+  queuedNodeId?: string
   failed?: boolean
 }
 
@@ -242,6 +247,8 @@ export default function ShotFrameEditorBar({
   onDeleteFrame,
   onGenerateImage,
   generating = false,
+  queued = false,
+  queuedNodeId,
   failed = false,
 }: Props): JSX.Element {
   const { t } = useTranslation()
@@ -357,7 +364,9 @@ export default function ShotFrameEditorBar({
     leadingLabel: leadingModelOption?.label,
     fallbackLabel: t('generationCommon.parameters.selectModel'),
   })
-  const generateLabel = plan && onGenerateImage
+  const queuedSend = useQueuedSendState(queuedNodeId)
+  const jump = queuedSend === 'jump'
+  const generateLabel = jump ? t('generationCommon.queueJump.shot') : queued && queuedSend !== 'send' ? t('generationCommon.observability.progress.queued') : plan && onGenerateImage
     ? (failed ? t('storyboardEditor.frames.retry') : t('storyboardEditor.frames.generateImage'))
     : null
   const switchLabel = !plan ? t('storyboardEditor.frames.switchToGenerate') : null
@@ -474,10 +483,10 @@ export default function ShotFrameEditorBar({
             size="xs"
             iconTier="corner"
             variant="primary"
-            loading={generating}
-            disabled={blocked}
-            title={blockedReason}
-            onClick={onGenerateImage}
+            loading={generating && !jump && queuedSend !== 'send'}
+            disabled={blocked && !jump}
+            title={jump ? t('generationCommon.queueJump.hint') : blockedReason}
+            onClick={jump ? () => jumpQueuedNode(queuedNodeId!) : onGenerateImage}
             data-shot-frame-generate={frame.id}
             className="h-7 shrink-0 px-2.5 text-caption"
           >

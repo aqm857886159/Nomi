@@ -193,6 +193,8 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'custom-script-failed': case 'custom-script-stalled-local': case 'custom-script-stalled':
     case 'model-disabled':
     case 'model-paused':
+    case 'unfit-model':
+    case 'price-changed':
     case 'request-header-invalid':
     case 'connector-invalid':
       return local(outboundCode, facts.refusalParams)
@@ -335,6 +337,9 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
         unchangedResend: 'not-offered',
       },
     )
+  }
+  if (facts.priceChanged) {
+    return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.generationPriceChanged' }, primary: 'retry', secondary: null, unchangedResend: 'not-offered' }
   }
   if (['generation_input_changed', 'storyboard_content_conflict'].includes(transport.code ?? '')
     || facts.storyboardChanged) {

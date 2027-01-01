@@ -1,3 +1,4 @@
+import { resolveVisualTracksWithUnderlay } from '../../../../electron/shared/timeline/transitionRules'
 import { previewRatioOf } from '../../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio, type ResolvedClipAudio } from '../clipAudio'
@@ -5,7 +6,7 @@ import { resolveClipFraming, type ClipFraming } from '../clipFraming'
 import { clipSource, type ClipSource } from '../clipSource'
 import { selectCompositionResolution, type CompositionResolution } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
-import { backdropRow, pictureRows, pictureStack, savedTrackType, type TimelineClip, type TimelineClipType, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
+import { pictureStack, savedTrackType, type TimelineClip, type TimelineClipType, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 
 const RESOLUTION_SIZE: Record<CompositionResolution, { width: number; height: number }> = {
   '720p': { width: 1280, height: 720 },
@@ -106,10 +107,11 @@ export function readTimeline(
   const ids = new Map<string, Map<string, string>>()
   const assets: Record<string, ReadAsset> = {}
   // 导出器照先后往上叠：画面从最底下排到最上面，声音接在后面。
-  const pictures = pictureStack(timeline), opaque = [backdropRow(timeline), pictureRows(timeline)[0]]
+  const pictures = pictureStack(timeline)
+  const tracksWithUnderlay = resolveVisualTracksWithUnderlay(pictures)
   const tracks = [...pictures, ...timeline.tracks.filter((track) => !pictures.includes(track))].map((track) => ({
     id: track.id,
-    over: pictures.includes(track) && !opaque.includes(track),
+    over: tracksWithUnderlay.has(track.id),
     type: savedTrackType(track),
     clips: track.clips.map((clip) => {
       const assetId = assetIdOf(ids, clip)

@@ -40,6 +40,8 @@ export interface ParsedLaneSessionHeader {
   readonly format: 'v3' | 'v4';
   readonly id: string;
   readonly cwd: string;
+  /** 旧 Windows 目录的身份片段，只用于核对表头，不作为盘上地址。 */
+  readonly legacyDrive?: string;
   readonly createdAt: number;
   readonly parentSession?: string;
 }
@@ -58,9 +60,10 @@ function toIsoTimestamp(value: unknown, fallbackMs: number): string {
   return new Date(fallbackMs).toISOString();
 }
 
-function normalizeLaneHeaderCwd(rawCwd: string): string {
+function normalizeLaneHeaderCwd(rawCwd: string) {
   const forward = rawCwd.replace(/\\/g, '/');
-  return forward.replace(/^[A-Za-z]:(?=\/nomi-lane\/)/, '');
+  const cwd = forward.replace(/^[A-Za-z]:(?=\/nomi-lane\/)/, '');
+  return cwd === forward ? { cwd } : { cwd, legacyDrive: forward.slice(0, 2) };
 }
 
 export function parseAnyLaneSessionHeader(line: string): ParsedLaneSessionHeader | undefined {
@@ -83,7 +86,7 @@ export function parseAnyLaneSessionHeader(line: string): ParsedLaneSessionHeader
     return {
       format: 'v3',
       id: parsed.id,
-      cwd: normalizeLaneHeaderCwd(parsed.cwd),
+      ...normalizeLaneHeaderCwd(parsed.cwd),
       createdAt,
       ...(typeof parsed.parentSession === 'string' ? { parentSession: parsed.parentSession } : {}),
     };
@@ -100,7 +103,7 @@ export function parseAnyLaneSessionHeader(line: string): ParsedLaneSessionHeader
     return {
       format: 'v4',
       id: parsed.id,
-      cwd: normalizeLaneHeaderCwd(parsed.cwd),
+      ...normalizeLaneHeaderCwd(parsed.cwd),
       createdAt: parsed.createdAt,
       ...(typeof parsed.parentSessionId === 'string'
         ? { parentSession: parsed.parentSessionId }

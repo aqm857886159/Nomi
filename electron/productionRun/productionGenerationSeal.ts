@@ -5,6 +5,7 @@ import { deriveSealedGenerationAuthorizationState } from "./productionGeneration
 import { waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 import { shotApprovedInCurrentPresentation } from "../shared/productionGenerationPresentation";
 import { resolveNamedGenerationShots } from "../shared/agentCapabilities/generationShotScope";
+import { readShownPrice } from "../shared/contracts/vendorCharge";
 import type { ProductionCommandEffect } from "./productionRunReducer";
 
 export class SealBudgetExceededError extends Error {
@@ -181,6 +182,7 @@ export function applyGenerationSeal(current: ProductionRun, command: RunCommand,
     if (!affordability.ok) throw new SealBudgetExceededError(affordability.maxAffordableShots, affordability.knownSubtotal, affordability.maxSpend);
     costCertainty = affordability.hasUnknownPrice ? "partial" : "known";
   }
+  const shownPrice = readShownPrice(command.payload.shownPrice);
   const authorization = command.payload.authorization === undefined
     ? undefined
     : deriveSealedGenerationAuthorizationState({
@@ -195,7 +197,7 @@ export function applyGenerationSeal(current: ProductionRun, command: RunCommand,
   return {
     run: {
       ...current,
-      ...(authorization ? { gates: [...current.gates, authorization.gate], jobs: [...current.jobs, ...authorization.jobs] } : {}),
+      ...(authorization ? { gates: [...current.gates, { ...authorization.gate, ...(shownPrice ? { shownPrice } : {}) }], jobs: [...current.jobs, ...authorization.jobs] } : {}),
       generationPlan: {
         ...currentPlan,
         candidate: { ...currentPlan.candidate, sealedContractHash: contract.contractHash },

@@ -20,7 +20,7 @@
       "symbol": "projectNotice"
     },
     {
-      "path": "src/workbench/project/projectOperationFailureText.ts",
+      "path": "src/workbench/observability/userText.ts",
       "symbol": "UserText"
     }
   ],
@@ -32,5 +32,5 @@
     "src/workbench/project/useProjectWindowLifecycle.ts"
   ],
   "since": "2026-10-10",
-  "notes": "复盘 docs/engineering/direction-checks/2026-10-10-library-actions-and-errors.md。项目表面的 report / showMessage / present 只收 UserText 品牌类型，只有本文件的 projectOperationFailureText / projectNotice 能铸造，主进程原文（如外部工具给子进程加的删除保护串）在类型上传不进界面，只能进 logRendererError。"
+  "notes": "复盘 docs/engineering/direction-checks/2026-10-10-library-actions-and-errors.md。项目表面的 report / showMessage / present 只收 UserText 品牌类型，类型统一定义在 observability/userText.ts，项目操作失败和固定通知仍由 projectOperationFailureText / projectNotice 生成，主进程原文（如外部工具给子进程加的删除保护串）在类型上传不进界面，只能进 logRendererError。"
 }

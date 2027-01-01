@@ -8,8 +8,10 @@ import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
 import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
+import { CHART_TEXT_PX } from './model-charts.mjs'
 import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
-import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
+import { modelMetaDescription, modelPages, renderModelDetail as renderDetail, specRows } from './models-pages.mjs'
+import { withoutBreakMarks } from '../html-scan.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
 import { rankWorksForLocale, resolveFactOwner, selectWorksForLocale } from './works.mjs'
@@ -21,6 +23,9 @@ const model = (facts = {}) => ({
   facts: { intents: ['text', 'single'], references: { image_ref: 2 }, resolutions: ['1080P', '4k'], aspectRatios: ['16:9'], durationSeconds: { min: 4, max: 12 }, audio: true, variants: [], ...facts },
 })
 const row = (rows, label) => rows.find(([name]) => name === label)?.[1]
+
+// 只管断行的记号不算字：比的是读者念到的那句话
+const renderModelDetail = (...args) => withoutBreakMarks(renderDetail(...args))
 
 test('meta description: an explicit description wins over the headline', () => {
   const editorial = { headline: '一句话定位，五十个字以内就够了。'.repeat(1), description: '这是专门写给搜索结果的描述，比一句话定位更完整，长度正好落在五十到一百六十个字符之间，说明这个模型是什么、适合谁。' }
@@ -288,12 +293,14 @@ test('model with zero works omits hero figure, omits works wall, and omits works
     const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan, {
       worksDir: pathToFileURL(`${emptyDir}/`),
     })
-    assert.ok(!html.includes('class="mp-herofig"'), 'zero works -> no hero media figure')
-    assert.ok(html.includes('mp-hero is-text-only'), 'zero works -> text-only hero layout')
+    const hero = /<section class="page-hero"[^>]*data-board="model\.hero">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? ''
+    assert.ok(hero.includes('data-board="model.hero-copy"'), 'hero copy still renders')
+    assert.ok(!/<(?:img|video|figure)\b|class="pair"/.test(hero), 'zero works -> text-only hero, no empty media column')
     assert.ok(!html.includes('data-board="model.works-wall"'), 'zero works -> no works wall section')
-    const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+    const toc = /data-board="model\.sticky-toc">([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+    assert.ok(toc.includes('href="#prompts"'), 'sticky TOC renders')
     assert.ok(!toc.includes('href="#cases"'), 'zero works -> sticky TOC omits #cases')
-    assert.ok(html.includes('<span id="cases" class="mp-anchor-alias"'), 'zero works -> legacy #cases deep-link alias stays alive on #prompts')
+    assert.ok(html.includes('<span id="cases" class="anchor-alias"'), 'zero works -> legacy #cases deep-link alias stays alive on #prompts')
   } finally {
     cleanupTestTemp(emptyDir)
   }
@@ -305,9 +312,9 @@ test('rank chart SVG numbers match the benchmark snapshot row for row', () => {
   const happywan = data.models.find((m) => m.slug === 'happywan')
   const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
   const snapshot = getBenchmarkSnapshot('higgsfield-video')
-  const chartBlock = /<figure class="mp-chart-card" data-benchmark-chart="higgsfield-video">([\s\S]*?)<\/figure>/.exec(html)?.[1] ?? ''
+  const chartBlock = /<figure class="card mp-chart-card" data-benchmark-chart="higgsfield-video">([\s\S]*?)<\/figure>/.exec(html)?.[1] ?? ''
   const wideBlock = /<div class="c-wide">([\s\S]*?)<\/div>/.exec(chartBlock)?.[1] ?? ''
-  const groups = [...wideBlock.matchAll(/<g data-rank="(\d+)" data-elo="([^"]+)"( data-current-model="true")?>/g)]
+  const groups = [...wideBlock.matchAll(/<g(?: class="is-cur")? data-rank="(\d+)" data-elo="([^"]+)"( data-current-model="true")?>/g)]
   assert.equal(groups.length, snapshot.rows.length, 'chart plots all 8 rows of higgsfield-video snapshot')
   groups.forEach((m, idx) => {
     const snapRow = snapshot.rows[idx]
@@ -340,7 +347,8 @@ test('deleting a model from the pricing map removes its hero amount, scatter poi
   assert.ok(!noPriceHtml.includes('data-hero-price-stat'), 'removed price entry -> hero price stat disappears')
   assert.ok(!noPriceHtml.includes('data-scatter-slug="happywan"'), 'removed price entry -> scatter dot for HappyWan disappears')
   assert.ok(!noPriceHtml.includes('data-model-price-table'), 'removed price entry -> price table disappears')
-  const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(noPriceHtml)?.[1] ?? ''
+  const toc = /data-board="model\.sticky-toc">([\s\S]*?)<\/nav>/.exec(noPriceHtml)?.[1] ?? ''
+  assert.ok(toc.includes('href="#prompts"'), 'sticky TOC renders')
   assert.ok(!toc.includes('href="#price"'), 'removed price entry -> sticky TOC omits #price')
   assert.ok(!/\$\s*0(?:\.0+)?(?!\.\d|\d)/.test(noPriceHtml.replace(/\$0<\/text>/g, '')), 'never falls back to $0 or $0.00 for missing model price')
 })
@@ -458,7 +466,7 @@ test('hero subtitle strips redundant leading maker-model prefix and appends snap
   const getLede = (slug, locale) => {
     const m = data.models.find((item) => item.slug === slug)
     const html = renderModelDetail(locale, runtimeFacts, data, m)
-    return /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+    return /<p class="lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
   }
 
   assert.equal(getLede('happywan', 'zh-CN'), '一次出 45 秒、带声音的多镜头视频。Higgsfield 视频盲测总榜第 1。')
@@ -482,13 +490,13 @@ test('comparison table excludes sameModelAs variants and picks the two closest d
   const runtimeFacts = { ...shared, version: '0.25.0' }
   const happywan = data.models.find((m) => m.slug === 'happywan')
   const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
-  const summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(html)?.[1] ?? ''
+  const summary = /<details class="fold" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(html)?.[1] ?? ''
   assert.equal(summary, '看对比表：HappyWan · Seedance 2.5 · MAGI-2')
   assert.ok(!summary.includes('HappyWan Prime'))
 
   const nb3 = data.models.find((m) => m.slug === 'nano-banana-3')
   const nb3Html = renderModelDetail('zh-CN', runtimeFacts, data, nb3)
-  const nb3Summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(nb3Html)?.[1] ?? ''
+  const nb3Summary = /<details class="fold" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(nb3Html)?.[1] ?? ''
   assert.ok(!nb3Summary.includes('Nano Banana 3 Ext'), `must exclude sameModelAs variant, got: ${nb3Summary}`)
 })
 
@@ -514,19 +522,19 @@ test('scatter plot SVG labels do not overlap across all rendered model pages', (
         if (String(err?.message).includes('没有介绍的模型不出详情页')) continue
         throw err
       }
-      const scatterFig = /<figure class="mp-chart-card" data-price-scatter="[^"]+">([\s\S]*?)<\/figure>/.exec(html)?.[1]
+      const scatterFig = /<figure class="card mp-chart-card" data-price-scatter="[^"]+">([\s\S]*?)<\/figure>/.exec(html)?.[1]
       if (!scatterFig) continue
       for (const svgMatch of scatterFig.matchAll(/<svg\b[^>]*>([\s\S]*?)<\/svg>/g)) {
         checkedSvgs += 1
         const boxes = []
-        for (const gMatch of svgMatch[1].matchAll(/<g data-scatter-slug="([^"]+)">([\s\S]*?)<\/g>/g)) {
-          const tMatch = /<text x="([^"]+)" y="([^"]+)"[^>]*font-size="(\d+)"[^>]*text-anchor="([^"]+)"[^>]*>([\s\S]*?)<\/text>/.exec(gMatch[2])
+        for (const gMatch of svgMatch[1].matchAll(/<g(?: class="is-cur")? data-scatter-slug="([^"]+)">([\s\S]*?)<\/g>/g)) {
+          const tMatch = /<text x="([^"]+)" y="([^"]+)"[^>]*text-anchor="([^"]+)"[^>]*>([\s\S]*?)<\/text>/.exec(gMatch[2])
           assert.ok(tMatch, `${model.slug} (${locale}) scatter group missing text`)
           const lx = Number(tMatch[1])
           const ly = Number(tMatch[2])
-          const fs = Number(tMatch[3])
-          const anchor = tMatch[4]
-          const rawText = tMatch[5].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+          const fs = CHART_TEXT_PX
+          const anchor = tMatch[3]
+          const rawText = tMatch[4].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
           const w = estWidth(rawText, fs)
           const left = anchor === 'start' ? lx : anchor === 'end' ? lx - w : lx - w / 2
           const right = left + w
@@ -595,8 +603,8 @@ test('non-variant pages (happywan, seedance-2-5, nano-banana-3) keep hero lede, 
     const m = data.models.find((item) => item.slug === slug)
     for (const [locale, lock] of Object.entries(byLocale)) {
       const html = withFixtureClip(slug, (clipsDir) => renderModelDetail(locale, runtimeFacts, data, m, { clipsDir }))
-      const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
-      const wall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? ''
+      const lede = /<p class="lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+      const wall = /<h2 id="cases" class="visually-hidden">([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? ''
       const subs = [...html.matchAll(/<span class="mp-chart-sub">([\s\S]*?)<\/span>/g)].map((x) => x[1])
       assert.equal(lede, lock.lede, `${slug} (${locale}) lede drifted`)
       assert.equal(wall, lock.wall, `${slug} (${locale}) works wall title drifted`)
@@ -611,8 +619,8 @@ test('borrowed benchmark ranks on variant pages name the true tested model in he
   const inspectPage = (slug, locale) => {
     const m = data.models.find((item) => item.slug === slug)
     const html = renderModelDetail(locale, runtimeFacts, data, m)
-    const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
-    const rankChartBlocks = [...html.matchAll(/<figure class="mp-chart-card" data-benchmark-chart="[^"]+">([\s\S]*?)<\/figure>/g)].map((x) => x[1])
+    const lede = /<p class="lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+    const rankChartBlocks = [...html.matchAll(/<figure class="card mp-chart-card" data-benchmark-chart="[^"]+">([\s\S]*?)<\/figure>/g)].map((x) => x[1])
     const rankSubs = rankChartBlocks.map((b) => /<span class="mp-chart-sub">([\s\S]*?)<\/span>/.exec(b)?.[1] ?? '')
     return { html, lede, rankChartBlocks, rankSubs }
   }
@@ -679,8 +687,8 @@ test('all 7 sameModelAs variant pages name their parent model in the works wall 
     const m = data.models.find((item) => item.slug === slug)
     const zhHtml = withFixtureClip(slug, (clipsDir) => renderModelDetail('zh-CN', runtimeFacts, data, m, { clipsDir }))
     const enHtml = withFixtureClip(slug, (clipsDir) => renderModelDetail('en', runtimeFacts, data, m, { clipsDir }))
-    const zhWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(zhHtml)?.[1] ?? ''
-    const enWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(enHtml)?.[1] ?? ''
+    const zhWall = /<h2 id="cases" class="visually-hidden">([\s\S]*?)<\/h2>/.exec(zhHtml)?.[1] ?? ''
+    const enWall = /<h2 id="cases" class="visually-hidden">([\s\S]*?)<\/h2>/.exec(enHtml)?.[1] ?? ''
     assert.equal(zhWall, `大家用 ${ownerNames['zh-CN']} 做了什么`, `${slug} zh works wall title must name parent`)
     assert.equal(enWall, `What people made with ${ownerNames.en}`, `${slug} en works wall title must name parent`)
   }

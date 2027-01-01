@@ -13,8 +13,10 @@ import { isProjectImportCancellation, type ProjectExecutionContext } from '../..
 import { surfacePortFailure } from '../../../../electron/shared/surfacePortBinding'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { dropKindFromFile } from '../model/nodeAssetDrop'
-import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
-import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { readImagePixelSize, readVideoDurationSeconds, readVideoMetadata, type VideoMetadata } from '../../../media/videoDurationProbe'
+import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
+import { occupiedSize, type CardBox } from '../store/resolveInsertionPosition'
+import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StorageCapacity } from '../../../../electron/shared/contracts/mediaImportPolicy'
@@ -66,7 +68,8 @@ export type ImportImageFilesOptions = {
   createObjectUrl?: (file: File) => string
   revokeObjectUrl?: (url: string) => void
   readImageDimensions?: (url: string) => Promise<ImageDimensions | null>
-  readVideoDuration?: (url: string) => Promise<number | null>
+  /** 一次读出视频的时长和像素大小：摆之前要大小，存好以后要时长，同一个文件只开一次。 */
+  readVideoMetadata?: (url: string) => Promise<Pick<VideoMetadata, 'durationSeconds' | 'dimensions'> | null>
   uploadFile?: typeof importWorkbenchLocalAssetFile
   recoverFile?: (file: File) => Promise<WorkbenchAssetDto | null>
   exactPosition?: boolean
@@ -104,7 +107,7 @@ function isValidImageDimensions(value: ImageDimensions | null): value is ImageDi
 }
 
 /** 落点按可见卡面定位，节点足迹还要预留卡下方控件。尺寸和回执都取这一次量到的像素。 */
-function initialImageLayout(dimensions: ImageDimensions | null) {
+function initialMediaLayout(kind: 'image' | 'video', dimensions: ImageDimensions | null) {
   if (!isValidImageDimensions(dimensions)) return { visible: getGenerationNodeDefaultSize('asset') }
   const aspectRatio = dimensions.width / dimensions.height
   const width = aspectRatio >= 1.75 ? 420 : aspectRatio <= 0.72 ? 260 : 340
@@ -113,44 +116,31 @@ function initialImageLayout(dimensions: ImageDimensions | null) {
     visible: { width, height: previewHeight },
     size: { width, height: previewHeight + 188 },
     meta: {
-      ...(computeMediaMetaPatch({ resultType: 'image', meta: {}, width: dimensions.width, height: dimensions.height })?.meta || {}),
+      ...(computeMediaMetaPatch({ resultType: kind, meta: {}, width: dimensions.width, height: dimensions.height })?.meta || {}),
       previewHeight,
     },
   }
 }
 
 function layoutColumns(count: number): number {
-  // 近似方阵：几张还是几十张都排成一屏看得完的块，不越排越长。
+  // 近似方阵：几张还是几十张都排成方块，不越排越长。一屏放不下时画布不自己动，由边缘提示说还有几张在外面。
   return Math.max(1, Math.ceil(Math.sqrt(count)))
 }
 
-function layoutImportPositions(
+/** 一批卡怎么排开的唯一一份：拖电脑文件、素材库、内置浏览器都问它。 */
+export function layoutImportPositions(
   basePosition: { x: number; y: number },
-  sizes: Array<{ width: number; height: number } | undefined>,
+  cards: readonly CardBox[],
 ): Array<{ x: number; y: number }> {
-  const columns = layoutColumns(sizes.length)
-  const footprints = sizes.map((size) => getGenerationNodeFootprintSize('asset', size))
-  const cellWidth = Math.max(...footprints.map((size) => size.width)) + 36
-  const cellHeight = Math.max(...footprints.map((size) => size.height)) + 36
-  return sizes.map((_, index) => ({
+  const columns = layoutColumns(cards.length)
+  const sizes = cards.map(occupiedSize)
+  // 批量放进来的卡在通用间距之外再松 36，拖出来一眼分得开。
+  const cellWidth = Math.max(...sizes.map((size) => size.width)) + NODE_RENDER_SAFETY + 36
+  const cellHeight = Math.max(...sizes.map((size) => size.height)) + NODE_RENDER_SAFETY + 36
+  return cards.map((_, index) => ({
     x: Math.round(basePosition.x + (index % columns) * cellWidth),
     y: Math.round(basePosition.y + Math.floor(index / columns) * cellHeight),
   }))
-}
-
-function readBrowserImageDimensions(url: string): Promise<ImageDimensions | null> {
-  if (typeof Image === 'undefined') return Promise.resolve(null)
-  return new Promise((resolve) => {
-    const image = new Image()
-    image.onload = () => {
-      resolve({
-        width: image.naturalWidth || image.width,
-        height: image.naturalHeight || image.height,
-      })
-    }
-    image.onerror = () => resolve(null)
-    image.src = url
-  })
 }
 
 function deriveLabelFromFileName(fileName: string): string {
@@ -475,7 +465,8 @@ async function importFilesInProject(
 ): Promise<GenerationAssetImportResult> {
   const createObjectUrl = options.createObjectUrl ?? ((file: File) => URL.createObjectURL(file))
   const revokeObjectUrl = options.revokeObjectUrl ?? ((url: string) => URL.revokeObjectURL(url))
-  const readImageDimensions = options.readImageDimensions ?? readBrowserImageDimensions
+  const readImageDimensions = options.readImageDimensions ?? readImagePixelSize
+  const readVideo = options.readVideoMetadata ?? readVideoMetadata
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
   const { files: accepted, ...admission } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
@@ -486,16 +477,20 @@ async function importFilesInProject(
     // 排队期间项目可能已经换掉：换掉了就不再开始。
     context.assertCurrent()
     const kind = dropKindFromFile(file) === 'video' ? 'video' as const : 'image' as const
-    // 视频不在导入时离屏读尺寸（节点渲染的 onLoadedMetadata 会回填 W/H + 真实时长，单源 catch-all）；
-    // 图片仍即时读尺寸以定节点初始大小。
-    let dimensions: ImageDimensions | null = null
-    if (kind === 'image') {
-      const objectUrl = createObjectUrl(file)
-      try { dimensions = await readImageDimensions(objectUrl) }
-      finally { revokeObjectUrl(objectUrl) }
-      context.assertCurrent()
-    }
-    return { file, kind, ...initialImageLayout(dimensions) }
+    // 摆之前先读大小：卡一出现就按真实占位排开，不等节点渲染时回填。读不出按默认大小摆，文件照进。
+    const objectUrl = createObjectUrl(file)
+    let dimensions: ImageDimensions | null
+    let durationSeconds: number | null = null
+    try {
+      if (kind === 'image') dimensions = await readImageDimensions(objectUrl)
+      else {
+        const video = await readVideo(objectUrl).catch(() => null)
+        dimensions = video?.dimensions ?? null
+        durationSeconds = video?.durationSeconds ?? null
+      }
+    } finally { revokeObjectUrl(objectUrl) }
+    context.assertCurrent()
+    return { file, kind, durationSeconds, ...initialMediaLayout(kind, dimensions) }
   })))
   context.assertCurrent()
   const positions = layoutImportPositions(
@@ -503,7 +498,11 @@ async function importFilesInProject(
       ? placementOrigin({ point: options.basePosition, anchor: options.anchor }, prepared[0]!.visible)
       : options.basePosition,
     // iPhone 照片进来之前量不出多大：按竖拍的位置留，几张一起放进来不叠。
-    prepared.map(({ kind, size }) => size ?? (kind === 'image' ? initialImageLayout({ width: 3, height: 4 }).size : undefined)),
+    prepared.map(({ kind, size, meta }) => ({
+      kind: 'asset' as const,
+      size: size ?? (kind === 'image' ? initialMediaLayout('image', { width: 3, height: 4 }).size : undefined),
+      meta,
+    })),
   )
 
   // 一个撤销点：建第一张卡之前打一个屏障，之后这次导入的每一笔写都压住自己的屏障。
@@ -533,14 +532,18 @@ async function importFilesInProject(
 
   const deps: AssetUploadDeps = {
     target: 'placeholder',
-    probeVideoDuration: options.readVideoDuration ?? readVideoDurationSeconds,
+    // 摆之前没读出时长的，存好以后对项目里那份再问一次。
+    probeVideoDuration: async (url) => (await readVideo(url))?.durationSeconds ?? null,
     uploadFile: options.uploadFile ?? importWorkbenchLocalAssetFile,
     recoverFile: options.recoverFile,
   }
   const release = ownLocalImports(nodes, context.signal)
   try {
-    const uploaded = await Promise.all(created.map(({ node, file, kind }) =>
-      limit(() => uploadAndApplyAssetToNode(node.id, file, kind, deps, context, undoTxn))))
+    const uploaded = await Promise.all(created.map(({ node, file, kind }, index) => {
+      const known = prepared[index]!.durationSeconds
+      const own = known ? { ...deps, probeVideoDuration: async () => known } : deps
+      return limit(() => uploadAndApplyAssetToNode(node.id, file, kind, own, context, undoTxn))
+    }))
     context.assertCurrent()
     const succeededNodeIds = nodes.filter((_, index) => uploaded[index] === true).map(node => node.id)
     const rejected = [...admission.rejected]

@@ -93,7 +93,7 @@
       "sourceFile": ".github/workflows/release-please.yml",
       "pinnedVersion": "27f1e904f8f8f51ba798e71484ab92895a74d0dc",
       "upstreamReleasesUrl": "https://github.com/googleapis/release-please-action/releases",
-      "whyNotLatest": "本工作流持有 contents: write 与 pull-requests: write 权限，必须把第三方 Action 钉死到不可变的 40 位 commit SHA（禁止 @v4 / @v5 浮动标签）。升版前需核对上游仍保持 skip-github-release: true 不触碰 tag / GitHub Release 且原生运行在 node24，并通过 pnpm run check:desktop-rc-workflow 校验。",
+      "whyNotLatest": "本工作流持有 contents: write 与 pull-requests: write 权限，必须把第三方 Action 钉死到不可变的 40 位 commit SHA（禁止 @v4 / @v5 浮动标签）。升版前需核对上游仍保持 skip-github-release: true 不触碰 tag / GitHub Release 且原生运行在 node24，并通过 scripts/check-release-please-workflow.node-test.mjs 校验。",
       "pinnedAt": "2026-12-27",
       "lastReviewed": "2026-12-27",
       "upstreamSeen": "最新正式版 v5.0.4（2026-12-18，commit 27f1e904f8f8f51ba798e71484ab92895a74d0dc，runs.using: node24，内置 release-please 17.13.1）。结论：钉在该最新版完整 SHA。",

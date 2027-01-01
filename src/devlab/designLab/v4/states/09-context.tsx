@@ -12,6 +12,7 @@ import type { LabState } from '../../labScreen'
 
 const MODEL = { modelLabel: 'Gemini 4 Neon', modelIcon: chatModelBrandIcon({ label: 'Gemini 4 Neon', modelKey: 'gemini-4-neon' }) }
 const FULL: Partial<ContextUsage> = { percent: 100, parts: { film: 28, talk: 69, other: 3 }, full: true, tidyAt: 'off' }
+const ESTIMATES: Partial<ContextUsage> = { turnCost: { amount: '$0.001' }, projectCost: { amount: '$1.24' } }
 const NO_SIZE: Partial<ContextUsage> = { percent: undefined, parts: undefined, used: '33.7K', cost: undefined, tidyCost: 'unknown' }
 
 function ContextPanel({ usage, tidy, open = false, notice, draft = '', notes, locale = 'zh-CN', width = 390, height = 620 }: {
@@ -53,7 +54,7 @@ function ContextPanel({ usage, tidy, open = false, notice, draft = '', notes, lo
           thinking: { supportedLevels: ['low', 'medium', 'high'], level: 'medium', canTurnOff: false },
           draft: fixedEditorOwner(draft),
           draftReadOnly: true,
-          onAddReference: () => undefined,
+          onPoint: () => undefined,
           context: { usage: { ...fx.context.usage, ...usage }, tidy: { ...fx.context.tidy, ...tidy } },
           openPopover: open ? 'context' : null,
         }}
@@ -79,7 +80,7 @@ export const V4_CONTEXT_STATES: readonly LabState[] = [
     source: '2026-12-26 用量圈拍板图 02',
     coverage: 'component-only',
     span: 2,
-    render: () => <ContextPanel open />,
+    render: () => <ContextPanel open usage={ESTIMATES} />,
   },
   {
     id: 'v4-context-new',
@@ -135,7 +136,7 @@ export const V4_CONTEXT_STATES: readonly LabState[] = [
     source: '2026-12-26 用量圈拍板图 06',
     coverage: 'component-only',
     span: 2,
-    render: () => <ContextPanel open locale="en" width={300} />,
+    render: () => <ContextPanel open usage={ESTIMATES} locale="en" width={300} />,
   },
   {
     id: 'v4-context-narrow-no-size',
@@ -151,7 +152,7 @@ export const V4_CONTEXT_STATES: readonly LabState[] = [
     source: '2026-12-26 用量圈拍板图 10',
     coverage: 'component-only',
     span: 2,
-    render: () => <ContextPanel open width={320} height={420} />,
+    render: () => <ContextPanel open usage={ESTIMATES} width={320} height={420} />,
   },
   {
     id: 'v4-context-dark-en',

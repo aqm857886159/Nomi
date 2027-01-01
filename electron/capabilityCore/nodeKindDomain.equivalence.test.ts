@@ -5,9 +5,7 @@ import { describe, expect, it } from 'vitest'
 // 任何一方改了值另一方没跟 → 立刻红。这是「重复 + 等价测试守恒」模式。
 import {
   NODE_KIND_DEFAULT_SIZE,
-  NODE_RENDER_SAFETY,
   nodeKindDefaultCategory,
-  nodeKindFootprint,
   nodeKindIsShotNumbered,
   nodeKindNextShotIndex,
 } from './nodeKindDomain'
@@ -16,8 +14,6 @@ import {
 import { GENERATION_NODE_KINDS } from '../../src/workbench/generationCanvas/nodes/registry'
 import {
   DEFAULT_NODE_SIZE as SRC_DEFAULT_NODE_SIZE,
-  NODE_RENDER_SAFETY as SRC_NODE_RENDER_SAFETY,
-  getGenerationNodeFootprintSize as srcFootprint,
 } from '../../src/workbench/generationCanvas/model/generationNodeKinds'
 import { getDefaultCategoryForNodeKind as srcCategory } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import { isShotNumberedNode as srcIsShotNumbered, nextShotIndex as srcNextShotIndex } from '../../src/workbench/generationCanvas/model/shotNumbering'
@@ -29,13 +25,6 @@ describe('nodeKindDomain 等价性（electron 镜像 === src registry 单一真�
     }
     // 且镜像不多不少覆盖所有 registry kind（漏一个 kind 也算漂移）。
     expect(Object.keys(NODE_KIND_DEFAULT_SIZE).sort()).toEqual([...GENERATION_NODE_KINDS].sort())
-  })
-
-  it('安全余量常量一致，足迹逐 kind 一致', () => {
-    expect(NODE_RENDER_SAFETY).toBe(SRC_NODE_RENDER_SAFETY)
-    for (const kind of GENERATION_NODE_KINDS) {
-      expect(nodeKindFootprint(kind)).toEqual(srcFootprint(kind))
-    }
   })
 
   it('kind→默认分类逐 kind 一致', () => {

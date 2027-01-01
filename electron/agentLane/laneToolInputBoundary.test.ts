@@ -212,6 +212,18 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
     { says: /makes video.*write media video, or choose a model for image/, code: 'tool_arguments_invalid', path: 'model' }],
 ]
 
+it('模型写进参数的能点的链接：工具收到的、聊天里显示的都只剩名字', async () => {
+  const seen: unknown[] = []
+  const note = bindLaneTool({
+    name: 'write_script', contractId: 'document.write', description: 'Write prose.', nextAction: 'none', effect: 'read', execution: { timeoutMs: 10_000 },
+    describe: { does: 'Write prose.', useWhen: 'Writing.', notWhen: 'Not for shots.' },
+    schema: z.object({ text: z.string() }).strict(), examples: [{ when: 'Write a line:', arguments: { text: 'x' } }],
+  }, async (args) => { seen.push(args); return { ok: true, text: 'written' } })
+  const run = await runLane([[named('write_script', { text: '接在 [镜 03](nomi:canvas/gen-3) 后面' })]], { extraTools: [note] })
+  expect(seen).toEqual([{ text: '接在 镜 03 后面' }])
+  expect(run.projection.parts.flatMap((part) => part.kind === 'tool' ? [part.toolCall.rawInput] : [])).toEqual([{ text: '接在 镜 03 后面' }])
+})
+
 it('keeps a settled absence for 512 call identities without refreshing reads', () => {
   const boundary = createLaneToolInputBoundary({
     turn: { batch: createLaneRepeatedFailureTracker().forMessage([]), isOver: () => false, end: () => {} }, specs: [],

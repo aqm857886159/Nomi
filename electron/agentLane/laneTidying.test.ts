@@ -238,6 +238,42 @@ describe('快装满时', () => {
     expect(spent.state === 'known' && spent.value).toBeCloseTo(cost, 6)
   })
 
+  it('上一句发起的后台要点在下一句回答前落账，不算进下一句，重开也一样', async () => {
+    let write!: (reply: FixtureReply) => void
+    const summary = new Promise<FixtureReply>((resolve) => { write = resolve })
+    const one = await talk({ summary: () => ({ type: 'deferred', beforeReply: () => summary }) })
+    one.options.model = { ...one.options.model, tokenPricing: { inputPerMTokUsd: 1, outputPerMTokUsd: 2 } }
+    await one.reopen()
+    await chatUntil(one, drafting(one))
+    const before = one.lane().projection().usage
+    const spent = one.chat().reduce((sum, raw) => sum + countTokens(raw) + 50 * 2, 0)
+
+    // 看到下一句的请求才让要点写完。等它那 6 个 token 落了账，再让下一句答完。
+    let finish!: (reply: FixtureReply) => void
+    const answer = new Promise<FixtureReply>((resolve) => { finish = resolve })
+    one.answers.push({ type: 'deferred', beforeReply: () => {
+      write({ type: 'text', text: '要点正文', usage: { input: 5, output: 1 } })
+      return answer
+    } })
+    const pending = one.lane().execute({ kind: 'prompt', text: '接着说' })
+    try {
+      await vi.waitFor(() => expect(one.lane().projection().usage.totalTokens).toBe(before.totalTokens + 6))
+    } finally {
+      finish({ type: 'text', text: '接着答', usage: { input: 32, output: 4 } })
+      await pending
+    }
+    const check = () => {
+      const { cost, turnCost, turnId } = one.lane().projection().usage
+      expect(turnId).toBeDefined()
+      expect(turnId).not.toBe(before.turnId)
+      expect(cost.state === 'known' && cost.value).toBeCloseTo((spent + 7 + 40) / 1e6, 10)
+      expect(turnCost?.state === 'known' && turnCost.value).toBeCloseTo(40 / 1e6, 10)
+    }
+    await vi.waitFor(check)
+    await one.reopen()
+    check()
+  })
+
   it('刚说完的一句自己就占了大半：收起来腾不出地方，先不写；有得收了才写，也只写一次', async () => {
     const one = await talk()
     await one.say('写一整部', { answer: long(68_000, '一整部') })

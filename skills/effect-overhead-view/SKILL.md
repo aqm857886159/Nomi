@@ -1,6 +1,6 @@
 ---
 name: effect-overhead-view
-description: 俯视构图：使用连接的参考，保留主体一致性。 用户要求俯视构图时使用。
+description: "把参考画面改拍成俯视构图，清晰交代主体与地面环境的位置关系。 用户要求俯视构图时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 俯视构图
         en: Overhead composition
       summary:
-        zh-CN: 俯视构图：使用连接的参考，保留主体一致性。
-        en: 'Overhead composition: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "把参考画面改拍成俯视构图，清晰交代主体与地面环境的位置关系。"
+        en: "Reshoot the reference picture from above, to show where the subject stands in its surroundings."
       appliesTo:
       - image
       group:

@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const ipc = vi.hoisted(() => {
   const handlers = new Map<string, (event: unknown, payload?: unknown) => unknown>();
   const mainFrame = { routingId: 1, url: "file:///app/index.html" };
-  const sender = { id: 1, mainFrame, getURL: () => mainFrame.url, isDestroyed: () => false };
+  const sender = { id: 1, mainFrame, getURL: () => mainFrame.url, isDestroyed: () => false, once: () => undefined };
   const window = { id: 1, webContents: sender, isDestroyed: () => false };
   const call = async (channel: string, payload?: unknown): Promise<unknown> => structuredClone(await handlers.get(channel)!({ sender, senderFrame: mainFrame }, structuredClone(payload)));
   return { handlers, window, call };
@@ -21,6 +21,7 @@ const ipc = vi.hoisted(() => {
 vi.mock("electron", async (original) => ({
   ...await original<typeof import("electron")>(),
   ipcMain: { handle: (channel: string, handler: (event: unknown, payload?: unknown) => unknown) => ipc.handlers.set(channel, handler), on: () => undefined },
+  ipcRenderer: { invoke: ipc.call },
   BrowserWindow: { fromWebContents: () => ipc.window },
   safeStorage: { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() },
 }));
@@ -54,6 +55,8 @@ import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { projectShotWrite } from "../shared/agentCapabilities/verbs/draftShotsProjection";
 import { registerOnboardingIpc } from "../ai/onboarding/onboardingIpc";
+import { runtimeBridge } from "../preload/runtimeBridge";
+import { registerTaskIpcHandlers } from "../tasks/taskIpcHandlers";
 import { setMainWindow } from "../appWindowRegistry";
 import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
@@ -104,6 +107,7 @@ function connectDesktop(set = saveDefaults): void {
     nomiDesktop: {
       modelCatalog: { listAgentModels: async (revision?: number) => readLaneAgentModelSnapshot(revision) },
       onboarding: { vendorPricePreview: quote },
+      tasks: runtimeBridge.tasks,
       settings: { generationModelDefaults: {
         get: () => ipc.call("nomi:settings:generation-model-defaults-get"),
         set,
@@ -223,6 +227,9 @@ async function sealed(): Promise<{ resolutions: unknown[]; price: string }> {
 beforeAll(() => {
   setMainWindow(ipc.window as unknown as Electron.BrowserWindow);
   registerOnboardingIpc();
+  // 点「生成」走真实逐镜封价和撤回。宿主只接收交接，测试不应启动生成。
+  const unexpectedSubmit = async () => { throw new Error("Unexpected generation in spend card test"); };
+  registerTaskIpcHandlers(unexpectedSubmit, unexpectedSubmit);
   registerGenerationModelDefaultsIpc();
   registerVendorPreferenceIpc();
 });
@@ -264,9 +271,19 @@ describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
     expect(card.slot!.actionsDisabled, "两档的价早就问回来了，换完马上能按").toBeUndefined();
     expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], price: "约 5.86 积分" });
 
+    const requote = vi.spyOn(runtimeBridge.tasks, "canvasQuote");
+    closing.push(() => requote.mockRestore());
     card.primary();
     await update();
+    expect(requote).toHaveBeenCalledTimes(1);
+    expect(requote.mock.calls[0]![0]).toMatchObject({
+      projectId: PROJECT,
+      rows: canvas().nodes.map(({ id }) => ({ nodeId: id, request: { request: { extras: { resolution: "720p" } } } })),
+    });
+    // 首装的公开价目快照可以展示，不是用户自填的目录价，不能当成账本价签。
+    expect(await requote.mock.results[0]!.value).toMatchObject(canvas().nodes.map(() => ({ price: { origin: "snapshot" } })));
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ["s1", "s2", "s3"] });
+    expect(host.handOverSpend.mock.calls[0]![0]).not.toHaveProperty("priceQuoteIds");
     await reopen();
     expect(getStarterVideoResolution()).toBe("720p");
     await landVideos([{ seconds: 5 }]);
