@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { builtinRules } from 'eslint/use-at-your-own-risk'
 import { errorTextRules } from './one-home-errors.mjs'
 import { ROWS } from './one-home-rows.mjs'
+import { FLOW_ROWS } from './one-home-rows-flow.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CODE = '{ts,tsx,mts,cts,js,mjs,cjs}'
@@ -15,7 +16,7 @@ const NOT_PRODUCT = ['**/*.test.*', '**/*.spec.*', '**/*.node-test.*', '**/__tes
   '**/*TestUtils*', '**/tests/**', '**/siteDemo/**', '**/i18n/**', 'src/devlab/**']
 const toGlob = (entry) => (/\.\w+$/.test(entry) ? entry : `${entry.replace(/\/$/, '')}/**/*.${CODE}`)
 
-export const ONE_HOME_ROWS = [...errorTextRules, ...ROWS]
+export const ONE_HOME_ROWS = [...errorTextRules, ...ROWS, ...FLOW_ROWS]
 
 export const messageFor = (row) => `${row.name}：这件事归 ${row.owners.join('、')} 管，改成调它。`
 
