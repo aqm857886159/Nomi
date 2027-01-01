@@ -69,7 +69,7 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 
 选择单位是完整 PR，不是某几个文件。
 
-1. `main` 每次合入符合 Conventional Commits 标题的 PR 后，`Release Please` 会自动更新同一条草稿 PR（分支 `release-please--branches--main` → `main`），同步改好 `package.json`、`.release-please-manifest.json` 和 `CHANGELOG.md` 变更草稿。如需固定成指定版本号（例如攒了 `feat:` 但要发补丁号 `0.25.2`），在一次提交里写 `Release-As: 0.25.2` 页脚即可，不用手改 `package.json`。
+1. **发版前先手动跑一次** `gh workflow run release-please.yml`，跑完再往下做（平时每 6 小时自动跑一次，不随合入跑，手上那份可能落后）。它按 `main` 上符合 Conventional Commits 标题的提交更新同一条草稿 PR（分支 `release-please--branches--main` → `main`），同步改好 `package.json`、`.release-please-manifest.json` 和 `CHANGELOG.md` 变更草稿。如需固定成指定版本号（例如攒了 `feat:` 但要发补丁号 `0.25.2`），在一次提交里写 `Release-As: 0.25.2` 页脚即可，不用手改 `package.json`。
 2. 准备发版时，检出 `release-please--branches--main` 分支，在同一条发布 PR 上补齐 Nomi 专属发版物料并推送：
    - 按普查结果整理 `CHANGELOG.md` 正式版中文条目（每条附 `#NNN` PR 编号）与双语 `docs/release-notes/vX.Y.Z.showcase.json` + `vX.Y.Z.md`；
    - 补这一版的 Agent 提案收据样本：`pnpm exec tsx scripts/generate-published-receipt-fixtures.mjs HEAD`，再把生成的 `HEAD.json` 改名为 `vX.Y.Z.json`（写入器取自当前提交，与标签名无关；标签要到晋级时才打），并在同目录 README 的命令里加上这一版。漏了它，`projectAgentProposalReceiptStore.test.ts` 的「当前版本要进格式矩阵」会红，门岗推不上去；

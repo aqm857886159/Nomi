@@ -283,8 +283,25 @@ describe("compileFfmpegFiltergraph", () => {
 
     expect(makeAudioPlan({ gainDb: -6, muted: true, fadeInFrames: 0, fadeOutFrames: 0 }).filterComplex)
       .toContain("asetpts=PTS-STARTPTS,volume=0,adelay=0S:all=1[aout]");
+    expect(makeAudioPlan({ gainDb: -60, muted: false, fadeInFrames: 0, fadeOutFrames: 0 }).filterComplex)
+      .toContain("asetpts=PTS-STARTPTS,volume=0,adelay=0S:all=1[aout]");
+    expect(makeAudioPlan({ gainDb: -60, muted: false, fadeInFrames: 0, fadeOutFrames: 0 }).audioExpected)
+      .toBe(false);
     expect(makeAudioPlan({ gainDb: 0, muted: false, fadeInFrames: 0, fadeOutFrames: 0 }).filterComplex)
       .toContain("atrim=start=0:end=5,asetpts=PTS-STARTPTS,adelay=0S:all=1[aout]");
+
+    // 音频 atrim 始终按可见时长 clipDurationFrames 裁切，不受过期 sourceEndFrame 漂移影响
+    const staleEndPlan = compileFfmpegFiltergraph({
+      manifest: manifest({
+        profile: { ...profile, audioCodec: "aac", audioMode: "mixdown" },
+        assets: { a1: { id: "a1", kind: "audio", absolutePath: "/media/a1.wav", durationSeconds: 10 } },
+        timeline: {
+          fps: 30, durationFrames: 60, range: { startFrame: 0, endFrame: 60 },
+          tracks: [{ id: "audio-1", kind: "audio", clips: [{ id: "clip", assetId: "a1", startFrame: 0, endFrame: 60, sourceStartFrame: 30, sourceEndFrame: 210 }] }],
+        },
+      }),
+    });
+    expect(staleEndPlan.filterComplex).toContain("atrim=start=1:end=3,");
   });
 
   it("多个音频源 → 48kHz 样本精确补齐并用 FFmpeg 6.1.1 normalize=0 混音", () => {
@@ -370,12 +387,13 @@ describe("compileFfmpegFiltergraph", () => {
             { ...clip, id: "hold", startFrame: 90, endFrame: 150, sourceEndFrame: 36 },
             { ...clip, id: "silent", assetId: "silent", startFrame: 150, endFrame: 210 },
           ] },
-          { id: "a", kind: "audio", clips: [{ id: "music", assetId: "music", startFrame: 0, endFrame: 210 }] },
+          { id: "a", kind: "audio", clips: [{ id: "music", assetId: "music", startFrame: 0, endFrame: 210, sourceEndFrame: 150 }] },
         ],
       },
     }) });
     expect(plan.filterComplex).toContain("atrim=start=0.2:end=2,asetpts=PTS-STARTPTS,atempo=0.9,apad,atrim=end_sample=96000,adelay=48000S:all=1");
     expect(plan.filterComplex).toContain("atrim=start=0.2:end=1.2,asetpts=PTS-STARTPTS,apad,atrim=end_sample=96000,adelay=144000S:all=1");
+    expect(plan.filterComplex).toContain("atrim=start=0:end=7,asetpts=PTS-STARTPTS,adelay=0S:all=1");
     expect(plan.filterComplex).not.toContain("[1:a]");
     expect(plan.filterComplex.match(/atempo=/g)).toHaveLength(1);
     expect(plan.filterComplex).toContain("amix=inputs=3:");

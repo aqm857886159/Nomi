@@ -16,7 +16,7 @@ const NO_PRICES: StoryboardRowPrices = new Map()
 function rowsToPrice(rows: readonly StoryboardRowRuntime[], cards: readonly AnchorCardRuntime[]): StoryboardRowsToPrice {
   return {
     shots: rows.filter(({ exec }) => exec.status === 'ready' || exec.status === 'anchor-ignored' || exec.status === 'failed'),
-    cards: cards.filter((card) => card.visual && !card.resultUrl && !card.generating && !card.recoverable).map((card) => card.anchor),
+    cards: cards.filter((card) => card.visual && !card.displayUrl && !card.generating && !card.recoverable).map((card) => card.anchor),
   }
 }
 

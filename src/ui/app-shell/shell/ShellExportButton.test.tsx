@@ -46,7 +46,7 @@ vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays:
 
 import { TooltipProvider } from '../../../design'
 import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
-import { publishPreviewExportState, requestPreviewExport, resetPreviewExportState } from '../../../workbench/preview/previewExportRequest'
+import { getPreviewExportState, publishPreviewExportState, requestPreviewExport, resetPreviewExportState } from '../../../workbench/preview/previewExportRequest'
 import { createDefaultTimeline, loadTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { JianyingReceipt } from './JianyingReceipt'
@@ -67,6 +67,10 @@ async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn(
     root?.render(<MantineProvider><TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider></MantineProvider>)
   })
 }
+
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
+/** 等到成了再往下走，不猜要多少毫秒。 */
+const settled = (check: () => void) => vi.waitFor(async () => { await act(settle); check() })
 
 afterEach(async () => {
   paused = []
@@ -120,7 +124,8 @@ describe('ShellExportButton', () => {
     expect(jianying?.textContent).toBe('timelinePreview.jianying.continue · timelinePreview.aspect.tall{"ratio":"9:16"}')
     await act(async () => { jianying?.click() })
     expect(planned.mock.lastCall).toEqual(['9:16'])
-    await act(async () => { useJianyingHandoff.setState({ result: null }); resetPreviewExportState() })
+    // 等它自己送完，别把收尾漏进下一条。
+    await settled(() => expect(getPreviewExportState().status).toBe('idle'))
   })
 
   it('keeps Jianying off the card where it cannot be reached', async () => {
@@ -150,7 +155,6 @@ describe('ShellExportButton', () => {
     const cancelJianying = vi.fn()
     const openJianying = vi.fn()
     const send = vi.fn(() => new Promise((resolve) => { finish = resolve }))
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
     const main = () => document.querySelector<HTMLButtonElement>('[data-shell-export]')
     const item = () => document.querySelector<HTMLElement>('[data-export-jianying]')
 
@@ -166,8 +170,13 @@ describe('ShellExportButton', () => {
       await press('Enter')
       await act(async () => { item()?.focus() })
       await press('Enter')
+      // 送出去、卡收起、焦点还给按钮是陆续发生的。
+      await settled(() => { expect(send).toHaveBeenCalled(); expect(document.activeElement).toBe(main()) })
     }
-    const finishWith = (value: unknown) => act(async () => { finish(value); await settle() })
+    const finishWith = async (value: unknown) => {
+      await act(async () => { finish(value) })
+      await settled(() => expect(getPreviewExportState().status).toBe('idle'))
+    }
     const done = { ok: true, draftName: 'd', differences: [] }
     const cancelled = { ok: false, code: 'cancelled' }
 
@@ -275,7 +284,7 @@ describe('ShellExportButton', () => {
         item()?.click()
         await settle()
       })
-      expect(send).toHaveBeenCalledTimes(2)
+      await settled(() => expect(send).toHaveBeenCalledTimes(2))
       expect(document.activeElement).toBe(document.body)
       await finishWith(cancelled)
       expect(document.activeElement).toBe(document.body)

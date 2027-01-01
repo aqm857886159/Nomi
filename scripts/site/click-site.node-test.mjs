@@ -62,7 +62,7 @@ test('一断断好几秒，三次全落在里面：点完以后只重开断的�
 })
 
 // 真浏览器开页面也一样。先用取文件那一遍把地址点完，断的只是浏览器来开页面那几下。
-const openPages = async (answer) => {
+const openPages = async (answer, extra = {}) => {
   const tries = [], opened = []
   const server = http.createServer((q, r) => {
     const { pathname } = new URL(q.url, 'http://127.0.0.1'), browser = /Mozilla/.test(q.headers['user-agent'] ?? '')
@@ -71,8 +71,8 @@ const openPages = async (answer) => {
     if (browser) opened.push(pathname)
     if (browser && pathname === '/a') { tries.push(Date.now()); if (answer(tries.length, q, r)) return }
     if (pathname === '/go/site-check') { r.writeHead(302, { location: '/features?from=site-check' }); return r.end() }
-    r.writeHead(['/', '/en/', '/ja/', '/a', '/features'].includes(pathname) ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' })
-    r.end(buildMinimalPage(homepageClientJs(downloadUrls, { home: false })).replace('<main>', '<main><a href="/a">去</a>'))
+    r.writeHead(['/', '/en/', '/ja/', '/a', '/features', ...Object.keys(extra)].includes(pathname) ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' })
+    r.end(extra[pathname] ?? buildMinimalPage(homepageClientJs(downloadUrls, { home: false })).replace('<main>', `<main>${['/a', ...Object.keys(extra).filter((to) => !to.startsWith('/hit/'))].map((to) => `<a href="${to}">去</a>`).join('')}`))
   }).listen(0, '127.0.0.1')
   await new Promise((done) => server.once('listening', done))
   const url = `http://127.0.0.1:${server.address().port}`
@@ -97,6 +97,34 @@ test('开页面：连断五次再好也过，只重开断的那一页；一直�
     assert.doesNotMatch(wrong.out, /断线/)
     assert.equal(wrong.tries.length, 2, '电脑宽、手机宽各开一次，没有重试')
   }
+})
+
+// 2027-01-01 上线停在这儿：点卡片上的「复制」会去那张卡的页，脚本不等它换完就接着点、接着量，好页面报成坏的，后面的按钮也没点到。
+test('按钮点了会去别的页：等那一页开完、回原页接着点，一个不漏；去的页打不开照样报；剪贴板和真浏览器一样写得进去', async () => {
+  const jump = (to) => `<main>
+    <button onclick="setTimeout(() => { location.href = '${to}' }, 20)">去那一页</button><button onclick="fetch('/hit/second')">第二个</button>
+    <button onclick="setTimeout(() => { location.href = '${to}' }, 20)">再去一次</button><button onclick="fetch('/hit/fourth')">第四个</button>
+    <button onclick="navigator.clipboard.writeText('x').then(() => fetch('/hit/copied'), () => { location.href = '${to}' })">复制</button>
+    <button onclick="setTimeout(() => { location.href = '${to}' }, 20)">最后一个也去</button></main>`
+  const hits = { '/hit/second': 'ok', '/hit/fourth': 'ok', '/hit/copied': 'ok' }
+  const good = await openPages(() => false, { '/jump': jump('/landed'), '/landed': '<main><h1>到了</h1></main>', ...hits })
+  assert.equal(good.code, 0, good.out)
+  for (const hit of Object.keys(hits)) assert.equal(good.opened.filter((one) => one === hit).length, 2, `${hit} 电脑宽、手机宽各点一次`)
+  const broken = await openPages(() => false, { '/jump': jump('/gone'), ...hits })
+  assert.equal(broken.code, 1)
+  assert.match(broken.out, /404 \/gone 在 \/jump（宽 1440）/)
+})
+
+test('按钮点不到就不放行：一直在动、点不下去的报红；前面点过才收起来、重开就点得到的不算；被前面的筛选收走的也重开点到，不悄悄跳过', async () => {
+  const page = (script) => `<main><button onclick="document.querySelector('#bar').classList.add('gone')">往下翻</button><button id="bar" style="position:fixed;bottom:0">复制</button></main><style>.gone { bottom: -99px !important }</style><script>${script}</script>`
+  const tucked = await openPages(() => false, { '/bar': page('') })
+  assert.equal(tucked.code, 0, tucked.out)
+  const filtered = await openPages(() => false, { '/list': '<main><button onclick="history.replaceState({ one: true }, \'\'); show()">只看一类</button><button id="other" onclick="fetch(\'/hit/other\')">复制</button></main><script>const show = () => { document.querySelector("#other").hidden = !!history.state?.one }; show()</script>', '/hit/other': 'ok' })
+  assert.equal(filtered.code, 0, filtered.out)
+  assert.equal(filtered.opened.filter((one) => one === '/hit/other').length, 2, '电脑宽、手机宽各点一次')
+  const never = await openPages(() => false, { '/bar': page("document.querySelector('#bar').classList.add('gone')") })
+  assert.equal(never.code, 1)
+  assert.match(never.out, /按钮点不到：第 2 个（.*outside of the viewport.*） 在 \/bar（宽 1440）/)
 })
 
 const home = { '/': '<a href="https://nomiaqm.com/download/mac-arm64">下载</a>' }

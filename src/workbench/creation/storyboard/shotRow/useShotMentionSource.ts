@@ -7,7 +7,7 @@
  * - 持久化格式 `@[asset:url]`（promptMentions.ts 单源）
  *
  * 候选来源：
- *   「当前绑定」 = 这一行参考列里已摆着的、来自某张锚的绑定（有 resultUrl 才进）
+ *   「当前绑定」 = 这一行参考列里已摆着的、来自某张锚的绑定（有 referenceUrl 才进；下拉预览另带 displayUrl）
  *   「某镜结果」 = 画布结果
  *   「素材库」   = 项目图片/视频/音频资产
  *   「上传」     = useComposerAttachments 完成的上传
@@ -34,6 +34,8 @@ const MEDIA_KINDS = new Set(['image', 'video', 'audio'])
 type ShotMentionCallbacks = {
   /** 按地址认出一张图是谁（参考卡 → 画布结果 → 项目文件 → 刚上传的）；都不是就只按地址认。 */
   referenceByUrl: (url: string) => ShotReferencePick
+  /** 按原图地址查小图预览地址（参考行小方块只解码缩略图，不解码原图）。 */
+  thumbnailByUrl: (url: string) => string | undefined
   /** 按 query 返回候选列表（传给 PromptEditor.mentionSearch）。 */
   mentionSearch: (query: string) => MentionSuggestionItem[]
   /** 选中候选后插进字里的编号（1-based）：已在参考列里的是它的位置，新来的排在最后。 */
@@ -64,7 +66,7 @@ export function useShotMentionPool(projectId?: string | null): ShotMentionPool {
  * 分镜行 @ 引用候选源。
  *
  * @param shot      当前镜头（读 referenceBindings 以判断「已绑定」）
- * @param anchorCards   锚 runtime 列表（含 resultUrl；deriveAnchorCardRuntimes 产出）
+ * @param anchorCards   锚 runtime 列表（含 referenceUrl / displayUrl；deriveAnchorCardRuntimes 产出）
  * @param pool      整张表共用的素材池（`useShotMentionPool`）
  */
 export function useShotMentionSource(
@@ -77,18 +79,18 @@ export function useShotMentionSource(
   const [attachments, setAttachments] = React.useState<ComposerAttachment[]>([])
   const mentionUpload = useComposerAttachments({ attachments, setAttachments })
 
-  // 已绑定的 visual 锚（有 resultUrl 的才进「当前参考」组）
+  // 已绑定的 visual 锚（有 referenceUrl 的才进「当前参考」组）
   const boundVisualCards = React.useMemo(
     () =>
       anchorCards.filter(
-        (card) => card.visual && card.resultUrl && shotBindsAnchor(shot, card.anchor.id),
+        (card) => card.visual && card.referenceUrl && shotBindsAnchor(shot, card.anchor.id),
       ),
     [anchorCards, shot],
   )
 
-  // 未绑定的锚（「所有锚」组，选中后先绑再插 chip；包含 visual 有图和无图的，以及文本锚）
+  // 未绑定的锚（「所有锚」组，选中后先绑再插 chip；包含 visual 有图的）
   const unboundCards = React.useMemo(
-    () => anchorCards.filter((card) => !shotBindsAnchor(shot, card.anchor.id) && card.visual && card.resultUrl),
+    () => anchorCards.filter((card) => !shotBindsAnchor(shot, card.anchor.id) && card.visual && card.referenceUrl),
     [anchorCards, shot],
   )
 
@@ -121,9 +123,9 @@ export function useShotMentionSource(
       const out: MentionSuggestionItem[] = []
       const seen = new Set<string>()
 
-      // 「当前参考」组（已绑定 + 有图）
+      // 「当前参考」组（已绑定 + 有图：身份用原图 referenceUrl，列表小图用 displayUrl）
       boundVisualCards.forEach((card, idx) => {
-        const url = card.resultUrl!
+        const url = card.referenceUrl!
         const label = card.anchor.name.trim() || t('storyboardEditor.unnamed')
         if (!match(label)) return
         seen.add(url)
@@ -134,12 +136,13 @@ export function useShotMentionSource(
           kind: 'image',
           group: 'current',
           index: idx, // 0-based，List 组件里 +1 显示
+          ...(card.displayUrl && card.displayUrl !== url ? { thumbnailUrl: card.displayUrl } : {}),
         })
       })
 
       // 「其他锚」组（参考列里还没摆、但有图的：选中后放进参考列）
       unboundCards.forEach((card) => {
-        const url = card.resultUrl!
+        const url = card.referenceUrl!
         if (seen.has(url)) return
         const label = card.anchor.name.trim() || t('storyboardEditor.unnamed')
         if (!match(label)) return
@@ -151,6 +154,7 @@ export function useShotMentionSource(
           label,
           kind: 'image',
           group: 'canvas',
+          ...(card.displayUrl && card.displayUrl !== url ? { thumbnailUrl: card.displayUrl } : {}),
         })
       })
 
@@ -206,7 +210,7 @@ export function useShotMentionSource(
   }, [currentReferenceUrls])
 
   const referenceByUrl = React.useCallback((url: string): ShotReferencePick => {
-    const card = anchorCards.find((candidate) => candidate.visual && candidate.resultUrl === url)
+    const card = anchorCards.find((candidate) => candidate.visual && (candidate.referenceUrl === url || candidate.displayUrl === url))
     if (card) return { url, name: card.anchor.name.trim() || t('storyboardEditor.unnamed'), kind: 'image', anchorId: card.anchor.id }
     const asset = [...canvasAssets, ...projectAssets].find((candidate) => candidate.renderUrl === url)
     if (asset) return { url, name: asset.name, kind: asset.kind, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) }
@@ -214,7 +218,14 @@ export function useShotMentionSource(
     return { ...referenceFromAddress(url), ...(uploaded ? { name: uploaded.fileName } : {}) }
   }, [anchorCards, canvasAssets, projectAssets, t, uploadedAssets])
 
-  return { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload }
+  const thumbnailByUrl = React.useCallback((url: string): string | undefined => {
+    const card = anchorCards.find((candidate) => candidate.visual && candidate.referenceUrl === url)
+    if (card?.displayUrl && card.displayUrl !== url) return card.displayUrl
+    const asset = [...canvasAssets, ...projectAssets].find((candidate) => candidate.renderUrl === url)
+    return asset?.thumbUrl && asset.thumbUrl !== url ? asset.thumbUrl : undefined
+  }, [anchorCards, canvasAssets, projectAssets])
+
+  return { mentionSearch, onMentionSelect, referenceByUrl, thumbnailByUrl, currentReferenceUrls, mentionUpload }
 }
 
 export function useShotRowMentions(

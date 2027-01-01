@@ -164,6 +164,19 @@ type PreviewTextLayerProps = Omit<PreviewTextProps, 'clip' | 'selected' | 'draft
   playing: boolean
 }
 
+/** 只读字幕层（生成页小窗与画布剪辑节点共用）：直接复用 TextFrameCanvas（与大预览、成片同一 drawTextBox），无选中/输入框开销。 */
+export function PreviewReadOnlyTextLayer({ clips, frame }: { clips: readonly TimelineTextClip[]; frame: Size }): JSX.Element | null {
+  const visible = clips.filter((clip) => clip.text.trim())
+  if (visible.length === 0) return null
+  return (
+    <div className="workbench-preview-player__text-layer absolute inset-0 z-[3] pointer-events-none" aria-hidden="true">
+      {visible.map((clip) => (
+        <TextFrameCanvas key={clip.id} clip={clip} width={frame.width} height={frame.height} />
+      ))}
+    </div>
+  )
+}
+
 /** 文字叠加层（字幕/标题卡）：z 在媒体之上；容器不拦事件，仅文本框可点选/编辑。 */
 export default function PreviewTextLayer({ clips, selectedIds, editingId, editingDraft, playing, ...shared }: PreviewTextLayerProps): JSX.Element {
   const [guides, setGuides] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null })

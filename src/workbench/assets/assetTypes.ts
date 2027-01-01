@@ -175,21 +175,27 @@ export function storedDurationSeconds(node: GenerationCanvasNode, result: Genera
   )
 }
 
+/** 素材库和版本拖出共用同一版的尺寸。节点上量到的像素只属于主图。 */
+export function canvasResultMediaSize(node: GenerationCanvasNode, result: GenerationNodeResult): Pick<AssetRef, 'dimensions' | 'aspectRatio'> {
+  if (!isAssetResult(result)) return {}
+  const current = node.result?.type === result.type && resultIdentity(result) === resultIdentity(node.result)
+  const mediaMetadata = assetMetadataFieldsFromMetadata(current ? node.meta : undefined, result.type)
+  const resultMetadata = assetMetadataFieldsFromMetadata(result, result.type)
+  const rawMetadata = assetMetadataFieldsFromMetadata(result.raw, result.type)
+  const dimensions = mediaMetadata.dimensions ?? resultMetadata.dimensions ?? rawMetadata.dimensions
+  const aspectRatio = dimensions
+    ? dimensions.width / dimensions.height
+    : mediaMetadata.aspectRatio ?? resultMetadata.aspectRatio ?? rawMetadata.aspectRatio
+  return { dimensions, aspectRatio }
+}
+
 /** 画布节点 → 全部媒体 AssetRef；主结果与 history 去重展开，同一节点多图不再只露主图。 */
 export function canvasNodeToAssetRefs(node: GenerationCanvasNode): AssetRef[] {
   return listNodeMediaResults(node).filter(isAssetResult).map((result) => {
     const identity = resultIdentity(result)
     const renderUrl = generationMediaSource(result)
     const thumbUrl = String(result.thumbnailUrl || '').trim()
-    // 节点实测只属于当前这一版，历史结果用自己的尺寸或同一项目的原件登记。
-    const current = node.result?.type === result.type && identity === resultIdentity(node.result)
-    const mediaMetadata = assetMetadataFieldsFromMetadata(current ? node.meta : undefined, result.type)
-    const resultMetadata = assetMetadataFieldsFromMetadata(result, result.type)
-    const rawMetadata = assetMetadataFieldsFromMetadata(result.raw, result.type)
-    const dimensions = mediaMetadata.dimensions ?? resultMetadata.dimensions ?? rawMetadata.dimensions
-    const aspectRatio = dimensions
-      ? dimensions.width / dimensions.height
-      : mediaMetadata.aspectRatio ?? resultMetadata.aspectRatio ?? rawMetadata.aspectRatio
+    const { dimensions, aspectRatio } = canvasResultMediaSize(node, result)
     const durationSeconds = storedDurationSeconds(node, result)
     return {
       id: `${node.id}:${identity}`,

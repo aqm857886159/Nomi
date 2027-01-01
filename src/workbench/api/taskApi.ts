@@ -12,6 +12,7 @@ import type { CanvasAdmission, CanvasReleasePayload, CanvasResendDecidePayload, 
 import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { ApprovedRequest, ApprovedRequestFill } from '../../../electron/shared/canvas/approvedRequest'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
+import type { RecordedCost } from '../../../electron/shared/contracts/vendorCharge'
 
 export type TaskKind =
   | 'chat'
@@ -59,6 +60,7 @@ export type TaskResultDto = {
   progressPercent?: number
   settledCredits?: number
   settledUsd?: number
+  priceAtLeast?: true
   actualDurationSec?: number
   estimatedDurationSec?: number
   remoteExpiresAt?: number
@@ -87,7 +89,7 @@ export type TaskResultDto = {
     seed?: number
     params?: Record<string, unknown>
     vendorRequestId?: string
-    cost?: { amount: number; currency: string; unit: 'estimate' | 'actual' }
+    cost?: RecordedCost
     timestamp: number
     agentRunId?: string
   }

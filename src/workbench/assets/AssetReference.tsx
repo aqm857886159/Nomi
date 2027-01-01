@@ -290,8 +290,8 @@ export default function AssetReference({
     </AssetRow>
     </div>
       {tailContent ? (
-        // 整句不折、不缩（whitespace-nowrap，按内容宽要位置、不收）：放不下就整句换到下一行；再吃满剩余宽、字靠右（justify-end）。
-        <span data-reference-tail="true" className="flex flex-[1_0_auto] items-center justify-end gap-1 whitespace-nowrap text-caption text-nomi-ink-60">{tailContent}</span>
+        // 按内容宽要位置：这一行放不下就整句换到下一行，再吃满剩余宽、字靠右（justify-end）。整行都放不下的长句才收、才折（只有点名那种长句放开折行）。
+        <span data-reference-tail="true" className="flex min-w-0 flex-[1_1_auto] items-center justify-end gap-1 whitespace-nowrap text-caption text-nomi-ink-60">{tailContent}</span>
       ) : null}
     </div>
   )

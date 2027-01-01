@@ -128,8 +128,7 @@ describe("desktop foreground reads", () => {
     const { id } = await rendererCreate({ name: "Batch" });
     const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
     vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
-    const readProject = vi.fn();
-    registerWorkspaceSyncIpc({ readProject });
+    registerWorkspaceSyncIpc();
     const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect-many")![1];
     const expectNoSyncReads = observeSyncReads(registry);
     const read = fsp.readFile.bind(fsp);
@@ -141,7 +140,6 @@ describe("desktop foreground reads", () => {
     await expect(inspect({} as IpcMainInvokeEvent, [id, id])).resolves.toMatchObject({ [id]: { status: "ready" } });
     expectNoSyncReads(registry, baseline);
     expect(registryReads).toBe(1);
-    expect(readProject).not.toHaveBeenCalled();
   });
 
   it("R185-F two cards starting together share one async table read, the queued card needs fresh evidence", async () => {
@@ -251,7 +249,7 @@ describe("desktop foreground reads", () => {
   function libraryChecks() {
     const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
     vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
-    registerWorkspaceSyncIpc({ readProject: vi.fn() });
+    registerWorkspaceSyncIpc();
     const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
     const batch = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect-many")![1];
     const click = (projectId: string) => inspect({} as IpcMainInvokeEvent, { projectId, adopt: false });
@@ -533,12 +531,10 @@ describe("desktop foreground reads", () => {
     const { id } = await rendererCreate({ name: "Film" });
     const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
     vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
-    const readProject = vi.fn();
-    registerWorkspaceSyncIpc({ readProject });
+    registerWorkspaceSyncIpc();
     const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
     const expectNoSyncReads = observeSyncReads(registry);
     await expect(inspect({} as IpcMainInvokeEvent, { projectId: id, adopt: false })).resolves.toMatchObject({ status: "ready" });
-    expect(readProject).not.toHaveBeenCalled();
     expectNoSyncReads(registry, baseline);
   });
 
@@ -1008,8 +1004,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     vi.stubEnv("NOMI_SETTINGS_DIR", f.deps.settingsRoot);
     const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
     vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
-    const readProject = vi.fn(() => readWorkspaceProjectAsync(f.id, f.deps));
-    registerWorkspaceSyncIpc({ readProject });
+    registerWorkspaceSyncIpc();
     const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
     const check = () => inspect({} as IpcMainInvokeEvent, { projectId: f.id, adopt: false });
     const write = vi.spyOn(syncBaseline, "writeWorkspaceSyncBaselineAsync");
@@ -1027,7 +1022,6 @@ describe("library after manifest replacement but before local sync acknowledgeme
     await expect(check()).resolves.toEqual({
       status: "registration-unknown", projectId: f.id, rootPath: f.root, registrationUnavailable: true,
     });
-    expect(readProject).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
     await expect(inspect({} as IpcMainInvokeEvent, { projectId: "not-registered", adopt: false }))
       .rejects.toThrow("Project folder is unavailable");
@@ -1056,7 +1050,7 @@ describe("library after manifest replacement but before local sync acknowledgeme
     vi.stubEnv("NOMI_SETTINGS_DIR", f.deps.settingsRoot);
     const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
     vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
-    registerWorkspaceSyncIpc({ readProject: () => ({ lastKnownRootPath: f.root }) });
+    registerWorkspaceSyncIpc();
     const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
     const original = fs.readFileSync(f.baseline);
     const read = fs.readFileSync.bind(fs);

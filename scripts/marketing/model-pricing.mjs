@@ -313,7 +313,7 @@ export function renderModelDetailPriceTable(
   locale,
   {
     maxDurationSeconds = MAX_DURATION_BY_SLUG.get(slug) ?? null,
-    calculatorHref = locale === 'en' ? '/en/tools/ai-video-cost-calculator' : '/tools/ai-video-cost-calculator',
+    pricingHref = locale === 'en' ? '/en/pricing' : '/pricing',
     pricingMap = MODEL_PRICING_BY_SLUG,
     metasoMap = METASO_PRICING_BY_SLUG,
   } = {},
@@ -378,9 +378,9 @@ export function renderModelDetailPriceTable(
   const vendorSubhead = entry && metasoHtml
     ? `<h3 data-vendor-price-subhead>${escapeHtml(isZh ? `APIMart（默认展示 · 最长 ${maxColSeconds} 秒）` : `APIMart (default · up to ${maxColSeconds} s)`)}</h3>`
     : ''
-  const calcText = isZh ? '算一整条片子 →' : 'Estimate a full video →'
+  const pricingText = isZh ? '和别的模型比单价 →' : 'Compare model prices →'
   const apimartNote = entry
-    ? note(`${escapeHtml(MODEL_TABLE_PRICE_NOTES[locale])} · <a href="${escapeHtml(calculatorHref)}">${escapeHtml(calcText)}</a>`)
+    ? note(`${escapeHtml(MODEL_TABLE_PRICE_NOTES[locale])} · <a href="${escapeHtml(pricingHref)}">${escapeHtml(pricingText)}</a>`)
     : ''
   const inner = [vendorSubhead, ...tablesHtml, apimartNote, metasoHtml].filter(Boolean).join('\n  ')
   return `<article class="stack" data-model-price-table data-checked="${MODEL_PRICE_CHECKED}" data-board="model.price-table">

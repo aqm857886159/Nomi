@@ -7,7 +7,7 @@
 // 换行规则救不了；别的标签写进去门岗直接红（「全部写进白名单」这条路走不通）。条目必须带理由，指不到当前违例的也判红；
 // 条数只减不增（比 merge-base 上那份多就红）：有人在 td 上覆盖掉 text-wrap 再把整片表格写进来，也过不去。
 //
-// 同一遍里再量两件事：标题和表格里，两个字的词不许拆在两行上（probeSplitWords）；手机上表格右边不许被切（probeCutTables）。
+// 同一遍里再量两件事：标题、短说明和表格里，两个字的词不许拆在两行上（probeSplitWords）；手机上表格右边不许被切（probeCutTables）。
 // 修法都在 scripts/marketing/typeset.mjs。
 //
 // 外部请求一律拦掉；网页字体在自己网站上（fonts.mjs），量的就是读者看到的断行。中文正文用本机黑体，换一台机器仍可能改变断行。
@@ -162,7 +162,7 @@ async function main() {
     console.error(`\n❌ 官网短末行：${violations.length} 处违例、${overflows.length} 处页面横向溢出、${splits.length} 个词拆成两行、${cuts.length} 张表在手机上被切。前两样的修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），后两样在 scripts/marketing/typeset.mjs，都不逐处手调。`)
     return 1
   }
-  console.log(`✅ 官网短末行：${pages.length} 页 × ${SITE_ORPHAN_WIDTHS.join(' / ')}px，没有末行只剩 1–2 个真字的文字，标题和表格里没有拆成两行的词，手机上没有被切的表格，也没有页面横向溢出`)
+  console.log(`✅ 官网短末行：${pages.length} 页 × ${SITE_ORPHAN_WIDTHS.join(' / ')}px，没有末行只剩 1–2 个真字的文字，标题、短说明和表格里没有拆成两行的词，手机上没有被切的表格，也没有页面横向溢出`)
   return 0
 }
 

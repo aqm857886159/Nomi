@@ -1,5 +1,4 @@
 // 库页面的英文固定字句。键与 copyZhCN.mjs 一一对应（copy.mjs 的 assertLibraryCopyParity）。
-import { PRICE_CHECKED } from '../prices.mjs'
 
 export const english = {
   crumbHome: 'Home',
@@ -136,7 +135,7 @@ export const english = {
       { q: 'Can I mix Kling 3.0, Seedance 2.5, Veo 3.1, and Nano Banana 3 in one project?', a: 'Yes. In Nomi’s storyboard table and spatial canvas, every shot node binds its own model and provider. Creators routinely generate character/product stills in Nano Banana 3 or GPT Image 2.6 Sunburst, then animate shots across Seedance 2.5, Kling 3.0, or HappyWan.' },
       { q: 'Why shouldn’t I compare Elo scores across different benchmarks?', a: 'Artificial Analysis periodically re-anchors leaderboard scales (such as AA-Video v2.1 and AA-Image v2.1), and Higgsfield Video Arena evaluates an independent blind pool. Always read Elo numbers alongside their exact leaderboard version and date.' },
       { q: 'HappyWan isn’t on Artificial Analysis yet—how should I evaluate it for production?', a: 'As of 2026-12-12, HappyWan has no confirmed AA-Video v2.1 entry, though it leads Higgsfield Video Arena under stealth codename Black Falcon (exact snapshot figures appear in the matrix above). Prototype shots cheaply on HappyWan Prime at 480P in Nomi before promoting winning prompts to 1080P.' },
-      { q: 'Where can I verify model usage rates before running shots?', a: `Nomi charges zero subscription or platform markup; all usage settles directly with your chosen API provider. Verified reference rates checked on ${PRICE_CHECKED} appear on each model detail page and Nomi’s Pricing Transparency page alongside live pre-run estimates in the canvas composer.` },
+      { q: 'Where can I verify model usage rates before running shots?', a: `Nomi charges zero subscription or platform markup; all usage settles directly with your chosen API provider. Reference rates appear, each with its check date, on each model detail page and Nomi’s Pricing Transparency page alongside live pre-run estimates in the canvas composer.` },
     ],
   },
   prompts: {

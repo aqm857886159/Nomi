@@ -1,3 +1,4 @@
+import { computeTimelineDuration } from '../../timeline/timelineMath'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 export type ClipNodeExportScope = 'full' | 'segments'
@@ -30,7 +31,7 @@ export function buildClipNodeExportTasks(
   const clips = timeline.tracks.flatMap((track) => track.clips).sort((left, right) => left.startFrame - right.startFrame)
   if (!clips.length) return []
   if (scope === 'full') {
-    const durationFrames = clips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
+    const durationFrames = computeTimelineDuration(timeline)
     return [{ timeline, outputName: 'nomi-cut', index: 0, durationFrames }]
   }
   return clips.map((clip, index) => ({

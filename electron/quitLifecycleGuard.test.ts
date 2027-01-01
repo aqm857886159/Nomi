@@ -31,12 +31,10 @@ it.each([
   expect(result?.messages.some((message) => message.ruleId === "no-restricted-syntax")).toBe(true);
 });
 
-it("ESLint allows only the two documented exemptions to exit directly", async () => {
+it("ESLint allows only the documented exemption to exit directly", async () => {
   const eslint = new ESLint({ cwd: process.cwd() });
-  for (const filePath of ["electron/capabilityCore/host.ts", "electron/update/installGate.ts"]) {
-    const [result] = await eslint.lintText(`${electronApp}app.exit(0); autoUpdater.quitAndInstall();`, { filePath });
-    expect(result?.messages.some((message) => message.message.includes("quitTeardown"))).toBe(false);
-  }
+  const [exempt] = await eslint.lintText(`${electronApp}app.exit(0);`, { filePath: "electron/capabilityCore/host.ts" });
+  expect(exempt?.messages.some((message) => message.message.includes("quitTeardown"))).toBe(false);
   for (const filePath of ["electron/main.ts", "electron/mainProcessLifecycle.ts", "electron/update/autoUpdater.ts"]) {
     const [result] = await eslint.lintText(`${electronApp}app.exit(0);`, { filePath });
     expect(result?.messages.some((message) => message.ruleId === "no-restricted-syntax")).toBe(true);
@@ -52,7 +50,7 @@ it.each([
   'autoUpdaterExemptFile.on("session-end", () => undefined);',
 ])("ESLint rejects quit or session-end subscription %s outside the owner, exemptions included", async (source) => {
   const eslint = new ESLint({ cwd: process.cwd() });
-  for (const filePath of ["electron/ai/quit-lifecycle-counterexample.ts", "electron/update/installGate.ts"]) {
+  for (const filePath of ["electron/ai/quit-lifecycle-counterexample.ts", "electron/capabilityCore/host.ts"]) {
     const [result] = await eslint.lintText(source, { filePath });
     expect(result?.messages.some((message) => message.ruleId === "no-restricted-syntax")).toBe(true);
   }

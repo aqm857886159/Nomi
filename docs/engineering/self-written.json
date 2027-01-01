@@ -13,6 +13,10 @@
     { "path": "src/workbench/generationCanvas/model/pushDownGrownCard.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
     { "path": "src/workbench/generationCanvas/store/makeRoomForGrownResult.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
     {
+      "path": "src/workbench/timeline/replaceClipWithTake.ts",
+      "reason": "镜头换一版时时间轴和剪辑节点上那一段怎么跟着换（位置和长度不动、比例和总长跟新版走）：Nomi 镜头与制作流程的领域语义。量素材复用现有 measureClip，落改动复用时间轴内核。"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/referencePlacementCore.ts",
       "reason": "连着的图落到模型哪一格、卡上和发出去各排第几：首尾帧、参考图、源视频的落槽语义是 Nomi 画布独有的领域规则，从原有两处收成一份，没有可接的通用库。"
     },
@@ -1293,6 +1297,10 @@
       "reason": "ProductionRun 跨主进程与渲染层的领域共享契约与信任档位归一（SM-2 从 productionRun/ 迁入中立契约层）"
     },
     {
+      "path": "electron/shared/contracts/vendorCharge*",
+      "reason": "一条片子花了多少：供应商真扣的 → 他点头那一刻键上印的价 → 都没有就说「至少」。表底、重拍卡、任务中心、用量页共读——按次花钱的领域语义；积分折美元一家一个数，也在这里"
+    },
+    {
       "path": "electron/shared/contracts/automationPolicyContract*",
       "reason": "自动化权限设置的跨进程默认拒绝契约与归一回读（SM-2 从 settings/ 迁入中立契约层）"
     },
@@ -2249,6 +2257,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/legacyProjectSnapshot.ts",
+      "reason": "老项目的只读识别和旧稿身份，列卡、同步检查与首次升级共用。"
+    },
+    {
       "path": "electron/workspace/workspaceEmbeddedImages.ts",
       "reason": "项目保存时把生成回执中的内嵌图对回本项目的任务、素材号和原件。复用资产通道的内容校验、项目路径核验和清单事务，只有回执归属与项目内路径选择是 Nomi 的规则。"
     },
@@ -2271,6 +2283,10 @@
     {
       "path": "electron/workspace/workspacePaths.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/workspace/workspaceFolderIpc.ts",
+      "reason": "项目工作区：只按项目编号找到项目文件夹（项目文件坏了、老项目没登记也找得到），打开目录、列文件、定位文件共用这一处；位置来自本机项目位置表这一盘上形态。"
     },
     {
       "path": "electron/workspace/workspaceProjectIdentity.ts",
@@ -9329,7 +9345,7 @@
     },
     {
       "id": "update-reminder-state",
-      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
+      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出最后一步装更新与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
       "status": "justified",
       "paths": [
         "electron/shared/updateReminder.ts",
@@ -9339,7 +9355,6 @@
         "electron/update/installOnQuit.ts",
         "electron/update/updateBusyGate.ts",
         "electron/update/updateReminderStore.ts",
-        "electron/update/installGate.ts",
         "src/ui/app-shell/useRunningTaskCount.ts",
         "src/ui/app-shell/useUpdateLocale.ts"
       ],
@@ -9353,7 +9368,7 @@
           "source": "node_modules/electron-updater/out/DownloadedUpdateHelper.d.ts"
         },
         {
-          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改走 owner 排空项",
+          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改成 owner 的最后一步",
           "source": "node_modules/electron-updater/out/BaseUpdater.js:69-90"
         },
         {
@@ -10550,7 +10565,8 @@
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
-        "src/workbench/timeline/timelineVisualFeedback.ts"
+        "src/workbench/timeline/timelineVisualFeedback.ts",
+        "electron/shared/timeline/transitionRules.ts"
       ],
       "alternativesChecked": [
         {
@@ -10649,7 +10665,8 @@
       "paths": [
         "src/workbench/preview/previewAudioOutput.ts",
         "src/workbench/preview/usePreviewBgmPlayback.ts",
-        "src/workbench/timeline/clipAudio.ts"
+        "src/workbench/timeline/clipAudio.ts",
+        "electron/shared/timeline/clipAudio.ts"
       ],
       "alternativesChecked": [
         {
@@ -10683,7 +10700,10 @@
         "src/workbench/timeline/clipFraming.ts",
         "src/workbench/timeline/framingTarget.ts",
         "src/workbench/timeline/overlayTransform.ts",
-        "src/workbench/timeline/timelineClipPreview.ts"
+        "src/workbench/timeline/timelineClipPreview.ts",
+        "electron/shared/timeline/clipFraming.ts",
+        "electron/shared/timeline/mediaFrames.ts",
+        "src/workbench/preview/PreviewScreeningStage.tsx"
       ],
       "alternativesChecked": [
         {

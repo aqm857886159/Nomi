@@ -166,7 +166,6 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
     <nav class="footer-links" aria-label="${escapeAttr(content.footer.sitemapLabel)}">
       ${libraries}
       <a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(content.footer.pricing)}</a>
-      <a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(content.footer.calculator)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/changelog'))}">${escapeText(content.footer.changelog)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/faq'))}">${escapeText(content.footer.faq)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/alternatives/libtv'))}" data-board="alt.footer-link">${escapeText(content.footer.alternatives)}</a>

@@ -18,7 +18,7 @@ import path from "node:path";
 import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
-import { migrateLegacyProjectFolder } from "./legacyProjectMigration";
+import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
@@ -360,7 +360,7 @@ export async function updateWorkspaceProject(
 }
 
 function writeWorkspaceProject(
-  projectId: string, command: WorkspaceWrite, deps: WorkspaceRepositoryDeps, submitted: ReturnType<typeof findWorkspaceForEdit>,
+  projectId: string, input: WorkspaceWrite, deps: WorkspaceRepositoryDeps, submitted: ReturnType<typeof findWorkspaceForEdit>,
 ): Promise<{
   record: WorkspaceSaveRecord;
   receipt?: ProjectRenameReceipt;
@@ -369,7 +369,7 @@ function writeWorkspaceProject(
   // 同项目已有写入时，旧库可能尚无持久化目录凭据。交给队列前锁定这一次看见的目录。
   const submittedRoot = submitted?.entry.rootPath;
   // 入队时看到的目录不能覆盖窗口打开或卡片列出时的凭据。锁内还会再验同一实体。
-  const opened = command.kind === "update" ? undefined : command.expectedRootInstance;
+  const opened = input.kind === "update" ? undefined : input.expectedRootInstance;
   if (opened && submitted?.instance && opened !== submitted.instance) throw new Error("project_binding_stale");
   let instance = opened ?? submitted?.instance;
   if (submitted && !submitted.entry.missing && !instance && projectSaveLimits.has(resolvedProjectDirKey(projectId, deps))) {
@@ -377,6 +377,7 @@ function writeWorkspaceProject(
     if (!instance) throw new Error("project_binding_stale");
   }
   return enqueueProjectWrite(projectId, deps, async () => {
+    let command = input;
     const copies = new Set<string>();
     const entry = findRecentEntry(projectId, deps);
     if (!entry) return null;
@@ -395,12 +396,20 @@ function writeWorkspaceProject(
     const noticeKey = (hash: string) => `${key}\u0000${rootPath}\u0000${hash}`;
     const kind = command.kind === "update" ? command.intent : command.kind;
     const checkInstance = () => readWorkspaceSyncBaselineAsync(deps.settingsRoot, projectId, rootPath);
-    await checkInstance();
+    const baseline = await checkInstance();
     if (opened && await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, opened) !== rootPath) {
       throw new Error("project_binding_stale");
     }
-    // 写不是打开：清单不在就停，不迁移、不取锁、不往里建东西。要从旧稿升级或从备份恢复，都由打开那一步来。
-    if (!hasWorkspaceManifest(rootPath)) throw new Error("project_binding_stale");
+    // 只有从旧稿卡片发起的显式改名可以首次升级。自动保存、撤销和已登记过清单的项目都不能借此恢复旧稿。
+    if (!hasWorkspaceManifest(rootPath)) {
+      if (baseline !== null || command.kind !== "rename" || !command.expectedInstance || command.undoOf) throw new Error("project_binding_stale");
+      const migrated = await migrateLegacyProjectFolderAsync(rootPath, {
+        settingsRoot: deps.settingsRoot, projectId, expectedName: command.expectedName, expectedInstance: command.expectedInstance,
+      });
+      instance = migrated?.nativeDirectoryInstance;
+      if (!instance) throw new Error("project_binding_stale");
+      command = { ...command, expectedInstance: instance };
+    }
     let registrationPending = false;
     let publishedStamp: string | null = null;
     const outcome = await withWorkspaceManifestStagedMutation<WorkspaceWriteResult | null>(

@@ -28,10 +28,11 @@ test('正例 1：同一页带着换行规则，没有短末行（不误红）', 
   assert.deepEqual(overflows, [], '带着换行规则的正常页面没有横向溢出')
 })
 
-test('反例 5：教程那张表，把按词断行关掉，「创作」这类两字词就拆成两行，判红；带着就不红', async () => {
-  const pages = ['/docs/start/what-is-nomi.html', '/docs/start/first-project.html']
-  const broken = await measureSite({ siteDir, pages, css: 'th, td { word-break: normal !important; }' })
+test('反例 5：教程那张表、价格页和首页的短说明，把按词断行关掉，「创作」这类两字词就拆成两行，判红；带着就不红', async () => {
+  const pages = ['/docs/start/what-is-nomi.html', '/docs/start/first-project.html', '/pricing.html', '/index.html', '/features.html']
+  const broken = await measureSite({ siteDir, pages, css: 'th, td, p { word-break: normal !important; }' })
   assert.ok(broken.splits.some((hit) => hit.tag === 'td'), '关掉以后表格里应当有词被拆开')
+  assert.ok(broken.splits.some((hit) => hit.tag === 'p'), '关掉以后短说明里应当有词被拆开')
   const whole = await measureSite({ siteDir, pages })
   assert.deepEqual([whole.splits, whole.cuts], [[], []])
 })

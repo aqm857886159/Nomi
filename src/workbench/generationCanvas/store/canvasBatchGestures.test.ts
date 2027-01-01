@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
+import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'
+import { replayCanvasEvents } from '../events/canvasEventReducer'
+import { throughDisk } from './testSupport/canvasEventDisk'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getClipboard } from './canvasClipboard'
@@ -33,6 +36,52 @@ describe('multi-selection connection gesture', () => {
     state().undo()
     expect(state().edges).toHaveLength(0)
   })
+})
+
+it.each([
+  ['Alt drag group', () => state().duplicateGroupForDrag('pair')],
+  ['Cmd+C / Cmd+V', () => { state().copySelectedNodes(); state().pasteNodes() }],
+  ['Alt drag single target', () => state().duplicateNodesForDrag(['two'])],
+  ['Alt drag selection', () => state().duplicateNodesForDrag(['one', 'two'])],
+  ['insert template', () => {
+    const template = state().saveSelectedAsWorkflowTemplate('pair')!
+    state().instantiateWorkflowTemplate(template.id, { x: 600, y: 300 })
+  }],
+  ['regeneration variant', () => state().duplicateNodeForRegeneration('two')],
+] as const)('%s keeps parallel references independently editable after replay', (_, duplicate) => {
+  const nodeIds = ['one', 'two']
+  state().restoreSnapshot({
+    nodes: nodeIds.map(id => ({ ...image(id), groupId: 'pair' })),
+    groups: [{ id: 'pair', name: 'pair', categoryId: 'shots', nodeIds, createdAt: 1, updatedAt: 1 }],
+    // A legacy edge without order can follow an explicit order equal to its array index.
+    edges: [
+      { id: 'portrait', source: 'one', target: 'two', mode: 'character_ref', order: 1 },
+      { id: 'general', source: 'one', target: 'two', mode: 'reference' },
+    ],
+  })
+  state().selectNodes(nodeIds)
+  const before = state().readDocumentSnapshot()
+  const events: CanvasShadowEvent[] = []
+  setCanvasEventSinkForTests(batch => events.push(...batch))
+  try {
+    duplicate()
+    const [source, target] = state().selectedNodeIds.length === 1
+      ? ['one', ...state().selectedNodeIds] : state().selectedNodeIds
+    expect(nodeIds).not.toContain(target)
+    const copied = state().edges.filter(edge => edge.source === source && edge.target === target)
+    expect(copied.map(edge => edge.mode)).toEqual(['character_ref', 'reference'])
+    expect(new Set(state().edges.map(edge => edge.id)).size).toBe(4)
+    expect(replayCanvasEvents(throughDisk(events), before).edges).toEqual(state().edges)
+    state().disconnectEdge(copied[0].id)
+    expect(state().edges).toEqual([...before.edges, copied[1]])
+    expect(replayCanvasEvents(throughDisk(events), before).edges).toEqual(state().edges)
+    // Reconnecting must not reuse the surviving edge's ID when its order is absent.
+    state().connectNodes(source, target, 'character_ref')
+    expect(new Set(state().edges.map(edge => edge.id)).size).toBe(4)
+    expect(replayCanvasEvents(throughDisk(events), before).edges).toEqual(state().edges)
+  } finally {
+    setCanvasEventSinkForTests(null)
+  }
 })
 
 it('Alt drag copies selected graph, preserves original positions and clipboard, and undoes copy plus move together', () => {

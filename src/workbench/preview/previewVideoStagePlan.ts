@@ -1,3 +1,4 @@
+import { resolveVisualTracksWithUnderlay } from '../../../electron/shared/timeline/transitionRules'
 import { isContinuousClipSplit, movingEndFrame } from '../player/timelinePlayback'
 import { collectRenderableTransitionEdges, createTimelineLayerReader, type ResolvedTimelineTransition, type VisualLayer } from '../timeline/timelineTransition'
 import { backdropRow, pictureRows, pictureStack, type TimelineClip, type TimelineState } from '../timeline/timelineTypes'
@@ -15,7 +16,7 @@ export type PreviewVideoSlot = SegmentClip & {
   | { stageRole: 'standby'; playing: false; bindMediaClock: false; opacity: number }
 )
 
-/** 一行画面这一刻放着哪几段。over = 主行以外的画面行：没画面的地方露出下面那行，转场也不铺黑底。 */
+/** 一行画面这一刻放着哪几段。over = 下面压着别的非空画面行：没画面的地方露出下面那行，转场也不铺黑底。 */
 export type PreviewStageRow = {
   trackId: string
   over: boolean
@@ -48,8 +49,10 @@ export function createPreviewVideoStagePlanner(timeline: TimelineState, missingF
   const renderable = collectRenderableTransitionEdges(timeline)
   const layersAt = createTimelineLayerReader(timeline, renderable)
   const edges = new Map(renderable.map(({ from, to }) => [from.id, to.id]))
+  const stack = pictureStack(timeline)
+  const tracksWithUnderlay = resolveVisualTracksWithUnderlay(stack)
   const [main] = pictureRows(timeline), backdrop = backdropRow(timeline)
-  const rows = pictureStack(timeline).filter(track => track !== backdrop).map((track) => {
+  const rows = stack.filter(track => track !== backdrop).map((track) => {
     const entries: SegmentClip[] = []
     const segmentEnds = new Map<string, number>()
     for (const clip of [...track.clips].sort((a, b) => a.startFrame - b.startFrame)) {
@@ -62,7 +65,7 @@ export function createPreviewVideoStagePlanner(timeline: TimelineState, missingF
       entries.push({ clip, url, segKey })
       segmentEnds.set(segKey, clip.endFrame)
     }
-    return { trackId: track.id, over: track !== main, entries, segmentEnds, byId: new Map(entries.map(entry => [entry.clip.id, entry])) }
+    return { trackId: track.id, over: tracksWithUnderlay.has(track.id), entries, segmentEnds, byId: new Map(entries.map(entry => [entry.clip.id, entry])) }
   })
 
   return function plan(playheadFrame: number, playing: boolean): PreviewVideoStagePlan {

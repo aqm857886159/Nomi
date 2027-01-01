@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '../../design/tooltip'
+import { PREVIEW_TEXT_EDIT_EVENT, takePreviewTextEdit } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { markTimelineIncomingAssets } from './timelineDragPayload'
@@ -44,12 +45,28 @@ afterEach(() => {
 })
 
 describe('左上角的「＋」', () => {
-  it('只有画面和声音两项；点哪项，左边的素材就只列哪种', () => {
+  it('有画面、声音、文字三项；点声音列音频素材，点文字在播放头加字幕并请求预览改字', () => {
     act(() => { host.querySelector('[data-timeline-add]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-    expect(items.map((item) => item.dataset.menuItem)).toEqual(['add-picture', 'add-sound'])
+    expect(items.map((item) => item.dataset.menuItem)).toEqual(['add-picture', 'add-sound', 'add-text'])
     act(() => items[1].click())
     expect(useWorkbenchStore.getState().previewAssetKinds).toEqual(['audio'])
+
+    const requests: Array<{ id: string; draft?: string } | null> = []
+    const onEdit = () => { requests.push(takePreviewTextEdit()) }
+    window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, onEdit)
+    try {
+      act(() => { useWorkbenchStore.setState({ timelinePlayheadFrame: 30 }) })
+      act(() => { host.querySelector('[data-timeline-add]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
+      const reopened = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      act(() => reopened[2].click())
+      const added = useWorkbenchStore.getState().timeline.textClips
+      expect(added).toHaveLength(1)
+      expect(added[0]).toMatchObject({ style: 'caption', startFrame: 30 })
+      expect(requests).toEqual([{ id: added[0].id, draft: '' }])
+    } finally {
+      window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, onEdit)
+    }
   })
 })
 

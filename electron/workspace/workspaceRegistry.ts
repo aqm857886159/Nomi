@@ -260,6 +260,7 @@ export function recentWorkspacesPath(settingsRoot: string): string {
   return path.join(path.resolve(settingsRoot), "recent-workspaces.json");
 }
 
+/** @internal 只给测试用：产品代码走 listRecentWorkspacesAsync。 */
 export function listRecentWorkspaces(settingsRoot: string): RecentWorkspaceEntry[] {
   return sortRecentWorkspaces(readRecentWorkspaceEntries(settingsRoot).map((entry) => withMissingState(entry)));
 }

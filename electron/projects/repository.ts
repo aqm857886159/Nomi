@@ -545,7 +545,7 @@ export async function deleteProject(projectId: string, intent: unknown): Promise
 
   // 回 false 就一定摘了登记（projectDeleteFlow 按这个说话）。下面进回收站的只剩没有登记、根上只有旧版 project.json 的老格式项目。
   const projectDir = findRecentWorkspace(deps.settingsRoot, id) ? null : legacyProjectDirById(id);
-  if (!projectDir || fs.existsSync(path.join(projectDir, ".nomi", PROJECT_FILE))) return unbindProject(id);
+  if (!projectDir || fs.existsSync(workspaceProjectFile(projectDir))) return unbindProject(id);
   const root = path.resolve(getProjectsRoot());
   const resolvedProjectDir = path.resolve(projectDir);
   const rootWithSep = `${root}${path.sep}`;

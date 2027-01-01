@@ -175,6 +175,13 @@ describe("每一帧显示哪张画面", () => {
     return Array.from({ length: pixels.length / SIZE ** 2 }, (_, frame) =>
       lumaCells(pixels.subarray(frame * SIZE ** 2, (frame + 1) * SIZE ** 2)));
   };
+  const sheetCells = (manifest: NomiRenderManifestV1, frames: number[]): number[][] => {
+    const graph = compileFfmpegFiltergraph({ manifest, frames });
+    const pixels = ffmpeg(["-copyts", "-start_at_zero", ...graph.inputs.flatMap((each) => [...each.inputArgs, "-i", each.path]),
+      "-filter_complex", graph.filterComplex, "-map", graph.videoOutputLabel, "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "-"]);
+    expect(pixels.length).toBe(frames.length * SIZE ** 2);
+    return frames.map((_, index) => lumaCells(pixels.subarray(index * SIZE ** 2)));
+  };
   const profileAt = (fps: number): NomiRenderManifestV1["profile"] => ({
     preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
     width: SIZE, height: SIZE, fps, pixelFormat: "yuv420p", quality: "high",
@@ -250,10 +257,35 @@ describe("每一帧显示哪张画面", () => {
     expect(exportCells(manifest).map(describeCells)).toEqual(expected);
 
     const frames = [0, 1, 17, 32, 59];
-    const graph = compileFfmpegFiltergraph({ manifest, frames });
-    const pixels = ffmpeg(["-copyts", "-start_at_zero", ...graph.inputs.flatMap((each) => [...each.inputArgs, "-i", each.path]),
-      "-filter_complex", graph.filterComplex, "-map", graph.videoOutputLabel, "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "-"]);
-    expect(frames.map((_, index) => describeCells(lumaCells(pixels.subarray(index * SIZE ** 2))))).toEqual(frames.map((frame) => expected[frame]));
+    expect(sheetCells(manifest, frames).map(describeCells)).toEqual(frames.map((frame) => expected[frame]));
+  });
+
+  it("叠层上定格接慢放，整片和联系表都从停住的最后一格开始叠化", () => {
+    const fps = 30;
+    const manifest: NomiRenderManifestV1 = {
+      version: 1, projectId: "overlay-takes", createdAt: "2026-12-30T00:00:00.000Z", profile: profileAt(fps),
+      timeline: {
+        fps, durationFrames: 150, range: { startFrame: 0, endFrame: 150 },
+        tracks: [
+          { id: "base", kind: "visual", clips: [{ id: "bg", assetId: "bg", startFrame: 0, endFrame: 150 }] },
+          { id: "over", kind: "visual", clips: [
+            { id: "held", assetId: "held", startFrame: 0, endFrame: 90, sourceStartFrame: 3, sourceEndFrame: 33 },
+            { id: "slow", assetId: "slow", startFrame: 90, endFrame: 150, sourceStartFrame: 0, sourceEndFrame: 54 },
+          ] },
+        ],
+        transitions: [{ fromClipId: "held", toClipId: "slow", type: "dissolve", durationFrames: 6 }],
+      },
+      assets: {
+        bg: { id: "bg", kind: "image", absolutePath: makeSource(0, 1, "png") },
+        held: { id: "held", kind: "video", absolutePath: makeSource(1, fps, "mp4") },
+        slow: { id: "slow", kind: "video", absolutePath: makeSource(2, fps, "mp4") },
+      },
+    };
+    const frames = [29, 89, 90, 96, 149];
+    const expected = [[1, 32], [1, 32], [1, 32], [2, 5], [2, 53]].map(([id, n]) => describeCells(sourceCells(id, n)));
+    const film = exportCells(manifest);
+    expect(frames.map((n) => describeCells(film[n]))).toEqual(expected);
+    expect(sheetCells(manifest, frames).map(describeCells)).toEqual(expected);
   });
 
   const cases = Object.keys(layouts).flatMap((layout) => [

@@ -182,6 +182,7 @@ export default function ShotActiveFrameEditor({
             onEdit={handlers.onEdit}
             onRemove={handlers.onRemove}
             onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
+            thumbnailByUrl={keyframeMention?.thumbnailByUrl}
             canSwitchMode={row.canSwitchMode}
             notice={handlers.notice}
             layout={{ placement: 'above' }}

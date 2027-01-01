@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { chromium } from 'playwright'
 import { shared } from '../content.mjs'
 import { withoutBreakMarks } from '../html-scan.mjs'
 import { loadSiteData } from './data.mjs'
@@ -19,6 +20,26 @@ test('目录里每一条单条提示词都有自己的一页，类目页的卡�
   const html = withoutBreakMarks(renderPromptGroup('zh-CN', facts, camera))
   for (const entry of camera.entries) assert.ok(html.includes(`href="${entry.path}"`) && html.includes(entry.summary), entry.name)
   assert.match(html, /data-copy-text="Slow drift across an empty/)
+})
+
+// 有的浏览器不让网页写剪贴板。上线前点一遍的脚本和真浏览器一样放开了，这条后路只有这里走。
+test('浏览器不让写剪贴板：点卡片上的「复制」，到那一条自己的页，再点就选中整条原文', async () => {
+  const camera = group('camera')
+  const pages = new Map([[camera.path, renderPromptGroup('zh-CN', facts, camera)], ...camera.entries.map((entry) => [entry.path, renderPromptDetail('zh-CN', facts, camera, entry)])])
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.addInitScript(() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException('不让写', 'NotAllowedError')) })
+    await page.route('**/*', (route) => { const body = pages.get(new URL(route.request().url()).pathname); return body ? route.fulfill({ contentType: 'text/html; charset=utf-8', body }) : route.abort() })
+    await page.goto(`https://nomi.test${camera.path}`)
+    const card = page.locator('.prompt-card').first(), path = await card.locator('a').getAttribute('href'), entry = camera.entries.find((one) => one.path === path)
+    await card.locator('[data-copy]').click()
+    await page.waitForURL(`**${path}`)
+    assert.equal((await page.locator('h1').innerText()).replace(/\s/g, ''), entry.title.replace(/\s/g, ''))
+    const copy = page.locator('[data-copy-whole]:visible').first(), whole = await copy.getAttribute('data-copy-text')
+    await copy.click()
+    assert.equal(await page.evaluate(() => getSelection().toString().trim()), whole.trim())
+  } finally { await browser.close() }
 })
 
 test('还没发布的片子不提前上：护手霜那一条等 0.26.0', () => {

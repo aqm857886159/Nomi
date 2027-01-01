@@ -25,6 +25,7 @@ import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
 const projectId = "reshoot";
 const fps = 30, slot = 120, start = 30, end = start + slot;
+const width = 160, height = 90;
 const url = (name: string) => `nomi-local://asset/${projectId}/assets/imported/${name}`;
 type Entry = "canvas" | "assistant";
 const clip = (id: string, startFrame: number, frameCount: number, type: "video" | "audio" = "video"): TimelineClip => ({
@@ -59,7 +60,7 @@ async function reshoot(entry: Entry, middle: boolean, frames: number) {
     textClips: [{ id: "caption", text: "Hi", style: "caption", startFrame: 106 + tail, endFrame: 148 + tail }],
   }).timeline;
   const old: GenerationNodeResult = { id: "old", type: "video", url: url("shot.mp4"), durationSeconds: slot / fps, createdAt: 1 };
-  const fresh = { ...old, id: "new", url: url(`new-${frames}.mp4`), durationSeconds: frames / fps, createdAt: 2 };
+  const fresh = { ...old, id: "new", url: url(`new-${frames}.mp4`), durationSeconds: frames / fps, raw: { width, height }, createdAt: 2 };
   const node: GenerationCanvasNode = {
     id: "shot", kind: "video", title: "shot", prompt: "", position: { x: 0, y: 0 }, status: "success",
     shotIndex: 1, categoryId: "shots", meta: { learnedFrom: { tableNodeId: "table", rowIds: [] }, aspect_ratio: "16:9" },
@@ -71,14 +72,13 @@ async function reshoot(entry: Entry, middle: boolean, frames: number) {
   else putInFilm();
   const after = useWorkbenchStore.getState().timeline;
   const shot = after.tracks.flatMap(track => track.clips).find(item => item.id === "shot")!;
-  expect(shot).toMatchObject({ url: fresh.url, frameCount: frames, startFrame: start });
+  expect(shot).toMatchObject({ url: fresh.url, frameCount: frames, startFrame: start, sourceAspectRatio: width / height });
   const others = (timeline: TimelineState) => timeline.tracks.flatMap(track => track.clips.filter(item => item.id !== "shot"));
   expect(others(after)).toEqual(others(before));
   expect(after.textClips).toEqual(before.textClips);
   return { after, shot };
 }
 
-const width = 160, height = 90;
 const cases = [
   { frames: slot, rate: 1, hold: 0 },
   { frames: slot - 1, rate: 119 / 120, hold: 0 },

@@ -2,14 +2,77 @@
  * 参考行的派生数据：哪些图「不会发」（淡显）、每张图叫什么、参考数组里放了几张。
  * 全是读：输入是节点、图与槽的当前取值，输出只给参考行渲染（名字是投影，不落盘）。
  */
+import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
+import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../../model/generationCanvasTypes'
 import { referenceAssetKindForNode } from '../../agent/referenceEdgeCapability'
 import { peekAllProjectAssets } from '../../../assets/useAllProjectAssets'
+import type { ReferenceArrangement, ReferenceConnection } from '../../runner/referencePlacementCore'
 import { resolveReferenceInfos } from '../../../assets/referenceNames'
 import type { AssetKind } from '../../../assets/assetTypes'
 import type { AssetSlot } from '../../../assets/AssetReference'
-import type { ArchetypeArraySlot } from './archetypeMeta'
+import { referenceConnections } from '../../runner/referenceSlots'
+import { readArchetypeArray, type ArchetypeArraySlot } from './archetypeMeta'
+import { readReferenceList } from './referenceList'
+import type { ReferenceKindCounts } from './referenceRowTail'
 import { resultPreviewUrl } from './parameterControlModel'
+
+/** 这一格发出去的是哪一类（首帧格也收视频来源，发的是抽出来的那张图）。 */
+const slotAsset = (kind: ArchetypeReferenceSlotKind): 'image' | 'video' | 'audio' =>
+  kind === 'video_ref' || kind === 'source_video' ? 'video' : kind === 'audio_ref' ? 'audio' : 'image'
+
+export type ReferenceSendTally = { sent: ReferenceKindCounts; notSent: ReferenceKindCounts; heldCards?: string[] }
+
+/** 这几个生成方式里，每一样最多的那个收几件（问档案的槽声明；槽没写上限 = 不限）。 */
+export function referenceCapacity(modes: readonly Pick<ArchetypeMode, 'slots'>[]): ReferenceKindCounts {
+  const most = { image: 0, video: 0, audio: 0 }
+  for (const mode of modes) {
+    for (const kind of ['image', 'video', 'audio'] as const) {
+      const room = mode.slots.filter((slot) => SLOT_ACCEPTS[slot.kind].includes(kind)).reduce((sum, slot) => sum + (slot.max ?? Infinity), 0)
+      most[kind] = Math.max(most[kind], room)
+    }
+  }
+  return most
+}
+
+/**
+ * 这次每样发几件、几件发不出：放进来的（连线 + 卡自己的上传）逐件问落槽结果（和发送同一份摆法）在不在里面。
+ * 不另问「选方式」那套件数——那套认连线角色，首尾帧边落进图片列表格时它数成 1 张，实际两张都发。
+ * 连着还没出图的也算一件；「先放一边」的旧残留不算。
+ */
+export function referenceSendTally(
+  node: Pick<GenerationCanvasNode, 'meta'>,
+  placement: Pick<ReferenceArrangement, 'slots' | 'parked'> & Partial<Pick<ReferenceArrangement, 'heldCards'>>,
+  connections: readonly ReferenceConnection[],
+  /** 不能当尾帧而没发的那几张按名字单说，不进「最多用几张」的报数。 */
+  nameOf: (sourceNodeId: string) => string = (id) => id,
+): ReferenceSendTally {
+  const meta = (node.meta || {}) as Record<string, unknown>
+  const sent = { image: 0, video: 0, audio: 0 }
+  const notSent = { image: 0, video: 0, audio: 0 }
+  const fills = placement.slots.flatMap((slot) => slot.fills.map((fill) => ({ fill, kind: slotAsset(slot.slotKind) })))
+  for (const { kind } of fills) sent[kind] += 1
+  const sources = new Set(fills.flatMap(({ fill }) => (fill.origin.type === 'edge' ? [fill.origin.sourceNodeId] : [])))
+  const seen = new Set(fills.flatMap(({ fill }) => (fill.url ? [fill.url] : [])))
+  const held = new Set(placement.heldCards ?? [])
+  for (const item of connections) {
+    if (sources.has(item.sourceNodeId) || (item.url && seen.has(item.url))) continue
+    if (item.url) seen.add(item.url)
+    if (!held.has(item.sourceNodeId)) notSent[item.asset] += 1
+  }
+  const sourceVideo = typeof meta.sourceVideoUrl === 'string' ? meta.sourceVideoUrl.trim() : ''
+  const uploads = [
+    ...readReferenceList(meta).filter((url) => !placement.parked.includes(url)).map((url) => ['image', url] as const),
+    ...[...readArchetypeArray(meta, 'referenceVideoUrls'), sourceVideo].map((url) => ['video', url] as const),
+    ...readArchetypeArray(meta, 'referenceAudioUrls').map((url) => ['audio', url] as const),
+  ]
+  for (const [kind, url] of uploads) {
+    if (!url || seen.has(url)) continue
+    seen.add(url)
+    notSent[kind] += 1
+  }
+  return { sent, notSent, heldCards: [...held].map(nameOf) }
+}
 
 export function computeReferenceRowModel(args: {
   node: GenerationCanvasNode
@@ -23,10 +86,8 @@ export function computeReferenceRowModel(args: {
   occupiedByKey?: ReadonlyMap<string, number>
   /** 参考总数到顶了：上限是几。没到顶不给。 */
   totalLimit?: number | undefined
-  /** 节点参考列表里这次发不出去的图（resolveReferencePlacement 的 unused，和请求组装同一个推导）。 */
-  unusedUploads: readonly string[]
-  /** unusedUploads 里「先放一边」的旧工程残留（resolveReferencePlacement 的 parked）：点一下放回在用。 */
-  parkedUploads?: readonly string[]
+  /** 这次的落槽结果（和请求组装同一个推导）：unused = 发不出去的图，parked = 其中「先放一边」的旧工程残留（点一下放回在用）。 */
+  placement: Pick<ReferenceArrangement, 'slots' | 'unused' | 'parked' | 'heldCards'>
   showReferences: boolean
   fallbackName: (kind: AssetKind) => string
 }) {
@@ -41,8 +102,8 @@ export function computeReferenceRowModel(args: {
   const shownUrls = new Set(Object.values(assetValuesByKey).flat().filter((value): value is string => Boolean(value)))
   // 这次发不出去的图（模型自己放不下、或模型不收图）：只变淡，行尾一句话报数。方式已经按输入挑了收得最多的那种，
   // 落不进格子的就是真发不出去的——上传的由 resolveReferencePlacement 推导（和请求组装同一个函数），连线的是没落进格子的那几条。
-  const unusedUrls = Array.from(new Set([...inboundImageUrls, ...args.unusedUploads])).filter((url) => !shownUrls.has(url))
-  const parked = new Set(args.parkedUploads ?? [])
+  const unusedUrls = Array.from(new Set([...inboundImageUrls, ...args.placement.unused])).filter((url) => !shownUrls.has(url))
+  const parked = new Set(args.placement.parked)
   const parkedUrls = new Set(unusedUrls.filter((url) => parked.has(url)))
   const referenceInfos = args.showReferences
     ? resolveReferenceInfos({
@@ -68,5 +129,7 @@ export function computeReferenceRowModel(args: {
   const only = used.length === 1 ? used[0]! : null
   const fullMark = args.totalLimit !== undefined ? `${args.totalLimit}/${args.totalLimit}`
     : only?.max !== undefined && only.count >= only.max ? `${only.max}/${only.max}` : ''
-  return { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark }
+  const sendTally = referenceSendTally(node, args.placement, referenceConnections(node, nodes, edges),
+    (id) => nodes.find((candidate) => candidate.id === id)?.title?.trim() || args.fallbackName('image'))
+  return { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark, sendTally }
 }

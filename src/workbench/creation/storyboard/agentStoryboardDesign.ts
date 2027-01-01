@@ -147,7 +147,7 @@ function shotProjection(designId: string, oldShot: PlanShot, shot: PlanShot, wri
 
   const held = overriddenShotFields(node).some(field => written.includes(field))
   const projected = (source: StoryboardPlan, subject: PlanShot) =>
-    cardInputs({ ...prior, ...projectShotOntoNodeByPlanMode(source, subject, prior) })
+    cardInputs({ ...prior, ...projectShotOntoNodeByPlanMode(source, subject, prior, after.nodes) })
   const from = projected(before, oldShot), to = projected(plan, shot)
   const original = cardInputs(prior), actual = cardInputs(node)
   const differs = (a: unknown, b: unknown) => a !== b && stamp(a) !== stamp(b)

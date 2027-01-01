@@ -68,7 +68,6 @@ export function sourcePathsForRoute(route, repoRoot = root) {
     return ['scripts/marketing/template.mjs', 'scripts/marketing/content.mjs', contentFileForLocale(locale), 'scripts/marketing/contentShared.mjs', 'marketing/data/site-data.json']
   }
   if (base === '/pricing') return ['scripts/marketing/pricing-page.mjs', 'scripts/marketing/prices.mjs', contentFileForLocale(locale)]
-  if (base === '/tools/ai-video-cost-calculator') return ['scripts/marketing/calculator-page.mjs', 'scripts/marketing/prices.mjs']
   if (base === '/changelog') return ['scripts/marketing/changelog-page.mjs', 'docs/release-notes', 'marketing/data/release-dates.json']
   if (base === '/faq') return ['scripts/marketing/faq-page.mjs', contentFileForLocale(locale)]
   if (base === '/features') return ['scripts/marketing/features.mjs', contentFileForLocale(locale)]
@@ -140,7 +139,7 @@ export function committedRouteDate(route, repoRoot = root, { releaseDate = undef
     const published = LESSON_BY_SLUG.get(slug)?.[locale]?.publishedAt
     if (published && ISO_DATE.test(published)) return published
   }
-  if (base === '/pricing' || base === '/tools/ai-video-cost-calculator') return PRICE_CHECKED
+  if (base === '/pricing') return PRICE_CHECKED
   if (base === '/alternatives/libtv') return libtv.checkedOn
   if (base === '/changelog') return releaseDate === undefined ? latestCommittedReleaseDate(repoRoot) : releaseDate
   return null
