@@ -14,6 +14,7 @@
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
+import { repoPicturesMissing } from './lib/uiShortWords.mjs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -156,7 +157,8 @@ function main() {
     // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
     const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
     const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
-    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable,
+      missingPictures: (text) => repoPicturesMissing(text, gitPaths(['ls-tree', '-r', '--name-only', headRef], { cwd: repoRoot })) })
   }
   const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
   const waitingForReview = result.waitingForReview && !drift.length
