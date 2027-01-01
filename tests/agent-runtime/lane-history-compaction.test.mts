@@ -204,14 +204,14 @@ test('an older-page request for a different anchor is refused, not answered with
   for (let i = 0; i < 170; i++) await opened.session.appendMessage({ role: 'user', content: `ROW_${i}`, timestamp: i });
 
   const page = await openLaneHistoryPage(opened.session, opened.session.getTipId());
-  assert.equal(page.entries().length, 80, 'positive control: this is an actually paged native history');
+  assert.equal(page.projection().entries.length, 80, 'positive control: this is an actually paged native history');
   const before = page.state().before!;
 
   const inFlight = page.older(before);
   assert.equal(page.older(before), inFlight, 'the same anchor reuses the in-flight read');
   await assert.rejects(page.older('not-the-current-anchor'), /agent_lane_workspace_stale/);
   await inFlight;
-  assert.equal(page.entries().length, 160);
+  assert.equal(page.projection().entries.length, 160);
 
   const pending = page.older(page.state().before!);
   await page.reset();

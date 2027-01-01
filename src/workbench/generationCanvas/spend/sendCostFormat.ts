@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { PriceQuoteKind, PriceUnknownReason, RoughPriceBasis, VendorPriceQuote, VendorPriceQuoteAmount, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { hasConvertedCredits, hasConvertedUsd, priceTotalsForDisplay, type PricedItem, type PriceSubtotal, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { hasConvertedCredits, hasConvertedUsd, priceTotalsForDisplay, type PriceBucketKey, type PricedItem, type PriceSubtotal, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { enModelDisplayText } from '../../../i18n/locales/modelDisplayText'
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
 
@@ -124,8 +125,36 @@ export type SendCostLabel = Readonly<{ text: string; description: string }>
 
 /** 一个单位桶的小计当成一份约价来印（同一个格式化函数）。 */
 function subtotalAmount(subtotal: PriceSubtotal): VendorPriceQuoteAmount {
-  const { bucket: _bucket, vendorKey: _vendorKey, ...amount } = subtotal
+  const { bucket: _bucket, vendorKey: _vendorKey, creditsFrom: _creditsFrom, ...amount } = subtotal
   return amount as VendorPriceQuoteAmount
+}
+
+type SubtotalPrint = { unit: SendCostUnit; prefix: string }
+
+/**
+ * 一句合计里每个小计用什么单位印、前面要不要写是哪家（`priceTotalsText` 与 `priceLinesText` 共用）。
+ * 各家的「积分」不是同一种钱：一句里出现两家以上的积分就逐段写名；只有一家照常不写。
+ * 美元换成积分的那一段叫不出是哪家时退回写美元，不编名字。
+ */
+function subtotalPrints(subtotals: readonly PriceSubtotal[], preferred: SendCostUnit, locale: string): ReadonlyMap<PriceBucketKey, SubtotalPrint> {
+  const read = subtotals.map((subtotal) => ({
+    bucket: subtotal.bucket,
+    unit: resolveSendCostUnit(subtotalAmount(subtotal), preferred),
+    vendor: subtotal.unit === 'usd'
+      ? subtotal.creditsFrom
+      : { vendorKey: subtotal.vendorKey ?? '', vendorName: subtotal.vendorName ?? subtotal.vendorKey ?? '' },
+  }))
+  const credits = read.filter((each) => each.unit === 'credits')
+  // 叫不出名字的换算段撞上别家积分 → 写美元；剩下仍有两家以上才写名。
+  const unnamedAsDollars = credits.length > 1
+  const named = new Set(credits.flatMap((each) => each.vendor ? [each.vendor.vendorKey] : [])).size > 1
+  return new Map(read.map(({ bucket, unit, vendor }): [PriceBucketKey, SubtotalPrint] => {
+    if (unit !== 'credits') return [bucket, { unit, prefix: '' }]
+    if (!vendor) return [bucket, { unit: unnamedAsDollars ? 'usd' : unit, prefix: '' }]
+    if (!named) return [bucket, { unit, prefix: '' }]
+    const name = locale.toLowerCase().startsWith('en') ? enModelDisplayText[vendor.vendorName] ?? vendor.vendorName : vendor.vendorName
+    return [bucket, { unit, prefix: `${name} ` }]
+  }))
 }
 
 /** 合计里各单位小计之间的连接符（字和界面同一个）。 */
@@ -141,7 +170,7 @@ export type PriceTotalsPrinted = Readonly<{ parts: readonly SendCostPrinted[]; a
  * 一组约价的合计印成什么（批量条；整组确认在 B 接同一个）。规则（A2 任务书第 4 条，协调批过的最小改动）：
  * - 单一单位：和发送键印法一样；
  * - 多种单位：各单位小计用「 + 」连起来，美元在前、点数按供应商显示名排（顺序由 `sumPricesByUnit` 定）；
- * - 「约 / 至少」只在最前面写一次（「约 8 积分 + 3 点」）。有估不出或下限写「至少」；估不出的个数另起一行（`unknownCount`，由界面印「K 个估不出，未计入」）。
+ * - 「约 / 至少」只在最前面写一次（「约 A 家 8 积分 + B 家 3 积分」，写名规则见 `subtotalPrints`）。有估不出或下限写「至少」；估不出的个数另起一行（`unknownCount`，由界面印「K 个估不出，未计入」）。
  * 一个能印的小计都没有 → `parts: []`、`amount: null`（界面说「待确认」，不印 0）。
  */
 export function priceTotalsText(
@@ -151,10 +180,10 @@ export function priceTotalsText(
   t: PriceTranslate,
 ): PriceTotalsPrinted {
   const kind = totals.unknownCount > 0 || totals.includesLowerBound ? 'lower-bound' : 'estimate'
+  const prints = subtotalPrints(totals.subtotals, preferred, locale)
   const plain = totals.subtotals.map((subtotal): SendCostPrinted => {
-    const amount = subtotalAmount(subtotal)
-    const unit = resolveSendCostUnit(amount, preferred)
-    return { text: amountText(amount, locale, unit, t), unit }
+    const { unit, prefix } = prints.get(subtotal.bucket)!
+    return { text: `${prefix}${amountText(subtotalAmount(subtotal), locale, unit, t)}`, unit }
   })
   const parts = plain.map((part, index) => (index === 0 ? { ...part, text: t(AMOUNT_KEYS[kind], { amount: part.text }) } : part))
   const joined = (each: readonly SendCostPrinted[]): string | null => (each.length > 0 ? each.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null)
@@ -184,18 +213,17 @@ const AMOUNT_KEYS = {
   'lower-bound': 'generationCommon.composer.sendCost.amount.atLeast',
 } as const satisfies Record<PriceQuoteKind, string>
 
-/** 数带单位、不带「约」：换算积分写「1.95 积分」，供应商自己的点数写「3 点」，人民币 / 美元经 `formatMoney`。 */
+/** 数带单位、不带「约」：换算积分和供应商自己的积分都写「1.95 积分」，人民币 / 美元经 `formatMoney`。 */
 function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCostUnit, t: PriceTranslate): string {
   const effectiveUnit = resolveSendCostUnit(quote, unit)
   const value = rawAmountForUnit(quote, locale, effectiveUnit)
-  if (quote.unit === 'credits') return t('generationCommon.composer.sendCost.creditsPill', { value })
   return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
 }
 
 export { amountText as sendCostAmountText }
 
 /**
- * 开拍前几张确认卡上的数：每镜、定妆照、合计、上限都是目录里填的价，单位是点数。
+ * 开拍前几张确认卡上的数：每镜、定妆照、合计、上限都是目录里填的价，单位是积分。
  * 授权单上那个 `CNY` 是核对额度用的标签，不是这个数的单位，不拿来印。
  */
 export function approvalPointsText(points: number, locale: string, t: PriceTranslate): string {
@@ -235,33 +263,32 @@ export type PriceLinesPrinted = Readonly<{
  */
 export function priceLinesText(groups: readonly (readonly PricedItem[])[], locale: string, preferred: SendCostUnit, t: PriceTranslate): PriceLinesPrinted {
   const all = priceTotalsForDisplay(groups.flat())
-  const dollars = all.subtotals.find((subtotal) => subtotal.unit === 'usd')
-  const dollarUnit = dollars ? resolveSendCostUnit(dollars, preferred) : 'usd'
-  const totals = new Map<string, { value: number; unit: SendCostUnit; own: boolean }>()
-  const print = (value: number, unit: SendCostUnit, own: boolean): SendCostPrinted => {
+  const prints = subtotalPrints(all.subtotals, preferred, locale)
+  const totals = new Map<PriceBucketKey, { value: number } & SubtotalPrint>()
+  const print = (value: number, { unit, prefix }: SubtotalPrint): SendCostPrinted => {
     if (unit === 'cny') return { text: publicEstimateCny({ unit: 'usd', usd: value / BUILTIN_USD_TO_CNY_RATE }, locale), unit }
     if (unit === 'usd') return { text: publicEstimateUsd({ unit: 'usd', usd: value }, locale), unit }
     const credits = formatCreditValue(value, locale)
-    return { text: t(own ? 'generationCommon.composer.sendCost.creditsPill' : 'generationCommon.composer.sendCost.amount.credits', { value: credits }), unit }
+    return { text: `${prefix}${t('generationCommon.composer.sendCost.amount.credits', { value: credits })}`, unit }
   }
   const lines = groups.map((group) => priceTotalsForDisplay(group).subtotals.map((subtotal) => {
-    const own = subtotal.unit === 'credits'
-    const unit = own ? 'credits' : dollarUnit
+    const how = prints.get(subtotal.bucket)!
+    const { unit } = how
     const raw = subtotal.unit === 'credits' || unit === 'credits' ? subtotal.credits ?? 0 : unit === 'cny' ? subtotal.usd * BUILTIN_USD_TO_CNY_RATE : subtotal.usd
     const value = roundedAsPrinted(raw, unit)
-    totals.set(subtotal.bucket, { value: (totals.get(subtotal.bucket)?.value ?? 0) + value, unit, own })
-    return print(value, unit, own)
+    totals.set(subtotal.bucket, { value: (totals.get(subtotal.bucket)?.value ?? 0) + value, ...how })
+    return print(value, how)
   }))
-  return { lines, total: [...totals.values()].map(({ value, unit, own }) => print(value, unit, own)), atLeast: all.unknownCount > 0 || all.includesLowerBound }
+  return { lines, total: [...totals.values()].map((each) => print(each.value, each)), atLeast: all.unknownCount > 0 || all.includesLowerBound }
 }
 
-/** 把多单位小计拼成一句展示文字（「3.32 积分」「3.32 积分 + 2 点」）。 */
+/** 把多单位小计拼成一句展示文字（「3.32 积分」「A 家 3.32 积分 + B 家 2 积分」）。 */
 export function sendCostTotalsText(parts: readonly SendCostPrinted[]): string {
   return parts.map((part) => part.text).join(PRICE_TOTALS_JOINER)
 }
 
 /**
- * 一句话里的一个价（「0.73 积分」「¥0.49」「5 点」）：单位直接写在字里，不带「约」（由那句话自己写）。
+ * 一句话里的一个价（「0.73 积分」「¥0.49」）：单位直接写在字里，不带「约」（由那句话自己写）。
  * 有估不出的（或一个数都没有）→ null，那句话就不提钱。
  */
 export function priceInWords(items: readonly PricedItem[], locale: string, preferred: SendCostUnit, t: PriceTranslate): string | null {
@@ -454,8 +481,8 @@ export function sendCostDescription(
   const asOf = t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(quote.asOf, locale) })
   const basis = upperBoundBasisParams(quote, t)
   if (quote.unit === 'credits') {
-    const value = formatCreditValue(quote.credits, locale)
-    const parts: string[] = [t(CREDITS_HOVER_KEYS[quote.kind], { value, vendor, ...basis })]
+    const amount = t('generationCommon.composer.sendCost.amount.credits', { value: formatCreditValue(quote.credits, locale) })
+    const parts: string[] = [t(CREDITS_HOVER_KEYS[quote.kind], { amount, vendor, ...basis })]
     if (hasConvertedUsd(quote)) {
       parts.push(t('generationCommon.composer.sendCost.creditsUsdConversion', {
         usd: publicEstimateUsd(quote, locale),

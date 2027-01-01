@@ -329,10 +329,10 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     })
     await tick()
     const request = frames.find((frame) => (frame as { method?: string }).method === 'elicitation/create') as { params: { message: string; requestedSchema: unknown } }
-    expect(request.params.message).toContain('#1 开场 · apimart · kling-v2（i2v） · 4 点')
+    expect(request.params.message).toContain('#1 开场 · apimart · kling-v2（i2v） · 4 积分')
     // 算不出价格的那镜如实写「价格未知」，绝不凑一个 ¥0 出来。
     expect(request.params.message).toContain('#2 收尾 · apimart · kling-v2（i2v） · 价格未知')
-    expect(request.params.message).toContain('合计最多 9 点')
+    expect(request.params.message).toContain('合计最多 9 积分')
     expect(request.params.message).toContain('每次花钱仍会先问你')
     expect(request.params.message).toContain('这一下不花钱')
     expect(request.params.message).not.toContain('不再逐镜问')
@@ -369,7 +369,7 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     expect(request).toBeTruthy()
     expect(request.params.message).toContain('#1 开场 · apimart · kling-v2 · 价格未知')
     expect(request.params.message).toContain('花多少事后才知道')
-    expect(request.params.message).not.toMatch(/[¥$]|CNY|(?<!\d)0 点/)
+    expect(request.params.message).not.toMatch(/[¥$]|CNY|(?<!\d)0 积分/)
     protocol.handleIncoming({ jsonrpc: '2.0', id: request.id, result: { action: 'accept', content: { confirm: true } } })
     await expect(promise).resolves.toMatchObject({ confirmed: true })
   })
@@ -386,7 +386,7 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     })
     expect(message).toContain(desktopT('spend.unknownPrice', {}, 'zh-CN'))
     expect(message).toContain('花多少事后才知道')
-    expect(message).not.toMatch(/[¥$]|CNY|(?<!\d)0 点/)
+    expect(message).not.toMatch(/[¥$]|CNY|(?<!\d)0 积分/)
     expect(message).not.toContain(desktopT('spend.total', { amount: '' }, 'zh-CN'))
   })
 
@@ -403,7 +403,7 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
         ],
       },
     })
-    expect(message).toContain('已知的部分合计最多 9 点')
+    expect(message).toContain('已知的部分合计最多 9 积分')
     expect(message).toContain('另有 1 镜目录未标价')
   })
 })

@@ -1,4 +1,5 @@
 import i18n from '../../../i18n'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import { getAllowedModelsByKind } from '../../../config/models'
 import { savedModelName } from '../../generationCanvas/nodes/retiredModelChip'
 import { peekCatalogLabelByModelOnly } from '../../../config/modelCatalogCache'
@@ -36,4 +37,15 @@ export function shotPresentation(shot: {
       params.aspect_ratio ?? params.aspectRatio,
     ].filter(value => typeof value === 'string' && value.trim()).join(' · '),
   }
+}
+
+/** 画面格、生成按钮和确认清单共用同一句输入提示。 */
+export function missingSlotText(label?: string): string {
+  return label
+    ? i18n.t('storyboardEditor.row.missingRequired', { slot: translateModelDisplayText(label) })
+    : i18n.t('storyboardEditor.row.missingRequiredHint')
+}
+
+export function needsReferenceText(name: string): string {
+  return i18n.t('storyboardEditor.batch.needsReference', { name })
 }

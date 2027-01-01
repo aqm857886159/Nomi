@@ -1,14 +1,13 @@
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { autoReferenceFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
+import { autoReferenceFromCanvas, referenceWaveFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
-import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
+import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
 import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
-import { assertKeyframeReferenceBindings, boundUrls } from '../shotRow/shotReferenceSlots'
+import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
 import { resolveFrameModel } from '../shotRow/shotRowModel'
 import { loadStoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
-import { anchorCarriesOwnMaterial } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import {
@@ -480,46 +479,9 @@ export async function anchorCardDraft(
   return { node, graph, price: quote(node, graph, rowId ? { rowId } : {}) }
 }
 
-/**
- * 参考卡那一波跑完以后会怎样（只算不写）：还没出图的卡先按「出好了」，再走真跑时同一个自动引用。一次答两件事——
- * - `plan`：卡出好以后每一镜真要发的样子（带几张参考、被切到哪个方式）；
- * - `cardsFor`：这几镜会收进去、此刻还没图的卡，也就是要先出的那几张。没有哪一镜用得上的卡不在里面：不出图、不扣钱
- *   （方案里的 `anchorIds` 只是写方案的一方记的一笔，早已不决定发不发，按它选卡就会给没人用的卡付钱）。
- *   收不收得了只看真绑上了没有：没选模型的照它的默认模型，字里提到了、模型收不了的不算。
- */
-export async function afterReferenceWave(ctx: StoryboardRowDraftContext): Promise<{
-  plan: StoryboardPlan
-  cardsFor: (shots: readonly PlanShot[]) => PlanAnchor[]
-  shotsNeeding: (unavailable: ReadonlySet<string>) => string[]
-}> {
+export async function afterReferenceWave(ctx: StoryboardRowDraftContext) {
   const defaults = await storyboardModelDefaults()
-  const { nodes } = canvasState()
-  const drawn = new Map<string, { anchor: PlanAnchor; node: GenerationCanvasNode }>()
-  for (const anchor of ctx.plan.anchors) {
-    const args = anchorCarriesOwnMaterial(anchor) ? null : storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, { storyboardDesignId: ctx.designId })
-    const node = anchorNodeFor(ctx, nodes, anchor)
-    if (args && !hasUsableResult(node)) drawn.set(node?.id ?? anchor.id, { anchor, node: asDrawn(node ?? plannedNode(args.nodes[0], new Map())) })
-  }
-  const plan = autoReferenceFromCanvas(
-    ctx.plan,
-    ctx.designId,
-    [...nodes.filter((node) => !drawn.has(node.id)), ...[...drawn.values()].map((card) => card.node)],
-    useGenerationQueueStore.getState().entries,
-    defaults,
-  )
-  const required = (shot: PlanShot) => {
-    const urls = new Set([...boundUrls(shot.referenceBindings), ...boundUrls(openingGeneratedFramePlan(shot)?.referenceBindings)])
-    return [...drawn.values()].flatMap(({ anchor, node }) => (urls.has(node.result!.url!) ? [anchor.id] : []))
-  }
-  return {
-    plan,
-    shotsNeeding: unavailable => plan.shots.filter(shot => required(shot).some(id => unavailable.has(id))).map(stableShotId),
-    cardsFor: (shots) => {
-      const ids = new Set(shots.map(stableShotId))
-      const wanted = new Set(plan.shots.filter((shot) => ids.has(stableShotId(shot))).flatMap(required))
-      return plan.anchors.filter((anchor) => wanted.has(anchor.id))
-    },
-  }
+  return referenceWaveFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries, defaults)
 }
 
 /** 这几镜按此刻的方案、画布和已发布模型重算出来的行（自动引用可能刚切过方式）。真跑和报价同一份。 */

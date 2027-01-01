@@ -250,9 +250,12 @@ describe('生成队列外化', () => {
     expect(sent).toEqual(ids.slice(0, 2))
     expect(result.failures.map(f => [f.nodeId, f.error.message])).toEqual([[ids[2], 'storyboard_content_conflict']])
     expect(receipt.match(/durationSec: 5/g)).toHaveLength(3)
-    expect(receipt).toContain('s2 (' + ids[1] + '): Generation is already in progress')
-    expect(receipt).toContain('s3 (' + ids[2] + '): The queued request no longer matches and will not be sent. It was not charged.')
-    expect(receipt).not.toContain('s1 (' + ids[0] + '):')
+    // 编辑结果按镜头号说明。这里没有建卡回执，不能把队列里的节点号混成卡片地址。
+    expect(receipt.split('\n').filter(line => line.startsWith('shotId='))).toEqual([
+      'shotId=s2: Generation is already in progress. The edit applies to the next run.',
+      'shotId=s3: The queued request no longer matches and will not be sent. It was not charged. Start a new generation request if this edited version should be generated.',
+    ])
+    for (const nodeId of ids) expect(receipt).not.toContain(nodeId)
     expect(state().nodes.find(n => n.id === ids[1])?.result?.id).toBe(ids[1])
   })
 

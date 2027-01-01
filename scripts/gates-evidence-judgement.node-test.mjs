@@ -307,7 +307,7 @@ test('#1807 · check-pr-judgement 合并档核底线验收 HEAD，首行只有�
   const head = git(root, 'rev-parse', 'HEAD').trim()
   const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
     encoding: 'utf8',
-    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-10-23T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', GITHUB_EVENT_PATH: '', CI: '1' },
+    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_HEAD_REF: '', PR_JUDGEMENT_CREATED_AT: '2026-10-23T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', GITHUB_EVENT_PATH: '', CI: '1' },
   })
   const body = (commit, first = '通过：核对完成') => [FULL_CARD, acceptanceBody({ head: commit, first })].join('\n')
   const stale = run(body(base))

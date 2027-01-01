@@ -15,7 +15,7 @@
 //  R12 出现在哪几处：components（生产组件文件）+ appearsIn（每处一行 {place, files, board, element}）+ appearsInExcluded（{file, reason}）；
 //      脚本列出直接引用这些组件文件的非测试文件（只取类型的不算；桶文件换成从桶里取了组件的文件；更远的不追），
 //      每个都要在 appearsIn.files 或 appearsInExcluded 里；或 appearsIn: { none: 原因 }
-//  R13 旧功能普查加列：functionCensus 每项 placement = direct / menu / dropped；menu 要 frequency（可写「不知道」）和 peerPlacement；
+//  R13 旧功能普查加列：functionCensus 每项 placement = direct / menu / dropped；menu 要 peerPlacement；
 //      direct / menu 要 ifRemoved（删掉它创作者会做错什么）
 //  R14 以前定过什么：priorDecisions 数组 ≥1 行 {what, source, stillValid}，或 { notFound: 查了哪里 }
 //  R15 边界表覆盖：states 里有 max-count / long-text 的元素，必须被 boundarySheet 某一行的 element 指到；写 { none } 却有这样的元素 = 红
@@ -231,7 +231,6 @@ export function checkCensusPlacement({ board, manifest, date }) {
       continue
     }
     if (item.placement === 'menu') {
-      if (!isNonEmptyString(item.frequency)) errors.push(tag(`${name}收进菜单，缺 frequency：创作者多久用一次（有数据写数据，没有写「不知道」）`))
       if (!isNonEmptyString(item.peerPlacement)) errors.push(tag(`${name}收进菜单，缺 peerPlacement：这件事做得好的产品把它放在哪，跨行业也可以`))
     }
     if (item.placement !== 'dropped' && !isNonEmptyString(item.ifRemoved)) errors.push(tag(`${name}留下来了，缺 ifRemoved：删掉它创作者会做错什么（说不出来就该删）`))

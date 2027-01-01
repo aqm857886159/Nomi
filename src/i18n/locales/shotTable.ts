@@ -17,7 +17,7 @@ export const zhShotTable = {
   visionFailedSummary_one: '{{count}} 镜没读出：{{reason}}',
   visionFailedSummary_other: '{{count}} 镜没读出：{{reason}}',
   visionUnread_one: '{{count}} 镜没读出来', visionUnread_other: '{{count}} 镜没读出来',
-  status: { ready: '未生成', 'anchor-ignored': '参考未使用', 'missing-required': '缺必填参考', generating: '生成中', failed: '生成失败', recoverable: '可找回', done: '已生成', locked: '已锁定' },
+  status: { ready: '未生成', 'anchor-ignored': '参考未使用', 'waiting-reference': '待参考卡', 'missing-required': '缺必填参考', generating: '生成中', failed: '生成失败', recoverable: '可找回', done: '已生成', locked: '已锁定' },
   // 拆解表节点：上方浮条 + 下方拆解栏（2026-10-18 拆解前选模型）
   node: {
     toolbar: '拆解表工具', columns: '显示列', rowShorter: '行变矮', rowTaller: '行变高',
@@ -88,7 +88,7 @@ export const enShotTable = {
   visionFailedSummary_one: '1 shot not read: {{reason}}',
   visionFailedSummary_other: '{{count}} shots not read: {{reason}}',
   visionUnread_one: '{{count}} shot could not be read', visionUnread_other: '{{count}} shots could not be read',
-  status: { ready: 'Not generated', 'anchor-ignored': 'Reference unused', 'missing-required': 'Required reference missing', generating: 'Generating', failed: 'Generation failed', recoverable: 'Recoverable', done: 'Generated', locked: 'Locked' },
+  status: { ready: 'Not generated', 'anchor-ignored': 'Reference unused', 'waiting-reference': 'Waiting for reference card', 'missing-required': 'Required reference missing', generating: 'Generating', failed: 'Generation failed', recoverable: 'Recoverable', done: 'Generated', locked: 'Locked' },
   // Shot-table node: floating toolbar above + deconstruct bar below (2026-10-18 拆解前选模型)
   node: {
     toolbar: 'Shot table tools', columns: 'Columns', rowShorter: 'Shorter rows', rowTaller: 'Taller rows',

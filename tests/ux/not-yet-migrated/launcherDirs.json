@@ -7,8 +7,6 @@
     "scripts/canvas-image-sharpness-measure.mjs",
     "scripts/comfyui-certification-acceptance.mjs",
     "scripts/comfyui-real-user-journey.mjs",
-    "scripts/local-protocol-abort-stress.mjs",
-    "scripts/local-protocol-seek-walkthrough.mjs",
     "scripts/model-panel-shot.mjs",
     "scripts/nightly-walk-selection.node-test.mjs",
     "scripts/settings-autosave-walkthrough.mjs",

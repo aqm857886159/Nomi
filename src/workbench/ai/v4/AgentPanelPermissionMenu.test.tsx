@@ -38,14 +38,15 @@ it.each(['zh-CN', 'en'])('直接生成按卡上或已记住的档位显示粗估
   }
   const zh = locale === 'zh-CN'
   const tier = zh ? '不再问，视频按 720p' : "Won't ask. 720p video"
+  const credits = i18n.t('generationCommon.composer.sendCost.amount.credits', { value: '2.5' })
   try {
     expect(say(null, true)).toBe(tier)
     expect(say(rough, true)).toBe(tier)
     expect(say({ kind: 'local', origin: 'local', unit: 'usd', usd: 0, source: 'local' })).toBe(tier)
     expect(say({ kind: 'unknown', reason: 'tiered', asOf: rough.asOf })).toBe(tier + (zh ? '，价未知' : ', No estimate'))
-    expect(say(rough)).toBe(tier + (zh ? '，5 秒约 2.5 点' : ', 5 s about 2.5 credits'))
+    expect(say(rough)).toBe(tier + (zh ? `，5 秒约 ${credits}` : `, 5 s about ${credits}`))
     expect(clip).toHaveBeenLastCalledWith('720p')
-    expect(say(rough, false, 'direct')).toBe(zh ? '不再问，视频按 480p，5 秒约 2.5 点' : "Won't ask. 480p video, 5 s about 2.5 credits")
+    expect(say(rough, false, 'direct')).toBe(zh ? `不再问，视频按 480p，5 秒约 ${credits}` : `Won't ask. 480p video, 5 s about ${credits}`)
     expect(clip).toHaveBeenLastCalledWith('480p')
   } finally {
     root.unmount()

@@ -1,5 +1,6 @@
 import { APIMART_MIRROR_DOMAINS } from '../../../electron/shared/vendorDomains'
 import { APIMART_REGISTER_URL } from '../../config/knownVendors'
+import { buildApimartUrl } from '../../../electron/shared/vendorDomains'
 import type { CanvasConnectShot } from './apimartCanvasConnectShot'
 import { readChecklist, trackOnboardingStep } from '../../workbench/onboarding/onboardingState'
 
@@ -7,13 +8,7 @@ import { readChecklist, trackOnboardingStep } from '../../workbench/onboarding/o
 export const APIMART_CONNECT_VENDOR_KEY = 'apimart'
 export const NOMI_OPEN_APIMART_CONNECT_EVENT = 'nomi-open-apimart-connect'
 
-export { APIMART_MIRROR_DOMAINS, APIMART_REGISTER_URL }
-
-export function buildApimartUrl(path: '/keys' | '/billing'): string {
-  const url = new URL(APIMART_REGISTER_URL)
-  url.pathname = path
-  return url.href
-}
+export { APIMART_MIRROR_DOMAINS, APIMART_REGISTER_URL, buildApimartUrl }
 
 export function buildApimartMirrorUrl(domain: (typeof APIMART_MIRROR_DOMAINS)[number]): string {
   const url = new URL(APIMART_REGISTER_URL)

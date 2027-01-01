@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 每日雷达（SessionStart hook 的本体）：会话一开就把「用户反馈雷达」「供应商模型雷达」「模型文档漂移」「夜跑走查」的结果注入上下文，
-// 再提醒「三日竞品雷达」。论文雷达改为按需（2026-10-01 用户拍板），不再每日提醒。
+// 论文雷达改为按需（2026-10-01 用户拍板），不再每日提醒。
 //
 // 为什么从 CLAUDE.md 的一段指令改成 hook：必须每次发生的事写成 hook，不写成指令（调研报告 §一.2；官方：CLAUDE.md 是 advisory，
 // hook 是 deterministic）。原先靠 agent 在第一条消息里自觉去跑，跑没跑、跑败了有没有说成「没有新东西」都没人管。
@@ -69,7 +69,6 @@ const NIGHTLY_NIGHTS = 3
 const NIGHTLY_MAX_LISTED = 12
 const NIGHTLY_WORKFLOW = 'nightly-walkthroughs.yml'
 const DAY_MS = 24 * 60 * 60 * 1000
-const COMPETITIVE_STALE_DAYS = 8
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 
 /** 待分诊行里最多列几个编号：开会话时扫一眼，全部的在报告里。 */
@@ -272,44 +271,6 @@ function parseUtcDate(value) {
 }
 
 /**
- * 扫描私有仓 research/competitive/ 里最新一份含 report.md 的日期目录（只读）。
- * 忽略非法日期、.run-lock 或只有 checkpoint.md 的未完成目录。
- */
-export function latestCompetitiveReportDate(competitiveDir, { readdir = fs.readdirSync, exists = fs.existsSync } = {}) {
-  let entries
-  try { entries = readdir(competitiveDir, { withFileTypes: true }) } catch { return null }
-  const dates = []
-  for (const entry of entries) {
-    const name = typeof entry === 'string' ? entry : entry.name
-    if (typeof entry !== 'string' && !entry.isDirectory()) continue
-    if (parseUtcDate(name) === null) continue
-    if (exists(path.join(competitiveDir, name, 'report.md'))) dates.push(name)
-  }
-  return dates.sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))[0] ?? null
-}
-
-/**
- * 三日竞品雷达的提醒句与新鲜度门岗。产出只落私有仓（用户 2026-10-15 拍板）：本机位置读 NOMI_PRIVATE_REPO，
- * 没设 / 目录不对 = 明说「今天没查成」，绝不落回公开仓——公开仓这边没有任何可写的输出位置。
- */
-export function competitiveRadarLine({ hasSkill, privateRepo, dirExists = fs.existsSync, readdir = fs.readdirSync, now = new Date() }) {
-  if (!hasSkill) return '【三日竞品雷达】技能 nomi-competitive-radar 在这台机器上没有，今天没查成（不是没有更新）；由协调会话处理。'
-  const competitiveDir = privateRepo ? path.join(privateRepo, 'research', 'competitive') : ''
-  if (!privateRepo || !dirExists(competitiveDir)) {
-    return '【三日竞品雷达】今天没查成：环境变量 NOMI_PRIVATE_REPO 没设，或指向的私有仓里没有 research/competitive/（不是没有更新）。产出只能落私有仓，不会落回公开仓；设好后由协调会话处理。'
-  }
-  const latestDate = latestCompetitiveReportDate(competitiveDir, { readdir, exists: dirExists })
-  if (latestDate === null) {
-    return '【三日竞品雷达】红：私有仓 research/competitive/ 里没有找到任何 report.md（不是没有更新）；由协调会话补跑。'
-  }
-  const ageDays = Math.floor((parseUtcDate(localDate(now)) - parseUtcDate(latestDate)) / DAY_MS)
-  if (ageDays > COMPETITIVE_STALE_DAYS) {
-    return `【三日竞品雷达】红：已停更（最新报告停在 ${latestDate}，距今 ${ageDays} 天，超过 ${COMPETITIVE_STALE_DAYS} 天阈值）。请协调会话补跑 nomi-competitive-radar。`
-  }
-  return `【三日竞品雷达】正常（最新报告 ${latestDate}，距今 ${ageDays} 天 ≤ ${COMPETITIVE_STALE_DAYS} 天）。只由协调会话做：首轮检查到期 / 未完成周期（nomi-competitive-radar；对标名单与全部产出在私有仓的 research/competitive/，报告落 <日期>/）；绝不在公开主仓提交、绝不开公开 PR；失败不能记「无更新」，研究建议不能自动变成开发或发布授权。`
-}
-
-/**
  * 官网群码到期提醒。check-community-qr 要读官网内容整棵树（含 src/ 文案），只在需要时才加载：
  * 读不到（树不全 / 内容坏了）就明说「今天没查成」，绝不一声不吭，也不让开场雷达崩。
  */
@@ -357,7 +318,7 @@ function radarLines(radar, entry, { fetching, refreshing, hasSkill }) {
 }
 
 /** 开会话看到的那段字（不抓任何东西）：state = 后台抓取写的结果；fetching = 后台此刻有没有在抓。 */
-export async function sessionReport({ root, now = new Date(), state = {}, fetching = false, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readdir = fs.readdirSync, cacheDir = resolveCacheDir(), readTriageLine = () => triageLine(cacheDir), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
+export async function sessionReport({ root, now = new Date(), state = {}, fetching = false, hasSkill = (name) => skillExists(name, { root }), cacheDir = resolveCacheDir(), readTriageLine = () => triageLine(cacheDir), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
   const today = localDate(now)
   const radars = state.radars ?? {}
   const lines = [staleLine(radars, today)].filter(Boolean)
@@ -368,7 +329,6 @@ export async function sessionReport({ root, now = new Date(), state = {}, fetchi
   // 官网群码到期前 3 天起每次开场都提；平时无输出。
   for (const line of await qrLines()) lines.push(`【官网群码】${line}`)
 
-  lines.push(competitiveRadarLine({ hasSkill: hasSkill('nomi-competitive-radar'), privateRepo, dirExists, readdir, now }))
   return cacheSummary(lines.join('\n'), cacheDir)
 }
 

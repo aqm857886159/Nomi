@@ -123,7 +123,7 @@ describe('老对话换了存法照样接着聊', () => {
     try {
       const history = await openLaneHistoryPage(opened.session)
       for (let page = 0; page < 20 && history.state().hasMore; page += 1) await history.older(history.state().before!)
-      const shown = history.entries().flatMap((entry) => (entry.type === 'message' ? [JSON.stringify(entry.message)] : []))
+      const shown = history.projection().entries.flatMap((entry) => (entry.type === 'message' ? [JSON.stringify(entry.message)] : []))
       expect(shown.length).toBe(1000)
       expect(shown.findIndex((text, index) => !text.includes(`第 ${index} 条`))).toBe(-1)
       expect(wordsForModel(opened.session.manager).length).toBe(500)
@@ -270,8 +270,8 @@ describe('新写的对话 pi 自己就能打开', () => {
         await opened.session.appendCustomEntry(LANE_TRACE_NOTE, { runId: `r${index}` })
       }
       const history = await openLaneHistoryPage(opened.session, opened.session.getTipId())
-      expect(history.entries()).toHaveLength(50)
-      expect(history.entries().every((entry) => entry.type === 'message')).toBe(true)
+      expect(history.projection().entries).toHaveLength(50)
+      expect(history.projection().entries.every((entry) => entry.type === 'message')).toBe(true)
       expect(history.state().hasMore).toBe(false)
     } finally {
       await opened.release()

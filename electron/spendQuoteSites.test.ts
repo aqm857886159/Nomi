@@ -152,7 +152,7 @@ describe('表外 5 处报价行：同一组输入，报价金额、单位、封�
     // 印出来的字（批量条、Agent 卡同一个出口）：
     const t = i18n.getFixedT('zh-CN') as unknown as Parameters<typeof priceTotalsText>[3]
     // · 混着一个 ComfyUI：条上「预估：约 5 点」（估价写「约」，用户 12-20 拍板），没有「≥」、没有「K 项价未知」。
-    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '约 5 点', unknownCount: 0, parts: [{ text: '约 5 点', unit: 'credits' }] })
+    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '约 5 积分', unknownCount: 0, parts: [{ text: '约 5 积分', unit: 'credits' }] })
     // · 全是 ComfyUI：没有可印的数也没有估不出的，费用块不出（PriceTotalsEstimate），不印 0、不印「≥」。
     expect(priceTotalsText(sumPricesByUnit([local, local]), 'zh-CN', 'credits', t)).toMatchObject({ amount: null, unknownCount: 0, parts: [] })
     // · Agent 卡逐镜那一格：本机跑不是可印的价，有它的那组不印价格明细（和改前一样）。

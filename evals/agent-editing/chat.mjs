@@ -22,7 +22,7 @@ export function classifyPaidRequest(rawUrl, method, model) {
 
 // quote permits one choice/candidate. Its terminal reason can precede a usage-only SSE
 // frame. Keep one entry per response, including null for a missing reason.
-export function recordChatResponse(trial, raw, price, settle) {
+export function recordChatResponse(trial, raw, price, settle, { strictText = false } = {}) {
   const protocol = price?.protocol ?? 'openai'
   const trimmed = raw.trimStart()
   const jsonObject = trimmed.startsWith('{')
@@ -48,6 +48,15 @@ export function recordChatResponse(trial, raw, price, settle) {
     }
   }
   if (packets.some(p => p.error)) throw Error('Invalid usage')
+  if (strictText) {
+    const terminal = packets.flatMap(packet => (packet.choices ?? []).filter(choice => choice.finish_reason != null))
+    const usage = packets.filter(packet => packet.usage != null)
+    if (protocol !== 'openai' || jsonObject || jsonArray || !/data: \[DONE\]\s*$/.test(raw) ||
+        packets.some(packet => !Array.isArray(packet.choices) || packet.choices.length > 1 || packet.choices.some(choice => choice.index !== 0)) ||
+        terminal.length !== 1 || !['stop', 'tool_calls'].includes(terminal[0].finish_reason) || usage.length !== 1) {
+      throw Error('Incomplete or abnormal text chat stream')
+    }
+  }
   const isGemini = protocol === 'gemini'
   const reason = packets.map(p => isGemini ? p.candidates?.[0]?.finishReason : p.choices?.[0]?.finish_reason)
     .findLast(value => typeof value === 'string')
@@ -89,7 +98,41 @@ export const allowedReads = ['/v1/user/balance', '/v1/balance', '/models', '/v1/
 // and are never printed or saved. The listed reads pass through. The metered chat/Gemini routes pass only during the measured turn,
 // priced before leaving via the single quote/reserve owner. Nothing else does.
 // It cannot be started on its own: the vendor address comes only from an upstream the paid entry handed out.
-export async function chatRelay({ upstream, model, rates, ledger, trial, persist }) {
+const onlyFields = (value, fields) => Boolean(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(key => fields.includes(key)))
+const optionalString = value => value === undefined || value === null || typeof value === 'string'
+const validFunctionReference = value => onlyFields(value, ['name']) && typeof value.name === 'string' && value.name.length > 0
+const validToolCall = value => onlyFields(value, ['id', 'type', 'function']) && typeof value.id === 'string' && value.type === 'function' &&
+  onlyFields(value.function, ['name', 'arguments']) && typeof value.function.name === 'string' && typeof value.function.arguments === 'string'
+const validTool = value => onlyFields(value, ['type', 'function']) && value.type === 'function' &&
+  onlyFields(value.function, ['name', 'description', 'parameters', 'strict']) && typeof value.function.name === 'string' && Boolean(value.function.name) &&
+  optionalString(value.function.description) && (value.function.parameters === undefined || (value.function.parameters && typeof value.function.parameters === 'object' && !Array.isArray(value.function.parameters))) &&
+  (value.function.strict === undefined || typeof value.function.strict === 'boolean')
+function validTextMessage(message) {
+  if (!onlyFields(message, ['role', 'content', 'name', 'tool_calls', 'tool_call_id', 'reasoning_content', 'reasoning']) ||
+      !['system', 'developer', 'user', 'assistant', 'tool'].includes(message.role) ||
+      ![message.name, message.tool_call_id, message.reasoning_content, message.reasoning].every(optionalString) ||
+      (message.tool_calls !== undefined && (!Array.isArray(message.tool_calls) || !message.tool_calls.every(validToolCall)))) return false
+  const content = message.content
+  return optionalString(content) || (Array.isArray(content) && content.every(part => onlyFields(part, ['type', 'text']) && part.type === 'text' && typeof part.text === 'string'))
+}
+export function assertTextOnlyChat(body, route) {
+  const fields = ['model', 'messages', 'stream', 'stream_options', 'store', 'tools', 'tool_choice', 'parallel_tool_calls',
+    'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'frequency_penalty', 'presence_penalty', 'stop', 'reasoning_effort', 'n', 'thinking']
+  const choice = body?.tool_choice
+  const thinking = body?.thinking
+  if (route.protocol !== 'openai' || !onlyFields(body, fields) || body.stream !== true || (body.n !== undefined && body.n !== 1) ||
+      !Array.isArray(body.messages) || !body.messages.length || !body.messages.every(validTextMessage) ||
+      (body.tools !== undefined && (!Array.isArray(body.tools) || !body.tools.every(validTool))) ||
+      (choice !== undefined && !['auto', 'none', 'required'].includes(choice) && !(onlyFields(choice, ['type', 'function']) && choice.type === 'function' && validFunctionReference(choice.function))) ||
+      (thinking !== undefined && !(onlyFields(thinking, ['type']) && ['enabled', 'disabled'].includes(thinking.type))) ||
+      (body.stream_options !== undefined && !(onlyFields(body.stream_options, ['include_usage']) && typeof body.stream_options.include_usage === 'boolean')) ||
+      [body.max_tokens, body.max_completion_tokens].some(limit => limit !== undefined && (!Number.isSafeInteger(limit) || limit <= 0)) ||
+      (body.max_tokens !== undefined && body.max_completion_tokens !== undefined)) {
+    throw Error('Only text chat is allowed')
+  }
+}
+
+export async function chatRelay({ upstream, model, rates, ledger, trial, persist, strictText = false }) {
   if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
   const issued = issuedUpstream(upstream)
   if (!issued) throw Error('The relay takes its vendor address from the paid entry only')
@@ -136,7 +179,10 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       } catch { res.writeHead(502).end() }
       return
     }
-    if (!active || failure || busy) return refuse()
+    if (!active || failure || busy) {
+      if (strictText) failure ??= Error('Unexpected write outside the authorized text turn')
+      return refuse()
+    }
     const route = classifyPaidRequest(req.url, req.method, model)
     if (!route) {
       failure = Error('Unpriced request ' + req.method + ' ' + req.url.split('?')[0])
@@ -147,15 +193,18 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       let raw = ''
       for await (const chunk of req.setEncoding('utf8')) raw += chunk
       const body = JSON.parse(raw)
+      if (strictText) assertTextOnlyChat(body, route)
       const price = quote(rates, model, body, route.protocol)
-      if (!active) throw Error('Turn closed')
+      // An earlier slow request must not spend after a later rejected write or read poisoned the turn.
+      if (!active || failure) throw failure ?? Error('Turn closed')
       const settle = reserve(ledger, trial, price.upper)
       persist()
+      if (!active || failure) throw failure ?? Error('Turn closed')
       const upstream = await forward(url, req, JSON.stringify(body))
       // Settle before delivering the reply, so a tool continuation cannot outrun its charge.
       const response = await upstream.text()
       if (!upstream.ok) throw Error('Chat HTTP ' + upstream.status + ' ' + response)
-      const contentType = recordChatResponse(trial, response, price, settle)
+      const contentType = recordChatResponse(trial, response, price, settle, { strictText })
       persist()
       res.writeHead(200, { 'Content-Type': contentType }).end(response)
     } catch (error) {

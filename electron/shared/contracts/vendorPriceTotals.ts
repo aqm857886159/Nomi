@@ -29,6 +29,8 @@ export type PriceSubtotal = VendorPriceQuoteAmount & {
   /** 点数桶的那一家（美元桶不属于任何一家）。 */
   vendorKey?: string;
   vendorName?: string;
+  /** 美元桶换成积分时，那是哪一家的积分（来源只有一家、叫得出名字才给；只用来印）。 */
+  creditsFrom?: { vendorKey: string; vendorName: string };
 };
 
 export type PriceTotals = {
@@ -51,6 +53,7 @@ type Bucket = {
   unit: "usd" | "credits";
   vendorKey?: string;
   vendorName?: string;
+  creditsFrom?: PriceSubtotal["creditsFrom"];
   native: number;
   converted: number;
   conversion: Conversion;
@@ -71,7 +74,10 @@ function subtotalOf(bucket: Bucket): PriceSubtotal {
   };
   if (bucket.unit === "usd") {
     return conversion
-      ? { ...tag, unit: "usd", usd: bucket.native, credits: bucket.converted, creditsConversionAsOf: conversion.asOf }
+      ? {
+        ...tag, unit: "usd", usd: bucket.native, credits: bucket.converted, creditsConversionAsOf: conversion.asOf,
+        ...(bucket.creditsFrom ? { creditsFrom: bucket.creditsFrom } : {}),
+      }
       : { ...tag, unit: "usd", usd: bucket.native };
   }
   return conversion
@@ -121,11 +127,14 @@ export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
       converted: 0,
       conversion: null,
     };
+    // 同一家的几项里有一项叫得出名字就用它（以前扣过的那几笔没记名字）。
+    if (price.unit === "credits" && price.vendorName) bucket.vendorName ??= price.vendorName;
     if (price.unit === "usd") {
       bucket.native += price.usd;
       const conversion = price.credits !== undefined ? { vendorKey: item.vendorKey, asOf: price.creditsConversionAsOf } : null;
       bucket.conversion = mergeConversion(bucket.conversion, conversion, !existing);
       bucket.converted += price.credits ?? 0;
+      if (conversion && price.vendorName) bucket.creditsFrom ??= { vendorKey: item.vendorKey, vendorName: price.vendorName };
     } else {
       bucket.native += price.credits;
       const conversion = price.usd !== undefined ? { vendorKey: item.vendorKey, asOf: price.usdConversionAsOf } : null;

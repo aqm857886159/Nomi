@@ -150,12 +150,12 @@ describe("发出去的就是报过价的那一份", () => {
     expect(cards()).toMatchObject([{ callCount: 35, shotCount: 34 }]);
     expect(sent()).toEqual(upTo(10, true));
     const old = await resumeButton();
-    expect(old.label).toBe("继续拆 24 镜 · 至少 72 点");
+    expect(old.label).toBe("继续拆 24 镜 · 至少 72 积分");
     price(4);
     await expect(deconstruct({}, { resumeQuoteId: old.resumeQuoteId })).rejects.toThrow("price-changed");
     expect(sent()).toEqual(upTo(10, true));
     const fresh = await resumeButton();
-    expect(fresh.label).toBe("继续拆 24 镜 · 至少 96 点");
+    expect(fresh.label).toBe("继续拆 24 镜 · 至少 96 积分");
 
     answer = (request) => isSpeech(request) ? SPOKEN : reading(request);
     const result = await deconstruct({}, { resumeQuoteId: fresh.resumeQuoteId });
@@ -177,7 +177,7 @@ describe("发出去的就是报过价的那一份", () => {
     await expect(deconstruct({}, { concurrency: 1 })).rejects.toThrow("price-changed");
     expect(sent()).toEqual(upTo(10));
     const resume = await resumeButton();
-    expect(resume.label).toBe("继续拆 3 镜 · 约 9 点");
+    expect(resume.label).toBe("继续拆 3 镜 · 约 9 积分");
     expect(resume.warning).toBe("其中 1 镜上次没等到回话，可能已经扣过");
     answer = reading;
     await deconstruct({}, { concurrency: 1, resumeQuoteId: resume.resumeQuoteId });
@@ -257,7 +257,7 @@ describe("发出去的就是报过价的那一份", () => {
     };
     await expect(deconstruct({}, { concurrency: 1, resumeQuoteId: first.resumeQuoteId })).rejects.toThrow("price-changed");
     const second = await resumeButton();
-    expect(second.label).toBe("继续拆 2 镜 · 约 8 点");
+    expect(second.label).toBe("继续拆 2 镜 · 约 8 积分");
     expect(second.warning).toBe(first.warning);
     expect(sent()).toEqual([1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11]);
     answer = reading;
@@ -272,11 +272,11 @@ describe("发出去的就是报过价的那一份", () => {
     price(2);
     price(5, "speech");
     const first = await resumeButton();
-    expect(first.label).toBe("继续拆 3 镜 · 约 11 点");
+    expect(first.label).toBe("继续拆 3 镜 · 约 11 积分");
     answer = (request) => isSpeech(request) ? SPOKEN : reply.text("unreadable");
     await deconstruct({}, { resumeQuoteId: first.resumeQuoteId });
     expect(sent()).toEqual(upTo(3, true));
-    expect((await resumeButton()).label).toBe("继续拆 3 镜 · 约 6 点");
+    expect((await resumeButton()).label).toBe("继续拆 3 镜 · 约 6 积分");
   });
 
   it("全未知不写零，只有本地任务不印价", async () => {
