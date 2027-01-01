@@ -40,3 +40,15 @@ export function electronStub(root: string): Record<string, unknown> {
     crashReporter: { start: noop },
   };
 }
+
+/** 矩阵代表完成接入的目录。只允许查账号，绝不启动本机进程。 */
+export function dreaminaCliStub() {
+  return {
+    isDreaminaInstalled: () => true,
+    resolveDreaminaBin: () => "/synthetic/dreamina",
+    runDreaminaCli: async (args: readonly string[]) => {
+      if (args[0] !== "user_credit") throw new Error("synthetic: no live CLI in the parity suite");
+      return { code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 80 }), stderr: "" };
+    },
+  };
+}
