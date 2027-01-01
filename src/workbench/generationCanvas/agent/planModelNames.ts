@@ -1,7 +1,7 @@
 import { inputIssuesRefusal, type ToolInputIssue } from '../../../../electron/shared/agentLane/toolInputIssues'
 import { MODEL_NAME_CHECK_HINT } from '../../../../electron/shared/generationFailureCopy'
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
-import { canonicalArchetypeVariantId } from '../../../../electron/shared/modelArchetypes'
+import { canonicalArchetypeVariantId, EVERY_VARIANT, resolveArchetypeVariant } from '../../../../electron/shared/modelArchetypes'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { numericRangeOf } from '../../../../electron/shared/videoCapabilities/paramConstraints'
 import type { ModelParameterControl } from '../../../../electron/shared/videoCapabilities/types'
@@ -25,20 +25,33 @@ function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], 
 }
 
 const identityOf = (ref: PlanModelChoice) => JSON.stringify([ref.modelKey ?? '', ref.modelVendor ?? '', ref.variantId ?? ''])
-const refs = (value?: StoryboardPlan): PlanModelChoice[] => [
-  ...(value?.anchors ?? []),
-  ...(value?.shots ?? []),
-  ...(value?.shots.flatMap((shot) => [
-    ...(shot.frames ?? []).flatMap((frame) => (frame.source.kind === 'generate' ? [frame.source] : [])),
-    ...(shot.inactiveFirstFrameDraft ? [shot.inactiveFirstFrameDraft] : []),
-  ]) ?? []),
-].filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey || ref?.variantId))
+const anchorRef = (id: string) => JSON.stringify(['anchor', id])
+const shotRef = (shot: PlanShot) => JSON.stringify(['shot', stableShotId(shot)])
+const frameRef = (shot: PlanShot, frameId: string) => JSON.stringify(['frame', stableShotId(shot), frameId])
+const inactiveFrameRef = (shot: PlanShot) => JSON.stringify(['inactive-frame', stableShotId(shot)])
 
-/** 写来的档位换成这个模型自己的那个 id；没有这一档（或没点模型）就退回并列出有哪几档——落地时认不出的档位会按默认档发。 */
-function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choice: PlanModelChoice, field: string): string | undefined {
-  if (!choice.variantId) return undefined
-  const entry = models.find((model) => model.modelId === choice.modelKey && (!choice.modelVendor || model.vendor === choice.modelVendor))
-  const archetype = entry && entryArchetype(entry, { variantId: choice.variantId, modelId: entry.modelId })
+/** The previous address belongs to this subject alone. Another new row cannot inherit its validation. */
+function refs(plan?: StoryboardPlan): Map<string, string> {
+  const result = new Map<string, string>()
+  const remember = (ref: PlanModelChoice, subject: string) => {
+    if (ref.modelKey || ref.variantId) result.set(subject, identityOf(ref))
+  }
+  for (const anchor of plan?.anchors ?? []) remember(anchor, anchorRef(anchor.id))
+  for (const shot of plan?.shots ?? []) {
+    remember(shot, shotRef(shot))
+    for (const frame of shot.frames ?? []) {
+      if (frame.source.kind === 'generate') remember(frame.source, frameRef(shot, frame.id))
+    }
+    if (shot.inactiveFirstFrameDraft) remember(shot.inactiveFirstFrameDraft, inactiveFrameRef(shot))
+  }
+  return result
+}
+
+/** 新写的档位（含省略档位时的实际默认档）只问已选渠道的那个档案。 */
+function plannedVariantOrRefuse(entries: ReadonlyMap<string, AgentModelEntry>, choice: PlanModelChoice, field: string): string | undefined {
+  const entry = choice.modelKey && choice.modelVendor ? entries.get(`${choice.modelVendor}::${choice.modelKey}`) : undefined
+  const archetype = entry && entryArchetype(entry, EVERY_VARIANT)
+  if (!choice.variantId) return archetype ? resolveArchetypeVariant(archetype, { modelId: choice.modelKey })?.id : undefined
   const variantId = archetype ? canonicalArchetypeVariantId(archetype, choice.variantId) : ''
   if (variantId) return variantId
   throw inputIssuesRefusal([choice.modelKey ? oneOf(field, archetype?.variants?.map((variant) => variant.id) ?? [])
@@ -46,47 +59,52 @@ function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choice: Plan
 }
 
 /**
- * Agent 新写进方案的模型名和档位换成目录里的标准身份；认不出的整份退回（字段位置 + 可选的几个）。
- * 原稿里已有的（用户选过、现在停用了）照旧留着。
- *
- * 查目录要等，换名字不用等：这里先把目录查回来，交出一个当场换的函数，落盘那一下拿最新那份方案去换。
- * 「查完再整份写回」会把等待期间他改的字冲掉。`plan` = 按等待前那份算出来的结果，只用来判断要不要查目录。
+ * Agent 新写进方案的模型、渠道和档位固定为目录里的标准身份。认不出的整份退回。
+ * 原稿里同一主体已有的选择照旧留着（包括旧盘缺渠道、用户选过但现在已停用的地址）。
+ * 查目录要等，定下来的函数在落盘时核对最新主体，避免覆盖等待期间的用户编辑。
  */
 export async function planModelNameResolver(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<<P extends StoryboardPlan>(next: P, latest?: StoryboardPlan) => P> {
-  const before = refs(previous).map(identityOf)
-  const models = refs(plan).every((ref) => before.includes(identityOf(ref))) ? [] : await listAvailableModelsForAgent()
-  return (next, latest) => withCatalogNames(next, new Set([...before, ...refs(latest).map(identityOf)]), models)
+  const before = refs(previous)
+  const needsCatalog = [...refs(plan)].some(([subject, identity]) => before.get(subject) !== identity)
+  const [models, preference] = needsCatalog ? await Promise.all([listAvailableModelsForAgent(), getVendorPreference()]) : [[], { orderedVendorKeys: [] }] as const
+  const entries = buildModelEntryIndex(models, preference.orderedVendorKeys)
+  return (next, latest) => withCatalogNames(next, before, refs(latest), models, entries)
 }
 
 export async function resolvePlanModelNames(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<StoryboardPlan> {
   return (await planModelNameResolver(plan, previous))(plan)
 }
 
-function withCatalogNames<P extends StoryboardPlan>(plan: P, kept: ReadonlySet<string>, models: readonly AgentModelEntry[]): P {
-  if (refs(plan).every((ref) => kept.has(identityOf(ref)))) return plan
+function withCatalogNames<P extends StoryboardPlan>(plan: P, before: ReadonlyMap<string, string>, latest: ReadonlyMap<string, string>, models: readonly AgentModelEntry[], entries: ReadonlyMap<string, AgentModelEntry>): P {
+  const kept = (subject: string, identity: string) => before.get(subject) === identity || latest.get(subject) === identity
+  if ([...refs(plan)].every(([subject, identity]) => kept(subject, identity))) return plan
   const named = <T extends PlanModelChoice>(ref: T, path: string): T => {
-    // 只写了模型 id、没说哪家，id 本身一字不差：留着「没点名哪家」，发送时按用户的供应商顺序挑。
-    if (!ref.modelKey || (!ref.modelVendor && models.some((model) => model.modelId === ref.modelKey))) return ref
+    if (!ref.modelKey) return ref
+    // 精确裸 ID 按同一目录索引的用户渠道顺序定地址；明确点名的渠道仍走身份校验，不可换成同名另一家。
+    const exact = ref.modelVendor ? undefined : entries.get(ref.modelKey)
+    if (exact?.vendor) return { ...ref, modelKey: exact.modelId, modelVendor: exact.vendor }
     const identity = plannedNameOrRefuse(models, ref.modelKey, ref.modelVendor, `${path}.modelKey`)
+    if (!identity.vendor) throw inputIssuesRefusal([{ path: `${path}.modelVendor`, kind: 'missing', expected: 'nomi_read (target=models)' }])
     return { ...ref, modelKey: identity.modelKey, modelVendor: identity.vendor, ...(identity.modeId && !ref.modeId ? { modeId: identity.modeId } : {}) }
   }
-  const resolved = <T extends PlanModelChoice>(ref: T, path: string): T => {
-    if (!(ref.modelKey || ref.variantId) || kept.has(identityOf(ref))) return ref
+  const resolved = <T extends PlanModelChoice>(ref: T, subject: string, path: string): T => {
+    if (!(ref.modelKey || ref.variantId) || kept(subject, identityOf(ref))) return ref
     const next = named(ref, path)
-    return next.variantId ? { ...next, variantId: plannedVariantOrRefuse(models, next, `${path}.variantId`) } : next
+    const variantId = plannedVariantOrRefuse(entries, next, `${path}.variantId`)
+    return variantId ? { ...next, variantId } : next
   }
   return {
     ...plan,
-    anchors: plan.anchors.map((anchor, index) => resolved(anchor, `anchors.${index}`)),
+    anchors: plan.anchors.map((anchor, index) => resolved(anchor, anchorRef(anchor.id), `anchors.${index}`)),
     shots: plan.shots.map((shot, index) => {
-      const next = resolved(shot, `shots.${index}`)
+      const next = resolved(shot, shotRef(shot), `shots.${index}`)
       const frames = next.frames?.map((frame, frameIndex) => (
         frame.source.kind === 'generate'
-          ? { ...frame, source: resolved(frame.source, `shots.${index}.frames.${frameIndex}.source`) }
+          ? { ...frame, source: resolved(frame.source, frameRef(shot, frame.id), `shots.${index}.frames.${frameIndex}.source`) }
           : frame
       ))
       const inactiveFirstFrameDraft = next.inactiveFirstFrameDraft
-        ? resolved(next.inactiveFirstFrameDraft, `shots.${index}.inactiveFirstFrameDraft`)
+        ? resolved(next.inactiveFirstFrameDraft, inactiveFrameRef(shot), `shots.${index}.inactiveFirstFrameDraft`)
         : undefined
       return {
         ...next,

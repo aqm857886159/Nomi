@@ -5,7 +5,8 @@ import { peekVendorPreferenceOrder, useVendorPreferenceOrder } from '../../../co
 import { getGenerationModelDefaults, subscribeGenerationModelDefaults, type GenerationModelDefaultMap } from '../../../generationCanvas/model/generationModelDefaults'
 import { buildAgentModelEntries, resolveStoryboardImageDefault, resolveStoryboardVideoDefault, type StoryboardDefaultChoice } from '../../../generationCanvas/agent/availableModels'
 
-import { hasReferenceBindings, defaultModelOf, shotDefaultModel, type PlanShot, type StoryboardPlanToArgsOptions } from '../../../generationCanvas/agent/storyboardPlan'
+import { hasReferenceBindings, defaultModelOf, shotDefaultModel, type StoryboardPlanToArgsOptions } from '../../../generationCanvas/agent/storyboardModelDefaults'
+import type { PlanShot } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import { peekGenerationRecommendations, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
 import { buildModelEntryIndex } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 

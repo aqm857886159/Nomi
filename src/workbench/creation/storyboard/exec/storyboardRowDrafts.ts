@@ -1,3 +1,4 @@
+import { defaultModelOf, hasReferenceBindings, shotDefaultModel } from '../../../generationCanvas/agent/storyboardModelDefaults'
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { autoReferenceFromCanvas, referenceWaveFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
 import { draftParameterIssue, projectAnchorNode, projectFrameForGeneration, projectShotNode, rawShotParameters, resolveShotParameterMode, shotParameterIssue } from './storyboardProjection'
@@ -13,9 +14,6 @@ import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetyp
 import {
   shotFrameClientId,
   stableShotId,
-  defaultModelOf,
-  hasReferenceBindings,
-  shotDefaultModel,
   storyboardAnchorToCreateNodesArgs,
   storyboardShotFrameToCreateNodesArgs,
   storyboardShotToCreateNodesArgs,

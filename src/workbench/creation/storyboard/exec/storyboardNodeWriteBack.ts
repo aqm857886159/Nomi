@@ -1,6 +1,6 @@
 // 行编辑写回节点（跑之前的唯一收口）：镜头、首帧、参考卡三种节点都从这里写，正在生成的不动。
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
-import { shotDefaultModel } from '../../../generationCanvas/agent/storyboardPlan'
+import { shotDefaultModel } from '../../../generationCanvas/agent/storyboardModelDefaults'
 import { shotFrameClientId, stableShotId, type PlanCreateNodesArgs, type PlanModelChoice, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'

@@ -9,17 +9,21 @@ import { storyboardPlanToCreateNodesArgs } from './storyboardPlan'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { projectShotNode } from '../../creation/storyboard/exec/storyboardProjection'
 import { surfacePortFailure, surfacePortFailureAdvice } from '../../../../electron/shared/surfacePortBinding'
+import { resolvePlanModelNames } from './planModelNames'
 
 // 目标（创作者视角）：选了哪家的哪个模型，节点上记的就是它——发送、确认卡、估价都读节点。
 // 模型名故意不匹配任何档案。
 const chosen: ModelOption = { value: 'zz-house-painter', label: 'House Painter', vendor: 'vendor-a', modelKey: 'zz-house-painter', kind: 'image' }
 const other: ModelOption = { ...chosen, vendor: 'vendor-b' }
+const directory = vi.hoisted(() => ({ orderedVendorKeys: [] as string[], unavailable: new Set<string>() }))
+vi.mock('../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: directory.orderedVendorKeys }) }))
 vi.mock('./availableModels', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./availableModels')>()
   return { ...actual, listAvailableModelsForAgent: vi.fn(async () => actual.buildAgentModelEntries([
     { value: 'zz-real-painter', label: 'Real Painter', vendor: 'vendor-a', modelKey: 'zz-real-painter', kind: 'image', meta: { archetypeId: 'agnes-image' } },
     { value: 'zz-unprofiled', label: 'Unprofiled', vendor: 'vendor-a', modelKey: 'zz-unprofiled', kind: 'image' },
-  ])) }
+    ...['vendor-a', 'vendor-b'].map(vendor => ({ value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor, modelKey: 'doubao-seedance-2.0', kind: 'video' as const, meta: { archetypeId: 'seedance-2-apimart' } })),
+  ].filter(row => !directory.unavailable.has(row.vendor)))) }
 })
 const identity = (vendor: string) => ({ modelKey: 'zz-house-painter', modelVendor: vendor, vendor })
 
@@ -81,11 +85,13 @@ describe('选过的模型身份一定写进节点', () => {
 
 describe('Agent 编出来的模型名当场退回', () => {
   beforeEach(() => {
+    directory.orderedVendorKeys = []
+    directory.unavailable.clear()
     useWorkbenchStore.getState().hydrateWorkbenchDocuments(
       [{ id: 'doc-1', version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }], 'doc-1')
     useWorkbenchStore.getState().hydrateStoryboardDesigns({})
   })
-  const plan = (model: { modelKey: string; modelVendor?: string }) => ({ title: 't', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'A', ...model }] })
+  const plan = (model: { modelKey: string; modelVendor?: string; variantId?: string }) => ({ title: 't', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'A', ...model }] })
   const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'] ?? []
   // 外部助手实际收到的那一段话：过端口的放行表与字段说明，不是渲染层抛的对象。
   const externalHears = async (model: { modelKey: string; modelVendor?: string }) => {
@@ -115,10 +121,39 @@ describe('Agent 编出来的模型名当场退回', () => {
     expect(designs()[0]!.plan.shots[0]).toMatchObject({ modelKey: 'zz-real-painter', modelVendor: 'vendor-a' })
   })
 
-  it('只写了一字不差的模型 id、没说哪家：不替人点名供应商', async () => {
+  it('新写精确裸模型 id：写入时固定实际可用渠道，报价和执行共用', async () => {
     await applyCanvasToolCall('propose_storyboard_plan', plan({ modelKey: 'zz-real-painter' }))
-    expect(designs()[0]!.plan.shots[0]!.modelKey).toBe('zz-real-painter')
-    expect(designs()[0]!.plan.shots[0]!.modelVendor).toBeUndefined()
+    expect(designs()[0]!.plan.shots[0]).toMatchObject({ modelKey: 'zz-real-painter', modelVendor: 'vendor-a' })
+  })
+
+  it('新稿同名模型：裸 ID 按用户渠道顺序和真实默认档写，明确点名的家与档优先', async () => {
+    directory.orderedVendorKeys = ['vendor-b', 'vendor-a']
+    const modelKey = 'doubao-seedance-2.0'
+    const bare = await resolvePlanModelNames(plan({ modelKey }))
+    const explicit = await resolvePlanModelNames(plan({ modelKey, modelVendor: 'vendor-a', variantId: 'MINI' }))
+    expect(bare.shots[0]).toMatchObject({ modelKey, modelVendor: 'vendor-b', variantId: 'fast' })
+    expect(explicit.shots[0]).toMatchObject({ modelKey, modelVendor: 'vendor-a', variantId: 'mini' })
+  })
+
+  it('新稿优先的渠道停用：裸 ID 只选可用渠道，明确点停用渠道当场拒绝', async () => {
+    directory.orderedVendorKeys = ['vendor-b', 'vendor-a']
+    directory.unavailable.add('vendor-b')
+    const modelKey = 'doubao-seedance-2.0'
+    expect((await resolvePlanModelNames(plan({ modelKey }))).shots[0]).toMatchObject({ modelKey, modelVendor: 'vendor-a', variantId: 'fast' })
+    const unavailable = await externalHears({ modelKey, modelVendor: 'vendor-b' })
+    expect(unavailable.code).toBe('capability_input_invalid')
+    expect(unavailable.text).toContain('shots.0.modelKey')
+    expect(designs()).toEqual([])
+  })
+
+  it('旧稿不补渠道和档：同一个裸 ID 另起新镜时必须定住新镜的实际选择', async () => {
+    directory.orderedVendorKeys = ['vendor-b', 'vendor-a']
+    const modelKey = 'doubao-seedance-2.0'
+    const old = { ...plan({ modelKey }), shots: [{ ...plan({ modelKey }).shots[0], shotId: 'old-shot' }] }
+    const next = { ...old, shots: [old.shots[0], { ...old.shots[0], shotId: 'new-shot', index: 2 }] }
+    const written = await resolvePlanModelNames(next, old)
+    expect(written.shots[0]).toEqual(old.shots[0])
+    expect(written.shots[1]).toMatchObject({ modelKey, modelVendor: 'vendor-b', variantId: 'fast' })
   })
 
   it.each(['zz-real-painter', 'zz-unprofiled'])('目录里有的照常写进方案（有没有档案都算有）：%s', async (modelKey) => {
