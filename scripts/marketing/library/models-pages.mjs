@@ -209,6 +209,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     renderLibraryHero({
       titleLead: copy.models.titleLead(models.length),
       titleEmphasis: copy.models.titleEmphasis,
+      liveCount: models.length,
       lede: copy.models.lede,
       actions: [
         { label: copy.models.compareCta, href: libraryPaths.compare },

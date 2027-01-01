@@ -105,6 +105,8 @@ const libraryOnlyCss = `
 .jump .button[aria-pressed="true"] { background: var(--fg-primary); border-color: var(--fg-primary); color: var(--bg-canvas); }
 .jump .button span { color: var(--accent); font-variant-numeric: tabular-nums; }
 .jump .button[aria-pressed="true"] span { color: var(--bg-canvas); }
+.jump .button:disabled, .jump a[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+.jump a[aria-disabled="true"]:hover { border-color: var(--border-subtle); color: inherit; }
 .finder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-4); }
 .finder > .field:first-child { grid-column: 1 / -1; }
 .finder .jump { grid-column: 1 / -1; margin-top: 0; }

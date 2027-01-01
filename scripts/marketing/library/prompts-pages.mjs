@@ -2,7 +2,7 @@
 import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { outputPathFromRoute } from '../routes.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
-import { copyFor, renderBreadcrumbs, renderCardGrid, renderLibraryBand, renderLibraryHero } from './common.mjs'
+import { copyFor, markCount, renderBreadcrumbs, renderCardGrid, renderLibraryBand, renderLibraryHero } from './common.mjs'
 import { libraryPaths } from './data.mjs'
 import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
 import { collectionCredit, promptCards, renderPromptDetail } from './prompt-detail.mjs'
@@ -83,7 +83,7 @@ export function renderPromptGroup(locale, runtimeFacts, group) {
   // 十来条以内一眼看得完，不摆搜索框。
   const finder = count > 12
     ? `<form class="finder" data-finder role="search">
-      <h1>${escapeText(title)}</h1>
+      <h1>${markCount(escapeText(title), count)}</h1>
       ${renderFinder({ search, picks, picksLabel: words.kinds[type] })}
     </form>`
     : `<h1>${escapeText(title)}</h1>`

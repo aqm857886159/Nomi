@@ -116,9 +116,7 @@
       },
       "cover": {
         "of": "2307cbbf9005c82dd70f967c9f07ec788f98d22221475f1894ee5cb30ef2290a",
-        "at": 2.3,
-        "sha256": "068e9ca3cdb2d1e91f36dc8f987bb45d01ac41dbf3649a7593d5971f2ba28e57",
-        "bytes": 11754
+        "at": null
       }
     }
   ]

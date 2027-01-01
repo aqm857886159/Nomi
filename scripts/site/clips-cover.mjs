@@ -14,6 +14,8 @@ const FLAT_EDGES = 2
 const MIN_BAR = 0.03
 const MAX_BAR = 0.2
 const SHARPEST_OF = 5
+// 四角的小字是台标、水印，放过；字高到画面这么多的是压着画面的大片名，跳过（实测台标 0.03–0.11，片名 0.21）。
+const CORNER_MARK = 0.15
 
 /** 上下（或左右）各有一条纯黑或纯白的边，返回要各裁掉的比例；按两边里宽的那条对称裁，字幕压在边上也一起裁掉。只有一边是画面本身。 */
 export function barsOf(gray, width = W, height = H) {
@@ -34,7 +36,8 @@ export function barsOf(gray, width = W, height = H) {
 }
 
 /** 四角之外出现两个字以上，就是字幕或画面里的大字。 */
-export const hasCaption = (boxes) => boxes.some(([text, x, y]) => text.replace(/[^\p{L}\p{N}]/gu, '').length >= 2 && !((x < 0.22 || x > 0.78) && (y < 0.18 || y > 0.82)))
+export const hasCaption = (boxes) => boxes.some(([text, x, y, height]) => text.replace(/[^\p{L}\p{N}]/gu, '').length >= 2
+  && !((x < 0.22 || x > 0.78) && (y < 0.18 || y > 0.82) && height < CORNER_MARK))
 
 const ffmpeg = (args, options) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...args], { maxBuffer: 1 << 22, ...options })
 const grayOf = (png) => ffmpeg(['-i', png, '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', '-'])

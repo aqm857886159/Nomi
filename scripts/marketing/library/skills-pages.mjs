@@ -72,6 +72,18 @@ function renderSkillBody(item, group, locale, refs) {
 
 const findText = (...parts) => parts.join(' ').toLowerCase()
 
+const searchIndexRoute = (locale) => localizedPath(locale, `${libraryPaths.skills}/search-index.json`)
+
+/** 正文搜索用的索引：`{ 技能页链接: 正文 }`。网址和标记符号去掉，只留人读得到的字。日文页不放正文，没有这份。 */
+export function skillSearchIndexOutputs(data) {
+  const items = skillStages(data).flatMap((group) => group.items)
+  const plain = (markdown) => findText(markdown.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, ' ').replace(/[#*`>|\[\]_-]+/g, ' ').replace(/\s+/g, ' '))
+  return [['zh-CN', 'marketing/skills/search-index.json'], ['en', 'marketing/en/skills/search-index.json']].map(([locale, relativePath]) => ({
+    relativePath,
+    contents: `${JSON.stringify(Object.fromEntries(items.map((item) => [localizedPath(locale, libraryPaths.skill(item.name)), plain(locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body)])))}\n`,
+  }))
+}
+
 const skillCard = (item, locale, group) => ({
   title: skillTitle(item, locale),
   body: skillSummary(item, locale),
@@ -127,6 +139,7 @@ const SKILL_STAGE_FILTER_JS = `(() => {
     const link = event.target.closest('a[data-stage-anchor]');
     if (!link) return;
     event.preventDefault();
+    if (link.getAttribute('aria-disabled') === 'true') return;
     const target = link.dataset.stageAnchor || '';
     const next = target && link.classList.contains('is-active') ? '' : target;
     apply(next);
@@ -162,13 +175,14 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
   const hero = renderLibraryHero({
     titleLead: copy.skills.titleLead(total),
     titleEmphasis: copy.skills.titleEmphasis,
+    liveCount: total,
     lede: copy.skills.lede,
     actions: [
       { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
     ],
     crumbs,
     locale,
-    after: `<form class="finder" data-finder role="search">
+    after: `<form class="finder" data-finder role="search"${locale === 'ja' ? '' : ` data-find-body="${escapeAttr(searchIndexRoute(locale))}"`}>
       ${renderFinder({ search: copy.skills.finder.search })}
     </form>`,
   })
@@ -185,7 +199,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
   <div class="wrap">
     <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="count" data-count-of="${escapeAttr(group.id)}">${group.items.length}</span></div>
     <p class="section-intro">${escapeText(localized(locale, group.intro))}</p>
-    <div${foldable ? ' data-fold-grid' : ''}>${renderCardGrid([...group.items.map((item) => skillCard(item, locale, group)), ...(extraCards[group.id] ?? []).map((card) => ({ ...card, find: findText(card.title, card.body), findMore: findText(localized(locale, group.label), localized(locale, group.intro)) }))], { foldAfter: foldable ? STAGE_FOLD_LIMIT : 0 })}</div>${moreBtn}
+    <div${foldable ? ' data-fold-grid' : ''}>${renderCardGrid([...group.items.map((item) => skillCard(item, locale, group)), ...(extraCards[group.id] ?? []).map((card) => ({ ...card, uncounted: true, find: findText(card.title, card.body), findMore: findText(localized(locale, group.label), localized(locale, group.intro)) }))], { foldAfter: foldable ? STAGE_FOLD_LIMIT : 0 })}</div>${moreBtn}
   </div>
 </section>`
   }).join('\n')
