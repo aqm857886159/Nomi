@@ -35,3 +35,8 @@ export function platformShiftKey(platform: string): '⇧' | 'Shift' {
 export function platformAltGlyph(platform: string): '⌥' | 'Alt' {
   return isMacPlatform(platform) ? '⌥' : 'Alt'
 }
+
+/** 事件层的「主修饰键」：Mac 的 ⌘ 或 Windows / Linux 的 Ctrl。提示里写哪个字看 `platformModifier`。 */
+export function hasPrimaryModifier(event: { metaKey: boolean; ctrlKey: boolean }): boolean {
+  return event.metaKey || event.ctrlKey
+}
