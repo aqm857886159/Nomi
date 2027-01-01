@@ -360,7 +360,6 @@ const lessonCss = `
 .lesson-shot details { grid-column: 2; min-width: 0; }
 @media (max-width: 760px) { .lesson-shot img { grid-row: auto; } .lesson-shot details { grid-column: 1 / -1; } }
 .lesson-shot h3 { color: var(--fg-primary); }
-.lesson-note { margin-top: var(--space-2); color: var(--fg-secondary); }
 .lesson figure { margin: 0; }
 .lesson figure img { width: 100%; height: auto; }
 `

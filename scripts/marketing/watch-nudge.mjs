@@ -83,7 +83,7 @@ const mainButton = (zh) => `<a class="button primary" href="${pack.href}" downlo
 /** 首屏：一颗主按钮，写明多大、里面有什么。原片包故意不放在这里。 */
 const heroExtra = (locale) => {
   const zh = locale === 'zh-CN'
-  return `<div class="actions">${mainButton(zh)}</div><p class="meta lesson-note">${zh
+  return `<div class="actions">${mainButton(zh)}</div><p>${zh
     ? '里面是成片、分镜表、提示词和模板、角色和场景图、两条没全用上的原片、声音出处。'
     : 'Inside: the film, shot list, prompts and template, character and set pictures, the two takes we could not fully use, and sound credits. The shot list and the pack’s guide page are in Chinese; the video prompts are in English.'}</p>`
 }
@@ -102,7 +102,7 @@ function sections(locale, { cueLink, next }) {
   ] : [
     ['miss-14', 'Shot 14: four hollows in the snow, five chicks in the air. The film uses just over the first second.', 'A bench with four hollows and five blue chicks flying above it.', 770],
     ['miss-08', 'Shot 8: fine at second 2, and by second 6 the paper courier has grown a human face. The film uses the first 4 seconds.', 'Two frames from one take. In the right one the puppet has a human face.', 688],
-  ]).map(([file, note, alt, height]) => `<figure><img class="shot" src="${media}${file}.jpg" alt="${escapeAttr(alt)}" width="780" height="${height}" loading="lazy"><figcaption class="meta lesson-note">${escapeText(note)}</figcaption></figure>`).join('')
+  ]).map(([file, note, alt, height]) => `<figure><img class="shot" src="${media}${file}.jpg" alt="${escapeAttr(alt)}" width="780" height="${height}" loading="lazy"><figcaption>${escapeText(note)}</figcaption></figure>`).join('')
   const list = shots.map((shot, i) => {
     const copy = shot[lang]
     const number = String(i + 1).padStart(2, '0')
@@ -111,7 +111,7 @@ function sections(locale, { cueLink, next }) {
       <img class="shot" src="${media}shot-${number}.jpg" alt="${escapeAttr(copy.title)}" width="360" height="640" loading="lazy">
       <div><h3 class="lesson-words">${escapeText(copy.title)}</h3>
         <p>${escapeText(copy.asked)}</p>
-        <p class="meta lesson-note">${escapeText(copy.camera)} · ${zh ? `成片 ${used} 秒 · 生成时要了 ${shot.generated} 秒` : `${used}s in the film · ${shot.generated}s generated`}</p></div>
+        <p>${escapeText(copy.camera)} · ${zh ? `成片 ${used} 秒 · 生成时要了 ${shot.generated} 秒` : `${used}s in the film · ${shot.generated}s generated`}</p></div>
       <details class="fold"><summary>${zh ? '当时发给模型的词' : 'The prompt sent to the model'}</summary><div class="fold-body" lang="en">${renderPromptBlock(shot.prompt, 'shot-prompt-' + number, locale)}</div></details>
       </div></li>`
   }).join('\n')
