@@ -199,7 +199,12 @@
     "eval:director": "tsx evals/director/run.ts",
     "eval:director:judge": "tsx evals/director/judge/run.ts",
     "measure:host-config-commit-window": "node scripts/measure-host-config-commit-window.mjs",
-    "mutation:check": "node scripts/mutation-check.mjs"
+    "four-checks:axe": "node tests/ux/fullcheck/report.mjs --axe-only",
+    "four-checks:vlm": "node scripts/vlm-layout-check.mjs",
+    "four-checks:mutation": "node scripts/mutation-check.mjs",
+    "four-checks:unit-merge": "node scripts/merge-unit-reports.mjs",
+    "four-checks:report": "node scripts/four-checks-digest.mjs",
+    "four-checks:run": "node scripts/four-checks-digest.mjs --run-mutation"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "2.16.0",
