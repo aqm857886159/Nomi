@@ -352,6 +352,7 @@ test('交叉合并有两个最佳共同祖先，画板和签字入口按 git mer
 
 test('分支并过主线、请求记着旧提交：只算自己改的；目标不是 main 或本机没有 origin/main 时照旧用请求记的', async () => {
   const { pushComparison } = await import('./pre-push-contracts.mjs')
+  const { comparisonTarget } = await import('./check-fresh-base.mjs')
   const { cwd, git, write, commit } = comparisonRepo()
   write('README.md', 'x\n')
   const recorded = commit('main when the request was opened')
@@ -364,8 +365,9 @@ test('分支并过主线、请求记着旧提交：只算自己改的；目标�
   git('merge', '-q', '--no-edit', 'trunk')
   const head = git('rev-parse', 'HEAD')
   const stale = { base: recorded, files: ['docs/mine.md', 'electron/theirs.ts'] }
-  assert.deepEqual(pushComparison(cwd, head, recorded, 'main'), stale, '本机没有 origin/main 时只能用请求记的')
+  const compare = (baseRefName) => pushComparison(cwd, head, comparisonTarget(cwd, { baseRefOid: recorded, baseRefName }))
+  assert.deepEqual(compare('main'), stale, '本机没有 origin/main 时只能用请求记的')
   git('update-ref', 'refs/remotes/origin/main', main)
-  assert.deepEqual(pushComparison(cwd, head, recorded, 'main'), { base: main, files: ['docs/mine.md'] })
-  assert.deepEqual(pushComparison(cwd, head, recorded, 'feat/below'), stale, '叠着的分支照请求记的目标比')
+  assert.deepEqual(compare('main'), { base: main, files: ['docs/mine.md'] })
+  assert.deepEqual(compare('feat/below'), stale, '叠着的分支照请求记的目标比')
 })

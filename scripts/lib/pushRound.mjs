@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { baseComparison, checkFreshBase, freshBaseRef } from '../check-fresh-base.mjs'
+import { baseComparison, checkFreshBase, comparisonTarget, freshBaseRef } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
 import { CORE_SMOKE_ADVISORY_CHECK_NAMES, LARGE_CHANGE_FILES } from '../validation-policy.mjs'
 import { isGitHubCommit } from './baseRevision.mjs'
@@ -95,7 +95,7 @@ function checkPushRound(branches, {
   }
   const ask = (args) => JSON.parse(read(args, { cwd, timeout: 20_000, killSignal: 'SIGKILL' }, { attempts: 2 }))
   const profile = onlyBranches ? pullProfile({ repo, branches, ask, log }) : {}
-  const target = profile.pullRequest?.baseRefOid ?? profile.baseRefOid
+  const target = comparisonTarget(cwd, profile.pullRequest ?? profile)
   checkBase(cwd, target)
   if (profile.draft) return profile
   for (const branch of branches) {
@@ -109,7 +109,7 @@ function checkPushRound(branches, {
     }
     const live = runs.find(run => run.status !== 'completed')
     if (live) {
-      const files = typeof changedFiles === 'function' ? changedFiles(target, profile.pullRequest?.baseRefName ?? profile.baseRefName) : changedFiles
+      const files = typeof changedFiles === 'function' ? changedFiles(target) : changedFiles
       checkLiveRound({ repo, branch, live, ask, cwd, log, target, size: files?.length ?? 0, ...rest })
     }
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })

@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
-import { prMergeBase } from './check-fresh-base.mjs'
+import { comparisonTarget, prMergeBase } from './check-fresh-base.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
@@ -55,9 +55,9 @@ function git(args, cwd = repoRoot) {
 }
 
 /** 分流时才知道真正的目标，按同一个起点挑门、查画板、判正文。 */
-export function pushComparison(cwd, head, target, targetBranch) {
+export function pushComparison(cwd, head, target) {
   try {
-    const base = prMergeBase(cwd, head, target, targetBranch)
+    const base = prMergeBase(cwd, head, target)
     const files = gitPaths(['diff', '--name-only', '--no-renames', base, head], { cwd })
     return { base, files }
   } catch (error) {
@@ -331,13 +331,12 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   }
   const inMain = (sha) => { try { git(['merge-base', '--is-ancestor', sha, 'origin/main']); return true } catch { return false } }
   const comparisons = new Map()
-  const compare = (target, targetBranch) => {
-    const key = `${targetBranch ?? ''}:${target ?? ''}`
-    if (!comparisons.has(key)) comparisons.set(key, pushComparison(repoRoot, headSha, target, targetBranch))
-    return comparisons.get(key)
+  const compare = (target) => {
+    if (!comparisons.has(target)) comparisons.set(target, pushComparison(repoRoot, headSha, target))
+    return comparisons.get(target)
   }
   const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, {
-    remoteUrl: argv[1], cwd: repoRoot, changedFiles: (target, targetBranch) => compare(target, targetBranch).files,
+    remoteUrl: argv[1], cwd: repoRoot, changedFiles: (target) => compare(target).files,
   })
   if (!decision.check) {
     console.error(`[pre-push] 跳过：${decision.reason}`)
@@ -352,9 +351,9 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   const pr = decision.draft ? null : resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
   // 手动提供的正文不能替换这次实际推往的远端分支目标。
   const recorded = [decision.pullRequest, decision, pr].find((source) => source?.baseRefOid)
-  const target = recorded?.baseRefOid ?? (hooked ? undefined : process.env.PR_JUDGEMENT_BASE_REF || undefined)
+  const target = comparisonTarget(repoRoot, recorded) ?? (hooked ? undefined : process.env.PR_JUDGEMENT_BASE_REF || undefined)
   let comparison
-  try { comparison = compare(target, recorded?.baseRefName) } catch (error) {
+  try { comparison = compare(target) } catch (error) {
     console.error(`[pre-push] BLOCKED：${error.message}`)
     blockContext.gates = ['pre-push:push-refs']
     return 1
