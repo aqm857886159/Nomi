@@ -791,12 +791,17 @@ test('spend routing is data-owned and source changes select journeys', () => {
     'tests/ux/agent-spend-stop-midway.walk.mjs',
     'tests/ux/core-smoke-spend-confirm.walk.mjs',
   ])
-  for (const file of ['electron/productionRun/productionPendingSpend.ts', 'src/workbench/generationCanvas/spend/SpendApprovalCard.tsx']) {
+  for (const file of [
+    'electron/productionRun/productionPendingSpend.ts', 'src/workbench/generationCanvas/spend/SpendApprovalCard.tsx',
+    'electron/submissionLedger.ts', 'electron/productionRun/submissionOutbox.ts',
+  ]) {
     assert.equal(classifyValidationPolicy([file]).journeys, true, file)
     assert.equal(classifyValidationPolicy([file]).spendWalks, true, file)
   }
   assert.equal(classifyValidationPolicy(['electron/capabilityCore/pendingSpendReferences.ts']).spendWalks, true)
-  assert.equal(classifyValidationPolicy(['scripts/validation-policy.mjs']).spendWalks, false)
+  for (const file of ['scripts/validation-policy.mjs', 'electron/submissionLedger.test.ts', 'electron/productionRun/submissionOutbox.test.ts']) {
+    assert.equal(classifyValidationPolicy([file]).spendWalks, false, file)
+  }
   assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).journeys, false)
 })
 

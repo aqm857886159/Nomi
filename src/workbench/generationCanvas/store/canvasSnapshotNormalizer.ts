@@ -34,6 +34,7 @@ import { isCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
 import { assetUrlForProductionPreview } from '../../../../electron/shared/productionPreviewUrl'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
 import { nodeRunOutcomePatch, projectNodeDisplay, retrievalReopenedPatch } from './nodeRunOutcome'
+import { isLiveGenerationStatus, isLiveRun } from './runRecordHelpers'
 
 /**
  * 重启收敛：磁盘里 status 仍是 running/queued 的节点 = 上次退出时正在生成（没活着的轮询循环了）。
@@ -51,7 +52,7 @@ function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'catego
     const converged = convergeRecoverableDisplay(node)
     return converged.status === 'recoverable' ? converged : convergeStuckMidFlightNode(converged)
   }
-  if (node.status !== 'running' && node.status !== 'queued') return node
+  if (!isLiveGenerationStatus(node.status)) return node
   // 这个窗口的提交口上还挂着这个节点的一笔请求（切项目再切回来，不是重启）：它不是幽灵，照旧在生成。
   if (isNodeSubmitInFlight(node.id)) return node
   // 本机处理（剪辑……）没有远端任务可续：进程随窗口一起没了，没人会再把这张卡写完。
@@ -62,7 +63,7 @@ function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'catego
   }
   const runs: GenerationNodeRunRecord[] = Array.isArray(node.runs) ? node.runs : []
   // 只收在跑的那条记录（D8）：最新那条要是已经结束（成功 / 失败），一个字不改。
-  const liveIndex = runs.findIndex((run) => run.status === 'running' || run.status === 'queued')
+  const liveIndex = runs.findIndex(isLiveRun)
   if (isProductionRunRecord(liveIndex >= 0 ? runs[liveIndex] : runs[0])) return node
   if (liveIndex >= 0 && isCanvasRunActiveInSession(runs[liveIndex]?.id)) return node
   if (liveIndex < 0 && runs.length) {

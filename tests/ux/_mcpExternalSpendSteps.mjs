@@ -122,7 +122,10 @@ export async function readConfirmedImage({ mcp, win, projectId, projectRoot, cap
   expect(observation.operation.presentations.at(-1).handOvers.map((item) => item.canvasRunId)).toEqual([runId])
   const gestures = await shotGestureReceipts(win, { projectId, projectRoot, capabilityDir, operationId })
   expect(gestures).toMatchObject([{ via: 'handover', canvasRunId: runId, receipts: [{ decidedBy: 'human:gesture' }] }])
-  const { artifacts } = toolData(await mcp.callTool('nomi_read', { target: 'run', projectId, leaseHandle, runId }))
+  // nomiOutcome 只有状态摘要，完整的产物清单在同一次读取的 nomiRunData。
+  const { nomiRunData } = toolData(await mcp.callTool('nomi_read', { target: 'run', projectId, leaseHandle, runId }))
+  expect(nomiRunData).toMatchObject({ runId })
+  const { artifacts } = nomiRunData
   expect(artifacts).toHaveLength(1)
   expect(artifacts[0].artifactId).toMatch(/\S/)
   const runs = readProductionRuns(projectRoot)

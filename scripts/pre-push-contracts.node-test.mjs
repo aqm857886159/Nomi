@@ -183,6 +183,27 @@ test('只改文档也执行全部本机检查和两组整套测试，不执行 c
   assert.match(stderr, /CI 才是最终裁判/)
 })
 
+test('手动指定已分叉的目标：词表、画板和改动检查都从真实共同祖先开始', () => {
+  commitChange(DOC_CHANGE)
+  const shared = git('rev-parse', 'HEAD')
+  write('docs/target.md', '只在目标分支')
+  git('add', 'docs/target.md')
+  commit('target side')
+  const target = git('rev-parse', 'HEAD')
+  git('checkout', '-q', '--detach', shared)
+  write('scripts/fake/check-new.mjs', fakeCommand('check:new') + `
+    const { VOCAB_BASE_REF, ROOT_CAUSE_BASE_REF, LINT_BASE_REF } = process.env
+    fs.appendFileSync(process.env.PREPUSH_CALLS, ['compared', VOCAB_BASE_REF, ROOT_CAUSE_BASE_REF, LINT_BASE_REF].join(' ') + '\\n')
+  `)
+  git('add', 'scripts/fake/check-new.mjs')
+  commit('topic side')
+  const { status, stderr, called } = prePush({ dispatched: false, env: {
+    PR_JUDGEMENT_BASE_REF: target, ROOT_CAUSE_BASE_REF: baseSha, VOCAB_BASE_REF: baseSha,
+  } })
+  assert.equal(status, 0, stderr)
+  assert.ok(called.includes(['compared', shared, shared, shared].join(' ')), called.join('\n'))
+})
+
 test('请求正文真的交到判据手里：带着本机路径就红并点名，去掉才绿', () => {
   commitChange(DOC_CHANGE)
   const leaked = prePush({ body: `${BODY}\n截图在 ${['', 'Users', 'someone', 'shot.png'].join('/')}` })

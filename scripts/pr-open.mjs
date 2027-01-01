@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { mergeBase } from './lib/baseRevision.mjs'
 import { PR_BODY_TEMPLATE } from './lib/prBodyBlockers.mjs'
 import { execGhWriteSync } from './lib/transientRetry.mjs'
 import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
@@ -77,6 +78,11 @@ async function open(argv) {
     NOMI_PR_BODY: body,
     PR_JUDGEMENT_CREATED_AT: new Date().toISOString(),
     ...(values.title ? { NOMI_PR_TITLE: values.title } : {}),
+  }
+  if (values.base !== undefined) {
+    const target = `refs/remotes/origin/${values.base}`
+    execFileSync('git', ['check-ref-format', target])
+    env.PR_JUDGEMENT_BASE_REF = mergeBase(process.cwd(), localHeadSha ?? 'HEAD', target)
   }
   // 开和改都只按推送档拦（密钥、本机路径、假运行号、缺老项目证据、明确不通过）。改的时候合并档照跑、照印还差什么，
   // 但不拦：「通过」要对着新头写，新头要先推，推送又看页面上的旧正文，这里再拦就三样互相等。真合并时云端「PR Body」检查会再核。

@@ -3,7 +3,7 @@
 // 这里在每个 PR 上用真 Chromium 量定稿那组数（样张：24px 图标，离框内沿上右各 4px，框线 1px）。
 import { expect, test } from 'vitest'
 import { chromium } from 'playwright'
-import { waitForVisualQuiescence } from './_assert.mjs'
+import { allOf, waitForVisualQuiescence } from './_assert.mjs'
 import { useBrowserFixture } from './_browserFixture.mjs'
 import { freshTailwindCss } from './_freshTailwindCss.mjs'
 
@@ -35,7 +35,7 @@ test('代码块：一层框、没有语言标题行，复制键 24px 贴在右�
     const approved = { copy: { width: 24, height: 24, fromRight: 5, fromTop: 5, insideBottom: true }, frames: 1, header: 'none' }
     expect(blocks).toEqual([approved, approved, approved])
     // 库的按钮外壳是 pointer-events-none，位置对了不等于点得到。
-    for (const key of await page.locator('[data-streamdown="code-block-copy-button"]').all()) await key.click()
+    for (const key of await allOf(page.locator('[data-streamdown="code-block-copy-button"]'), 3)) await key.click()
     const texts = await page.locator('[data-streamdown="code-block-body"]').allInnerTexts()
     expect(await page.evaluate(() => window.copied.map((text) => text.trim()))).toEqual(texts.map((text) => text.trim()))
     expect(texts).toHaveLength(3)

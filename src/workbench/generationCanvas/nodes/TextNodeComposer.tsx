@@ -29,6 +29,7 @@ import { cn } from '../../../utils/cn'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { findModelOptionByIdentifier, useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { TEXT_PROCESS_PRESET_IDS, TEXT_PROCESS_PRESET_LABEL_KEY, readTextProcessPreset, type TextProcessPresetId } from '../runner/textProcessPresets'
 import { canSendText, chosenTextGenMode, type TextGenMode } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -138,9 +139,8 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
   const nodeId = node.id
   const meta = (node.meta || {}) as Record<string, unknown>
-  const status = node.status || 'idle'
   // 改字、换模型、挂参考只看卡上的状态（排队时改了字，那一镜的同意会收回）；能不能再发一次连排队也算。
-  const running = status === 'queued' || status === 'running'
+  const running = isLiveGenerationStatus(node.status)
   const { busy, queued } = useGenerationNodeActivity(node)
   const queuedSend = useQueuedSendState(queued ? node.id : undefined)
   const sendBusy = busy && queuedSend !== 'send'

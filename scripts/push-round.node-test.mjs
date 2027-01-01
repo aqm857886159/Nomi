@@ -18,8 +18,8 @@ const updates = [
 
 const draftQuery = 'repos/example/nomi/pulls?state=open&per_page=100&head=' + encodeURIComponent('example:' + branch)
 
-const formalPull = { draft: false, number: 7, branch, repo: 'example/nomi', title: '正确标题', body: '目标分支正文', createdAt: '2026-12-26T00:00:00Z' }
-const ready = { check: true, pullRequest: { available: true, title: formalPull.title, body: formalPull.body, createdAt: formalPull.createdAt, source: `example/nomi#7（${branch}）` } }
+const formalPull = { draft: false, number: 7, branch, repo: 'example/nomi', title: '正确标题', body: '目标分支正文', createdAt: '2026-12-26T00:00:00Z', baseRefOid: 'b'.repeat(40) }
+const ready = { check: true, pullRequest: { available: true, title: formalPull.title, body: formalPull.body, createdAt: formalPull.createdAt, baseRefOid: formalPull.baseRefOid, source: `example/nomi#7（${branch}）` } }
 
 function decide({ read, drafts = () => [formalPull], refs = updates.filter((ref) => !ref.remoteRef.startsWith('refs/tags/')), ...options }) {
   return pushDecision(refs, 'a'.repeat(40), () => false, {
@@ -149,6 +149,19 @@ test('同名异仓、别的分支和坏字段，不得回退成本地草稿或�
   }
   const empty = decide({ read: () => '[]', drafts: () => [{ ...formalPull, body: null }] })
   assert.equal(empty.pullRequest.body, '')
+})
+
+test('单一目标带回可信基线，正文不能指定起点，正式请求缺失或伪造提交号必须拦截', () => {
+  const push = (changes) => decide({ drafts: () => [{ ...formalPull, body: 'PR_JUDGEMENT_BASE_REF=HEAD', ...changes }], read: () => '[]' })
+  assert.equal(push({}).pullRequest.baseRefOid, formalPull.baseRefOid)
+  assert.equal(push({ draft: true }).baseRefOid, formalPull.baseRefOid)
+  for (const baseRefOid of [undefined, 'HEAD', '0'.repeat(40)]) assert.equal(push({ baseRefOid }).pullRequest.required, true)
+  const targets = []
+  overLive({
+    checkBase: (_cwd, target) => targets.push(target),
+    changedFiles: (target) => { targets.push(target); return ['docs/notes.md'] },
+  })
+  assert.deepEqual(targets, [formalPull.baseRefOid, formalPull.baseRefOid])
 })
 
 // 一份请求的几轮：新的在前，每轮写红了哪几条（空 = 绿）。main 同理。

@@ -676,6 +676,13 @@ describe('closeElectronWithin', () => {
     expect(closes).toBe(1)
   })
 
+  test('窗口已关，退出期限的计时器不再拖住走查进程', async () => {
+    const pending = () => process.getActiveResourcesInfo().filter((kind) => kind === 'Timeout').length
+    const before = pending()
+    await closeElectronWithin({}, async () => undefined, 300)
+    expect(pending()).toBe(before)
+  })
+
   test('优雅关闭在上限内结束：什么都不杀', async () => {
     const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
     try {

@@ -220,9 +220,8 @@ export function priceOrUnknown(price: PriceTotalsPrinted, t: PriceTranslate): st
 }
 
 /** 花钱的那颗按钮：做什么 · 这一下约多少（「生成 10 条 · 约 9.08 积分」）；不要钱的只写做什么。 */
-export function actionWithPrice(action: string, price: PriceTotalsPrinted, t: PriceTranslate): string {
-  const said = priceOrUnknown(price, t)
-  return said ? `${action} · ${said}` : action
+export function actionWithPrice(action: string, price: string | null): string {
+  return price ? `${action} · ${price}` : action
 }
 
 /** 四种口径各写成什么字（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
@@ -241,6 +240,8 @@ function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCos
   return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
 }
 
+export { amountText as sendCostAmountText }
+
 /**
  * 开拍前几张确认卡上的数：每镜、定妆照、合计、上限都是目录里填的价，单位是点数。
  * 授权单上那个 `CNY` 是核对额度用的标签，不是这个数的单位，不拿来印。
@@ -255,12 +256,30 @@ export function composerEstimateText(price: VendorPriceQuote | VendorPriceRough,
   return t('generationCommon.composerB3.estimate', { amount: amountText(price, locale, unit, t) })
 }
 
-/** 画面上的合计只有这一个出口：粗估也当约价加进来。要不要点头、名额扣多少仍认 `sumPricesByUnit`（只在主进程用），那里粗估不算数。 */
-export function priceTotalsForDisplay(items: readonly PricedItem[]): PriceTotals {
-  return sumPricesByUnit(items.map((item) => {
-    const rough = printableRough(item.price)
-    return rough ? { ...item, price: { ...rough, kind: 'estimate' } as VendorPriceQuote } : item
+// takeCost 标出的实扣已经过 spentOf 校验，实扣 0 也要保留。只有询价才要求金额为正。
+type DisplayPriceItem = PricedItem & { readonly charged?: boolean }
+
+function previewTotals(items: readonly DisplayPriceItem[], purpose: 'display' | 'quoted'): PriceTotals {
+  return sumPricesByUnit(items.map((item): PricedItem => {
+    if (item.price?.kind === 'local' || (purpose === 'display' && item.charged)) return item
+    const price = purpose === 'display' ? printableCost(item.price) : printableQuote(item.price)
+    return { ...item, price: price?.kind === 'rough' ? { ...price, kind: 'estimate' } : price }
   }))
+}
+
+/** 只给人看的合计：有效粗估也按约价展示，原始报价不变。 */
+export function priceTotalsForDisplay(items: readonly DisplayPriceItem[]): PriceTotals {
+  return previewTotals(items, 'display')
+}
+
+/** 批量条和权限菜单等报价回来再显示，询价中不印「价未知」。 */
+export function previewTotalsWhenReady(items: readonly PricedItem[] | undefined): PriceTotals | null {
+  return items ? priceTotalsForDisplay(items) : null
+}
+
+/** 只计正式报价。粗估不能作为判断资金是否充足的依据。 */
+export function quotedPriceTotals(items: readonly PricedItem[]): PriceTotals {
+  return previewTotals(items, 'quoted')
 }
 
 /** 每种单位平常印到小数点后几位（更小的按两位有效数字）；和上面三个印法同一把尺子。 */

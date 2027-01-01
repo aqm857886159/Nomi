@@ -1,4 +1,5 @@
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { isLiveRun } from '../generationCanvas/store/runRecordHelpers'
 import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../generationCanvas/runner/nodeSubmitInFlight'
 import type { CanvasAdmission } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { DesktopProductionRunBridge } from '../../desktop/productionRunBridgeTypes'
@@ -68,7 +69,7 @@ export function synchronizeCanvasOpenRuns(projectId: string, entries: ReadonlyAr
     if (
       entry.reason === 'in_flight' &&
       isCanvasRunActiveInSession(entry.runRecordId) &&
-      (existingRun?.status === 'running' || existingRun?.status === 'queued')
+      isLiveRun(existingRun)
     ) {
       continue
     }

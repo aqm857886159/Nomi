@@ -1161,8 +1161,6 @@ export const zhOnboardingProviders = {
     scopeConfigured: '已配置',
     currentScope: '当前：{{scope}}',
     scopeDiscardTitle: '切换脚本范围？',
-    scopeDiscardMessage: '“{{scope}}”还有未保存的修改。切换后会丢失这些修改。',
-    scopeDiscardConfirm: '丢弃并切换',
     directDraft: {
       entryTitle: '已有可用的调用脚本？',
       entryHint: '直接登记一个模型，不等自动识别和验证。',
@@ -2482,8 +2480,6 @@ export const enOnboardingProviders = {
     scopeConfigured: 'Configured',
     currentScope: 'Current: {{scope}}',
     scopeDiscardTitle: 'Switch script scope?',
-    scopeDiscardMessage: '“{{scope}}” has unsaved changes. Switching will discard them.',
-    scopeDiscardConfirm: 'Discard and switch',
     directDraft: {
       entryTitle: 'Already have a working call script?',
       entryHint: 'Register one model directly without waiting for automatic discovery or verification.',

@@ -69,7 +69,7 @@ function ghCommand(args) {
   if (args[0] === 'release' && args[1] === 'download') return retryTransientSync(() => execFileSync('gh', args, options), { retryTimeouts: true, timeoutMs: options.timeout })
   return execGhWriteSync(args, options) // 公开写入只能试一次，不能自动重试
 }
-export function runRollout(argv, { gh = ghCommand, log = console.log } = {}) {
+export function runRollout(argv, { gh = ghCommand, log = console.log, manifest = releaseManifest, now = new Date() } = {}) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     dir: { type: 'string' }, percentage: { type: 'string' }, tag: { type: 'string' },
     repo: { type: 'string', default: 'aqm857886159/Nomi' }, yes: { type: 'boolean', default: false },
@@ -81,7 +81,9 @@ export function runRollout(argv, { gh = ghCommand, log = console.log } = {}) {
   if (action === 'prepare') {
     percentage(values.percentage)
     if (!values.dir || !/^v\d+\.\d+\.\d+$/.test(tag ?? '')) throw new Error('prepare 需要 --dir 和 --tag')
-    const plan = planMetadata(readFiles(values.dir), values.percentage, tag.slice(1), releaseManifest(tag))
+    // 发版日期只在这里写：就是真发布的这一天（UTC，和随后打的标签同一天）。full/pause 原样带着它。
+    const showcase = manifest(tag)
+    const plan = planMetadata(readFiles(values.dir), values.percentage, tag.slice(1), showcase && { ...showcase, releasedAt: now.toISOString().slice(0, 10) })
     log(JSON.stringify({ action, dir: values.dir, changes: plan.changes, apply: values.yes }, null, 2))
     if (values.yes) for (const [name, text] of Object.entries(plan.files)) fs.writeFileSync(path.join(values.dir, name), text)
     return plan

@@ -101,6 +101,8 @@ export const BOTTOM_LINE_RULES = Object.freeze([
       // 目录优先（重命名/搬家也兜得住）
       /^electron\/(?:tasks|vendor|billing|providerAdapter|productionRun)\//i,
       /^src\/workbench\/generationCanvas\/(?:runner|spend)\//i,
+      // 出站队列已在 productionRun 里。目录外的提交账本也决定重试能否再次扣费。
+      /^electron\/submissionLedger\.[cm]?[jt]s$/i,
       // 明确入口与通用扣费/报价/外发模式
       /^electron\/capabilityCore\/(?:appIntegrationCanvasShot|canvasResendDecision)\.[cm]?[jt]s$/i,
       /^electron\/shared\/canvas\/canvasResendDecide\.[cm]?[jt]s$/i,

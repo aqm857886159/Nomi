@@ -39,9 +39,10 @@ export function NomiAppProviders({ children }: { children: React.ReactNode }): J
         <MantineProvider theme={nomiTheme} cssVariablesResolver={nomiCssVariablesResolver} forceColorScheme={colorScheme} defaultColorScheme={colorScheme}>
           <ModalsProvider>
             <Notifications
-              className="pointer-events-none [&[data-position=top-right]]:grid [&[data-position=top-right]]:grid-cols-[minmax(0,1fr)] [&[data-position=top-right]]:gap-2 [&[data-position=top-right]]:!right-[min(max(12px,var(--nomi-toast-right-agent,0px),var(--nomi-toast-right-panel,0px)),max(12px,calc(100vw_-_356px)))] [body:has([data-shell-agent-layer][data-agent-form=dock])_&]:[--nomi-toast-right-agent:calc(var(--nomi-agent-dock-inset,var(--nomi-agent-dock-inset-default,406px))_+_12px)] [body:has([data-nomi-right-panel=model])_&]:[--nomi-toast-right-panel:344px] [body:has([data-nomi-right-panel=tasks])_&]:[--nomi-toast-right-panel:404px] [body:has([data-nomi-right-panel=director])_&]:[--nomi-toast-right-panel:calc(var(--nomi-director-side-width,320px)_+_24px)]"
+              data-nomi-notifications
+              className="pointer-events-none [&[data-position=top-right]]:grid [&[data-position=top-right]]:grid-cols-[minmax(0,1fr)] [&[data-position=top-right]]:gap-2 [&[data-position=top-right]]:!right-[min(max(12px,var(--nomi-toast-right-agent,0px),var(--nomi-toast-right-panel,0px),var(--nomi-toast-right-popup,0px)),max(12px,calc(100vw_-_356px)))] [body:has([data-shell-agent-layer][data-agent-form=dock])_&]:[--nomi-toast-right-agent:calc(var(--nomi-agent-dock-inset,var(--nomi-agent-dock-inset-default,406px))_+_12px)] [body:has([data-nomi-right-panel=model])_&]:[--nomi-toast-right-panel:344px] [body:has([data-nomi-right-panel=director])_&]:[--nomi-toast-right-panel:calc(var(--nomi-director-side-width,320px)_+_24px)]"
               style={{
-                top: notificationTopOffset,
+                top: `max(${notificationTopOffset}px, var(--nomi-toast-below-popup, 0px))`,
                 [AGENT_DOCK_INSET_DEFAULT_CSS_VAR]: `${DEFAULT_AGENT_DOCK_RIGHT_INSET}px`,
               } as React.CSSProperties}
               classNames={{ notification: 'pointer-events-auto !mt-0' }}

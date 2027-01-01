@@ -135,6 +135,7 @@ export type ComposerFooterSlots = {
   }
   /** 未连模型时最右「连接模型」主按钮的悬停说明（O1a-canvas entry.composer-connect）。 */
   connectTooltip?: string
+  onConnectModel?: () => void
   /** 已连接的原型号登记成别的类型时，保留生成钮进入类型诊断。 */
   kindMismatch?: boolean
   /** 只放流式布局放不下就整颗换行（分镜行最窄一档）；画布一行不换。 */
@@ -457,7 +458,7 @@ export default function InlineParameterBar({
         <ComposerBarYieldContext.Provider value={yieldContext}>{footer.trailing}</ComposerBarYieldContext.Provider>
         <span data-yield-action className="contents">
           {showFooterConnect ? (
-            <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} />
+            <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} onConnectModel={footer.onConnectModel} />
           ) : (
             <ComposerBarYieldContext.Provider value={yieldContext}>
               {sendConfig ? (
@@ -501,6 +502,7 @@ export default function InlineParameterBar({
       <CatalogStatusNote
         content={
           <EmptyModelCatalogControl
+            onConnectModel={footer?.onConnectModel}
             status={modelCatalogStatus.status}
             hideModel={hideModel}
             wrap={wrap}

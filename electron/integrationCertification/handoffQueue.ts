@@ -152,16 +152,23 @@ function notifyHandoffSubscribers(payload: unknown): void {
   }
 }
 
-export function enqueueIntegrationHandoff(
-  input: Omit<IntegrationHandoff, "requestId" | "createdAt"> & { requestId?: string; createdAt?: string },
-): IntegrationHandoff {
+export type HandoffRequest = Omit<IntegrationHandoff, "requestId" | "createdAt"> & {
+  requestId?: string;
+  createdAt?: string;
+  /** 同一工作流重试时沿用未确认的交接单。已确认过的单不能用旧编号复活。 */
+  reusePending?: boolean;
+};
+
+export function enqueueIntegrationHandoff(input: HandoffRequest): IntegrationHandoff {
   const entry = validateEntry({
     ...input,
     requestId: input.requestId || `handoff-${crypto.randomUUID()}`,
     createdAt: input.createdAt || new Date().toISOString(),
   });
   const state = readState();
-  const existing = state.entries.find((item) => item.requestId === entry.requestId);
+  const existing = state.entries.find((item) => item.requestId === entry.requestId ||
+    (input.reusePending && item.target === entry.target && item.ownerClientId === entry.ownerClientId &&
+      item.sessionId === entry.sessionId && item.revision === entry.revision));
   if (existing) return structuredClone(existing);
   state.entries.push(entry);
   if (state.entries.length > MAX_ENTRIES) state.entries.splice(0, state.entries.length - MAX_ENTRIES);

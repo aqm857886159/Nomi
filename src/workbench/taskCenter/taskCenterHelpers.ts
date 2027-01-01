@@ -10,6 +10,7 @@ import type {
   GenerationNodeRunRecord,
   GenerationNodeStatus,
 } from '../generationCanvas/model/generationCanvasTypes'
+import { isLiveGenerationStatus, isLiveRun } from '../generationCanvas/store/runRecordHelpers'
 import { finalsMadeFrom, sampleExpiry, sampleFactsOf, sampleFinalRetryOf, type SampleExpiry, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
 import { regionEditLandedSince } from '../generationCanvas/regionEdit/regionEditRuns'
 import { waitsForProvider } from '../generationCanvas/model/progressView'
@@ -104,7 +105,7 @@ export function persistedRunRowState(
   isLatestForNode: boolean,
 ): { group: TaskCenterGroup; outcome?: TaskCenterOutcome; recoverable: boolean } {
   const nodeStatus = node.status
-  if (run.status === 'running' || run.status === 'queued') {
+  if (isLiveRun(run)) {
     if (isLatestForNode && nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
     return { group: 'running', recoverable: false }
   }
@@ -256,7 +257,7 @@ function isRunStatusCompatibleWithEntry(
   nodeStatus: GenerationNodeStatus | undefined,
 ): boolean {
   if (entryState === 'cancelled') return runStatus === 'cancelled'
-  if (entryState === 'running') return runStatus === 'running' || runStatus === 'queued' || runStatus === 'recoverable'
+  if (entryState === 'running') return isLiveGenerationStatus(runStatus) || runStatus === 'recoverable'
   if (entryState === 'success') return runStatus === 'success'
   if (entryState === 'error') {
     if (runStatus === 'error' || runStatus === 'recoverable') return true
@@ -369,7 +370,7 @@ export function computeTodayLedger(
     if (!runs || runs.length === 0) continue
     let resultById: ReadonlyMap<string, GenerationNodeResult> | undefined
     for (const run of runs) {
-      if (isProductionRunRecord(run) || run.status === 'cancelled' || run.status === 'running' || run.status === 'queued' || run.status === 'recoverable') {
+      if (isProductionRunRecord(run) || run.status === 'cancelled' || isLiveRun(run) || run.status === 'recoverable') {
         continue
       }
       if (activeProjectId && run.projectId && run.projectId !== activeProjectId) continue

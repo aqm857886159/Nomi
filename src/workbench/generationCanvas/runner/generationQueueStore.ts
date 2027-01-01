@@ -347,7 +347,7 @@ export function beginSingletonBatch(nodeId: string, projectId: string, run?: One
 
 /** 这一条还没了结：在排队，或正在跑。 */
 export function isUnsettledQueueEntry(entry: Pick<GenerationQueueEntry, 'state'>): boolean {
-  return entry.state === 'queued' || entry.state === 'running'
+  return !isSettledState(entry.state)
 }
 
 /**

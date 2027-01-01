@@ -51,6 +51,14 @@ for (const file of fs.readdirSync(root).sort()) {
   if (/^(?:适用平台|平台|Platforms?)\s*[:：]/im.test(markdown) && notes.platforms === null) fail("「适用平台」写了但认不出平台（可用 Mac / Windows / Linux）");
 }
 
+// CHANGELOG 标题里的日期只能是真发布那天（site:refresh-releases 从标签读进 release-dates.json）。切版时还没发，不写。
+const headVersion = latestChangelog(changelog).version;
+const headDate = headVersion ? new RegExp(`^## v${headVersion.replaceAll(".", "\\.")}\\b.*(\\d{4}-\\d{2}-\\d{2})`, "m").exec(changelog)?.[1] : undefined;
+const releasedOn = headDate && JSON.parse(fs.readFileSync(path.resolve("marketing/data/release-dates.json"), "utf8")).dates[`v${headVersion}`];
+if (headDate !== releasedOn) {
+  problems.push(`CHANGELOG.md v${headVersion} 标题写了 ${headDate}，真发布日期是 ${releasedOn ?? "（还没发）"}：切版时不写日期`);
+}
+
 // 最新正式版即使只提交 CHANGELOG 或 Markdown，也不能绕开 PR 核对。历史清单沿用原供应商检查。
 if (latest && requiresPrAudit(latest) && !releases.has(latest)) releases.set(latest, null);
 for (const [version, showcase] of releases) {

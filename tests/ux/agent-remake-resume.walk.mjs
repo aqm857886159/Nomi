@@ -40,6 +40,7 @@ try {
   const { projectId, name } = await walk.newProject()
   await openCanvas(win)
   await dropCustomerFiles(win, projectId, customerFiles())
+  await waitForVisualQuiescence(win)
 
   let film
   const first = scriptTurn(walk.fixture, { label: 'first', marker: ASK, steps: [

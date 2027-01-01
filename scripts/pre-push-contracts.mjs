@@ -8,6 +8,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
+import { prMergeBase } from './check-fresh-base.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { pushBodyEnv, resolvePullRequestBody } from './lib/prBody.mjs'
@@ -50,13 +52,15 @@ function git(args, cwd = repoRoot) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
-/** origin/main...HEAD 的改动路径（-z，非 ASCII 路径不被转义）；取不到 = null。 */
-export function changedFiles() {
+/** 分流时才知道真正的目标，按同一个起点挑门、查画板、判正文。 */
+export function pushComparison(cwd, head, target) {
   try {
-    const base = git(['merge-base', 'HEAD', 'origin/main']).trim()
-    return git(['diff', '-z', '--name-only', '--no-renames', base, 'HEAD']).split('\0').filter(Boolean)
-  } catch {
-    return null
+    const base = prMergeBase(cwd, head, target)
+    const files = gitPaths(['diff', '--name-only', '--no-renames', base, head], { cwd })
+    return { base, files }
+  } catch (error) {
+    if (target) throw error
+    return { base: null, files: null }
   }
 }
 
@@ -248,11 +252,17 @@ async function runStructureTests(files) {
 }
 
 // Windows 原有的整批相关测试单跑 293 / 332 秒，超过 75 秒预算，交给云端。整套 Node 和结构测试不受这个平台差异影响。
-export function pushTasks(scripts, files, { platform = process.platform, guards = structureTests() } = {}) {
+export function pushTasks(scripts, files, { platform = process.platform, guards = structureTests(), base } = {}) {
   const checks = [...localChecks(scripts), { name: NODE_SUITE, argv: [NODE_SUITE_ENTRY] }]
+  // 和云端 Contracts 用同一个分叉点。各门只读自己的环境变量，不能继承上一轮的目标。
+  const env = {
+    NODE_TEST_CONTEXT: undefined,
+    LINT_BASE_REF: base, VOCAB_BASE_REF: base, EVIDENCE_BASE_REF: base,
+    ROOT_CAUSE_BASE_REF: base, PRIOR_ART_BASE_REF: base, DOOR_MAP_BASE_REF: base,
+  }
   const entries = checks.map(({ name, argv }) => ({
     name,
-    run: async () => ({ name, ...(await runNode(argv, { NODE_TEST_CONTEXT: undefined }, { name })) }),
+    run: async () => ({ name, ...(await runNode(argv, env, { name })) }),
   }))
   entries.push({ name: SCAN_GUARDS_GATE, run: () => runStructureTests(guards) })
   if (platform !== 'win32') {
@@ -304,8 +314,14 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     try { stdinText = fs.readFileSync(0, 'utf8') } catch { stdinText = '' }
   }
   const inMain = (sha) => { try { git(['merge-base', '--is-ancestor', sha, 'origin/main']); return true } catch { return false } }
-  const files = changedFiles()
-  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot, changedFiles: files })
+  const comparisons = new Map()
+  const compare = (target) => {
+    if (!comparisons.has(target)) comparisons.set(target, pushComparison(repoRoot, headSha, target))
+    return comparisons.get(target)
+  }
+  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, {
+    remoteUrl: argv[1], cwd: repoRoot, changedFiles: (target) => compare(target).files,
+  })
   if (!decision.check) {
     console.error(`[pre-push] 跳过：${decision.reason}`)
     return 0
@@ -316,15 +332,25 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 1
   }
 
-  if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
-  const entries = pushTasks(pkg.scripts, files)
+  const pr = decision.draft ? null : resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
+  // 手动提供的正文不能替换这次实际推往的远端分支目标。
+  const target = decision.pullRequest?.baseRefOid ?? decision.baseRefOid ?? pr?.baseRefOid
+    ?? (hooked ? undefined : process.env.PR_JUDGEMENT_BASE_REF || undefined)
+  let comparison
+  try { comparison = compare(target) } catch (error) {
+    console.error(`[pre-push] BLOCKED：${error.message}`)
+    blockContext.gates = ['pre-push:push-refs']
+    return 1
+  }
+  const { base, files } = comparison
+  if (files === null) console.error('[pre-push] 算不出与目标分支的差异（本地没有 origin/main？）——全部门岗都跑')
+  const entries = pushTasks(pkg.scripts, files, { base })
   const bodyGates = decision.draft ? [] : BODY_GATES
   const selected = [...entries.map(({ name }) => name), ...bodyGates]
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${selected.join('、')}`)
   if (process.platform === 'win32') console.error('[pre-push] Windows 相关 Vitest 由 CI 全量覆盖，本机仍跑结构测试和整套 Node。')
   // 优先复用分流时查到的正式请求，显式给的正文、文件或编号仍优先。推送档只提醒独立验收的报告链接。
   if (bodyGates.length) {
-    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
     if (!pr.available && (pr.required || !hooked)) {
       // 指定了来源却读不了 / gh 超时，或手动重跑却拿不到正文：明确报错退出，不能当「查过了」
       console.error(`[pre-push] BLOCKED：取不到 PR 正文：${pr.reason}。手动跑请给 NOMI_PR_BODY 或 NOMI_PR_BODY_FILE，或先写好 .tmp-pr-body.md`)
@@ -332,7 +358,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       return 1
     }
     const args = [path.join(repoRoot, 'scripts/check-pr-judgement.mjs')]
-    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push' }
+    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push', PR_JUDGEMENT_HEAD_REF: headSha, PR_JUDGEMENT_BASE_REF: base ?? '' }
     if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       args.push('--pr')

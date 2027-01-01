@@ -447,7 +447,9 @@ const PLAYWRIGHT_COUNT_NO_WAIT_MESSAGE = "locator.count() is a one-shot snapshot
 const AWAIT_COUNT_EXPR = 'AwaitExpression:matches([argument.type="CallExpression"][argument.callee.property.name="count"], [argument.type="CallExpression"][argument.callee.property.name="catch"][argument.callee.object.type="CallExpression"][argument.callee.object.callee.property.name="count"])'
 const NOT_IN_EXPECT_POLL = ':not(CallExpression[callee.object.name="expect"][callee.property.name="poll"] *)'
 const COUNT_IF_FAIL = ':matches([consequent.type="ThrowStatement"], [consequent.type="ExpressionStatement"][consequent.expression.type="CallExpression"][consequent.expression.callee.name=/^(record|fail)$/], [consequent.type="ExpressionStatement"][consequent.expression.type="CallExpression"][consequent.expression.callee.type="MemberExpression"][consequent.expression.callee.object.name=/^(failures|errors|issues)$/][consequent.expression.callee.property.name="push"], :has(BlockStatement.consequent > ThrowStatement), :has(BlockStatement.consequent > ExpressionStatement[expression.type="CallExpression"][expression.callee.name=/^(record|fail)$/]), :has(BlockStatement.consequent > ExpressionStatement[expression.type="CallExpression"][expression.callee.type="MemberExpression"][expression.callee.object.name=/^(failures|errors|issues)$/][expression.callee.property.name="push"]))'
+const BARE_ALL_MESSAGE = '裸 locator.all() 不等人：列表还没画出来时拿到 0 个，循环一次不进、走查不报错。要遍历用 tests/ux/_assert.mjs 的 allOf(locator, 确切个数)，勾一排框用 checkEvery(boxes, 个数)。'
 export const playwrightCountNoWaitSelectors = [
+  { selector: 'CallExpression[arguments.length=0][callee.property.name="all"]', message: BARE_ALL_MESSAGE },
   {
     selector: `IfStatement${NOT_IN_EXPECT_POLL}${COUNT_IF_FAIL} > UnaryExpression.test[operator="!"] > ${AWAIT_COUNT_EXPR}.argument`,
     message: PLAYWRIGHT_COUNT_NO_WAIT_MESSAGE,

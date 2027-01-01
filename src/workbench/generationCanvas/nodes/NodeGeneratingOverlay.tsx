@@ -8,7 +8,7 @@ import { GeneratingOverlay, GeneratingCancelButton } from './render/CardCommon'
 import { GenerationWaitingSurface } from './GenerationWaitingSurface'
 import { useGenerationFeedback } from '../../observability/useGenerationFeedback'
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
-import { selectIsNodeQueued, useGenerationQueueStore } from '../runner/generationQueueStore'
+import { useGenerationNodeActivity } from '../components/canvasProductionScope'
 import { requestTaskCancel } from '../runner/localTaskControl'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { taskCancelRoute } from '../model/taskCancelRoute'
@@ -27,9 +27,8 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
   // 改一块开着时归图上那个框和小条：图照常看得见，不盖等待面。
   const regionEditOwns = useRegionEditOwnsProgress(node)
   const saidElsewhere = sampleRowOwnsProgress(node) || regionEditOwns
-  const queuedInStore = useGenerationQueueStore((state) => selectIsNodeQueued(state, node.id))
-  const isGenerating = !isLocalOp && !isUploading && !saidElsewhere
-    && (queuedInStore || node.status === 'queued' || node.status === 'running')
+  const { busy } = useGenerationNodeActivity(node)
+  const isGenerating = !isLocalOp && !isUploading && !saidElsewhere && busy
   const [waiting, setWaiting] = React.useState(isGenerating)
   const finish = React.useCallback(() => setWaiting(false), [])
   React.useEffect(() => {

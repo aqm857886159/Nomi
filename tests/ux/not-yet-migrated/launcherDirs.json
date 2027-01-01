@@ -204,7 +204,6 @@
     "tests/ux/save-item-quarantine.walk.mjs",
     "tests/ux/screenshot-hotkey.walk.mjs",
     "tests/ux/send-cost-estimate.rehearsal.walk.mjs",
-    "tests/ux/shell-redesign.walk.mjs",
     "tests/ux/shot-cut-empty-states.walk.mjs",
     "tests/ux/shot-nodes-lifecycle.e2e.mjs",
     "tests/ux/shot-nodes-media.e2e.mjs",

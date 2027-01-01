@@ -26,7 +26,7 @@ node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEA
 
 ## 2. 唯一真源清单与多渠道内容写作
 
-1. **只写一份产品真源**：`docs/release-notes/vX.Y.Z.showcase.json`（真实版本、日期、双语短标题、一句话创作收益、2–4 张亮点卡、分组改进和有依据的反馈修复；禁用内部工程术语）。
+1. **只写一份产品真源**：`docs/release-notes/vX.Y.Z.showcase.json`（真实版本、双语短标题；不写日期，发版时 `release-rollout` 自己写，CHANGELOG 标题也不写日期、一句话创作收益、2–4 张亮点卡、分组改进和有依据的反馈修复；禁用内部工程术语）。
 2. **校验并导出双端**：
    ```sh
    node scripts/prepare-release-showcase.mjs vX.Y.Z --export-markdown docs/release-notes/vX.Y.Z.md
