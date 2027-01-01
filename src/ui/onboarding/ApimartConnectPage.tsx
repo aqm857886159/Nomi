@@ -346,9 +346,10 @@ export function ApimartConnectPage({
               : t('modelSetup.apimartVerification.returnLine', { origin: originLabel })}
           </p>
           {!lockingInput && (
-            <button
-              type="button"
-              className={cn(LINK, 'text-body-sm leading-5')}
+            <WorkbenchButton
+              size="sm"
+              variant="text"
+              className="text-body-sm font-normal leading-5 text-nomi-accent hover:underline"
               data-apimart-other-provider
               onClick={() => {
                 onBack()
@@ -356,7 +357,7 @@ export function ApimartConnectPage({
               }}
             >
               {t('onboardingProviders.apimartConnect.otherProvider')}
-            </button>
+            </WorkbenchButton>
           )}
         </div>
       </div>

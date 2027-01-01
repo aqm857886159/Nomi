@@ -82,6 +82,11 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
     const action = i18n.t('onboardingProviders.apimartConnect.otherProvider')
     expect(markup).toMatch(/<button[^>]*data-apimart-other-provider/)
     expect(stripTags(markup)).toContain(action)
+    for (const key of ['steps.signup.label', 'openSite']) {
+      const label = i18n.t('onboardingProviders.apimartConnect.' + key)
+      expect(label).toContain('APIMart')
+      expect(stripTags(markup)).toContain(label)
+    }
     expect(markup).toContain('data-apimart-open-site')
     expect(markup).toContain('data-apimart-paste-button')
   })

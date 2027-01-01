@@ -6,12 +6,12 @@ export const zhOnboardingProviders = {
     title: '接上模型，\n就能拍新画面',
     otherProvider: '已经有别家的账户？在这里接',
     steps: {
-      signup: { label: '注册', note: '已有账号直接登录' },
+      signup: { label: '注册 APIMart', note: '已有账号直接登录' },
       topup: { label: '充值', note: '先充值，用多少扣多少，没有月费。', refund: '没用完的，7 天内可以申请退' },
       createKey: { label: '建 Key 并复制', note: '一串 sk- 开头的字，Nomi 凭它用你的账户，只存在本机' },
     },
     returnToSentence: '连好以后自动回到你写的那句话，接着拍',
-    openSite: '打开官网',
+    openSite: '去 APIMart 官网',
     cantOpenTrigger: '打不开？',
     inviteNote: '这个链接带 Nomi 的推荐码。钱直接付给 APIMart，不经过 Nomi。',
     cantOpen: {
@@ -38,7 +38,6 @@ export const zhOnboardingProviders = {
     composerTooltipVideo: '接上视频模型就能出视频，通常只需几分钟。草稿会保留。',
     composerTooltipGeneric: '接上模型就能生成，通常只需几分钟。草稿会保留。',
     agentPointerBody: '接上模型就能写分镜、出图或出视频，通常只需几分钟。',
-    agentPointerTitle: '连接 APIMart',
   },
   handbook: {
     closeAria: '关闭上手手册',
@@ -1304,12 +1303,12 @@ export const enOnboardingProviders = {
     title: 'Connect a model\nto create new shots',
     otherProvider: 'Use another provider? Connect it here',
     steps: {
-      signup: { label: 'Sign up', note: 'Already have an account? Just log in' },
+      signup: { label: 'Sign up for APIMart', note: 'Already have an account? Just log in' },
       topup: { label: 'Top up', note: 'Prepaid, charged as you use it, no monthly fee. ', refund: 'Ask within 7 days to get back what you haven’t used' },
       createKey: { label: 'Create and copy a key', note: 'A string starting with sk-. Nomi uses your account with it, and it stays on this computer' },
     },
     returnToSentence: 'Once connected, you go back to the sentence you wrote and carry on',
-    openSite: 'Open site',
+    openSite: 'Visit APIMart',
     cantOpenTrigger: 'Can’t open it?',
     inviteNote: 'This link carries Nomi’s referral code. You pay APIMart directly; nothing goes through Nomi.',
     cantOpen: {
@@ -1336,7 +1335,6 @@ export const enOnboardingProviders = {
     composerTooltipVideo: 'Connect a video model in a few minutes. Your draft stays here.',
     composerTooltipGeneric: 'Connect a model in a few minutes. Your draft stays here.',
     agentPointerBody: 'Connect models for storyboards, images, or video. It usually takes a few minutes.',
-    agentPointerTitle: 'Connect APIMart',
   },
   handbook: {
     closeAria: 'Close quick-start guide',

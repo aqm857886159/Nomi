@@ -98,8 +98,10 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
         expect(hint, key).toContain(locale === 'zh-CN' ? '几分钟' : 'minutes')
       }
     }
+    const pointer = stripTags(renderWithTheme(<NoTextModelRecoveryCard initialRecoverable={null} />))
+    expect(pointer).toContain(i18n.t('onboardingProviders.entries.connectModel'))
+    expect(pointer).not.toMatch(/APIMart/i)
     for (const key of [
-      'onboardingProviders.entries.agentPointerTitle',
       'onboardingProviders.apimartConnect.pageTitle',
       'onboardingProviders.apimartConnect.keyInput.placeholder',
       'settings.modelsHome.platform',
@@ -191,7 +193,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     expect(pointerHtml).not.toContain('data-assistant-identity')
     expect(pointerHtml).not.toMatch(/<(input|textarea)\b/i)
     expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerBody'))
-    expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerTitle'))
+    expect(pointerText).toContain(i18n.t('onboardingProviders.entries.connectModel'))
 
     // 整块常驻面板装配后：面板头展示唯一活形象 NomiAgentFigure + Nomi 字标（软件标 [N] 退出面板头，面板内零重复身份头）
     const assembledPanelHtml = renderWithTheme(
