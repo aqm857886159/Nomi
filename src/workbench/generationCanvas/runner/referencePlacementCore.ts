@@ -343,6 +343,12 @@ function storyboardSequence(
     if (!frame || frame.designId !== meta.storyboardDesignId || frame.shotId !== meta.shotId) continue
     if (frame.frameId) byKey.set(frame.frameId, fill)
   }
+  // 两张画面卡是同一张图时只摆了一格：他排了两次就还是发两次。
+  for (const { frame, assetId, url } of connections) {
+    if (!frame?.frameId || byKey.has(frame.frameId) || frame.designId !== meta.storyboardDesignId || frame.shotId !== meta.shotId) continue
+    const fill = byAsset.get(assetId ?? identify(url ?? ''))
+    if (fill) byKey.set(frame.frameId, fill)
+  }
   // 画面按镜内顺序排在前，同一格里的参考图照原来的先后接在后面。少一张画面就不重排。
   const pictures = order.map(key => {
     if (typeof key !== 'number') return byKey.get(key)

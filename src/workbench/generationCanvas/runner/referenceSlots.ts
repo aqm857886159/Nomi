@@ -19,7 +19,7 @@ import { referenceAssetKindForNode, validateReferenceEdge, } from '../agent/refe
 import { DECLARED_ONLY_LAYOUT, genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from './nodeReferenceLayout'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { asUrl, findNodeResultUrl } from './referenceUrl'
-import { canvasReferenceAssets, nodeReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
+import { canvasReferenceAssets } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX } from '../agent/reconcile'
 import { validateEdgeKinds } from '../../../../electron/shared/canvas/edgeAdmission'
 import { isDerivedOutputPair } from '../model/derivedOutput'
@@ -93,7 +93,7 @@ export function referenceConnections(
     const source = nodesById.get(edge.source)
     const asset = source && referenceAssetKindForNode(source)
     if (!source || !asset || !isAdmittedEdge(source, target, edge)) return []
-    const assetId = nodeReferenceAssetId(source)
+    const assetId = canvasReferenceAssets(nodes).ofNode(source)
     return [{
       ...(assetId ? { assetId } : {}),
       ...(edge.mode ? { edgeMode: edge.mode } : {}),

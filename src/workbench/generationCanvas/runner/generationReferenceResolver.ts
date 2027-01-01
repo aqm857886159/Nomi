@@ -6,7 +6,7 @@ import { effectiveArchetypeMode, type ArchetypeModeResolution } from '../nodes/c
 import { isAdmittedEdge, referenceConnections, resolveReferencePlacement } from './referenceSlots'
 import type { ReferenceConnection } from './referencePlacementCore'
 import { asUrl, findNodeResultUrl, resolveReferenceUrl } from './referenceUrl'
-import { canvasReferenceAssets, nodeReferenceAssetId, type ReferenceAssetId, type ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
+import { canvasReferenceAssets, type ReferenceAssetId, type ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { resolveIndexedParameterReferenceAssignments } from '../model/parameterReferenceSlots'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
@@ -238,7 +238,7 @@ function resolveReferencesWithFrames(
   const nodesById = getNodesById(nodes)
   const assetIdOf = (sourceId: string | undefined) => {
     const source = sourceId ? nodesById.get(sourceId) : undefined
-    return source && nodeReferenceAssetId(source)
+    return source && canvasReferenceAssets(nodes).ofNode(source)
   }
   const edgesByTarget = getEdgesByTarget(edges)
   const nodeArchetype = archetypeForNode(node)

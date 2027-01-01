@@ -3,7 +3,7 @@ import type { ModelArchetype } from '../modelArchetypes'
 import { modeForInputs, readModePreference, type ModeInput } from '../modelArchetypes/modeForInputs'
 import { referenceDemandForEdge, referenceDemandForRole } from './edgeAdmission'
 import { firstFrameLeftEmpty, readArchetypeArray, readParkedReferences, readReferenceList } from './canvasReferenceList'
-import { canvasReferenceAssets, findNodeResultUrl, nodeReferenceAssetId, type ResultSource } from './canvasReferenceUrl'
+import { canvasReferenceAssets, findNodeResultUrl, type ResultSource } from './canvasReferenceUrl'
 
 type ModeNode = { id: string; kind: string; meta?: Record<string, unknown> } & ResultSource
 type InputGraph = {
@@ -31,7 +31,7 @@ export function collectModeInputs(node: Pick<ModeNode, 'id' | 'meta' | 'kind'>, 
     const input = referenceDemandForEdge(source, edge.mode)
     if (!input) continue
     const url = findNodeResultUrl(nodesById, edge.source)
-    const id = url && source ? nodeReferenceAssetId(source) ?? url : undefined
+    const id = url && source ? assets.ofNode(source) ?? url : undefined
     const prior = id ? linked.get(id) : undefined
     // 同一素材的副本连到同一用途只占一次。首尾帧用途不同，待生成的边还没有 URL，各自保留位置。
     if (prior?.some(other => other.asset === input.asset && other.slots === input.slots)) continue

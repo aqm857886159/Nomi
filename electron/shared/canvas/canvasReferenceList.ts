@@ -23,6 +23,7 @@
 import { resolveModelArchetype, type ArchetypeMode, type ArchetypeReferenceSlotKind } from '../modelArchetypes'
 import { imageListCapacity } from '../modelArchetypes/modeForInputs'
 import { REFERENCE_PARKED_KEY } from '../modelArchetypes/referenceKeys'
+import { originalBesidePreview } from './canvasReferenceUrl'
 import { referenceListFoldsLegacyKeys } from './edgeAdmission'
 
 /** 这份有序列表住的键（和参考数组槽的存储键同一个，旧数据里纯参考方式的节点因此不用迁移）。 */
@@ -65,6 +66,11 @@ function dedupe(values: readonly string[]): string[] {
   return [...new Set(values.filter(Boolean))]
 }
 
+/** 同一份列表里原图和它旁边的小图都在，就是同一张图：并成原图（画面张数、报价、发出都从这份列表读）。 */
+function onePerPicture(list: readonly string[]): string[] {
+  return dedupe(list.map((url) => originalBesidePreview(url, list) ?? url))
+}
+
 export function isImageUploadSlot(kind: ArchetypeReferenceSlotKind): boolean {
   return IMAGE_UPLOAD_SLOT_KINDS.has(kind)
 }
@@ -91,7 +97,7 @@ export function hasLegacyReferenceKeys(meta: Record<string, unknown> | undefined
  */
 export function readReferenceList(meta: Record<string, unknown> | undefined, mode?: Pick<ArchetypeMode, 'slots'> | null): string[] {
   const list = strings(meta?.[REFERENCE_LIST_KEY])
-  if (!meta || !hasLegacyReferenceKeys(meta)) return dedupe(list)
+  if (!meta || !hasLegacyReferenceKeys(meta)) return onePerPicture(list)
   // 驼峰和 snake 两个首帧键（尾帧同理）都存着、又不是同一张时，第一张按首帧排，另一张不丢——排进后面的旧图里（旧界面从没显示过它）。
   const firsts = dedupe(LEGACY_FIRST_KEYS.map((key) => text(meta[key])))
   const lasts = dedupe(LEGACY_LAST_KEYS.map((key) => text(meta[key])))
@@ -101,7 +107,7 @@ export function readReferenceList(meta: Record<string, unknown> | undefined, mod
     ...LEGACY_SINGLE_ALIASES.map((key) => text(meta[key])),
     ...LEGACY_ARRAY_ALIASES.flatMap((key) => strings(meta[key])),
   ]
-  return dedupe(modeShowsFramesFirst(mode) ? [...frames, ...list, ...aliases] : [...list, ...frames, ...aliases])
+  return onePerPicture(modeShowsFramesFirst(mode) ? [...frames, ...list, ...aliases] : [...list, ...frames, ...aliases])
 }
 
 /** 首帧格是不是「特意空着」（见 FIRST_FRAME_EMPTY_KEY）。旧数据里只存了尾帧、没存首帧，同样算。 */

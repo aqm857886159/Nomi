@@ -3,13 +3,13 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from './generationCanvasTypes'
 import { connectNodes } from './graphOps'
 import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
-import { canvasReferenceAssets, nodeReferenceAssetId, type ReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
+import { canvasReferenceAssets, type ReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 
 function currentSources(nodes: readonly GenerationCanvasNode[]) {
   const assets = canvasReferenceAssets(nodes)
   const byAsset = new Map<ReferenceAssetId, string>()
   for (const node of nodes) {
-    const id = nodeReferenceAssetId(node)
+    const id = assets.ofNode(node)
     if (id && !byAsset.has(id)) byAsset.set(id, node.id)
   }
   return (address: string) => {
@@ -63,7 +63,8 @@ export function migrateReferenceImageUrlsToEdges(
   edges: readonly GenerationCanvasEdge[],
 ): ReferenceImageUrlsMigration {
   const sourceFor = currentSources(nodes)
-  const assetOfNode = new Map(nodes.map(node => [node.id, nodeReferenceAssetId(node) ?? node.id]))
+  const { ofNode } = canvasReferenceAssets(nodes)
+  const assetOfNode = new Map(nodes.map(node => [node.id, ofNode(node) ?? node.id]))
   const pairOf = (edge: { source: string; target: string }) => JSON.stringify([assetOfNode.get(edge.source) ?? edge.source, edge.target])
 
   let nextEdges: GenerationCanvasEdge[] = [...edges]

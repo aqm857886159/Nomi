@@ -412,9 +412,7 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   const exactParameterInputs = comfyParameterContract(meta)
     ? projectReferenceFields(parameterReferenceInputs(meta, selection.references), parameterKeys, selection.resolve)
     : {}
-  const sentMentions = new Set(promptReferences.map(ref => typeof ref === 'string' ? ref : ref.url))
-  let mentionPosition = 0
-  const boundPrompt = mapReferenceMentions(rawPrompt, address => selection.bindMention(address, sentMentions, ++mentionPosition))
+  const boundPrompt = mapReferenceMentions(rawPrompt, selection.bindMention)
   const prompt = projectPromptForSend(boundPrompt, promptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
   // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。

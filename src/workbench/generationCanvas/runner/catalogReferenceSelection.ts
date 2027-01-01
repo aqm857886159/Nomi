@@ -1,4 +1,4 @@
-import { asUrl, type ReferenceAssetId, type ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
+import { asUrl, originalBesidePreview, type ReferenceAssetId, type ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
@@ -14,7 +14,8 @@ export type CatalogReferenceSelection = {
   readonly [REFERENCE_SELECTION]: true
   meta: Record<string, unknown>
   references: Partial<ResolvedGenerationReferences>
-  bindMention: (address: string, sent: ReadonlySet<string>, position: number) => string
+  /** 提示词里的 @ 换成和参考格同一套内部键；这次没带的那张由投影抹掉。 */
+  bindMention: (address: string) => string
   resolve: (bound: string) => string
 }
 
@@ -35,10 +36,14 @@ export function catalogReferenceSelection(
   const storedKeys = new Map<string, string>()
   const byKey = new Map<string, BoundReference>()
   const projectedPositions = new Map<string, number>()
+  const listed = readStringArray(meta.referenceImageUrls)
   const bind = (address: string, sourceId?: ReferenceAssetId, extractedOriginal?: string): string => {
-    const id = sourceId ?? assets.identify(address)
+    const id = sourceId ? assets.canonical(sourceId) : assets.identify(address)
     const original = address.trim()
     if (!original || (!id && !asUrl(original) && !original.startsWith('/'))) return address
+    // 列表里已经有它旁边那张原图：这个地址指的就是那一张。
+    const beside = id ? undefined : originalBesidePreview(original, listed)
+    if (beside) return bind(beside)
     const prior = id ? assetKeys.get(id) : storedKeys.get(original)
     if (prior) return prior
     const key = 'nomi-reference-slot:' + byKey.size
@@ -47,8 +52,9 @@ export function catalogReferenceSelection(
       byKey.set(key, { kind: 'asset', id, extractedOriginal })
     } else {
       storedKeys.set(original, key)
-      byKey.set(key, assets.isAmbiguous(original) ? { kind: 'ambiguous' }
-        : assets.isPreview(original) ? { kind: 'preview' } : { kind: 'legacy', original })
+      // 两张卡记着同一个原图地址不算认不出：地址本身就是要发的那张。只有小图要靠画布认回原图。
+      byKey.set(key, !assets.isPreview(original) ? { kind: 'legacy', original }
+        : assets.isAmbiguous(original) ? { kind: 'ambiguous' } : { kind: 'preview' })
     }
     return key
   }
@@ -106,12 +112,7 @@ export function catalogReferenceSelection(
   return {
     [REFERENCE_SELECTION]: true,
     meta: boundMeta,
-    bindMention: (address, sent, position) => {
-      if (assets.isAmbiguous(address)) throw referenceIssue(position, true)
-      const key = bind(address)
-      if (!sent.has(key)) throw referenceIssue(position)
-      return key
-    },
+    bindMention: address => bind(address),
     resolve,
     references: {
       ...raw,

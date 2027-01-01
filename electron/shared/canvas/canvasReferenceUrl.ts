@@ -71,6 +71,10 @@ export type ReferenceAssetIndex = Readonly<{
   original: (id: ReferenceAssetId) => string | undefined
   isPreview: (address: string) => boolean
   isAmbiguous: (address: string) => boolean
+  /** 这张卡现在显示的是哪一张图。 */
+  ofNode: (node: AssetNode) => ReferenceAssetId | undefined
+  /** 素材编号换成这张图在画布上唯一的那个编号。 */
+  canonical: (id: ReferenceAssetId) => ReferenceAssetId
 }>
 
 const referenceAssetsByGraph = new WeakMap<readonly AssetNode[], ReferenceAssetIndex>()
@@ -83,7 +87,7 @@ function resultAssetId(nodeId: string, result: ReferenceResult): ReferenceAssetI
   if (result.id) return ('result:' + JSON.stringify([nodeId, result.id])) as ReferenceAssetId
 }
 
-export function nodeReferenceAssetId(node: AssetNode): ReferenceAssetId | undefined {
+function nodeReferenceAssetId(node: AssetNode): ReferenceAssetId | undefined {
   const result = resultUrl(node.result) ? node.result : node.history?.[0]
   return result ? resultAssetId(node.id, result) : undefined
 }
@@ -96,12 +100,7 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
   const originalById = new Map<ReferenceAssetId, string>()
   const previews = new Set<string>()
   const knownOriginals = new Set<string>()
-
-  const addAlias = (address: string, id: ReferenceAssetId) => {
-    if (!address) return
-    const previous = idsByAddress.get(address)
-    idsByAddress.set(address, previous === undefined || previous === id ? id : null)
-  }
+  const records: Array<{ result: ReferenceResult; id?: ReferenceAssetId; source: string; provider: string; preview: string }> = []
 
   for (const node of nodes) {
     for (const result of [node.result, ...(node.history ?? [])]) {
@@ -112,6 +111,7 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
       const original = [source, provider].find(address => address && !isCanvasPreviewAddress(address))
       const id = resultAssetId(node.id, result)
 
+      records.push({ result, id, source, provider, preview })
       if (preview && preview !== original) previews.add(preview)
       if (original) knownOriginals.add(original)
       if (!id) continue
@@ -119,16 +119,28 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
       if (original && (!prior || (original.startsWith('nomi-local:') && !prior.startsWith('nomi-local:')))) {
         originalById.set(id, original)
       }
-      addAlias(source, id)
-      addAlias(provider, id)
-      // A poster can't acquire the identity of a video or an audio asset.
-      if (result.type !== 'video' && result.type !== 'audio') addAlias(preview, id)
-      for (const alias of result.referenceAliases ?? []) {
-        const address = asUrl(alias)
-        if (!address) continue
-        previews.add(address)
-        addAlias(address, id)
-      }
+    }
+  }
+  const canonical = samePictures(originalById, records)
+
+  const addAlias = (address: string, own: ReferenceAssetId) => {
+    const id = canonical(own)
+    if (!address) return
+    const previous = idsByAddress.get(address)
+    idsByAddress.set(address, previous === undefined || previous === id ? id : null)
+  }
+
+  for (const { result, id, source, provider, preview } of records) {
+    if (!id) continue
+    addAlias(source, id)
+    addAlias(provider, id)
+    // A poster can't acquire the identity of a video or an audio asset.
+    if (result.type !== 'video' && result.type !== 'audio') addAlias(preview, id)
+    for (const alias of result.referenceAliases ?? []) {
+      const address = asUrl(alias)
+      if (!address) continue
+      previews.add(address)
+      addAlias(address, id)
     }
   }
 
@@ -143,7 +155,12 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
 
   const index: ReferenceAssetIndex = {
     identify,
-    original: id => originalById.get(id),
+    original: id => originalById.get(canonical(id)),
+    canonical,
+    ofNode: node => {
+      const id = nodeReferenceAssetId(node)
+      return id && canonical(id)
+    },
     isAmbiguous: address => idsByAddress.get(address.trim()) === null,
     isPreview: address => {
       const url = address.trim()
@@ -152,6 +169,33 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
   }
   referenceAssetsByGraph.set(nodes, index)
   return index
+}
+
+/**
+ * 同一张图只给一个编号：同一份本机文件是一张；手上只有网址的，同一个网址是一张（供应商也只会拿到一样的两份），
+ * 本机文件登记的来源网址对得上就归到那份文件。两份不同的本机文件登记着同一个网址时认不出是哪份，只有网址的不归它们。
+ */
+function samePictures(
+  originalById: ReadonlyMap<ReferenceAssetId, string>,
+  records: ReadonlyArray<{ id?: ReferenceAssetId; source: string; provider: string }>,
+): (id: ReferenceAssetId) => ReferenceAssetId {
+  const holder = new Map<string, ReferenceAssetId>()
+  for (const [id, original] of originalById) if (!holder.has(original)) holder.set(original, id)
+  const fromFile = new Map<string, ReferenceAssetId | null>()
+  for (const { id, source, provider } of records) {
+    const local = id && originalById.get(id)
+    if (!local?.startsWith('nomi-local:')) continue
+    const file = holder.get(local)!
+    for (const web of [source, provider]) {
+      if (!web || web.startsWith('nomi-local:')) continue
+      const claimed = fromFile.get(web)
+      fromFile.set(web, claimed === undefined || claimed === file ? file : null)
+    }
+  }
+  return id => {
+    const original = originalById.get(id)
+    return original === undefined ? id : fromFile.get(original) ?? holder.get(original) ?? id
+  }
 }
 
 const withoutExtension = (path: string): string => path.replace(/\.[^./]+$/, '')
