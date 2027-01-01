@@ -86,7 +86,7 @@
     "electron/shared/agentCapabilities/timelineRead.ts": ["duplicates"],
     "electron/shared/canvas/shotTable.ts": ["duplicates"],
     // 理由：用 @ts-expect-error 断言「这个模块已被删除」，导入解析不了正是测试想要的。
-    "src/workbench/project/projectActionIssuance.contract.test.ts": ["unresolved"],
+    "src/workbench/project/projectActionIssuance.contract.structure.test.ts": ["unresolved"],
     // 理由：探针被复制进 git archive 解出的旧发布版源码树里运行，相对路径指向那棵树。
     "scripts/fixtures/storyboardTableReleaseWriter.probe.ts": ["unresolved"],
     // 理由：Vite 页面里的 URL 路径，对应走查运行时生成的 .baseline 目录，不是磁盘模块。

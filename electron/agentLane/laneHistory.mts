@@ -80,7 +80,7 @@ export async function openLaneHistory(
       },
     };
     const buildProjection = () => ({
-      ...projectLaneSnapshot(snapshot, modelFacts, undefined, history.entries(), history.previousInputId(), options.attachments),
+      ...projectLaneSnapshot(snapshot, modelFacts, undefined, history.projection(), options.attachments),
       history: history.state(),
       ...(readError ? { readError } : {}),
     });

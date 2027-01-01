@@ -197,6 +197,8 @@ describe('project upload content identity', () => {
     const context = await captureAssetWriteContext('one', undefined, undefined, controller.signal)
     const seen: number[] = []
     const copy = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(Object.assign(new Error('cross-device'), { code: 'EXDEV' }))
+    // mac 的克隆走系统 cp，拦不到；这里要验的是整份拷贝那条路。
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     try {
       await expect(copyAssetFile('one', source, 'clip.wav', 'audio/wav', { kind }, null, context, {
         onCopyProgress(copied, total) {
@@ -205,7 +207,7 @@ describe('project upload content identity', () => {
         },
       })).rejects.toMatchObject({ name: 'AbortError' })
       expect(copy).toHaveBeenCalledWith(source, expect.any(String), fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE_FORCE)
-    } finally { copy.mockRestore() }
+    } finally { copy.mockRestore(); platform.mockRestore() }
     expect(seen.some(n => n > 0)).toBe(true)
     expect(seen).not.toContain(original.length)
     expect(fs.readFileSync(source).equals(original)).toBe(true)

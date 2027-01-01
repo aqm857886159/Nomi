@@ -395,11 +395,13 @@ export const zhOnboardingProviders = {
   knownVendors: {
     apimart: {
       tagline: '一个 key，解锁全部预置模型',
+      homeHint: '还没连 · 一个账户：图片、视频、配乐、Agent',
       promoText: '如果你愿意，可以用我们的链接注册；不愿意也可以直接去官方注册。',
       promoCta: '用我们的链接',
     },
     metaso: {
       tagline: 'MiniMax-H3、HappyWan、Seedance 2.0 / 2.5 视频与生图',
+      homeHint: '还没连 · 能出视频和图，不能写字',
       credentialPlaceholder: '粘贴秘塔 AI H3 API Key',
       credentialHint:
         '在秘塔 H3 控制台获取 API Key，保存时只验证凭据并读取可用余额，不发起生成请求。凭证本地加密存储。',
@@ -1695,11 +1697,13 @@ export const enOnboardingProviders = {
   knownVendors: {
     apimart: {
       tagline: 'One key unlocks every preset model',
+      homeHint: 'Not connected · One account for images, video, music and your agent',
       promoText: 'You can register with our link if you like, or go directly to the official website.',
       promoCta: 'Use our link',
     },
     metaso: {
       tagline: 'MiniMax-H3, HappyWan, Seedance 2.0 / 2.5 video & image generation',
+      homeHint: 'Not connected · Video and images, no text',
       credentialPlaceholder: 'Paste your Metaso AI H3 API Key',
       credentialHint:
         'Create an API Key in the Metaso H3 console. Saving only verifies credentials and reads your account balance without starting a generation. Credentials are encrypted locally.',

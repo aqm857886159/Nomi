@@ -51,7 +51,7 @@
     "tests": [
       "electron/productionRun/submissionIntent.test.ts",
       "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts",
-      "electron/spendTokenDoors.census.test.ts",
+      "electron/spendTokenDoors.census.structure.test.ts",
       "electron/spendPorts.matrix.test.ts"
     ]
   },
@@ -386,7 +386,7 @@
     "electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts",
     "electron/integrationCertification/runtimeComfyReconcile.test.ts",
     "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts",
-    "electron/spendTokenDoors.census.test.ts"
+    "electron/spendTokenDoors.census.structure.test.ts"
   ],
   "class_regression_tests": [
     "electron/spendPorts.matrix.test.ts",
@@ -395,7 +395,7 @@
     "electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts",
     "electron/integrationCertification/runtimeComfyReconcile.test.ts",
     "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts",
-    "electron/spendTokenDoors.census.test.ts"
+    "electron/spendTokenDoors.census.structure.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",

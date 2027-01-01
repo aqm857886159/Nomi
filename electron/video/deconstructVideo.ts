@@ -36,7 +36,7 @@ import { firstString, trim } from "../jsonUtils";
 // 旧分支从 agentChatV2 import 已失效，port 时改指真源（docs/ARCHITECTURE-NOW 的「文本大脑」判据同一处）。
 import { resolveVisionLeg, type VisionLegIdentity } from "./deconstructVisionLeg";
 import type { AppBatchOrigin } from "../productionRun/appSpendDecision";
-import { openDeconstructBatch, shotReadingOf, type DeconstructBatch } from "./deconstructSpend";
+import { openDeconstructBatch, quoteDeconstructBatch, shotReadingOf, type DeconstructBatch } from "./deconstructSpend";
 import { explainedMessageOf } from "../shared/generationDefiniteSendRefusal";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { desktopT } from "../i18n";
@@ -53,6 +53,8 @@ export type DeconstructVideoPayload = {
   projectId: string;
   /** IPC 的请求号：主进程按「发送方:requestId」登记这次拆解，取消口按它撤（缺了主进程直接拒）。 */
   requestId?: string;
+  /** 继续拆时，点击的按钮上那一批的报价。 */
+  resumeQuoteId?: string;
   /** 切点灵敏度；不传则采用 detectShotCuts 检出的全部切点。 */
   threshold?: number;
   /** 每镜取几帧，默认 3。调到 1 = 省钱档（会漏快闪字幕）。 */
@@ -281,13 +283,8 @@ function savedShotForRetry({ shotIndexes, retryShotRange }: DeconstructVideoPayl
   return { index, startSeconds, endSeconds };
 }
 
-async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructResponse> {
-  const { signal } = options;
-  // 取消之后不再报进度：表已经是「已取消」，迟到的阶段不该把它演回「进行中」。
-  const onPhase = (phase: 0 | 1 | 2, detail?: string): void => { if (!signal.aborted) options.onPhase?.(phase, detail); };
-  const onReading = (reading: DeconstructionReading): void => { if (!signal.aborted) options.onReading?.(reading); };
+async function planDeconstruction(payload: DeconstructVideoPayload, signal: AbortSignal) {
   stopIfCancelled(signal);
-  onPhase(0);
   const { videoUrl, projectId } = payload;
   if (!trim(videoUrl)) throw new DeconstructError("缺少源视频地址");
   if (!trim(projectId)) throw new DeconstructError("缺少 projectId");
@@ -347,18 +344,40 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     const frameSeconds = sampleSecondsForShot(shot, framesPerShot);
     return { shot, frameSeconds, prompt: buildShotAnalysisPrompt(shot, frameSeconds.length, columns) };
   });
+  const batchPlan = {
+    projectId, nodeId, videoUrl, vision: visionIdentity,
+    // 已经有现成的字幕就不用再买一次转写，也不该算进问他的那几次里。
+    transcribe: transcribeLeg && !hasTranscript(projectId, videoUrl) ? transcribeLeg : null,
+    shots: plans.map(({ shot, prompt, frameSeconds }) => ({ index: shot.index, prompt, frameSeconds })),
+    again: Boolean(payload.shotIndexes),
+    signal,
+  };
+  return { batchPlan, plans, columns, boundaries, cutCoverage, targets, sourceHasAudio, wantsDialogue, transcribeLeg, durationSeconds };
+}
+
+/** 继续拆的只读问价：和真拆解一样选模型、切镜、查字幕、翻账，不领单也不弹卡。 */
+export async function quoteDeconstruction(payload: DeconstructVideoPayload, signal: AbortSignal) {
+  const { batchPlan } = await planDeconstruction(payload, signal);
+  return quoteDeconstructBatch(batchPlan);
+}
+
+async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructResponse> {
+  const { signal } = options;
+  // 取消之后不再报进度：表已经是「已取消」，迟到的阶段不该把它演回「进行中」。
+  const onPhase = (phase: 0 | 1 | 2, detail?: string): void => { if (!signal.aborted) options.onPhase?.(phase, detail); };
+  const onReading = (reading: DeconstructionReading): void => { if (!signal.aborted) options.onReading?.(reading); };
+  stopIfCancelled(signal);
+  onPhase(0);
+  const { videoUrl, projectId } = payload;
+  const { batchPlan, plans, columns, boundaries, cutCoverage, targets, sourceHasAudio, wantsDialogue, transcribeLeg, durationSeconds } =
+    await planDeconstruction(payload, signal);
   // 转写在本机跑时那句「下到哪了 / 听到哪了」。画面还在读时先收着：他只看一行，那一行说读到第几镜。
   let speechDetail: string | undefined;
   let visionDone = false;
   // 报价卡之前、点头之后各看一眼：已取消就不弹卡；卡上确认与取消同时到，也不发。
   stopIfCancelled(signal);
   const batch = await openDeconstructBatch({
-    projectId, nodeId, videoUrl, vision: visionIdentity,
-    // 已经有现成的字幕就不用再买一次转写，也不该算进问他的那几次里。
-    transcribe: transcribeLeg && !hasTranscript(projectId, videoUrl) ? transcribeLeg : null,
-    shots: plans.map(({ shot, prompt, frameSeconds }) => ({ index: shot.index, prompt, frameSeconds })),
-    again: Boolean(payload.shotIndexes),
-    origin: options.origin, signal,
+    ...batchPlan, origin: options.origin, resumeQuoteId: payload.resumeQuoteId,
     // 过了闸的那一次照常发出、照常结算（在途不断开），取消时只记「已发或未知」几次。
     count: { quoted: (calls) => { receipt.quotedCalls = calls; }, admitted: () => { receipt.sentOrUnknown += 1; } },
     onSpeechDetail: (detail) => {

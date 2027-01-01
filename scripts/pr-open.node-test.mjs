@@ -28,6 +28,7 @@ function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
     git('-c', 'user.name=Test', '-c', 'user.email=fixture@example.com', 'commit', '-qm', 'fixture')
   }
   git('init', '-q')
+  git('checkout', '-q', '-b', 'fix/637-fixture')
   fs.mkdirSync(path.dirname(path.join(cwd, ROUTING_FILE)), { recursive: true })
   fs.copyFileSync(path.resolve(import.meta.dirname, '..', ROUTING_FILE), path.join(cwd, ROUTING_FILE))
   fs.writeFileSync(path.join(cwd, 'docs/engineering/self-written.json'), '{"entries":[]}\n')
@@ -178,7 +179,7 @@ test('pr:open 明确给出目标时优先按该分支判断，缺目标不调用
 
 test('pr:open Ready PR 只开请求、不挂自动合并，告诉接下来用 merge:pr', () => {
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
-  const branch = 'fix/keep-original-version-size'
+  const branch = 'fix/12-keep-original-version-size'
   const old = run.git('rev-parse', 'origin/main').trim()
   // 从当前工作树推 HEAD:refs/heads/... 后，同名本地分支仍在旧提交；判据认当前工作树的提交。
   run.git('update-ref', `refs/heads/${branch}`, old)
@@ -233,4 +234,17 @@ test('pr:open 开正式请求先在本机跑整套检查，不过就不开；草
   assert.match(red.output, /整套检查没过，没开请求/)
   assert.deepEqual(run(FIVE_LINE_BODY, ['create', '--draft'], { full: 1 }).order, ['gh pr create'])
   assert.deepEqual(run(FIVE_LINE_BODY, ['edit', '2134'], { full: 1 }).order, ['gh pr edit'])
+})
+
+test('pr:open 新开请求要分支名带单号；改已有请求不查', () => {
+  const run = fixture()
+  run.git('checkout', '-q', '-b', 'fix/keep-0-25-2')
+  for (const args of [['create'], ['create', '--draft'], ['create', '--head', 'someone:chore/no-number']]) {
+    const blocked = run(FIVE_LINE_BODY, args)
+    assert.equal(blocked.status, 1, blocked.output)
+    assert.deepEqual(blocked.order, [])
+    assert.match(blocked.output, /没开请求[\s\S]*fix\/637-短名[\s\S]*先开一张单/)
+  }
+  assert.equal(run(FIVE_LINE_BODY, ['edit', '2134']).status, 0)
+  assert.equal(run(FIVE_LINE_BODY, ['create', '--draft', '--head', 'someone:fix/637-name']).status, 0)
 })

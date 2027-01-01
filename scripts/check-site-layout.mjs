@@ -20,7 +20,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { listHtmlFiles, readRelative } from './marketing/html-scan.mjs'
+import { isStandalonePage, listHtmlFiles, readRelative } from './marketing/html-scan.mjs'
 import { baseRoute } from './marketing/routes.mjs'
 import { listSitePages, startStaticServer } from './check-site-orphan-lines.mjs'
 import { foundationProblems, probeFoundation, rawPageStyles, rawStyleValues } from './lib/siteStyleRules.mjs'
@@ -209,10 +209,11 @@ async function main() {
   const all = listSitePages(siteDir)
   const isDocs = (page) => /^\/docs(?:[./]|$)/.test(baseRoute(page))
   // 样式这把尺子连技能附属资料小页也扫：它们不量版面，但用的是同一份样式。
-  const styled = listHtmlFiles(repoRoot).filter((file) => !isDocs(file.replace(/^marketing/, '')))
+  const siteFiles = listHtmlFiles(repoRoot).filter((file) => !isStandalonePage(file))
+  const styled = siteFiles.filter((file) => !isDocs(file.replace(/^marketing/, '')))
   const raw = rawStyleProblems(styled, (file) => readRelative(repoRoot, file), fs.readFileSync(path.join(repoRoot, DOCS_CSS), 'utf8'))
   const measured = all.filter((page) => isDocs(page) || isGeneratedPage(page))
-  const titlePages = listHtmlFiles(repoRoot).map((file) => file.replace(/^marketing/, ''))
+  const titlePages = siteFiles.map((file) => file.replace(/^marketing/, ''))
   const { rows, foundation, letters } = await measureLayout({ siteDir, pages: measured, titlePages })
   const pairs = pairProblems(rows)
   if (!rows.length) pairs.push('没有量到任何图文两栏：首页的分镜步骤和下载区本该有')

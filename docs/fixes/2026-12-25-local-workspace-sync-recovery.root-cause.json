@@ -711,7 +711,7 @@
     "electron/workspace/workspaceSyncBatch.test.ts",
     "electron/workspace/workspaceReadBoundary.test.ts",
     "electron/projects/projectLocation.matrix.test.ts",
-    "electron/projects/projectLocation.oldUser.test.ts",
+    "electron/projects/projectLocation.oldUser.structure.test.ts",
     "src/workbench/project/projectRepository.workspace.test.ts",
     "src/workbench/library/ProjectSyncBadge.test.ts",
     "src/workbench/library/projectSyncInspectScheduler.test.ts",

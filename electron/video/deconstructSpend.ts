@@ -8,7 +8,7 @@ import { firstString, isJsonRecord, parseLooseJsonObject } from "../jsonUtils";
 import { runTask, type TaskResult } from "../runtime";
 import { readProject } from "../projects/repository";
 import { answeredSubmissionFailure } from "../outboundDispatchEvidence";
-import { openAppBatch, type AppBatchOrder } from "../productionRun/appBatch";
+import { openAppBatch, previewAppBatch, type AppBatchOrder } from "../productionRun/appBatch";
 import type { AppOrderOutcome } from "../productionRun/appOrder";
 import type { AppBatchOrigin } from "../productionRun/appSpendDecision";
 import { desktopT } from "../i18n";
@@ -57,8 +57,7 @@ async function plainly(sent: Promise<AppOrderOutcome<TaskResult>>): Promise<AppO
   return { kind: "unknown", error: new Error(tagNomiError("submission-unknown", desktopT("deconstruct.answerLost", { detail: stripNomiErrorCode(detail) })), { cause: outcome.error }) };
 }
 
-/** 摆出这一批、翻旧账、按次数问他一次。没点头 = null，一单都不发。 */
-export async function openDeconstructBatch(input: {
+type DeconstructPlan = {
   projectId: string;
   /** 这次拆解挂在哪张分镜表上：同一张表断了重来，接着用它已经读到的。 */
   nodeId: string;
@@ -69,11 +68,10 @@ export async function openDeconstructBatch(input: {
   shots: ReadonlyArray<{ index: number; prompt: string; frameSeconds: readonly number[] }>;
   /** 他点名重拆的镜：上次读到过也重读一次。 */
   again: boolean;
-  origin: AppBatchOrigin;
   signal: AbortSignal;
-  count: { quoted: (calls: number) => void; admitted: () => void };
-  onSpeechDetail?: (detail: string) => void;
-}): Promise<DeconstructBatch | null> {
+};
+
+function deconstructOrders(input: DeconstructPlan) {
   const { projectId, nodeId, vision, transcribe } = input;
   const { fingerprint } = transcriptSourceOf(projectId, input.videoUrl);
   const orders: AppBatchOrder[] = input.shots.map(({ index, prompt, frameSeconds }) => {
@@ -98,9 +96,23 @@ export async function openDeconstructBatch(input: {
     basis: [fingerprint],
     readable: (reply) => hasTimedAnswer(reply.raw),
   });
+  return { scope: ["deconstruct", projectId, nodeId], orders, signal: input.signal };
+}
+
+export function quoteDeconstructBatch(input: DeconstructPlan) {
+  return previewAppBatch(deconstructOrders(input));
+}
+
+/** 摆出这一批、翻旧账、按次数问他一次。没点头 = null，一单都不发。 */
+export async function openDeconstructBatch(input: DeconstructPlan & {
+  origin: AppBatchOrigin;
+  resumeQuoteId?: string;
+  count: { quoted: (calls: number) => void; admitted: () => void };
+  onSpeechDetail?: (detail: string) => void;
+}): Promise<DeconstructBatch | null> {
+  const { projectId, nodeId, origin, count, resumeQuoteId } = input;
   const batch = await openAppBatch({
-    scope: ["deconstruct", projectId, nodeId], orders, origin: input.origin, projectId, projectName: projectNameOf(projectId), nodeId,
-    signal: input.signal, count: input.count,
+    ...deconstructOrders(input), origin, projectId, projectName: projectNameOf(projectId), nodeId, resumeQuoteId, count,
     run: (payload, admission, options) => payload.request.kind === "transcribe"
       ? runTranscription(payload, admission, options, { onDetail: input.onSpeechDetail, signal: input.signal })
       : runTask(payload, admission, { ...options, resendTurnedAway: false }),

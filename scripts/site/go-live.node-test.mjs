@@ -106,7 +106,7 @@ function run(scenario, ...args) {
 
 // 发布前线上的定时故意和新的不一样，这样「没动过」和「退回去了」都看得出来。
 const newCrons = '["*/5 * * * *"]'
-const trial = ['check:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
+const trial = ['ci:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
 const published = [...trial, 'deploy ' + after + '@100%', 'live']
 test('干净工作区先生成再核，试发只走预览，同版正式核对后才通知', () => {
   const dry = run('clean', '--', '只试')

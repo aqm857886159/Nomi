@@ -499,7 +499,7 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
         {prices === undefined ? <p className="p-2 text-caption">{t('onboardingProviders.drawer.loading')}</p> : !prices?.length && <p className="p-2 text-caption">
           <span>{t('settings.modelsHome.noRates')}</span> · <DesignButton type="button" size="xs" variant="subtle" className="text-nomi-accent" onClick={retryPrices}>{t('settings.modelsHome.retry')}</DesignButton>
         </p>}
-      </div><p className="text-micro text-nomi-ink-60">{t('settings.modelsHome.rateHint')}</p>
+      </div>{prices?.length ? <p className="text-micro text-nomi-ink-60">{t('settings.modelsHome.rateHint')}</p> : null}
     </div>
   </div>
 }

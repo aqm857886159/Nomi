@@ -168,6 +168,7 @@ export const zhCN = {
     languages: '原文的语言',
     media: { video: '视频', image: '图片' },
     originalIn: { 'zh-CN': '中文原文', en: '英文原文' },
+    stepsHeading: '逐镜提示词',
     productTitle: '先出产品图，有现成的就跳过',
     inNomiTitle: '在 Nomi 里',
     inNomi: '在左侧「提示词」里点这一条，就套到选中的卡片上。',

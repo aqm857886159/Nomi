@@ -1,6 +1,7 @@
 // 分镜批量「这一批生成谁」：真实 runStoryboardBatch → confirmStoryboardPlanBatch（读卡上的行）→ confirmAndRunPlan → 咽喉；
 // 只假执行器、主进程 IPC 与付费卡的点击。成员由共用主人（generationShotScope）定，这里钉入口读到的结论。
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { autoReferencedMode } from './storyboardAutoReference'
 import { generateShotRow, runStoryboardBatch } from './storyboardRowActions'
 import { readAgentPricedOverview } from './storyboardReceiptCosts'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
@@ -342,4 +343,16 @@ describe('画布上连着、还没出图的卡', () => {
     expect(waiting?.[shot]).toBe(drawn?.[shot])
     expect(waiting?.[shot]).not.toBe(waiting?.[table])
   })
+})
+
+it('单镜必填图要先出卡时只确认这张卡和这一镜，取消不落节点', async () => {
+  const plan = twoAnchors('Hero stands alone')
+  const shot = { ...plan.shots[0]!, modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 'i2i' }
+  const current = { ...plan, shots: [shot] }
+  seed(current)
+  await generateShotRow(context(current), shot, autoReferencedMode(shot))
+  expect(cards[0]?.planRows?.map(row => row.id)).toEqual(['anchor:hero', 'shot:shot-1'])
+  expect(cards[0]?.planRows?.[1]?.needs).toEqual([{ rowId: 'anchor:hero', missing: i18n.t('storyboardEditor.batch.needsReference', { name: 'Hero' }) }])
+  expect(useGenerationCanvasStore.getState().nodes).toHaveLength(0)
+  expect(calls.execute).not.toHaveBeenCalled()
 })

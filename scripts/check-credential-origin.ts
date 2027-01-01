@@ -39,6 +39,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { trackedFiles } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCAN_ROOTS = ['electron', 'src']
@@ -81,12 +82,8 @@ const TOOL_FIELDS = ['baseUrl', ...DESTINATION_FIELDS]
 const UPSERT_FUNCTIONS = new Set(["upsertVendor", "upsertModelCatalogVendor", "applyVendorUpsert"])
 
 function listFiles(): string[] {
-  return SCAN_ROOTS.flatMap((root) => {
-    if (!fs.existsSync(path.join(repoRoot, root))) return []
-    return fs.readdirSync(path.join(repoRoot, root), { recursive: true, encoding: 'utf8' })
-      .map((entry) => `${root}/${String(entry).split(path.sep).join('/')}`)
-      .filter((relative) => !relative.includes('/node_modules/') && SCAN_EXTENSIONS.has(path.extname(relative)))
-  })
+  return trackedFiles({ cwd: repoRoot, roots: SCAN_ROOTS })
+    .filter((relative) => !relative.includes('/node_modules/') && SCAN_EXTENSIONS.has(path.extname(relative)))
 }
 
 const isTest = (relative: string): boolean => /\.(test|spec)\.[cm]?[jt]sx?$/.test(relative)

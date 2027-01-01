@@ -93,7 +93,23 @@ export function nextNumber(links: readonly ThingLink[]): number {
 /** 号写成字：①②③，过了二十写 (21)。 */
 export const thingMark = (n: number): string => (n <= 20 ? String.fromCodePoint(0x245f + n) : `(${n})`)
 
-const LINK_IN_TEXT = /\[((?:\\.|[^\]\\\n])*)\]\(nomi:(?:canvas|clip|time)\/[^)\s]*\)/g
+const LINK_IN_TEXT = /\[((?:\\.|[^\]\\\n])*)\]\((nomi:(?:canvas|clip|time)\/[^)\s]*)\)/g
+
+export function canvasCardLink(words: string, nodeId: string): string {
+  const url = thingUrl({ thing: { kind: 'node', nodeId } })
+  return '[' + words.replace(/[\\[\]]/g, '\\$&') + '](' + url + ')'
+}
+
+/** 只换助手整卡链接的地址，保留原来的名字、版本引用、圈选和时间轴链接。 */
+export function resolveCanvasCardLinks(text: string, nodes: ReadonlyMap<string, string | null>): string {
+  if (!nodes.size || !text.includes('](nomi:canvas/')) return text
+  return text.replace(LINK_IN_TEXT, (original, words: string, url: string) => {
+    const link = parseThingUrl(url)
+    if (link?.thing.kind !== 'node' || url.includes('?')) return original
+    const nodeId = nodes.get(link.thing.nodeId)
+    return nodeId ? '[' + words + '](' + thingUrl({ thing: { kind: 'node', nodeId } }) + ')' : original
+  })
+}
 
 /**
  * 画不出标签的地方（复制出去的字、问话卡的选项、写进提示词和文稿的字）只留名字：「[镜 03](nomi:…)」→「镜 03」。

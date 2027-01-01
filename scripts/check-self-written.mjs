@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 门岗：自写登记表（P0「只写我们独有的」）。路径与登记规则见 self-written-lib.mjs，行数净增由 PR 正文判据要一行交代。
+// 门岗：自写登记表（P0「只写我们独有的」）。路径与登记规则见 self-written-lib.mjs。PR 正文核对净增理由，扩大登记范围还要独立复核。
 //
 // 一句话：diff（merge-base..HEAD）里在 src/ 或 electron/ **新增**的代码文件，不在 domainRoots 里、
 // 也没有被任何 entry 认领，就报。`enforceFrom` 之前只出警告，之后阻断合并（日期写在登记表里，由门岗读）。
@@ -39,7 +39,7 @@ try {
 }
 
 const base = baseRevision(repoRoot, process.env.SELF_WRITTEN_BASE_REF)
-// 走 gitPaths（加 -z、按 NUL 切）：git 默认会把中文路径转义成八进制串，按行读会漏判（check:git-path-quoting）
+// 走 gitPaths（加 -z、按 NUL 切）：git 默认会把中文路径转义成八进制串，按行读会漏判（ESLint 的 Git 路径规则）
 const added = gitPaths(['diff', '--name-only', '--diff-filter=A', '-M', base, 'HEAD', '--', 'src', 'electron'], { cwd: repoRoot })
   .map((file) => ({ path: file, content: execFileSync('git', ['show', `HEAD:${file}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }) }))
 // 评估到期真拦：要 base 登记表（判延期 / 新登记）与这次改动碰过的全部文件（含修改、删除）
