@@ -38,15 +38,13 @@ export { isSharingViolation, retryOnSharingViolationAsync };
 export function retryOnSharingViolation<T>(operation: () => T): T {
   const deadline = monotonicNowMs() + SHARING_RETRY_BUDGET_MS;
   for (let attempt = 0; ; attempt++) {
+    // 期限在试之前看：只有到期以后才开始的那一次也失败了才放弃。失败后再看的话，进程在中间被系统挂起，
+    // 醒来文件早放开了也不会再试。
+    const lastTry = attempt >= SHARING_RETRY_DELAYS_MS.length && monotonicNowMs() >= deadline;
     try {
       return operation();
     } catch (error) {
-      if (
-        !isSharingViolation(error) ||
-        (attempt >= SHARING_RETRY_DELAYS_MS.length && monotonicNowMs() >= deadline)
-      ) {
-        throw error;
-      }
+      if (!isSharingViolation(error) || lastTry) throw error;
     }
   }
 }
