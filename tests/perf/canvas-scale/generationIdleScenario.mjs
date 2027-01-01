@@ -59,9 +59,32 @@ export async function prepareGenerationIdle({ fixture, root, repoRoot }) {
     env: { NOMI_TEST_NETWORK_GUARD: '1' } }, close: () => provider.close() }
 }
 
+const FEEDBACK_SELECTOR = '[role="alert"], [role="status"], [data-toast], [data-feedback]'
+
+// 准备阶段的点击记录：指针事件落在哪、有没有合成出 click、期间出现过哪些提示（提示会自己消失，红的时候再读读不到）。
+// 只在准备阶段挂着，开量之前拆掉。
+function recordSetupClicks(selector) {
+  const seen = { pointer: [], feedback: [] }
+  const onPointer = event => {
+    const button = event.target?.closest?.('[data-bar-segment="generate"]')
+    seen.pointer.push({ at: Math.round(performance.now()), type: event.type, target: event.target?.tagName, generateButton: Boolean(button), text: button?.textContent })
+  }
+  const types = ['pointerdown', 'pointerup', 'click']
+  for (const type of types) window.addEventListener(type, onPointer, true)
+  const observer = new MutationObserver(() => {
+    for (const element of document.querySelectorAll(selector)) {
+      const text = (element.textContent || '').trim().slice(0, 200)
+      if (text && !seen.feedback.includes(text)) seen.feedback.push(text)
+    }
+  })
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+  window.__generationIdleClicks = { seen, stop: () => { observer.disconnect(); for (const type of types) window.removeEventListener(type, onPointer, true) } }
+}
+
 export async function ensureGenerationIdle(page, ctx) {
   if (ctx.state.idleIds) return ctx.state.idleIds
   const ids = []
+  await page.evaluate(recordSetupClicks, FEEDBACK_SELECTOR)
   for (let index = 0; index < IDLE_K; index++) {
     const id = await page.evaluate(({ position, index }) => {
       const store = window.__nomiCanvasStore.getState()
@@ -74,6 +97,7 @@ export async function ensureGenerationIdle(page, ctx) {
     await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').first().click()
     await expect.poll(() => ctx.extras.provider.jobs.length, { timeout: 30_000 }).toBe(index + 1)
   }
+  await page.evaluate(() => window.__generationIdleClicks.stop())
   await page.keyboard.press('Escape')
   await page.evaluate(() => window.__nomiCanvasStore.getState().clearSelection())
   await canvasFitViewButton(page).click()
@@ -106,18 +130,20 @@ export async function generationIdle(page, ctx) {
     // 默认落在系统临时区的驱动证据目录，夜跑红了收图（scripts/nightly-walk-summary.mjs --failure-shots）会按它归档；设了 GENERATION_IDLE_RAW_OUT 就落那里。
     const dir = process.env.GENERATION_IDLE_RAW_OUT || path.join(os.tmpdir(), DRIVER_EVIDENCE_ROOT, 'generation-idle')
     fs.mkdirSync(dir, { recursive: true })
-    const setup = await page.evaluate(() => ({
+    const setup = await page.evaluate(selector => ({
+      clicks: window.__generationIdleClicks?.seen.pointer.slice(-12),
+      feedbackSeen: window.__generationIdleClicks?.seen.feedback,
       nodes: window.__nomiCanvasStore.getState().nodes.map(node => ({ id: node.id, title: node.title, status: node.status, position: node.position, progress: node.progress, runs: node.runs })),
       // 「进行中的准备」在产品里是模块私有的（generationRunController 的 preparingSingleGeneration），页面读不到；这里记它的可见后果：生成钮的状态与反馈条文字。
       generateButtons: [...document.querySelectorAll('[data-composer-host="canvas"] [data-bar-segment="generate"]')].map(el => ({ disabled: el.disabled || el.getAttribute('aria-disabled'), busy: el.getAttribute('aria-busy'), text: (el.textContent || '').trim().slice(0, 80), attrs: Object.fromEntries([...el.attributes].filter(attr => attr.name.startsWith('data-')).map(attr => [attr.name, attr.value])) })),
-      feedback: [...document.querySelectorAll('[role="alert"], [role="status"], [data-toast], [data-feedback]')].map(el => (el.textContent || '').trim().slice(0, 200)),
+      feedback: [...document.querySelectorAll(selector)].map(el => (el.textContent || '').trim().slice(0, 200)),
       viewport: document.querySelector('.react-flow__viewport')?.getAttribute('style'),
       waiting: document.querySelectorAll('[data-generation-waiting]').length,
       mounted: document.querySelectorAll('.react-flow__node').length,
-    })).catch(snapshotError => ({ snapshotError: String(snapshotError?.message || snapshotError) }))
+    }), FEEDBACK_SELECTOR).catch(snapshotError => ({ snapshotError: String(snapshotError?.message || snapshotError) }))
     const snapshot = { error: String(error?.stack || error), jobs: ctx.extras.provider.jobs, postEvents: ctx.extras.provider.postEvents ?? null, ...setup }
     fs.writeFileSync(path.join(dir, 'setup-failure.json'), JSON.stringify(snapshot, null, 2))
-    console.log(`[generation-idle] 准备阶段失败，状态快照 ${path.join(dir, 'setup-failure.json')}：${JSON.stringify({ jobs: snapshot.jobs?.length, nodes: snapshot.nodes?.filter(node => node.runs?.length || node.status !== 'success').map(node => ({ id: node.id, status: node.status, runs: node.runs?.length })), generateButtons: snapshot.generateButtons })}`)
+    console.log(`[generation-idle] 准备阶段失败，状态快照 ${path.join(dir, 'setup-failure.json')}：${JSON.stringify({ jobs: snapshot.jobs?.length, nodes: snapshot.nodes?.filter(node => node.runs?.length || node.status !== 'success').map(node => ({ id: node.id, status: node.status, runs: node.runs?.length })), generateButtons: snapshot.generateButtons, clicks: snapshot.clicks?.slice(-3), feedbackSeen: snapshot.feedbackSeen })}`)
     await page.screenshot({ path: path.join(dir, 'setup-failure.png') }).catch(shotError => console.log(`[generation-idle] 失败截图没截成：${shotError?.message || shotError}`))
     throw error
   }

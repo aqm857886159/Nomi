@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { allOf } from './_assert.mjs'
 export async function createReleaseCoreSteps(load) {
 const { expect } = await load('tests/ux/_assert.mjs')
 const { CREATION_PANEL, COMPOSER, APPROVAL_CARD, chooseAssistantModel, expandResidentPanel, sendCreation, readProject } = await load('tests/ux/agent-runtime-walk-support.mjs')
@@ -127,9 +128,9 @@ async function batchTask({ walk, win, input, batch }) {
     await button.click()
     await expect(win.locator('[data-spend-confirm-dialog]')).toBeVisible()
     const boxes = win.locator('[data-spend-confirm-dialog] input[type="checkbox"]')
-    assert.equal(await boxes.count(), 5, 'Exactly five authorized image rows')
-    assert.equal(await boxes.filter({ visible: true }).count(), 5)
-    for (const box of await boxes.all()) assert.ok(await box.isChecked())
+    const checks = await allOf(boxes, 5, 'Exactly five authorized image rows')
+    await expect(boxes.filter({ visible: true })).toHaveCount(5)
+    for (const box of checks) assert.ok(await box.isChecked())
     await walk.snap('batch-confirm')
     await confirmLockExitSpend(win, {}, { context: 'batch-release-core' })
     const nodes = async () => (await readProject(win, batch.projectId)).payload.generationCanvas.nodes.filter(n => n.meta?.storyboardDesignId === batch.designId)

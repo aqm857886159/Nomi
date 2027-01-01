@@ -1,6 +1,6 @@
 // Real Electron + native lane + loopback SSE: reasoning is never status metadata.
 import assert from 'node:assert/strict'
-import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, allOf } from './_assert.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
@@ -118,7 +118,7 @@ try {
   await expect(panel.locator(`${THINKING_LINE} details`)).toHaveCount(1)
   // b4c918b72 approved default-closed processes; cdd2cceef resets on settle (agentPanelV4Form.test.ts, B2c process contract).
   await clickOrFail(panel.getByText(uiTextWith(locale, 'agentPanelV4.processSummary', { count: 2 }), { exact: true }), '展开完成过程')
-  for (const detail of await panel.locator(`${THINKING_LINE} details`).all()) {
+  for (const detail of await allOf(panel.locator(`${THINKING_LINE} details`), 1)) {
     await expect(detail).not.toHaveAttribute('open', '')
     await detail.locator('summary').click()
     await expect(detail.locator('[data-v4-thinking-body]')).toBeVisible()
@@ -163,7 +163,7 @@ try {
   await expect(restored.locator(ASSISTANT_MESSAGE)).toContainText('检查结束')
   walk.report.restoredOverlaps = await flowOverlaps(restored.locator(V4_FLOW))
   assert.deepEqual(walk.report.restoredOverlaps, [])
-  for (const body of await restored.locator('[data-v4-thinking-body]').all()) await expect(body).toBeHidden()
+  for (const body of await allOf(restored.locator('[data-v4-thinking-body]'), 1)) await expect(body).toBeHidden()
   await walk.snap('cold-restored')
   walk.fixture.assertClean()
 } catch (error) { failure = error; process.exitCode = 1 }
