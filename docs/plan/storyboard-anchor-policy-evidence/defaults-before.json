@@ -63,6 +63,14 @@
       "modeId": "i2v"
     }
   },
+  "minimax-h3/runway": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3",
+      "modelVendor": "runway",
+      "modeId": "i2v"
+    }
+  },
   "minimax-h3-max/kie": {
     "image": {},
     "video": {
@@ -76,6 +84,14 @@
     "video": {
       "modelKey": "minimax/h3-max",
       "modelVendor": "apimart",
+      "modeId": "i2v"
+    }
+  },
+  "minimax-h3-max/fal": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax/h3-max",
+      "modelVendor": "fal",
       "modeId": "i2v"
     }
   },
@@ -196,7 +212,7 @@
     "video": {
       "modelKey": "veo-3.1",
       "modelVendor": "runway",
-      "modeId": "reference"
+      "modeId": "frame"
     }
   },
   "gemini-omni-1.1/kie": {
