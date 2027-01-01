@@ -296,6 +296,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
    */
   const [unreadAnchor, setUnreadAnchor] = React.useState({ collapsed, at: data.flow.length })
   if (unreadAnchor.collapsed !== collapsed) setUnreadAnchor({ collapsed, at: data.flow.length })
+  const dockPendingCount = data.waiting.count
   const dockUnreadCount = collapsed
     ? data.flow.slice(unreadAnchor.at).filter((item) => item.kind === 'assistant' || item.kind === 'tool').length + dockPendingCount
     : 0

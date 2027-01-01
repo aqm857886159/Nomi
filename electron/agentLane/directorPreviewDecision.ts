@@ -24,6 +24,7 @@ const REASON_CODE: Record<DirectorPreviewBlock['reason'], LaneFailureCode> = {
   unrecognized: 'director_preview_failed',
   stale: 'director_preview_stale',
   duration_mismatch: 'director_preview_duration_mismatch',
+  not_attached: 'director_preview_not_attached',
   not_referenced: 'director_preview_not_attached',
 }
 
@@ -51,6 +52,12 @@ export function directorPreviewBlockedDecision(blocks: readonly DirectorPreviewB
     return { ok: false, code: REASON_CODE.stale,
       message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${humanTarget(stale)} is out of date — the user changed the 3D-BOX scene after it was rendered, so generating now would follow the old preview. `
         + `Tell the user to click "${rerenderLabel}" on that video shot (or "${produceLabel}" in the 3D-BOX director view); call generate again once look_at_canvas shows preview=ready.` }
+  }
+  const unattached = blocks.filter((block) => block.reason === 'not_attached')
+  if (!rendering.length && !failed.length && unattached.length) {
+    return { ok: false, code: REASON_CODE.not_attached,
+      message: `No spend card was shown and nothing was spent: the 3D-BOX preview for ${humanTarget(unattached)} is not attached yet. `
+        + `Tell the user to click "${produceLabel}" in the 3D-BOX director view; call generate again once look_at_canvas shows preview=ready.` }
   }
   if (!rendering.length && !failed.length && mismatched.length) {
     const seconds = (value: number | undefined) => `${Number((value ?? 0).toFixed(2))}s`

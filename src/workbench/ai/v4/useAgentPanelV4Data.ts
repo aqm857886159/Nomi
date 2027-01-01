@@ -14,7 +14,7 @@ import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProvider
 import { laneInterventionSource, laneViewModel, showsLaneWaitingRow } from '../lane/laneViewModel'
 import { readableToolName, readableToolSummary } from '../resident/residentToolDisplay'
 import { useRegionEditAsks } from '../../generationCanvas/regionEdit/regionEditAsk'
-import { waitingOnCreator } from './agentPanelV4Waiting'
+import { waitingOnCreator, type V4Waiting } from './agentPanelV4Waiting'
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Intervention'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
@@ -105,6 +105,8 @@ export type AgentPanelV4Data = Readonly<{
   connectionFailure: ReturnType<typeof laneClient.connectionFailure>
   snapshot: LaneWorkspaceProjection
   spend: AgentPanelSpendCard
+  /** 在等他没有、几件：读秒行、顶栏入口读同一份。 */
+  waiting: V4Waiting
   activeThreadId: string | null
   flow: readonly V4FlowItem[]
   loadOlder?: () => Promise<void>
