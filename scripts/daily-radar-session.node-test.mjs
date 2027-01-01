@@ -697,7 +697,7 @@ const NIGHT_NOW = new Date('2026-11-16T01:00:00Z')
 const nightBody = (head = '## 【夜跑整体红】：失败率 32.5% > 20%\n\n') => `<!-- nightly-report:start -->\n${head}本夜：[run 555](https://github.com/o/r/actions/runs/555)；SHA 556bc33880528c20535665899d8d1fae399b5f97；2026-11-15T12:34:57.404Z\nNightly walkthroughs: 212/403 passed; 102 failed; 4 skipped.\n应跑 403，实收有效 318；绿 212，跳过 4，缺失 85。\n<!-- nightly-report:end -->`
 const redLine = (walk, red, green) => `- tests/ux/${walk}.walk.mjs：首次观测红、基线未知；FAIL x；[日志 a.log][logs-1-1]；首红 SHA ${red} / [run 1][run-1] / 2026-11-14T12:00:00.000Z；上次绿 SHA ${green}；建议主人：协调分诊`
 const redComment = (createdAt, ...lines) => ({ createdAt, body: `新增红项（首次观测点，不声明致因提交）：\n${lines.join('\n')}\n\n[run-1]: https://x\n\n${nightlyCommentMark('f'.repeat(64))}` })
-const nightRun = (patch) => ({ databaseId: 555, status: 'completed', headSha: '556bc33880528c20535665899d8d1fae399b5f97', createdAt: '2026-11-16T00:30:00Z', ...patch })
+const nightRun = (patch) => ({ databaseId: 555, status: 'completed', headSha: '556bc33880528c20535665899d8d1fae399b5f97', createdAt: '2026-11-15T19:30:00Z', displayTitle: 'Nightly Walkthroughs', ...patch })
 const fakeGh = (number, issue, runs = [nightRun()]) => (args) => (args[0] === 'run' ? JSON.stringify(runs)
   : args[1] === 'list' ? JSON.stringify([{ number, title: '【夜跑整体红】夜跑走查失败' }]) : JSON.stringify(issue))
 
@@ -764,13 +764,15 @@ describe('夜跑走查', () => {
     const issue = { body: nightBody(), comments: [] }
     const yesterday = nightRun({ createdAt: '2026-11-15T03:20:00Z' })
     const running = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [nightRun({ databaseId: 777, status: 'in_progress', headSha: 'a'.repeat(40) }), yesterday]) })
-    assert.match(running.text, /^今晚的还没跑完：2026-11-16（UTC）这一晚（run 777，提交 aaaaaaaaa）。下面是上一次跑完的，不是今晚的。\n最近一次跑完：2026-11-15，提交 556bc3388/)
+    assert.match(running.text, /^今晚的还没跑完：2026-11-16（北京）这一晚（run 777，提交 aaaaaaaaa）。下面是上一次跑完的，不是今晚的。\n最近一次跑完：2026-11-15，提交 556bc3388/)
     const notStarted = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [yesterday]) })
-    assert.match(notStarted.text, /^今晚的还没跑完：[^\n]*定时运行还没起/)
+    assert.match(notStarted.text, /^今晚的还没跑完：[^\n]*今晚还没起/)
     const unwritten = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [nightRun({ databaseId: 888 })]) })
     assert.match(unwritten.text, /^今晚的 run 888 已结束，但结果还没写进问题单/)
     const current = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue) })
     assert.match(current.text, /^最近一次跑完/)
+    const named = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [nightRun({ databaseId: 999, displayTitle: 'Nightly Walkthroughs · manual' }), nightRun()]) })
+    assert.match(named.text, /^最近一次跑完/, '点名跑不算今晚的夜跑')
   })
 
   test('和别的雷达同一套：带抓的时间；10 分钟后重查；断网保留上次成功的结果和日期并写明这次没抓成', async () => {

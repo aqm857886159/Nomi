@@ -484,8 +484,10 @@ describe("图层分离（Seedream 5.5 / 5.0 Pro）", () => {
     expect(body).not.toHaveProperty("resolution");
   });
 
-  it("层数越界按 2–100 收（含底图，是上限）", async () => {
-    const body = await canvas({ ...K55, modeId: "layers", params: { layer_count: 500 }, images: [IMG_A] });
+  it("层数越界时拒发，确认 100 层后按 100 层发送（含底图）", async () => {
+    const options = { ...K55, modeId: "layers", images: [IMG_A] };
+    await expect(canvas({ ...options, params: { layer_count: 500 } })).rejects.toThrow(/500.*100/);
+    const body = await canvas({ ...options, params: { layer_count: 100 } });
     expect(body.layer_decomposition_options).toMatchObject({ max_images: 100 });
   });
 

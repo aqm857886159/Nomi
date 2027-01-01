@@ -13,7 +13,7 @@ import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
 import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
-import { buildStoryboardModeChangeParams, storyboardModelPick } from './storyboardComposerModel'
+import { storyboardModeEdit, storyboardModelPick, storyboardParameterEdit } from './storyboardComposerModel'
 
 /**
  * 镜头行提示词框下方的底栏：**左边是画布节点同一套参数区，右边是「生成」**。
@@ -31,6 +31,8 @@ const STAY_SECONDS_CONTROL_KEY = '__storyboard_stay_seconds'
 
 type Props = {
   shot: PlanShot
+  /** 未指定时也可以采用当前默认模型的参数建议，不把模型身份写回。 */
+  effectiveOption?: ModelOption | null
   /** 这一行真会用的档位：行上写的，没写就是画布那张节点上已经选好的（`shotModelChoice`）。 */
   variantId?: string | undefined
   /** 由唯一主人 `resolveShotArchetypeMode`（`modeForInputs`）算出的当前生效模式，驱动方式格显示与参数面板。 */
@@ -69,7 +71,7 @@ type Props = {
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, effectiveModeId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, statusTag, changePair,
+  shot, variantId, effectiveModeId, effectiveOption, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const labelCost = useStoryboardRowCost(shotPriceKey(shot))
@@ -77,8 +79,8 @@ export default function ShotComposerBar({
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
   const currentOption = React.useMemo(
-    () => findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
-    [modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
+    () => effectiveOption ?? findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
+    [effectiveOption, modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
   )
   const modelGroupLabels = React.useMemo(() => ({ image: t('storyboardEditor.imageModels'), video: t('storyboardEditor.videoModels') }), [t])
 
@@ -158,6 +160,8 @@ export default function ShotComposerBar({
       ) : null}
       <StoryboardComposerParams
         target={target}
+        shot={shot}
+        effectiveOption={currentOption}
         kind={isImageShot ? 'image' : 'video'}
         modelGroupLabels={modelGroupLabels}
         modelOptions={modelOptions ?? []}
@@ -165,19 +169,23 @@ export default function ShotComposerBar({
         onModelChange={(picked) => {
           const selected = modelOptions?.find(option => option.value === picked.modelKey && (!picked.modelVendor || option.vendor === picked.modelVendor))
           const nextKind = selected?.kind === 'image' ? 'image' : selected?.kind === 'video' ? 'video' : undefined
-          onUpdate((latest) => ({
-            ...(picked.modelKey && nextKind && nextKind !== modelKindOf(latest) ? shotKindPatch(latest, nextKind) : {}),
-            ...storyboardModelPick(latest, currentOption, picked, modelKindOf(latest)),
-          }))
+          onUpdate((latest) => {
+            const model = storyboardModelPick(latest, currentOption, picked, modelKindOf(latest))
+            const kind = picked.modelKey && nextKind && nextKind !== modelKindOf(latest) ? shotKindPatch(latest, nextKind) : {}
+            return { ...kind, ...model, ...storyboardParameterEdit({ ...latest, ...kind, ...model }, selected ?? null, model.params) }
+          })
         }}
-        onModeChange={(modeId) => onUpdate((latest) => ({
-          modeId,
-          params: buildStoryboardModeChangeParams(currentOption, latest.params, { modeId, variantId }, modelKindOf(latest)),
-        }))}
+        onModeChange={(modeId) => {
+          const decide = (row: PlanShot) => storyboardModeEdit(row, currentOption, { modeId, variantId }, modelKindOf(row))
+          const choice = decide(shot)
+          onUpdate(latest => (latest === shot ? choice : decide(latest)).patch)
+          return choice
+        }}
         onChange={(change) => {
           if (change.kind === 'aspect') onChangeAspect(change.value)
           else if (change.kind === 'duration') onUpdate(() => ({ durationSec: change.value }))
-          else onUpdate((latest) => ({ params: { ...(latest.params ?? {}), [change.key]: change.value } }))
+          else onUpdate((latest) => storyboardParameterEdit({ ...latest, modeId: effectiveModeId ?? latest.modeId, variantId },
+            currentOption, { ...latest.params, [change.key]: change.value }))
         }}
         onExtraChange={(_key, value) => onUpdate(() => ({ durationSec: Number(value) }))}
         footer={{
