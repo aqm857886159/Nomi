@@ -4,7 +4,7 @@
   "main": "./worker/index.ts",
   "workers_dev": true,
   "build": {
-    "command": "node scripts/site/check-shallow-site-build.mjs --wrangler",
+    "command": "node scripts/site/check-built-files.mjs",
     "watch_dir": "./worker"
   },
   "assets": {
@@ -17,25 +17,12 @@
       "/*.webm",
       "/clips/*",
       "/community/qr.png",
+      "/go/*",
       "/download/*",
       "/aqm857886159/Nomi/releases*",
       "/api/v3/repos/aqm857886159/Nomi/releases/latest"
     ]
   },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "nomi-site-clips" }],
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "DOWNLOAD_COUNTER",
-        "class_name": "DownloadCounter"
-      }
-    ]
-  },
-  "migrations": [
-    {
-      "tag": "v1-download-counter",
-      "new_sqlite_classes": ["DownloadCounter"]
-    }
-  ]
+  "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "nomi-site-clips" }]
 }

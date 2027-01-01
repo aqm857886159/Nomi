@@ -16,6 +16,7 @@ import { withShotDropped } from '../../../../electron/shared/canvas/remake'
 import { createDeconstructionShotTable } from '../../../workbench/generationCanvas/nodes/shotTable/shotTableFacts'
 import { noteDeconstructionReading, registerDeconstructionRun, resetDeconstructionRuns } from '../../../workbench/generationCanvas/nodes/shotTable/deconstructionLifecycle'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
+import { CREDITS_PER_USD } from '../../../../electron/shared/contracts/vendorCharge'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { ART_LIN_WEI, ART_WATCH, shotArt } from '../generationList/generationListArt'
 
@@ -145,7 +146,7 @@ export function installRemadePrices(): void {
     const usd = request.kind === 'image_to_prompt' ? 0.0042
       : request.kind.includes('image') && !request.kind.includes('video') ? 0.04
         : (PER_SECOND[variant]?.[String(extras.resolution ?? '480p')] ?? 0) * Number(extras.duration ?? 4)
-    return usd ? { kind: 'estimate', origin: 'catalog', unit: 'usd', usd, credits: usd * 10, creditsConversionAsOf: '2026-12-27', source: `catalog:${vendorKey}` } : null
+    return usd ? { kind: 'estimate', origin: 'catalog', unit: 'usd', usd, credits: usd * CREDITS_PER_USD.apimart.rate, creditsConversionAsOf: CREDITS_PER_USD.apimart.asOf, source: `catalog:${vendorKey}` } : null
   }
   ;(window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop.onboarding = { vendorPricePreview }
 }
@@ -164,7 +165,7 @@ export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, filmed
 
   const person = (id: Who, url: string): GenerationCanvasNode => ({
     id, kind: 'image', title: say(NAMES[id]), prompt: say(NAMES[id]), position: { x: -400, y: 0 }, status: painted ? 'success' : 'idle',
-    meta: { modelKey: 'gpt-image-2', modelVendor: 'apimart' }, ...(painted ? { result: { id: `${id}-r`, type: 'image', url, createdAt: 1 } } : {}),
+    meta: { modelKey: 'gpt-image-2', modelVendor: 'apimart' }, ...(painted ? { result: { id: `${id}-r`, type: 'image', url, createdAt: 1, settledCredits: 0.4 } } : {}),
   })
   const references: GenerationCanvasNode[] = [
     person('ding', ART_WATCH), person('manny', ART_LIN_WEI),

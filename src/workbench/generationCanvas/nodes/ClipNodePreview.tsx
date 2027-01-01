@@ -1,15 +1,15 @@
-import { filmFrame } from '../../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlayerPause, IconPlayerPlay, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
 import { WorkbenchIconButton } from '../../../design/actions'
-import { useVideoPlaybackHeal } from '../../../media/useVideoPlaybackHeal'
 import { cn } from '../../../utils/cn'
-import { resolveActiveClipsAtFrame } from '../../timeline/timelineMath'
-import { usePlayableTimeline } from '../../timeline/timelinePlaybackUrl'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { selectCompositionResolution, viewedAspect } from '../../timeline/composition'
+import { computeTimelineDuration, pictureShownAt, shownFrameAt } from '../../timeline/timelineMath'
 import type { TimelineState } from '../../timeline/timelineTypes'
-import { usePreviewVideoPlayheadSync } from '../../preview/usePreviewVideoPlayheadSync'
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
+import { resumePreviewAudioOutput } from '../../preview/previewAudioOutput'
+import { PreviewScreeningStage } from '../../preview/PreviewScreeningStage'
 
 type ClipNodePreviewProps = {
   timeline: TimelineState
@@ -33,40 +33,42 @@ export default function ClipNodePreview({
   className,
 }: ClipNodePreviewProps): JSX.Element {
   const { t } = useTranslation()
-  const timeline = usePlayableTimeline(source)
-  const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const [muted, setMuted] = React.useState(true)
-  const fps = Math.max(1, timeline.fps || 30)
-  const durationFrame = timeline.tracks.flatMap((track) => track.clips).reduce((max, clip) => Math.max(max, clip.endFrame), 0)
-  const activeClip = resolveActiveClipsAtFrame(timeline, playheadFrame)[0] ?? null
-  const videoClip = activeClip?.type === 'video' ? activeClip : null
-  const rawVideoUrl = videoClip?.url ?? ''
-  const heal = useVideoPlaybackHeal({ rawUrl: rawVideoUrl })
+  const mainPlaying = useWorkbenchStore((state) => state.timelinePlaying)
+  const fps = Math.max(1, source.fps || 30)
+  const aspectRatio = viewedAspect(source)
+  const resolution = selectCompositionResolution({ timeline: source })
+  const durationFrame = computeTimelineDuration(source)
+  const activeClip = pictureShownAt(source, shownFrameAt(source, playheadFrame))
+  const stopPlayback = React.useCallback(() => onPlayingChange(false), [onPlayingChange])
+  const resumePlayback = React.useCallback(() => onPlayingChange(true), [onPlayingChange])
 
-  usePreviewVideoPlayheadSync(videoRef, {
-    videoClip,
-    videoUrl: heal.playbackUrl,
-    playheadFrame,
-    fps,
-    playing,
-    seekEpoch,
-  })
-
+  // 同屏互斥：剪辑节点起播时先停主时间轴；主时间轴从停变播时停剪辑节点，不让两处同时播放出声。
+  const prevMainPlayingRef = React.useRef(mainPlaying)
   React.useEffect(() => {
-    const video = videoRef.current
-    if (!video || !videoClip) return
-    if (playing) {
-      void video.play().catch(() => onPlayingChange(false))
-      return
+    const startedMain = mainPlaying && !prevMainPlayingRef.current
+    prevMainPlayingRef.current = mainPlaying
+    if (startedMain && playing) onPlayingChange(false)
+  }, [mainPlaying, onPlayingChange, playing])
+  React.useEffect(() => {
+    if (playing && useWorkbenchStore.getState().timelinePlaying) {
+      useWorkbenchStore.getState().setTimelinePlaying(false)
     }
-    video.pause()
-  }, [heal.playbackUrl, onPlayingChange, playing, videoClip])
+  }, [playing])
 
   const togglePlaying = (): void => {
     if (durationFrame <= 0) return
-    if (!playing) heal.playAgain()
+    if (!playing) {
+      void resumePreviewAudioOutput()
+      if (useWorkbenchStore.getState().timelinePlaying) useWorkbenchStore.getState().setTimelinePlaying(false)
+    }
     if (!playing && playheadFrame >= durationFrame) onPlayheadChange(0)
     onPlayingChange(!playing)
+  }
+
+  const toggleMuted = (): void => {
+    if (muted) void resumePreviewAudioOutput()
+    setMuted((value) => !value)
   }
 
   return (
@@ -78,36 +80,31 @@ export default function ClipNodePreview({
       aria-label={t('generationCommon.clipNode.programMonitor')}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="relative aspect-video" style={{ backgroundColor: durationFrame ? filmFrame.background : undefined }}>
-        {videoClip && rawVideoUrl ? (
-          <video
-            key={videoClip.id}
-            ref={videoRef}
-            src={heal.playbackUrl}
-            poster={videoClip.thumbnailUrl}
-            muted={muted}
-            playsInline
-            preload="auto"
-            className="block size-full object-contain"
-            onClick={togglePlaying}
-            onError={heal.onError}
-            onLoadedMetadata={heal.onLoadedMetadata}
+      <PreviewScreeningStage
+        compact
+        timeline={source}
+        playheadFrame={playheadFrame}
+        playing={playing}
+        aspectRatio={aspectRatio}
+        resolution={resolution}
+        fps={fps}
+        seekEpoch={seekEpoch}
+        volume={1}
+        muted={muted}
+        livePlayheadSource="prop"
+        emptyBackground="transparent"
+        onPlaybackStop={stopPlayback}
+        onPlaybackResume={resumePlayback}
+        onStageClick={togglePlaying}
+        roomOverlay={(
+          <WorkbenchIconButton
+            label={t('generationCommon.clipNode.closePreview')}
+            icon={<IconX size={16} />}
+            className="absolute right-2 top-2 z-[5] bg-nomi-paper/85 text-nomi-ink hover:bg-nomi-paper hover:text-nomi-ink"
+            onClick={onClose}
           />
-        ) : activeClip?.type === 'image' && activeClip.url ? (
-          <img src={activeClip.thumbnailUrl || activeClip.url} alt="" className="block size-full object-contain" onClick={togglePlaying} />
-        ) : null}
-        {heal.healingText || heal.failureText ? (
-          <div className="absolute inset-x-3 bottom-3 rounded-nomi-sm bg-nomi-paper/90 px-2 py-1.5 text-caption text-nomi-ink">
-            {heal.healingText || heal.failureText}
-          </div>
-        ) : null}
-        <WorkbenchIconButton
-          label={t('generationCommon.clipNode.closePreview')}
-          icon={<IconX size={16} />}
-          className="absolute right-2 top-2 bg-nomi-paper/85 text-nomi-ink hover:bg-nomi-paper hover:text-nomi-ink"
-          onClick={onClose}
-        />
-      </div>
+        )}
+      />
       <div className="flex h-11 items-center gap-2 border-t border-nomi-line px-2.5">
         <WorkbenchIconButton
           label={playing ? t('generationCommon.clipNode.pausePreview') : t('generationCommon.clipNode.playPreview')}
@@ -119,7 +116,7 @@ export default function ClipNodePreview({
           label={muted ? t('timelinePreview.unmute') : t('timelinePreview.mute')}
           icon={muted ? <IconVolumeOff size={16} /> : <IconVolume size={16} />}
           className="shrink-0 bg-nomi-bg text-nomi-ink hover:bg-nomi-accent-soft hover:text-nomi-accent"
-          onClick={() => setMuted((value) => !value)}
+          onClick={toggleMuted}
         />
         <span className="tabular-nums shrink-0 whitespace-nowrap text-center font-mono text-micro text-nomi-ink-60">
           {timelineTimecodePrecise(playheadFrame, fps)} / {timelineTimecodePrecise(durationFrame, fps)}

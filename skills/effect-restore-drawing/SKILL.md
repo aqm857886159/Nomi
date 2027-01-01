@@ -1,6 +1,6 @@
 ---
 name: effect-restore-drawing
-description: 旧图重绘：使用连接的参考，保留主体一致性。 用户要求旧图重绘时使用。
+description: "保留原图构图与主体身份，修复模糊、破损或老旧画质并重绘干净细节。 用户要求旧图重绘时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 旧图重绘
         en: Restore drawing
       summary:
-        zh-CN: 旧图重绘：使用连接的参考，保留主体一致性。
-        en: 'Restore drawing: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "保留原图构图与主体身份，修复模糊、破损或老旧画质并重绘干净细节。"
+        en: "Repair a blurred, damaged or old picture and redraw clean detail, keeping its composition."
       appliesTo:
       - image
       group:

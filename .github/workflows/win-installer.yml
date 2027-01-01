@@ -1,4 +1,4 @@
-# Windows 安装器真装、真升级、真卸载：设计卡 docs/plan/2026-10-29-installer-keep-user-files.md ★9 的场景 A1–A17 与登记的全部反例。
+# Windows 安装器真装、真升级、真卸载：设计卡 docs/plan/2026-10-29-installer-keep-user-files.md ★9 的场景 A1–A19 与登记的全部反例。
 #
 # 为什么要有它：0.24.0 的卸载程序是 electron-builder 默认的 `RMDir /r $INSTDIR`。一位用户把项目位置设在安装目录下，
 # 一升级 5 个项目全没了，回收站里也没有。修法（build/installer.nsh + 构建时生成的安装器清单）只能在真 Windows 上验：
@@ -83,7 +83,7 @@ jobs:
 
       # 被测包固定叫 0.0.1，只改这台 runner 上的 package.json，不提交：
       #   · 要和旧版不同号：A7 要的是「注册表标记是别的版本写的」；
-      #   · 要比最近发布版小、不带后缀：A17 让它在软件里查到最近发布版并装上。号对不上执行器直接报错。
+      #   · 要比最近发布版小、不带后缀：A17–A19 让它在软件里查到最近发布版并装上。号对不上执行器直接报错。
       - name: Give the build under test its own version
         shell: pwsh
         run: |
@@ -149,7 +149,7 @@ jobs:
       - name: Run the installer scenarios and counterexamples
         shell: pwsh
         env:
-          # A17 用默认目录起装好的那一份 Nomi，云端机器上没有人会被打扰（tests/ux/_launchApp.mjs 的前台放行）。
+          # A17–A19 用默认目录起装好的那一份 Nomi，云端机器上没有人会被打扰（tests/ux/_launchApp.mjs 的前台放行）。
           NOMI_WALK_FOREGROUND_OK: '1'
         run: >-
           node tests/installer/windows-installer-scenarios.mjs

@@ -54,8 +54,9 @@
   ],
   // 由操作系统提供或在运行环境单独安装的外部命令，不由 npm 包提供；vite 是开发依赖，产品口径下不认，评测脚本要用它。
   "ignoreBinaries": [
+    "agy", // Gemini 命令行，派工检查拿它量这周还剩多少（scripts/check-dispatch-brief.mjs）
     "codex", "ffmpeg", "ffprobe", "spctl", "sips", "cwebp", "yt-dlp",
-    "vite", "attrib", "lsappinfo", "ioreg", "xattr", "tiffutil", "screencapture", "hdiutil"
+    "vite", "attrib", "lsappinfo", "ioreg", "xattr", "tiffutil", "screencapture", "hdiutil", "swiftc"
   ],
   "ignoreDependencies": [
     // 理由（以下 5 项 knip 看不见真实引用）：

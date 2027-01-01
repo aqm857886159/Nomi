@@ -80,12 +80,12 @@ describe("Run 授权参考（没有档案模式：旧值兼容）", () => {
     expect(approved({}, [{ url: A, kind: "image" }], body("image_urls")).parameters).toEqual({ image_urls: [A] });
   });
 
-  it("首尾帧：body 有这一帧的写法 → 标准帧键上的字符串；同一帧给两次，后给的为准", () => {
-    expect(approved({}, [{ url: F, kind: "image", role: "first_frame" }, { url: L, kind: "image", role: "last_frame" }], body("first_frame_url", "last_frame_url")).parameters)
-      .toEqual({ first_frame_url: F, last_frame_url: L });
-    expect(approved({}, [{ url: F, kind: "image", role: "first_frame" }], body("firstFrameImage")).parameters).toEqual({ first_frame_url: F });
-    expect(approved({}, [{ url: F, kind: "image", role: "first_frame" }, { url: F2, kind: "image", role: "first_frame" }], body("first_frame_url")).parameters)
-      .toEqual({ first_frame_url: F2 });
+  it("首尾帧：body 有这一帧的写法 → 携带键上的字符串（发送口照画布那一步放进请求体）；同一帧给两次，后给的为准", () => {
+    expect(approved({}, [{ url: F, kind: "image", role: "first_frame" }, { url: L, kind: "image", role: "last_frame" }], body("first_frame_url", "last_frame_url")).carried)
+      .toEqual({ firstFrameUrl: F, last_frame_url: L });
+    expect(approved({}, [{ url: F, kind: "image", role: "first_frame" }], body("firstFrameImage")).carried).toEqual({ firstFrameUrl: F });
+    expect(approved({}, [{ url: F, kind: "image", role: "first_frame" }, { url: F2, kind: "image", role: "first_frame" }], body("first_frame_url")).carried)
+      .toEqual({ firstFrameUrl: F2 });
   });
 
   it("body 没有这一帧的写法 → 拒（不改发成普通参考）", () => {
@@ -94,17 +94,17 @@ describe("Run 授权参考（没有档案模式：旧值兼容）", () => {
   });
 
   it("写入顺序 = 每个参考位第一次出现的顺序", () => {
-    const frameFirst = approved({}, [{ url: F, kind: "image", role: "first_frame" }, { url: A, kind: "image" }], body("image_urls", "first_frame_url"));
-    expect(frameFirst.placedKeys).toEqual(["first_frame_url", "image_urls"]);
-    const imageFirst = approved({}, [{ url: A, kind: "image" }, { url: F, kind: "image", role: "first_frame" }], body("image_urls", "first_frame_url"));
-    expect(imageFirst.placedKeys).toEqual(["image_urls", "first_frame_url"]);
+    const videoFirst = approved({}, [{ url: V, kind: "video" }, { url: A, kind: "image" }], body("image_urls", "video_urls"));
+    expect(videoFirst.placedKeys).toEqual(["video_urls", "image_urls"]);
+    const imageFirst = approved({}, [{ url: A, kind: "image" }, { url: V, kind: "video" }], body("image_urls", "video_urls"));
+    expect(imageFirst.placedKeys).toEqual(["image_urls", "video_urls"]);
   });
 
   it("已有同组值优先：body 只读标准输入键时沿用既有值、不补第二份；读别的同组写法时只补空着的键", () => {
-    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("referenceImageUrls"))).toEqual({ parameters: { imageUrls: [A] }, placedKeys: [] });
-    expect(approved({ firstFrameImage: F }, [{ url: F, kind: "image", role: "first_frame" }], body("first_frame_url"))).toEqual({ parameters: { firstFrameImage: F }, placedKeys: [] });
-    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { imageUrls: [A], image_urls: [A] }, placedKeys: ["image_urls"] });
-    expect(approved({ image_urls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { image_urls: [A] }, placedKeys: [] });
+    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("referenceImageUrls"))).toEqual({ parameters: { imageUrls: [A] }, placedKeys: [], carried: {} });
+    expect(approved({ firstFrameImage: F }, [{ url: F, kind: "image", role: "first_frame" }], body("first_frame_url"))).toEqual({ parameters: { firstFrameImage: F }, placedKeys: [], carried: { firstFrameUrl: F } });
+    expect(approved({ imageUrls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { imageUrls: [A], image_urls: [A] }, placedKeys: ["image_urls"], carried: {} });
+    expect(approved({ image_urls: [A] }, [{ url: A, kind: "image" }], body("image_urls"))).toEqual({ parameters: { image_urls: [A] }, placedKeys: [], carried: {} });
   });
 
   it("授权地址冲突：合同里写死的值和授权时封存的不一样 → 拒（含沿用既有值那条路、合并键）", () => {

@@ -45,7 +45,7 @@ async function pair(native = false) {
   const inspect = async () => (await inspectProjectsSyncBatch(a.settingsRoot, [id], { rootPathOf: () => da }))[id]!;
   const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
   vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
-  registerWorkspaceSyncIpc({ readProject: () => readWorkspaceProject(id, a) });
+  registerWorkspaceSyncIpc();
   const invoke = (name: string, payload: unknown) =>
     handle.mock.calls.find(([channel]) => channel === "nomi:workspace:sync-" + name)![1]({} as IpcMainInvokeEvent, payload);
   const open = (conflictId: string) => invoke("open-conflict", { projectId: id, conflictId }) as Promise<{ id: string }>;

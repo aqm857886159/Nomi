@@ -8,6 +8,8 @@ import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
 import { envelopeRefFor } from "../productionRun/productionGenerationBinding";
 import { buildWorld, type World } from "../../tests/world";
 import { makeApiKeyRecordFromPlain } from "./secrets";
+import { setEventLogProjectDirResolverForTests, streamProjectEvents } from "../events/eventLogRepository";
+import { summarizeModelUsage } from "../ai/onboarding/modelSettingsUsage";
 
 vi.mock("electron", async (original) => ({
   ...await original<typeof import("electron")>(),
@@ -69,4 +71,21 @@ it("materializes a script transcript and replays the same text and receipt after
   expect(await fresh.runs.poll(input)).toEqual(online);
   expect(await fresh.runs.submit(input)).toEqual(online);
   expect(upstream.calls.map(call => call.method)).toEqual(["POST"]);
+});
+
+it("records actual provider cost from custom call HTTP responses into usage events", async () => {
+  setEventLogProjectDirResolverForTests((id) => (id === projectId ? world.rootDir : null));
+  try {
+    upstream.respondWith(() => ({ status: 200, payload: { text: "blue cloud", data: { credits_cost: 1.25 } } }));
+    const h = host();
+    const input = { projectId, nodeId, runRecordId: "cost-check", vendor, senderId: h.senderId, gesture: h.gesture,
+      request: { kind: "transcribe", prompt: "transcribe this", extras: { projectId, nodeId, modelKey: scriptModel, archetype: { id: "apimart-whisper", modeId: "transcribe" }, reference_audio_urls: ["https://fixture.example/audio.mp3"] } } };
+    await h.runs.submit(input);
+    const online = await h.runs.poll(input);
+    expect(online).toMatchObject({ provenance: { cost: { amount: 1.25, currency: "credits", unit: "actual" } } });
+    const usage = await summarizeModelUsage(vendor, [streamProjectEvents(projectId, new Set(["vendor.call.requested", "vendor.call.completed"]))]);
+    expect(usage[7]).toEqual([{ modelKey: scriptModel, runs: 1, credits: 1.25 }]);
+  } finally {
+    setEventLogProjectDirResolverForTests(undefined as never);
+  }
 });

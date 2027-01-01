@@ -3,7 +3,8 @@ import { getViewportForBounds } from '@xyflow/react'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
-import { arrivalBounds, composerOverflowSide, nextComposerWatch, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint, type ComposerWatch } from '../components/canvasArrivalModel'
+import { takePushedCards } from '../store/makeRoomForGrownResult'
+import { arrivalBounds, composerOverflowSide, isNodeSeen, nextComposerWatch, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint, type ComposerWatch } from '../components/canvasArrivalModel'
 import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
 import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -85,7 +86,10 @@ export function useCanvasArrivalHint(input: {
     const generation = getUndoJournalGeneration()
     const prior = baselineRef.current?.generation === generation ? baselineRef.current : null
     const baseline = prior?.ids ?? null
-    const next = nextUnseenArrivals({ previousIds: baseline, unseen: baseline ? unseenRef.current : [], nodes: allNodes, activeCategoryId, visible })
+    // 结果长高把看得见的卡挤出屏外：当它们是刚到的，用同一颗胶囊指过去。
+    const pushedOut = new Set(takePushedCards().filter((node) => isNodeSeen(node, activeCategoryId, visible)).map((node) => node.id))
+    const known = baseline && new Set([...baseline].filter((id) => !pushedOut.has(id)))
+    const next = nextUnseenArrivals({ previousIds: known, unseen: baseline ? unseenRef.current : [], nodes: allNodes, activeCategoryId, visible })
     const storeState = useGenerationCanvasStore.getState()
     const selectedId = storeState.selectedNodeIds.length === 1 ? storeState.selectedNodeIds[0]! : null
     const selected = selectedId ? allNodes.find((node) => node.id === selectedId) ?? null : null

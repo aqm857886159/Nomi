@@ -126,11 +126,11 @@ export const STORYBOARD_FRAMES_01_STATES: readonly LabState[] = [
           exec={() => labExec({
             status: 'ready',
             frameStates: {
-              'frame-1': { status: 'done', nodeId: 'n1', resultUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
-              'frame-2': { status: 'done', nodeId: 'n2', resultUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },
-              'frame-3': { status: 'generating', nodeId: 'n3', resultUrl: null, progressPercent: 45, errorMessage: null },
-              'frame-4': { status: 'done', nodeId: 'n4', resultUrl: frameImageUrls['frame-4'] ?? null, progressPercent: null, errorMessage: null },
-              'frame-5': { status: 'done', nodeId: 'n5', resultUrl: frameImageUrls['frame-5'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-1': { status: 'done', nodeId: 'n1', displayUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-2': { status: 'done', nodeId: 'n2', displayUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-3': { status: 'generating', nodeId: 'n3', displayUrl: null, progressPercent: 45, errorMessage: null },
+              'frame-4': { status: 'done', nodeId: 'n4', displayUrl: frameImageUrls['frame-4'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-5': { status: 'done', nodeId: 'n5', displayUrl: frameImageUrls['frame-5'] ?? null, progressPercent: null, errorMessage: null },
             },
           })}
         />
@@ -152,17 +152,17 @@ export const STORYBOARD_FRAMES_01_STATES: readonly LabState[] = [
           exec={(lang) => labExec({
             status: 'ready',
             frameStates: {
-              'frame-1': { status: 'done', nodeId: 'n1', resultUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
-              'frame-2': { status: 'done', nodeId: 'n2', resultUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-1': { status: 'done', nodeId: 'n1', displayUrl: frameImageUrls['frame-1'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-2': { status: 'done', nodeId: 'n2', displayUrl: frameImageUrls['frame-2'] ?? null, progressPercent: null, errorMessage: null },
               'frame-3': {
                 status: 'failed',
                 nodeId: 'n3',
-                resultUrl: null,
+                displayUrl: null,
                 progressPercent: null,
                 errorMessage: lang === 'en' ? 'Image service timed out' : '图片服务响应超时',
               },
-              'frame-4': { status: 'done', nodeId: 'n4', resultUrl: frameImageUrls['frame-4'] ?? null, progressPercent: null, errorMessage: null },
-              'frame-5': { status: 'done', nodeId: 'n5', resultUrl: frameImageUrls['frame-5'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-4': { status: 'done', nodeId: 'n4', displayUrl: frameImageUrls['frame-4'] ?? null, progressPercent: null, errorMessage: null },
+              'frame-5': { status: 'done', nodeId: 'n5', displayUrl: frameImageUrls['frame-5'] ?? null, progressPercent: null, errorMessage: null },
             },
           })}
         />

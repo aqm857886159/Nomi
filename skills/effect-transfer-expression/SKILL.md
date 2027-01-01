@@ -1,6 +1,6 @@
 ---
 name: effect-transfer-expression
-description: 参考表情：使用连接的参考，保留主体一致性。 用户要求参考表情时使用。
+description: "保留目标角色的五官身份与画风，只把参考图里的神态表情自然迁移过去。 用户要求参考表情时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 参考表情
         en: Reference expression
       summary:
-        zh-CN: 参考表情：使用连接的参考，保留主体一致性。
-        en: 'Reference expression: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "保留目标角色的五官身份与画风，只把参考图里的神态表情自然迁移过去。"
+        en: "Keep the character's face and style, and take only the expression from a reference picture."
       appliesTo:
       - image
       group:

@@ -23,6 +23,23 @@ const isNotAcquired = (job, annotationsByJob) => (
 )
 
 /**
+ * 不问注解就能定的「不重排」。注解要一个取消的 job 问一次接口（整仓每小时 1000 次，被顶掉的一轮有十来个），
+ * 所以这几条先判。返回原因；还说不准返回 null。
+ */
+export function refusedWithoutAnnotations({ run, jobs, currentHeadSha }) {
+  if (!(run.run_attempt <= LAST_REQUEUED_ATTEMPT)) {
+    return `现在是第 ${run.run_attempt ?? '（没有次数）'} 次，已经补过一次，红着等人`
+  }
+  if (!currentHeadSha || run.head_sha !== currentHeadSha) {
+    return `run 的 head ${String(run.head_sha).slice(0, 8)} 已不是当前头 ${String(currentHeadSha ?? '未知').slice(0, 8)}，重跑会顶掉新提交的 run`
+  }
+  const real = jobs.filter((j) => j.name !== run.name && j.conclusion !== 'success' && j.conclusion !== 'skipped'
+    && !(j.conclusion === 'cancelled' && !(j.steps ?? []).some(stepRan)))
+  if (real.length) return `有不是「排不上托管机」的非绿 job：${real.map((j) => `${j.name}（${j.conclusion}）`).join('、')}，交给人看`
+  return null
+}
+
+/**
  * @returns {{ requeue: boolean, reason: string, jobs: string[] }}
  * 只有四条同时成立才重排：
  *  1. 有 job 被取消、没跑过任何 step、注解是「排不上托管机」；
@@ -35,6 +52,8 @@ const isNotAcquired = (job, annotationsByJob) => (
  */
 export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha }) {
   const no = (reason) => ({ requeue: false, reason, jobs: [] })
+  const early = refusedWithoutAnnotations({ run, jobs, currentHeadSha })
+  if (early) return no(early)
   const summary = jobs.filter((j) => j.name === run.name)
   const rest = jobs.filter((j) => j.name !== run.name)
   const unexplained = rest.filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped' && !isNotAcquired(j, annotationsByJob))
@@ -45,12 +64,6 @@ export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha }) {
   if (!stuck.length) return no('没有「排不上托管机」的 job')
   const badSummary = summary.filter((j) => j.conclusion === 'timed_out')
   if (badSummary.length) return no(`汇总 job 超时（${badSummary.map((j) => j.name).join('、')}）`)
-  if (!currentHeadSha || run.head_sha !== currentHeadSha) {
-    return no(`run 的 head ${String(run.head_sha).slice(0, 8)} 已不是当前头 ${String(currentHeadSha ?? '未知').slice(0, 8)}，重跑会顶掉新提交的 run`)
-  }
-  if (!(run.run_attempt <= LAST_REQUEUED_ATTEMPT)) {
-    return no(`现在是第 ${run.run_attempt ?? '（没有次数）'} 次，已经补过一次，红着等人`)
-  }
   return {
     requeue: true,
     reason: `排不上托管机（注解含「${NOT_ACQUIRED_MARKER}」），补这一次`,
@@ -82,10 +95,12 @@ export function runCapacityRequeue({ env = process.env, gh = defaultGh, write = 
   try {
     const jobs = (gh([`repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`]))?.jobs ?? []
     const annotationsByJob = {}
-    for (const job of jobs.filter((j) => j.conclusion === 'cancelled')) {
-      annotationsByJob[job.id] = gh([`repos/${repo}/check-runs/${job.id}/annotations`]) ?? []
-    }
     const currentHeadSha = currentHeadOf({ run, repo }, gh)
+    if (!refusedWithoutAnnotations({ run, jobs, currentHeadSha })) {
+      for (const job of jobs.filter((j) => j.conclusion === 'cancelled' && j.name !== run.name)) {
+        annotationsByJob[job.id] = gh([`repos/${repo}/check-runs/${job.id}/annotations`]) ?? []
+      }
+    }
     const decision = decideRequeue({ run, jobs, annotationsByJob, currentHeadSha })
     if (!decision.requeue) {
       write(`Capacity requeue: 不重排。${decision.reason}\n`)

@@ -28,6 +28,7 @@ const DEFAULT_ORDER: readonly string[] = [
   'happywan',
   'kling-v4.5-preview',
   'kling-v4',
+  'magi-2.5',
   'magi-2',
   'MiniMax-H3',
   'doubao-seedance-2.0#fast',

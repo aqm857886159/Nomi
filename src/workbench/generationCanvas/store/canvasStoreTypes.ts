@@ -72,8 +72,8 @@ export type CanvasNodeActions = {
   updateNodePrompt: (nodeId: string, prompt: string, promptOverridden?: boolean) => void
   /** 铺开 / 收起版本卡片（纯视图态，不占撤销步）。铺开时带上往哪边铺（点开那一刻量的），收起时清掉。 */
   setNodeResultStackOpen: (nodeId: string, open: boolean, side?: 'left' | 'right') => void
-  /** 用户把某一版设为主图：一个撤销步；meta 是这一版的媒体尺寸（调用方读素材侧车算好，可省）。 */
-  setNodeMainResult: (nodeId: string, resultIdentity: string, meta?: Record<string, unknown>) => void
+  /** 用户把某一版设为主图：一个撤销步；meta 是这一版的媒体尺寸（调用方读素材侧车算好，可省），dimensions 同步给时间轴换版。 */
+  setNodeMainResult: (nodeId: string, resultIdentity: string, meta?: Record<string, unknown>, dimensions?: { width: number; height: number } | null) => void
   /**
    * 文本节点正文落到 contentJson 的唯一写口：编辑器手改（persist:false，编辑器自己有撤销栈）与 Agent 写入（setNodeText，
    * undoPoint:true 先打画布撤销点）都经它（文本运行写的字随运行结局落，见 nodeRunOutcome）。不许再有第二处直接写 contentJson。

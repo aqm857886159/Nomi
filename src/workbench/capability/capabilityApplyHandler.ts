@@ -65,6 +65,7 @@ import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { editingLayoutNow } from '../preview/editingPanelLayoutSlice'
 import { layoutPatchOf } from '../../../electron/shared/agentCapabilities/layout'
+import { projectPromptForDisplay } from '../../../electron/shared/storyboard/promptMentions'
 import { modelText } from '../ai/systemPrompt/modelText'
 import {
   arrangeProductionShots,
@@ -189,11 +190,11 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
   const nodeLabel =
     node?.title?.trim() ||
     (typeof node?.prompt === 'string' && node.prompt.trim()
-      ? node.prompt.trim().slice(0, 24)
+      ? projectPromptForDisplay(node.prompt, []).trim().slice(0, 24)
       : i18n.t('runtime.capability.newNode'))
   // 参考图门 vs 生成门（Phase B）：定妆/场景卡（meta.referenceSheet）= 参考图门（相机图标+措辞），否则生成门。
   const isReference = Boolean(node?.meta && (node.meta as Record<string, unknown>).referenceSheet === true)
-  const promptPreview = typeof info.prompt === 'string' && info.prompt.trim() ? info.prompt.trim().slice(0, 60) : ''
+  const promptPreview = typeof info.prompt === 'string' && info.prompt.trim() ? projectPromptForDisplay(info.prompt, []).trim().slice(0, 60) : ''
   const projectName = typeof info.projectName === 'string' ? info.projectName.trim() : ''
   // 拆解是**用户自己点的**那一下，不是 AI 代他花钱：金币图标、说清这一批要发几次调用。
   const isDeconstruct = info.intent === 'deconstruct'

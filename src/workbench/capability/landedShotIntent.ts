@@ -129,12 +129,15 @@ function referenceOwnership(previous: readonly string[], { local, connected }: R
   return { matches: matches && fieldStamp(uploads) === fieldStamp(local), owned, remaining }
 }
 
+/** 画布上都说自己是这一镜的主卡。正常只有一张；他复制过就不止一张。 */
+export const landedOriginals = (nodes: readonly GenerationCanvasNode[], operationId: string, shotId: string) =>
+  nodes.filter(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId
+    && !item.meta.storyboardDesignId && !item.meta.storyboardKeyframe && !item.regeneratedFrom && !item.derivedFrom)
+
 // A retake belongs to one current original. The candidate revision may advance even when the user kept their prompt.
 export function canvasOfferTarget(nodes: readonly GenerationCanvasNode[], operationId: string, shotId: string) {
-  const matches = nodes.filter(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId
-    && !item.meta.storyboardDesignId && !item.meta.storyboardKeyframe && !item.regeneratedFrom && !item.derivedFrom)
-  if (matches.length !== 1) return
-  const node = matches[0]!
+  const [node, ...copies] = landedOriginals(nodes, operationId, shotId)
+  if (!node || copies.length) return
   return { ...presentationTarget(shotId, node), hasResult: hasUsableResult(node), promptStamp: fieldStamp(node.prompt ?? '') ?? undefined }
 }
 

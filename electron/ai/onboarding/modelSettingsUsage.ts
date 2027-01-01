@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { readCatalog } from '../../catalog/catalogStore'
 import { streamProjectEvents } from '../../events/eventLogRepository'
@@ -5,10 +6,14 @@ import type { NomiEvent } from '../../events/types'
 import { isJsonRecord } from '../../jsonUtils'
 import { getWorkspaceRepositoryDeps } from '../../runtimePaths'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
-import type { ModelUnitPrice, ModelUsagePeriod, ModelUsagePeriods, ModelUsageRow } from '../../shared/contracts/modelSettingsAccount'
+import type {
+  ModelChatUsagePeriods, ModelUnitPrice, ModelUsagePeriod, ModelUsagePeriods, ModelUsageRow, ProjectChatUsagePeriods,
+} from '../../shared/contracts/modelSettingsAccount'
+import { creditsPerUsdOf, spentOf } from '../../shared/contracts/vendorCharge'
 import type { SnapshotPricePreview, VendorPriceQuery } from '../../shared/contracts/vendorPricePreview'
 import { connectionWireModel } from '../../shared/modelArchetypes/wireModelIdentity'
 import { listRegisteredProjectIds } from '../../workspace/workspaceRegistry'
+import { resolveWorkspaceProjectDir } from '../../workspace/workspaceRepository'
 
 const CALL_TYPES = new Set(['vendor.call.requested', 'vendor.call.completed'])
 const DAY = 86_400_000
@@ -16,10 +21,57 @@ const PERIODS: readonly ModelUsagePeriod[] = ['today', 7, 30]
 /** Board M1-usage reference rows. Each key must be a built-in APIMart catalog row (modelSettingsUsage.test.ts). */
 export const UNIT_PRICE_MODEL_KEYS = ['gpt-image-2.6-flare', 'gpt-image-2', 'gemini-nano-banana-2.1', 'doubao-seedance-2.5'] as const
 
+type UsageAcc = { modelKey: string; runs: number; credits: number | null; unknownRuns: number; failedChargedRuns: number }
+
+/** 事件里记的那一笔真扣费，折成这一家的积分；没有换算的家只回美元时折不出来。 */
+function chargedCredits(cost: unknown, vendor: string): number | null {
+  if (!isJsonRecord(cost) || typeof cost.amount !== 'number' || typeof cost.unit !== 'string') return null
+  const spent = spentOf(vendor, { provenance: { cost: { amount: cost.amount, currency: cost.unit, unit: 'actual' } } })
+  return spent?.actual ? spent.price.credits ?? null : null
+}
+
+export function summarizeModelChatUsage(vendor: string, items: Iterable<ProjectChatUsagePeriods>): ModelChatUsagePeriods {
+  const rate = creditsPerUsdOf(vendor)?.rate ?? null
+  const unit: 'credits' | 'usd' = rate !== null ? 'credits' : 'usd'
+  const list = Array.isArray(items) ? items : [...items]
+  const out: ModelChatUsagePeriods = {}
+  for (const period of PERIODS) {
+    let messages = 0
+    let unknownMessages = 0
+    let knownUsd = 0
+    let hasKnown = false
+    let incomplete = false
+    for (const item of list) {
+      const bucket = item[period]
+      messages += bucket.messages
+      unknownMessages += bucket.unknownMessages
+      if (bucket.estimatedUsd !== null) {
+        knownUsd += bucket.estimatedUsd
+        hasKnown = true
+      }
+      if (bucket.incomplete) incomplete = true
+    }
+    if (messages === 0 && !hasKnown && unknownMessages === 0 && !incomplete) continue
+    const estimatedUsd = hasKnown ? knownUsd : null
+    const estimatedCredits = estimatedUsd !== null && rate !== null ? estimatedUsd * rate : null
+    out[period] = {
+      messages,
+      estimatedUsd,
+      estimatedCredits,
+      unit,
+      ...(unknownMessages > 0 ? { unknownMessages } : {}),
+      ...(incomplete ? { incomplete: true } : {}),
+    }
+  }
+  return out
+}
+
 export async function summarizeModelUsage(
-  vendor: string, projects: Iterable<AsyncIterable<NomiEvent> | Iterable<NomiEvent>>, now = Date.now(),
+  vendor: string,
+  projects: Iterable<AsyncIterable<NomiEvent> | Iterable<NomiEvent>>,
+  now = Date.now(),
 ): Promise<ModelUsagePeriods> {
-  const windows: Record<ModelUsagePeriod, Map<string, ModelUsageRow>> = { today: new Map(), 7: new Map(), 30: new Map() }
+  const windows: Record<ModelUsagePeriod, Map<string, UsageAcc>> = { today: new Map(), 7: new Map(), 30: new Map() }
   const midnight = new Date(now).setHours(0, 0, 0, 0)
   const within: Record<ModelUsagePeriod, (age: number) => boolean> = {
     today: age => now - age >= midnight, 7: age => age <= 7 * DAY, 30: age => age <= 30 * DAY,
@@ -36,27 +88,69 @@ export async function summarizeModelUsage(
         const modelKey = pending.get(id)
         pending.delete(id)
         const age = now - Date.parse(ts)
-        if (!modelKey || payload.status !== 'succeeded' || !Number.isFinite(age) || age < 0 || age > 30 * DAY) continue
-        const cost = payload.cost
-        const credits = isJsonRecord(cost) && cost.unit === 'credits' && typeof cost.amount === 'number' && Number.isFinite(cost.amount) && cost.amount >= 0 ? cost.amount : null
+        if (!modelKey || !Number.isFinite(age) || age < 0 || age > 30 * DAY) continue
+        const credits = chargedCredits(payload.cost, vendor)
+        const failedCharged = payload.status === 'failed' && credits !== null && credits > 0
+        if (payload.status !== 'succeeded' && !failedCharged) continue
         for (const period of PERIODS) {
           if (!within[period](age)) continue
-          const row = windows[period].get(modelKey) ?? { modelKey, runs: 0, credits: 0 }
+          const row = windows[period].get(modelKey) ?? { modelKey, runs: 0, credits: null, unknownRuns: 0, failedChargedRuns: 0 }
           row.runs += 1
-          row.credits = row.credits !== null && credits !== null ? row.credits + credits : null
+          if (credits !== null) row.credits = (row.credits ?? 0) + credits
+          else row.unknownRuns += 1
+          if (failedCharged) row.failedChargedRuns += 1
           windows[period].set(modelKey, row)
         }
       }
     }
   }
-  const sorted = (rows: Map<string, ModelUsageRow>) => [...rows.values()].sort((a, b) => (b.credits ?? -1) - (a.credits ?? -1) || a.modelKey.localeCompare(b.modelKey))
+  const sorted = (rows: Map<string, UsageAcc>): ModelUsageRow[] => [...rows.values()]
+    .map(({ modelKey, runs, credits, unknownRuns, failedChargedRuns }) => ({
+      modelKey,
+      runs,
+      credits,
+      ...(unknownRuns > 0 ? { unknownRuns } : {}),
+      ...(failedChargedRuns > 0 ? { failedChargedRuns } : {}),
+    }))
+    .sort((a, b) => (b.credits ?? -1) - (a.credits ?? -1) || a.modelKey.localeCompare(b.modelKey))
   return { today: sorted(windows.today), 7: sorted(windows[7]), 30: sorted(windows[30]) }
 }
 
+function readProjectChatUsageViaBridge(projectDir: string, vendor: string, now: number): Promise<ProjectChatUsagePeriods> {
+  const native = createRequire(__filename)('../../agentLane/laneNativeLoader.cjs') as {
+    readProjectChatUsage(dir: string, vendorKey: string, at?: number): Promise<ProjectChatUsagePeriods>
+  }
+  return native.readProjectChatUsage(projectDir, vendor, now)
+}
+
 export function readModelSettingsUsage(vendor: string) {
-  if (typeof vendor !== 'string' || builtinVendorKeyOfKey(vendor) !== 'apimart') return null
+  if (typeof vendor !== 'string' || !vendor.trim()) return null
   const projects = listRegisteredProjectIds(getWorkspaceRepositoryDeps().settingsRoot)
   return summarizeModelUsage(vendor, projects.map(id => streamProjectEvents(id, CALL_TYPES)))
+}
+
+export async function readModelSettingsChatUsage(
+  vendor: string,
+  readProject: (projectDir: string, vendorKey: string, now: number) => Promise<ProjectChatUsagePeriods> = readProjectChatUsageViaBridge,
+  now = Date.now(),
+): Promise<ModelChatUsagePeriods | null> {
+  if (typeof vendor !== 'string' || !vendor.trim()) return null
+  const deps = getWorkspaceRepositoryDeps()
+  const projects = listRegisteredProjectIds(deps.settingsRoot)
+  const items: ProjectChatUsagePeriods[] = []
+  for (const id of projects) {
+    const dir = resolveWorkspaceProjectDir(id, deps)
+    if (!dir) {
+      items.push({
+        today: { messages: 0, estimatedUsd: null, unknownMessages: 0, incomplete: true },
+        7: { messages: 0, estimatedUsd: null, unknownMessages: 0, incomplete: true },
+        30: { messages: 0, estimatedUsd: null, unknownMessages: 0, incomplete: true },
+      })
+      continue
+    }
+    items.push(await readProject(dir, vendor, now))
+  }
+  return summarizeModelChatUsage(vendor, items)
 }
 
 /** Quote the board's reference specs only for models present in this connection's catalog. */

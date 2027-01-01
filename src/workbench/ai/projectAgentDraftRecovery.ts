@@ -7,7 +7,7 @@ import type { ComposerAttachment } from './composer/composerAttachmentTypes'
 import { composerAttachmentsFromProjectAgentRefs } from './projectAgentAttachments'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 
-type DraftBuffer = {
+export type DraftBuffer = {
   text: string
   displayText: string | null
   skill: { key: string; contentHash?: string } | null
@@ -33,17 +33,17 @@ export type ProjectAgentDraftRecoveryState = {
   projectAgentAdmissionId: string | null
 }
 
-function currentBuffer(): DraftBuffer {
+export function currentBuffer(): DraftBuffer {
   const state = useWorkbenchStore.getState()
   return { text: state.projectAgentDraft, displayText: state.projectAgentDraftDisplayText,
     skill: state.creationActiveSkill, template: state.selectedLibraryPrompt,
     attachments: state.projectAgentAttachments, references: state.projectAgentReferences,
     intent: state.projectAgentDraftIntent }
 }
-function occupied(draft: DraftBuffer): boolean {
+export function occupied(draft: DraftBuffer): boolean {
   return Boolean(draft.text.trim() || draft.skill || draft.template || draft.attachments.length || draft.references.length || draft.intent)
 }
-function bufferPatch(draft: DraftBuffer) {
+export function bufferPatch(draft: DraftBuffer) {
   return { projectAgentDraft: draft.text, projectAgentDraftDisplayText: draft.displayText,
     creationActiveSkill: draft.skill, selectedLibraryPrompt: draft.template,
     projectAgentAttachments: draft.attachments, projectAgentReferences: draft.references,

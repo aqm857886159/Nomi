@@ -11,6 +11,7 @@ import { hasOpeningGeneratedFrame } from '../../../../../electron/shared/storybo
 import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBible'
+import { resultUrl } from '../../../../../electron/shared/canvas/canvasReferenceUrl'
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { missingRequiredSlots, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice, shotModelOption } from '../shotRow/shotRowModel'
@@ -42,7 +43,8 @@ export type ShotRowStatus = (typeof SHOT_ROW_STATUSES)[number]
 export type ShotFrameExecState = {
   status: Extract<ShotRowStatus, 'ready' | 'generating' | 'done' | 'failed' | 'recoverable'>
   nodeId: string | null
-  resultUrl: string | null
+  /** 画面条缩略图显示用（缩略图优先；只给界面看，不进参考/发送）。 */
+  displayUrl: string | null
   progressPercent: number | null
   errorMessage: string | null
   /** 只在排队、还没轮到（`status` 仍是 `generating`）。 */
@@ -79,8 +81,8 @@ export type ShotRowExec = {
    * （locked=用户定稿不闹；重跑本就会用新图）。亮标+「用新图重跑」，绝不自动跑。
    */
   changedRefs: PlanAnchor[]
-  /** 已生成态的可显结果（缩略图优先）。 */
-  resultUrl: string | null
+  /** 已生成态的可显结果（缩略图优先；只给界面显示用，绝不拿去当参考图发送）。 */
+  displayUrl: string | null
   /** 生成中的进度（0-100；无 percent 回报时 null，仅显示转圈文案）。 */
   progressPercent: number | null
   progressMessage: string | null
@@ -88,6 +90,7 @@ export type ShotRowExec = {
   locked: boolean
   /** 这一行忙着的那几步全在排队、还没有一步在跑（`status` 仍是 `generating`）。 */
   queued?: boolean
+  queuedNodeId?: string
 }
 
 function isNodeFailed(node: GenerationCanvasNode | null): boolean {
@@ -125,7 +128,7 @@ function deriveShotFrameStates(
   for (const item of display.items) {
     if (item.frame.source.kind !== 'generate') {
       const url = item.frame.source.binding.url || null
-      frameStates[item.frame.id] = { status: url ? 'done' : 'ready', nodeId: null, resultUrl: url, progressPercent: null, errorMessage: null }
+      frameStates[item.frame.id] = { status: url ? 'done' : 'ready', nodeId: null, displayUrl: url, progressPercent: null, errorMessage: null }
       continue
     }
     const frameNode = findShotFrameNode(nodes, designId, shot, item.frame.id)
@@ -137,7 +140,7 @@ function deriveShotFrameStates(
     frameStates[item.frame.id] = {
       status: frameActive ? 'generating' : frameFailed ? 'failed' : frameRecoverable ? 'recoverable' : frameDone ? 'done' : 'ready',
       nodeId: frameNode?.id ?? null,
-      resultUrl: resultDisplayUrl(frameNode),
+      displayUrl: resultDisplayUrl(frameNode),
       progressPercent: typeof framePercent === 'number' && Number.isFinite(framePercent) ? Math.max(0, Math.min(100, framePercent)) : null,
       errorMessage: frameFailed || frameRecoverable ? frameNode?.error || null : null,
       ...(isGenerationNodeQueued(frameNode) ? { queued: true } : {}),
@@ -207,6 +210,8 @@ export function deriveShotRowExec(input: {
   const generating = isGenerationNodeBusy(node ?? undefined) || Boolean(activeFrameNode)
   const activeNodes = [node, keyframeNode, ...includedFrameNodes].filter((each): each is GenerationCanvasNode => Boolean(each) && isGenerationNodeBusy(each ?? undefined))
   const queued = activeNodes.length > 0 && activeNodes.every(isGenerationNodeQueued)
+  // 画面排在视频前面发，挪队时先挪还没出的画面。
+  const queuedNodeId = queued ? (activeNodes.find((each) => each !== node) ?? activeNodes[0])!.id : undefined
   const failedNode = isNodeFailed(node) ? node : failedFrameNode
   const recoverableNode = isNodeRecoverable(node) ? node : recoverableFrameNode
   const done = Boolean(node && hasUsableResult(node))
@@ -244,12 +249,12 @@ export function deriveShotRowExec(input: {
     ignoredAnchors,
     missingSlots,
     changedRefs,
-    resultUrl: resultDisplayUrl(node),
+    displayUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,
     progressMessage: activeProgress?.message || null,
     errorMessage: failedNode?.error || null,
     locked,
-    ...(queued ? { queued } : {}),
+    ...(queued ? { queued, queuedNodeId } : {}),
   }
 }
 
@@ -330,7 +335,7 @@ export function deriveNodeRowExec(
     ignoredAnchors: [],
     missingSlots: [],
     changedRefs: [],
-    resultUrl: resultDisplayUrl(node),
+    displayUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,
     progressMessage: activeProgress?.message || null,
     errorMessage: failedNode?.error || (externallyFailed ? external?.failedMessage ?? null : null),
@@ -384,7 +389,10 @@ export type AnchorCardRuntime = {
   node: GenerationCanvasNode | null
   /** 视觉锚才生成图；文本锚（仅提示词）恒 false → 文字卡。 */
   visual: boolean
-  resultUrl: string | null
+  /** 给界面显示用的预览地址（缩略图优先，避免列表/卡片解码原图）；绝不拿去当参考图。 */
+  displayUrl: string | null
+  /** 当参考图绑定与 @ 引用用的身份地址（原图优先，来自 `canvasReferenceUrl.resultUrl`）。 */
+  referenceUrl: string | null
   generating: boolean
   /** 只在排队、还没轮到（`generating` 同时为真）。 */
   queued?: boolean
@@ -412,11 +420,13 @@ export function deriveAnchorCardRuntimes(input: {
     const failed = !generating && isNodeFailed(node)
     const recoverable = !generating && !failed && isNodeRecoverable(node)
     const percent = progressViewOf(node)?.percent
+    const staticImage = !node && visual ? storedAnchorImage(anchor, input.projectId) : null
     return {
       anchor,
       node,
       visual,
-      resultUrl: node ? resultDisplayUrl(node) : visual ? storedAnchorImage(anchor, input.projectId) : null,
+      displayUrl: node ? resultDisplayUrl(node) : staticImage,
+      referenceUrl: node ? (resultUrl(node.result) || null) : staticImage,
       generating,
       ...(isGenerationNodeQueued(node) ? { queued: true } : {}),
       failed,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { dryTrials, summarizeFilm } from './short-film.mjs'
-import { defaultModel, firstDifference, probeDelays, probeInput } from './short-film-metrics.mjs'
+import { meteredModel, firstDifference, probeDelays, probeInput } from './short-film-metrics.mjs'
 import { captureFilm, joinReceipts, recordedBodies } from './short-film-capture.mjs'
 
 test('one image, three distinct real clips, two separate edits and no raw text in the report', () => {
@@ -10,7 +10,7 @@ test('one image, three distinct real clips, two separate edits and no raw text i
   assert.equal(report.mode, 'rehearsal')
   assert.equal(report.samples.length, 3)
   assert.equal(new Set(report.media).size, 4)
-  assert.equal(report.model, defaultModel)
+  assert.equal(report.model, meteredModel)
   assert.equal(report.medians.turns.length, 3)
   assert.equal(report.medians.edits.requests, 2)
   assert.equal(report.medians.all.requests, 3)
@@ -86,7 +86,7 @@ test('ten sends, measured end-to-start gaps, no send on excess reservation and s
 
 test('native Gemini reports missing cache separately from zero, using identical requests', async () => {
   const seen = []
-  const result = await probeDelays({ ...probeInput(defaultModel, 'gemini'), rehearsal: true,
+  const result = await probeDelays({ ...probeInput(meteredModel, 'gemini'), rehearsal: true,
     now: () => 0, sleep: async () => {}, send: async wire => {
       seen.push(wire)
       return { promptTokenCount: 2000, candidatesTokenCount: 1, ...(seen.length % 2 ? {} : { cachedContentTokenCount: 0 }) }

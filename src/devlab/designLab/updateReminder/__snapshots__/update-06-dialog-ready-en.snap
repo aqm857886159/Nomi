@@ -2,7 +2,7 @@
 弹窗「Nomi 0.23.0 is ready」
   字：Nomi 0.23.0 is ready Confirm each shot one by one. Stop means stop, and when Nomi is unsure it says so
   按钮 「Close」 图标：svg(0 0 15 15)
-  字：It installs automatically when you quit Nomi.
+  字：If you restart now, Nomi closes for about 20 seconds, then opens again by itself. If you choose Later, it installs when you quit.
   图标：shield-check
   字：Your local projects and media stay intact
   链接 「Full release notes」 图标：external-link

@@ -1,6 +1,6 @@
 ---
 name: curated-absorption-time-lapse-hydrating-serum
-description: "上下分屏连接滴落瞬间与肌肤表面吸收变化，量化保湿卖点。 Split macro sequence linking a clear serum droplet on glass to rapid skin absorption below."
+description: "一滴精华从滴管落下，在皮肤上摊开、吸收，画面底边一条进度条走完。 One drop falls from the pipette, spreads and sinks into the skin while a slim progress bar fills below."
 license: CC-BY-4.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: "精华吸收延时演示"
         en: "Absorption Time-Lapse: Hydrating Serum"
       summary:
-        zh-CN: "上下分屏连接滴落瞬间与肌肤表面吸收变化，量化保湿卖点。"
-        en: "Split macro sequence linking a clear serum droplet on glass to rapid skin absorption below."
+        zh-CN: "一滴精华从滴管落下，在皮肤上摊开、吸收，画面底边一条进度条走完。"
+        en: "One drop falls from the pipette, spreads and sinks into the skin while a slim progress bar fills below."
       appliesTo:
         - video
       group:

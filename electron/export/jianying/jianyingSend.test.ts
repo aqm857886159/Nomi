@@ -446,6 +446,47 @@ describe("media checks before writing", () => {
     if (result.ok) expect(result.differences.map((d) => d.code)).toEqual(expect.arrayContaining(["sourceShort", "audioShort"]));
   }, 60_000);
 
+  it("compiles a 3.018s audio placed for 91 frames without rejecting or warning audioShort", async () => {
+    files.set("nomi-local://audio3018", make("a-3018.wav", ["-f", "lavfi", "-i", "sine=d=3.018"]));
+    const input = request({ video: [], image: [clip("i1", "still", 0, 91)], transitions: [] });
+    const manifest = input.manifest as {
+      timeline: { durationFrames: number; range: { endFrame: number }; tracks: Array<{ id: string; clips: unknown[] }> };
+      assets: Record<string, unknown>;
+    };
+    manifest.timeline.durationFrames = manifest.timeline.range.endFrame = 91;
+    manifest.timeline.tracks.find((track) => track.id === "audio")!.clips = [clip("a1", "audio3018", 0, 91)];
+    manifest.assets.audio3018 = { id: "audio3018", kind: "audio", url: "nomi-local://audio3018" };
+    input.textLayers = [];
+    const result = await sendToJianying(input, { compile, now: NOW });
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) return;
+    expect(newDrafts()).toEqual([result.draftName]);
+    expect(result.differences.map((d) => d.code)).not.toContain("audioShort");
+    expect(result.differences.map((d) => d.code)).not.toContain("sourceShort");
+  }, 60_000);
+
+  it("compiles a 3.018s video with picture placed for 91 frames without rejecting or warning sourceShort", async () => {
+    files.set("nomi-local://video3018", make("v-3018.mp4", ["-f", "lavfi", "-i", "color=c=red:s=320x180:r=500:d=3.018", "-f", "lavfi", "-i", "sine=d=3.018", "-shortest", "-pix_fmt", "yuv420p"]));
+    const input = request({ video: [clip("v1", "video3018", 0, 91)], image: [], transitions: [] });
+    const manifest = input.manifest as {
+      timeline: { durationFrames: number; range: { endFrame: number }; tracks: Array<{ id: string; clips: unknown[] }> };
+      assets: Record<string, unknown>;
+    };
+    manifest.timeline.durationFrames = manifest.timeline.range.endFrame = 91;
+    manifest.timeline.tracks = manifest.timeline.tracks.filter((track) => track.id !== "audio");
+    manifest.assets.video3018 = { id: "video3018", kind: "video", url: "nomi-local://video3018" };
+    input.textLayers = [];
+    const result = await sendToJianying(input, { compile, now: NOW });
+    expect(result).toMatchObject({ ok: true });
+    if (!result.ok) return;
+    expect(newDrafts()).toEqual([result.draftName]);
+    expect(result.differences.map((d) => d.code)).not.toContain("sourceShort");
+    expect(result.differences.map((d) => d.code)).not.toContain("audioShort");
+    // 画面超出的那半帧仍照旧补末帧，保证总时长 91 帧不断。
+    const [head, hold] = videoSegments(draftOf());
+    expect(head.target_timerange.duration + hold.target_timerange.duration).toBeCloseTo((91 / FPS) * 1_000_000, -3);
+  }, 60_000);
+
   it("refuses a video that has no picture", async () => {
     const input = request();
     (input.manifest as { assets: Record<string, { url: string }> }).assets.a.url = "nomi-local://music";

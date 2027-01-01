@@ -9,10 +9,12 @@ name: Release Please
 # 或由维护者执行 `gh pr ready <PR>`（如已非草稿则 `gh pr close && gh pr reopen`），Quality Gate 与 PR Body 均监听
 # ready_for_review / reopened / synchronize，全部必过检查会以真实 PR 合并提交直接跑起。
 
+# 每 6 小时一次，不随合入主线跑：它把上个版本以来的每个提交单独问一次文件清单（依赖里写死），一次几十到几百次
+# 接口，而 GITHUB_TOKEN 整仓每小时只有 1000 次，跟着每次合入跑会把别的检查挤到限流（2027-01-01）。
+# 发版前手动跑一次（docs/release-process.md）。
 on:
-  push:
-    branches:
-      - main
+  schedule:
+    - cron: '23 */6 * * *'
   workflow_dispatch: {}
 
 permissions:

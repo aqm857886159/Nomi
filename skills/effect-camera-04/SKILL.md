@@ -1,6 +1,6 @@
 ---
 name: effect-camera-04
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求推轨跟拍时使用。
+description: "架滑轨匀速贴身跟拍行进中的主体，背景自然退后并保持人像稳定。 用户要求推轨跟拍时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 推轨跟拍
         en: Dolly follow
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Dolly follow: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "架滑轨匀速贴身跟拍行进中的主体，背景自然退后并保持人像稳定。"
+        en: "Track alongside a moving subject on rails, steady, while the background slides away."
       appliesTo:
       - video
       group:

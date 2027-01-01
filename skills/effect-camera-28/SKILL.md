@@ -1,6 +1,6 @@
 ---
 name: effect-camera-28
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求主观视角时使用。
+description: "模拟角色双眼的第一人称主观视角，让观众亲历走路、开门或互动。 用户要求主观视角时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 主观视角
         en: Subjective POV
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Subjective POV: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "模拟角色双眼的第一人称主观视角，让观众亲历走路、开门或互动。"
+        en: "See through the character's eyes: walking, opening a door, reaching out."
       appliesTo:
       - video
       group:

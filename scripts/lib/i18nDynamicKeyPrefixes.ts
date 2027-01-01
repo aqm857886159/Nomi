@@ -77,6 +77,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'agentPanelV4.permission', why: "动态: Agent 面板 v4 的权限两档;枚举来源: PermissionTier = ProjectAgentApprovalPolicy['mode'] 的 request/direct(permission.* 词条)" },
   { prefix: 'agentPanelV4.permissionLine', why: "动态: 权限菜单每行右边那一句;枚举来源: 同上两档 + 「直接生成」带档带价的几种说法(AgentPanelPermissionMenu.tsx)" },
   { prefix: 'agentPanelV4.permissionWhy', why: "动态: 权限两档各自的一行灰字;枚举来源: 同上两档(permissionWhy.* 词条)" },
+  { prefix: 'agentPanelV4.toolOutcome', why: '动态: 助手一个动作的结果(不含 done,那一种写「完成」);枚举来源: laneToolNextAction.ts 的 LaneActionOutcome' },
   { prefix: 'creationAi.mode', why: '动态: 创作助手模式 id;枚举来源: listCreationAiModes() 的内置 mode.id(CreationPromptPicker 用 `creationAi.mode.${id}` 再接 .label/.short/.title/.description)' },
   // ── antigravity ──
   { prefix: 'antigravity.state', why: '动态: Antigravity 连接状态;枚举来源: AntigravityConnectionStatus["state"] 六态(antigravity.state.* 词条)' },

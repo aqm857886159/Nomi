@@ -85,7 +85,7 @@ describe('autoUpdater.ts 接线（真实模块，假 electron）', () => {
     sent.length = 0
     telemetry.length = 0
     vi.stubEnv("NOMI_E2E", opts.automated ? '1' : '')
-    updater = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), downloadUpdate: vi.fn(async () => undefined), quitAndInstall: vi.fn(), setFeedURL: vi.fn() })
+    updater = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), downloadUpdate: vi.fn(async () => undefined), setFeedURL: vi.fn() })
     vi.doMock('electron', () => ({
       app: { isPackaged: opts.packaged, getName: () => opts.name ?? 'Nomi', getVersion: () => '0.22.5' },
       BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (_c: string, p: Record<string, unknown>) => sent.push(p) } }] },

@@ -43,7 +43,7 @@ afterEach(() => {
   useWorkbenchStore.setState(previous, true)
 })
 
-it('复制取本方案当前原图，副本没有可写节点，不新增 @、改模式或加入参考卡报价', () => {
+it('复制取本方案当前原图，副本没有可写节点，不新增 @、改模式或加入参考卡报价', async () => {
   const nodes = [
     { ...actor, id: 'elsewhere', meta: { anchorId: 'a', storyboardDesignId: 'other' }, result: actor.history![0] },
     { ...actor, id: 'variant', regeneratedFrom: actor.id, result: actor.history![0] }, actor,
@@ -57,9 +57,9 @@ it('复制取本方案当前原图，副本没有可写节点，不新增 @、�
   expect(copy.plan.anchors[0]).toEqual({ ...before.plan.anchors[0], referenceUrl: url, referenceKind: 'image' })
   expect(copy.plan.shots).toEqual(before.plan.shots)
   const ctx = { projectId: 'p', designId: copy.id, documentId: 'doc', plan: copy.plan, nodes }
-  expect(deriveAnchorCardRuntimes(ctx)[0]).toMatchObject({ resultUrl: url, node: null })
+  expect(deriveAnchorCardRuntimes(ctx)[0]).toMatchObject({ displayUrl: url, referenceUrl: url, node: null })
   expect(autoReferenceFromCanvas(copy.plan, copy.id, nodes, [])).toEqual(copy.plan)
-  expect(afterReferenceWave(ctx).cardsFor(copy.plan.shots)).toEqual([])
+  expect((await afterReferenceWave(ctx)).cardsFor(copy.plan.shots)).toEqual([])
   state().deleteStoryboardDesign(copy.id, 'doc')
   expect(source()).toEqual(before)
   expect(canvas().nodes).toEqual(nodes)
@@ -77,7 +77,7 @@ it('源切主图、删方案和节点后，副本重开与再次复制仍保住�
   state().hydrateStoryboardDesigns(structuredClone(designs()))
   const last = designs().doc[0]
   const ctx = { plan: last.plan, designId: last.id, projectId: 'p', nodes: [] }
-  expect(deriveAnchorCardRuntimes(ctx)[0]).toMatchObject({ resultUrl: url, node: null })
+  expect(deriveAnchorCardRuntimes(ctx)[0]).toMatchObject({ displayUrl: url, referenceUrl: url, node: null })
   expect(live()).toBe(true)
   expect(isProjectFileReferenced({ ...file, projectId: 'elsewhere' }, collectProjectFileReferences([], designs()))).toBe(false)
   state().deleteStoryboardDesign(last.id, 'doc')

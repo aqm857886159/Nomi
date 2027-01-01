@@ -30,9 +30,9 @@ export function planQuotes(plan: Pick<GenerationScopePlan, 'waves' | 'edgesUsed'
   })
 }
 
-/** 只抹两样：节点号（没落画布时是方案里的号）；上传名单（从别处算出来的，参考图是本机的还是网上的会让它长短不同）。 */
+/** 只抹三样：节点号（没落画布时是方案里的号）；上传名单（从别处算出来的，参考图是本机的还是网上的会让它长短不同）；模型的显示名（给人看的，方案写回画布时可能只剩型号）。 */
 function comparable({ request }: VendorPriceRequest): VendorPriceRequest['request'] {
-  const { nodeId: _nodeId, activeAssetUrls: _activeAssetUrls, ...extras } = request.extras ?? {}
+  const { nodeId: _nodeId, activeAssetUrls: _activeAssetUrls, modelLabel: _modelLabel, ...extras } = request.extras ?? {}
   return { ...request, extras }
 }
 

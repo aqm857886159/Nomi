@@ -166,6 +166,9 @@ describe("one native folder selection", () => {
     await expect(picker.open({ ...owner, mainFrame: {} }, payload)).rejects.toThrow(/native picker/);
     await expect(picker.open(owner, payload)).resolves.toEqual({ registeredOnly: true });
     await expect(picker.open(owner, payload)).rejects.toThrow(/native picker/);
+    expect(boot.isSafe, "a pure addition never asks whether other projects are busy").not.toHaveBeenCalled();
+    // Changing the location of a listed project still asks everything.
+    item.previousRoot = entry("X").rootPath;
     await picker.select(owner);
     boot.isSafe.mockReturnValue(false);
     await expect(picker.open(owner, payload)).resolves.toEqual({ canceled: true });

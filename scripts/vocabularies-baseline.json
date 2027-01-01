@@ -743,6 +743,20 @@
     },
     {
       "members": [
+        "done",
+        "not_started",
+        "not_stopped",
+        "nothing_running",
+        "partly_stopped",
+        "started",
+        "unchanged",
+        "unknown"
+      ],
+      "reason": "助手做完一个动作之后，这个动作做成了什么：面板那一行只认它，没给就不写「完成」。GenerationRunOutcome 只说一次 generate 的结局、还带着给模型看的话；这一张每个动作都要给，只给界面用。",
+      "site": "electron/shared/agentLane/laneToolNextAction.ts::type:LaneActionOutcome/type-union"
+    },
+    {
+      "members": [
         "awaiting-approval",
         "idle",
         "running"
@@ -1507,15 +1521,6 @@
     },
     {
       "members": [
-        "busy",
-        "failed",
-        "started"
-      ],
-      "reason": "唯一安装入口 installIfIdleNow 的三种结果（装了 / 因有任务在跑拒绝 / 装包程序没起来）；它是更新安装这一个动作的返回值，不是任务中心按钮色调那套词表。",
-      "site": "electron/update/installGate.ts::type:InstallOutcome/type-union"
-    },
-    {
-      "members": [
         "failed",
         "none",
         "settled",
@@ -2169,6 +2174,15 @@
       ],
       "reason": "QueueEntryState 是 generation queue 的调度 state machine：queued、running、success、error、cancelled 记录队列条目的排队、执行和结算，边界不同于画布节点的 idle/recoverable 持久状态；TaskCenter 只从它投影视图。",
       "site": "src/workbench/generationCanvas/runner/generationQueueStore.ts::type:QueueEntryState/type-union"
+    },
+    {
+      "members": [
+        "jump",
+        "send",
+        "wait"
+      ],
+      "reason": "QueuedSendState 是发送钮对一张排队中的卡只有的三种做法：挪到本批最前（jump）、挪不了只显示排队（wait）、同意已收回回到带价生成（send）；队列条目自己的 state 不分这三种，钮和发送口都只读它。",
+      "site": "src/workbench/generationCanvas/runner/queueJump.ts::type:QueuedSendState/type-union"
     },
     {
       "members": [

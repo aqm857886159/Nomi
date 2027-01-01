@@ -172,7 +172,7 @@ const GENERATE_CALL = 'call-generate-1'
  */
 export function laneSnapshotGenerateDone(operationId: string, shotIds: readonly string[], english = false, closing?: string): LaneSnapshot {
   const outcome = describeGenerateOutcome({ closedBy: 'handed_to_canvas', generating: shotIds, failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [] })
-  const nextAction: LaneToolNextAction = { kind: outcome.kind, userSees: outcome.userSees, operationId }
+  const nextAction: LaneToolNextAction = { ...outcome, operationId }
   const call: AssistantMessage = { ...assistantCall(), content: [{ type: 'toolCall', id: GENERATE_CALL, name: 'generate', arguments: { operationId } }] }
   const single = shotIds.length === 1
   const request = single
@@ -193,7 +193,7 @@ export function laneSnapshotGenerateDone(operationId: string, shotIds: readonly 
         toolCallId: GENERATE_CALL,
         toolName: 'generate',
         content: [{ type: 'text', text: renderLaneToolNextAction(nextAction) }],
-        details: { nextAction: { kind: outcome.kind, userSees: outcome.userSees, operationId } },
+        details: { nextAction: { ...outcome, operationId } },
         isError: false,
         timestamp: AT + 400,
       },

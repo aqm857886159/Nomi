@@ -182,6 +182,7 @@ export default function ShotActiveFrameEditor({
             onEdit={handlers.onEdit}
             onRemove={handlers.onRemove}
             onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
+            thumbnailByUrl={keyframeMention?.thumbnailByUrl}
             canSwitchMode={row.canSwitchMode}
             notice={handlers.notice}
             layout={{ placement: 'above' }}
@@ -296,6 +297,7 @@ export default function ShotActiveFrameEditor({
         onGenerateImage={onGenerateImage}
         generating={generating || frameState?.status === 'generating'}
         queued={Boolean(frameState?.queued)}
+        queuedNodeId={frameState?.queued ? frameState.nodeId ?? undefined : undefined}
         failed={frameState?.status === 'failed'}
       />
     </>

@@ -69,7 +69,6 @@ jobs:
       changed_count: ${{ steps.profile.outputs.changed_count }}
       large: ${{ steps.profile.outputs.large }}
       orphan_shards: ${{ steps.orphan.outputs.shards }}
-      hygiene_artifact: ${{ steps.hygiene.outputs.artifact-id }}
     steps:
       # An empty runner cannot import repository code yet. The workflow test
       # executes this bootstrap and checks its Git classifier against transientRetry.mjs.
@@ -152,20 +151,6 @@ jobs:
       - name: Count design lab orphan shards
         id: orphan
         run: node --input-type=module -e "import { orphanShards } from './tests/ux/design-lab/labBudget.mjs'; console.log('shards=' + JSON.stringify(orphanShards()))" >> "$GITHUB_OUTPUT"
-      # 只传本次检出的审计输入和判图脚本。审计仍在所有上游结束后执行，分类失败也要能取到输入。
-      - name: Share annotation audit inputs
-        id: hygiene
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-hygiene-inputs-${{ github.run_attempt }}
-          if-no-files-found: error
-          path: |
-            scripts/ci-annotation-hygiene.mjs
-            scripts/ci-annotation-allowlist.json
-            scripts/lib/transientRetry.mjs
-            scripts/validation-policy.mjs
-            docs/engineering/test-routing.json
 
   contracts:
     name: Contracts
@@ -228,12 +213,9 @@ jobs:
       - name: Dev server opens the home page and the design lab
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/ci/devServerOpens.mjs
-      - name: Simulated shallow deploy rebuild
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/site/check-shallow-site-build.mjs --if-needed
       - name: Retired page 301 baseline check
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/site/check-retired-page-redirects.mjs --if-needed
+        run: node scripts/site/check-retired-page-redirects.mjs
       # 样张每天比一次没比成时，当天让主干红出来，不许只留在 Issue 里；合并请求不跑这一步。
       - name: Daily lab comparison succeeded today
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
@@ -739,7 +721,8 @@ jobs:
     needs: [scope, contracts, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # 接口额度每小时重置一次，审计最多等 62 分钟（ci-annotation-hygiene.mjs）。
+    timeout-minutes: 70
     steps:
       # 草稿不跑上游检查：不能让 Quality Gate 被跳过（GitHub 把 skipped 算通过，转正式瞬间会误放行未测代码）。
       - name: Fail closed on draft pull requests
@@ -748,13 +731,18 @@ jobs:
         run: |
           echo "草稿没跑检查，转正式才跑"
           exit 1
-      # 锁定 scope 上传的 ID。缺 ID 时禁止下载全部产物，单独重跑汇总时仍从本次 run 取。
-      - uses: actions/download-artifact@v7
-        if: needs.scope.outputs.hygiene_artifact != ''
+      # 审计脚本走 git 检出，不走接口下载产物：GITHUB_TOKEN 整仓每小时 1000 次接口，用完时下载被拒，
+      # 全绿的一轮也会红（2027-01-01 主线那处修复连红两次）。git 拉代码不占这个额度。
+      - uses: actions/checkout@v7
         with:
-          artifact-ids: ${{ needs.scope.outputs.hygiene_artifact }}
-          merge-multiple: true
-          github-token: ${{ github.token }}
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts/ci-annotation-hygiene.mjs
+            scripts/ci-annotation-allowlist.json
+            scripts/lib/transientRetry.mjs
+            scripts/validation-policy.mjs
+            docs/engineering/test-routing.json
+          sparse-checkout-cone-mode: false
       - name: Audit CI annotations
         id: ci-hygiene
         if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}

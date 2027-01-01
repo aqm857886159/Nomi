@@ -1,0 +1,102 @@
+{
+  "builtin-expr-joy-1": {
+    "title": "Joy 1/5 · Hint of a smile",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: the corners of the mouth lift very slightly into a barely-there smile; brows relaxed, gaze soft, the rest of the face calm, a quiet, held-back pleasure. Intensity: level 1 of 5 for joy (the lightest)."
+  },
+  "builtin-expr-joy-2": {
+    "title": "Joy 2/5 · Soft smile",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: lips closed, the corners clearly raised in a small smile with no teeth showing; eyes slightly curved, cheeks gently lifted, warm and friendly. Intensity: level 2 of 5 for joy."
+  },
+  "builtin-expr-joy-3": {
+    "title": "Joy 3/5 · Bright smile",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: an open smile that shows the upper teeth; eyes curved into crescents with fine lines at the corners, cheeks raised, brows relaxed and lifted, sincere and cheerful. Intensity: level 3 of 5 for joy."
+  },
+  "builtin-expr-joy-4": {
+    "title": "Joy 4/5 · Big laugh",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: mouth wide open in a hearty laugh, upper and lower teeth visible; eyes squeezed almost shut with clear laugh lines, cheeks high, head tilted back a little, nothing held back. Intensity: level 4 of 5 for joy."
+  },
+  "builtin-expr-joy-5": {
+    "title": "Joy 5/5 · Overjoyed",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: joy at its peak, mouth as wide as it goes in a shout of laughter; brows high, eyes shining, every muscle of the face tight with excitement, as if hearing the best news ever. Intensity: level 5 of 5 for joy (the strongest)."
+  },
+  "builtin-expr-anger-1": {
+    "title": "Anger 1/5 · Slight frown",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: brows drawn together a little, the gaze dropping and turning cold; mouth flat and pulled down slightly, the rest of the face calm, a displeasure that is easy to miss. Intensity: level 1 of 5 for anger (the lightest)."
+  },
+  "builtin-expr-anger-2": {
+    "title": "Anger 2/5 · Displeased",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: brows low and tight, a hard, cold stare straight ahead; lips pressed into a tense line, jaw slightly clenched, displeasure written on the face. Intensity: level 2 of 5 for anger."
+  },
+  "builtin-expr-anger-3": {
+    "title": "Anger 3/5 · Simmering",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: brows knotted with vertical lines between them, upper eyelids lowered into a sharp look; nostrils slightly flared, mouth tight and pulled down, jaw muscles showing, a temper about to break. Intensity: level 3 of 5 for anger."
+  },
+  "builtin-expr-anger-4": {
+    "title": "Anger 4/5 · Glaring",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: brows pressed down into a V, eyes wide and cutting; nostrils flared, breathing hard, teeth clenched, jaw muscles standing out, lips tight or slightly curled, fury aimed at the camera. Intensity: level 4 of 5 for anger."
+  },
+  "builtin-expr-anger-5": {
+    "title": "Anger 5/5 · Screaming rage",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: rage out of control, brows twisted with deep furrows between them; eyes wide and bloodshot, nose wrinkled, mouth wide open in a roar with all teeth showing, veins standing out on the face and neck. Intensity: level 5 of 5 for anger (the strongest)."
+  },
+  "builtin-expr-sad-1": {
+    "title": "Sadness 1/5 · Downcast",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: eyes lowered and dull, the outer ends of the brows drooping slightly; mouth corners falling naturally, the whole face quiet and lost, a restrained low mood. Intensity: level 1 of 5 for sadness (the lightest)."
+  },
+  "builtin-expr-sad-2": {
+    "title": "Sadness 2/5 · Disappointed",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: brows lightly knitted and drooping at the ends, heavy half-closed eyelids; gaze drifting down to one side, mouth corners clearly down, lips slack, a disappointment that cannot be hidden. Intensity: level 2 of 5 for sadness."
+  },
+  "builtin-expr-sad-3": {
+    "title": "Sadness 3/5 · About to cry",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: brows slanted up in the middle, eyes red and wet with tears that have not fallen; nose tip pink, lower lip trembling and drawn in, throat tight, on the edge of crying. Intensity: level 3 of 5 for sadness."
+  },
+  "builtin-expr-sad-4": {
+    "title": "Sadness 4/5 · Silent tears",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: tears running down the cheeks and leaving tracks, eyes red and swollen; brows deeply slanted, mouth turned down, chin puckered, a deep grief without a sound. Intensity: level 4 of 5 for sadness."
+  },
+  "builtin-expr-sad-5": {
+    "title": "Sadness 5/5 · Sobbing",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: breaking down in sobs, the face wet with tears; eyes swollen and squeezed, brows twisted to the limit, mouth open and pulled down in a cry, the face distorted by sobbing, grief out of control. Intensity: level 5 of 5 for sadness (the strongest)."
+  },
+  "builtin-expr-surprise-1": {
+    "title": "Surprise 1/5 · Caught off guard",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: eyes slightly wider, brows raised a little; lips just parted, the face frozen for an instant, a small surprise that passes in a flash. Intensity: level 1 of 5 for surprise (the lightest)."
+  },
+  "builtin-expr-surprise-2": {
+    "title": "Surprise 2/5 · Raised eyebrow",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: one brow clearly raised, the other slightly furrowed; faint lines on the forehead, eyes wide and fixed ahead, mouth a little open as if about to speak, a questioning surprise. Intensity: level 2 of 5 for surprise."
+  },
+  "builtin-expr-surprise-3": {
+    "title": "Surprise 3/5 · Wide-eyed",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: eyes clearly wide with more white showing, both brows high; clear forehead lines, mouth open in a small round shape, breath caught, genuinely startled. Intensity: level 3 of 5 for surprise."
+  },
+  "builtin-expr-surprise-4": {
+    "title": "Surprise 4/5 · Jaw drop",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: eyes as wide as they go, mouth hanging open as if the jaw had dropped; brows at their highest with deep forehead lines, the face frozen in disbelief. Intensity: level 4 of 5 for surprise."
+  },
+  "builtin-expr-surprise-5": {
+    "title": "Surprise 5/5 · Shock",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: shocked almost beyond control, eyes staring with large areas of white; brows pulled high, mouth as wide as it goes in a silent cry, face pale, head slightly back, the moment a huge blow lands. Intensity: level 5 of 5 for surprise (the strongest)."
+  },
+  "builtin-expr-fear-1": {
+    "title": "Fear 1/5 · Uneasy",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: the gaze drifting, not daring to settle, brows lightly furrowed; lips pressed together, face slightly tense, an unease with no clear cause. Intensity: level 1 of 5 for fear (the lightest)."
+  },
+  "builtin-expr-fear-2": {
+    "title": "Fear 2/5 · On guard",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: eyes wide and glancing warily to one side, brows raised and drawn together; lips tight, neck and jaw tense, shallow breathing. Intensity: level 2 of 5 for fear."
+  },
+  "builtin-expr-fear-3": {
+    "title": "Fear 3/5 · Frightened",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: brows raised and knotted in the middle, eyes wide with the whites showing and a panicked look; mouth corners pulled sideways and slightly down, face stiff, clearly afraid. Intensity: level 3 of 5 for fear."
+  },
+  "builtin-expr-fear-4": {
+    "title": "Fear 4/5 · Recoiling",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: strong fear, eyes round and pupils tiny, mouth open as if gasping; brows high and twisted, head pulling back by instinct, face drained of color. Intensity: level 4 of 5 for fear."
+  },
+  "builtin-expr-fear-5": {
+    "title": "Fear 5/5 · Terrified",
+    "prompt": "Keep the person’s identity, features, hairstyle, clothing, pose, framing and lighting exactly the same. Change only the facial expression: fear at its limit, eyes wide and full of white, mouth open in a silent scream; brows raised and deeply knotted, face muscles twisted and trembling, on the edge of collapse. Intensity: level 5 of 5 for fear (the strongest)."
+  }
+}

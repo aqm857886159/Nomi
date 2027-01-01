@@ -1,3 +1,4 @@
+import { spentOf } from '../../../../electron/shared/contracts/vendorCharge'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
 
 // 节点的「几版」（主图 `result` + 版本列表 `history`）——唯一 owner。
@@ -117,6 +118,9 @@ export function appendNodeResultVersion(node: NodeResults, incoming: GenerationN
   const landed: GenerationNodeResult = {
     ...incoming, versionNo: existing?.versionNo ?? maxVersion + 1,
     ...(cardId && incoming.lastFrame ? { lastFrame: { ...incoming.lastFrame, cardId } } : {}),
+    // 真扣费记下了就不退回点头时的价：再投来的这一份没带真扣费，记过的那一笔留着。
+    ...(existing && spentOf(null, existing)?.actual && !spentOf(null, incoming)?.actual
+      ? { settledCredits: existing.settledCredits, settledUsd: existing.settledUsd, provenance: existing.provenance } : {}),
   }
   const rest = identity ? entries.filter((entry) => resultIdentity(entry) !== identity) : entries
   return { result: landed, history: [landed, ...rest], resultVersionMax: Math.max(maxVersion, landed.versionNo ?? 0) }

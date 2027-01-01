@@ -43,16 +43,11 @@ import type { TranscriptSegment } from "./shotTimeline";
 
 export { TranscriptServiceError } from "./transcriptCache";
 
-export type TranscribeLegResolution =
-  | { ok: true; vendorKey: string; modelKey: string }
-  | { ok: false; reason: "requested-unavailable"; requested: { vendorKey: string; modelKey: string }; detail: string }
-  | { ok: false; reason: "none" };
-
 export type TranscribeVideoRequest = {
   projectId: string;
   videoUrl: string;
   sourceAssetId?: string;
-  leg: { vendorKey: string; modelKey: string };
+  leg: TranscribeLeg;
   /** 把取好的音轨发出去转写。凭什么能发、怎么记账归发起的一方：这里只管取音轨、读回答、存字幕。 */
   send: (audioUrl: string) => Promise<AppOrderOutcome<TaskResult>>;
   signal: AbortSignal;
@@ -150,21 +145,19 @@ function servesTranscribeLocally(model: { vendorKey: string; modelKey: string })
   );
 }
 
-/** Resolves the transcribe leg using the shared mode-capable catalog selector. */
-export function resolveTranscribeLeg(requested?: { vendorKey: string; modelKey: string } | "cloud"): TranscribeLegResolution {
-  if (requested && requested !== "cloud") {
-    try {
-      const { vendor, model } = findExecutableModelInMode(requested.vendorKey, requested.modelKey, "transcribe");
-      return { ok: true, vendorKey: vendor.key, modelKey: model.modelKey };
-    } catch (error) {
-      return { ok: false, reason: "requested-unavailable", requested, detail: messageOf(error) };
-    }
-  }
-  const resolved = findExecutableModelForMode("transcribe", {
-    orderedVendorKeys: readVendorPreferenceSettings().orderedVendorKeys,
-    ...(requested === "cloud" ? { accept: (model: { vendorKey: string; modelKey: string }) => !servesTranscribeLocally(model) } : {}),
-  });
-  return resolved ? { ok: true, vendorKey: resolved.vendor.key, modelKey: resolved.model.modelKey } : { ok: false, reason: "none" };
+type TranscribeLeg = { vendorKey: string; modelKey: string };
+
+/** Resolves the transcribe leg using the shared mode-capable catalog selector. 点名的用不了就抛（原因带着码）；自动挑不到 = null。 */
+export function resolveTranscribeLeg(requested: TranscribeLeg): TranscribeLeg;
+export function resolveTranscribeLeg(requested?: TranscribeLeg | "cloud"): TranscribeLeg | null;
+export function resolveTranscribeLeg(requested?: TranscribeLeg | "cloud"): TranscribeLeg | null {
+  const resolved = requested && requested !== "cloud"
+    ? findExecutableModelInMode(requested.vendorKey, requested.modelKey, "transcribe")
+    : findExecutableModelForMode("transcribe", {
+      orderedVendorKeys: readVendorPreferenceSettings().orderedVendorKeys,
+      ...(requested === "cloud" ? { accept: (model: TranscribeLeg) => !servesTranscribeLocally(model) } : {}),
+    });
+  return resolved && { vendorKey: resolved.vendor.key, modelKey: resolved.model.modelKey };
 }
 
 const inflightTranscriptions = new Map<string, Promise<TranscribeVideoOutcome>>();

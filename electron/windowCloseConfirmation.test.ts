@@ -16,8 +16,8 @@ vi.mock("electron", () => ({
 vi.mock("./logging/logger", () => ({ logInfo: vi.fn(), logWarn: vi.fn(), logError: vi.fn() }));
 
 import { installWindowCloseConfirmation } from "./windowCloseConfirmation";
-import { installQuitTeardown, isQuitRequested, resetQuitTeardownForTests } from "./quitTeardown";
-import { adoptMainWindow, installMainWindowOwner, mainWindowPhase, markMainWindowQuitting, openMainWindow, resetMainWindowOwnerForTests, revealMainWindow } from "./mainWindowPresence";
+import { installQuitTeardown, isQuitRequested, requestQuit, resetQuitTeardownForTests } from "./quitTeardown";
+import { adoptMainWindow, installMainWindowOwner, mainWindowPhase, openMainWindow, resetMainWindowOwnerForTests } from "./mainWindowPresence";
 
 class FakeWebContents extends EventEmitter {
   readonly send = vi.fn();
@@ -58,6 +58,7 @@ function installQuitOwner(windows: FakeWindow[]) {
     on: vi.fn((event: string, listener: (...args: never[]) => void) => { listeners.set(event, listener as (event: { preventDefault: () => void }) => void); return app; }),
     whenReady: vi.fn(() => Promise.resolve()),
     exit: vi.fn(),
+    relaunch: vi.fn(),
     quit: vi.fn(() => {
       if (quitting) return;
       quitting = true;
@@ -154,21 +155,34 @@ describe("window close confirmation", () => {
     expect(window.destroyed).toBe(true);
   });
 
-  it("「重启以更新」的关窗确认里点取消：不再算退出中，之后叫回照常亮出同一扇窗（★9 第 13 条）", async () => {
-    const { window } = await setup();
-    markMainWindowQuitting("update-install");
-    expect(mainWindowPhase()).toBe("quitting");
-    window.emit("close", { preventDefault: vi.fn() });
-    const requestId = requestIdAt(window);
-    answer(window, requestId, "ack");
-    answer(window, requestId, false);
-    expect(window.destroyed).toBe(false);
+  it("点「重启以更新」：不再问要不要关，存完就退、退完重开；没存成就撤销，之后关窗照常问、也不重开", async () => {
+    const { window, app } = await setup();
+    const asked = () => window.webContents.send.mock.calls.map(([, payload]) => (payload as { confirmed: boolean }).confirmed);
+    requestQuit({ reopen: true });
+    expect(asked()).toEqual([true]);
+    answer(window, requestIdAt(window), "ack");
+    answer(window, requestIdAt(window), false); // 渲染层没存成
+    expect(isQuitRequested()).toBe(false);
     expect(mainWindowPhase()).toBe("open");
-    window.visible = false;
-    window.show.mockClear();
-    revealMainWindow("activate");
-    expect(window.show).toHaveBeenCalledOnce();
-    expect(window.visible).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    app.quit();
+    expect(asked()).toEqual([true, false]);
+    vi.advanceTimersByTime(1);
+    answer(window, requestIdAt(window, 1), true);
+    await vi.waitFor(() => expect(app.exit).toHaveBeenCalledWith(0));
+    expect(app.relaunch).not.toHaveBeenCalled();
+  });
+
+  it("点「重启以更新」、存好了：放行那次不带参数的退出不会把「要重开」冲掉", async () => {
+    const { window, app } = await setup();
+    requestQuit({ reopen: true });
+    answer(window, requestIdAt(window), "ack");
+    vi.advanceTimersByTime(1);
+    answer(window, requestIdAt(window), true);
+    await vi.waitFor(() => expect(app.exit).toHaveBeenCalledWith(0));
+    expect(window.destroyed).toBe(true);
+    expect(app.relaunch).toHaveBeenCalledOnce();
   });
 
   it("macOS: a confirmed close while work is running hides the window instead of quitting (拍板 B)", async () => {

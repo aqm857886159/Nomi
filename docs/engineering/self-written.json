@@ -10,6 +10,12 @@
   ],
   "enforceFrom": "2026-10-08",
   "domainRoots": [
+    { "path": "src/workbench/generationCanvas/model/pushDownGrownCard.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
+    { "path": "src/workbench/generationCanvas/store/makeRoomForGrownResult.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
+    {
+      "path": "src/workbench/timeline/replaceClipWithTake.ts",
+      "reason": "镜头换一版时时间轴和剪辑节点上那一段怎么跟着换（位置和长度不动、比例和总长跟新版走）：Nomi 镜头与制作流程的领域语义。量素材复用现有 measureClip，落改动复用时间轴内核。"
+    },
     {
       "path": "src/workbench/generationCanvas/runner/referencePlacementCore.ts",
       "reason": "连着的图落到模型哪一格、卡上和发出去各排第几：首尾帧、参考图、源视频的落槽语义是 Nomi 画布独有的领域规则，从原有两处收成一份，没有可接的通用库。"
@@ -1291,6 +1297,10 @@
       "reason": "ProductionRun 跨主进程与渲染层的领域共享契约与信任档位归一（SM-2 从 productionRun/ 迁入中立契约层）"
     },
     {
+      "path": "electron/shared/contracts/vendorCharge*",
+      "reason": "一条片子花了多少：供应商真扣的 → 他点头那一刻键上印的价 → 都没有就说「至少」。表底、重拍卡、任务中心、用量页共读——按次花钱的领域语义；积分折美元一家一个数，也在这里"
+    },
+    {
       "path": "electron/shared/contracts/automationPolicyContract*",
       "reason": "自动化权限设置的跨进程默认拒绝契约与归一回读（SM-2 从 settings/ 迁入中立契约层）"
     },
@@ -2247,6 +2257,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/legacyProjectSnapshot.ts",
+      "reason": "老项目的只读识别和旧稿身份，列卡、同步检查与首次升级共用。"
+    },
+    {
       "path": "electron/workspace/workspaceEmbeddedImages.ts",
       "reason": "项目保存时把生成回执中的内嵌图对回本项目的任务、素材号和原件。复用资产通道的内容校验、项目路径核验和清单事务，只有回执归属与项目内路径选择是 Nomi 的规则。"
     },
@@ -2269,6 +2283,10 @@
     {
       "path": "electron/workspace/workspacePaths.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/workspace/workspaceFolderIpc.ts",
+      "reason": "项目工作区：只按项目编号找到项目文件夹（项目文件坏了、老项目没登记也找得到），打开目录、列文件、定位文件共用这一处；位置来自本机项目位置表这一盘上形态。"
     },
     {
       "path": "electron/workspace/workspaceProjectIdentity.ts",
@@ -4472,6 +4490,10 @@
     {
       "path": "src/workbench/generationCanvas/runner/connectedTextPrompt.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/queueJump.ts",
+      "reason": "排队中的一镜能不能挪到它那一批最前面：只挪不另发，不多花一笔——花钱语义"
     },
     {
       "path": "src/workbench/generationCanvas/runner/generationEditEffects.ts",
@@ -8179,6 +8201,29 @@
       "revisitWhen": "@anthropic-ai/sandbox-runtime 或 pi 原生支持 Windows PowerShell 进程级沙箱包裹时，将 powershell 并入免逐次强制确认通道"
     },
     {
+      "id": "lane-unsent-words",
+      "capability": "创作者还没发出去的话跨重开保留：输入框、「未发送」列表、回复进行中排着队的话，按项目落一份；重开只摆出来，绝不自动发",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneUnsentStore.ts",
+        "electron/shared/agentLane/laneUnsentContracts.ts",
+        "src/workbench/ai/unsentDraftSync.ts"
+      ],
+      "reason": "哪些字算「按过发送」、重开后绝不代发（花钱要他点头）、带着画布指认和技能的整份输入原样放回，是本应用的领域语义；pi 的队列只在内存里。文件读写用仓里现成的 jsonFile 原子写。",
+      "alternativesChecked": [
+        {
+          "name": "pi 的会话与队列（队列只在内存里，会话只记说出去的话，没发的它不知道）",
+          "source": "electron/agentLane/laneHostDrive.mts"
+        },
+        {
+          "name": "zustand persist（写在界面这一侧，会多一个写盘的人，且不跟项目目录走）",
+          "source": "src/workbench/workbenchStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "现成的持久化只管存一份状态；「按过回车的只摆出来、绝不代发」和「跟着项目目录走」要自己定，读写本身接现成原子写。",
+      "revisitWhen": "pi 提供可持久化的队列时，排队那一半改接它。"
+    },
+    {
       "id": "lane-session-io",
       "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 工程权限继承、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
@@ -9300,7 +9345,7 @@
     },
     {
       "id": "update-reminder-state",
-      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
+      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出最后一步装更新与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
       "status": "justified",
       "paths": [
         "electron/shared/updateReminder.ts",
@@ -9310,7 +9355,6 @@
         "electron/update/installOnQuit.ts",
         "electron/update/updateBusyGate.ts",
         "electron/update/updateReminderStore.ts",
-        "electron/update/installGate.ts",
         "src/ui/app-shell/useRunningTaskCount.ts",
         "src/ui/app-shell/useUpdateLocale.ts"
       ],
@@ -9324,7 +9368,7 @@
           "source": "node_modules/electron-updater/out/DownloadedUpdateHelper.d.ts"
         },
         {
-          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改走 owner 排空项",
+          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改成 owner 的最后一步",
           "source": "node_modules/electron-updater/out/BaseUpdater.js:69-90"
         },
         {
@@ -9684,24 +9728,44 @@
       "revisitWhen": "画布引用接口能同时提供随选区失效的选版和按已发结果回查的封面时，收回这层接线。"
     },
     {
-      "id": "storyboard-present-edits",
-      "capability": "分镜改写后核对原镜头主卡，确定本轮哪些镜头可重新报价",
+      "id": "storyboard-present-targets",
+      "capability": "报价对着分镜里的哪几张主卡：点头之前换了版、改了内容、删了或复制出第二张，都不许发到别的卡或别的版本上",
       "status": "justified",
       "paths": [
-        "src/workbench/capability/storyboardPresentEdits.ts"
+        "src/workbench/capability/storyboardPresentTargets.ts"
       ],
       "alternativesChecked": [
         {
-          "name": "复用分镜编辑回执中实际写到主卡的字段",
-          "source": "src/workbench/creation/storyboard/agentStoryboardDesign.ts"
+          "name": "复用唯一镜头与参考卡查找、报价目标身份",
+          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
         },
         {
-          "name": "复用唯一镜头节点查找与报价目标身份",
-          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
+          "name": "复用助手写卡时核对「看过的还是不是这一份」的内容戳",
+          "source": "electron/shared/agentCapabilities/seenWrite.ts"
         }
       ],
-      "whyNotIntegrated": "文稿已保存不代表已有结果的主卡已同步。只有本项目、本会话、本轮点名且写入原卡的改动可供重新报价一次，报价时还要核对目标与输入。缓存复用 BoundedCache。",
-      "revisitWhen": "分镜写入回执能直接为同轮报价提供可复核、一次消费的原卡改动时，移除单独记录。"
+      "whyNotIntegrated": "一份报价管着好几镜，创作者点头只对这几张卡、这一版、这一份内容有效，这是花钱语义。找卡、目标身份和内容戳都复用现有的，这里只把它们按镜号记在一次报价里。",
+      "revisitWhen": "分镜整批的点头凭据自己带着每张卡的版本和内容时，收回这份对照。"
+    },
+    {
+      "id": "storyboard-batch-selection",
+      "capability": "分镜整批报价列哪几行、哪几张参考要先出",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/exec/storyboardBatchSelection.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用出图范围的唯一判据",
+          "source": "electron/shared/agentCapabilities/generationShotScope.ts"
+        },
+        {
+          "name": "复用画布整组「先出哪几张上游」的查找",
+          "source": "src/workbench/generationCanvas/runner/generationScopeFacts.ts"
+        }
+      ],
+      "whyNotIntegrated": "分镜这一批里有的卡还没落到画布上，参考卡又有「方案里提到名字」和「画布上真连进来」两种来源，画布那份查找只认已有的卡。判能不能出、上游是谁都问现有的两处，这里只把两种来源合成一份清单。",
+      "revisitWhen": "分镜行一写出来就落成画布卡、只剩连线一种来源时，整批直接用画布那份查找。"
     },
     {
       "id": "agent-inline-reference-admission",
@@ -10499,7 +10563,8 @@
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
-        "src/workbench/timeline/timelineVisualFeedback.ts"
+        "src/workbench/timeline/timelineVisualFeedback.ts",
+        "electron/shared/timeline/transitionRules.ts"
       ],
       "alternativesChecked": [
         {
@@ -10598,7 +10663,8 @@
       "paths": [
         "src/workbench/preview/previewAudioOutput.ts",
         "src/workbench/preview/usePreviewBgmPlayback.ts",
-        "src/workbench/timeline/clipAudio.ts"
+        "src/workbench/timeline/clipAudio.ts",
+        "electron/shared/timeline/clipAudio.ts"
       ],
       "alternativesChecked": [
         {
@@ -10632,7 +10698,10 @@
         "src/workbench/timeline/clipFraming.ts",
         "src/workbench/timeline/framingTarget.ts",
         "src/workbench/timeline/overlayTransform.ts",
-        "src/workbench/timeline/timelineClipPreview.ts"
+        "src/workbench/timeline/timelineClipPreview.ts",
+        "electron/shared/timeline/clipFraming.ts",
+        "electron/shared/timeline/mediaFrames.ts",
+        "src/workbench/preview/PreviewScreeningStage.tsx"
       ],
       "alternativesChecked": [
         {

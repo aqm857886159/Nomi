@@ -94,6 +94,7 @@ describe('老用户真实存盘升级路径（v0.24.0 目录 + v0.24.1 画布项
       responseMapping: customMapping?.query?.response_mapping ?? null,
       statusMapping: customMapping?.statusMapping,
       wantedKind: 'video',
+      vendorKey: customMapping?.vendorKey,
     })
     expect(parsed.progressPercent).toBe(100)
     expect(parsed.settledCredits).toBe(2.5)

@@ -40,9 +40,10 @@ import {
   droppedBecause,
   isEntryCancelled,
   readQueueGate,
-  useGenerationQueueStore,
+  bringNextQueuedForward, useGenerationQueueStore,
   waitForQueueGate,
 } from './generationQueueStore'
+import { isHeldByItsBatch } from './queueJump'
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
@@ -266,7 +267,7 @@ export async function runGenerationNode(
       const live = useGenerationCanvasStore.getState()
       const current = live.nodes.find(node => node.id === id)
       if (current?.result?.id !== latest.id) return
-      if (reconcilePrimaryChange(id, latest, { generated: prior?.result, priorMeta: prior?.meta })) {
+      if (reconcilePrimaryChange(id, latest, { generated: prior?.result, priorMeta: prior?.meta, ...(mediaDimensions ? { media: { dimensions: mediaDimensions } } : {}) })) {
         useGenerationCanvasStore.setState(getHistoryFlags())
       }
     })
@@ -405,6 +406,7 @@ export async function runGenerationNodesBatch(
       if ((await waitForQueueGate(options.batchId)) === 'stop') { skipRemaining(); break }
       if (readQueueGate(options.batchId) !== 'go') continue
       if (cursor >= queue.length) break
+      bringNextQueuedForward(options.batchId, queue, cursor)
       const nodeId = queue[cursor++]!
       // 闸二：这一个被单独取消了 → 直接跳过。**零 vendor 调用零扣费**，这就是「取消不产生费用」的兑现处。
       if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: droppedBecause(options.batchId, nodeId) }); continue }
@@ -501,6 +503,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
   if (!project) return 'unavailable'
   const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
   if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
+  if (isHeldByItsBatch(nodeId, opts)) return 'nothing-to-run'
   const intent = Symbol()
   preparingSingleGeneration.set(preparingKey, intent)
   const ready = (preparing = false) => {

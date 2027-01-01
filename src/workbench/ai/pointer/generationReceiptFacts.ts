@@ -215,7 +215,7 @@ export function flowWithReceipts(flow: readonly V4FlowItem[], open: GenerationOf
 
 /** 这一条里助手动过时间轴、而且动成了（收起的过程行也往里找）。 */
 function cutFilm(item: V4FlowItem): boolean {
-  if (item.kind === 'tool') return (item.receipt.action === 'edit' || item.receipt.action === 'transition') && item.receipt.status === 'output-available'
+  if (item.kind === 'tool') return (item.receipt.action === 'edit' || item.receipt.action === 'transition') && item.receipt.status === 'output-available' && item.receipt.outcome !== 'unchanged'
   if (item.kind === 'tool-group') return item.receipts.some((receipt) => cutFilm({ kind: 'tool', receipt }))
   return item.kind === 'process' && Boolean(item.details?.some((detail) => cutFilm(detail.item)))
 }
