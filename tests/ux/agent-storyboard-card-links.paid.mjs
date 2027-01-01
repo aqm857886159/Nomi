@@ -18,12 +18,11 @@ import { startRehearsalStandIn } from './_paidNetwork.mjs'
 import { ENV_KEY_VAR, redact, redactedError } from './_paidEnvKey.mjs'
 import { createRuntimeWalk, openCanvas, sendCanvas, chooseAssistantModel, CANVAS_PANEL, COMPOSER,
   COMPOSER_MODEL, COMPOSER_PERMISSION, ERROR_BAR, APPROVAL_CARD, permissionTier } from './agent-runtime-walk-support.mjs'
-import { backToLibrary } from './_shell.mjs'
+import { backToLibrary, canvasFitViewButton } from './_shell.mjs'
 import { clickOrFail, expect } from './_assert.mjs'
 import { readMacForegroundGuardState } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 import { readLaneTranscripts, laneMessages } from './agent-lane-observer.mjs'
 import { ASK, BRAIN, IMAGE, MODEL, PRICE_KEY, newLedger, newTrial, assertReply, assertClicked, stageRoundCount, selectStageLedger, standInReply } from './_agentStoryboardCardLinks.mjs'
 
@@ -70,7 +69,7 @@ function persist() {
 function safeForeground() {
   assert.equal(readMacForegroundGuardState().violated, false, 'The native foreground guard detected a violation')
 }
-const fitView = uiText('zh-CN', 'generationCommon.navigation.fitView')
+let rehearsalAnswer
 process.argv.splice(2)
 process.env.NOMI_WALK_OUT = out
 // Pass only the designated evaluation key through the paid entry, never the current profile or other inherited vendor credentials.
@@ -140,6 +139,11 @@ async function runRound(win, walk, iteration) {
     await clickOrFail(panel.locator(permissionTier('request')), 'Never auto-authorize generation')
   }
   await expect(panel.locator(COMPOSER)).toHaveAttribute('data-approval-mode', 'request')
+  const fitButton = canvasFitViewButton(win)
+  await expect(fitButton).toBeVisible()
+  const fitView = await fitButton.getAttribute('aria-label')
+  assert.ok(fitView?.trim(), 'Fit button needs an accessible name before the request')
+  if (rehearsal) rehearsalAnswer = standInReply(fitView)
   await walk.snap(`round-${iteration}-before`)
   relay.start()
   await sendCanvas(win, ASK)
@@ -167,12 +171,12 @@ async function runRound(win, walk, iteration) {
   const visibleNames = await win.locator('button:visible').evaluateAll(items => items.flatMap(button => [button.innerText.trim(), button.getAttribute('aria-label'), button.getAttribute('title')]).filter(Boolean))
   const mentions = assertReply(text, visibleNames, nodes, links)
   if (rehearsal) assert.deepEqual(mentions, [{ name: fitView, exists: true }], 'Rehearsal must exercise button-name checks')
-  await clickOrFail(win.getByRole('button', { name: fitView, exact: true }), 'Fit canvas')
+  await clickOrFail(fitButton, 'Fit canvas')
   // Clear the selection in the empty stage margin, so a selected card's composer does not change the reveal target.
   const stage = await win.locator('.generation-canvas-v2__stage').boundingBox()
   assert.ok(stage)
   await win.mouse.click(stage.x + 30, stage.y + 30)
-  await clickOrFail(win.getByRole('button', { name: fitView, exact: true }), 'Fit unselected canvas')
+  await clickOrFail(fitButton, 'Fit unselected canvas')
   await walk.snap(`round-${iteration}-reply`)
   const clicked = []
   for (const [index, link] of links.entries()) {
@@ -230,7 +234,7 @@ try {
     env, argv: [],
     buildMarkers: ['previousDraftCards', 'nomi:canvas/'],
     createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv }) },
-    startStandIn: options => startRehearsalStandIn({ ...options, answerChat: standInReply(fitView) }),
+    startStandIn: options => startRehearsalStandIn({ ...options, answerChat: (...args) => rehearsalAnswer(...args) }),
     recordAllowedBodies: true, judgesBodyInRehearsal: true, rehearsalShots: requestedRounds * 3,
   })
   const upstream = paid.vendorUpstream()
