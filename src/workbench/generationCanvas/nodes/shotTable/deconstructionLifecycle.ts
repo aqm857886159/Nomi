@@ -18,6 +18,9 @@
 import type { DeconstructionReading, DeconstructionShot, DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
 import { quantizeShotSeconds } from '../../../../../electron/shared/canvas/shotTime'
+import type { DeconstructionQuote } from '../../../../../electron/shared/contracts/spendQuote'
+import { actionWithPrice, priceOrUnknown, priceTotalsText, type PriceTranslate } from '../../spend/sendCostFormat'
+import type { SendCostUnit } from '../../spend/sendCostUnitStore'
 
 type DeconstructionStatus = DeconstructionShotTableDocument['source']['status']
 
@@ -129,6 +132,13 @@ export function deconstructionRunningText({ phase, progressDetail }: Deconstruct
   if (phase === 1) return t('generationCommon.node.deconstruct.phaseVision')
   if (phase === 2) return t('generationCommon.node.deconstruct.phaseDialogue')
   return t('shotTable.running')
+}
+
+/** 只剩对白时也能继续，不把转写当成一镜。按钮只交回与文字对应的那份报价。 */
+export function deconstructionResumeAction(quote: DeconstructionQuote, locale: string, unit: SendCostUnit, t: PriceTranslate) {
+  const action = quote.shotCount ? t('shotTable.node.resume', { count: quote.shotCount }) : t('shotTable.node.resumeOnly')
+  const printed = priceTotalsText(quote.totals, locale, unit, t)
+  return { label: actionWithPrice(action, priceOrUnknown(printed, t)), resumeQuoteId: quote.quoteId }
 }
 
 /**

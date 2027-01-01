@@ -10,6 +10,8 @@ import { buildWorld, type World } from "../../tests/world";
 import * as bridge from "../capabilityCore/rendererBridge";
 import { desktopT } from "../i18n";
 import i18n from "../../src/i18n";
+import { priceTotalsForDisplay } from "../shared/contracts/vendorPriceTotals";
+import { deconstructionResumeAction } from "../../src/workbench/generationCanvas/nodes/shotTable/deconstructionLifecycle";
 import { describeSurfaceFailure } from "../../src/workbench/observability/classifyError";
 import { DECONSTRUCT_ASK_ABOVE_CALLS, type DeconstructionReading, type DeconstructionShot } from "../shared/canvas/shotTable";
 
@@ -82,12 +84,22 @@ const filmDir = async () => (await import("../projects/repository")).projectDirB
 /** 设置页改价的那个口。 */
 const priceSetter = async () => {
   const { upsertRendererCatalogModel } = await import("../catalog/rendererCatalogMutation");
-  return (cost: number) => { upsertRendererCatalogModel({ ...VISION, kind: "text", pricing: { cost, enabled: true, specCosts: [] } }); };
+  return (cost: number, leg: "vision" | "speech" = "vision") => {
+    const model = leg === "vision" ? { ...VISION, kind: "text" } : { ...SPEECH, kind: "audio" };
+    upsertRendererCatalogModel({ ...model, pricing: { cost, enabled: true, specCosts: [] } });
+  };
 };
 type Options = Partial<import("./deconstructVideo").DeconstructVideoOptions>;
+const film = { videoUrl: VIDEO, projectId: "film", nodeId: "table-1", framesPerShot: 1, vision: VISION };
+const translate = (lng: string) => (key: string, options?: Record<string, unknown>) => i18n.t(key, { ...options, lng, defaultValue: key });
+async function resumeButton() {
+  const { quoteDeconstruction } = await import("./deconstructVideo");
+  const quote = await quoteDeconstruction(film, new AbortController().signal);
+  return deconstructionResumeAction(quote, "zh-CN", "credits", translate("zh-CN"));
+}
 async function deconstruct(options: Options = {}, payload: Partial<import("./deconstructVideo").DeconstructVideoPayload> = {}) {
   const { deconstructVideo } = await import("./deconstructVideo");
-  return deconstructVideo({ videoUrl: VIDEO, projectId: "film", nodeId: "table-1", framesPerShot: 1, vision: VISION, ...payload },
+  return deconstructVideo({ ...film, ...payload },
     { origin: { kind: "nomi-ui-click" }, signal: new AbortController().signal, ...options });
 }
 const batchOf = async (signal: AbortSignal) => (await (await import("./deconstructSpend")).openDeconstructBatch({
@@ -123,9 +135,69 @@ describe("问几次", () => {
 });
 
 describe("发出去的就是报过价的那一份", () => {
-  it("卡还开着时价变了：一单都不发，整件停下说清为什么", async () => {
+  it("34 镜读完 10 镜涨价：按钮只报余下 24 镜，再涨一次整批停下，按最新价继续只补未答的单", async () => {
+    Object.assign(stand, { shots: 34, audio: true });
     const price = await priceSetter();
     price(2);
+    answer = (request) => {
+      if (isSpeech(request)) return reply.http(400, { error: { message: "invalid audio" } });
+      if (shotOf(request) === 10) price(3);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1 })).rejects.toThrow("price-changed");
+    expect(cards()).toMatchObject([{ callCount: 35, shotCount: 34 }]);
+    expect(sent()).toEqual(upTo(10, true));
+    const old = await resumeButton();
+    expect(old.label).toBe("继续拆 24 镜 · 至少 72 点");
+    price(4);
+    await expect(deconstruct({}, { resumeQuoteId: old.resumeQuoteId })).rejects.toThrow("price-changed");
+    expect(sent()).toEqual(upTo(10, true));
+    const fresh = await resumeButton();
+    expect(fresh.label).toBe("继续拆 24 镜 · 至少 96 点");
+
+    answer = (request) => isSpeech(request) ? SPOKEN : reading(request);
+    const result = await deconstruct({}, { resumeQuoteId: fresh.resumeQuoteId });
+    expect(result.failedShotIndexes).toEqual([]);
+    expect(result.shots[0].dialogue).toBe("你好");
+    expect(sent()).toEqual([0, ...upTo(34, true)]);
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("转写也计入总价但不算一镜，已拿到字幕的下一批只报画面", async () => {
+    stand.audio = true;
+    const price = await priceSetter();
+    price(2);
+    price(5, "speech");
+    const first = await resumeButton();
+    expect(first.label).toBe("继续拆 3 镜 · 约 11 点");
+    answer = (request) => isSpeech(request) ? SPOKEN : reply.text("unreadable");
+    await deconstruct({}, { resumeQuoteId: first.resumeQuoteId });
+    expect(sent()).toEqual(upTo(3, true));
+    expect((await resumeButton()).label).toBe("继续拆 3 镜 · 约 6 点");
+  });
+
+  it("全未知不写零，只有本地任务不印价", async () => {
+    expect((await resumeButton()).label).toBe("继续拆 3 镜 · 价未知");
+    const totals = priceTotalsForDisplay([{ vendorKey: "offline", price: { kind: "local", origin: "local", unit: "usd", usd: 0, source: "offline" } }]);
+    const quote = { quoteId: "local", shotCount: 1, totals };
+    expect(deconstructionResumeAction(quote, "en", "credits", translate("en")).label).toBe("Resume 1 shot");
+    expect(sent()).toEqual([]);
+  });
+
+  it("继续拆带来的报价已失效：即使不用弹卡，也不能按新价发出第一单", async () => {
+    const price = await priceSetter();
+    price(2);
+    const clicked = { resumeQuoteId: "superseded", concurrency: 1 };
+    price(3);
+    const failure = await deconstruct({}, clicked).catch((error: Error) => error);
+    expect(sent()).toEqual([]);
+    expect(failure).toMatchObject({ message: expect.stringContaining("price-changed") });
+    expect(cards()).toHaveLength(0);
+  });
+
+  it.each([2, undefined])("卡还开着时改了目录价（原价 %s）：一单都不发，整件停下说清为什么", async (previous) => {
+    const price = await priceSetter();
+    if (previous !== undefined) price(previous);
     stand.whileAsking = () => { price(9); };
     await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow("price changed");
     expect(sent()).toEqual([]);
