@@ -780,3 +780,18 @@ test('minimax-h3 separates APIMart (15 s USD) and Metaso (30 s credits) tables a
   assert.ok(enIndexHtml.includes('Metaso AI') && !/秘塔/.test(enIndexHtml), 'English /models index must use Metaso AI')
   assert.ok(enCompareHtml.includes('Metaso\u00a0AI') && !/秘塔/.test(enCompareHtml), 'English /models/compare must use Metaso AI')
 })
+
+test('the download step names the requested model without requiring one provider’s key', () => {
+  const data = loadSiteData()
+  for (const slug of ['seedance-2-0', 'flux-1-krea']) {
+    const entry = data.models.find((item) => item.slug === slug)
+    for (const locale of ['zh-CN', 'en']) {
+      const html = renderModelDetail(locale, { ...shared, version: '0.26.0' }, data, entry)
+      const step = /<p>([^<]*(?:Nomi 开源，不收订阅费|Nomi is open source and subscription-free)[^<]*)<\/p>/.exec(html)?.[1]
+      assert.ok(step, slug)
+      assert.match(step, locale === 'en' ? /^Download → .+ → .+on the canvas/ : /^下载 → .+ → 在画布里选/)
+      assert.equal(step.split(' → ').length, 3)
+      for (const provider of entry.vendors) assert.ok(!step.includes(provider.name + ' Key'))
+    }
+  }
+})

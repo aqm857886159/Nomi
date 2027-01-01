@@ -78,6 +78,40 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     await i18n.changeLanguage('zh-CN')
   })
 
+  it.each(['zh-CN', 'en'])('通用连接提示不要求指定供应商，专用 APIMart 入口仍指明去向（%s）', async (locale) => {
+    await i18n.changeLanguage(locale)
+    const generalHints = [
+      'library.textModelMissingHint',
+      'onboarding.steps.model.hint',
+      'onboardingProviders.entries.composerTooltipImage',
+      'onboardingProviders.entries.composerTooltipVideo',
+      'onboardingProviders.entries.composerTooltipGeneric',
+      'onboardingProviders.entries.agentPointerBody',
+      'settings.modelsHome.moreBuiltinNotice',
+      'settings.modelsHome.banner',
+    ]
+    for (const key of generalHints) expect(i18n.exists(key), key).toBe(true)
+    for (const key of generalHints) {
+      const hint = i18n.t(key)
+      expect(hint, key).not.toMatch(/APIMart/i)
+      if (key === 'library.textModelMissingHint' || key.startsWith('onboardingProviders.entries.')) {
+        expect(hint, key).toContain(locale === 'zh-CN' ? '几分钟' : 'minutes')
+      }
+    }
+    const pointer = stripTags(renderWithTheme(<NoTextModelRecoveryCard initialRecoverable={null} />))
+    expect(pointer).toContain(i18n.t('onboardingProviders.entries.connectModel'))
+    expect(pointer).not.toMatch(/APIMart/i)
+    for (const key of [
+      'onboardingProviders.apimartConnect.pageTitle',
+      'onboardingProviders.apimartConnect.keyInput.placeholder',
+      'settings.modelsHome.platform',
+      'settings.modelsHome.rateHint',
+      'settings.modelsHome.disconnect',
+    ]) {
+      expect(i18n.t(key), key).toContain('APIMart')
+    }
+  })
+
   it('entry.picker-empty：无可用模型时下拉返回唯一连接项并经统一路由打开 APIMart 大页', async () => {
     const zhMenu = buildModelMenu([], () => false)
     expect(zhMenu.options).toHaveLength(1)
@@ -159,7 +193,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     expect(pointerHtml).not.toContain('data-assistant-identity')
     expect(pointerHtml).not.toMatch(/<(input|textarea)\b/i)
     expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerBody'))
-    expect(pointerText).toContain(i18n.t('onboardingProviders.entries.agentPointerTitle'))
+    expect(pointerText).toContain(i18n.t('onboardingProviders.entries.connectModel'))
 
     // 整块常驻面板装配后：面板头展示唯一活形象 NomiAgentFigure + Nomi 字标（软件标 [N] 退出面板头，面板内零重复身份头）
     const assembledPanelHtml = renderWithTheme(

@@ -304,7 +304,7 @@ export const zhCN = {
     models: '模型',
     modelStatus: '模型状态',
     textModelMissing: '还没连模型',
-    textModelMissingHint: '出图、出视频、Agent 都靠一个 APIMart 账户，通常几分钟连好。',
+    textModelMissingHint: '接上模型就能出图、出视频或用助手，通常只需几分钟。',
     connectTextModel: '连接模型',
     sourceFilter: '筛选项目来源',
     noMatchNamed: '没有匹配「{{query}}」的项目',
@@ -481,7 +481,7 @@ export const zhCN = {
     fullHandbook: '完整手册',
     dismiss: '不再提示',
     steps: {
-      model: { label: '连接模型', hint: '连一个 APIMart 账户，通常几分钟连好。' },
+      model: { label: '连接模型', hint: '接入你要用的模型服务。' },
       storyboard: { label: '拆一份分镜', hint: '放进产品文案或脚本，说「拆成镜头」铺成画布。' },
       generated: { label: '出一版镜头', hint: '锁好参考图，点镜头卡「生成」；不满意哪镜可单独重做。' },
       exported: { label: '剪好导出', hint: '排进时间轴加字幕配乐，右上「导出」出 MP4。' },
@@ -834,7 +834,7 @@ export const en = {
     modelStatus: 'Model status',
     textModelMissing: 'No model connected yet',
     textModelMissingHint:
-      'Images, video, and the Agent all run on one APIMart account — usually connected in a few minutes.',
+      'Connect models for images, video, or the assistant. It usually takes a few minutes.',
     connectTextModel: 'Connect',
     sourceFilter: 'Filter project sources',
     noMatchNamed: 'No projects match “{{query}}”',
@@ -1006,7 +1006,7 @@ export const en = {
     fullHandbook: 'Full Guide',
     dismiss: 'Dismiss',
     steps: {
-      model: { label: 'Connect a model', hint: 'Connect an APIMart account in a few minutes.' },
+      model: { label: 'Connect a model', hint: 'Connect the model service you want to use.' },
       storyboard: { label: 'Build a storyboard', hint: 'Paste a product brief or script in Create and ask Nomi to split it into shots.' },
       generated: { label: 'Generate a shot', hint: 'Lock references and generate a shot; redo any single shot if needed.' },
       exported: { label: 'Edit and export', hint: 'Arrange clips with captions and audio on the timeline, then export MP4.' },

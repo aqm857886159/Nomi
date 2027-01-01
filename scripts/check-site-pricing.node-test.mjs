@@ -6,7 +6,9 @@ import {
   MODEL_PRICE_CHECKED,
   OFFICIAL_PRICE_CHECKED,
   PRICE_CHECKED,
+  PRICE_ROWS,
   estimateVideo10s1080p,
+  homePriceComparison,
   renderModelDetailPriceTable,
   renderPriceTable as renderTable,
 } from './marketing/prices.mjs'
@@ -89,6 +91,39 @@ test('the one price table renders clean in both locales and its amounts are not 
     const html = page(`<p>官方价与 APIMart 价对照</p>${renderPriceTable(locale)}`)
     assert.deepEqual(priceBlockProblems(html), [], locale)
     assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+})
+
+test('首页用同一张价格表算折扣，单价变化时折扣也随之更新', () => {
+  const uniform = [{ official: '$0.084', apimart: '$0.0672' }, { official: '$3.75', apimart: '$3' }]
+  for (const locale of ['zh-CN', 'en', 'ja']) {
+    assert.deepEqual(homePriceComparison(locale), homePriceComparison(locale, PRICE_ROWS))
+  }
+  assert.deepEqual(homePriceComparison('zh-CN', uniform), {
+    titleLines: ['同样的模型，', '价格更低'],
+    body: '拿 APIMart 举例，表里这几个模型都比官方价便宜两成。',
+  })
+  const discounted = [{ official: '$100.00', apimart: '$70.00' }]
+  assert.match(homePriceComparison('zh-CN', discounted).body, /三成/)
+  for (const locale of ['en', 'ja']) {
+    assert.match(homePriceComparison(locale, uniform).body, /20%/)
+    assert.match(homePriceComparison(locale, discounted).body, /30%/)
+  }
+})
+
+test('首页每行都便宜时给出范围；同价、更贵、无效或空表时不给出更低的承诺', () => {
+  const discounted = [{ official: '$100.00', apimart: '$90.00' }, { official: '$0.10', apimart: '$0.07' }]
+  const nonComparable = [[], [null], [discounted[0], { official: '$100.00', apimart: '$101.00' }], [discounted[0], { official: '$1.00', apimart: '$1.00' }], [{ apimart: '$1.00' }], [{ official: '$1.00' }], [{ official: '$0.00', apimart: '$1.00' }], [{ official: '$1.00', apimart: '$0.00' }], [{ official: '$1.00', apimart: '—' }]]
+  for (const locale of ['zh-CN', 'en', 'ja']) {
+    const cheaper = homePriceComparison(locale, discounted)
+    assert.match(cheaper.body, /10%.*30%/)
+    const closeDiscounts = [{ official: '$1000.00', apimart: '$799.99' }, { official: '$1000.00', apimart: '$799.98' }]
+    assert.match(homePriceComparison(locale, closeDiscounts).body, /20\.001%.*20\.002%/)
+    const approximate = homePriceComparison(locale, [{ official: '$3.00', apimart: '$2.00' }]).body
+    assert.match(approximate, /(?:约|about|約) ?33\.33%/)
+    const neutral = homePriceComparison(locale, [])
+    assert.notDeepEqual(cheaper.titleLines, neutral.titleLines)
+    for (const rows of nonComparable) assert.deepEqual(homePriceComparison(locale, rows), neutral)
   }
 })
 

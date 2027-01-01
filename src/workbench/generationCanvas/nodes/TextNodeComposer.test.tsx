@@ -21,10 +21,6 @@ vi.mock('../../../workbench/api/modelCatalogApi', () => ({
   listWorkbenchModelCatalogMappings: vi.fn().mockResolvedValue([]),
 }))
 
-vi.mock('../../../design/menu', () => ({
-  WorkbenchMenu: () => null,
-}))
-
 vi.mock('./NodeInputReferenceEntry', () => ({
   default: () => null,
 }))
@@ -51,6 +47,10 @@ import {
 import TextNodeComposer from './TextNodeComposer'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { hasSelectableCanvasScope } from '../runner/generationScopeFacts'
+import { useSettingsDialogController } from '../../settings/useSettingsDialogController'
+import { NOMI_OPEN_APIMART_CONNECT_EVENT } from '../../../ui/onboarding/apimartConnectRoute'
+import { consumePendingCustomCallIntent, setPendingCustomCallIntent } from '../../../ui/onboarding/customCallIntent'
+import type { ModelCatalogSnapshotDto } from '../../api/modelCatalogApi'
 
 const textRow = (modelKey: string) => ({
   modelKey,
@@ -71,6 +71,11 @@ const runnableTextHealth = () => ({
   byKind: [{ kind: 'text' as const, enabledModels: 1, executableModels: 1 }],
   issues: [],
 })
+
+function SettingsRouteProbe() {
+  const controller = useSettingsDialogController()
+  return <div data-settings-route={controller.opened ? controller.initialTab : 'closed'} />
+}
 
 const textNode: GenerationCanvasNode = {
   id: 'text-node-1',
@@ -100,22 +105,26 @@ describe('TextNodeComposer catalog status actions', () => {
     vi.resetAllMocks()
     resetCatalogStoreForTests()
     mocks.listVendors.mockResolvedValue([{ key: 'openai', name: 'OpenAI', enabled: true, authType: 'bearer' }])
-    container = document.createElement('div')
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    container = document.body.appendChild(document.createElement('div'))
     root = createRoot(container)
   })
 
   afterEach(async () => {
     await act(async () => root.unmount())
     resetCatalogStoreForTests()
+    consumePendingCustomCallIntent()
+    container.remove()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
-  async function renderTextComposer(node: GenerationCanvasNode = textNode) {
+  async function renderTextComposer(node: GenerationCanvasNode = textNode, withSettings = false) {
     await act(async () => {
       useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
       root.render(
         <MantineProvider env="test">
+          {withSettings && <SettingsRouteProbe />}
           <TextNodeComposer
             node={node}
             visualSize={{ width: 360, height: 220 }}
@@ -129,6 +138,108 @@ describe('TextNodeComposer catalog status actions', () => {
     await flushMicrotasks()
   }
 
+  function connectedImageCatalog(connected: boolean): ModelCatalogSnapshotDto {
+    return {
+      revision: 1,
+      vendors: connected ? [{
+        key: 'my-relay', name: 'My relay', enabled: true, authType: 'bearer',
+        hasApiKey: true, createdAt: 't', updatedAt: 't',
+      }] : [],
+      models: connected ? [{
+        ...textRow('flux-pro'), vendorKey: 'my-relay', kind: 'image', publishedModes: ['text_to_image'],
+      }] : [],
+      mappings: [],
+      health: {
+        ok: connected,
+        counts: { vendors: Number(connected), enabledVendors: Number(connected), models: Number(connected),
+          enabledModels: Number(connected), mappings: Number(connected), enabledMappings: Number(connected), enabledApiKeys: Number(connected) },
+        byKind: [{ kind: 'text', enabledModels: 0, executableModels: 0 }],
+        issues: [],
+      },
+    }
+  }
+
+  async function clickConnectPath(path: 'button' | 'menu') {
+    if (path === 'menu') {
+      const menu = container.querySelector<HTMLButtonElement>('[data-text-composer="model-menu"]')
+      expect(menu).not.toBeNull()
+      await act(async () => { menu!.click() })
+      const item = document.querySelector<HTMLElement>('[data-menu-item="connect-model"]')
+      expect(item).not.toBeNull()
+      await act(async () => { item!.click() })
+    } else {
+      const button = container.querySelector<HTMLButtonElement>('[data-text-composer="connect"]')
+      expect(button).not.toBeNull()
+      await act(async () => { button!.click() })
+    }
+  }
+
+  it.each([
+    ['button', false, false],
+    ['menu', false, false],
+    ['button', true, false],
+    ['menu', true, false],
+    ['button', false, true],
+    ['menu', false, true],
+  ] as const)('%s routes the confirmed empty text kind through the settings controller (other model=%s, custom call=%s)', async (path, connected, customCall) => {
+    vi.stubGlobal('nomiDesktop', { modelCatalog: {} })
+    applyPushedCatalogSnapshot(connectedImageCatalog(connected))
+    if (customCall) setPendingCustomCallIntent({ vendorKey: 'my-relay', modelKey: 'custom-text' })
+    const connectPage = vi.fn()
+    window.addEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, connectPage)
+    try {
+      await renderTextComposer(textNode, true)
+      expect(container.querySelector('[data-settings-route="closed"]')).not.toBeNull()
+      await clickConnectPath(path)
+      if (connected || customCall) {
+        expect(connectPage).not.toHaveBeenCalled()
+        expect(container.querySelector('[data-settings-route="models"]')).not.toBeNull()
+      } else {
+        expect(connectPage).toHaveBeenCalledOnce()
+        expect(container.querySelector('[data-settings-route="closed"]')).not.toBeNull()
+      }
+    } finally {
+      window.removeEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, connectPage)
+    }
+  })
+
+  it('keeps an explicitly paused historical text model on the model settings recovery path', async () => {
+    vi.stubGlobal('nomiDesktop', { modelCatalog: {} })
+    const catalog = connectedImageCatalog(false)
+    applyPushedCatalogSnapshot({
+      ...catalog,
+      vendors: [{
+        key: 'openai', name: 'OpenAI', enabled: true, authType: 'bearer', hasApiKey: true,
+        createdAt: 't', updatedAt: 't',
+      }],
+      models: [{ ...textRow('gpt-4.1'), availability: { usable: false, reason: 'model_paused' } }],
+      health: {
+        ...catalog.health,
+        counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 0, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+      },
+    })
+    const connectPage = vi.fn()
+    window.addEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, connectPage)
+    try {
+      await renderTextComposer({ ...textNode, meta: { modelVendor: 'openai', modelKey: 'gpt-4.1' } }, true)
+      expect(container.querySelector('[data-text-composer="connect"]')).toBeNull()
+      expect(container.querySelector<HTMLButtonElement>('[data-text-composer="send"]')?.disabled).toBe(true)
+      await clickConnectPath('menu')
+      expect(connectPage).not.toHaveBeenCalled()
+      expect(container.querySelector('[data-settings-route="models"]')).not.toBeNull()
+    } finally {
+      window.removeEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, connectPage)
+    }
+  })
+
+  async function expectNoConnectMenu() {
+    const menu = container.querySelector<HTMLButtonElement>('[data-text-composer="model-menu"]')!
+    await act(async () => menu.click())
+    expect(document.querySelector('[data-menu-item="follow"]')).not.toBeNull()
+    expect(document.querySelector('[data-menu-item="connect-model"]')).toBeNull()
+    await act(async () => menu.click())
+  }
+
   it('renders connect button ONLY on confirmed empty (catalog_empty / kind_empty), never on api_unreachable', async () => {
     mocks.listModels.mockRejectedValueOnce(new Error('bridge failed'))
     await renderTextComposer()
@@ -136,6 +247,7 @@ describe('TextNodeComposer catalog status actions', () => {
     const failedSend = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
     expect(failedSend).not.toBeNull()
     expect(failedSend?.disabled).toBe(true)
+    await expectNoConnectMenu()
 
     resetCatalogStoreForTests()
     mocks.listModels.mockResolvedValue([])
@@ -172,6 +284,7 @@ describe('TextNodeComposer catalog status actions', () => {
     const loadingSend = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
     expect(loadingSend).not.toBeNull()
     expect(loadingSend?.disabled).toBe(true)
+    await expectNoConnectMenu()
     expect(container.querySelector('[data-text-composer="model-menu"]')?.textContent).toContain(
       i18n.t('generationCommon.textProcess.followAgent'),
     )
@@ -228,6 +341,7 @@ describe('TextNodeComposer catalog status actions', () => {
     const lockedSend = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
     expect(lockedSend).not.toBeNull()
     expect(lockedSend?.disabled).toBe(true)
+    await expectNoConnectMenu()
   })
 
   it('keeps send button instead of connect button during stale_kept', async () => {
@@ -247,6 +361,7 @@ describe('TextNodeComposer catalog status actions', () => {
     const send = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
     expect(send).not.toBeNull()
     expect(send?.disabled).toBe(false)
+    await expectNoConnectMenu()
   })
 
   it.each([

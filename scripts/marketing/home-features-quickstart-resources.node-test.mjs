@@ -16,9 +16,39 @@ import { INDEXNOW_KEY, indexNowPayload } from './indexnow.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { siteOutputPlan } from './pages.mjs'
 import { localizedPath } from './routes.mjs'
+import { renderFaqPage } from './faq-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
+
+test('setup shows a provider example and alternatives, with unpriced cases explained in the FAQ', () => {
+  const expectations = {
+    'zh-CN': { example: /(?:图里|举例|例如|为例)/, relay: /中转站/, missing: /没显示价格/, unknown: /价未知/, bill: /实际.*账单/ },
+    en: { example: /example|shown here/i, relay: /relay/i, missing: /no price appears/i, unknown: /No estimate/, bill: /actual.*bill/i },
+    ja: { example: /例/, relay: /中継サービス/, missing: /金額が表示されない/, unknown: /No estimate/, bill: /実際.*請求/ },
+  }
+  for (const [locale, { example, relay, missing, unknown, bill }] of Object.entries(expectations)) {
+    const { meta, price, quickstart, yours } = contentByLocale[locale]
+    const step = quickstart.steps.find(({ id }) => id === 'connect')
+    for (const text of [step.description, step.imageAlt, price.body]) {
+      assert.match(text, /APIMart/, locale)
+      assert.match(text, example, locale)
+    }
+    for (const text of [step.description, yours.body]) {
+      assert.match(text, relay, locale)
+      assert.match(text, /ComfyUI/, locale)
+    }
+    assert.doesNotMatch(yours.body + yours.beforeYouPay, /APIMart/)
+    const sharedEstimate = yours.beforeYouPay.split(/(?<=[。!])|(?<=\.) /)[0]
+    assert.match(sharedEstimate, /模型|model|モデル/i, locale)
+    assert.match(sharedEstimate, /估价|estimate|見積も|目安/i, locale)
+    assert.ok(meta.description.includes(sharedEstimate), locale)
+    assert.doesNotMatch(meta.description, /每一镜|多数镜头|every shot|most shots|すべてのショット|ほとんどのショット/i)
+    const faq = renderFaqPage(locale, runtimeFacts).replaceAll('<wbr>', '')
+    for (const pattern of [unknown, missing, bill]) assert.match(faq, pattern, locale)
+    assert.doesNotMatch(faq, /实时预估|estimated live in the canvas composer/, locale)
+  }
+})
 
 test('download requirements change at Electron 44 and unknown majors require a fresh review', () => {
   for (const [version, expected] of [['38.0.0', 12], ['43.8.3', 12], ['44.0.0', 13], ['45.8.1', 13], ['46.0.0', 13]]) {
