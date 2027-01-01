@@ -16,9 +16,33 @@ import { INDEXNOW_KEY, indexNowPayload } from './indexnow.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { siteOutputPlan } from './pages.mjs'
 import { localizedPath } from './routes.mjs'
+import { renderFaqPage } from './faq-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
+
+test('home, quickstart and FAQ let the creator choose a provider and disclose unknown estimates', () => {
+  const expected = {
+    'zh-CN': { example: /以 APIMart 为例/, choice: /选择.*渠道/, unknown: /价未知/, missing: /没显示价格/, rateExample: /APIMart.*参考价/, bill: /实际.*账单/ },
+    en: { example: /APIMart.*example/i, choice: /choose.*provider/i, unknown: /No estimate/, missing: /no price appears/i, rateExample: /APIMart.*reference rates/i, bill: /actual.*bill/i },
+    ja: { example: /APIMart.*例/, choice: /接続先.*選/, unknown: /No estimate/, missing: /金額が表示されない/, rateExample: /APIMart.*参考料金/, bill: /実際.*請求/ },
+  }
+  for (const [locale, { example, choice, unknown, missing, rateExample, bill }] of Object.entries(expected)) {
+    const content = contentByLocale[locale]
+    assert.match(content.price.body, rateExample, locale)
+    const connect = content.quickstart.steps.find((step) => step.id === 'connect')
+    assert.match(connect.description, choice, locale)
+    assert.match(connect.imageAlt, example, locale)
+    assert.match(renderQuickstart(locale, runtimeFacts), example, locale)
+    assert.match(content.yours.beforeYouPay, unknown, locale)
+    assert.match(content.yours.beforeYouPay, missing, locale)
+    const faq = renderFaqPage(locale, runtimeFacts)
+    assert.match(faq, unknown, locale)
+    assert.match(faq.replaceAll('<wbr>', ''), missing, locale)
+    assert.match(faq, bill, locale)
+    assert.doesNotMatch(faq, /实时预估|estimated live in the canvas composer/, locale)
+  }
+})
 
 test('download requirements change at Electron 44 and unknown majors require a fresh review', () => {
   for (const [version, expected] of [['38.0.0', 12], ['43.8.3', 12], ['44.0.0', 13], ['45.8.1', 13], ['46.0.0', 13]]) {

@@ -429,7 +429,6 @@ export function renderBottomBandAndSources({
   editorial,
   resolvedEvaluations,
   worksSelection,
-  keyLabel,
   runtimeFacts,
   locale,
   pricingMap,
@@ -438,8 +437,8 @@ export function renderBottomBandAndSources({
   const isZh = locale === 'zh-CN'
   const bandTitle = isZh ? `在 Nomi 里用 ${name} 做一条片子` : `Make a clip with ${name} in Nomi`
   const bandSub = isZh
-    ? `下载 → 填 ${keyLabel} → 在画布里选 ${name}。开源，不收订阅费。`
-    : `Download → add your ${keyLabel} → pick ${name} on the canvas. Open source, zero subscription.`
+    ? `连接提供 ${name} 的服务商，在画布上选择模型。Nomi 开源，不收订阅费。`
+    : `Connect a provider that offers ${name} and select the model on the canvas. Nomi is open source and subscription-free.`
 
   const sourceLinks = []
   const seenUrls = new Set()

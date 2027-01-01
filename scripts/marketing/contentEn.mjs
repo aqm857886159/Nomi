@@ -6,7 +6,7 @@ export const english = {
   ogLocale: 'en_US',
   meta: {
     title: 'Nomi — Pro-grade AI video canvas. No subscription.',
-    description: 'Open-source AI video canvas, no subscription: the same models at lower prices, a rough cost before every shot, your own key, relay or local ComfyUI, one canvas.',
+    description: 'Create and edit AI videos in Nomi, a free, open-source canvas. Use your own provider, a relay or local ComfyUI. See cost estimates when available.',
     imageAlt: 'Nomi: pro-grade AI video canvas, no subscription',
   },
   nav: {
@@ -38,15 +38,15 @@ export const english = {
   films: { title: 'Watch the films first', body: 'Each one shows how it was made, then the finished ad.' },
   stepLabels: { script: 'Script', storyboard: 'Storyboard', reference: 'Pictures', layer: 'Retouch', sound: 'Sound', formats: 'Delivery' },
   price: {
-    titleLines: ['Same models,', 'lower prices'],
-    body: 'APIMart is built in: one key connects mainstream video, image and music models.',
+    titleLines: ['Compare prices', 'for the same model'],
+    body: 'Prices for the same model can vary by provider. This example compares APIMart’s public reference rates with the model makers’ published rates.',
     more: 'See full transparent pricing & sources',
   },
   yours: {
-    titleLines: ['No subscription,', 'pay the models directly'],
-    body: 'Use your own key, a relay, or local ComfyUI. It is open source, so connect whatever you want; projects and finished films stay on your own disk.',
-    beforeYouPay: 'Pick a model and resolution, and the Generate button shows roughly what this run costs before you click it. If it can’t be estimated, it says “No estimate”. Relays without a public price list show no number.',
-    shotAlt: 'First and last frames in place, the prompt written, and about 7.1 credits shown on the Generate button',
+    titleLines: ['No subscription,', 'pay your provider directly'],
+    body: 'Use your own key, a relay or local ComfyUI. Your projects and finished films stay on your computer.',
+    beforeYouPay: 'When available, an estimate appears next to Generate. If you see “No estimate” or no price appears, check your provider’s rates before generating. Your provider’s bill determines the final charge.',
+    shotAlt: 'Estimate example: first and last frames and a prompt, with about 7.1 credits beside the Generate button',
   },
   flow: {
     titleLines: ['One story,', 'shot by shot'],
@@ -98,15 +98,15 @@ export const english = {
     titleEmphasis: 'to your first shot',
     steps: [
       { id: 'install', label: 'Install', title: 'Download the build for your computer', description: 'The installers are not code-signed yet, so the first launch gets a warning. Here’s how to get past it.' },
-      { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', imageAlt: 'Connecting APIMart: three steps, then the box where the key goes' },
+      { id: 'connect', label: 'Connect', title: 'Connect the models you want', description: 'In Settings → Models, choose a provider that offers the model you need. In the APIMart example shown here, paste your own API key. You can also connect a relay or local ComfyUI. For help, select “Connect with my AI assistant”.', imageAlt: 'APIMart connection example with three setup steps and a field for your key' },
       { id: 'ask', label: 'Ask', title: 'Say what you want to make', description: `Create a project and tell the agent panel on the right, in plain words: what, how many shots, roughly how long. ${enPermissionSummary}`, imageAlt: 'A request typed into Nomi, with Ask and Send at the bottom right' },
       { id: 'export', label: 'Export', title: 'Keep the good takes, arrange, export', description: 'For a shot you don’t like, change the prompt or the model in the storyboard and generate again; lock a reference card to keep a character consistent. Arrange the timeline and export MP4.', imageAlt: 'Preview: four shots on the timeline, Export MP4 at the top right' },
     ],
     installTip: 'macOS: if the first launch is blocked, open System Settings → Privacy & Security and click Open Anyway. Windows: on the SmartScreen prompt choose More info → Run anyway.',
     faqTitle: 'FAQ',
     faq: [
-      { question: 'How much does it cost?', answer: 'Nomi itself is free. Generation costs whatever your provider charges, settled directly between you and them. Free models (some on ModelScope, for example) and local ComfyUI cost nothing.' },
-      { question: 'Do I need a GPU?', answer: 'No. By default Nomi uses cloud APIs, so an ordinary laptop is enough. Local ComfyUI is optional — add it if you have a GPU and want to save money.' },
+      { question: 'How much does it cost?', answer: 'Nomi is free. You pay your provider directly for paid generations. Some models on ModelScope offer a free allowance. You can also run ComfyUI locally.' },
+      { question: 'Do I need a GPU?', answer: 'No. An ordinary laptop is enough if you use a cloud API. Local ComfyUI is optional — add it if you have a GPU and want to save money.' },
       { question: 'Is my footage uploaded?', answer: 'Projects live on your own computer. Only when you call an external model does the content that generation needs go to the provider you configured.' },
       { question: 'Can the agent hand me a finished film?', answer: 'It can go from one sentence to characters, keyframes and video, and lay them on the timeline. Export is still one click by you. On long tasks it may pause to check in — reply “continue”.' },
     ],

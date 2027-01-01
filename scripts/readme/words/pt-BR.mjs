@@ -42,13 +42,13 @@ A interface é real o tempo todo, e o tempo de espera foi cortado. Os recursos e
       ['Mudar só uma parte da imagem', 'Separe a imagem em camadas e mova, redimensione, apague ou pinte só uma. O resultado é salvo como uma nova versão.'],
       ['Deixar o trabalho pesado com o assistente', 'Ele lê seu roteiro, divide em cenas, cria as imagens e monta a linha do tempo. Por padrão, pergunta antes de gastar.'],
       ['Terminar o vídeo no mesmo lugar', 'Vídeo, imagens, música e legendas têm cada um sua faixa. Vertical, quadrado ou horizontal, exportado em MP4.'],
-      [`Usar os modelos que você já tem`, `APIMart, Kie.ai, Volcano Engine, ModelScope e RunningHub já vêm integrados. O ComfyUI também funciona, na sua máquina ou na nuvem, assim como [a maioria dos outros provedores](#perguntas-frequentes).`],
+      [`Usar os modelos que você já tem`, `Entre os provedores integrados estão APIMart, Kie.ai, Volcano Engine, ModelScope e RunningHub. O ComfyUI também funciona, na sua máquina ou na nuvem, assim como [a maioria dos outros provedores](#perguntas-frequentes).`],
     ],
     models: (site) => `Modelos de vídeo, imagem e áudio integrados, incluindo Seedance, Kling, Veo, Wan, MiniMax, Nano Banana, GPT Image, Seedream e Suno. [Ver todos os modelos](${site}/models)`,
     more: (site) => `Em inglês: [todos os recursos](${site}/features) · [prompts](${site}/prompts) · [habilidades](${site}/skills) · [guias](${site}/docs)`,
   },
   cost: {
-    free: `O Nomi é grátis: sem criar conta e sem assinatura. Você só paga os modelos de IA. Abra uma conta no site de um provedor de modelos e pague direto a ele. O provedor dá a você uma chave, uma sequência de letras e números que você cola no Nomi para que ele use a sua conta. [Como conseguir a sua](#depois-de-instalar)`,
+    free: `O Nomi é grátis. Não precisa criar conta nem pagar assinatura. O serviço que você escolher cobra pelo uso dos modelos de IA. Se já usa um serviço compatível com o Nomi, conecte-o diretamente. Se ele exigir uma chave de API, cole sua própria chave no Nomi. [Como conseguir a sua](#depois-de-instalar)`,
     example: `Isto é o que custaram as imagens do anúncio de creme para as mãos, feitas uma vez do começo ao fim:`,
     head: ['O quê', 'Como se calcula', 'Custo'],
     photo: ['Foto do produto', '1 imagem'],
@@ -56,9 +56,9 @@ A interface é real o tempo todo, e o tempo de espera foi cortado. Os recursos e
     total: 'Total',
     sum: ({ roughUsd }) => roughUsd,
     chat: ({ chatModel, chat }) => `Refazer cenas é à parte, e conversar com o assistente também: aquelas cinco mensagens, no ${chatModel}, saíram por cerca de ${chat} a preço de tabela.`,
-    after: ({ asOf }) => `A tarifa de vídeo é o preço público da APIMart em ${asOf('pt-BR')}; a foto é o valor que realmente nos foi cobrado. Os preços mudam, então siga a estimativa&nbsp;do&nbsp;app.`,
-    consent: 'Com a APIMart integrada, a estimativa aparece ao lado do botão de enviar. Por padrão, nada é gasto até você aprovar, e o que é enviado é exatamente o que você aprovou.',
-    disclosure: `**Transparência:** você sempre usa sua própria chave e paga direto ao provedor. O Nomi não fica no meio nem revende nada, e você pode trocar qualquer provedor pelo seu. O link da APIMart nesta página contém um código de indicação.`,
+    after: ({ asOf }) => `A tarifa de vídeo corresponde ao preço público da APIMart em ${asOf('pt-BR')}. Para a foto, foi o valor que realmente nos cobraram. Os preços podem mudar e o valor final é o que o provedor cobrar.`,
+    consent: 'Quando há uma estimativa de custo disponível para o modelo, ela aparece ao lado do botão de enviar. Por padrão, nada é gasto até você aprovar, e o que é enviado é exatamente o que você aprovou.',
+    disclosure: `**Transparência:** se o serviço exigir uma chave, use a sua e pague diretamente ao provedor. O Nomi não intermedeia pagamentos nem revende nada. Você pode substituir qualquer provedor pela sua própria API. O link da APIMart nesta página contém um código de indicação.`,
     more: (site) => `Em inglês: [tabela de preços](${site}/pricing)`,
   },
   install: {
@@ -78,7 +78,7 @@ Somente se o macOS disser que o Nomi está “danificado”, confirme primeiro q
     after: ({ signup }) => [
       '**Abra o vídeo do creme para as mãos** que vem com o app, mude uma legenda e dê play. Sem conta, sem pagar nada.',
       [
-        `**Conecte um modelo para criar cenas novas.** Clique em **Connect** no Nomi. A APIMart integrada basta sozinha: uma conta cobre imagens, vídeo e música. São três passos:`,
+        `**Conecte um modelo para criar cenas novas.** Abra **Settings → Models** no Nomi. Se já usa um serviço compatível com o Nomi, conecte-o diretamente. Caso contrário, escolha um provedor que ofereça os modelos de que você precisa. Veja como fazer usando a APIMart como exemplo.`,
         `**Cadastre-se.** Abra uma conta na [APIMart](${signup}) ou entre, se já tiver uma.`,
         `**Coloque crédito.** O site lista Visa, Mastercard, Alipay e PayPal; quais aparecem depende de onde você está. Não há mensalidade, a cobrança é pelo uso, e dá para pedir de volta o que não usou em até 7 dias depois da recarga.`,
         `**Pegue sua chave.** Crie uma na página **API Keys** da APIMart e copie; ela começa com \`sk-\`. De volta ao Nomi, na página **Connect APIMart**, cole no campo **After step 3, paste your key here**. Ela fica no seu computador.`,
@@ -88,7 +88,7 @@ Somente se o macOS disser que o Nomi está “danificado”, confirme primeiro q
     more: (site) => `Em inglês: [início rápido](${site}/quickstart) · [guias](${site}/docs)`,
   },
   questions: [
-    [`Posso usar um provedor de modelos que não vem integrado?`, `Muito provavelmente. Tudo que tem uma API compatível com OpenAI se conecta direto, e o ComfyUI também. Para o resto, clique em **Let AI connect it for me**: o Claude Code ou o Codex lê a documentação do provedor, e você mesmo cola a chave no Nomi, onde eles não a veem. [Passo a passo (inglês)](docs/guide/model-connection-en.md). Ainda não deu certo? Poste o erro nas [Issues](https://github.com/aqm857886159/Nomi/issues), sem a sua chave.`],
+    [`Posso usar um provedor de modelos que não vem integrado?`, `Muito provavelmente. Tudo que tem uma API compatível com OpenAI se conecta direto, e o ComfyUI também. Para o resto, clique em **Connect with my AI assistant**: o Claude Code ou o Codex lê a documentação do provedor, e você mesmo cola a chave no Nomi, onde eles não a veem. [Passo a passo (inglês)](docs/guide/model-connection-en.md). Ainda não deu certo? Poste o erro nas [Issues](https://github.com/aqm857886159/Nomi/issues), sem a sua chave.`],
     ['Onde ficam meus arquivos?', 'As pastas de projeto, os prompts e as chaves de API criptografadas ficam no seu próprio disco. Diagnósticos básicos e anônimos de falhas e integridade são anunciados no aplicativo antes de qualquer envio (dependendo da sua região, começam ativados ou via opt-in) e podem ser desativados a qualquer momento em **Settings → General → Privacy & diagnostics**. Chaves de API, seus arquivos, imagens e vídeos nunca são coletados.'],
     ['Qual a diferença para uma ferramenta web por assinatura?', 'O app é grátis e de código aberto, seus projetos são pastas comuns no seu disco, e você escolhe os modelos e paga o que usa em vez de uma mensalidade.'],
     ['É o nomi.ai?', 'Não. Aquele é um chatbot de companhia com IA; este Nomi é um app de vídeo com IA.'],
