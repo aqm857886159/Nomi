@@ -144,8 +144,14 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
     }
   }
 
-  const identify = (address: string): ReferenceAssetId | undefined => {
+  /** 缩小视图地址和它的文件地址是同一张图：画布没单独记过那一种写法，就按文件地址认。 */
+  const recordedForm = (address: string): string => {
     const url = address.trim()
+    return idsByAddress.has(url) ? url : withoutCanvasView(url)
+  }
+
+  const identify = (address: string): ReferenceAssetId | undefined => {
+    const url = recordedForm(address)
     const recorded = idsByAddress.get(url)
     if (recorded !== undefined) return recorded ?? undefined
     // 画布记着它旁边那张原图（来路是画布自己的记录）→ 这个地址就是那张图的小图。
@@ -161,7 +167,7 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
       const id = nodeReferenceAssetId(node)
       return id && canonical(id)
     },
-    isAmbiguous: address => idsByAddress.get(address.trim()) === null,
+    isAmbiguous: address => idsByAddress.get(recordedForm(address)) === null,
     isPreview: address => {
       const url = address.trim()
       return isCanvasPreviewAddress(url) || (previews.has(url) && !knownOriginals.has(url))
