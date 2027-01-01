@@ -315,13 +315,13 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     const sandboxFacts = native?.sandboxInactive ? { sandboxInactive: native.sandboxInactive.code } : {};
     const currentProjection = (): LaneProjection => {
       const awaitingDecisionToolCallIds = gate?.awaitingDecisionToolCallIds();
+      const page = history.projection();
       return {
         ...projectLaneSnapshot(
           snapshot,
           { ...modelFacts, context: meter.usage() },
           gate?.pending(),
-          hiddenUntilTurnEnd.size ? history.entries().filter(entry => !hiddenUntilTurnEnd.has(entry.id)) : history.entries(),
-          history.previousInputId(),
+          hiddenUntilTurnEnd.size ? { ...page, entries: page.entries.filter(entry => !hiddenUntilTurnEnd.has(entry.id)) } : page,
           options.attachments,
         ),
         history: history.state(),
