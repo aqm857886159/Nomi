@@ -624,7 +624,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
   })
 
   it('画面上的合计只从 priceTotalsForDisplay 出：同一份价不会在菜单里有数、到付费条上变成「价未知」', () => {
-    expect(users(/\bsumPricesByUnit\b/).filter((file) => file.startsWith('src/'))).toEqual(['src/workbench/generationCanvas/spend/sendCostFormat.ts'])
+    expect(users(/\bpriceTotalsForDisplay\s*\(/)).toContain('src/workbench/generationCanvas/spend/sendCostFormat.ts')
+    expect(users(/\bsumPricesByUnit\b/).filter((file) => file.startsWith('src/'))).toEqual([])
   })
 
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {
