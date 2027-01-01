@@ -74,6 +74,18 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
     expect(openedUrls).toEqual([APIMART_REGISTER_URL, APIMART_REGISTER_URL])
   })
 
+  it.each(['zh-CN', 'en'])('连接页直接提供其他服务入口，同时保留 APIMart 专有操作（%s）', async locale => {
+    await i18n.changeLanguage(locale)
+    const markup = renderWithTheme(
+      <ApimartConnectPage originLabel="Nomi" onBack={vi.fn()} onSaved={vi.fn()} />,
+    )
+    const action = i18n.t('onboardingProviders.apimartConnect.otherProvider')
+    expect(markup).toMatch(/<button[^>]*data-apimart-other-provider/)
+    expect(stripTags(markup)).toContain(action)
+    expect(markup).toContain('data-apimart-open-site')
+    expect(markup).toContain('data-apimart-paste-button')
+  })
+
   it('E0 openApimartConnect 派发唯一全局事件 nomi-open-apimart-connect', () => {
     const events: string[] = []
     vi.stubGlobal('window', {

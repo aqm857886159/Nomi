@@ -78,6 +78,38 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     await i18n.changeLanguage('zh-CN')
   })
 
+  it.each(['zh-CN', 'en'])('通用连接提示不要求指定供应商，专用 APIMart 入口仍指明去向（%s）', async (locale) => {
+    await i18n.changeLanguage(locale)
+    const generalHints = [
+      'library.textModelMissingHint',
+      'onboarding.steps.model.hint',
+      'onboardingProviders.entries.composerTooltipImage',
+      'onboardingProviders.entries.composerTooltipVideo',
+      'onboardingProviders.entries.composerTooltipGeneric',
+      'onboardingProviders.entries.agentPointerBody',
+      'settings.modelsHome.moreBuiltinNotice',
+      'settings.modelsHome.banner',
+    ]
+    for (const key of generalHints) expect(i18n.exists(key), key).toBe(true)
+    for (const key of generalHints) {
+      const hint = i18n.t(key)
+      expect(hint, key).not.toMatch(/APIMart/i)
+      if (key === 'library.textModelMissingHint' || key.startsWith('onboardingProviders.entries.')) {
+        expect(hint, key).toContain(locale === 'zh-CN' ? '几分钟' : 'minutes')
+      }
+    }
+    for (const key of [
+      'onboardingProviders.entries.agentPointerTitle',
+      'onboardingProviders.apimartConnect.pageTitle',
+      'onboardingProviders.apimartConnect.keyInput.placeholder',
+      'settings.modelsHome.platform',
+      'settings.modelsHome.rateHint',
+      'settings.modelsHome.disconnect',
+    ]) {
+      expect(i18n.t(key), key).toContain('APIMart')
+    }
+  })
+
   it('entry.picker-empty：无可用模型时下拉返回唯一连接项并经统一路由打开 APIMart 大页', async () => {
     const zhMenu = buildModelMenu([], () => false)
     expect(zhMenu.options).toHaveLength(1)
