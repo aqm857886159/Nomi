@@ -410,7 +410,7 @@ function parseDurationOption(item: unknown): VideoModelDurationOption | null {
   const automatic = raw === -1 || raw === '-1' || (typeof raw === 'string' && raw.toLowerCase() === 'auto')
   const value = automatic ? raw : asPositiveNumber(raw)
   if (value == null) return null
-  const label = asTrimmedString(option?.label) || (automatic ? '自动' : `${value}s`)
+  const label = asTrimmedString(option?.label) || (automatic ? i18n.t('generationCommon.parameters.auto') : `${value}s`)
   const priceLabel = asTrimmedString(option?.priceLabel ?? option?.price)
   return { value, label, ...(priceLabel ? { priceLabel } : {}) }
 }

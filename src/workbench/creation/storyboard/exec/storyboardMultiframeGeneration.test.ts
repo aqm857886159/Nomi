@@ -25,9 +25,13 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { deriveShotRowExec, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { shotModelChoice, shotModelOption } from '../shotRow/shotRowModel'
+import { effectiveStoryboardModelOption, shotModelChoice } from '../shotRow/shotRowModel'
 import { lazyModelEntryIndex, shotFrameArgs, shotFrameDraft, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
 import { generateAnchorCard, generateShotFrame, regenerateAnchorCard, regenerateShotRow, runStoryboardBatch } from './storyboardRowActions'
+
+/** 镜头行模型框里亮着的那一项：和生产同一口——先定身份，再按用户排的顺序找目录行。 */
+const shownModelOption = (options: readonly ModelOption[], shot: PlanShot, node: GenerationCanvasNode, recommended: ModelOption) =>
+  effectiveStoryboardModelOption(options, shotModelChoice(shot, node, { modelKey: recommended.modelKey, modelVendor: recommended.vendor }), calls.vendorOrder)
 
 const calls = vi.hoisted(() => ({
   execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn(), imageDefault: 'gpt-image-2', vendorOrder: [] as string[],
@@ -609,7 +613,7 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     setImageDefault('gpt-image-2.6-sunburst')
     const options = await preloadModelOptions('image', 'any-published')
     const recommended = options.find(option => option.modelKey === calls.imageDefault)!
-    expect(shotModelOption(options.filter(option => option.vendor !== 'openai'), shot, node, recommended)).toBeNull()
+    expect(shownModelOption(options.filter(option => option.vendor !== 'openai'), shot, node, recommended)).toBeNull()
     const before = structuredClone(canvas().nodes)
     const [draft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
     expect(draft.price.request).toMatchObject({ vendorKey: 'openai', request: { extras: { modelKey: 'gpt-image-2' } } })
@@ -633,7 +637,7 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     const [unknownDraft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
     expect(unknownDraft.price.request).toMatchObject({ vendorKey: 'openai', request: { extras: { modelKey: 'gpt-image-2' } } })
     expect(shotModelChoice(shot, unknown)).toMatchObject({ modelKey: 'gpt-image-2', modelVendor: 'openai' })
-    expect(shotModelOption(options, shot, unknown, recommended)).toMatchObject({ modelKey: 'gpt-image-2', vendor: 'openai' })
+    expect(shownModelOption(options, shot, unknown, recommended)).toMatchObject({ modelKey: 'gpt-image-2', vendor: 'openai' })
     expect(canvas().nodes).toEqual(opened)
     await regenerateShotRow(ctx, shot, unknown, null)
     await quiet()
@@ -675,7 +679,7 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
       meta: { storyboardDesignId: 'design', shotId: 'shot-1', modelKey: 'gpt-image-2', modelVendor: 'apimart', vendor: 'apimart', modelAuto: true } }], edges: [], groups: [] })
     const options = await preloadModelOptions('image', 'any-published')
     const recommended = options.find(option => option.modelKey === 'gpt-image-2.6-sunburst')!
-    expect(shotModelOption(options, shot, canvas().nodes[0], recommended)?.modelKey).toBe(recommended.modelKey)
+    expect(shownModelOption(options, shot, canvas().nodes[0], recommended)?.modelKey).toBe(recommended.modelKey)
     const before = structuredClone(canvas().nodes)
     const [draft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
     expect(draft?.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: recommended.modelKey } } })

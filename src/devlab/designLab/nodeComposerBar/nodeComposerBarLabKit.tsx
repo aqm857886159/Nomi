@@ -42,8 +42,7 @@ import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode
 import { parameterControlChangePatch } from '../../../workbench/generationCanvas/nodes/controls/parameterControlModel'
 import { variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import { BUILTIN_VOICE_SUCCESSORS } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
-import { SEED_AUDIO_15_ARCHETYPE } from '../../../../electron/shared/modelArchetypes/seedAudio15'
-import { ELEVEN_MULTILINGUAL_V2_ARCHETYPE } from '../../../../electron/shared/modelArchetypes/elevenAudio'
+import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
@@ -263,7 +262,7 @@ export type VoicePanelKind = 'vivi' | 'model-default' | 'long-list'
 function VoicePanelFixture({ kind }: { kind: VoicePanelKind }): JSX.Element {
   const { t } = useTranslation()
   const longList = kind === 'long-list'
-  const profile = longList ? ELEVEN_MULTILINGUAL_V2_ARCHETYPE : SEED_AUDIO_15_ARCHETYPE
+  const profile = MODEL_ARCHETYPES.find(({ id }) => id === (longList ? 'eleven-multilingual-v2' : 'seed-audio-1.5'))!
   const modelKey = longList ? 'eleven_multilingual_v2' : profile.id
   const vendor = longList ? 'runway' : 'apimart'
   const option: ModelOption = {

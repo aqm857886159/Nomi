@@ -8,7 +8,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
-import { clickOrFail, expect, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { canvasFitView, collapseAgentPanel, switchGenerationView, switchWorkspace } from './_shell.mjs'
@@ -158,8 +158,9 @@ async function runScenario(scenario) {
       const preConsent = await ledger()
       const newId = (await rebuilt()).id
       expect(preConsent.some(run => run?.origin?.nodeId === newId)).toBe(false)
+      const asked = await proveProbe(card, '换了模型以后重新问的那张确认', timeout)
       await clickOrFail(card.locator('[data-spend-confirm-action="cancel"]'), '拒绝新的一份')
-      await expect(card).toHaveCount(0)
+      await expectAbsent(card, { provenBy: asked, message: '点了取消，确认收走' }, timeout)
       expect(shotPosts()).toHaveLength(0)
     }
     await expect.poll(async () => Boolean(await rebuilt()), { timeout }).toBe(true)

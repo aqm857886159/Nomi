@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { buildAgentModelEntries } from './availableModels'
-import { publishRecommendationRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { useWorkbenchStore } from '../../workbenchStore'

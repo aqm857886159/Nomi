@@ -165,7 +165,6 @@ vi.mock('../../generationCanvas/model/generationModelDefaults', () => {
   const emptyDefaults = Object.freeze({})
   return {
     getGenerationModelDefaults: () => emptyDefaults,
-    getStarterVideoResolution: () => null,
     getUnpickedVideoResolution: () => null,
     loadGenerationModelDefaults: async () => emptyDefaults,
     mediaKindForTaskKind: () => 'image',

@@ -14,7 +14,7 @@ import { copyOldUserData, OLD_USER_DATA_ROOT } from '../world/oldUserData.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY } from './agent-runtime-fixture.mjs'
-import { clickOrFail, expect, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { collapseAgentPanel, switchWorkspace } from './_shell.mjs'
@@ -97,7 +97,7 @@ async function runCase(name, connected) {
       await settledOnDisk('没点之前，老项目一个字不写')
     } else {
       const line = row(1).locator('[data-storyboard-model-not-connected]')
-      await expect(line).toBeVisible({ timeout })
+      const told = await proveProbe(line, '那家没接时行下说「现在没接」', timeout)
       await expect(line).toContainText(NAME.metaso)
       await expect(send(1)).toBeDisabled()
       note('not-connected', await row(1).innerText())
@@ -111,7 +111,7 @@ async function runCase(name, connected) {
       const at = texts.findIndex((text) => /H3/.test(text) && !/Regeneration|再生|Max/i.test(text))
       expect(at, JSON.stringify(texts)).toBeGreaterThanOrEqual(0)
       await options.nth(at).click()
-      await expect(line).toHaveCount(0)
+      await expectAbsent(line, { provenBy: told, message: '换好了一家，那句就收走' }, timeout)
       await expect(send(1)).toBeEnabled({ timeout })
       note('switched', await row(1).innerText())
       await snap('03-switched')

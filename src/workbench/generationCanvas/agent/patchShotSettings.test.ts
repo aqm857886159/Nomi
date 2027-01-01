@@ -5,7 +5,7 @@ import { canvasWriteSemanticInputSchema } from '../../../../electron/shared/agen
 import { settleCapabilityApply } from '../../../../electron/shared/capabilityApplyReply'
 import type { ModelOption } from '../../../config/models'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { publishRecommendationRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
