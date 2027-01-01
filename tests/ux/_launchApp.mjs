@@ -24,6 +24,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { ensureElectronSignature } from '../../scripts/ensure-electron-signature.mjs'
 import { installFeelObserver } from './_feel-observer.mjs'
@@ -1114,7 +1115,6 @@ export function diagnoseLaunchFailure(headline, name, error, logTail) {
 const RAW_CLOSE = Symbol('nomi.rawElectronClose')
 /** 走查自己 `app.close()` 时等优雅退出的上限：产品的退出收尾自己最多 3 秒（electron/quitTeardown.ts），这里留足余量。 */
 export const GRACEFUL_CLOSE_BOUND_MS = 15_000
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** 这个进程此刻的全部子孙 pid（POSIX）。主进程一退，子孙就被过继给 init，再按父子关系就找不到了——所以要在关之前拍。 */
 export function descendantPids(rootPid, list = process.platform === 'win32' ? null : () => execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })) {
@@ -1206,10 +1206,12 @@ export async function closeElectronWithin(app, rawClose, boundMs) {
   try { child = app.process?.() } catch { child = undefined }
   const tree = child?.pid ? descendantPids(child.pid) : []
   let closed = false
+  // 先关好就撤掉计时器，否则 Node 会一直等到整段退出期限耗完。
+  const deadline = new AbortController()
   await Promise.race([
     Promise.resolve().then(rawClose).then(() => { closed = true }).catch(() => undefined),
-    sleep(boundMs),
-  ])
+    sleep(boundMs, undefined, { signal: deadline.signal }),
+  ]).finally(() => deadline.abort())
   if (closed) return
   // 留痕：优雅关闭没在上限内完成（产品退出卡住，或帮手进程攥着管道）——强杀不是静默的。
   console.warn(`[launchNomiApp] app.close() 等满 ${boundMs}ms 没结束，按进程树强杀 pid=${child?.pid ?? '?'}（子孙 ${tree.length} 个）`)
