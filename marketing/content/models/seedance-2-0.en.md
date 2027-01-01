@@ -56,7 +56,7 @@ ByteDance released Seedance 2.0 on February 12, 2026. Like Seedance 1.5 Pro, it 
 
 ## What it’s good for
 
-Want the camera to circle a perfume bottle? Choose “Reference” in Nomi. Use a photo for the bottle and a video for the camera move. Add an audio clip to set the pace.
+Filming a perfume bottle? Choose “Reference” in Nomi. Use a photo for the bottle and a video to show how the camera should circle it. Add an audio clip to set the pace.
 
 ## Prompting tips
 
