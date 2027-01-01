@@ -268,7 +268,11 @@ export function prepareHeadlessTaskParams(
     return { extras: params };
   }
   // ③ 参考键形态投影（既有值优先 → 渲染层已填 archetypeInput 时 no-op）。在缺参兜底之后做，看到的是合并后的 extras。
-  if (typeof createBody === "undefined") return { extras: withDefaults };
+  if (typeof createBody === "undefined") {
+    // 本机命令等没有 HTTP 正文。槽位看不清，已声明的参数边界仍然有效。
+    if (modeSelection) assertModeAcceptsInputs(modeSelection, withDefaults ?? {}, { route: "unseen", counts: {} });
+    return { extras: withDefaults };
+  }
   const projected = headlessReferenceLowering(withDefaults, createBody, selected);
   const lowered = projected.placedKeys.length ? withLoweredReferences(withDefaults || {}, projected) : withDefaults;
   // ④ 这个方式收不收这一次的参数和输入（缺必需输入 / 依赖的槽没有 / 选项要的槽没有 / 参数组合 / 参考合计）：

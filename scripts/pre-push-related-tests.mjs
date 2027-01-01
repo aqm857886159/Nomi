@@ -24,7 +24,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { loadTypeScript } from './lib/moduleReferences.mjs'
-import { resolveRelative } from './lib/scanGuardDetect.mjs'
+import { resolveRelative } from './lib/implementationFiles.mjs'
+import { isDefaultVitestFile } from './lib/testLanes.mjs'
 import { LARGE_CHANGE_FILES } from './validation-policy.mjs'
 
 /** 触发：改动里有这些根目录下的源码（含测试）。纯文档、配置不触发。 */
@@ -40,29 +41,12 @@ export const VITEST_TEST_FILE = /\.test\.[cm]?[jt]sx?$/
  */
 export const NODE_TEST_ARGV_PREFIX = Object.freeze(['--import', 'tsx', '--test'])
 
-/** 推送前入口里这一项的名字（登记在 pre-push-contracts.mjs 的 known 清单里；结构测试盯着它不被删）。 */
+/** 本机相关 Vitest 批次。整套 Node 已经另跑，工具调用仍可单独使用两条测试车道。 */
 export const RELATED_TESTS_GATE = Object.freeze({ name: 'test:related' })
 /** 整个「相关单测」阶段的时间上限（毫秒）：vitest 与 node:test 两路并行，各自受它限制。 */
 export const RELATED_BUDGET_MS = 75_000
 /** 一次最多跑几个测试文件；超出的按优先级截掉，直说该跑几份、只跑了几份。 */
 export const MAX_RELATED_FILES = 40
-
-/**
- * 整份跑不进 60–90 秒、所以不进「相关单测」的测试文件：文件 → 原因。它们仍在 CI 里跑（parity 矩阵整份由 Vitest CI 分片和 `pnpm run test:parity-matrix` 跑，快对拍单测照进推送前 test:related）；
- * 它们里的快用例已拆到别的文件（见原因），在推送前由自己的门岗跑。
- */
-export const SLOW_TEST_FILES = Object.freeze({
-  'electron/parity/officialWire.matrix.test.ts': '官方字段矩阵 326 格单跑 46s+，合并相关单测易超 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
-  'electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts': '接入试跑 227 格矩阵单跑 ~60s，并发推送易超 RELATED_BUDGET_MS（75s）；快单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
-  'electron/parity/paramValueType.parity.test.ts': '参数值类型全档案矩阵单跑 ~45s，合并相关单测易超 RELATED_BUDGET_MS（75s）；完整矩阵在 CI 与 test:parity-matrix 跑',
-  'electron/parity/draftNodeSendParity.test.ts': '起草→落地节点→显示→发出全档案矩阵 336 例单跑 149.10s，超过 RELATED_BUDGET_MS（75s）；快对拍单测照进 test:related，完整矩阵在 CI Vitest 分片与 test:parity-matrix 跑',
-  'tests/model-params/contracts.test.mjs': '模型参数合同全量矩阵单跑 ~45s，合并相关单测易超 RELATED_BUDGET_MS（75s）；完整矩阵在 CI 与 test:parity-matrix 跑',
-  'electron/workspace/saveFaultSweep.test.ts': '磁盘落盘 146 轮故障注入矩阵单跑 80s+，超过 RELATED_BUDGET_MS（75s）；快落盘对拍单测（saveParity / workspaceManifestTransaction / workspaceRepository）照进相关单测，完整故障矩阵在 CI 与 test:save-fault-sweep 跑',
-  'src/workbench/generationCanvas/nodes/nodeReferenceAdd.classes.test.ts': '全档案 × 4 渠道 × 4 起点 BFS 814 格矩阵在 origin/main 单跑 84s+，超过 RELATED_BUDGET_MS（75s）；快参考单测（edgeAdmission / nodeReferenceLayout / referenceSlots / nodeAssetDrop / modeForInputs.exhaustive）照进相关单测，完整矩阵在 CI 与 test:reference-add-matrix 跑',
-  'evals/t-text/tier2.node-test.mjs': '全量 15 组 × 60 trial 离线演练单跑 38.6–53.5s，合并相关单测易超 RELATED_BUDGET_MS（75s）；快单测（evals/t-text/t-text.node-test.mjs）照进相关单测，完整演练跑评测前自己跑',
-  'scripts/check-verb-host-conformance.node-test.mjs': 'gate-mutation-harness 串行跑变异副本，单跑 270.22s，超过 RELATED_BUDGET_MS（75s）；完整变异自检在云端整套 node 测试里跑',
-  'scripts/check-model-face-frozen.node-test.mjs': 'gate-mutation-harness 串行跑变异副本，单跑 118.55s，超过 RELATED_BUDGET_MS（75s）；完整变异自检在云端整套 node 测试里跑',
-})
 
 /**
  * 这个测试文件是否起浏览器：静态 import / 动态 import() / require 了 playwright 或 playwright-core。
@@ -156,14 +140,14 @@ function importsChangedTypeScript(file, source, changedModules, root) {
 
 /**
  * 选相关单测。files = 改动路径（origin/main...HEAD）；exclude = 已经由别的门岗跑的测试文件（不重复）。
- * 返回 { vitest: [...], node: [...], skipped: [{ file, reason }], truncated: n }；没有源码改动 → 全空。
+ * 返回 { vitest: [...], node: [...], truncated: n }；没有源码改动 → 全空。
  * 仓库根下 git 命令失败时抛错（调用方当「算不出」处理，不当通过）。
  */
-export function relatedTests(files, { root, exclude = new Set(), maxFiles = MAX_RELATED_FILES } = {}) {
-  const empty = { vitest: [], node: [], browser: [], skipped: [], truncated: 0 }
+export function relatedTests(files, { root, exclude = new Set(), maxFiles = MAX_RELATED_FILES, vitestOnly = false } = {}) {
+  const empty = { vitest: [], node: [], browser: [], truncated: 0 }
   const sources = files.filter((file) => SOURCE_FILE.test(file))
   if (sources.length === 0) return empty
-  const tracked = new Set(gitPaths(['ls-files', '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'], { cwd: root }).filter(isTestFile))
+  const tracked = new Set(gitPaths(['ls-files', '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'], { cwd: root }).filter(vitestOnly ? isDefaultVitestFile : isTestFile))
   const ordered = new Map() // file → 优先级（小者先）
   const add = (file, rank) => { if (tracked.has(file) && !ordered.has(file)) ordered.set(file, rank) }
   const changedDirs = new Set(sources.map((file) => path.posix.dirname(file)))
@@ -209,11 +193,9 @@ function selectRunnableTests(ordered, sources, { root, exclude, maxFiles }) {
   const changedTests = []
   const namedImporters = []
   const remaining = []
-  const skipped = []
   const browser = []
   for (const [file] of [...ordered.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))) {
     if (exclude.has(file)) continue
-    if (file in SLOW_TEST_FILES) { skipped.push({ file, reason: SLOW_TEST_FILES[file] }); continue }
     if (!fs.existsSync(path.join(root, file))) continue // 改动里被删掉的测试
     const source = fs.readFileSync(path.join(root, file), 'utf8')
     if (startsBrowser(source)) { browser.push(file); continue }
@@ -229,7 +211,6 @@ function selectRunnableTests(ordered, sources, { root, exclude, maxFiles }) {
     vitest: kept.filter((file) => VITEST_TEST_FILE.test(file)),
     node: kept.filter((file) => NODE_TEST_FILE.test(file)),
     browser,
-    skipped,
     truncated: picked.length - kept.length,
   }
 }
@@ -268,7 +249,6 @@ export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGE
   if (selection.truncated > 0) {
     notes.push(`该跑 ${selection.truncated + MAX_RELATED_FILES} 份，这里只跑 ${MAX_RELATED_FILES} 份，其余 ${selection.truncated} 份没验过：改到 ${LARGE_CHANGE_FILES} 个文件的草稿推上去，云端先把单测全套跑一遍，别的转正式时跑`)
   }
-  for (const item of selection.skipped) notes.push(`${item.file} 太慢没跑，CI 会跑（${item.reason}）`)
   if (selection.browser.length > 0) notes.push(browserNote(selection.browser))
   return { name: RELATED_TESTS_GATE.name, status, output, ms: Date.now() - started, note: notes.join('；') }
 }
@@ -279,7 +259,6 @@ function browserNote(files) {
 
 function describeEmpty(selection) {
   const notes = ['没有找到相关单测（改动文件没有同名测试，也没有测试文件提到它）']
-  for (const item of selection.skipped) notes.push(`${item.file} 太慢没跑，CI 会跑（${item.reason}）`)
   if (selection.browser.length > 0) notes.push(browserNote(selection.browser))
   return notes.join('；')
 }

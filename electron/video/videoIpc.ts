@@ -78,6 +78,16 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
   // 发起窗口销毁 / 项目会话失效 / 退出汇成一个 signal 交给编排——已取消就不再起新的本机子进程、不再进付费闸。
   // 停下回 null（不是失败）。登记在第一个 await 之前，动态 import 期间到达的取消也找得到它。
   const stoppable = createIpcRequestRegistry();
+  ipcMain.handle("nomi:video:deconstruct-quote", async (event, payload) => {
+    assertTrustedSender(event);
+    const requestId = requireBoundProjectRequestId("nomi:video:deconstruct-quote", payload);
+    const assertCurrent = captureInteraction(event, payload);
+    if (isFeaturePaused("deconstruct")) throw new Error(desktopT("feature.paused"));
+    return stoppable.run(event.sender, requestId, assertCurrent, async (signal) => {
+      const { quoteDeconstruction } = await import("./deconstructVideo");
+      return quoteDeconstruction(payload, signal);
+    });
+  });
   ipcMain.handle("nomi:video:deconstruct", async (event, payload) => {
     assertTrustedSender(event);
     const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;

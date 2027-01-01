@@ -26,6 +26,7 @@ import {
   normalizeBundlerHashes,
 } from './marketing/docs-site.mjs'
 import { fontTags } from './marketing/fonts.mjs'
+import { imageDimensions } from './marketing/image-size.mjs'
 import { typeset } from './marketing/typeset.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -54,12 +55,18 @@ function walk(directory, base = directory) {
 /** 字体和主站同一处来（fonts.mjs），按这一页的标题现切；排在页面自己的样式前面。 */
 const withFonts = (html) => html.replace('</title>', () => `</title>\n${fontTags(html)}\n`)
 
+/** Markdown 里引的站内图（public 路径）Astro 不写宽高，搬运时补上。 */
+const withImageSizes = (html) => html.replace(/<img\b(?![^>]*\swidth=)[^>]*?\ssrc="(\/(?:assets|docs-media)\/[^"?#]+)"/g, (tag, src) => {
+  const { width, height } = imageDimensions(path.join(root, 'marketing', src))
+  return `${tag} width="${width}" height="${height}"`
+})
+
 /** Astro 产物目录 → 应该落进 marketing/ 的文件：{ 相对 marketing/ 的路径 → Buffer | string }。 */
 export function collectOutputs(distDir) {
   const outputs = new Map()
   for (const relativePath of walk(distDir)) {
     const buffer = fs.readFileSync(path.join(distDir, relativePath))
-    if (isDocsHtml(relativePath)) outputs.set(relativePath, withFonts(typeset(cleanInternalLinks(buffer.toString('utf8').replaceAll('\r\n', '\n')))))
+    if (isDocsHtml(relativePath)) outputs.set(relativePath, withFonts(typeset(withImageSizes(cleanInternalLinks(buffer.toString('utf8').replaceAll('\r\n', '\n'))))))
     else if (DOCS_ASSET_DIRS.some((dir) => relativePath.startsWith(`${dir}/`))) outputs.set(relativePath, buffer)
   }
   if (![...outputs.keys()].some(isDocsHtml)) throw new Error('Astro 没有产出任何教程页（docs.html）——检查 marketing-docs/src/content/docs')

@@ -265,7 +265,7 @@ function renderQuickstartMain(content, shared, version) {
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
       ? `<div class="stack"><p class="meta"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
-      : `<figure class="shot">${shotImg(homeShot(QUICKSTART_SHOTS[step.id], locale), step.imageAlt)}</figure>`
+      : `<figure class="shot">${shotImg(homeShot(QUICKSTART_SHOTS[step.id], locale), step.imageAlt, { eager: step.id === 'connect' })}</figure>`
     return `<section class="block step" id="step-${escapeAttr(step.id)}">
   <div class="wrap pair">
     <div>

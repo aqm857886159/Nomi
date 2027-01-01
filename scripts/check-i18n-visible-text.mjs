@@ -11,7 +11,7 @@ const MODEL_DISPLAY_TEXT_FILE = path.join(SRC_ROOT, 'i18n', 'locales', 'modelDis
 // 主进程可见文案是**收缩基线**（不是硬零）：src/ 那半边已经清干净、走硬零；electron/ 这半边
 // 还压着 ~一叠没走 desktopT 的中文 throw / dialog 文案。硬零会一次性红几百行、把这个 PR 撑爆，
 // 所以先把当前存量拍成基线快照、棘轮只减不增——新写一句中文 throw 当场报红，存量按 electron/i18n.ts
-// 的 desktopT / 错误码路径分批清零，基线随之往下走。与 check:heavy-path 同一套做法。
+// 的 desktopT / 错误码路径分批清零，基线随之往下走。
 const ELECTRON_BASELINE_FILE = path.join(ROOT, 'scripts', 'i18n-electron-baseline.json')
 const REPORT = process.argv.includes('--report')
 const UPDATE_ELECTRON_BASELINE = process.argv.includes('--update-electron-baseline')

@@ -76,11 +76,11 @@ export function resolveArchetypeForOption(option: ModelOption | null, variant: A
  */
 export type RenderedControlsContext =
   | { node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>; graph: ModeGraph; channel?: ModeChannelBody }
-  | { plannedModeId: string | undefined; readMappings?: VendorMappingsReader }
+  | { plannedModeId: string | undefined; readMappings?: VendorMappingsReader; counts?: ReferenceCounts }
 
-/** 卡在画布上（能看到连线）才数参考；看不到输入时不给计数 → 不按槽收窄（交给发送前判定）。 */
+/** 画布数连线，分镜用本次画面和参考的落槽计数。看不到输入时不按槽收窄。 */
 function renderedReferenceCounts(context: RenderedControlsContext | undefined): ReferenceCounts | undefined {
-  if (!context || !('graph' in context)) return undefined
+  if (!context || !('graph' in context)) return context?.counts
   const node = context.graph.nodes.find((candidate) => candidate.id === context.node.id)
   return node ? nodeReferenceCounts(node, [...context.graph.nodes], [...context.graph.edges]) : undefined
 }
