@@ -89,7 +89,7 @@ function startedGenerationAction(result: unknown): LaneToolNextAction {
  * 模型照着回执对用户说「画布上还没有节点」（说反话）。宿主没报落地结果（外部宿主 / 夹具）= 不知道，
  * 只说「存好了、没生成、没花钱」，**不对画布有没有节点下结论**。
  */
-function draftSavedAction(result: unknown, generationHeld: boolean): LaneToolNextAction {
+export function draftSavedAction(result: unknown, generationHeld: boolean): LaneToolNextAction {
   const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result), getDesktopLocale())
   const saved = canvas ?? 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
   const holdNotice = generationHeld ? ` ${TURN_GENERATION_HOLD_MESSAGE} ${TURN_GENERATION_HOLD_NEXT}` : ''

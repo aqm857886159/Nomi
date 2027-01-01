@@ -17,6 +17,11 @@ export interface DocumentLanePort {
 }
 
 
+/** 写进文稿之后的回执句；回放样例也从这里取。 */
+export function documentWrittenNextAction(operation: DocumentWriteInput["operation"]) {
+  return laneNextAction({ outcome: "done", userSees: `The document now contains the new text (${operation})`, undo: { by: "key", platform: process.platform } });
+}
+
 export function createDocumentLaneTools(port: DocumentLanePort): LaneToolDescriptor[] {
   return [...specsForCapability("document.read"), ...specsForCapability("document.write")].map((spec) => {
     if (spec.contractId === "document.read") {
@@ -36,7 +41,7 @@ export function createDocumentLaneTools(port: DocumentLanePort): LaneToolDescrip
         ok: true,
         text: `Applied ${input.operation} to the document. New revision ${receipt.revision}.`,
         details: receipt,
-        nextAction: laneNextAction({ outcome: "done", userSees: `The document now contains the new text (${input.operation})`, undo: { by: "key", platform: process.platform } }),
+        nextAction: documentWrittenNextAction(input.operation),
       };
     });
   });
