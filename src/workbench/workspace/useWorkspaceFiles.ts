@@ -1,5 +1,6 @@
 import React from 'react'
 import { create } from 'zustand'
+import { declareStoreLifetime } from '../project/storeLifetime'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { WorkspaceFileListResult } from '../../../electron/workspace/workspaceFileIndex'
 
@@ -16,6 +17,7 @@ const WORKSPACE_FILE_LIMIT = 2000
 // 项目文件夹里多了东西（渲染层自己导入的）。这个 hook 每个实例各列一次目录，不喊一声，
 // 别处刚放进来的图它看不见——素材面板拖进去三张，输入框上那张卡还以为一张没有。
 const useFilesRevision = create(() => ({ revision: 0 }))
+declareStoreLifetime({ store: 'useFilesRevision', fields: { revision: 'window' } }) // 只是「喊过几声」，换项目时各实例本来就重列
 
 export function notifyWorkspaceFilesChanged(): void {
   useFilesRevision.setState((state) => ({ revision: state.revision + 1 }))
