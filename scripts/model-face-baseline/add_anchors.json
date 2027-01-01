@@ -56,7 +56,7 @@
               "type": "string"
             },
             "references": {
-              "description": "Asset ids from search_media. Per-model limits: list_models (up to 30 images + 10 videos + 10 audio)",
+              "description": "Asset ids from search_media",
               "items": {
                 "pattern": "\\S",
                 "type": "string"

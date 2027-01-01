@@ -46,7 +46,7 @@ export const shotModelSettings = {
   options: z.array(option).optional().describe("Via list_models (e.g. resolution)"),
 };
 // 能带几个由模型档案定（发送前按档案拦），这里不另立总数。最大的是 30 图 + 10 视频 + 10 音频。
-const references = names.optional().describe("Asset ids from search_media. Per-model limits: list_models (up to 30 images + 10 videos + 10 audio)");
+const references = names.optional().describe("Asset ids from search_media");
 const shotFields = {
   title: title.optional().describe("Short title"),
   prompt: prompt.describe("Visual, motion, camera; speaker's quoted speech (user lang)"),
