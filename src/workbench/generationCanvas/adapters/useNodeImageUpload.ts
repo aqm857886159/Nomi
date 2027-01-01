@@ -18,8 +18,7 @@ import { ensureAssetImportProgressBridge, useAssetImportProgressStore } from '..
  */
 export function useNodeImageUpload(nodeId: string, source: string) {
   const updateNode = useGenerationCanvasStore((state) => state.updateNode)
-  const previewUrl = useAssetImportProgressStore((state) => state.byNode[nodeId]?.previewUrl)
-  const upload = React.useCallback(
+  return React.useCallback(
     (file: File, context: ProjectExecutionContext) => {
       if (!isProjectExecutionContextCurrent(context)) return
       const find = () => useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)
@@ -65,5 +64,4 @@ export function useNodeImageUpload(nodeId: string, source: string) {
     },
     [nodeId, source, updateNode],
   )
-  return { upload, previewUrl }
 }

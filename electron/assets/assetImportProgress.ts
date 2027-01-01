@@ -142,6 +142,12 @@ export async function copyFileWithProgress(
   sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, signal?: AbortSignal,
   checkSize?: (bytes: number) => void, expected?: fs.BigIntStats, beforeFullCopy?: (bytes: number) => void,
 ): Promise<void> {
+  // For streamed attachments, a changed source has to pass both size and disk admission
+  // before the identity check reports it stale. The ordinary per-chunk check stays size-only.
+  const checkChangedSize = checkSize && beforeFullCopy ? (size: number) => {
+    checkSize(size);
+    beforeFullCopy(size);
+  } : checkSize;
   const completed = await withAssetSource(sourcePath, signal, expected, async (file, stat) => {
     const total = Number(stat.size);
     if (!expected && !onProgress && !signal && !checkSize && !beforeFullCopy) {
@@ -180,7 +186,7 @@ export async function copyFileWithProgress(
       await pipeline(source, target, { signal });
     }
     return target.bytesWritten;
-  }, checkSize);
+  }, checkChangedSize);
   signal?.throwIfAborted();
   // 读到最后一块时写端还可能失败，完成只在复制成功、原件仍匹配后报一次。
   onProgress?.(completed, completed);

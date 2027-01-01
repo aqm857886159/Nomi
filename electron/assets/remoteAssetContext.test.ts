@@ -171,7 +171,11 @@ it.each([
     })
   }
   const capacity = await import('./storageCapacity')
-  const disk = vi.spyOn(capacity, 'readStorageCapacity').mockReturnValue({ freeBytes: IMPORT_DISK_RESERVE_BYTES + room * mb })
+  const freeBytes = IMPORT_DISK_RESERVE_BYTES + room * mb
+  // Native imports reserve against the live volume reading; saved references still use the project snapshot.
+  const disk = native
+    ? vi.spyOn(fs, 'statfsSync').mockReturnValue({ bavail: freeBytes, bsize: 1 } as ReturnType<typeof fs.statfsSync>)
+    : vi.spyOn(capacity, 'readStorageCapacity').mockReturnValue({ freeBytes })
   try {
     const request = { projectId: project.id, kind: 'upload' as const, surface: 'agent-composer' }
     const result = native
@@ -253,15 +257,17 @@ it.each(['declared', 'streamed'])('remote attachment: %s excess stops in the exi
   const headers = new Headers({ 'Content-Type': 'audio/wav' })
   if (mode === 'declared') headers.set('Content-Length', String(size))
   const body = mode === 'declared' ? new Uint8Array(1) : new Uint8Array(size)
+  const transport = vi.fn(async () => new Response(body, { headers }))
   mock.fetch.mockImplementationOnce((url, options) => hardenedFetch(url, options, {
-    fetch: async () => new Response(body, { headers }),
+    fetch: transport,
     isApplicationProxyActive: () => false,
   }))
-  const request = { projectId: project.id, kind: 'upload', surface: 'agent-composer', url: 'https://example.com/audio.wav', fileName: 'live.wav' }
+  const request = { projectId: project.id, kind: 'upload', surface: 'agent-composer', url: 'http://127.0.0.1/audio.wav', fileName: 'live.wav' }
   await expect(importRemoteAsset(request, { untrustedRendererIpc: true })).rejects.toMatchObject({
     rejection: { reason: 'over-hard-cap', fileBytes: size, capBytes: limit },
     fileName: request.fileName,
   })
+  expect(transport).toHaveBeenCalledTimes(1)
   expect(mock.fetch).toHaveBeenCalledWith(request.url, expect.objectContaining({ maxBytes: limit }))
   expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
 })

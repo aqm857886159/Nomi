@@ -33,6 +33,7 @@ import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteCo
 import { withLocalImportCapacity, type LocalImportCapacity } from "./storageCapacity";
 import { checkedUserAssetKind, type CheckedUserAssetKind, type NotGeneratedKind } from "./generatedAssetStaging";
 import { AssetImportError } from "../shared/contracts/assetImportResult";
+import { surfacePortFailure } from "../shared/surfacePortBinding";
 
 /** 本机导入（画布 / 素材库 / 分镜上传 / 助手附件 / 访达复制粘贴 / 外部助手导入）交的来源事实。 */
 const USER_SOURCE: AssetSourceFact = { source: "user" };
@@ -273,6 +274,8 @@ async function importToCapturedProject<K extends string>(payload: LocalFileImpor
     const nativeSource = await readAssetSource(sourcePath, signal).catch((cause: unknown) => {
       signal?.throwIfAborted();
       context.assertCurrent();
+      if (cause instanceof MediaImportRejectedError || cause instanceof AssetImportError || cause instanceof AssetImportCancelledError ||
+          surfacePortFailure(cause).code !== "capability_execution_failed" || providerMediaSaveFailure(cause) === "no-disk-space") throw cause;
       throw new AssetImportError({ code: "capability_execution_failed", reason: "source-unreadable" }, { cause });
     });
     if (isPhonePhoto(nativeSource.header)) {

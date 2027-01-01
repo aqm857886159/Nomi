@@ -48,9 +48,11 @@ function importFailure(error: unknown, reason: AssetImportFailure['reason'], nat
     const fsError = problem as NodeJS.ErrnoException & { dest?: string } | null;
     // copyFile can report the source path for a failure on either side. Only a one-path error identifies the endpoint.
     const permission = fsError?.code === 'EACCES' || fsError?.code === 'EPERM';
-    if (fsError?.code === 'EROFS' || (permission && fsError?.path && !fsError.dest && fsError.path !== nativeSource)) {
+    const singlePath = typeof fsError?.path === 'string' && !fsError.dest ? fsError.path : undefined;
+    const failedAtSource = Boolean(nativeSource && singlePath && path.relative(nativeSource, singlePath) === '');
+    if (fsError?.code === 'EROFS' || (permission && singlePath && !failedAtSource)) {
       reason = 'project-not-writable';
-    } else if (permission && nativeSource && fsError?.path === nativeSource && !fsError.dest) {
+    } else if (permission && failedAtSource) {
       reason = 'source-unreadable';
     }
   }

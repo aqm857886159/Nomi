@@ -50,7 +50,7 @@ describe('卡片上传一张图', () => {
   const upload = () => {
     let run!: ReturnType<typeof useNodeImageUpload>
     renderToString(createElement(() => { run = useNodeImageUpload('card', 'test'); return null }))
-    run.upload(new File(['x'], 'a.png', { type: 'image/png' }), project)
+    run(new File(['x'], 'a.png', { type: 'image/png' }), project)
   }
 
   it('先看到图，存好才记日志；⌘Z 一步回到上传前', async () => {

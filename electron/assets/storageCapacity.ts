@@ -83,9 +83,10 @@ export async function withLocalImportCapacity<T>(root: string, work: (capacity: 
         if (!extra) { admit(null, 0); return; }
         // 先数尚未写入的预占，再问当前真实盘。已经写的字节由磁盘自己扣。
         let reservedBytes = 0;
-        for (const pending of volume.claims) reservedBytes += unwrittenBytes(pending);
+        for (const pending of volume.claims) if (pending !== claim) reservedBytes += unwrittenBytes(pending);
         const freeBytes = statfsFreeBytes(root);
-        admit(freeBytes === null ? null : { freeBytes, reservedBytes }, extra);
+        // The old unwritten bytes of this part are still this write's own cost, even when it grows.
+        admit(freeBytes === null ? null : { freeBytes, reservedBytes }, unwrittenBytes(claim) + extra);
         claim.bytes += extra;
         volume.claims.add(claim);
       },

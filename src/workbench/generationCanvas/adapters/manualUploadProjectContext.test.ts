@@ -45,8 +45,8 @@ function replaceProject() { fixture.controller.abort(); fixture.controller = new
 const asset = { id: 'asset', name: 'image.png', data: { url: 'nomi-local://asset/project-a/image.png', contentHash: 'hash' } }
 const file = () => new File(['image'], 'image.png', { type: 'image/png' })
 function imageUpload(source: string) {
-  let upload!: ReturnType<typeof useNodeImageUpload>['upload']
-  renderToString(createElement(() => { upload = useNodeImageUpload('node-1', source).upload; return null }))
+  let upload!: ReturnType<typeof useNodeImageUpload>
+  renderToString(createElement(() => { upload = useNodeImageUpload('node-1', source); return null }))
   return upload
 }
 beforeEach(() => {
