@@ -261,6 +261,57 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
     })
   })
 
+  it('只接收首帧的渠道不吞掉旧稿尾帧，也不把单独的尾帧改作首帧', () => {
+    const first = 'https://example.invalid/first.png'
+    const last = 'https://example.invalid/last.png'
+    const build = (inputs: Record<string, unknown>, vendor = 'runway') => buildCatalogTaskRequest({
+      ...generatedVideoNode(), prompt: '向前走',
+      meta: {
+        modelVendor: vendor, modelKey: vendor === 'runway' ? 'gemini_omni_flash' : 'google/gemini-omni-flash-1-1',
+        archetype: { id: 'gemini-omni-1.1', modeId: 'firstlast', modeChosenBy: 'human' }, ...inputs,
+      },
+    }).request.extras
+    const both = { firstFrameUrl: first, lastFrameUrl: last }
+    const refused = expect.objectContaining({ refusalCode: 'reference-unsendable' })
+    expect(() => build(both)).toThrow(refused)
+    expect(() => build({ firstFrameUrl: first, lastFrameUrl: first })).toThrow(refused)
+    expect(() => build({ lastFrameUrl: last })).toThrow(refused)
+    expect(() => build({ referenceImageUrls: [last], referenceFirstFrameEmpty: true })).toThrow(refused)
+    expect(build(both, 'kie')).toMatchObject({ ...both, archetypeInput: { first_frame_url: first, last_frame_url: last } })
+    for (const inputs of [
+      { firstFrameUrl: first },
+      { ...both, [PARKED_KEY]: [last] },
+      { firstFrameUrl: first, last_frame_url: last },
+      { referenceImageUrls: [first, last], [PARKED_KEY]: [last] },
+    ]) {
+      const extras = build(inputs)
+      expect(extras).toMatchObject({ firstFrameUrl: first, archetypeInput: { first_frame_url: first } })
+      expect(JSON.stringify(extras)).not.toContain(last)
+    }
+  })
+
+  it('真实尾帧连线在转成文生或与首帧同图时仍保留用途', () => {
+    const target: GenerationCanvasNode = {
+      ...generatedVideoNode(), prompt: '向前走',
+      meta: { modelVendor: 'runway', modelKey: 'gemini_omni_flash', archetype: { id: 'gemini-omni-1.1', modeId: 'firstlast' } },
+    }
+    const build = (roles: ('first_frame' | 'last_frame')[], same = false) => {
+      const sources = roles.map((mode, i): GenerationCanvasNode => ({
+        ...imageNode(), id: 'source-' + i, result: {
+          id: 'result-' + i, type: 'image', url: 'https://example.invalid/' + (same ? 'same' : mode) + '.png', createdAt: 0,
+        },
+      }))
+      const edges = sources.map((source, i) => ({ id: 'edge-' + i, source: source.id, target: target.id, mode: roles[i], order: i }))
+      const graph = { nodes: [...sources, target], edges }
+      return buildCatalogTaskRequest(target, { references: resolveGenerationReferences(target, graph), referenceContext: graph }).request
+    }
+    const refused = expect.objectContaining({ refusalCode: 'reference-unsendable' })
+    expect(() => build(['first_frame', 'last_frame'])).toThrow(refused)
+    expect(() => build(['first_frame', 'last_frame'], true)).toThrow(refused)
+    expect(() => build(['last_frame'])).toThrow(refused)
+    expect(build(['first_frame']).extras?.firstFrameUrl).toBe('https://example.invalid/first_frame.png')
+  })
+
   it('全能参考模式：连入的视频引用在最终请求提示词中投影为 @video1', () => {
     const videoUrl = 'nomi-local://asset/project/drone-reference.mp4'
     const node = seedanceVideoNode('omni', {})

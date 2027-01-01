@@ -29,9 +29,9 @@ import { narrateFailureText, narrateProgress, type ProgressNarrationContext, typ
 import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, sentReferenceSlots, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
 import { attachmentTaskInput } from '../nodes/controls/archetypeModePresentation'
 import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
-import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
+import { listPlacementInputs, normalizeReferenceListMeta } from '../nodes/controls/referenceList'
 import { declaredReferenceArrays } from '../../../../electron/shared/capabilityModeManifest'
-import { assertReferenceCapacity } from '../../../../electron/shared/generationDefiniteSendRefusal'
+import { assertReferenceCapacity, PreSendError } from '../../../../electron/shared/generationDefiniteSendRefusal'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type CatalogTaskActionOptions,
@@ -131,6 +131,25 @@ function parameterReferenceInputs(
   return Object.fromEntries(readParameterReferenceSlots(meta)
     .filter((slot) => Object.prototype.hasOwnProperty.call(references.parameterReferenceUrls ?? {}, slot.key))
     .map((slot) => [slot.key, references.parameterReferenceUrls![slot.key]]))
+}
+
+// 单图渠道若只接首帧，尾帧不能改当首帧或静默退成文生。按整个渠道判，只有尾帧时现算方式可能已经是文生。
+// 旧稿在落成列表前还保留着首尾用途，不能按去重后的 URL 数量判断（首尾可以是同一张图）。
+function assertFrameRoleSupported(
+  { archetype, mode }: { archetype: ModelArchetype; mode: ArchetypeMode },
+  meta: Record<string, unknown>,
+  references: Partial<ResolvedGenerationReferences>,
+) {
+  if (!archetype.modes.some((m) => m.maxTotalReferences === 1 && m.slots.some((s) => s.kind === 'first_frame'))
+    || archetype.modes.some((m) => m.slots.some((s) => s.kind === 'last_frame'))) return
+  const { list, firstFrameEmpty, parked } = listPlacementInputs(meta, mode)
+  const active = (url: string) => Boolean(url && !parked.has(url))
+  const linked = references.connections?.some((input) => input.edgeMode === 'last_frame')
+  if (!linked && !active(asTrimmedString(references.lastFrameUrl)) && !active(asTrimmedString(meta.lastFrameUrl))
+    && !(firstFrameEmpty && list.some(active))) return
+  const params = { subject: i18n.t('generationCommon.parameters.lastFrame') }
+  const hint = narrateFailureText({ key: 'generationCommon.observability.error.referenceUnsendable.hint', params })
+  throw new PreSendError('reference-unsendable', tagNomiError('reference-unsendable', hint, params), params)
 }
 
 function buildReferenceExtras(
@@ -362,6 +381,7 @@ export function buildCatalogTaskRequest(
   const sendMode = sendArchetype
     ? { archetype: sendArchetype, mode: sendArchetypeMode(sendArchetype, node, references) }
     : null
+  if (sendMode) assertFrameRoleSupported(sendMode, rawMeta, references)
   // 旧节点的「先放一边」按节点**记着的**方式判（readParkedReferences 读 archetype.modeId）。下面要把这次真发的方式写进
   // archetype.modeId，所以先把参考落成规范形（先放一边的记进列表），再换 modeId——否则旧首尾帧节点按全能参考发时，
   // 旧界面看不见的残留参考图被发出去、看得见的首帧反而不发（2026-11-12 方式现算后，参考行和请求两边对不上）。
