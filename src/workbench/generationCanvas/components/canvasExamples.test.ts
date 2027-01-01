@@ -20,9 +20,6 @@ const { write, missingFiles } = vi.hoisted(() => ({ write: vi.fn(), missingFiles
 vi.mock('../../api/assetUploadApi', async original => ({
   ...(await original<typeof import('../../api/assetUploadApi')>()), importWorkbenchLocalAssetFile: write,
 }))
-vi.mock('../../../desktop/bridge', async original => ({
-  ...(await original<typeof import('../../../desktop/bridge')>()), getDesktopBridge: () => ({ assets: { missingFiles } }),
-}))
 
 const project = {
   binding: { projectId: 'test', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 },
@@ -50,6 +47,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   useNodePromptFocusStore.setState({ request: null })
   useGenerationPageLayerTenants.setState({ open: {} })
   useWorkbenchStore.setState({ activeCategoryId: 'shots' })
@@ -149,6 +147,7 @@ describe('canvas examples', () => {
   })
 
   it('reuses the installed photo after a video failure only within the original project lifetime', async () => {
+    vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
     const progress: CanvasExampleImportProgress = new WeakMap()
     const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
     const controller = new AbortController()
@@ -171,6 +170,7 @@ describe('canvas examples', () => {
   })
 
   it('imports a fresh photo if the asset drawer deleted it after a partial insert', async () => {
+    vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
     const progress: CanvasExampleImportProgress = new WeakMap()
     const attempt = () => prepareCanvasExample('sample', project, () => true, i18n.t, progress)
     write.mockImplementationOnce(async (file: File) => ({
