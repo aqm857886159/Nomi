@@ -98,9 +98,8 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
               <DeconstructModelPicker leg="vision" nodeId={nodeId} table={table} disabled={running} />
               <DeconstructModelPicker leg="transcribe" nodeId={nodeId} table={table} disabled={running} />
               <WorkbenchButton size="sm" variant="default" disabled={running} onClick={() => { void addColumn() }}>{t('shotTable.node.addCustomColumn')}</WorkbenchButton>
-              {/* 主按钮靠右：只有主操作许用撑开的空隙（V4Row 同一条规矩），附属信息不贴行尾。 */}
-              <span aria-hidden className="flex-1" />
-              <span className="flex max-w-full flex-wrap items-center gap-2">
+              {/* 让主操作占余下的空间。续拆单独用一行，询价、重试和确认换文案时仍在同一处。 */}
+              <span className={`flex max-w-full grow flex-wrap items-center justify-end gap-2${priceChanged ? ' basis-full' : ''}`}>
                 {/* 本地离线转写挂了时的出口：用户点的一下才走云端，代码不许失败时自己切（那样会在不知情时花钱）。 */}
                 {table.source.failureKind === 'local-speech' && !running && !vision.noModel
                   && <WorkbenchButton size="sm" variant="default" data-testid="shot-table-retry-cloud" disabled={!sourceAvailable || cloudBlocked} title={cloudBlocked ? blockedReason : undefined} onClick={() => run('cloud')}>{t('shotTable.retryWithCloud')}</WorkbenchButton>}
