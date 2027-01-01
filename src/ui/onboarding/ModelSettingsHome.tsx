@@ -3,18 +3,18 @@ import { useTranslation } from 'react-i18next'
 import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { confirmDialog, DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark, VendorLogoImage } from '../../design'
-import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import type { ModelCatalogReadOnlyDto } from '../../workbench/api/modelCatalogApi'
 import { SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
 import { AiAssistedOnboardingSection } from './AiAssistedOnboardingSection'
-import { openApimartConnect } from './apimartConnectRoute'
 import { ModelAccountCard } from './ModelAccountCard'
 import { CatalogStatusNotices } from './ModelCatalogNotices'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelStatusMark } from './ModelStatusMark'
 import { connectionHomeStatus } from './modelSettingsHomeState'
-import type { ConnectionGroups, VendorMaintenance } from './onboardingDrawerConnections'
+import type { VendorMaintenance } from '../../config/knownVendors'
+import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
+import type { ConnectionGroups, FeaturedPlatform } from './onboardingDrawerConnections'
 import { VendorMaintenanceBadge } from './VendorMaintenanceBadge'
 
 export type ModelSettingsHomeConnection = {
@@ -52,6 +52,10 @@ function ConnectionMark({ connection }: { connection: ModelSettingsHomeConnectio
   )
 }
 
+type FeaturedBlock =
+  | { kind: 'account'; platform: FeaturedPlatform; connection: ModelSettingsHomeConnection }
+  | { kind: 'connect'; platforms: FeaturedPlatform[] }
+
 const BANNER_SEEN = 'nomi:model-settings:legacy-notice:v1'
 
 const MODEL_PREVIEW_LIMIT = 12
@@ -59,6 +63,7 @@ const MODEL_PREVIEW_LIMIT = 12
 type Props = {
   assistedSession?: IntegrationHandoff | null
   groups: ConnectionGroups
+  featured: readonly FeaturedPlatform[]
   onOpenModel: (model: ChipModel) => void
   connections: ModelSettingsHomeConnection[]
   loaded: boolean
@@ -79,6 +84,7 @@ type Props = {
 export function ModelSettingsHome({
   assistedSession = null,
   groups,
+  featured,
   onOpenModel,
   connections,
   loaded,
@@ -121,9 +127,13 @@ export function ModelSettingsHome({
     } catch (e) { setError(t('onboardingProviders.vendorCard.disconnectFailed', { message: String(e) })) }
   }
 
-  const accounts = groups.apimart.filter(c => !c.savedOnly)
+  const accounts = groups.featured.filter(c => !c.savedOnly)
+  const platformOf = (c: ModelSettingsHomeConnection) => builtinVendorKeyOfKey(c.vendorKey)
   const sections = [
-    { id: 'apimart', title: t('settings.modelsHome.platform'), rows: groups.apimart.filter(c => c.savedOnly) },
+    ...featured.map(platform => ({
+      id: platform.vendorKey, title: platform.name,
+      rows: groups.featured.filter(c => c.savedOnly && platformOf(c) === platform.vendorKey),
+    })),
     { id: 'local', title: t('settings.modelsHome.local'), rows: groups.local },
     { id: 'custom', title: t('settings.modelsHome.custom'), rows: groups.custom },
     { id: 'legacyBuiltin', title: t('settings.modelsHome.legacy'), rows: groups.legacyBuiltin },
@@ -141,10 +151,20 @@ export function ModelSettingsHome({
     return rows.map(model => ({ connection, model }))
   }) : []
   const matchesConnection = (c: ModelSettingsHomeConnection) => !query || matchedConnections.has(c)
-  const filteredAccounts = accounts.filter(matchesConnection)
   const visibleSections = sections.map(section => ({
     ...section, rows: section.rows.filter(matchesConnection),
   })).filter(section => section.rows.length > 0)
+  const hasUsableText = all.flatMap(c => c.models).some(m => m.kind === 'text' && m.availability?.usable)
+  // 首屏按清单顺序逐家摆：接上的画账户卡，没接的画连接行；挨着的连接行并进同一组。
+  const featuredBlocks: FeaturedBlock[] = []
+  for (const platform of featured) {
+    const connected = accounts.filter(c => platformOf(c) === platform.vendorKey)
+    for (const connection of connected.filter(matchesConnection)) featuredBlocks.push({ kind: 'account', platform, connection })
+    if (connected.length || loadError || readOnly) continue
+    const last = featuredBlocks.at(-1)
+    if (last?.kind === 'connect') last.platforms.push(platform)
+    else featuredBlocks.push({ kind: 'connect', platforms: [platform] })
+  }
   const visibleModels = expanded ? matchingModels : matchingModels.slice(0, MODEL_PREVIEW_LIMIT)
   const remaining = matchingModels.length - visibleModels.length
 
@@ -153,7 +173,9 @@ export function ModelSettingsHome({
   const counts = Object.fromEntries(['image', 'video', 'audio', 'text'].map(kind => [kind, models.filter(m => m.kind === kind).length]))
   const subtitle = [
     groups.legacyBuiltin.length ? t('settings.modelsHome.legacyCount', { count: groups.legacyBuiltin.length }) : '',
-    !accounts.length ? t('settings.modelsHome.disconnected') : models.length ? t('settings.modelsHome.accountConnected') : '',
+    !accounts.length
+      ? t('settings.modelsHome.disconnected', { name: featured[0]?.name ?? '' })
+      : models.length ? t('settings.modelsHome.accountConnected', { name: accounts.map(c => translateModelDisplayText(c.name)).join(' · ') }) : '',
     models.length ? t('settings.modelsHome.counts', counts) : '',
   ].filter(Boolean).join(' · ')
 
@@ -175,42 +197,46 @@ export function ModelSettingsHome({
           <NomiLoadingMark size={16} />
         ) : (
           <>
-            {filteredAccounts.map(c => (
+            {featuredBlocks.map(block => block.kind === 'account' ? (
               <ModelAccountCard
-                key={c.vendorKey}
-                vendor={c.vendorKey}
-                status={connectionHomeStatus(c)}
-                name={c.name}
-                logo={c.logo}
-                onReplaceKey={() => (onReplaceKey ?? onAddress)(c.vendorKey)}
-                onAddress={() => onAddress(c.vendorKey)}
-                onManage={c.onOpen}
-                onDisconnect={() => { void disconnect(c) }}
+                key={block.connection.vendorKey}
+                vendor={block.connection.vendorKey}
+                platform={block.platform.account}
+                needsTextModel={!hasUsableText && !block.connection.models.some(m => m.kind === 'text')}
+                status={connectionHomeStatus(block.connection)}
+                name={block.connection.name}
+                logo={block.connection.logo}
+                onReplaceKey={() => (onReplaceKey ?? onAddress)(block.connection.vendorKey)}
+                onAddress={() => onAddress(block.connection.vendorKey)}
+                onManage={block.connection.onOpen}
+                onDisconnect={() => { void disconnect(block.connection) }}
                 readOnly={Boolean(readOnly)}
-                onUsage={() => onUsage(c.vendorKey)}
+                onUsage={() => onUsage(block.connection.vendorKey)}
               />
-            ))}
-            {!accounts.length && !loadError && !readOnly && (
-              <SettingsGroup>
-                <SettingsRow
-                  wideHint
-                  dataAttrs={{ 'data-model-home-available': 'apimart' }}
-                  title={t('settings.modelsHome.platform')}
-                  subtitle={t('settings.modelsHome.intro')}
-                  leadingLogo={(
-                    <SettingsLogoFrame className="size-8">
-                      <VendorLogoImage src={VENDOR_LOGOS.apimart} className="size-full" />
-                    </SettingsLogoFrame>
-                  )}
-                  trailing={(
-                    <span className="inline-flex h-7 items-center rounded-nomi-sm bg-nomi-ink px-3 text-caption font-medium text-nomi-paper">
-                      {t('settings.modelsHome.connect')}
-                    </span>
-                  )}
-                  onClick={openApimartConnect}
-                />
+            ) : (
+              <SettingsGroup key={block.platforms[0]!.vendorKey}>
+                {block.platforms.map(platform => (
+                  <SettingsRow
+                    key={platform.vendorKey}
+                    wideHint
+                    dataAttrs={{ 'data-model-home-available': platform.vendorKey }}
+                    title={platform.name}
+                    subtitle={platform.hint}
+                    leadingLogo={(
+                      <SettingsLogoFrame className="size-8">
+                        {platform.logo ? <VendorLogoImage src={platform.logo} className="size-full" /> : null}
+                      </SettingsLogoFrame>
+                    )}
+                    trailing={(
+                      <span className="inline-flex h-7 items-center rounded-nomi-sm bg-nomi-ink px-3 text-caption font-medium text-nomi-paper">
+                        {t('settings.modelsHome.connect')}
+                      </span>
+                    )}
+                    onClick={platform.onConnect}
+                  />
+                ))}
               </SettingsGroup>
-            )}
+            ))}
             {error && <p role="alert" className="text-caption text-workbench-danger-ink">{error}</p>}
 
             {showSearch ? (

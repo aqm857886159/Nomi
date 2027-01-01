@@ -12,7 +12,7 @@
  * （apimart → APIMART_VENDOR_SEED.key、kie → KIE_VENDOR_SEED.key）。
  */
 
-import { APIMART_TOP_UP_URL } from '../../electron/shared/vendorDomains'
+import { APIMART_TOP_UP_URL, METASO_TOP_UP_URL, APIMART_BILLING_URL } from '../../electron/shared/vendorDomains'
 import i18n from '../i18n'
 import { VENDOR_LOGOS } from '../assets/vendor-logos'
 
@@ -71,12 +71,23 @@ type KnownVendorEntry = {
    * 推导规则：availableKnown 行的 onOpen 由此字段 derive，不再硬编码 vendorKey 白名单。
    */
   usesPlatformConnect?: boolean
+  /**
+   * 摆在「设置 › 模型」首屏的家（行序 = 本目录顺序）；其余收在「其他平台」。换一家只改这里。
+   * topUpUrl = 账户卡「去充值」；keyQuota = 这家有没有「这把 Key 的额度」可读，没有就不摆那一格。
+   */
+  home?: { topUpUrl: string; keyQuota: boolean }
+  /** 维护状态，逐家写明；没写 = 不贴任何标。 */
+  maintenance?: VendorMaintenance
 }
+
+export type VendorMaintenance = 'unmaintained' | 'upscaleOnly'
 
 /** 接入卡拿到的形状：目录数据 + 按当前界面语言取好的文字。只能经 getKnownVendor / getLocalizedKnownVendors 得到。 */
 export type KnownVendor = Omit<KnownVendorEntry, 'promoUrl' | 'credentialFields'> & {
   /** 卡片副标题。 */
   tagline: string
+  /** 设置首屏「还没连」那一行的说明（词典 homeHint，只有摆首屏的家写）。 */
+  homeHint?: string
   /** 推广位；null = 不展示推广。 */
   promo: KnownVendorPromo | null
   /** key 输入框占位（缺省 = 通用 sk- 提示）。仅单段凭证用；声明了 credentialFields 时被忽略。 */
@@ -96,27 +107,30 @@ export const APIMART_REGISTER_URL = APIMART_TOP_UP_URL
 /** 目录数据（顺序即卡片顺序）。没有界面文字；要显示的一律走 getLocalizedKnownVendors / getKnownVendor。 */
 export const KNOWN_VENDORS: readonly KnownVendorEntry[] = [
   // 聚合中转，一个 key 解锁图/视频/文本/配音 → 新手最省事的起点
-  { vendorKey: 'apimart', logo: VENDOR_LOGOS.apimart, glyph: 'A', recommended: true, promoUrl: APIMART_REGISTER_URL },
-  { vendorKey: 'metaso', logo: VENDOR_LOGOS.metaso, glyph: 'Mt', promoUrl: 'https://metaso.cn/minimax-h3/?s=Nomi' },
+  { vendorKey: 'apimart', logo: VENDOR_LOGOS.apimart, glyph: 'A', recommended: true, promoUrl: APIMART_REGISTER_URL,
+    home: { topUpUrl: APIMART_BILLING_URL, keyQuota: true } },
+  { vendorKey: 'metaso', logo: VENDOR_LOGOS.metaso, glyph: 'Mt', promoUrl: 'https://metaso.cn/minimax-h3/?s=Nomi',
+    home: { topUpUrl: METASO_TOP_UP_URL, keyQuota: false } },
   // Agnes AI: public model coverage and account eligibility are separate (checked 2026-08-26).
-  { vendorKey: 'agnes', logo: VENDOR_LOGOS.agnes, glyph: 'Ag', promoUrl: 'https://agnes-ai.com' },
-  { vendorKey: 'kie', logo: VENDOR_LOGOS.kie, glyph: 'K', promoUrl: 'https://kie.ai' }, // TODO: 替换为专属 ?ref 链接
-  { vendorKey: 'modelscope', logo: VENDOR_LOGOS.modelscope, glyph: 'MS', promoUrl: 'https://modelscope.cn/my/myaccesstoken' },
-  { vendorKey: 'volcengine', logo: VENDOR_LOGOS.volcengine, glyph: 'V', promoUrl: 'https://console.volcengine.com/ark' },
-  { vendorKey: 'minimax', logo: VENDOR_LOGOS.minimax, glyph: 'M', promoUrl: 'https://platform.minimax.io' },
-  { vendorKey: 'elevenlabs', logo: VENDOR_LOGOS.elevenlabs, glyph: 'E', promoUrl: 'https://elevenlabs.io/app/developers/api-keys' },
-  { vendorKey: 'meshy', logo: VENDOR_LOGOS.meshy, glyph: 'M', promoUrl: 'https://www.meshy.ai/settings/api' },
-  { vendorKey: 'fal', logo: VENDOR_LOGOS.fal, glyph: 'F', promoUrl: 'https://fal.ai/dashboard/keys' },
-  { vendorKey: 'runway', logo: VENDOR_LOGOS.runway, glyph: 'Rw', promoUrl: 'https://dev.runwayml.com' },
+  { vendorKey: 'agnes', logo: VENDOR_LOGOS.agnes, glyph: 'Ag', promoUrl: 'https://agnes-ai.com', maintenance: 'unmaintained' },
+  { vendorKey: 'kie', logo: VENDOR_LOGOS.kie, glyph: 'K', promoUrl: 'https://kie.ai', maintenance: 'upscaleOnly' }, // TODO: 替换为专属 ?ref 链接
+  { vendorKey: 'modelscope', logo: VENDOR_LOGOS.modelscope, glyph: 'MS', promoUrl: 'https://modelscope.cn/my/myaccesstoken', maintenance: 'unmaintained' },
+  { vendorKey: 'volcengine', logo: VENDOR_LOGOS.volcengine, glyph: 'V', promoUrl: 'https://console.volcengine.com/ark', maintenance: 'unmaintained' },
+  { vendorKey: 'minimax', logo: VENDOR_LOGOS.minimax, glyph: 'M', promoUrl: 'https://platform.minimax.io', maintenance: 'unmaintained' },
+  { vendorKey: 'elevenlabs', logo: VENDOR_LOGOS.elevenlabs, glyph: 'E', promoUrl: 'https://elevenlabs.io/app/developers/api-keys', maintenance: 'unmaintained' },
+  { vendorKey: 'meshy', logo: VENDOR_LOGOS.meshy, glyph: 'M', promoUrl: 'https://www.meshy.ai/settings/api', maintenance: 'unmaintained' },
+  { vendorKey: 'fal', logo: VENDOR_LOGOS.fal, glyph: 'F', promoUrl: 'https://fal.ai/dashboard/keys', maintenance: 'unmaintained' },
+  { vendorKey: 'runway', logo: VENDOR_LOGOS.runway, glyph: 'Rw', promoUrl: 'https://dev.runwayml.com', maintenance: 'unmaintained' },
   // RunningHub 标准模型 API（openapi/v2）：一个 key 解锁 355+ 模型（Seedance/可灵/Veo/混元3D/Meshy…）。
   // ⚠️ 实测（2026-06-27）：标准模型 API **仅限 Enterprise-Shared（企业级-共享）key**，Consumer/个人 key
   // 会报错误码 1014「访问被拒绝」。故 credentialHint 明着标，免得用户拿个人 key 填进来被 1014 蒙（D4 诚实）。
-  { vendorKey: 'runninghub', logo: VENDOR_LOGOS.runninghub, glyph: 'RH', promoUrl: 'https://www.runninghub.cn' },
+  { vendorKey: 'runninghub', logo: VENDOR_LOGOS.runninghub, glyph: 'RH', promoUrl: 'https://www.runninghub.cn', maintenance: 'unmaintained' },
   {
     // 火山「语音技术」= 独立产品线，凭证 ≠ 方舟 bearer key（见 volcengineVendor.ts）。
     // 故必须独立成卡：否则豆包语音音色被归进「其他模型」且写死「已配置」，
     // 用户既无处填 APP_ID:ACCESS_KEY，又被误导以为已连通（真实坑，2026-06-25 用户反馈）。
     vendorKey: 'volcengine-speech',
+    maintenance: 'unmaintained',
     logo: VENDOR_LOGOS.doubao,
     glyph: 'DS',
     // 火山语音需要两段凭证（App ID + Access Token），声明成两个独立框，别让用户自己拼冒号
@@ -126,7 +140,7 @@ export const KNOWN_VENDORS: readonly KnownVendorEntry[] = [
   },
   // Replicate：图片「元素拆解」(qwen-image-layered) 的托管端点。本机跑不动 57GB 模型，必须走云；
   // 一把 r8_ token 即可。见 docs/plan/2026-06-28-element-decomposition-feature.md。
-  { vendorKey: 'replicate', logo: VENDOR_LOGOS.replicate, glyph: 'Rp', promoUrl: 'https://replicate.com/account/api-tokens' },
+  { vendorKey: 'replicate', logo: VENDOR_LOGOS.replicate, glyph: 'Rp', promoUrl: 'https://replicate.com/account/api-tokens', maintenance: 'unmaintained' },
 ]
 
 const KNOWN_VENDOR_BY_KEY = new Map<string, KnownVendorEntry>(KNOWN_VENDORS.map((vendor) => [vendor.vendorKey, vendor]))
@@ -150,10 +164,12 @@ function localizeKnownVendor(vendor: KnownVendorEntry): KnownVendor {
   const { promoUrl, credentialFields, ...data } = vendor
   const credentialPlaceholder = optionalVendorText(key, 'credentialPlaceholder')
   const credentialHint = optionalVendorText(key, 'credentialHint')
+  const homeHint = optionalVendorText(key, 'homeHint')
   return {
     ...data,
     tagline: vendorText(key, 'tagline'),
     promo: promoUrl ? { text: vendorText(key, 'promoText'), ctaLabel: vendorText(key, 'promoCta'), url: promoUrl } : null,
+    ...(homeHint ? { homeHint } : {}),
     ...(credentialPlaceholder ? { credentialPlaceholder } : {}),
     ...(credentialHint ? { credentialHint } : {}),
     ...(credentialFields

@@ -3,7 +3,7 @@ import { IconCheck, IconInfoCircle, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { DesignButton, DesignSearchInput, ICON_TIERS, VendorLogoImage } from '../../design'
 import { SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
-import type { VendorMaintenance } from './onboardingDrawerConnections'
+import type { VendorMaintenance } from '../../config/knownVendors'
 import { VendorMaintenanceBadge } from './VendorMaintenanceBadge'
 
 export type MoreBuiltinPlatformEntry = {
