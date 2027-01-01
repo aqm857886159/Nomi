@@ -92,7 +92,7 @@ Os patrocinadores ajudam a manter o Nomi gratuito e de código aberto. Patrocina
 | Mudar só uma parte da imagem | Separe a imagem em camadas e mova, redimensione, apague ou pinte só uma. O resultado é salvo como uma nova versão. |
 | Deixar o trabalho pesado com o assistente | Ele lê seu roteiro, divide em cenas, cria as imagens e monta a linha do tempo. Por padrão, pergunta antes de gastar. |
 | Terminar o vídeo no mesmo lugar | Vídeo, imagens, música e legendas têm cada um sua faixa. Vertical, quadrado ou horizontal, exportado em MP4. |
-| Usar os modelos que você já tem | APIMart, Kie.ai, Volcano Engine, ModelScope e RunningHub já vêm integrados. O ComfyUI também funciona, na sua máquina ou na nuvem, assim como [a maioria dos outros provedores](#perguntas-frequentes). |
+| Usar os modelos que você já tem | Entre os provedores integrados estão APIMart, Kie.ai, Volcano Engine, ModelScope e RunningHub. O ComfyUI também funciona, na sua máquina ou na nuvem, assim como [a maioria dos outros provedores](#perguntas-frequentes). |
 
 Modelos de vídeo, imagem e áudio integrados, incluindo Seedance, Kling, Veo, Wan, MiniMax, Nano Banana, GPT Image, Seedream e Suno. [Ver todos os modelos](https://nomiaqm.com/en/models)
 
@@ -100,7 +100,7 @@ Em inglês: [todos os recursos](https://nomiaqm.com/en/features) · [prompts](ht
 
 ## Quanto custa
 
-O Nomi é grátis: sem criar conta e sem assinatura. Você só paga os modelos de IA. Abra uma conta no site de um provedor de modelos e pague direto a ele. O provedor dá a você uma chave, uma sequência de letras e números que você cola no Nomi para que ele use a sua conta. [Como conseguir a sua](#depois-de-instalar)
+O Nomi é grátis. Não precisa criar conta nem pagar assinatura. O serviço que você escolher cobra pelo uso dos modelos de IA. Se já usa um serviço compatível com o Nomi, conecte-o diretamente. Se ele exigir uma chave de API, cole sua própria chave no Nomi. [Como conseguir a sua](#depois-de-instalar)
 
 Isto é o que custaram as imagens do anúncio de creme para as mãos, feitas uma vez do começo ao fim:
 
@@ -112,11 +112,11 @@ Isto é o que custaram as imagens do anúncio de creme para as mãos, feitas uma
 
 Refazer cenas é à parte, e conversar com o assistente também: aquelas cinco mensagens, no Gemini 4 Neon, saíram por cerca de $1.50 a preço de tabela.
 
-A tarifa de vídeo é o preço público da APIMart em 25 de dezembro de 2026; a foto é o valor que realmente nos foi cobrado. Os preços mudam, então siga a estimativa&nbsp;do&nbsp;app.
+A tarifa de vídeo corresponde ao preço público da APIMart em 25 de dezembro de 2026. Para a foto, foi o valor que realmente nos cobraram. Os preços podem mudar e o valor final é o que o provedor cobrar.
 
-Com a APIMart integrada, a estimativa aparece ao lado do botão de enviar. Por padrão, nada é gasto até você aprovar, e o que é enviado é exatamente o que você aprovou.
+Quando há uma estimativa de custo disponível para o modelo, ela aparece ao lado do botão de enviar. Por padrão, nada é gasto até você aprovar, e o que é enviado é exatamente o que você aprovou.
 
-> **Transparência:** você sempre usa sua própria chave e paga direto ao provedor. O Nomi não fica no meio nem revende nada, e você pode trocar qualquer provedor pelo seu. O link da APIMart nesta página contém um código de indicação.
+> **Transparência:** se o serviço exigir uma chave, use a sua e pague diretamente ao provedor. O Nomi não intermedeia pagamentos nem revende nada. Você pode substituir qualquer provedor pela sua própria API. O link da APIMart nesta página contém um código de indicação.
 
 Em inglês: [tabela de preços](https://nomiaqm.com/en/pricing)
 
@@ -164,7 +164,7 @@ O instalador não possui assinatura Authenticode. No aviso do SmartScreen, escol
 ### Depois de instalar
 
 1. **Abra o vídeo do creme para as mãos** que vem com o app, mude uma legenda e dê play. Sem conta, sem pagar nada.
-2. **Conecte um modelo para criar cenas novas.** Clique em **Connect** no Nomi. A APIMart integrada basta sozinha: uma conta cobre imagens, vídeo e música. São três passos:
+2. **Conecte um modelo para criar cenas novas.** Abra **Settings → Models** no Nomi. Se já usa um serviço compatível com o Nomi, conecte-o diretamente. Caso contrário, escolha um provedor que ofereça os modelos de que você precisa. Veja como fazer usando a APIMart como exemplo.
    1. **Cadastre-se.** Abra uma conta na [APIMart](https://apimart.ai/register?aff=t55VtP) ou entre, se já tiver uma.
    2. **Coloque crédito.** O site lista Visa, Mastercard, Alipay e PayPal; quais aparecem depende de onde você está. Não há mensalidade, a cobrança é pelo uso, e dá para pedir de volta o que não usou em até 7 dias depois da recarga.
    3. **Pegue sua chave.** Crie uma na página **API Keys** da APIMart e copie; ela começa com `sk-`. De volta ao Nomi, na página **Connect APIMart**, cole no campo **After step 3, paste your key here**. Ela fica no seu computador.
@@ -174,7 +174,7 @@ Em inglês: [início rápido](https://nomiaqm.com/en/quickstart) · [guias](http
 
 ## Perguntas frequentes
 
-- **Posso usar um provedor de modelos que não vem integrado?** Muito provavelmente. Tudo que tem uma API compatível com OpenAI se conecta direto, e o ComfyUI também. Para o resto, clique em **Let AI connect it for me**: o Claude Code ou o Codex lê a documentação do provedor, e você mesmo cola a chave no Nomi, onde eles não a veem. [Passo a passo (inglês)](../guide/model-connection-en.md). Ainda não deu certo? Poste o erro nas [Issues](https://github.com/aqm857886159/Nomi/issues), sem a sua chave.
+- **Posso usar um provedor de modelos que não vem integrado?** Muito provavelmente. Tudo que tem uma API compatível com OpenAI se conecta direto, e o ComfyUI também. Para o resto, clique em **Connect with my AI assistant**: o Claude Code ou o Codex lê a documentação do provedor, e você mesmo cola a chave no Nomi, onde eles não a veem. [Passo a passo (inglês)](../guide/model-connection-en.md). Ainda não deu certo? Poste o erro nas [Issues](https://github.com/aqm857886159/Nomi/issues), sem a sua chave.
 - **Onde ficam meus arquivos?** As pastas de projeto, os prompts e as chaves de API criptografadas ficam no seu próprio disco. Diagnósticos básicos e anônimos de falhas e integridade são anunciados no aplicativo antes de qualquer envio (dependendo da sua região, começam ativados ou via opt-in) e podem ser desativados a qualquer momento em **Settings → General → Privacy & diagnostics**. Chaves de API, seus arquivos, imagens e vídeos nunca são coletados.
 - **Qual a diferença para uma ferramenta web por assinatura?** O app é grátis e de código aberto, seus projetos são pastas comuns no seu disco, e você escolhe os modelos e paga o que usa em vez de uma mensalidade.
 - **É o nomi.ai?** Não. Aquele é um chatbot de companhia com IA; este Nomi é um app de vídeo com IA.

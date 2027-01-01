@@ -6,6 +6,7 @@
 // 别处写报价由 check-site-pricing.mjs 拦下，只放行本模块产出的价格块。
 // 当数据引入：文档站会把这个文件打包挪位置，按文件路径去读会找不着。
 import rawSnapshot from '../../electron/catalog/priceSnapshot.json' with { type: 'json' }
+import { parseModelUsdRate } from './model-pricing.mjs'
 export {
   MAX_DURATION_BY_SLUG,
   METASO_PAGE_ALLOWED_AMOUNTS,
@@ -201,6 +202,58 @@ const COPY = {
   'zh-CN': { caption: '同样的模型，官方价与 APIMart 价对照', model: '模型', official: '官方价', apimart: 'APIMart 价（预估）' },
   ja: { caption: 'モデル別の公式料金とAPIMart料金の比較', model: 'モデル', official: '公式料金', apimart: 'APIMart料金（概算）' },
   en: { caption: 'The same models: official price vs APIMart price', model: 'Model', official: 'Official', apimart: 'APIMart price (est.)' },
+}
+
+const HOME_PRICE_COPY = {
+  'zh-CN': {
+    lowerTitle: ['同样的模型，', '价格更低'],
+    neutralTitle: ['同样的模型，', '比一比价格'],
+    neutralBody: '同一个模型，不同供应商的价格可能不同。以 APIMart 为例，可以与官方价比较。',
+    lowerBody: (amount, same, approximate) => `拿 APIMart 举例，表里这几个模型${same ? '都' : ''}比官方价便宜${approximate ? '约 ' : amount.endsWith('成') ? '' : ' '}${amount}。`,
+  },
+  en: {
+    lowerTitle: ['Same models,', 'lower prices'],
+    neutralTitle: ['Compare prices', 'for the same model'],
+    neutralBody: 'Prices for the same model can vary by provider. Compare APIMart’s rates with official rates when available.',
+    lowerBody: (amount, same, approximate) => `Take APIMart as an example. ${same ? 'Every model' : 'The models'} in the table ${same ? 'costs' : 'cost'} ${approximate ? 'about ' : ''}${amount} less than the official rate.`,
+  },
+  ja: {
+    lowerTitle: ['同じモデルを、', 'より安く'],
+    neutralTitle: ['同じモデルの', '料金を比較'],
+    neutralBody: '同じモデルでも接続先によって料金は異なります。APIMartを例に、公式料金と比較できます。',
+    lowerBody: (amount, same, approximate) => `APIMartを例にすると、表のモデルは${same ? 'すべて' : ''}公式料金より${approximate ? '約' : ''}${amount}安くなっています。`,
+  },
+}
+
+/** 首页标题与说明只比较实际展示的同一组单价。任何一行无法证明更低，就只说比较。 */
+export function homePriceComparison(locale, rows = PRICE_ROWS) {
+  const copy = HOME_PRICE_COPY[locale]
+  if (!copy) throw new Error(`Unknown price-table locale: ${locale}`)
+  const discounts = rows.map((row) => {
+    const officialRate = parseModelUsdRate(row?.official)
+    const apimartRate = parseModelUsdRate(row?.apimart)
+    if (!Number.isFinite(officialRate) || !Number.isFinite(apimartRate) || officialRate <= 0 || apimartRate <= 0 || apimartRate >= officialRate) return NaN
+    // 只消除浮点误差，例如现有五行会分别算出 20.000000000000007 与 19.999999999999996。
+    return Number((100 * (1 - apimartRate / officialRate)).toFixed(9))
+  })
+  if (!discounts.length || discounts.some(discount => !Number.isFinite(discount) || discount <= 0 || discount >= 100)) {
+    return { titleLines: [...copy.neutralTitle], body: copy.neutralBody }
+  }
+
+  const min = Math.min(...discounts)
+  const max = Math.max(...discounts)
+  const same = min === max
+  let digits = 2
+  const rounded = (number) => Number(number.toFixed(digits))
+  while (!same && rounded(min) === rounded(max) && digits < 9) digits += 1
+  // 太小或太接近 100% 的折扣也不能写成 0% 或 100%。
+  while ((rounded(min) === 0 || rounded(max) === 100) && digits < 9) digits += 1
+  const approximate = rounded(min) !== min || rounded(max) !== max
+  const tenth = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九']
+  const amount = locale === 'zh-CN' && same && min % 10 === 0
+    ? `${tenth[min / 10]}成`
+    : same ? `${rounded(min)}%` : `${rounded(min)}%${locale === 'ja' ? '〜' : '–'}${rounded(max)}%`
+  return { titleLines: [...copy.lowerTitle], body: copy.lowerBody(amount, same, approximate) }
 }
 
 /** 表下那一句：APIMart 价哪天核的；官方价、和这张表里不在快照的几行，哪天核的。 */

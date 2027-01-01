@@ -27,6 +27,7 @@ import {
   withStarterTier,
 } from './controls/archetypeMeta'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import type { CanvasMutationOptions } from '../store/canvasGuards'
 import { whenCanvasWriteBoundarySettled } from '../events/canvasWriteBoundary'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
@@ -126,8 +127,7 @@ export function useNodeModelAutoSelect({
   React.useEffect(() => {
     if (!isGenerationNode) return
     const latestNode = getLatestNode()
-    const status = latestNode.status || 'idle'
-    if (status === 'queued' || status === 'running') return
+    if (isLiveGenerationStatus(latestNode.status)) return
     const latestMeta = latestNode.meta || {}
     const isAutoMeta = latestMeta.modelAuto === true
     const isFromDefault = latestMeta.modelFromDefault === true
@@ -317,7 +317,7 @@ export function useNodeModelAutoSelect({
   React.useEffect(() => {
     if (!isGenerationNode || !archetype) return
     const latestNode = getLatestNode()
-    if (latestNode.status === 'queued' || latestNode.status === 'running') return
+    if (isLiveGenerationStatus(latestNode.status)) return
     const latestModelKey = typeof latestNode.meta?.modelKey === 'string' ? latestNode.meta.modelKey : ''
     if (selectedModelOption && latestModelKey
       && ![selectedModelOption.modelKey, selectedModelOption.value, selectedModelOption.modelAlias].includes(latestModelKey)) return

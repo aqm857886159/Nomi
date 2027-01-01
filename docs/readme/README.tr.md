@@ -92,7 +92,7 @@ Sponsorlar Nomi’nin ücretsiz ve açık kaynak kalmasına yardım eder. Sponso
 | Görselin yalnızca bir bölümünü değiştirmek | Görseli katmanlara ayırın; yalnızca birini taşıyın, boyutlandırın, silin ya da üzerine çizin. Sonuç yeni bir sürüm olarak kaydedilir. |
 | Zahmetli işi asistana bırakmak | Metninizi okur, sahnelere böler, görüntüleri üretir ve zaman çizelgesini dizer. Varsayılan olarak para harcamadan önce sorar. |
 | Filmi aynı yerde bitirmek | Video, görsel, müzik ve altyazının her biri kendi izinde durur. Dikey, kare ya da yatay; MP4 olarak dışa aktarılır. |
-| Zaten kullandığınız modellerle çalışmak | APIMart, Kie.ai, Volcano Engine, ModelScope ve RunningHub yerleşik gelir. Bilgisayarınızdaki ya da buluttaki ComfyUI da çalışır, [diğer sağlayıcıların çoğu](#sık-sorulan-sorular) da. |
+| Zaten kullandığınız modellerle çalışmak | Yerleşik sağlayıcılar arasında APIMart, Kie.ai, Volcano Engine, ModelScope ve RunningHub bulunur. Bilgisayarınızdaki ya da buluttaki ComfyUI da çalışır, [diğer sağlayıcıların çoğu](#sık-sorulan-sorular) da. |
 
 Yerleşik video, görsel ve ses modelleri: Seedance, Kling, Veo, Wan, MiniMax, Nano Banana, GPT Image, Seedream, Suno ve diğerleri. [Tüm modeller](https://nomiaqm.com/en/models)
 
@@ -100,7 +100,7 @@ Yerleşik video, görsel ve ses modelleri: Seedance, Kling, Veo, Wan, MiniMax, N
 
 ## Ne kadar tutar
 
-Nomi ücretsizdir: hesap açmak yok, abonelik yok. Yalnızca yapay zekâ modellerine ödersiniz. Bir model sağlayıcısının sitesinde hesap açar ve ona doğrudan ödersiniz. Sağlayıcı size bir anahtar verir; harf ve rakamlardan oluşan bu diziyi Nomi’ye yapıştırırsınız, Nomi de hesabınızı kullanabilir. [Anahtar nasıl alınır](#kurduktan-sonra)
+Nomi ücretsizdir. Hesap açmanız veya abone olmanız gerekmez. Model kullanım ücretini seçtiğiniz hizmet alır. Zaten Nomi’nin desteklediği bir hizmeti kullanıyorsanız doğrudan bağlayabilirsiniz. API anahtarı gerekiyorsa kendi anahtarınızı Nomi’ye yapıştırın. [Anahtar nasıl alınır](#kurduktan-sonra)
 
 El kremi reklamındaki görüntülerin baştan sona bir kez yapılması şu kadar tuttu:
 
@@ -112,11 +112,11 @@ El kremi reklamındaki görüntülerin baştan sona bir kez yapılması şu kada
 
 Yeniden çekimler ayrıca ücretlidir, asistanla sohbet de öyle: o beş mesaj Gemini 4 Neon ile liste fiyatından yaklaşık $1.50 tuttu.
 
-Video birim fiyatı APIMart’ın 25 Aralık 2026 tarihli açık fiyatıdır; fotoğraf için yazan, bizden gerçekten kesilen tutardır. Fiyatlar değişir, uygulamadaki tahmini&nbsp;esas&nbsp;alın.
+Video birim fiyatı APIMart’ın 25 Aralık 2026 tarihli açık fiyatıdır. Fotoğraf için yazan tutar bizden gerçekten kesildi. Fiyatlar değişebilir. Son tutar, sağlayıcının gerçek faturasına göre belirlenir.
 
-Yerleşik APIMart’ta tahmini tutar gönder düğmesinin yanında yazar. Varsayılan olarak siz onaylamadan hiçbir şey harcanmaz ve tam olarak onayladığınız şey gönderilir.
+Model için fiyat tahmini yapılabiliyorsa tahmini tutar gönder düğmesinin yanında gösterilir. Varsayılan olarak siz onaylamadan hiçbir şey harcanmaz ve tam olarak onayladığınız şey gönderilir.
 
-> **Bilgilendirme:** Her zaman kendi anahtarınızı kullanır ve sağlayıcıya doğrudan ödersiniz. Nomi araya girmez, hiçbir şeyi yeniden satmaz; istediğiniz sağlayıcıyı kendinizinkiyle değiştirebilirsiniz. Bu sayfadaki APIMart bağlantısı referans kodu içerir.
+> **Bilgilendirme:** Hizmet bir anahtar gerektiriyorsa kendi anahtarınızı kullanır ve sağlayıcıya doğrudan ödersiniz. Nomi araya girmez, hiçbir şeyi yeniden satmaz. Herhangi bir sağlayıcıyı kendi API adresinizle değiştirebilirsiniz. Bu sayfadaki APIMart bağlantısı referans kodu içerir.
 
 İngilizce: [fiyat listesi](https://nomiaqm.com/en/pricing)
 
@@ -164,7 +164,7 @@ Yükleyicide Authenticode imzası yoktur. SmartScreen uyarısında **More info**
 ### Kurduktan sonra
 
 1. **Uygulamayla gelen el kremi filmini açın,** bir altyazıyı değiştirip oynatın. Hesap yok, ödeme yok.
-2. **Yeni sahneler üretmek için bir model bağlayın.** Nomi’de **Connect** düğmesine tıklayın. Yerleşik APIMart tek başına yeter: bir hesap görsel, video ve müziği kapsar. Üç adım:
+2. **Yeni sahneler üretmek için bir model bağlayın.** Nomi’de **Settings → Models** bölümünü açın. Zaten Nomi’nin desteklediği bir hizmeti kullanıyorsanız doğrudan bağlayın. Yoksa ihtiyacınız olan modelleri sunan bir sağlayıcı seçin. Örnek olarak APIMart ile nasıl bağlantı kurulduğuna bakalım.
    1. **Kaydolun.** [APIMart](https://apimart.ai/register?aff=t55VtP) üzerinde hesap açın ya da hesabınız varsa giriş yapın.
    2. **Bakiye yükleyin.** Sitesinde Visa, Mastercard, Alipay ve PayPal yazıyor; hangilerini göreceğiniz bulunduğunuz yere bağlı. Aylık ücret yok, kullandıkça kesilir; kullanmadığınız bakiyeyi yüklemeden sonraki 7 gün içinde geri isteyebilirsiniz.
    3. **Anahtarınızı alın.** APIMart’ın **API Keys** sayfasında bir anahtar oluşturup kopyalayın; `sk-` ile başlar. Nomi’ye dönün, **Connect APIMart** sayfasında **After step 3, paste your key here** kutusuna yapıştırın. Anahtar bilgisayarınızda kalır.
@@ -174,7 +174,7 @@ Yükleyicide Authenticode imzası yoktur. SmartScreen uyarısında **More info**
 
 ## Sık sorulan sorular
 
-- **Yerleşik gelmeyen bir model sağlayıcısını kullanabilir miyim?** Büyük olasılıkla. OpenAI uyumlu API’si olan her şey doğrudan bağlanır, ComfyUI da. Diğerleri için **Let AI connect it for me** düğmesine tıklayın: Claude Code veya Codex sağlayıcının belgelerini okur, anahtarı ise onların göremeyeceği şekilde Nomi’ye siz yapıştırırsınız. [Adım adım (İngilizce)](../guide/model-connection-en.md). Hâlâ olmuyorsa hatayı anahtarınız olmadan [Issues](https://github.com/aqm857886159/Nomi/issues) sayfasına yazın.
+- **Yerleşik gelmeyen bir model sağlayıcısını kullanabilir miyim?** Büyük olasılıkla. OpenAI uyumlu API’si olan her şey doğrudan bağlanır, ComfyUI da. Diğerleri için **Connect with my AI assistant** düğmesine tıklayın: Claude Code veya Codex sağlayıcının belgelerini okur, anahtarı ise onların göremeyeceği şekilde Nomi’ye siz yapıştırırsınız. [Adım adım (İngilizce)](../guide/model-connection-en.md). Hâlâ olmuyorsa hatayı anahtarınız olmadan [Issues](https://github.com/aqm857886159/Nomi/issues) sayfasına yazın.
 - **Dosyalarım nerede?** Proje klasörleri, istemler ve şifrelenmiş API anahtarları kendi diskinizde kalır. Temel anonim çökme ve sağlık tanılamaları herhangi bir şey gönderilmeden önce uygulama içinde duyurulur (bölgenize bağlı olarak açık başlar veya tercihe bağlıdır) ve **Settings → General → Privacy & diagnostics** bölümünden istediğiniz zaman kapatılabilir. API anahtarları, dosyalarınız, görselleriniz ve videolarınız asla toplanmaz.
 - **Aylık abonelikli web araçlarından farkı ne?** Uygulama ücretsiz ve açık kaynak, projeleriniz diskinizdeki sıradan klasörler; modelleri siz seçer, her ay ödemek yerine kullandığınız kadar ödersiniz.
 - **Bu nomi.ai mi?** Hayır. O bir yapay zekâ sohbet arkadaşı; bu Nomi ise bir yapay zekâ video uygulaması.

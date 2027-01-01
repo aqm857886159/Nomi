@@ -13,6 +13,7 @@
 // 纯字符串（无 electron/DOM 依赖）→ 可裸 node 单测 serving，也可独立浏览器渲染截图验。
 import { projectGenerationRecovery, type GenerationRecoveryProjection } from './generationRecoveryProjection'
 
+import { isProductionArtifactReady } from '../shared/productionShotPhase'
 import { desktopT, type DesktopTranslationKey } from '../desktopStrings'
 import { generationView, safeMediaUrl } from './mcpOperationResult'
 import type { ResultLocale } from './mcpToolResultsFormat'
@@ -107,7 +108,7 @@ export function buildNomiRunFromProjection(args: {
       ? 'failed'
       : ['running', 'exporting', 'pausing'].includes(rawStatus) || (rawStatus === 'ready' && !isArtifactProjection)
         ? 'running'
-        : ['candidate', 'ready', 'adopted'].includes(rawStatus)
+        : rawStatus === 'candidate' || isProductionArtifactReady(rawStatus)
           ? 'available'
           : rawStatus.startsWith('awaiting_') || rawStatus === 'draft' || rawStatus === 'paused'
             ? 'available'
@@ -143,7 +144,7 @@ export function buildNomiRunFromProjection(args: {
     return {
       index: index + 1,
       title: typeof artifact.kind === 'string' ? artifact.kind : desktopT('mcpWidget.artifactFallback', { index: index + 1 }, locale),
-      status: artifact.status === 'ready' || artifact.status === 'adopted' ? 'success' as const : 'queued' as const,
+      status: isProductionArtifactReady(artifact.status) ? 'success' as const : 'queued' as const,
       kind: artifact.kind === 'video' ? 'video' as const : 'image' as const,
       ...(previewUrl ? { thumbnailUrl: previewUrl } : {}),
     }
@@ -151,7 +152,7 @@ export function buildNomiRunFromProjection(args: {
   const ownPreview = value.preview && typeof value.preview === 'object' ? value.preview as Record<string, unknown> : undefined
   if (shots.length === 0 && ownPreview?.url && typeof value.kind === 'string') {
     const previewUrl = safePreviewUrl(ownPreview.url)
-    if (previewUrl) shots.push({ index: 1, title: String(value.kind), status: value.status === 'ready' || value.status === 'adopted' ? 'success' as const : 'queued' as const, kind: value.kind === 'video' ? 'video' as const : 'image' as const, thumbnailUrl: previewUrl })
+    if (previewUrl) shots.push({ index: 1, title: String(value.kind), status: isProductionArtifactReady(value.status) ? 'success' as const : 'queued' as const, kind: value.kind === 'video' ? 'video' as const : 'image' as const, thumbnailUrl: previewUrl })
   }
   // B6：第一个 waiting 门 → widget gate 卡（候选文本已经过 service 投影的 sanitizer）。
   const gatesRaw = Array.isArray(value.gates) ? value.gates as Array<Record<string, unknown>> : []
