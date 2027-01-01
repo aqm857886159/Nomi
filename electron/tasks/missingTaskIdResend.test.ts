@@ -1,4 +1,4 @@
-// 供应商收了单、回了话，回话里没有任务号：这一单是「不知道出没出来、可能扣过费」，再发要先问。
+// 供应商收了单、回了话，结果以后问不到（没给任务号，或没配查询步）：这一单是「不知道出没出来、可能扣过费」，再发要先问。
 // 真提交出口 → 真画布传输 → 真 runtime.runTask；只有供应商那一头的 HTTP 是桩。
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -10,12 +10,18 @@ vi.mock("electron", () => ({
   webContents: { getAllWebContents: () => [] },
 }));
 
-import { expectUnconfirmed, jobOf, scope } from "./__tests__/acceptedScriptStallTestUtils";
+import { expectUnconfirmed, jobOf, runId, scope } from "./__tests__/acceptedScriptStallTestUtils";
 import { setupCanvasShots } from "../capabilityCore/canvasShotTestUtils";
 import { lazyCanvasTransport } from "../capabilityCore/canvasTransportProvider";
 import { buildWorld } from "../../tests/world";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { runTask } from "../runtime";
+import { readCatalog } from "../catalog/catalogStore";
+import { deriveProductionShotState } from "../shared/productionShotPhase";
+import { isMissingTaskId } from "../shared/nomiErrorCodes";
+import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
+import { decideProblem } from "../shared/observability/errorTaxonomy";
+import { unaskableAcceptance } from "./unaskableAcceptance";
 import { approvedSend } from "./approvedRunTestUtils";
 
 const CREATE = { method: "POST", path: "/create", body: { prompt: "{{request.prompt}}" }, response_mapping: { status: "status" } };
@@ -47,17 +53,44 @@ function reply(body: unknown, status = 200) {
 
 afterEach(() => { vi.unstubAllGlobals(); restore(); });
 
-describe("收单回话里没有任务号", () => {
-  it.each(["create+query", "create", "none"] as const)("记成结果不明，再发先问，只交过一次（%s）", async (route) => {
+// 每一行是一种改之前的写法（都会让人点重试就再扣一次钱）：谁再这么写，点名的那一条红。
+const OLD_WRITINGS = [
+  { never: "有查询步、没给单号，就当场记失败", route: "create+query", answer: { status: "IN_QUEUE" }, noId: true },
+  { never: "没配查询步、没给单号，就收下等下一轮记失败", route: "create", answer: { status: "IN_QUEUE" }, noId: true },
+  { never: "兜底发法没给单号，就收下等下一轮记失败", route: "none", answer: { status: "IN_QUEUE" }, noId: true },
+  { never: "给了单号但没配查询步，就收下等下一轮记失败", route: "create", answer: { id: "up-1", status: "IN_QUEUE" }, noId: false },
+  { never: "兜底发法给了单号，就收下等下一轮记失败", route: "none", answer: { id: "up-1", status: "IN_QUEUE" }, noId: false },
+] as const;
+
+describe("收了单、结果以后问不到", () => {
+  it.each(OLD_WRITINGS)("别再写成：$never", async ({ route, answer, noId }) => {
     seed("acme", route);
-    const fetchFn = reply({ status: "IN_QUEUE" });
+    const fetchFn = reply(answer);
     const fx = setupCanvasShots({ transport: lazyCanvasTransport() });
 
     await expect(fx.submit("node-1", "rr-1")).rejects.toThrow("submission-unknown");
 
     expectUnconfirmed(fx);
+    const job = jobOf(fx);
+    expect(job.providerTaskId || "").toBe("");
+    // 记在 Job 上的那句话决定卡、分镜表、任务中心说什么；「没给单号」只在真没给的时候说。
+    const run = fx.repository.read(scope.projectId, runId)!;
+    const shown = deriveProductionShotState(run, run.generationPlan!.candidate.candidateId)?.failureMessage;
+    expect(job.errorMessage).toContain("NOMI_ERR::submission-unknown::");
+    expect(isMissingTaskId(shown)).toBe(noId);
+    expect(decideProblem(readGenerationFailureEvidence({ message: shown!, locale: "zh-CN" })).reason)
+      .toMatchObject({ key: `generationCommon.observability.error.submissionUnknown.${noId ? "reason_noTaskId" : "reason"}` });
+    expect(shown).toContain(noId ? "创建接口" : "up-1");
     await expect(fx.submit("node-1", "rr-2")).rejects.toThrow();
     expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("回话里已经带着结果（同步模型常见）：照收，不拦", () => {
+    seed("acme", "create");
+    const { vendors, models, mappings } = readCatalog();
+    expect(unaskableAcceptance({ response: { data: [{ url: "https://cdn.example.test/a.png" }] },
+      mapping: mappings[0], operation: mappings[0].create, request: { kind: "text_to_image", prompt: "x" },
+      wantedKind: "image", vendor: vendors[0], model: models[0], apiKey: "test-key" })).toBeNull();
   });
 
   it("供应商明说余额不足：还是明白的失败，直接重试", async () => {

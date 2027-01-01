@@ -14,7 +14,7 @@
 // 真相源 = Run 的 jobs[] + status（纯派生，无第二份状态）。
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionGenerationShot, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
 import { runStopReason } from "./productionRunStop";
-import { tagNomiError } from "./nomiErrorCodes";
+import { matchNomiErrorCode, tagNomiError } from "./nomiErrorCodes";
 export { productionShotIdForNode } from "./productionShotJobs";
 export { productionJobOpenAs } from "./productionJobOpenAs";
 import { productionJobOpenAs } from "./productionJobOpenAs";
@@ -258,7 +258,8 @@ export function deriveProductionShotState(run: ProductionRun | null | undefined,
   // 提交结果未知（连接被重置 / 超时 / 提交途中重启）：供应商可能已经收下。这一镜**不是**「还没开拍」也不是「已停」，
   // 画成失败并带上机器码，节点按「结果没法确认」说话（与单镜生成同一句话），不给一键重试。
   if (job && productionJobOpenAs(job.status) === "needs_reconcile") {
-    return { phase: "failed", job, failureMessage: tagNomiError("submission-unknown", "The provider did not confirm this submission") };
+    const known = job.errorMessage && matchNomiErrorCode(job.errorMessage) === "submission-unknown" ? job.errorMessage : undefined;
+    return { phase: "failed", job, failureMessage: known ?? tagNomiError("submission-unknown", "The provider did not confirm this submission") };
   }
   const jobPhase = job ? productionJobPhase(job.status) : null;
 

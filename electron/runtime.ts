@@ -55,8 +55,9 @@ import { imageEditGuardRefusal } from "./catalog/taskParamsGuard";
 import { modelModeBodies } from "./catalog/modelCatalogListing";
 import { localizeTaskReferences, runCustomCallTask } from "./catalog/customCallDispatch";
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
-import { assertApprovedPayload, runsLocally, type TaskAdmission } from "./productionRun/runApprovedAdmission";
+import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
+import { unaskableAcceptance } from "./tasks/unaskableAcceptance";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
   AiSdkProviderKind,
@@ -297,9 +298,6 @@ export async function buildProfileTaskResult(input: {
   };
 }
 
-/** 收了单、没给任务号。和「没等到答复」同一个标记：提交账记成结果不明，再发先问人。 */
-const acceptedWithoutTaskId = (): Error => new Error(tagNomiError("submission-unknown", "The provider answered the request without a task ID"));
-
 type SendOptions = { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey; resendTurnedAway?: false };
 /** `admission` 是这一次凭什么能发，必填：批过的那一份和手里这份先对上，才碰请求（后面会往里补默认值）。 */
 export async function runTask(
@@ -392,6 +390,11 @@ async function dispatchTask(
       createOperation = fallbackOp;
       executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
     }
+    const unaskable = unaskableAcceptance({ response: executed.response, mapping, operation: createOperation, request, wantedKind, vendor, model, apiKey });
+    if (unaskable) {
+      traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
+      throw unaskable;
+    }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
       captureCreate: { modeId, ...(idempotencyKey && createOperation.idempotency ? { idempotencyKey } : {}) },
@@ -409,14 +412,7 @@ async function dispatchTask(
     if (idempotencyKey && createOperation.idempotency) normalized.result.idempotencyKey = idempotencyKey;
     // Completed metadata still requires the separate result GET; return the receipt before downloading.
     if (normalized.result.status === "succeeded" && !normalized.result.assets.length && mapping.result && mapping.query) normalized.result.status = "queued";
-    const noTaskId = !isTerminalTaskStatus(normalized.result.status) && !normalized.providerMeta.task_id && !normalized.providerMeta.query_id;
-    // 花钱的单，供应商回了话却没给任务号：出没出来、扣没扣费都不知道，不能记成失败。本机跑的不花钱，照旧。
-    // 文字任务不带查询步时答复本身就是结果，本来就没有任务号，不算。
-    if (noTaskId && (wantedKind !== "text" || mapping.query) && !runsLocally({ vendorKey: vendor.key, modelKey: model.modelKey, request })) {
-      traceVendorRequested(projectId, { runId: normalized.result.id, nodeId, recipe });
-      throw acceptedWithoutTaskId();
-    }
-    if (noTaskId && mapping.query) {
+    if (!isTerminalTaskStatus(normalized.result.status) && mapping.query && !normalized.providerMeta.task_id && !normalized.providerMeta.query_id) {
       const missingTaskIdResult: TaskResult = { ...normalized.result, status: "failed", error: desktopT("tasks.missingTaskId") };
       traceVendorRequested(projectId, { runId: missingTaskIdResult.id, nodeId, recipe });
       traceVendorCompleted(projectId, {
@@ -468,13 +464,13 @@ async function dispatchTask(
   await checkDispatchConnection(catalog, vendor.key);
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;
-  const { status: fallbackStatus, assetUrls } = readTaskResponse({ response: providerResponse, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(wantedKind) }); // 无 mapping 兜底提交也走唯一读法
-  // 没结果、没任务号、也没明说失败：同上，不知道。要赶在记「供应商已收」的回执之前抛，否则提交账会当成交成了。
-  if (!assetUrls.length && !remoteTaskId && fallbackStatus !== "failed" && !runsLocally({ vendorKey: vendor.key, modelKey: model.modelKey, request })) {
+  const unaskable = unaskableAcceptance({ response: providerResponse, operation: {} as HttpOperation, request, wantedKind, vendor, model, apiKey });
+  if (unaskable) { // 要赶在记「供应商已收」的回执之前抛，否则提交账会当成交成了
     traceVendorRequested(projectId, { runId: taskId, nodeId, recipe: fallbackRecipe });
-    throw acceptedWithoutTaskId();
+    throw unaskable;
   }
   checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });
+  const assetUrls = readTaskResponse({ response: providerResponse, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(wantedKind) }).assetUrls; // 无 mapping 兜底提交也走唯一读法
   const upstreamTaskId = remoteTaskId || taskId;
   traceVendorRequested(projectId, { runId: upstreamTaskId, nodeId, recipe: fallbackRecipe });
   if (!assetUrls.length) {
