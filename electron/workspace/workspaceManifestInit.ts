@@ -20,7 +20,7 @@ export function workspaceSubdirs(canonicalRootPath: string): string[] {
   ];
 }
 
-export async function ensureWorkspaceFoldersAsync(rootPath: string): Promise<void> {
+async function ensureWorkspaceFoldersAsync(rootPath: string): Promise<void> {
   const resolvedRootPath = path.resolve(rootPath);
   await fsp.mkdir(resolvedRootPath, { recursive: true });
   const canonicalRootPath = await fsp.realpath(resolvedRootPath);

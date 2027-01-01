@@ -34,8 +34,6 @@ import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
 import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
 import { applyInitializeWorkspace, createAsyncWorkspaceInitializers, workspaceSubdirs, type InitializeWorkspaceInput } from "./workspaceManifestInit";
 
-export { ensureWorkspaceFoldersAsync } from "./workspaceManifestInit";
-
 type TopLevelFieldsOptions = {
   keys: string[];
   stopBeforeKeys?: string[];
