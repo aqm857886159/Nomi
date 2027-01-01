@@ -51,6 +51,8 @@ import { useRegionEditAskSlot } from './v4/useRegionEditAskSlot'
 import { V4ComposerBanner } from './v4/AgentPanelV4SandboxNotice'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useResidentLaunchers } from './resident/useResidentLaunchers'
+import { AgentPanelV4NextStep } from './v4/AgentPanelV4NextStep'
+import { useNextStepCard } from './v4/useNextStepCard'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
@@ -368,12 +370,20 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const { submit: submitSentence, ...awaitingModel } = useSentencesAwaitingModel({
     draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
   })
+  const { card: nextCard, dismiss: dismissNext } = useNextStepCard({
+    projectId: openProjectId, send: actions.send, addAsset: attachmentApi.addAsset, attachedCount: attachments.length, hasTextModel,
+    blindModel: data.selectedModel?.cannotSeePictures === true, switchModel: () => slashMenu.togglePopover('model', true),
+    blocked: Boolean(activeSlot || data.running || queue.length || sendBlockedReason || referenceError || panelFailure || admitting)
+      || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane),
+    refuse: setReferenceError,
+  })
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     if (readError || !draft.trim()) return
     setReferenceError('')
     stopPointing()
+    dismissNext()
     submitSentence(choice)
-  }, [draft, readError, submitSentence])
+  }, [dismissNext, draft, readError, submitSentence])
   const replaceEmptyWithAwaiting = Boolean(awaitingModel.tail)
     && (inConversation.length > recovered.length || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane))
 
@@ -524,6 +534,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         quoteOutlet={!collapsed && !activeSlot ? showQuoteHere : undefined}
         {...(paidSlot?.body ? { slotBody: paidSlot.body } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
+        nextStep={nextCard ? <AgentPanelV4NextStep {...nextCard} /> : undefined}
         composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} onSwitchModel={blindToPointed ? () => slashMenu.togglePopover('model', true) : undefined} />}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}

@@ -64,7 +64,7 @@ const hoisted = vi.hoisted(() => {
     setRemakeLauncher: vi.fn(),
     beginStoryboardWriting: vi.fn(),
     endStoryboardWriting: vi.fn(),
-    timeline: null,
+    timeline: { fps: 30, tracks: [] },
     activeDocumentId: 'doc-1',
     storyboardDesignsByDocumentId: {},
     activeStoryboardId: null,
@@ -72,6 +72,16 @@ const hoisted = vi.hoisted(() => {
     creationAiModeId: 'default',
     setWorkspaceMode: vi.fn(),
   }
+  // 下一步卡：项目里放了几张图，挂附件时照真的那样写进 store。
+  const projectImages: { assetId: string }[] = []
+  let capturedNextStep: React.ReactNode = null
+  const addAsset = vi.fn(async (asset: { id: string; name: string }) => {
+    storeState.projectAgentAttachments = [...storeState.projectAgentAttachments, {
+      id: asset.id, fileName: asset.name, status: 'ready', kind: 'image', contentType: 'image/png', sizeBytes: 1,
+      assetId: asset.id, contentHash: `hash-${asset.id}`, version: 1, url: `nomi-local://${asset.id}`,
+    }]
+    return { url: `nomi-local://${asset.id}` }
+  })
   let capturedSubmit: ((choice?: 'primary' | 'secondary') => void) | undefined
   type FlowHandlers = { onErrorAction?: (index: number) => void; onNewThread?: (index: number) => void }
   let capturedFlowHandlers: FlowHandlers | undefined
@@ -85,6 +95,10 @@ const hoisted = vi.hoisted(() => {
   return {
     say,
     createLane,
+    projectImages,
+    addAsset,
+    getNextStep: () => capturedNextStep,
+    setNextStep: (node: React.ReactNode) => { capturedNextStep = node },
     openFeedbackFor,
     withProjectAction,
     workspace,
@@ -141,7 +155,7 @@ vi.mock('../workbenchStore', () => ({
 }))
 
 vi.mock('../generationCanvas/store/generationCanvasStore', () => {
-  const canvasState = { persistRevision: 1, nodes: [], selectedNodeIds: [] }
+  const canvasState = { persistRevision: 1, nodes: [], edges: [], selectedNodeIds: [] }
   return {
     useGenerationCanvasStore: Object.assign(
       (selector: (state: typeof canvasState) => unknown) => selector(canvasState),
@@ -198,7 +212,9 @@ vi.mock('./v4/AgentPanelV4Panel', () => ({
     flowHandlers?: { onErrorAction?: (index: number) => void }
     flowTail?: React.ReactNode
     empty?: React.ReactNode
+    nextStep?: React.ReactNode
   }) => {
+    hoisted.setNextStep(props.nextStep ?? null)
     hoisted.setTail(hoisted.getFlow().length ? props.flowTail : props.empty)
     composer = props.composer
     hoisted.setSubmit(props.composer?.onSubmit)
@@ -228,7 +244,11 @@ vi.mock('./composer/useComposerAttachments', () => ({
     composerEntry: {},
     dropTarget: {},
     removeAttachment: vi.fn(),
+    addAsset: hoisted.addAsset,
   }),
+}))
+vi.mock('../assets/useAssetPool', () => ({
+  useAssetPool: () => ({ projectAssets: hoisted.projectImages }),
 }))
 vi.mock('./resident/ResidentComposerContext', () => ({
   useResidentComposerContext: () => [],
@@ -615,5 +635,31 @@ describe('没连模型时他按了发送', () => {
     hoisted.getSubmit()!('primary')
     await vi.waitFor(() => expect(hoisted.say).toHaveBeenCalledOnce())
     expect(hoisted.storeState.projectAgentRecoveredDrafts).toEqual([])
+  })
+})
+
+describe('下一步卡上的「用这 N 张图写稿」', () => {
+  it('N 张图跟着这句话一起发出去，框里已经打的字也带上，发完框是空的', async () => {
+    const images = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.png`, kind: 'image', renderUrl: `nomi-local://${id}`, origin: { source: 'project', projectId: 'proj-feedback-1' } }))
+    hoisted.projectImages.splice(0, Infinity, ...images as unknown as { assetId: string }[])
+    hoisted.storeState.projectAgentDraft = '要温暖一点'
+    hoisted.storeState.setProjectAgentDraft.mockImplementation(((draft: string) => { hoisted.storeState.projectAgentDraft = draft }) as never)
+    hoisted.say.mockResolvedValue({ ok: true } as Awaited<ReturnType<LaneClient['say']>>)
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'creation' }))
+    renderer.flushPassiveEffects()
+    const card = hoisted.getNextStep() as React.ReactElement<{ primary: { label: string; onClick: () => void } }>
+    expect(card.props.primary.label).toBe('用这 3 张图写稿')
+    await React.act(async () => {
+      card.props.primary.onClick()
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    })
+    expect(hoisted.say).toHaveBeenCalledTimes(1)
+    const [text, , context] = hoisted.say.mock.calls[0]!
+    expect(context?.attachments?.map((claim) => claim.assetId)).toEqual(['a', 'b', 'c'])
+    expect(text).toBe('用这 3 张图写一份短片稿子，写到文稿里\n要温暖一点')
+    expect(hoisted.storeState.projectAgentDraft).toBe('')
+    hoisted.projectImages.splice(0)
+    hoisted.storeState.projectAgentAttachments = []
   })
 })

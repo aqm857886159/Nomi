@@ -1,5 +1,6 @@
 import React from 'react'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { onWorkspaceFilesChanged } from './workspaceFilesChanged'
 import type { WorkspaceFileListResult } from '../../../electron/workspace/workspaceFileIndex'
 
 type WorkspaceFilesState = WorkspaceFileListResult & {
@@ -17,6 +18,13 @@ export function useWorkspaceFiles(projectId: string | null): WorkspaceFilesState
   const [version, setVersion] = React.useState(0)
 
   const refresh = React.useCallback(() => setVersion((value) => value + 1), [])
+
+  // 一批导几百个文件只重列最后那一次。
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const off = onWorkspaceFilesChanged(() => { clearTimeout(timer); timer = setTimeout(refresh, 300) })
+    return () => { off(); clearTimeout(timer) }
+  }, [refresh])
 
   React.useEffect(() => {
     let canceled = false

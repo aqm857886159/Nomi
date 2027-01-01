@@ -92,6 +92,8 @@ export type AgentPanelV4PanelProps = {
    * （`V4SandboxNotice`）——它在的地方就是用户打字的地方，所以不该住在面板头上。
    */
   composerBanner?: React.ReactNode
+  /** 输入框正上方那张「下一步」卡；钉在那里，不跟着对话滚。 */
+  nextStep?: React.ReactNode
   queue?: readonly QueueRowData[]
   queueHint?: string
   composer?: Omit<AgentPanelV4ComposerProps, 'panelHeight' | 'onEmptyEnter'> & {
@@ -241,6 +243,7 @@ export function AgentPanelV4Panel({
   slotWaiting,
   errorBanner,
   composerBanner,
+  nextStep,
   queue,
   queueHint,
   composer,
@@ -618,6 +621,7 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
+        {nextStep}
         <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
           {errorBanner}
           {composerBanner}
