@@ -1,5 +1,5 @@
 import { readProjectReferenceOriginals } from "../assets/projectAssetStore";
-import { parseLocalAssetUrl } from "../protocol/localProtocol";
+import { readLocalAssetAddress } from "../assets/assetPaths";
 import { isReferenceUrl } from "../catalog/taskParamsReferences";
 import { desktopT } from "../desktopStrings";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
@@ -38,7 +38,7 @@ export function resolvePaidReferenceOriginals(
     const position = ++ordinal;
     const given = address.trim(), alias = withoutCanvasView(given);
     // 不在项目里的单（试模型）：本机地址自己写着它是哪个项目的，照它去找原件，不能当场说找不到。
-    registry ??= readProjectReferenceOriginals(projectId || parseLocalAssetUrl(alias)?.projectId || "");
+    registry ??= readProjectReferenceOriginals(projectId || readLocalAssetAddress(alias)?.projectId || "");
     const original = registry.byAddress.get(alias)?.url
       ?? (isCanvasPreviewAddress(alias)
         ? originalBesidePreview(alias, [...registry.byId.values()].map(asset => asset.url))
