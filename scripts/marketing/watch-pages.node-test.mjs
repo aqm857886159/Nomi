@@ -21,7 +21,8 @@ test('Bilingual video routes, player sources, captions and structured data agree
     },
     'nudge-over': ['storyboard-table', 89, 720, 1280, 4, 20],
   }
-  for (const page of watchPages()) for (const locale of ['zh-CN', 'en']) {
+  // 清单里第一项是看片总页，这条只核单片页。
+  for (const page of watchPages().slice(1)) for (const locale of ['zh-CN', 'en']) {
     const html = page.render(locale, shared)
     const route = routeFromOutputPath(page.output[locale])
     const url = shared.siteUrl + route
