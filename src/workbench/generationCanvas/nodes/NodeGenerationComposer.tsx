@@ -20,6 +20,7 @@ import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { NodeWriteAccessProvider, useNodeWriteAccess } from './nodeWriteAccess'
 import { canRunGenerationNode, unmetReferenceDependencyForNode } from '../runner/generationRunController'
 import { startGenerationFromComposer } from './composerRun'
@@ -169,8 +170,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     },
   }), [latestNode, nodeId, updateNode])
   const writeAccess = React.useMemo(() => ({ updateNode, latestNode, canWrite: () => !readOnlyRef.current, ...(connectNodes ? { connectNodes: ((...args: Parameters<typeof connectNodes>) => { if (!readOnlyRef.current) return connectNodes(...args) }) as typeof connectNodes } : {}) }), [updateNode, latestNode, connectNodes])
-  const status = node.status || 'idle'
-  const isGenerating = status === 'queued' || status === 'running'
+  const isGenerating = isLiveGenerationStatus(node.status)
   const hasResult = Boolean(node.result?.url)
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   // 这张卡读得到的那一小片图（composerGraphSnapshot）：依赖面没变就是同一份，别的卡的生成进度、拖动不让生成框重渲。
