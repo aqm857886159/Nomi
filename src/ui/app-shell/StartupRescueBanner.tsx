@@ -12,6 +12,7 @@ import { LIBRARY_STRIP_SURFACE } from './HotfixBanner'
 export function StartupRescueBanner(): JSX.Element | null {
   const { t } = useTranslation()
   const [rescue, setRescue] = React.useState<{ offerLogs: boolean } | null>(null)
+  const [blocked, setBlocked] = React.useState(false)
   const bridge = getDesktopBridge()?.startupRescue
 
   React.useEffect(() => {
@@ -27,15 +28,18 @@ export function StartupRescueBanner(): JSX.Element | null {
     setRescue({ offerLogs: false })
     openFeedbackFor({ intent: 'problem', stage: 'other', errorKind: 'startup-rescue', summary: message })
   }
+  const reopen = (): void => {
+    void bridge.reopenNormally().then((result) => setBlocked(!result.ok))
+  }
   return (
     <section
       className={cn('shrink-0 flex flex-wrap items-center gap-3 px-4 py-2.5', LIBRARY_STRIP_SURFACE)}
       aria-label={message}
       data-startup-rescue-banner
     >
-      <span className="min-w-0 flex-1 basis-64 text-body-sm font-semibold text-nomi-ink">{message}</span>
+      <span className="min-w-0 flex-1 basis-64 text-body-sm font-semibold text-nomi-ink">{blocked ? t('appShell.startupRescue.busy') : message}</span>
       {rescue.offerLogs ? <WorkbenchButton variant="text" size="sm" className="shrink-0" onClick={sendLogs}>{t('appShell.startupRescue.sendLogs')}</WorkbenchButton> : null}
-      <WorkbenchButton size="sm" className="shrink-0" onClick={() => void bridge.reopenNormally()}>{t('appShell.startupRescue.reopen')}</WorkbenchButton>
+      <WorkbenchButton size="sm" className="shrink-0" onClick={reopen}>{t('appShell.startupRescue.reopen')}</WorkbenchButton>
       <WorkbenchIconButton size="sm" label={t('common.close')} icon={<IconX {...ICON_TIERS.corner} />} onClick={() => { void bridge.dismiss(); setRescue(null) }} className="shrink-0 border-0 bg-transparent" />
     </section>
   )

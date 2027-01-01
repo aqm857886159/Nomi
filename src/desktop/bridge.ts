@@ -177,7 +177,7 @@ export type DesktopBridge = DesktopMediaBridge &
     get: () => Promise<{ offerLogs: boolean } | null>
     dismiss: () => Promise<void>
     logsAsked: () => Promise<void>
-    reopenNormally: () => Promise<void>
+    reopenNormally: () => Promise<{ ok: boolean }>
   }
   /** 渲染层 → 主进程日志的唯一通道。只许 `src/desktop/rendererLog.ts` 调用（见那里的头注释）。 */
   log?: {

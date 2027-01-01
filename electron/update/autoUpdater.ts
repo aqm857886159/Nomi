@@ -110,6 +110,9 @@ export const isProductionWorkBusy = (): boolean => busyGate.isBusyAtQuit();
 export const isWorkspacePickerBusy = (move?: WorkspaceRelocation): boolean =>
   move ? busyGate.hasRendererWork() || hasInFlightProductionWork(move) : isProductionWorkBusy();
 
+// 别处要重开应用（启动救援的「正常重开」）问的是同一件事：现在重启会不会打断活。
+export const isBusyForRestart = (senderId: number): boolean => busyGate.isBusyForInstall(senderId);
+
 const installOnQuit = createInstallOnQuit({
   setFinalStep: setQuitFinalStep,
   getUpdater: () => loadedUpdater as unknown as UpdaterInstaller | null,

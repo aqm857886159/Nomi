@@ -54,7 +54,7 @@ import { catalogSecretsProvider } from "./events/secretsProvider";
 import { registerOnboardingIpc } from "./ai/onboarding/onboardingIpc";
 import { registerProviderAdapterIpc } from "./providerAdapter/ipc";
 import { registerExistingConnectionIpc } from "./providerAdapter/existingConnectionIpc";
-import { isProductionWorkBusy, isWorkspacePickerBusy, registerUpdaterIpc, startAutoUpdateCheck } from "./update/autoUpdater";
+import { isProductionWorkBusy, isWorkspacePickerBusy, registerUpdaterIpc, startAutoUpdateCheck, isBusyForRestart } from "./update/autoUpdater";
 import { registerPausedFeaturesIpc, startPausedFeatures } from "./update/pausedFeaturesFeed";
 import { setRendererTarget } from "./capabilityCore/rendererBridge";
 import { readMcpInfo, installMcp, uninstallMcp } from "./capabilityCore/mcpConfig";
@@ -412,7 +412,7 @@ function registerIpc(): void {
   registerRendererLogIpc({ onMessage: ipcMain.on.bind(ipcMain), assertTrusted: assertTrustedUiSender });
   // 窗口按钮是系统原生的（titleBarOverlay / 红绿灯）；渲染层只报主题色，作用于发起请求的那个窗口。
   registerMainWindowChromeIpc();
-  registerStartupRescueIpc();
+  registerStartupRescueIpc({ isBusyForRestart });
   registerProjectsIpc({
     registerSyncIpc,
     listProjects,

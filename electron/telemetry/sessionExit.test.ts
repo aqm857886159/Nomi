@@ -182,11 +182,26 @@ describe('上一次是怎么结束的', () => {
       expect(settleAppSessionExit(true)).toEqual({ lastExit: 'abnormal', stage: 'before-window' })
       expect(quitDrains.map((d) => [d.name, Boolean(d.options.critical)])).toEqual([['telemetry-session-exit', false], ['telemetry-session-exit-critical', true]])
       quitDrains[1].drain()
-      expect(marker()).toEqual({ schemaVersion: 1, state: 'clean', stage: 'before-window', strikes: 1, asked: false })
+      expect(marker()).toEqual({ schemaVersion: 1, state: 'clean', stage: 'before-window', strikes: 1, asked: false, excused: true })
     } finally {
       vi.unstubAllEnvs()
       resetSessionExitTrackingForTests()
     }
+  })
+
+  it('窗口没建出来就有意退出（挪进应用程序、启动对话框里选退出）→ 不算；启动抛错退出照算', () => {
+    const file = markerFile()
+    session(file).quit()
+    session(file).quit()
+    expect(session(file).rescue).toBeNull()
+
+    const failing = markerFile()
+    for (let index = 0; index < 2; index += 1) {
+      const s = session(failing)
+      s.tracking.startupFailed()
+      s.quit()
+    }
+    expect(session(failing).rescue).not.toBeNull()
   })
 
   it('连着两次没等到画面（开窗前一次、空白窗口一次）→ 第三次换方式，并请他发日志', () => {

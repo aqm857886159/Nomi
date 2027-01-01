@@ -72,7 +72,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     get: (): Promise<{ offerLogs: boolean } | null> => ipcRenderer.invoke("nomi:startup-rescue:get"),
     dismiss: () => ipcRenderer.invoke("nomi:startup-rescue:dismiss"),
     logsAsked: () => ipcRenderer.invoke("nomi:startup-rescue:logs-asked"),
-    reopenNormally: () => ipcRenderer.invoke("nomi:startup-rescue:reopen-normally"),
+    reopenNormally: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("nomi:startup-rescue:reopen-normally"),
   },
   // 渲染层 → 主进程日志的唯一通道。渲染层只经 src/desktop/rendererLog.ts 调它；形状校验、脱敏、限流在主进程。
   log: {

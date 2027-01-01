@@ -81,6 +81,7 @@ export const zhAppShell = {
     message: '之前没能打开，这次关了显卡加速，画面可能慢一点。',
     reopen: '正常重开',
     sendLogs: '发送日志',
+    busy: '还有任务在跑，做完再重开。',
   },
   docSwitcher: {
     aria: '切换文稿：{{title}}',
@@ -172,6 +173,7 @@ export const enAppShell: typeof zhAppShell = {
     message: 'Nomi didn’t open before, so graphics acceleration is off this time. Things may feel slower.',
     reopen: 'Restart normally',
     sendLogs: 'Send logs',
+    busy: 'Tasks are still running. Restart after they finish.',
   },
   docSwitcher: {
     aria: 'Switch document: {{title}}',

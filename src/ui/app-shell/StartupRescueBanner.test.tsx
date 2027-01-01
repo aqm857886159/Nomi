@@ -6,15 +6,17 @@ import { StartupRescueBanner } from './StartupRescueBanner'
 const h = vi.hoisted(() => ({
   rescue: null as { offerLogs: boolean } | null,
   bridge: { logsAsked: 0, dismiss: 0, reopen: 0 },
+  busy: false,
+  keys: new Set<string>(),
   feedback: [] as unknown[],
   buttons: new Map<string, () => void>(),
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => { h.keys.add(key); return key } }) }))
 const bridge = {
   get: async () => h.rescue,
   logsAsked: async () => { h.bridge.logsAsked += 1 },
   dismiss: async () => { h.bridge.dismiss += 1 },
-  reopenNormally: async () => { h.bridge.reopen += 1 },
+  reopenNormally: async () => { h.bridge.reopen += 1; return { ok: !h.busy } },
 }
 vi.mock('../community/FeedbackButton', () => ({ openFeedbackFor: (request: unknown) => { h.feedback.push(request) } }))
 vi.mock('./HotfixBanner', () => ({ LIBRARY_STRIP_SURFACE: '' }))
@@ -46,7 +48,7 @@ async function mount() {
 }
 
 describe('换方式打开后的那一条', () => {
-  beforeEach(() => { vi.stubGlobal('window', { nomiDesktop: { startupRescue: bridge } }); h.rescue = null; h.bridge = { logsAsked: 0, dismiss: 0, reopen: 0 }; h.feedback = []; h.buttons.clear() })
+  beforeEach(() => { vi.stubGlobal('window', { nomiDesktop: { startupRescue: bridge } }); h.rescue = null; h.busy = false; h.keys.clear(); h.bridge = { logsAsked: 0, dismiss: 0, reopen: 0 }; h.feedback = []; h.buttons.clear() })
 
   it('照常打开：什么都不出', async () => {
     await mount()
@@ -69,5 +71,14 @@ describe('换方式打开后的那一条', () => {
     expect(h.buttons.has(SEND)).toBe(false)
     await view.press('appShell.startupRescue.reopen')
     expect(h.bridge.reopen).toBe(1)
+  })
+
+  it('有活在跑：不重开，条子上说一声', async () => {
+    h.rescue = { offerLogs: false }
+    h.busy = true
+    const view = await mount()
+    await view.press('appShell.startupRescue.reopen')
+    expect(h.bridge.reopen).toBe(1)
+    expect(h.keys).toContain('appShell.startupRescue.busy')
   })
 })

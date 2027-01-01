@@ -21,6 +21,7 @@ import { LAST_EXIT_VALUES, STARTUP_STAGES, type LastExit, type StartupStage } fr
 //
 // 启动就崩怎么救（2027-01-01）：连着两次没等到画面出来就结束了（不管是崩、是卡住被关，还是人把空白窗口关掉），
 // 这一次关硬件加速打开（main.ts 现成那一档，不写进设置）。电脑在那之后重启过（断电）的不算。画面出来以后怎么结束都不算。
+// 窗口还没建出来就走完退出流程的也不算：那时屏幕上没有东西卡着，是有意退的（挪进「应用程序」文件夹、启动时的对话框里选了退出）。
 // 换过方式进去的那次记 1：下一次照正常方式开，再死一次就直接换。
 // 主进程的崩溃日志（`crashLog.ts`）是另一件事：它写本机诊断，这里只为上传事件留一个闭合值，两边各自独立。
 
@@ -97,13 +98,13 @@ function readMarker(markerPath: string, bootedAt: number): Marker {
   try {
     // 先取写入时刻：本次马上要盖掉它。
     const writtenAt = fs.statSync(markerPath).mtimeMs
-    const raw = readJsonFile(markerPath) as { state?: unknown; stage?: unknown; strikes?: unknown; asked?: unknown } | null
+    const raw = readJsonFile(markerPath) as { state?: unknown; stage?: unknown; strikes?: unknown; asked?: unknown; excused?: unknown } | null
     if (!raw || typeof raw !== 'object') return NO_MARKER
     const lastExit = raw.state === RUNNING ? 'abnormal'
       : typeof raw.state === 'string' && LAST_EXIT_SET.has(raw.state) ? raw.state as LastExit : 'unknown'
     const stage = STARTUP_STAGES.find((candidate) => candidate === raw.stage) ?? null
     const carried = typeof raw.strikes === 'number' && Number.isInteger(raw.strikes) && raw.strikes > 0 ? raw.strikes : 0
-    const diedBlank = stage !== null && stage !== 'first-frame' && writtenAt >= bootedAt
+    const diedBlank = stage !== null && stage !== 'first-frame' && raw.excused !== true && writtenAt >= bootedAt
     return { lastExit, stage, strikes: carried + (diedBlank ? 1 : 0), asked: raw.asked === true }
   } catch {
     return NO_MARKER
@@ -123,8 +124,10 @@ export function startSessionExitTracking(deps: SessionExitDeps): SessionExitTrac
   let state: string = RUNNING
   /** 本次最远走到哪一步（STARTUP_STAGES 的下标），只进不退；出过事但进程还活着照样往前记。 */
   let reached = 0
+  /** 窗口没建出来就有意退了：下次不算「没打开」。 */
+  let excused = false
   const persist = () => {
-    const marker = { schemaVersion: 1, state: recording ? state : NOT_RECORDED, stage: STARTUP_STAGES[reached], strikes, asked }
+    const marker = { schemaVersion: 1, state: recording ? state : NOT_RECORDED, stage: STARTUP_STAGES[reached], strikes, asked, ...(excused ? { excused } : {}) }
     try { writeJsonFileAtomic(deps.markerPath, marker) } catch (error) { logWarn('telemetry', 'session-exit-marker-write-failed', marker, error) }
   }
   const write = (next: string) => { state = next; persist() }
@@ -156,7 +159,11 @@ export function startSessionExitTracking(deps: SessionExitDeps): SessionExitTrac
     win.on('unresponsive', () => { if (!settled()) write(PENDING_UNRESPONSIVE) })
     win.on('responsive', () => { if (state === PENDING_UNRESPONSIVE) write(RUNNING) })
   })
-  deps.onQuit(() => { if (!settled()) write('clean') })
+  deps.onQuit(() => {
+    if (settled()) return
+    excused = reached === 0
+    write('clean')
+  })
   return {
     previous,
     rescue,
