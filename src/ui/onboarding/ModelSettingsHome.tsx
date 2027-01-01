@@ -178,7 +178,10 @@ export function ModelSettingsHome({
     groups.legacyBuiltin.length ? t('settings.modelsHome.legacyCount', { count: groups.legacyBuiltin.length }) : '',
     !accounts.length
       ? t('settings.modelsHome.disconnected', { name: featured[0]?.name ?? '' })
-      : models.length ? t('settings.modelsHome.accountConnected', { name: accounts.map(c => translateModelDisplayText(c.name)).join(' · ') }) : '',
+      : !models.length ? '' : accounts.length > 1
+        // 两家名字连起来会把后面的模型数挤出窄窗口；名字就在下面的卡上。
+        ? t('settings.modelsHome.accountsConnected', { count: accounts.length })
+        : t('settings.modelsHome.accountConnected', { name: translateModelDisplayText(accounts[0]!.name) }),
     models.length ? t('settings.modelsHome.counts', counts) : '',
   ].filter(Boolean).join(' · ')
 
