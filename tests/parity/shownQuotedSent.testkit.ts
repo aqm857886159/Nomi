@@ -1,30 +1,45 @@
 /**
- * 三样逐项对：界面上看见的、报的价、供应商收到的。一样对不上就是多收钱，或者发错东西。
+ * 逐项对：界面上看见的、报的价、供应商收到的，加上文字里说的第几张。一样对不上就是多收钱，或者发错东西。
  *
  * - 看见的：参数底栏上亮着的那一档，和参考格里写着会发的那几张（分镜行、画布卡各读自己的）；
  * - 报的价：价目主人按那一份请求算价时用的张数、秒数、清晰度、带几张图（`priceQueryFromFinalRequest`）；
  * - 收到的：真发送链跑到出网那一步，假供应商接住的那串字节。
+ * - 第几张：他在字里点了哪几张图、先说哪张，收到的那段字里的「第几张」数过去就得是那几张（图对了、字里没说或者说错，出来的人会串）。
  *
  * 每一格只动一样，别的停在默认：参考图几张、首尾帧、每一种秒数、清晰度、张数、有没有声音。
  * 图片认「哪一份素材」，不认地址：同一份素材的压小图算「（小图）」，混进来一张就对不上。
  */
-import { renderFinalPriceRequest, priceQueryFromFinalRequest } from "../ai/onboarding/vendorPriceRequest";
-import { SEEDREAM_55_4K_SIZES } from "../shared/imageCapabilities/seedream55WireFacts";
-import type { CatalogState } from "../catalog/types";
-import type { ArchetypeMode } from "../shared/modelArchetypes";
-import type { VendorPriceQuery, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
+import { renderFinalPriceRequest, priceQueryFromFinalRequest } from "../../electron/ai/onboarding/vendorPriceRequest";
+import { encodeMention } from "../../electron/shared/storyboard/promptMentions";
+import { SEEDREAM_55_4K_SIZES } from "../../electron/shared/imageCapabilities/seedream55WireFacts";
+import type { CatalogState } from "../../electron/catalog/types";
+import type { ArchetypeMode } from "../../electron/shared/modelArchetypes";
+import type { VendorPriceQuery, VendorPriceRequest } from "../../electron/shared/contracts/vendorPricePreview";
 import { controlInitialValue, isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
-import { driveEngineCanvasRun, type FetchCapture } from "./generationParityTestUtils";
+import { CANVAS_PREVIEW_QUERY } from "../../electron/assets/assetPreview";
+import { localAssetUrl } from "../../electron/assets/assetPaths";
+import { driveEngineCanvasRun, type FetchCapture } from "../../electron/parity/generationParityTestUtils";
 
 const HOST = "https://assets.example.com/p/";
-export const original = (name: string): string => `${HOST}${name}.png`;
-/** 画布给这张图留的压小图，只给界面看。 */
-export const small = (name: string): string => `${HOST}${name}.small.jpg`;
-const nameOf = (url: string): string => url.slice(HOST.length).replace(/\.small\.jpg$/, "（小图）").replace(/\.png$/, "");
+/** 一张图能存在哪儿：原图、画布给它留的压小图（只给界面看）、压小图后来重做过换成的那个地址。 */
+export type PictureStore = { original(name: string): string; small(name: string): string; remade(name: string): string };
+/** 图在网上，卡上记的是网址。 */
+export const ONLINE: PictureStore = { original: (name) => `${HOST}${name}.png`, small: (name) => `${HOST}${name}.preview.jpg`, remade: (name) => `${HOST}${name}.remade.preview.jpg` };
+/** 图在本机的项目文件夹里：压小图是原图旁边那个文件；重新读过的卡改记「原图地址带一个小图的问号」。 */
+export const onThisMachine = (projectId: string): PictureStore => {
+  const at = (file: string) => localAssetUrl(projectId, `assets/generated/${file}`);
+  return { original: (name) => at(`${name}.png`), small: (name) => at(`${name}.preview.jpg`), remade: (name) => at(`${name}.png`) + CANVAS_PREVIEW_QUERY };
+};
+export const { original, small } = ONLINE;
+/** 地址是哪一份素材；不是这里造的图就不认。 */
+function nameOf(url: string): string | undefined {
+  const [, name, preview, query] = /\/([\w-]+)((?:\.remade)?\.preview)?\.(?:png|jpg)(\?canvas-preview)?$/.exec(url) ?? [];
+  return name && (preview || query ? `${name}（小图）` : name);
+}
 
 export type Role = "首帧" | "尾帧" | "参考";
 export type Picture = { name: string; role: Role };
-export const pictureAt = (url: string, role: Role): Picture => ({ name: url.startsWith(HOST) ? nameOf(url) : url, role });
+export const pictureAt = (url: string, role: Role): Picture => ({ name: nameOf(url) ?? url, role });
 
 const FOUR_K: ReadonlySet<string> = new Set(SEEDREAM_55_4K_SIZES.values());
 /** 花钱要看的参数键，和它在界面上叫什么。供应商那边换了叫法的写在 `wire` 里。 */
@@ -68,11 +83,16 @@ function leavesOf(value: unknown, path = "", key = "", role = ""): Leaf[] {
 /** 供应商收到的图：按报文里的先后；键名或 role 写明是头尾的才算头尾。 */
 function picturesIn(leaves: readonly Leaf[]): Array<{ name: string; role?: Role }> {
   return leaves.flatMap(({ path, role, value }) => {
-    if (typeof value !== "string" || !value.startsWith(HOST)) return [];
+    // 供应商只够得着网址：本机地址原样发了过去，等于没收到。
+    const name = typeof value === "string" && value.startsWith(HOST) ? nameOf(value) : undefined;
+    if (!name) return [];
     const said = `${path} ${role}`;
-    return [{ name: nameOf(value), ...(/last|end_|tail/i.test(said) ? { role: "尾帧" as const } : /first|start_/i.test(said) ? { role: "首帧" as const } : /reference/i.test(role) ? { role: "参考" as const } : {}) }];
+    return [{ name, ...(/last|end_|tail/i.test(said) ? { role: "尾帧" as const } : /first|start_/i.test(said) ? { role: "首帧" as const } : /reference/i.test(role) ? { role: "参考" as const } : {}) }];
   });
 }
+
+/** 供应商收到几张图。 */
+export const picturesSent = (body: unknown): number => picturesIn(leavesOf(body)).length;
 
 const list = (pictures: readonly { name: string; role?: Role }[]) => `[${pictures.map(({ name, role }) => (role && role !== "参考" ? `${role} ${name}` : name)).join("、")}]`;
 
@@ -84,19 +104,36 @@ export function pricedAs(quoted: VendorPriceRequest, catalog: CatalogState): Ven
   return "reason" in outcome ? null : outcome.query;
 }
 
+/** 本机的图发之前要先传给供应商。假供应商照文件名回一个网址，后面那串字节里还认得出是哪一张；传图不算发请求，不进 `capture`。 */
+export function answerUploads(): void {
+  const submit = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const file = init?.body instanceof FormData ? init.body.get("file") : null;
+    return file instanceof File ? Response.json({ url: HOST + file.name }) : submit(input, init);
+  };
+}
+
 /** 真发送链跑到出网那一步，假供应商收到的那一份。 */
 export async function receivedBy(capture: FetchCapture, { vendorKey, request }: VendorPriceRequest): Promise<unknown> {
-  const record = await driveEngineCanvasRun(capture, { vendorKey, kind: request.kind, prompt: "雨夜的街口", extras: request.extras ?? {} });
+  const record = await driveEngineCanvasRun(capture, { vendorKey, kind: request.kind, prompt: request.prompt ?? "", extras: request.extras ?? {} });
   if (!record.request) throw new Error(`没发出去：${record.failure?.message}`);
   return record.request.body;
 }
 
-/** 一格里三样对不上的地方；空 = 全对上。`placed` 是他真放上去的那几张（认素材）。 */
-export function mismatches(shown: Shown, priced: VendorPriceQuery | null, body: unknown, placed: readonly Picture[]): string[] {
+/** 收到的那段字里每一处「第几张」，按收到的图数过去是哪一张；数不到的写「没有这张」。 */
+function spokenIn(leaves: readonly Leaf[], sent: ReadonlyArray<{ name: string }>): string[] {
+  return leaves.flatMap(({ value }) => typeof value === "string" ? [...value.matchAll(/@image(\d+)/gi)] : [])
+    .map(([, index]) => sent[Number(index) - 1]?.name ?? `第 ${index} 张（没有这张）`);
+}
+
+/** 一格里对不上的地方；空 = 全对上。`placed` 是他真放上去的那几张（认素材），`said` 是他在字里点了哪几张、先说哪张。 */
+export function mismatches(shown: Shown, priced: VendorPriceQuery | null, body: unknown, placed: readonly Picture[], said: readonly string[]): string[] {
   const leaves = leavesOf(body);
   const sent = picturesIn(leaves);
   const problems: string[] = [];
   const names = (pictures: readonly { name: string }[]) => pictures.map(({ name }) => name).join("、");
+  const spoken = spokenIn(leaves, sent);
+  if (spoken.join("、") !== said.join("、")) problems.push(`第几张：字里说的是 [${said.join("、")}]，供应商收到的字里数过去是 [${spoken.join("、")}]`);
   if (names(shown.pictures) !== names(placed)) problems.push(`参考图：放了 ${list(placed)}，看见 ${list(shown.pictures)}`);
   const ordered = [...shown.pictures].sort((a, b) => Number(a.role === "参考") - Number(b.role === "参考"));
   if (names(ordered) !== names(sent)) problems.push(`参考图：看见 ${list(ordered)}，供应商收到 ${list(sent)}`);
@@ -128,6 +165,10 @@ export function parameterCells(mode: ArchetypeMode): Array<{ label: string; para
     return values.map((value) => ({ label: `${WATCHED[control.key]!.item} ${control.key}=${value}`, params: { [control.key]: value } }));
   })];
 }
+
+/** 字里点到的参考图：最后放的先说，先后和放的反着来，数错一位就露。首尾帧不在字里点。 */
+export const spokenOrder = (pictures: readonly Picture[]): string[] => pictures.filter(({ role }) => role === "参考").map(({ name }) => name).reverse();
+export const wordsNaming = (names: readonly string[]): string => ["雨夜的街口", ...names.map((name) => `看着 ${encodeMention(original(name))}`)].join("，");
 
 const IMAGES: ReadonlySet<string> = new Set(["first_frame", "last_frame", "image_ref"]);
 /** 这个方式能怎么放图：只放首帧、首尾都放、参考图一张 / 几张（最少要几张就几张起）。 */

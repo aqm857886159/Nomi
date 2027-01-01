@@ -81,14 +81,14 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
 import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { buildAgentModelEntries } from "../../src/workbench/generationCanvas/agent/availableModels";
-import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { applyCanvasToolCall } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import type { PlanShot, StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
-import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { buildCatalogTaskRequest, prepareCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { priceCandidateOf, type PriceCandidate } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { planQuotes, stillAsShown, type ShownQuotes } from "../../src/workbench/generationCanvas/spend/shownQuote";
@@ -109,14 +109,16 @@ import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/c
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
 import { applyHumanModeChoice } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
-import { referenceListPatch } from "../shared/canvas/canvasReferenceList";
+import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
+import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import type { GenerationCanvasEdge } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { installFetchCapture, type FetchCapture } from "./generationParityTestUtils";
-import { mismatches, offers, original, parameterCells, pictureAt, pictureCells, pricedAs, receivedBy, shownParams, small, type Picture, type Role, type Shown } from "./shownQuotedSent.testkit";
+import { answerUploads, mismatches, offers, original, parameterCells, pictureAt, pictureCells, picturesSent, pricedAs, receivedBy, shownParams, small, spokenOrder, wordsNaming, type Picture, type Role, type Shown } from "../../tests/parity/shownQuotedSent.testkit";
+import { OLD_SHOTS, oldProjects, openOldProject, STORES, type OldShot, type StoredWhere } from "../../tests/parity/oldProjectReferences.testkit";
 
 const VENDOR = "apimart";
 const NOW = "2026-12-26T00:00:00.000Z";
-const world = buildWorld({ projects: [], encryptedApiKeys: { [VENDOR]: makeApiKeyRecordFromPlain("test-key", VENDOR, true, NOW, NOW) } });
+const world = buildWorld({ projects: oldProjects, encryptedApiKeys: { [VENDOR]: makeApiKeyRecordFromPlain("test-key", VENDOR, true, NOW, NOW) } });
 const leaveWorld = world.activate();
 const catalogModels = listModelCatalogModels();
 const catalogMappings = listModelCatalogMappings({ vendorKey: VENDOR });
@@ -321,6 +323,7 @@ function summary(request: object): string {
 }
 
 const SEEDANCE = "doubao-seedance-2.0";
+const SEEDREAM_55 = "seedream-5-5";
 const seedanceShot = (extra: Partial<PlanShot> = {}): PlanShot => ({
   index: 1, shotId: "shot-1", shotKind: "video", prompt: "雨夜的街口", durationSec: 5, anchorIds: [],
   modelKey: SEEDANCE, modelVendor: VENDOR, modeId: "t2v", variantId: "mini", params: { resolution: "480p", aspect_ratio: "9:16" }, ...extra,
@@ -409,7 +412,13 @@ const SCENARIOS: Scenario[] = [
     sends: ["veo3.1-fast-official · t2v · 720p · 9:16 · 4 秒"] },
 ];
 
-// ── 界面上看见的、报的价、供应商收到的：同一格在分镜行和画布卡各走一遍（判据见 shownQuotedSent.testkit） ──
+// ── 界面上看见的、报的价、供应商收到的、字里说的第几张：同一格在分镜行和画布卡各走一遍（判据见 shownQuotedSent.testkit） ──
+
+/** 画布上这张节点真要发的那一份，连他写的字。 */
+function withWords(node: GenerationCanvasNode, graph: Pick<ReturnType<typeof canvas>, "nodes" | "edges">): VendorPriceRequest {
+  const { vendor, request } = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, graph) });
+  return { vendorKey: vendor, request } as VendorPriceRequest;
+}
 
 type TripleCell = { variantId?: string; params: Record<string, string | number | boolean>; pictures: Picture[] };
 type Triple = { shown: Shown; quoted: VendorPriceRequest | null | undefined; sent: VendorPriceRequest };
@@ -423,7 +432,7 @@ async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, param
   const frames = pictures.filter(({ role }) => role !== "参考");
   const refs = pictures.filter(({ role }) => role === "参考");
   const shot: PlanShot = {
-    index: 1, shotId: "shot-1", shotKind: row.kind, prompt: "雨夜的街口", durationSec: row.kind === "video" ? Number(duration ?? 5) : 0, anchorIds: [],
+    index: 1, shotId: "shot-1", shotKind: row.kind, prompt: wordsNaming(spokenOrder(pictures)), durationSec: row.kind === "video" ? Number(duration ?? 5) : 0, anchorIds: [],
     modelKey: row.modelKey, modelVendor: VENDOR, modeId: mode.id, ...(variantId ? { variantId } : {}), params,
     ...(frames.length ? { frames: frames.map(({ name, role }) => ({ id: name, role: role === "尾帧" ? "last" as const : "first" as const, source: { kind: "asset" as const, binding: { url: original(name) } } })) } : {}),
     referenceBindings: { ...requiredClips(mode), ...(refs.length ? { image_ref: refs.map(({ name }) => ({ url: original(name) })) } : {}) },
@@ -443,26 +452,50 @@ async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, param
     ],
   };
   const quoted = (await quotedRequests(plan)).at(-1) as VendorPriceRequest | null;
-  return { shown, quoted, sent: (await sentRequests(plan)).requests.at(-1) as VendorPriceRequest };
+  return { shown, quoted, sent: withWords((await sentRequests(plan)).shotNode, canvas()) };
 }
 
-/** 画布卡：图从画布上别的卡连过来，那些卡都带着自己的压小图。`saved` 是老项目里卡上另外存着的参考列表，`unlinked` 是复制出来、没带连线的那张。 */
-async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, pictures }: TripleCell, old: { saved?: string[]; unlinked?: boolean } = {}): Promise<Triple> {
+/** 这张卡上看得见的：底栏亮着的参数，和参考格里的图。 */
+async function shownOnCard(row: Row, node: GenerationCanvasNode, graph: Pick<ReturnType<typeof canvas>, "nodes" | "edges">): Promise<Shown> {
+  return {
+    ...shownParams(resolveRenderedControls(await modelOptionOf(row), node.meta!, row.kind === "image", row.kind === "video", { node, graph }), node.meta!),
+    pictures: resolveReferencePlacement(node, graph.nodes, graph.edges).slots.flatMap((slot) => slot.slotKind in SLOT_ROLE ? slot.fills.flatMap(({ url }) => url ? [pictureAt(url, SLOT_ROLE[slot.slotKind]!)] : []) : []),
+  };
+}
+
+/** 画布卡：图从画布上别的卡连过来，那些卡都带着自己的压小图。 */
+async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, pictures }: TripleCell): Promise<Triple> {
   const base = { modelKey: row.modelKey, modelVendor: VENDOR, vendor: VENDOR, archetype: { id: row.archetype.id, ...(variantId ? { variantId } : {}) } };
   const clips = Object.entries(requiredClips(mode)).flatMap(([slot, bindings]) => bindings!.map(({ url }, index) => ({ id: `${slot}-${index}`, kind: slot === "audio_ref" ? "audio" : "video", url })));
-  const node = { id: "card", kind: row.kind, title: "", prompt: "雨夜的街口", position: { x: 0, y: 0 },
-    meta: { ...applyHumanModeChoice(base, row.archetype, mode.id), ...params, ...(old.saved ? referenceListPatch(old.saved) : {}) } } as GenerationCanvasNode;
+  const node = { id: "card", kind: row.kind, title: "", prompt: wordsNaming(spokenOrder(pictures)), position: { x: 0, y: 0 },
+    meta: { ...applyHumanModeChoice(base, row.archetype, mode.id), ...params } } as GenerationCanvasNode;
   const placed = [...clips, ...pictures.map(({ name, role }) => ({ id: name, kind: "image", url: original(name), thumbnailUrl: small(name), role }))];
   const sources = placed.map(({ id, kind, role: _role, ...file }: (typeof placed)[number] & { role?: Role }) => ({ id, kind, title: "", position: { x: 0, y: 0 }, status: "success", meta: {},
     result: { id: `r-${id}`, type: kind, createdAt: 1, ...file } }) as unknown as GenerationCanvasNode);
-  const edges = (old.unlinked ? [] : placed).map(({ id, role }: { id: string; role?: Role }, order) => ({ id: `e-${id}`, source: id, target: "card", order,
+  const edges = placed.map(({ id, role }: { id: string; role?: Role }, order) => ({ id: `e-${id}`, source: id, target: "card", order,
     mode: role === "首帧" ? "first_frame" : role === "尾帧" ? "last_frame" : "reference" }) as GenerationCanvasEdge);
   const graph = { nodes: [node, ...sources], edges };
-  const shown: Shown = {
-    ...shownParams(resolveRenderedControls(await modelOptionOf(row), node.meta!, row.kind === "image", row.kind === "video", { node, graph }), node.meta!),
-    pictures: resolveReferencePlacement(node, graph.nodes, edges).slots.flatMap((slot) => slot.slotKind in SLOT_ROLE ? slot.fills.flatMap(({ url }) => url ? [pictureAt(url, SLOT_ROLE[slot.slotKind]!)] : []) : []),
-  };
-  return { shown, quoted: priceCandidateOf(node, graph).request, sent: requestOf(node, graph) as VendorPriceRequest };
+  return { shown: await shownOnCard(row, node, graph), quoted: priceCandidateOf(node, graph).request, sent: withWords(node, graph) };
+}
+
+// ── 老项目：真存进盘、真打开，再从画布上点（造法见 oldProjectReferences.testkit） ──
+
+/** 卡上单点一张、和勾几张一起发：两条都走到真要交出去的那一份请求。造不出来 = 一次没发，留下说的那句话。 */
+async function sentFromCanvas(ids: readonly string[], together: boolean): Promise<Map<string, VendorPriceRequest | Error>> {
+  const graph = canvas();
+  const projectTarget = testProjectBinding("project-quote");
+  if (together) {
+    const { shots, unsendable } = await approveCanvasRequests({ plan: { waves: [[...ids]], edgesUsed: [] }, graph, projectTarget });
+    const ready = shots.map(({ nodeId, vendor, approved }): [string, VendorPriceRequest | Error] => [nodeId, { vendorKey: vendor, request: approved.requests[0] } as VendorPriceRequest]);
+    return new Map([...ready, ...unsendable]);
+  }
+  return new Map(await Promise.all(ids.map(async (id): Promise<[string, VendorPriceRequest | Error]> => {
+    try {
+      const task = catalogTaskOf(graph.nodes.find((node) => node.id === id)!, { projectTarget, nodes: graph.nodes, edges: graph.edges });
+      const { vendor, request } = await prepareCatalogTaskRequest(task.node, task.options);
+      return [id, { vendorKey: vendor, request } as VendorPriceRequest];
+    } catch (error) { return [id, error as Error]; }
+  })));
 }
 
 /** 目录临时换一份（停用一个、多接一家），用完换回来。 */
@@ -478,6 +511,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
   let capture: FetchCapture;
   beforeAll(async () => {
     capture = installFetchCapture();
+    answerUploads();
     setMainWindow(ipc.window as unknown as Electron.BrowserWindow);
     registerGenerationModelDefaultsIpc();
     await setDefaults();
@@ -532,7 +566,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
         expect(wrong, `${wrong.length}/${cells.length} 格对不上`).toEqual([]);
       }, 120_000);
 
-      it(`${row.modelKey} · ${mode.id}：看见的、报的价、供应商收到的逐项相同`, async () => {
+      it(`${row.modelKey} · ${mode.id}：看见的、报的价、供应商收到的、字里说的第几张逐项相同`, async () => {
         const wrong: string[] = [];
         for (const variantId of new Set(cells.map((cell) => cell.variantId))) {
           const surface = cells.find((cell) => cell.variantId === variantId)!.mode;
@@ -547,7 +581,9 @@ describe("分镜表报价 = 真要发的那一份", () => {
             try {
               const { shown, quoted, sent } = await read(row, surface, cell);
               if (!offers(shown, surface, cell.params)) continue;
-              const problems = quoted ? mismatches(shown, pricedAs(quoted, readCatalog()), await receivedBy(capture, sent), cell.pictures) : ["没有问价"];
+              // 放大只收图、不收字（供应商带字就拒），没有「第几张」可数。
+              const spoken = surface.id === "upscale" ? [] : spokenOrder(cell.pictures);
+              const problems = quoted ? mismatches(shown, pricedAs(quoted, readCatalog()), await receivedBy(capture, sent), cell.pictures, spoken) : ["没有问价"];
               wrong.push(...problems.map((problem) => `${said}：${problem}`));
             } catch (error) { wrong.push(`${said}：${(error as Error).message.split("\n")[0]}`); }
           }
@@ -557,16 +593,93 @@ describe("分镜表报价 = 真要发的那一份", () => {
     }
   }
 
-  it.each([
-    ["连着原图，卡上又存着它的压小图", { saved: ["ref-1", "ref-2"].map(small) }],
-    ["复制出来没带连线，卡上只存着压小图", { saved: ["ref-1", "ref-2"].map(small), unlinked: true }],
-  ])("老项目的卡%s：看见两张、按两张报、供应商收到两张原图", async (_name, old) => {
-    const row = rows.find((candidate) => candidate.modelKey === SEEDANCE)!;
-    const mode = row.archetype.modes.find((candidate) => candidate.id === "omni")!;
-    const pictures: Picture[] = ["ref-1", "ref-2"].map((name) => ({ name, role: "参考" }));
-    const { shown, quoted, sent } = await onCanvasCard(row, mode, { params: {}, pictures }, old);
-    const wrong = mismatches(shown, pricedAs(quoted!, readCatalog()), await receivedBy(capture, sent), pictures);
-    expect(wrong, wrong.join("\n")).toEqual([]);
+  /** 每一镜单点一次、五镜一起发一次：四样逐张对。`stops` = 也可以一次不发、说出为什么（程序自己崩了不算说出为什么）。 */
+  async function oldShotsAsSent(cardOf: (shot: OldShot) => string, stops = false): Promise<string[]> {
+    const row = rows.find((candidate) => candidate.modelKey === SEEDREAM_55)!;
+    const wrong: string[] = [];
+    for (const together of [false, true]) {
+      const sent = await sentFromCanvas(OLD_SHOTS.map(cardOf), together);
+      for (const shot of OLD_SHOTS) {
+        const said = `${together ? "一起发" : "单点"} · ${shot.id}`;
+        const request = sent.get(cardOf(shot));
+        if (!request || request instanceof Error) {
+          if (!stops || !request?.message || request instanceof TypeError) wrong.push(`${said}：没发出去（${request?.message ?? "没轮到它"}）`);
+          continue;
+        }
+        const { nodes, edges } = canvas();
+        const node = nodes.find((candidate) => candidate.id === cardOf(shot))!;
+        const problems = mismatches(await shownOnCard(row, node, { nodes, edges }), pricedAs(priceCandidateOf(node, { nodes, edges }).request!, readCatalog()),
+          await receivedBy(capture, request), shot.pictures.map((name) => ({ name, role: "参考" })), shot.says);
+        wrong.push(...problems.map((problem) => `${said}：${problem}`));
+      }
+    }
+    return wrong;
+  }
+  /** 每一镜数三样：看见几张、连到它的线几条、发出去几张。一张图只该有一条线，多出来就算错，哪怕发出去的张数碰巧对。 */
+  async function countedOnCards(when: string): Promise<string[]> {
+    const row = rows.find((candidate) => candidate.modelKey === SEEDREAM_55)!;
+    const { nodes, edges } = canvas();
+    const sent = await sentFromCanvas(OLD_SHOTS.map(({ id }) => `shot-${id}`), false);
+    const wrong: string[] = [];
+    for (const { id, pictures } of OLD_SHOTS) {
+      const node = nodes.find((candidate) => candidate.id === `shot-${id}`)!;
+      const request = sent.get(node.id);
+      const count = { 看见: (await shownOnCard(row, node, { nodes, edges })).pictures.length, 线: edges.filter(({ target }) => target === node.id).length,
+        发出去: request && !(request instanceof Error) ? picturesSent(await receivedBy(capture, request)) : 0 };
+      if (count.看见 === pictures.length && count.线 <= pictures.length && count.发出去 === pictures.length) continue;
+      wrong.push(`${when} · ${id}：放了 ${pictures.length} 张，看见 ${count.看见} 张，线 ${count.线} 条，发出去 ${count.发出去} 张`);
+    }
+    return wrong;
+  }
+  // 两种存法各跑一遍、分开报：用户的项目是「图在本机」，「图在网上」坏了不等于他那种也坏。
+  for (const where of Object.keys(STORES) as StoredWhere[]) describe(`老项目 · ${where}`, () => {
+    it("重新打开以后：图、价、第几张都和他看见的一样", async () => {
+      const { release } = await openOldProject(where, "reopened");
+      const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
+
+    it("重开一次、存好关掉再重开一次：一张图还是一条线，看见几张就发几张", async () => {
+      const { release, saveAndReopen } = await openOldProject(where, "reopened");
+      const wrong = await countedOnCards("重开一次");
+      await saveAndReopen();
+      wrong.push(...await countedOnCards("重开两次"));
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
+
+    it("上次没存完就退了，接回来的那几镜也一样", async () => {
+      const { release } = await openOldProject(where, "tail");
+      const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
+
+    it("窗口一直开着没重开：老分镜表这会儿落成卡、再复制一张，直接从画布发也一样", async () => {
+      const { release } = await openOldProject(where, "table");
+      const { plan } = useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc![0]!;
+      const landed = new Map<string, string>();
+      for (const row of await rowsOf(plan)) landed.set(row.shot.shotId!, (await materializeShotRow(context(plan), row.shot, row.mode)).shotNodeId);
+      const wrong = (await oldShotsAsSent(({ id }) => landed.get(`row-${id}`)!)).map((problem) => `落成卡 · ${problem}`);
+      const copies = new Map<string, string>();
+      for (const [shotId, nodeId] of landed) {
+        const before = new Set(canvas().nodes.map(({ id }) => id));
+        canvas().selectNodes([nodeId]);
+        canvas().duplicateSelectedNodes();
+        copies.set(shotId, canvas().nodes.find(({ id }) => !before.has(id))!.id);
+      }
+      wrong.push(...(await oldShotsAsSent(({ id }) => copies.get(`row-${id}`)!)).map((problem) => `复制出来 · ${problem}`));
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
+
+    it("记着的小图地址在画布上对不上哪张素材：要么认回原图、四样都对，要么一次不发并说出为什么", async () => {
+      const { release } = await openOldProject(where, "moved");
+      const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`, true);
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
   });
 
   it("Veo 旧分镜 5 秒不能直接发，只有行内换模型才按等距较小的 4 秒存入并按 4 秒报发", async () => {
