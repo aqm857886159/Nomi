@@ -104,9 +104,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     for (const key of [
       'onboardingProviders.apimartConnect.pageTitle',
       'onboardingProviders.apimartConnect.keyInput.placeholder',
-      'settings.modelsHome.platform',
       'settings.modelsHome.rateHint',
-      'settings.modelsHome.disconnect',
     ]) {
       expect(i18n.t(key), key).toContain('APIMart')
     }

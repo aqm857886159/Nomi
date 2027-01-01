@@ -88,7 +88,7 @@ async function perShotPricesMatchSendKeys(walk, win, locale, lines) {
   await expect(cardAmounts, `${locale}：逐镜明细一镜一行`).toHaveCount(2)
   const onCard = await cardAmounts.evaluateAll((cells) => cells.map((cell) => ({ text: cell.textContent.trim(), unit: cell.getAttribute('data-v4-price-amount') })))
   const amounts = [FIXTURE_IMAGE_BASE_PRICE, FIXTURE_IMAGE_BASE_PRICE + 0.2].map(value =>
-    say(locale, 'generationCommon.composer.sendCost.creditsPill', { value }))
+    say(locale, 'generationCommon.composer.sendCost.amount.credits', { value }))
   const compact = amounts.map(amount => sendCostText(locale, amount, 'about', { bar: true }))
   expect(onCard, `${locale}：卡上两镜分别报基价和 2K 加价后的完整约价`).toEqual(
     amounts.map(amount => ({ text: sendCostText(locale, amount), unit: 'credits' })),

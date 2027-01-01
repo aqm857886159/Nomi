@@ -7,7 +7,7 @@ import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
 import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
-import { takeCost } from './filmCost'
+import { filmCosts, takeCost } from './filmCost'
 import {
   priceOrUnknown,
   BUILTIN_USD_TO_CNY_DATE,
@@ -60,7 +60,6 @@ describe('一条片子的预算行', () => {
   const numbers = (lines: ReturnType<typeof priceLinesText>['lines'][number]) => lines.map((line) => Number(line.text.replace(/[^\d.]/g, '')))
   const zhT = (key: string, opts?: Record<string, unknown>) => {
     if (key === 'generationCommon.composer.sendCost.amount.credits') return DICT['zh-CN'].amount.credits.replace('{{value}}', String(opts?.value ?? ''))
-    if (key === 'generationCommon.composer.sendCost.creditsPill') return DICT['zh-CN'].creditsPill.replace('{{value}}', String(opts?.value ?? ''))
     return key
   }
 
@@ -95,6 +94,55 @@ describe('一条片子的预算行', () => {
   })
 })
 
+describe('两家的积分混在一句里：每一段写清是哪家', () => {
+  // APIMart 与秘塔的 1 积分差两百倍，同名并排会被当成能相加。
+  const apimartImage = { vendorKey: 'apimart', price: { ...amount, usd: 0.8, credits: 8, vendorName: 'APIMart' } as VendorPriceQuote }
+  const metasoVideo = { vendorKey: 'metaso', price: { ...amount, unit: 'credits', credits: 3, usd: undefined, vendorName: '秘塔 AI' } as unknown as VendorPriceQuote }
+  const init = async (locale: 'zh-CN' | 'en') => {
+    const inst = i18next.createInstance()
+    await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
+    return inst.t.bind(inst)
+  }
+
+  it.each([['zh-CN', '秘塔 AI'], ['en', 'Metaso AI']] as const)('合计和预算行都带两家的名字（%s）', async (locale, metaso) => {
+    const t = await init(locale)
+    const w = words(locale)
+    const apimart = `APIMart ${w.credits('8')}`
+    const other = `${metaso} ${w.credits('3')}`
+    expect(priceTotalsText(sumPricesByUnit([apimartImage, metasoVideo]), locale, 'credits', t).amount).toBe(`${w.about(apimart)} + ${other}`)
+    const film = priceLinesText([[apimartImage], [metasoVideo]], locale, 'credits', t)
+    expect([...film.lines.flat(), ...film.total].map((part) => part.text)).toEqual([apimart, other, apimart, other])
+  })
+
+  it('两家都已经出过、真扣了费的片子预算行也带名字', async () => {
+    // 结果上只记着扣了多少，没记供应商叫什么；名字从卡上现在这份报价认。
+    const t = await init('zh-CN')
+    const w = words('zh-CN')
+    const shot = (id: string, provider: string, settledCredits: number, card: PricedItem) => ({
+      node: { id, result: { id, type: 'video', url: `nomi-local://${id}`, createdAt: 1, taskId: id, settledCredits, provenance: { provider } } },
+      card,
+    }) as unknown as Parameters<typeof filmCosts>[0][number]
+    const costs = filmCosts([shot('a', 'apimart', 8, apimartImage), shot('b', 'metaso', 3, metasoVideo)])
+    expect(priceLinesText(costs.map((cost) => cost.now), 'zh-CN', 'credits', t).total.map((part) => part.text))
+      .toEqual([`APIMart ${w.credits('8')}`, `秘塔 AI ${w.credits('3')}`])
+  })
+
+  it('只有一种积分时不加名字', async () => {
+    const t = await init('zh-CN')
+    const w = words('zh-CN')
+    expect(priceTotalsText(sumPricesByUnit([metasoVideo]), 'zh-CN', 'credits', t).amount).toBe(w.about(w.credits('3')))
+    expect(priceTotalsText(sumPricesByUnit([apimartImage, metasoVideo]), 'zh-CN', 'cny', t).amount).not.toContain('秘塔')
+  })
+
+  it('换算那一段说不出是哪家时写美元，不编名字', async () => {
+    const t = await init('zh-CN')
+    const unnamed = { vendorKey: 'apimart', price: { ...amount, usd: 0.8, credits: 8, vendorName: undefined } as VendorPriceQuote }
+    const said = priceTotalsText(sumPricesByUnit([unnamed, metasoVideo]), 'zh-CN', 'credits', t)
+    expect(said.parts.map((part) => part.unit)).toEqual(['usd', 'credits'])
+    expect(said.amount).not.toContain('秘塔')
+  })
+})
+
 describe('印给人看的合计', () => {
   const rough = {
     kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token', origin: 'snapshot', source: 'test',
@@ -115,7 +163,6 @@ describe('印给人看的合计', () => {
 /** 键上那一句该是什么字：直接从词典拼（数带单位 → 「约 / 最多 / 至少」）。 */
 const words = (locale: 'zh-CN' | 'en') => ({
   credits: (value: string) => DICT[locale].amount.credits.replace('{{value}}', value),
-  points: (value: string) => DICT[locale].creditsPill.replace('{{value}}', value),
   about: (amount: string) => DICT[locale].amount.about.replace('{{amount}}', amount),
   atMost: (amount: string) => DICT[locale].amount.atMost.replace('{{amount}}', amount),
   atLeast: (amount: string) => DICT[locale].amount.atLeast.replace('{{amount}}', amount),
@@ -181,7 +228,7 @@ describe('rough display is isolated from confirmation prices', () => {
     }
     const native: VendorPriceRough = { kind: 'rough', mediaKind: 'video', basis: 'flag-assumed', sourceReason: 'not-listed',
       origin: 'snapshot', source: 't', unit: 'credits', credits: 3, asOf: rough.asOf }
-    expect(sendCostRoughPrinted(native, locale, 'usd', t)).toEqual({ text: words(locale).about(words(locale).points('3')), unit: 'credits' })
+    expect(sendCostRoughPrinted(native, locale, 'usd', t)).toEqual({ text: words(locale).about(words(locale).credits('3')), unit: 'credits' })
     expect(sendCostUnitOptions(native, t, locale)).toEqual([])
   })
   it.each(['zh-CN', 'en'] as const)('%s explains image count and unspecified video duration separately', async locale => {
@@ -426,21 +473,21 @@ describe('约价怎么印（唯一一处格式化：积分与货币一样写「�
     // 纯点数供应商
     expect(sendCostUnitOptions(q15, tf, locale)).toEqual([])
     expect(resolveSendCostUnit(q15, 'usd')).toBe('credits')
-    expect(sendCostPillText(q15, locale, 'credits', tf)).toBe(words(locale).about(words(locale).points('153')))
-    expect(sendCostPillText(q15, locale, 'cny', tf)).toBe(words(locale).about(words(locale).points('153')))
-    expect(sendCostPillText(q16, locale, 'usd', tf)).toBe(words(locale).about(words(locale).points('326.4')))
-    expect(sendCostPillText({ ...q15, kind: 'lower-bound' }, locale, 'credits', tf)).toBe(words(locale).atLeast(words(locale).points('153')))
-    expect(sendCostPillText({ ...q15, kind: 'upper-bound', bound: { by: 'layers' } }, locale, 'credits', tf)).toBe(words(locale).atMost(words(locale).points('153')))
-    expect(sendCostPillText({ ...q15, kind: 'output-estimate' }, locale, 'credits', tf)).toBe(words(locale).about(words(locale).points('153')))
+    expect(sendCostPillText(q15, locale, 'credits', tf)).toBe(words(locale).about(words(locale).credits('153')))
+    expect(sendCostPillText(q15, locale, 'cny', tf)).toBe(words(locale).about(words(locale).credits('153')))
+    expect(sendCostPillText(q16, locale, 'usd', tf)).toBe(words(locale).about(words(locale).credits('326.4')))
+    expect(sendCostPillText({ ...q15, kind: 'lower-bound' }, locale, 'credits', tf)).toBe(words(locale).atLeast(words(locale).credits('153')))
+    expect(sendCostPillText({ ...q15, kind: 'upper-bound', bound: { by: 'layers' } }, locale, 'credits', tf)).toBe(words(locale).atMost(words(locale).credits('153')))
+    expect(sendCostPillText({ ...q15, kind: 'output-estimate' }, locale, 'credits', tf)).toBe(words(locale).about(words(locale).credits('153')))
 
     const cloud = resolveSendCostVendorLabel(tf, 'Acme Cloud', locale)
     const desc15 = sendCostDescription(q15, tf, locale, 'credits')
-    expect(desc15).toBe(`${DICT[locale].creditsEstimate.replace('{{value}}', '153').replace(/\{\{vendor\}\}/g, cloud)} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`)
+    expect(desc15).toBe(`${DICT[locale].creditsEstimate.replace('{{amount}}', words(locale).credits('153')).replace(/\{\{vendor\}\}/g, cloud)} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`)
     expect(desc15).not.toContain('APIMart')
 
     const desc16 = sendCostDescription(q16, tf, locale, 'credits')
     expect(desc16).toBe(
-      `${DICT[locale].creditsEstimate.replace('{{value}}', '326.4').replace(/\{\{vendor\}\}/g, cloud)} ${DICT[locale].durationDouble.replace('{{after}}', '15')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`,
+      `${DICT[locale].creditsEstimate.replace('{{amount}}', words(locale).credits('326.4')).replace(/\{\{vendor\}\}/g, cloud)} ${DICT[locale].durationDouble.replace('{{after}}', '15')} ${DICT[locale].asOf.replace('{{date}}', formatPriceAsOf('2026-12-15', locale))}`,
     )
 
     const desc3x = sendCostDescription({ ...q16, durationMultiplier: { afterSeconds: 15, multiplier: 3 } }, tf, locale, 'credits')
@@ -448,7 +495,7 @@ describe('约价怎么印（唯一一处格式化：积分与货币一样写「�
 
     // 点数 + 换算美元（悬停含换算口径与 formatPriceAsOf 同格式日期，菜单仍为 []）
     expect(sendCostUnitOptions(qConverted, tf, locale)).toEqual([])
-    expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(words(locale).about(words(locale).points('153')))
+    expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(words(locale).about(words(locale).credits('153')))
     const descConverted = sendCostDescription(qConverted, tf, locale, 'credits')
     const expectedConvDate = formatPriceAsOf('2026-12-01', locale)
     expect(expectedConvDate).toBe(locale === 'zh-CN' ? '12月1日' : 'December 1')
