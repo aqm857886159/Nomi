@@ -1,6 +1,6 @@
 import { SLOT_ACCEPTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes/types'
-import { storyboardDefaultForTask, type AgentModelEntry, type StoryboardDefaultChoice } from './availableModels'
+import { storyboardDefaultForTask, storyboardReferenceDefault, type AgentModelEntry, type StoryboardDefaultChoice } from './availableModels'
 import { peekGenerationRecommendations } from '../../../config/modelCatalogCache'
 import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { LEGACY_OMITTED_SHOT_KIND, type PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
@@ -47,11 +47,15 @@ export function storyboardDefaultLandingOptions(image: StoryboardDefaultChoice, 
 }
 
 /** Match each new row's actual task and duration with the same host recommendation. */
-export function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'video', wantsReference = false, parameters: Record<string, unknown> = {}): StoryboardDefaultChoice {
+export function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'video', wantsReference = false, parameters: Record<string, unknown> = {}, hasFrames = false): StoryboardDefaultChoice {
   const recommendations = peekGenerationRecommendations()
   if (options.modelEntries && recommendations) {
     const task = kind === 'image' ? (wantsReference ? 'image_edit' : 'text_to_image') : (wantsReference ? 'image_to_video' : 'text_to_video')
-    return storyboardDefaultForTask([...new Set(options.modelEntries.values())], task, parameters, recommendations)
+    const entries = [...new Set(options.modelEntries.values())]
+    // 排着首尾帧的镜头不退到纯文字：那张画面是他安排的接法，丢了要他自己换型号。
+    return wantsReference && !hasFrames
+      ? storyboardReferenceDefault(entries, kind, parameters, recommendations)
+      : storyboardDefaultForTask(entries, task, parameters, recommendations)
   }
   if (!recommendations && (kind === 'image' ? options.defaultImageAuto : options.defaultVideoAuto)) return {}
   return kind === 'image'
@@ -65,7 +69,7 @@ export function hasReferenceBindings(row: { referenceBindings?: Record<string, r
 
 export function shotDefaultModel(shot: PlanShot, options: StoryboardPlanToArgsOptions): StoryboardDefaultChoice {
   const kind = (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? 'image' : 'video'
-  const fallback = defaultModelOf(options, kind, hasReferenceBindings(shot) || Boolean(shot.frames?.length), { duration: shot.durationSec })
+  const fallback = defaultModelOf(options, kind, hasReferenceBindings(shot) || Boolean(shot.frames?.length), { duration: shot.durationSec }, Boolean(shot.frames?.length))
   // A host recommendation supplies an address and tier. Its suggested mode is not a
   // user-selected mode: the actual shot pictures and reference slots determine that.
   if (options.modelEntries && peekGenerationRecommendations()) {

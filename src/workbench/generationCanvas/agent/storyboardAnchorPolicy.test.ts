@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { validatePlan } from './storyboardPlanEdits'
-import { validateAnchorModelFit } from './storyboardAnchorPolicy'
+import { normalizeStoryboardAnchorDefaults, validateAnchorModelFit } from './storyboardAnchorPolicy'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from '../../creation/storyboard/exec/storyboardRowStatus'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
@@ -57,5 +57,20 @@ describe('visual anchors with explicit text-only mode', () => {
     expect(result.status).toBe('applied')
     expect(result.message).toContain(imageMode.id)
     expect(result.anchorIssues).toHaveLength(1)
+  })
+  // 真档案里只会文字出图 / 出视频的两个型号：方案照收，参考图摆在这一镜上、行上点得出名。
+  it.each([['image', 'text_to_image', 'imagen-4', 2], ['video', 'text_to_video', 'MiniMax-H3-Regeneration', 3]] as const)('只有一个只会文字出 %s 的型号、方案带角色参考图：照收，行上点名', async (kind, mode, key, revision) => {
+    const only = { value: key, modelKey: key, vendor: 'fixture', label: key, kind }
+    publishRecommendationRows(recommendationRowsForOptions([only]).map(row => ({ ...row, publishedModes: [mode] })), undefined, [], revision)
+    const { buildAgentModelEntries } = await vi.importActual<typeof import('./availableModels')>('./availableModels')
+    const draft: StoryboardPlan = { title: 't', anchors: [{ id: 'lin', kind: 'character', carrier: 'visual', name: '林晚', description: '短发', referenceUrl: 'https://example.com/a.png', referenceKind: 'image' }],
+      shots: [{ index: 1, shotKind: kind, prompt: '奔跑', durationSec: kind === 'video' ? 5 : 0, anchorIds: ['lin'] }] }
+    const admitted = normalizeStoryboardAnchorDefaults(draft, buildAgentModelEntries([only]))
+    expect(admitted.shots[0].referenceBindings).toEqual({ image_ref: [{ url: 'https://example.com/a.png', name: '林晚', anchorId: 'lin' }] })
+    const options = { imageModelOptions: kind === 'image' ? [only] : [], videoModelOptions: kind === 'video' ? [only] : [] }
+    const landing = { modelEntries: new Map(buildAgentModelEntries([only]).map(entry => [`${entry.vendor}::${entry.modelId}`, entry])) }
+    const [row] = deriveStoryboardRowRuntimes({ plan: admitted, designId: 'd', nodes: [], ...options, defaultModels: { landing } })
+    expect(row.exec.ignoredAnchors.map(anchor => anchor.name)).toEqual(['林晚'])
+    expect(row.exec.status).toBe('anchor-ignored')
   })
 })

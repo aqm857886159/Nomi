@@ -48,6 +48,7 @@ import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
 import { orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
 import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
+import { ReferenceRemovalNotice } from '../../../common/ReferenceRemovalNotice'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
 import type { useShotRowMentions } from './useShotMentionSource'
 import ShotComposerBar from './ShotComposerBar'
@@ -228,10 +229,21 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       ? t('storyboardEditor.anchorPolicy.rowIgnored', { names, mode, other: ignoredSwitch.modeLabel })
       : t('storyboardEditor.anchorPolicy.rowIgnoredNoAlt', { names, mode })
   }
-  const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
   const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.displayUrl && exec?.status !== 'generating' }
   const referenceNotice = useReferenceNotice()
   const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode, sendingOption, variantId)
+
+  // 只去掉这一镜上的这一张，参考卡本身留着。
+  const removeUnusedReference = (anchorId: string): void => {
+    editReferences((latest) => {
+      for (const [slotKey, list] of Object.entries(latest.referenceBindings ?? {})) {
+        const binding = list.find(candidate => (candidate.anchorId ?? candidate.url) === anchorId)
+        const next = binding && removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, binding.url)
+        if (next) return { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) }
+      }
+      return {}
+    })
+  }
 
   // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
   const startMention = () => {
@@ -402,10 +414,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const prompt = (
     <div className="flex min-h-full min-w-0 flex-1 flex-col gap-1.5" data-storyboard-prompt-block="true">
       {exec?.node ? <StoryboardOverrideBadge node={exec.node} shot={shot} modelOptions={modelOptions} onResolve={(field, action) => resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
-      {exec?.ignoredAnchors?.length ? (
-        <span className="text-micro text-nomi-ink-40" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
-          {sending && ignoredNames ? unusedReferenceText(ignoredNames) : null}
-        </span>
+      {sending && exec?.ignoredAnchors?.length ? (
+        <div className="flex flex-col gap-1" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
+          {exec.ignoredAnchors.map(anchor => <ReferenceRemovalNotice key={anchor.anchorId} message={unusedReferenceText(anchor.name)} onRemove={() => removeUnusedReference(anchor.anchorId)} />)}
+        </div>
       ) : null}
       <ShotSentAspectNote said={aspect} sent={sentAspect} />
 

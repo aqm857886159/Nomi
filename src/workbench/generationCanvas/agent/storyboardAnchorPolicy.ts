@@ -1,4 +1,4 @@
-import { storyboardDefaultForTask, type AgentModelEntry } from './availableModels'
+import { storyboardReferenceDefault, type AgentModelEntry } from './availableModels'
 import { appendBinding, bindingsOf } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import { slotAsArray } from '../nodes/controls/archetypeMeta'
 import { resolveModelArchetype } from '../../../../electron/shared/modelArchetypes'
@@ -82,7 +82,7 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
     const sameModel = shot.modelKey
       ? entries.filter(candidate => candidate.kind === kind && candidate.modelId === shot.modelKey && (!shot.modelVendor || candidate.vendor === shot.modelVendor))
       : []
-    const automatic = shot.modelKey ? undefined : storyboardDefaultForTask(entries, kind === 'image' ? 'image_edit' : 'image_to_video', { duration: shot.durationSec })
+    const automatic = shot.modelKey ? undefined : storyboardReferenceDefault(entries, kind, { duration: shot.durationSec })
     const entry = shot.modelKey
       ? pickImplicitVendorMatch(sameModel, candidate => candidate.vendor, orderedVendorKeys)
       : entries.find(candidate => candidate.kind === kind && candidate.modelId === automatic?.modelKey && candidate.vendor === automatic?.modelVendor)
@@ -91,7 +91,14 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
       vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: automatic?.variantId ?? shot.variantId, modelId: entry.modelId } })
     const modes = archetype?.modes.filter(mode => entry.modes.some(candidate => candidate.modeId === mode.id)) ?? []
     const referenceModes = modes.filter(mode => mode.slots.some(slot => slot.kind === 'image_ref' || slot.kind === 'first_frame'))
-    if (!referenceModes.length) return shot
+    if (!referenceModes.length) {
+      // 这个型号收不了图：参考照样摆在这一镜上（行上点名说用不上），换成能收图的型号就带上。
+      const bound = bindingsOf(shot.referenceBindings, 'image_ref')
+      const onRow = new Set(Object.values(shot.referenceBindings ?? {}).flat().map(binding => binding.url))
+      const missing = anchors.filter(anchor => !onRow.has(anchor.referenceUrl!)).map(anchor => ({ url: anchor.referenceUrl!, name: anchor.name, anchorId: anchor.id,
+        ...(anchor.referenceSourceNodeId ? { sourceNodeId: anchor.referenceSourceNodeId } : {}) }))
+      return modes.length && missing.length ? { ...shot, referenceBindings: { ...shot.referenceBindings, image_ref: [...bound, ...missing] } } : shot
+    }
     // The model may put an anchor in an edge-named/unknown bucket. Only an
     // exact anchor-id + URL proof allows rebinding it; authored declared slots
     // and unrelated unknown inputs retain their original semantics.

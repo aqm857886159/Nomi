@@ -372,6 +372,11 @@ function hasNativeSnapshotBridge(): boolean {
   return typeof getDesktopBridge()?.modelCatalog?.snapshot === 'function'
 }
 
+/** 读到一半目录又变了（他换了型号、接了新家）：等新的那份到，别交回一个空的——拿到空的调用方会当成「这个型号不在目录里」。 */
+function supersededSnapshot(): Promise<RendererCatalogSnapshot | null> | RendererCatalogSnapshot {
+  return currentLiveSnapshot() ?? hydrateModelCatalog()
+}
+
 export async function hydrateModelCatalog(
   options: { force?: boolean } = {},
 ): Promise<RendererCatalogSnapshot | null> {
@@ -394,7 +399,7 @@ export async function hydrateModelCatalog(
     try {
       if (hasNativeSnapshotBridge()) {
         const dto = await getWorkbenchModelCatalogSnapshot()
-        if (generation !== store.generation) return currentLiveSnapshot()
+        if (generation !== store.generation) return supersededSnapshot()
         if (dto) {
           if (dto.revision < store.lastAppliedMainRevision) return currentLiveSnapshot()
           store.lastAppliedMainRevision = Math.max(store.lastAppliedMainRevision, dto.revision)
@@ -418,7 +423,7 @@ export async function hydrateModelCatalog(
           return currentLiveSnapshot()?.health ?? null
         }),
       ])
-      if (generation !== store.generation) return currentLiveSnapshot()
+      if (generation !== store.generation) return supersededSnapshot()
 
       store.bucketErrors.clear()
       store.healthError = healthFailure
@@ -436,7 +441,7 @@ export async function hydrateModelCatalog(
         mappingsResolved: true,
       })
     } catch (caught: unknown) {
-      if (generation !== store.generation) return currentLiveSnapshot()
+      if (generation !== store.generation) return supersededSnapshot()
       const error = normalizeCatalogLoadError(caught)
       store.state = store.lastGoodSnapshot
         ? { status: 'failed', error, stale: store.lastGoodSnapshot }

@@ -82,6 +82,17 @@ export function storyboardDefaultForTask(
   }
 }
 
+/**
+ * 带着参考图的一镜：先要能收参考图的型号；一个都没有就退到只会文字的那个。
+ * 参考图照样摆在那一镜上、行上点名说用不上，不能因此整份方案交不进来。
+ */
+export function storyboardReferenceDefault(
+  entries: readonly AgentModelEntry[], kind: 'image' | 'video', parameters: Record<string, unknown> = {}, recommendations?: GenerationRecommendationSnapshot | null,
+): StoryboardDefaultChoice {
+  const taking = storyboardDefaultForTask(entries, kind === 'image' ? 'image_edit' : 'image_to_video', parameters, recommendations)
+  return taking.modelKey ? taking : storyboardDefaultForTask(entries, kind === 'image' ? 'text_to_image' : 'text_to_video', parameters, recommendations)
+}
+
 /** No row task supplied: prefer the media's primary task, then its secondary task. */
 async function resolveStoryboardDefault(tasks: readonly GenerationDefaultTaskKind[], parameters: Record<string, unknown>): Promise<StoryboardDefaultChoice> {
   let entries: AgentModelEntry[]

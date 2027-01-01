@@ -340,8 +340,9 @@ export async function applyCanvasToolCall(
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
     const { plan: parsedPlan, notes: modeNotes } = await settlePlanModes(await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan), sourceDesign?.plan, sourceDesign?.id)
+    // 目录最后等：它到手就当场挑，中间不再隔一次别的等待（隔了目录又可能换掉）。
     const plan = hasRealCharacterReferences(parsedPlan)
-      ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
+      ? await getVendorPreference().then(async ({ orderedVendorKeys }) => normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), orderedVendorKeys))
       : parsedPlan
     const store = useWorkbenchStore.getState()
     const currentDocument = store.workbenchDocuments.find(document => document.id === targetDocumentId)
