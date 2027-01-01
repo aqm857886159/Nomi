@@ -1,4 +1,5 @@
 // 老参考列表只在当前画布卡仍显示同一份素材时迁成连线。历史版本或已删来源仍按保存的引用读取。
+// 「同一张图接到同一张卡当参考只有一条线」也归这里：补线前认已经连着的，盘上早先补重了的读出来时并掉。
 import type { GenerationCanvasEdge, GenerationCanvasNode } from './generationCanvasTypes'
 import { connectNodes } from './graphOps'
 import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
@@ -26,36 +27,43 @@ export type ReferenceImageUrlsMigration = {
   metaKept: number
 }
 
+/** 当参考用的线。首帧、尾帧线是另一种用途；接在指定输入口上的线（targetParamKey）也不算。 */
+const REFERENCE_LINE_MODES: ReadonlySet<string> = new Set(['reference', 'character_ref', 'style_ref', 'composition_ref'])
+const isReferenceLine = (edge: GenerationCanvasEdge) => !edge.targetParamKey && REFERENCE_LINE_MODES.has(edge.mode ?? 'reference')
+
 /**
- * 迁移闸用的预判：是否存在「能反查到画布内源节点」的 meta.referenceImageUrls。
- * 反查口径与 migrateReferenceImageUrlsToEdges 同一套（本文件是唯一 owner）——V51→V60
- * 迁移闸缺了它会把「其余字段干净、只剩数组参考」的记录误判 alreadyMigrated，永不收敛。
+ * 早先打开项目时给已经连着「参考」线的图又补了一条「角色参考」线：只留他自己那条。
+ * 别的组合（角色 + 风格、首帧 + 参考）是两种用途，不动。
  */
-export function hasMigratableReferenceImageUrls(nodes: readonly GenerationCanvasNode[]): boolean {
-  const sourceFor = currentSources(nodes)
-  for (const node of nodes) {
-    if (hasIndexedStoryboardFrames(node.meta)) continue
-    const raw = node.meta?.referenceImageUrls
-    if (!Array.isArray(raw) || raw.length === 0) continue
-    for (const value of raw) {
-      const url = typeof value === 'string' ? value.trim() : ''
-      const sourceId = url ? sourceFor(url) : undefined
-      if (sourceId && sourceId !== node.id) return true
-    }
-  }
-  return false
+function withoutRepeatedLines(
+  nodes: readonly GenerationCanvasNode[],
+  edges: GenerationCanvasEdge[],
+  pairOf: (edge: GenerationCanvasEdge) => string,
+): GenerationCanvasEdge[] {
+  const indexed = new Set(nodes.filter(node => hasIndexedStoryboardFrames(node.meta)).map(node => node.id))
+  const taken = new Set(edges.filter(edge => isReferenceLine(edge) && (edge.mode ?? 'reference') === 'reference').map(pairOf))
+  const kept = edges.filter((edge) => {
+    if (edge.mode !== 'character_ref' || edge.targetParamKey || indexed.has(edge.target)) return true
+    const pair = pairOf(edge)
+    if (taken.has(pair)) return false
+    taken.add(pair)
+    return true
+  })
+  return kept.length === edges.length ? edges : kept
 }
 
 /**
- * 把所有节点 meta.referenceImageUrls 里「能反查到源节点」的 URL 还原成有序 character_ref 边。
- * 返回新的 nodes（被迁移节点的 meta.referenceImageUrls 清掉已建边的 URL）+ 新 edges。
- * 无任何可迁移 URL → 原样返回（edgesCreated=0）。
+ * 把所有节点 meta.referenceImageUrls 里「能反查到源节点」的 URL 还原成有序 character_ref 边；那张图已经有
+ * 参考线连着的，只从列表里清掉。盘上重复的线在这里并回一条。打开项目和接上没存完的那几笔都过这一处，只改内存。
+ * 没有可改的 → nodes / edges 原样返回（调用方按引用判）。
  */
 export function migrateReferenceImageUrlsToEdges(
   nodes: readonly GenerationCanvasNode[],
   edges: readonly GenerationCanvasEdge[],
 ): ReferenceImageUrlsMigration {
   const sourceFor = currentSources(nodes)
+  const assetOfNode = new Map(nodes.map(node => [node.id, nodeReferenceAssetId(node) ?? node.id]))
+  const pairOf = (edge: { source: string; target: string }) => JSON.stringify([assetOfNode.get(edge.source) ?? edge.source, edge.target])
 
   let nextEdges: GenerationCanvasEdge[] = [...edges]
   let edgesCreated = 0
@@ -80,10 +88,11 @@ export function migrateReferenceImageUrlsToEdges(
         metaKept += 1
         continue
       }
-      const before = nextEdges
+      // 这张图已经有参考线接到这张卡上（从它自己或它的复制卡）→ URL 已经表达为线，只丢 meta。
+      const pair = pairOf({ source: sourceId, target: node.id })
+      if (nextEdges.some(edge => isReferenceLine(edge) && pairOf(edge) === pair)) continue
       nextEdges = connectNodes(nextEdges, sourceId, node.id, 'character_ref')
-      // connectNodes 去重：已有 (source,target,character_ref) 边 → 引用不变（幂等），URL 已表达为边，丢 meta。
-      if (nextEdges !== before) edgesCreated += 1
+      edgesCreated += 1
     }
 
     if (keep.length === raw.length) return node // 没有任何 URL 被迁走（含全部反查不到）
@@ -95,10 +104,11 @@ export function migrateReferenceImageUrlsToEdges(
   })
 
   // 无任何节点 meta 变更 → 返回原 nodes 引用（调用方据引用相等判幂等，不误写盘）。
-  // 同理 edges：无新边 → 返回原 edges 引用。
+  // 同理 edges：没补也没并 → 返回原 edges 引用。
+  const lines = withoutRepeatedLines(nodes, edgesCreated > 0 ? nextEdges : (edges as GenerationCanvasEdge[]), pairOf)
   return {
     nodes: anyNodeChanged ? mappedNodes : (nodes as GenerationCanvasNode[]),
-    edges: edgesCreated > 0 ? nextEdges : (edges as GenerationCanvasEdge[]),
+    edges: lines,
     edgesCreated,
     metaKept,
   }

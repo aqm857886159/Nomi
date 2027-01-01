@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { migrateReferenceImageUrlsToEdges } from './referenceImageUrlsToEdges'
+import { migrateProjectV51ToV60 } from '../../project/projectV51ToV60Migration'
+import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from './generationCanvasTypes'
 
 // 迁移：旧项目数组参考存 meta.referenceImageUrls（有序、不画线）→ 有序 character_ref 边。
@@ -89,5 +91,17 @@ describe('migrateReferenceImageUrlsToEdges', () => {
     expect(result.edgesCreated).toBe(0)
     expect(result.nodes).toBe(nodes)
     expect(result.edges).toBe(edges)
+  })
+})
+
+describe('盘上早先补重了的线', () => {
+  it('同一张图的「参考」和「角色参考」只留他自己那条；角色加风格是两种用途，不动', () => {
+    const nodes = [imgNode('a', 'https://cdn/a.png'), imgNode('b', 'https://cdn/b.png'), { ...omni('dst', []), meta: {} }]
+    const line = (source: string, mode: GenerationCanvasEdge['mode'], order: number) =>
+      ({ id: `${source}-${order}`, source, target: 'dst', mode, order }) as GenerationCanvasEdge
+    const edges = [line('a', 'reference', 0), line('b', 'style_ref', 1), line('a', 'character_ref', 2), line('b', 'character_ref', 3)]
+    const record = { payload: { generationCanvas: { nodes, edges, groups: [] } } } as unknown as WorkbenchProjectRecordV1
+    const opened = migrateProjectV51ToV60(record).record.payload.generationCanvas.edges
+    expect(opened).toEqual([edges[0], edges[1], edges[3]])
   })
 })
