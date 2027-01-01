@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetComfyuiCapabilitiesForTest } from "./comfyui/capabilityStore";
-import { probeComfyuiSystemStats } from "./comfyuiProbe";
+import { probeComfyuiConnection, probeComfyuiSystemStats } from "./comfyuiProbe";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -49,5 +49,40 @@ describe("ComfyUI system probe", () => {
       version: undefined,
       protocol: "compatibility",
     });
+  });
+});
+
+describe("configured ComfyUI connection probe", () => {
+  it("checks the configured instance and requires ComfyUI system stats", async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ system: { python_version: "3.12" }, devices: [] }))
+      .mockResolvedValueOnce(Response.json({ status: "ok" }));
+    await expect(probeComfyuiConnection("http://first.invalid:8188/comfy/", { fetchImpl }))
+      .resolves.toEqual({ status: "ready" });
+    await expect(probeComfyuiConnection("http://second.invalid:8188", { fetchImpl }))
+      .resolves.toEqual({ status: "unknown" });
+    expect(fetchImpl.mock.calls).toEqual([
+      ["http://first.invalid:8188/comfy/system_stats", { method: "GET", redirect: "error", signal: expect.any(AbortSignal) }],
+      ["http://second.invalid:8188/system_stats", { method: "GET", redirect: "error", signal: expect.any(AbortSignal) }],
+    ]);
+  });
+
+  it("distinguishes refusal from a timeout or an HTTP error", async () => {
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }))
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockResolvedValueOnce(new Response("missing", { status: 404 }));
+    const base = "http://isolated.invalid:8188";
+    await expect(probeComfyuiConnection(base, { fetchImpl })).resolves.toEqual({ status: "unreachable" });
+    await expect(probeComfyuiConnection(base, { fetchImpl })).resolves.toEqual({ status: "unknown" });
+    await expect(probeComfyuiConnection(base, { fetchImpl })).resolves.toEqual({ status: "unknown" });
+  });
+
+  it("does not send requests for an empty or credentialed address", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(probeComfyuiConnection("", { fetchImpl })).resolves.toEqual({ status: "unknown" });
+    await expect(probeComfyuiConnection("https://user:password@isolated.invalid", { fetchImpl }))
+      .resolves.toEqual({ status: "unknown" });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

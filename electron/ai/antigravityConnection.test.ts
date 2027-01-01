@@ -125,6 +125,7 @@ describe("Antigravity connection state", () => {
 describe("official CLI model discovery TSV", () => {
   it("closes unused stdin so model discovery can terminate", async () => {
     const found = await probeAntigravity(undefined, {
+      platform: "linux", // Only spawn the local Node fixture. The product Windows guard still applies.
       invocation: { command: process.execPath, args: [path.resolve("electron/ai/fixtures/antigravity.mjs"), "discovery", "."] },
       env: process.env,
     });

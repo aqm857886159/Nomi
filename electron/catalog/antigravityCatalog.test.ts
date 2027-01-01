@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { projectAntigravityModels, antigravityImageMappings } from "./antigravityCatalog";
+import { projectAntigravityModels, antigravityImageMappings, syncAntigravityCatalog } from "./antigravityCatalog";
 import type { AntigravityConnectionStatus } from "../shared/antigravity";
+
+import { buildWorld } from "../../tests/world";
+import { readCatalog } from "./catalogStore";
 
 const status: AntigravityConnectionStatus = {
   state: "unverified", checkedAt: 1, loginCommand: "agy", version: "1.1.21",
@@ -40,4 +43,20 @@ describe("Antigravity discovered catalog", () => {
     expect(mappings[0]).toMatchObject({ enabled: true, taskKind: "text_to_image", create: { process: { parser: "antigravity-cli-image" } } });
     expect(mappings[1]).toMatchObject({ enabled: false, taskKind: "image_edit", create: { body: { reference_images: "{{request.params.reference_images}}" } } });
   });
+});
+
+it("does not write catalog rows if discovery changes during the lazy catalog import", async () => {
+  const world = buildWorld({ builtinSeeds: false, projects: [] });
+  const restore = world.activate();
+  try {
+    let current = true;
+    const writing = syncAntigravityCatalog(status, () => current);
+    current = false;
+    await writing;
+    expect(readCatalog().models).toEqual([]);
+    expect(readCatalog().mappings).toEqual([]);
+  } finally {
+    restore();
+    world.cleanup();
+  }
 });

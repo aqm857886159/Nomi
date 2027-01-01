@@ -157,18 +157,27 @@ export class AntigravityConnection {
     if (check) this.checks.push(check);
   }
 
-  async status(): Promise<AntigravityConnectionStatus> {
+  async status(publish?: (status: AntigravityConnectionStatus, isCurrent: () => boolean) => Promise<unknown>): Promise<AntigravityConnectionStatus> {
     if (this.active) return this.state("unverified", "ANTIGRAVITY_TEST_ACTIVE");
     const revision = ++this.revision;
+    const isCurrent = () => revision === this.revision;
+    const superseded = () => ({ ...this.state("unverified"), checks: [] });
+    let status: AntigravityConnectionStatus;
     try {
       const discovery = await this.deps.probe();
-      if (revision === this.revision) this.discovered(discovery);
-      return this.state(this.canEnable() ? "ready" : "unverified");
+      if (!isCurrent()) return superseded();
+      this.discovered(discovery);
+      status = this.state(this.canEnable() ? "ready" : "unverified");
     } catch (error) {
-      if (revision !== this.revision) return this.state("unverified");
+      if (!isCurrent()) return superseded();
       this.checks = []; this.models = [];
-      return this.error(error);
+      status = this.error(error);
     }
+    if (publish) {
+      await publish(status, isCurrent);
+      if (!isCurrent()) return superseded();
+    }
+    return status;
   }
 
   async test(value?: AntigravityTestRequest): Promise<AntigravityConnectionStatus> {

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isKnownLocalTextEndpoint,
   probeLocalTextEndpoints,
+  probeLocalTextModelList,
   localTextBaseUrl,
   candidatesFromEnv,
   type LocalTextRuntimeCandidate,
@@ -28,6 +29,8 @@ async function startStub(options: StubOptions): Promise<{ port: number; close: (
   const server = http.createServer((req, res) => {
     options.onAuthHeader?.(req.headers.authorization);
     res.setHeader("Content-Type", "application/json");
+    // Keep the shutdown test on a fresh connection after closing its listener.
+    res.setHeader("Connection", "close");
     if (req.url === "/v1/models") {
       if (options.models === null) return res.end("<!doctype html><html>not a list</html>");
       const list = options.models ?? ["llama3.1"];
@@ -71,11 +74,8 @@ describe("本地文本端点探测（真 HTTP stub）", () => {
   });
 
   it("没开服务时安静返回空 hits（不报错）", async () => {
-    // 用一个几乎不可能被占用的端口，且短超时。
-    const result = await probeLocalTextEndpoints({
-      candidates: [{ id: "ollama", label: "Ollama", port: 59_999, homepage: "x" }],
-      timeoutMs: 300,
-    });
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }));
+    const result = await probeLocalTextEndpoints({ candidates: [candidateFor(59_999)], fetchImpl });
     expect(result.hits).toEqual([]);
   });
 
@@ -120,17 +120,21 @@ describe("NOMI_LOCAL_TEXT_PROBE_BASE_URLS env 覆盖（走查把探测指向 stu
     expect(parsed?.[0].baseUrlOverride).toBe("http://127.0.0.1:59123/v1");
   });
 
-  it("env 覆盖下真的探到 stub（不占用真实端口）", async () => {
+  it("env 覆盖下探到本轮 stub，停止监听后复查连接失败", async () => {
     const stub = await startStub({ models: ["env-model"] });
-    servers.push(stub);
-    vi.stubEnv("NOMI_LOCAL_TEXT_PROBE_BASE_URLS", `http://127.0.0.1:${stub.port}/v1`);
+    const baseUrl = localTextBaseUrl("127.0.0.1", stub.port);
+    vi.stubEnv("NOMI_LOCAL_TEXT_PROBE_BASE_URLS", baseUrl);
     try {
       const result = await probeLocalTextEndpoints();
       expect(result.hits).toHaveLength(1);
       expect(result.hits[0].models).toEqual(["env-model"]);
+      await expect(probeLocalTextModelList(baseUrl)).resolves.toEqual({
+        status: "ready", models: ["env-model"], complete: true,
+      });
     } finally {
-      vi.stubEnv("NOMI_LOCAL_TEXT_PROBE_BASE_URLS", undefined);
+      await stub.close();
     }
+    await expect(probeLocalTextModelList(baseUrl)).resolves.toEqual({ status: "unreachable" });
   });
 });
 
@@ -156,9 +160,10 @@ describe("本地文本能力预检（真 HTTP stub）", () => {
   });
 
   it("端点跑不通 → 判定探不出（unknown），不假装知道", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }));
     const r = await probeLocalTextCapability(
       { baseUrl: localTextBaseUrl("127.0.0.1", 59_998), modelId: "m" },
-      { timeoutMs: 300 },
+      { fetchImpl },
     );
     expect(r.verdict).toBe("unknown");
     expect(r.detail).toBeTruthy();
@@ -170,5 +175,42 @@ describe("本地文本能力预检（真 HTTP stub）", () => {
     servers.push(stub);
     await probeLocalTextCapability({ baseUrl: localTextBaseUrl("127.0.0.1", stub.port), modelId: "m" });
     expect(seen).toBeUndefined();
+  });
+});
+
+describe("configured local text connection probe", () => {
+  it("queries only the configured local model list and reports partial results", async () => {
+    const base = "http://127.0.0.1:11434/v1";
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ object: "list", data: [{ id: "selected-model" }] }))
+      .mockResolvedValueOnce(Response.json({ data: [{ id: "other-model" }], next: "https://other.invalid/models" }))
+      .mockResolvedValueOnce(Response.json({ object: "list", data: [] }));
+    await expect(probeLocalTextModelList(base, { fetchImpl }))
+      .resolves.toEqual({ status: "ready", models: ["selected-model"], complete: true });
+    await expect(probeLocalTextModelList(base, { fetchImpl }))
+      .resolves.toEqual({ status: "ready", models: ["other-model"], complete: false });
+    await expect(probeLocalTextModelList(base, { fetchImpl }))
+      .resolves.toEqual({ status: "ready", models: [], complete: true });
+    expect(fetchImpl.mock.calls).toEqual(Array.from({ length: 3 }, () => [
+      `${base}/models`, { method: "GET", redirect: "error", signal: expect.any(AbortSignal) },
+    ]));
+  });
+
+  it("distinguishes refusal from a timeout or a non-list response", async () => {
+    const base = "http://127.0.0.1:11434/v1";
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } }))
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockResolvedValueOnce(new Response("<!doctype html>"));
+    await expect(probeLocalTextModelList(base, { fetchImpl })).resolves.toEqual({ status: "unreachable" });
+    await expect(probeLocalTextModelList(base, { fetchImpl })).resolves.toEqual({ status: "unknown" });
+    await expect(probeLocalTextModelList(base, { fetchImpl })).resolves.toEqual({ status: "unknown" });
+  });
+
+  it("does not query addresses outside the local text discovery candidates", async () => {
+    const fetchImpl = vi.fn<typeof fetch>();
+    await expect(probeLocalTextModelList("https://unconfigured.invalid/v1", { fetchImpl }))
+      .resolves.toEqual({ status: "unknown" });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

@@ -123,9 +123,13 @@ export function antigravityImageMappings(status: AntigravityConnectionStatus): M
   }));
 }
 
-export async function syncAntigravityCatalog(status: AntigravityConnectionStatus): Promise<void> {
+export async function syncAntigravityCatalog(
+  status: AntigravityConnectionStatus,
+  isCurrent?: () => boolean,
+): Promise<void> {
   if (!status.models.length) return;
   const { readCatalog, mutateCatalog } = await import("./catalogStore");
+  if (isCurrent && !isCurrent()) return;
   const previous = readCatalog();
   const models = projectAntigravityModels(status, previous.models);
   mutateCatalog((tx) => {

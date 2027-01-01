@@ -9,7 +9,8 @@
 // 用 appFetch（undici，不认系统代理）直连 127.0.0.1——对本地服务正是要的，不被 Clash 等代理绕开
 // （同 comfyuiProbe.ts 的选择）。
 import { appFetch } from "../appFetch";
-import { parseModelListResponse } from "../ai/onboarding/modelListResponse";
+import { parseModelListPage } from "../ai/onboarding/modelListResponse";
+import { readOnlyConnectionFailureStatus, type ReadOnlyConnectionStatus } from "../networkErrorDetails";
 
 /** 一个可探测的本地运行时候选（端口 + 展示名 + 官网，供 UI 提示与安装引导）。 */
 export type LocalTextRuntimeCandidate = {
@@ -94,26 +95,47 @@ export function candidatesFromEnv(raw: string | undefined): LocalTextRuntimeCand
 
 const RUNTIME_HOMEPAGES_OLLAMA = "https://ollama.com/download";
 
-/** 探一个候选端口：GET {baseUrl}/models，解析得出列表才算命中。任何失败（连不上/超时/非列表）都安静返回 null。 */
-async function probeOneEndpoint(
-  candidate: LocalTextRuntimeCandidate,
-  deps: Required<Pick<LocalTextProbeDeps, "fetchImpl" | "timeoutMs" | "host">>,
-): Promise<LocalTextEndpointHit | null> {
-  const baseUrl = baseUrlOf(candidate, deps.host);
+type LocalTextModelListProbe =
+  | { status: "ready"; models: string[]; complete: boolean }
+  | { status: Exclude<ReadOnlyConnectionStatus, "ready"> };
+
+async function readLocalTextModelList(
+  baseUrl: string,
+  { fetchImpl = appFetch, timeoutMs = 1200 }: Pick<LocalTextProbeDeps, "fetchImpl" | "timeoutMs">,
+  redirect?: RequestRedirect,
+): Promise<LocalTextModelListProbe> {
   try {
-    // 本地无鉴权：不带 Authorization 头（有的本地服务对空 Bearer 直接拒——见 builtinOpenAiCompatibleDraft.ts:73）。
-    const res = await deps.fetchImpl(`${baseUrl}/models`, {
+    // Local runtimes use an unauthenticated GET. Some reject even an empty Bearer header.
+    const response = await fetchImpl(`${baseUrl}/models`, {
       method: "GET",
-      signal: AbortSignal.timeout(deps.timeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect,
     });
-    if (!res.ok) return null;
-    const body = await res.text();
-    const models = parseModelListResponse(body);
-    if (models === null) return null; // 不是合法模型列表（可能 SPA 200 回了 HTML）→ 不算命中
-    return { id: candidate.id, label: candidate.label, baseUrl, models };
-  } catch {
-    return null; // 连不上/超时：本地服务没开，安静跳过
+    if (!response.ok) return { status: "unknown" };
+    const page = parseModelListPage(await response.text());
+    if (!page.ok) return { status: "unknown" };
+    return { status: "ready", models: page.models, complete: !page.next && !page.afterId };
+  } catch (error) {
+    return { status: readOnlyConnectionFailureStatus(error) };
   }
+}
+
+/** Check one previously configured discovery address. A partial list only proves IDs it contains. */
+export async function probeLocalTextModelList(
+  baseUrl: string,
+  deps: Pick<LocalTextProbeDeps, "fetchImpl" | "timeoutMs"> = {},
+): Promise<LocalTextModelListProbe> {
+  const base = baseUrl.trim().replace(/\/+$/, "");
+  if (!isKnownLocalTextEndpoint(base)) return { status: "unknown" };
+  return readLocalTextModelList(base, deps, "error");
+}
+
+/** 探一个候选端口：没拿到模型列表就安静跳过。 */
+async function probeOneEndpoint(candidate: LocalTextRuntimeCandidate, deps: LocalTextProbeDeps): Promise<LocalTextEndpointHit | null> {
+  const baseUrl = baseUrlOf(candidate, deps.host ?? "127.0.0.1");
+  const result = await readLocalTextModelList(baseUrl, deps);
+  if (result.status !== "ready") return null;
+  return { id: candidate.id, label: candidate.label, baseUrl, models: result.models };
 }
 
 const knownCandidates = () => candidatesFromEnv(process.env.NOMI_LOCAL_TEXT_PROBE_BASE_URLS) ?? LOCAL_TEXT_RUNTIME_CANDIDATES;
@@ -130,11 +152,6 @@ export function isKnownLocalTextEndpoint(baseUrl: string): boolean {
  */
 export async function probeLocalTextEndpoints(deps: LocalTextProbeDeps = {}): Promise<LocalTextProbeResult> {
   const candidates = deps.candidates ?? knownCandidates();
-  const resolved = {
-    fetchImpl: deps.fetchImpl ?? appFetch,
-    timeoutMs: deps.timeoutMs ?? 1200,
-    host: deps.host ?? "127.0.0.1",
-  };
-  const results = await Promise.all(candidates.map((candidate) => probeOneEndpoint(candidate, resolved)));
+  const results = await Promise.all(candidates.map((candidate) => probeOneEndpoint(candidate, deps)));
   return { hits: results.filter((hit): hit is LocalTextEndpointHit => hit !== null) };
 }

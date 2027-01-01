@@ -7,6 +7,14 @@ const NETWORK_CODES = new Set([
   'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'ERR_TLS_CERT_ALTNAME_INVALID',
 ]);
 
+export type ReadOnlyConnectionStatus = "ready" | "unreachable" | "unknown";
+
+/** Timeout, redirects, and ambiguous transport failures do not prove the instance is down. */
+export function readOnlyConnectionFailureStatus(error: unknown): Exclude<ReadOnlyConnectionStatus, "ready"> {
+  const code = networkFailureDetails(error)?.code;
+  return code === "ECONNREFUSED" || code === "EHOSTUNREACH" || code === "ENETUNREACH" ? "unreachable" : "unknown";
+}
+
 /** Inspect causes, not SDK-specific error classes. Never stringify arbitrary error objects. */
 export function networkFailureDetails(error: unknown): { code?: string; message: string } | undefined {
   const pending: unknown[] = [error];

@@ -11,23 +11,27 @@ export function registerAntigravityIpc(): void {
   let active: { owner: number; promise: Promise<AntigravityConnectionStatus> } | undefined;
   let completed: { owner: number; status: AntigravityConnectionStatus } | undefined;
   registerQuitDrain("antigravity-connection", async () => {
-    if (!active) return;
     antigravityConnection.cancel();
-    await active.promise.catch(() => undefined);
+    await active?.promise.catch(() => undefined);
   }, { required: true, timeoutMs: 2500 });
   const initialize = () => {
     if (initialized) return;
     initialized = true;
     antigravityConnection.restore(readAntigravityEvidence());
   };
-  const persist = async (status: AntigravityConnectionStatus) => {
+  const persist = async (status: AntigravityConnectionStatus, isCurrent?: () => boolean) => {
+    if (isCurrent && !isCurrent()) return status;
     writeAntigravityEvidence(status.checks ?? []);
-    await syncAntigravityCatalog(status);
+    await syncAntigravityCatalog(status, isCurrent);
     return status;
   };
   ipcMain.handle("nomi:antigravity:status", async (event) => {
-    assertTrustedSender(event); initialize();
-    return persist(await antigravityConnection.status());
+    assertTrustedSender(event);
+    if (isQuitRequested()) throw new Error("ANTIGRAVITY_SHUTTING_DOWN");
+    // A test holds the write boundary until both its native work and persistence settle.
+    if (active) return active.promise;
+    initialize();
+    return antigravityConnection.status((status, isCurrent) => persist(status, () => !isQuitRequested() && isCurrent()));
   });
   ipcMain.handle("nomi:antigravity:test", async (event, value: unknown) => {
     assertTrustedSender(event);

@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { JsonRecord } from "../jsonUtils";
 import { contentTypeFromPath } from "../assets/assetPaths";
@@ -13,6 +13,14 @@ import { materializeAssets, toUrlList } from "./dreaminaInputFiles";
 
 type CodexFinishedOutput = { code: number; stdout: string; stderr: string };
 type CodexSpawnInvocation = { command: string; args: string[] };
+
+export type CodexLoginStatus = {
+  status: "chatgpt" | "not-installed" | "not-logged-in" | "api-key-only" | "other-login" | "unknown" | "timeout";
+};
+
+const CODEX_NOT_INSTALLED = "未找到 Codex CLI（codex）。请确认本机已安装并登录（npm i -g @openai/codex 后运行 codex login），或设置 CODEX_BIN 指向可执行文件。";
+const CODEX_STATUS_TIMEOUT_MS = 3_000;
+const CODEX_STATUS_MAX_OUTPUT_BYTES = 8_192;
 
 type CodexImageInput = {
   readonly beforeDispatch?: () => void;
@@ -91,8 +99,7 @@ function codexInstallDirs(platform: NodeJS.Platform, home: string): string[] {
   ];
 }
 
-/** GUI Electron 的 PATH 极简（同 dreaminaCli 的坑）：mac 从 Finder 启动不含用户 shell PATH，
- *  裸 spawn("codex") 必 ENOENT——先探已知安装位拿绝对路径，探不到再回退裸名 + spawn 时补 PATH。 */
+/** Finder 启动的 GUI 不继承完整 PATH，先找已知安装位再查 PATH。 */
 export function candidateCodexBins(platform: NodeJS.Platform = process.platform, home: string = os.homedir()): string[] {
   if (platform === "win32") {
     return [
@@ -106,13 +113,30 @@ export function candidateCodexBins(platform: NodeJS.Platform = process.platform,
   return [...codexInstallDirs(platform, home).map((dir) => path.join(dir, "codex")), "codex"];
 }
 
-function resolveCodexBin(): string {
-  const override = (process.env.CODEX_BIN || "").trim();
-  if (override && existsSync(override)) return override;
-  for (const candidate of candidateCodexBins()) {
-    if (candidate.includes(path.sep) && existsSync(candidate)) return candidate;
+function isCodexExecutable(candidate: string): boolean {
+  if (!path.isAbsolute(candidate)) return false;
+  try {
+    if (!statSync(candidate).isFile()) return false;
+    if (process.platform !== "win32") accessSync(candidate, constants.X_OK);
+    return true;
+  } catch {
+    return false;
   }
-  return process.platform === "win32" ? "codex.cmd" : "codex";
+}
+
+/** Login status and image execution must select the same concrete CLI. */
+function resolveCodexBin(): string | undefined {
+  const override = (process.env.CODEX_BIN || "").trim();
+  if (isCodexExecutable(override)) return override;
+  const candidates = candidateCodexBins();
+  const known = candidates.find(isCodexExecutable);
+  if (known) return known;
+  const dirs = (process.env.PATH || "").split(path.delimiter).filter((dir) => path.isAbsolute(dir));
+  for (const name of candidates) {
+    if (!/^codex(?:\.cmd|\.exe)?$/i.test(name)) continue;
+    const installed = dirs.map((dir) => path.join(dir, name)).find(isCodexExecutable);
+    if (installed) return installed;
+  }
 }
 
 /** codex 子进程 env：把已知安装位并进 PATH 兜底（裸名回退时也能命中终端里装的 codex）。 */
@@ -404,6 +428,63 @@ export function buildCodexSpawnInvocation(bin: string, args: string[], platform 
   };
 }
 
+function prepareCodexSpawn(bin: string, args: string[]): (CodexSpawnInvocation & { windowsVerbatimArguments: boolean }) | undefined {
+  const invocation = buildCodexSpawnInvocation(bin, args);
+  const wrapped = needsCmdWrapper(bin);
+  if (!wrapped) return { ...invocation, windowsVerbatimArguments: false };
+  // cmd.exe can expand variables even inside quotes. Resolve the shell outside PATH and cwd.
+  const systemRoot = process.env.SystemRoot || "";
+  if (/[%!"\r\n]/.test(bin) || !path.isAbsolute(systemRoot)) return;
+  return { ...invocation, command: path.join(systemRoot, "System32", invocation.command), windowsVerbatimArguments: true };
+}
+
+function parseCodexLoginStatus(code: number, stdout: string, stderr: string): CodexLoginStatus {
+  // CLI reference documents the exit status. The marker strings are from upstream cli/src/login.rs.
+  const lines = [stdout.trim(), stderr.trim()].filter(Boolean).join("\n").split(/\r?\n/);
+  const [marker, notice] = lines;
+  if (code === 1 && lines.length === 1 && marker === "Not logged in") return { status: "not-logged-in" };
+  if (code !== 0) return { status: "unknown" };
+  if (lines.length === 1 && marker === "Logged in using ChatGPT") return { status: "chatgpt" };
+  if (/^(?:Logged in using an API key|API key configured) - \S+$/.test(marker)
+    && (lines.length === 1 || (lines.length === 2 && notice === "Authentication is checked when you send a request."))) {
+    return { status: "api-key-only" };
+  }
+  if (marker === "Logged in using workload identity" || (lines.length === 1
+    && /^Logged in using (?:access token|personal access token|Amazon Bedrock API key|Amazon Bedrock AWS access keys)$/.test(marker))) {
+    return { status: "other-login" };
+  }
+  return { status: "unknown" };
+}
+
+/** Read-only auth mode. The bounded CLI output stays inside this call. */
+export async function probeCodexLoginStatus(): Promise<CodexLoginStatus> {
+  const bin = resolveCodexBin();
+  if (!bin) return { status: "not-installed" };
+  // Windows app aliases can activate the Store instead of running the installed CLI.
+  if (process.platform === "win32" && /[\\/]Microsoft[\\/]WindowsApps(?:[\\/]|$)/i.test(bin)) return { status: "unknown" };
+  const invocation = prepareCodexSpawn(bin, ["login", "status"]);
+  if (!invocation) return { status: "unknown" };
+  try {
+    return await new Promise<CodexLoginStatus>((resolve) => {
+      const child = execFile(invocation.command, invocation.args, {
+        cwd: os.tmpdir(), env: buildCodexSpawnEnv(), shell: false, windowsHide: true,
+        windowsVerbatimArguments: invocation.windowsVerbatimArguments, timeout: CODEX_STATUS_TIMEOUT_MS,
+        maxBuffer: CODEX_STATUS_MAX_OUTPUT_BYTES, killSignal: "SIGKILL",
+      }, (error, stdout, stderr) => {
+        if (!error) resolve(parseCodexLoginStatus(0, stdout, stderr));
+        else if (typeof error.code === "number") resolve(parseCodexLoginStatus(error.code, stdout, stderr));
+        else if (error.code === "ENOENT" && !existsSync(bin)) resolve({ status: "not-installed" });
+        else if (error.killed && error.signal === "SIGKILL" && !error.code) resolve({ status: "timeout" });
+        else resolve({ status: "unknown" });
+      });
+      child.stdin?.on("error", () => { /* The process callback reports the exit status. */ });
+      child.stdin?.end();
+    });
+  } catch {
+    return { status: "unknown" };
+  }
+}
+
 /** 生图调用失败的上游原话：FAIL_IMAGEGEN_ERROR 哨兵优先；模型没守哨兵时退回 codex
  *  imagegen 工具喂给模型的固定前缀 `image generation failed:`（源码 ext/image-generation/tool.rs）。
  *  stdout 是 JSONL，原话嵌在 agent_message 的 JSON 字符串里——遇引号/换行即止。 */
@@ -568,29 +649,35 @@ export async function startCodexImageOperation(input: CodexImageInput): Promise<
   const lastMessagePath = path.join(workDir, "last-message.txt");
   const startedAt = Date.now() - 1000;
   let imagePaths: string[];
+  let invocation: NonNullable<ReturnType<typeof prepareCodexSpawn>>;
+  let request: CodexImageJobRecord["request"];
   try {
     imagePaths = (await materializeAssets(toUrlList(input.referenceImages), workDir)).map((file) => file.filePath);
+    const bin = resolveCodexBin();
+    if (!bin) throw new Error(CODEX_NOT_INSTALLED);
+    const args = [
+      "-c", "service_tier='fast'",
+      "--enable", "image_generation",
+      "--ask-for-approval", "never",
+      "exec",
+      "--json",
+      "--ephemeral",
+      "--sandbox", "workspace-write",
+      "--skip-git-repo-check",
+      "-C", workDir,
+      "-o", lastMessagePath,
+      ...imagePaths.flatMap((imagePath) => ["-i", imagePath]),
+      "-",
+    ];
+    const prepared = prepareCodexSpawn(bin, args);
+    if (!prepared) throw new Error(CODEX_NOT_INSTALLED);
+    invocation = prepared;
+    request = { bin: path.basename(bin), args: args.slice(0, -1), prompt: input.prompt, imageCount: imagePaths.length };
     input.beforeDispatch?.();
   } catch (error) {
     try { rmSync(workDir, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
     throw error;
   }
-  const args = [
-    "-c", "service_tier='fast'",
-    "--enable", "image_generation",
-    "--ask-for-approval", "never",
-    "exec",
-    "--json",
-    "--ephemeral",
-    "--sandbox", "workspace-write",
-    "--skip-git-repo-check",
-    "-C", workDir,
-    "-o", lastMessagePath,
-    ...imagePaths.flatMap((imagePath) => ["-i", imagePath]),
-    "-",
-  ];
-  const bin = resolveCodexBin();
-  const request = { bin: path.basename(bin), args: args.slice(0, -1), prompt: input.prompt, imageCount: imagePaths.length };
   const jobId = `codex-${randomUUID()}`;
   const record: CodexImageJobRecord = {
     jobId,
@@ -611,11 +698,10 @@ export async function startCodexImageOperation(input: CodexImageInput): Promise<
   };
   persistJob(record);
 
-  const invocation = buildCodexSpawnInvocation(bin, args);
   const child = spawn(invocation.command, invocation.args, {
     cwd: workDir,
     windowsHide: true,
-    windowsVerbatimArguments: needsCmdWrapper(bin),
+    windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     env: buildCodexSpawnEnv(),
   });
   liveJobs.set(jobId, { child, record });
@@ -645,7 +731,7 @@ export async function startCodexImageOperation(input: CodexImageInput): Promise<
   child.on("error", (error) => {
     // ENOENT = 机器上定位不到 codex（GUI PATH 极简 + 安装位不在候选表）——给人话指引而不是裸报 spawn 错。
     const failure = (error as NodeJS.ErrnoException).code === "ENOENT"
-      ? "未找到 Codex CLI（codex）。请确认本机已安装并登录（npm i -g @openai/codex 后运行 codex login），或设置 CODEX_BIN 指向可执行文件。"
+      ? CODEX_NOT_INSTALLED
       : error.message || String(error);
     markJobFailed(jobId, failure);
     liveJobs.delete(jobId);
@@ -700,7 +786,7 @@ export async function queryCodexImageOperation(input: CodexImageQueryInput): Pro
       stderr: "",
       exitCode: null,
       error: "找不到 Codex 本地生图任务记录，无法重新拉取。请重新生成。",
-      request: { bin: path.basename(resolveCodexBin()), args: [], prompt: "", imageCount: 0 },
+      request: { bin: path.basename(resolveCodexBin() ?? "codex"), args: [], prompt: "", imageCount: 0 },
     };
     return { response: toProcessResponse(missing, "fail"), request: missing.request };
   }

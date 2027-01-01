@@ -6,9 +6,13 @@ const mocks = vi.hoisted(() => ({ handlers: new Map<string, Handler>(), guard: v
   status: vi.fn(), test: vi.fn(), cancel: vi.fn(), restore: vi.fn(), sync: vi.fn(), read: vi.fn(() => []), write: vi.fn() }));
 vi.mock("electron", () => ({ app: { on: (name: string, fn: (event: { preventDefault: () => void }) => void) => { if (name === "before-quit") mocks.onBeforeQuit = fn as () => void; else mocks.onWillQuit = fn; }, quit: mocks.quit }, ipcMain: { handle: (name: string, fn: Handler) => mocks.handlers.set(name, fn) } }));
 vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: mocks.guard }));
-vi.mock("./antigravityConnection", () => ({ antigravityConnection: mocks }));
+vi.mock("./antigravityConnection", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./antigravityConnection")>(),
+  antigravityConnection: mocks,
+}));
 vi.mock("../catalog/antigravityCatalog", () => ({ syncAntigravityCatalog: mocks.sync }));
 vi.mock("./antigravityEvidenceStore", () => ({ readAntigravityEvidence: mocks.read, writeAntigravityEvidence: mocks.write }));
+import { AntigravityConnection, type AntigravityDiscovery } from "./antigravityConnection";
 import { registerAntigravityIpc } from "./antigravityIpc";
 import { installQuitTeardown, resetQuitTeardownForTests } from "../quitTeardown";
 type OwnerEvent = { preventDefault: () => void };
@@ -46,7 +50,7 @@ it("binds cancellation to the initiating window and waits for process settlement
   finish(result);
   await Promise.all([pending, cancellation]);
   expect(mocks.cancel).toHaveBeenCalledOnce();
-  expect(mocks.sync).toHaveBeenCalledWith(result);
+  expect(mocks.sync).toHaveBeenCalledWith(result, undefined);
   expect(owner.sender.listenerCount("destroyed")).toBe(0);
 });
 it("registers shutdown draining without owning Electron quit events", () => {
@@ -98,7 +102,7 @@ it("a cancelled quit lets the user start a new verification again", async () => 
   mocks.test.mockResolvedValue({ state: "ready", models: [], checkedAt: 1, loginCommand: "agy", checks: [] });
   await expect(mocks.handlers.get("nomi:antigravity:test")!({ sender: sender(1) }, { capability: "text", modelId: "auto" })).resolves.toMatchObject({ state: "ready" });
 });
-it("keeps cancellation and new submissions waiting until the finished result is persisted", async () => {
+it("keeps cancellation and status waiting for persistence while refusing a new test", async () => {
   let finish!: () => void;
   const persisting = new Promise<void>((resolve) => { finish = resolve; });
   const ready = { state: "ready", models: [], checkedAt: 1, loginCommand: "agy", checks: [] };
@@ -111,9 +115,13 @@ it("keeps cancellation and new submissions waiting until the finished result is 
   await Promise.resolve(); await Promise.resolve();
   expect(settled).toBe(false);
   await expect(mocks.handlers.get("nomi:antigravity:test")!(owner)).rejects.toThrow("ANTIGRAVITY_TEST_ACTIVE");
+  const status = mocks.handlers.get("nomi:antigravity:status")!(owner);
+  expect(mocks.status).not.toHaveBeenCalled();
   finish();
   await expect(cancellation).resolves.toEqual(ready);
   await expect(pending).resolves.toEqual(ready);
+  await expect(status).resolves.toEqual(ready);
+  expect(mocks.write).toHaveBeenCalledOnce();
 });
 it("returns an owned just-finished result when success wins the cancellation IPC race", async () => {
   const ready = { state: "ready", models: [], checkedAt: 1, loginCommand: "agy", checks: [] };
@@ -123,4 +131,27 @@ it("returns an owned just-finished result when success wins the cancellation IPC
   await expect(mocks.handlers.get("nomi:antigravity:cancel")!(owner)).resolves.toEqual(ready);
   await expect(mocks.handlers.get("nomi:antigravity:cancel")!({ sender: sender(2) })).resolves.toBeUndefined();
   expect(mocks.cancel).not.toHaveBeenCalled();
+});
+
+it("does not persist a status from before an A to B to A discovery sequence", async () => {
+  const discovery = { version: "1.1.21", models: [{ id: "gemini", label: "Gemini" }] };
+  let finishOld!: (value: AntigravityDiscovery) => void;
+  const oldDiscovery = new Promise<AntigravityDiscovery>((resolve) => { finishOld = resolve; });
+  const probe = vi.fn()
+    .mockReturnValueOnce(oldDiscovery)
+    .mockRejectedValueOnce(new Error("ANTIGRAVITY_LOGIN_REQUIRED"))
+    .mockResolvedValueOnce(discovery);
+  const connection = new AntigravityConnection({ probe, run: vi.fn(), bin: () => "/test/agy" });
+  mocks.status.mockImplementation(connection.status.bind(connection));
+  const request = mocks.handlers.get("nomi:antigravity:status")!;
+  const windowOwner = { sender: sender(1) };
+
+  const oldStatus = request(windowOwner);
+  await expect(request(windowOwner)).resolves.toMatchObject({ state: "login-required" });
+  await expect(request(windowOwner)).resolves.toMatchObject({ models: discovery.models });
+  finishOld(discovery);
+  await expect(oldStatus).resolves.toMatchObject({ state: "unverified", checks: [] });
+
+  expect(mocks.write).toHaveBeenCalledTimes(2);
+  expect(mocks.sync).toHaveBeenCalledTimes(2);
 });
