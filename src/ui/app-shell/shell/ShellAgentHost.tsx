@@ -19,6 +19,7 @@ import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture, IconX } from '@tabler/icons-react'
 import { ICON_TIERS, NomiAgentFigure, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { resolveBrandFigureSize } from '../../../design/brandPlaces.mjs'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
@@ -412,6 +413,7 @@ export function ShellAgentHost({
           {...{ [BOTTOM_DOCK_ATTR]: cornerTarget ? 'true' : undefined }}
           data-status={entry.look.status}
           data-pending={entry.pendingCount}
+          style={inPlayRow ? { minHeight: resolveBrandFigureSize('editCorner').height } : undefined}
           className={cn(
             'pointer-events-auto flex h-auto items-end gap-2 border-0 bg-transparent p-0 hover:bg-transparent',
             'focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
