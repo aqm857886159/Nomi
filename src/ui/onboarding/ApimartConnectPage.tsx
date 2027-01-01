@@ -68,7 +68,7 @@ export function ApimartConnectPage({
   }, [pendingDeepLink, onBack])
   const { apimartCounts } = useOnboardingModelAvailability()
   const pageRef = React.useRef<HTMLElement | null>(null)
-  const shotAwaiting = useShotAwaitingModel() && !canvasShot
+  const shotAwaiting = useShotAwaitingModel()
   const [cantOpenExpanded, setCantOpenExpanded] = React.useState(false)
   const [openedAt, setOpenedAt] = React.useState(readApimartOpenedAt)
   const verification = useApimartVerification(onSaved)

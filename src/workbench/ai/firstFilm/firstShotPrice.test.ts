@@ -16,6 +16,15 @@ it('没填过钥匙：便宜那档 480p、5 秒，报得出一个数，写出来
   expect(publicEstimateCny(printableQuote(quote)!, 'zh-CN')).toBe('¥0.61')
 })
 
+it.each([{}, { duration: 5 }, { modelVendor: 'apimart--mini', duration: 5 }])('固定时长的画布卡用模型产出，不沿用旧草稿 %j', (previous) => {
+  const node = createGenerationNode({ id: 'fixed', kind: 'video', prompt: '海边' })
+  node.meta = { modelVendor: 'apimart', modelKey: 'veo3.1-fast', ...previous }
+  const shot = canvasConnectShot(node, { nodes: [node], edges: [] })!
+  expect(shot.seconds).toBe(8)
+  expect(shot.price.request).not.toBeNull()
+  expect(quoteFinalRequest(shot.price.request!, freshInstall)).toMatchObject({ kind: 'estimate' })
+})
+
 it.each([
   ['image', 'gpt-image-2', { archetype: { id: 'gpt-image-2', modeId: 't2i' }, resolution: '4K', aspect_ratio: '16:9' }, 0.022],
   ['video', 'doubao-seedance-2.0', { archetype: { id: 'seedance-2-apimart', modeId: 't2v', variantId: 'mini' }, resolution: '480p', duration: 8 }, 0.0181512 * 8],

@@ -7,7 +7,9 @@ import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/g
 import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
-import { dispatchedAttempt } from '../runner/catalogTaskResolve'
+import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
+import { projectChannelFacts } from '../../../../electron/shared/modelArchetypes'
+import { dispatchedAttempt, resolveTaskArchetype } from '../runner/catalogTaskResolve'
 import { declaredShotDurationSeconds } from '../nodes/director/model/directorPreviewState'
 import { holdRelayFirstFrame, resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
@@ -75,8 +77,11 @@ export type CanvasConnectShot = Readonly<{ kind: 'image' | 'video'; prompt: stri
 export function canvasConnectShot(node: GenerationCanvasNode, graph: ComposerGraph): CanvasConnectShot | undefined {
   const kind = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
   if (kind !== 'image' && kind !== 'video') return undefined
-  const seconds = kind === 'video' ? declaredShotDurationSeconds(node) : undefined
-  const price = dispatchedAttempt(node)?.vendorKey === 'apimart' && (kind === 'image' || seconds)
+  const vendor = dispatchedAttempt(node)?.vendorKey
+  const archetype = kind === 'video' && node.meta ? resolveTaskArchetype(node.meta) : null
+  const fixedSeconds = archetype ? projectChannelFacts(archetype, vendor).fixedOutput?.durationSeconds : undefined
+  const seconds = kind === 'video' ? fixedSeconds ?? declaredShotDurationSeconds(node) : undefined
+  const price = builtinVendorKeyOfKey(vendor) === 'apimart' && (kind === 'image' || seconds)
     ? projectPriceCandidate(node, graph, node.id)
     : { rowId: node.id, request: null }
   return { kind, prompt: node.prompt?.trim() ?? '', seconds, price }

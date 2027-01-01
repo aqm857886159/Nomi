@@ -67,7 +67,7 @@ it('画布换卡、空词再从助手打开：每次只读这一张，未选模�
   const graph = { nodes: [image, video], edges: [] }
   const prompt = () => host.querySelector('[data-apimart-prompt]')
   expect(await show(drafts, canvasConnectShot(image, graph))).toEqual({
-    cost: i18n.t('firstFilm.newShot.asked.image'), back: i18n.t('modelSetup.apimartVerification.returnLine', { origin: '天冷了 进来喝杯热的' }),
+    cost: i18n.t('firstFilm.newShot.asked.image'), back: i18n.t('onboardingProviders.apimartConnect.returnToSentence'),
   })
   expect(prompt()?.textContent).toBe(image.prompt)
   expect(prompt()?.classList.contains('line-clamp-3')).toBe(true)
