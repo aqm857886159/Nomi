@@ -120,10 +120,7 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
  */
 export function withSlashTwins(redirectsText) {
   const rules = new Map(parseRedirects(redirectsText).map((rule) => [rule.from, rule]))
-  const isTwin = ({ from, to, status }) => {
-    const base = from.endsWith('/') ? rules.get(from.slice(0, -1)) : undefined
-    return base?.to === to && base.status === status
-  }
+  const isTwin = ({ from }) => from.endsWith('/') && rules.has(from.slice(0, -1))
   return redirectsText.split('\n').flatMap((line) => {
     const [rule] = parseRedirects(line)
     if (!rule || rule.from.endsWith('/')) return rule && isTwin(rule) ? [] : [line]
