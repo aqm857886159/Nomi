@@ -95,7 +95,7 @@ describe('没存上的项目', () => {
     await dispose()
   })
   it('切项目时删对话没删成被拦下：自动存盘还连着，接着写的字照样上盘', async () => {
-    const { dispose, nodeId, original, diskPrompt } = await openUnwritableProject()
+    const { dispose, save, nodeId, original, diskPrompt } = await openUnwritableProject()
     deleteLaneWithUndo({
       client: {
         context: () => ({ subscriptionId: 'w' }), lanes: () => [{ laneName: 'x', sessionId: 's' }, { laneName: 'y', sessionId: 't' }],
@@ -106,8 +106,12 @@ describe('没存上的项目', () => {
     await expect(passToOpen({
       leaving: { id: original.id }, nextProjectId: 'other', unbind: dispose, save: saveBeforeProjectExit, again: vi.fn(), leaveAnyway: vi.fn(),
     })).resolves.toBeNull()
+    // 等自动存盘自己写完那一下；一直不写就由用例超时判红。
+    const realSave = save.getMockImplementation()!
+    const written = new Promise<void>((resolve) => save.mockImplementation(async (...args) => { const result = await realSave(...args); resolve(); return result }))
     canvas().updateNodePrompt(nodeId, 'typed after being stopped')
-    await vi.waitFor(() => expect(diskPrompt()).toBe('typed after being stopped'), { timeout: 3000 })
+    await written
+    expect(diskPrompt()).toBe('typed after being stopped')
     clearBlockedExit()
     await dispose()
   })

@@ -98,7 +98,7 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
           <WorkbenchButton onClick={() => {
             void getDesktopBridge()?.workspace?.revealProjectFolder?.({ projectId: line.projectId })
               .catch((error: unknown) => logRendererError('project-reveal-folder-failed', error))
-          }}>{t('studio.quarantineRevealFolder')}</WorkbenchButton>
+          }}>{t('studio.saveRevealFolder')}</WorkbenchButton>
           {copyFailure?.projectId === line.projectId ? (
             <span className="basis-full text-nomi-ink-60">
               {copyFailure.missingBytes ? t('studio.saveCopyShort', { size: megabytes(copyFailure.missingBytes) })

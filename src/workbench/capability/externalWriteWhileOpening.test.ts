@@ -478,7 +478,7 @@ describe('first opening a project without a UUID', () => {
     const disk = read()
     expect(disk).toMatchObject({ ...identity, payload: { timeline: { resolution } } })
     expect(trace.saved).toMatchObject({ ...identity, rootPath, revision: disk.revision })
-    // NomiStudioApp.acceptSaved 接回执时使用的实例、路径和版本条件。
+    // 自动存盘订阅（useProjectAutosaveBinding 的 acceptSaved）接回执时使用的实例、路径和版本条件。
     expect.soft(sameProjectInstance(active, trace.saved!)).toBe(true)
     expect.soft(trace.saved!.nativeDirectoryInstance).toBe(trace.before!.nativeDirectoryInstance)
     expect.soft(rejected).toBeUndefined()

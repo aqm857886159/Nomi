@@ -86,22 +86,17 @@ import { openCreatedProject, shareProjectCreation, type ProjectCreationOutcome }
 import { hydrateWorkbenchProjectWithRecovery } from './project/projectHydrationRecovery'
 import { UnsavedProjectsNotice } from './project/UnsavedProjectsNotice'
 import { leaveWhenSaved, passForDeletedProject, passToOpen, setAsideUnsaved, type ProjectExitPass } from './project/projectExit'
-import { subscribeRecoveredProjects, unsavedProjects } from './project/workbenchProjectSession'
-import { createRepeatFailureGate, projectSaveReason } from '../../electron/shared/contracts/projectSaveFailure'
+import { useProjectAutosaveBinding } from './project/useProjectAutosaveBinding'
 import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } from './project/projectOpenTimeline'
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
 import { FeedbackShareHost } from '../ui/community/FeedbackShareHost'
-import { announceSavedCopy, dismissSavedCopy } from './project/workspaceConflictCopies'
 import { openProjectAgentLane } from './project/projectAgentLaneOpen'
 import { useComposerResidentData } from './generationCanvas/nodes/composerResidentData'
 type AppView = 'library' | 'studio'
 // 项目创建规格：所有创建入口拼装项目的单一真相源（P1）。
 // 各入口各自决定 workspaceMode / 创建+刷新+hydrate 的编排时约定不统一——
 // 「落地视图不确定」「新建空白被当 legacy 迁移删默认节点」根子都在分头拼装。
-const firstAutosaveFailure = createRepeatFailureGate()
-subscribeRecoveredProjects(({ projectId }) => firstAutosaveFailure(projectId, null))
-
 type ProjectCreationSpec = {
   /** 落地视图：必填，每个入口显式声明，杜绝继承上一个项目残留 mode（审计 A11）。*/
   workspaceMode: WorkspaceMode
@@ -574,59 +569,11 @@ export default function NomiStudioApp(): JSX.Element {
       })
   }, [hydrateProject, navigate, routeProjectId])
 
-  React.useEffect(() => () => { if (projectId) dismissSavedCopy(projectId) }, [projectId])
-
-  // 只随打开实例绑定。标题、列表回执、语言变化都不能触发解绑时的正文冲刷。
-  const acceptSaved = React.useEffectEvent((saved: LocalProjectSummary) => {
-    const current = currentProject.current
-    if (!current || !sameProjectInstance(current, saved) || (current.revision !== undefined
-      && (saved.revision === undefined || saved.revision < current.revision ||
-        (saved.revision === current.revision && saved.name !== current.name)))) {
-      refreshProjects()
-      return
-    }
-    setFeedback(previous => previous?.projectId === saved.id ? null : previous)
-    setActiveProject(previous => previous === current ? saved : previous)
-    announceSavedCopy(saved, t, project => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }))
+  useProjectAutosaveBinding({
+    projectId, bindingEpoch, currentProject, unbindRef: projectPersistenceUnbindRef, activeProjectIdRef, hydratingProjectRef, hydrationSequenceRef,
+    ensureProjectPersistenceService, refreshProjects, setActiveProject, setFeedback, report,
+    openSavedCopy: (project) => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }),
   })
-  const onAutosaveError = React.useEffectEvent((error: unknown) => {
-    if (firstAutosaveFailure(projectId ?? '', projectSaveReason(error) ?? String(error))) logRendererError('project-save-failed', error, { trigger: 'autosave' })
-    // 没存上的红字由保存队列自己出（UnsavedProjectsNotice）；这里只补「订阅根本没接上」那一种。
-    if (projectId && !unsavedProjects().some((entry) => entry.projectId === projectId)) report(projectId, projectOperationFailureText('save', error, t))
-  })
-  React.useEffect(() => {
-    const opened = currentProject.current
-    if (!opened || opened.id !== projectId) return
-    const opening = hydrationSequenceRef.current
-    let disposed = false
-    const current = () => !disposed && opening === hydrationSequenceRef.current && activeProjectIdRef.current === opened.id
-    let unbind: (() => Promise<void>) | undefined
-    void ensureProjectPersistenceService().then(({ service }) => {
-      if (!current()) return
-      const rawUnbind = service.bindProjectPersistence({
-        project: opened,
-        isHydrating: () => hydratingProjectRef.current,
-        canPersist: () => activeProjectIdRef.current === opened.id,
-        onSaved: (saved) => {
-          if (current()) acceptSaved(saved)
-          else refreshProjects()
-        },
-        onSaveError: (error) => {
-          if (current()) onAutosaveError(error)
-        },
-      })
-      let unbound: Promise<void> | undefined
-      unbind = () => unbound ??= rawUnbind()
-      projectPersistenceUnbindRef.current = unbind
-    })
-    return () => {
-      disposed = true
-      if (unbind && projectPersistenceUnbindRef.current === unbind) {
-        projectPersistenceUnbindRef.current = null
-      }
-      void unbind?.().catch(() => undefined) // onSaveError already reports the failure; React cleanup cannot await.
-    }
-  }, [bindingEpoch, ensureProjectPersistenceService, projectId, refreshProjects])
 
   useWorkspaceEvents(view === 'studio' ? activeProject?.id : null, (type) => {
     if (type === 'canvas.updated' || type === 'timeline.updated' || type === 'creation.updated') {

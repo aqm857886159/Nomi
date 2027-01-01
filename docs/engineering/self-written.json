@@ -2357,6 +2357,10 @@
       "reason": "项目库：目录、最近项目与项目身份"
     },
     {
+      "path": "electron/projects/projectCopy.ts",
+      "reason": "项目库：把一个项目（含素材库）另存成一个新项目，先写临时目录核过再改名，带不走的素材如实报数；认得 Nomi 自己的项目文件与素材记录"
+    },
+    {
       "path": "electron/projects/projectOpenRead.ts",
       "reason": "项目库：打开项目时的那一次读盘"
     },
@@ -5732,6 +5736,10 @@
       "reason": "打开项目时提醒哪几张卡的字被 0.25.0 / 0.25.1 换掉了，弹出走现成的提示件（0.30.0 起删）"
     },
     {
+      "path": "src/workbench/project/UnsavedProjectsNotice.tsx",
+      "reason": "项目：没存上时的横幅与出路（再存、另存一份、仍然离开），读的是本仓项目会话的欠账"
+    },
+    {
       "path": "src/workbench/project/projectAgentLaneOpen.ts",
       "reason": "项目：分类、封面、备份、创建流程"
     },
@@ -5750,6 +5758,14 @@
     {
       "path": "src/workbench/project/projectCategoryMigration.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/projectCopyNotice.ts",
+      "reason": "项目：另存完说去哪了、几个素材没带上"
+    },
+    {
+      "path": "src/workbench/project/projectExit.ts",
+      "reason": "项目：离开一个项目只有一个出口，先存上才放手"
     },
     {
       "path": "src/workbench/project/projectCreationFlight.ts",
@@ -5798,6 +5814,10 @@
     {
       "path": "src/workbench/project/projectSessionTestHarness.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/useProjectAutosaveBinding.ts",
+      "reason": "项目：打开着的项目那一份自动存盘订阅的接上、回执、出错与解开"
     },
     {
       "path": "src/workbench/project/projectV51ToV60Migration.ts",
