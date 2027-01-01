@@ -47,8 +47,23 @@ export function dreaminaCliStub() {
     isDreaminaInstalled: () => true,
     resolveDreaminaBin: () => "/synthetic/dreamina",
     runDreaminaCli: async (args: readonly string[]) => {
-      if (args[0] !== "user_credit") throw new Error("synthetic: no live CLI in the parity suite");
+      if (args[0] !== "user_credit") throw new Error("synthetic: 即梦 CLI unavailable in offline tests");
       return { code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 80 }), stderr: "" };
     },
+  };
+}
+
+/** 主进程渠道会先取样图。只接住套件自己的静态地址，其他请求仍走原来的网络守卫。 */
+export async function parityImageFetchStub(prefix: string) {
+  const { vi } = await import("vitest");
+  const original = await vi.importActual<typeof import("../hardenedFetch")>("../hardenedFetch");
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(new URL("../providerAdapter/__fixtures__/certification-media/valid.png", import.meta.url));
+  return {
+    ...original,
+    hardenedFetch: (...args: Parameters<typeof original.hardenedFetch>) =>
+      args[0].startsWith(prefix) && args[0].endsWith(".png")
+        ? Promise.resolve({ bytes, contentType: "image/png", status: 200, finalUrl: args[0], truncated: false })
+        : original.hardenedFetch(...args),
   };
 }
