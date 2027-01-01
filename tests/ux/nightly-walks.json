@@ -218,6 +218,7 @@
     "选中片段让助手改，改完能撤": "agent-timeline-ops.walk.mjs",
     "助手改了时间轴哪里，看得见": "agent-timeline-receipt.walk.mjs",
     "音频能上时间轴": "audio-timeline.walk.mjs",
+    "剪过的每一版能点开看、能回去": "go-back-to-a-cut.walk.mjs",
     "把素材拖进剪辑节点的时间轴": "clip-drop-zoom.walk.mjs",
     "在剪辑节点里拖片段，画布不跟着动": "clip-gesture-ownership.walk.mjs",
     "片段小标签不被手柄盖住": "clip-label-under-handle.walk.mjs",

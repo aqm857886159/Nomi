@@ -1,6 +1,7 @@
 // 官网自带影片（首页宣传片 + 九条单片循环与整片）的 R2 清单唯一读写口。
 // 清单 marketing/content/site-films.json 只记名字、大小、sha256、宽高、秒数；
 // 页面生成器、链接门岗、结构化数据门岗、上传脚本全部读这一份，不各写一份。
+// 同一份里的 downloads 是放出来给人下载的整包（id、存下来叫什么、大小、sha256）；worker 只放行这几个。
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,17 +28,36 @@ export function siteFilmById(root = DEFAULT_ROOT) {
   return new Map((readSiteFilmsManifest(root).items ?? []).map((item) => [item.id, item]))
 }
 
+export const siteDownloadKey = (id) => `clips/${id}.zip`
+export const siteDownloadSrc = (id) => `/${siteDownloadKey(id)}`
+
+export function siteDownloads(root = DEFAULT_ROOT) {
+  return readSiteFilmsManifest(root).downloads ?? []
+}
+
 export function isRegisteredSiteFilmPath(publicPath, root = DEFAULT_ROOT) {
   const match = SITE_FILM_PATH_RE.exec(String(publicPath ?? ''))
   return Boolean(match && siteFilmIds(root).has(match[1]))
 }
 
-export function validateSiteFilmEntry(item, at) {
+export function validateSiteDownloadEntry(item, at) {
   const errors = []
   const bad = (msg) => errors.push(`${at}: ${msg}`)
+  validateStoredFile(item, bad)
+  if (typeof item?.name !== 'string' || !/^[^/\\"]+\.zip$/.test(item.name)) bad(`name 必须是以 .zip 结尾的文件名：${item?.name}`)
+  return errors
+}
+
+function validateStoredFile(item, bad) {
   if (typeof item?.id !== 'string' || !CLIP_ID_RE.test(item.id)) bad(`id 不合规范：${item?.id}`)
   if (!Number.isInteger(item?.bytes) || item.bytes <= 0) bad(`bytes 必须是正整数：${item?.bytes}`)
   if (!/^[0-9a-f]{64}$/.test(item?.sha256 ?? '')) bad(`sha256 必须是 64 位小写十六进制：${item?.sha256}`)
+}
+
+export function validateSiteFilmEntry(item, at) {
+  const errors = []
+  const bad = (msg) => errors.push(`${at}: ${msg}`)
+  validateStoredFile(item, bad)
   if (!Number.isInteger(item?.width) || item.width < 1) bad(`width 必须是正整数：${item?.width}`)
   if (!Number.isInteger(item?.height) || item.height < 1) bad(`height 必须是正整数：${item?.height}`)
   if (typeof item?.durationSec !== 'number' || !Number.isFinite(item.durationSec) || item.durationSec <= 0) {
