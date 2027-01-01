@@ -221,7 +221,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
 .download-switch > summary { margin-block: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
 
 /* 断点写在所有基础规则之后，层叠次序不会反过来（旧站目录在手机上压正文就是反了）。 */
-@media (max-width: 960px) {
+/* 顶栏收进菜单比正文换排法早：八项加两种语言和下载按钮，英文、日文在 1060px 以下放不成一行。 */
+@media (max-width: 1060px) {
   .menu-toggle { display: inline-flex; }
   .site-header .nav { position: relative; gap: var(--space-3); }
   .nav-actions { margin-left: auto; }
@@ -229,6 +230,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
   .nav-links.open { display: flex; }
   .nav-links a { padding-block: var(--space-2); }
   .nav-links a[aria-current="page"] { font: var(--type-body-strong); }
+}
+@media (max-width: 960px) {
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reading { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
   .reading > .words { --words: center; --words-side: auto; }

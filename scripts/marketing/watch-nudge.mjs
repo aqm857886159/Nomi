@@ -37,6 +37,7 @@ const CAST = [
 
 const text = {
   'zh-CN': {
+    takeaway: '照着 20 镜提示词和分镜表，拍一条自己的定格小短片。',
     short: '《再挪一下》逐镜拆开',
     title: '小鸟要座位，怎么拍的？',
     description: '89 秒 AI 微缩定格短片《再挪一下》的整套做法：20 镜逐镜提示词、分镜表、可以填空的模板，还有换了脸、多出一只鸟的翻车记录，整包免费下载。',
@@ -51,6 +52,7 @@ const text = {
     ],
   },
   en: {
+    takeaway: 'Borrow 20 shot prompts and a shot list to make your own stop-motion short.',
     short: 'Move over, shot by shot',
     title: 'A bird wants a seat: how was this made?',
     description: 'An 89-second AI miniature stop-motion short, shot by shot: 20 video prompts, a fill-in template, the takes that broke, and a free pack to download.',
@@ -70,7 +72,7 @@ const record = (locale) => {
   const words = text[locale]
   const lang = locale === 'en' ? 'en' : 'zh'
   return {
-    short: words.short, title: words.title, description: words.description, alt: words.alt, answer: words.answer,
+    takeaway: words.takeaway, short: words.short, title: words.title, description: words.description, alt: words.alt, answer: words.answer,
     steps: words.steps, related: words.related, target: '/models/minimax-h3', publishedAt: '2027-01-01',
     chapters: words.chapters.map((name, i) => [chapterAt[i], name]),
     cues: shots.map((shot) => shot[lang].title),

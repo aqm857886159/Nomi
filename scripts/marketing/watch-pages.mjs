@@ -1,7 +1,7 @@
 // One bilingual record owns the watch page, captions, feature link and machine-readable summary.
 import { contentByLocale } from './content.mjs'
 import { localizedRoutes, outputPathFromRoute } from './routes.mjs'
-import { renderBreadcrumbs } from './library/common.mjs'
+import { renderBreadcrumbs, renderDownloadBand } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, titleTurns } from './shell.mjs'
@@ -34,7 +34,8 @@ function lessonTimeline(item, locale) {
   return { times, ends, seconds, duration, offsets }
 }
 
-const lessonPath = (lesson) => '/watch/' + lesson.slug
+const WATCH_INDEX = '/watch'
+const lessonPath = (lesson) => WATCH_INDEX + '/' + lesson.slug
 function cueSeconds(time) {
   if (typeof time !== 'string' || !/^\d{2}:[0-5]\d\.\d{3}$/.test(time)) return NaN
   const [minutes, seconds] = time.split(':').map(Number)
@@ -163,6 +164,12 @@ export function lessonEntry(locale) {
   return first[locale] ? { path: lessonPath(first), label: locale === 'en' ? 'Storyboarding lessons' : '分镜课' } : null
 }
 
+// 首页讲「一个故事拆成一镜一镜」的那一步，指到逐镜拆开的那条片子；字用片子自己的短名。
+export function storyboardFilmLink(locale) {
+  const film = lessons.find((item) => item.slug === 'nudge-over')
+  return film?.[locale] ? { path: lessonPath(film), label: film[locale].short } : null
+}
+
 // 模型对比总表的固定入口（上手页、没有分数区的模型页共用）。放这里而不是 library/data.mjs：
 // 快速上手页的依赖链不能带第三方包（发版刷新在没有 node_modules 的目录里渲染它）。
 export const compareEntry = (locale) => ({ path: '/models/compare', label: locale === 'en' ? 'Model comparison' : '模型对比总表' })
@@ -196,7 +203,7 @@ function renderWatch(item, locale, runtimeFacts) {
   const { breakdown } = item
   const crumbs = [
     { name: zh ? '首页' : 'Home', path: '/' },
-    { name: zh ? '功能' : 'Features', path: '/features' },
+    { name: zh ? '看片' : 'Watch', path: WATCH_INDEX },
     { name: copy.short, path: lessonPath(item) },
   ]
   const { siteUrl } = runtimeFacts
@@ -328,11 +335,97 @@ ${body}
   })
 }
 
+// 总页上不是分镜课的片子：写在教程里的那条。只放封面和短循环，点进去看整段。
+const GUIDE_FILMS = [{
+  cover: { 'zh-CN': 'go-back-zh', en: 'go-back-en' },
+  path: '/docs/guides/go-back-to-first-cut',
+  seconds: 9,
+  'zh-CN': { title: '客户说还是第一版吧，怎么回去？', takeaway: '剪过会自动留版，点开最早那版看一眼就能回去。', alt: '历史版本列表：客户说还是第一版吧' },
+  en: { title: 'Client wants the first version back?', takeaway: 'Nomi keeps every cut; open the oldest one, check it, and go back.', alt: 'Version history list after the client asks for the first one' },
+}]
+
+/** 总页的卡：分镜课按发布日期新的在前（第一张放大），教程里的片子接在后面。 */
+export function watchIndexEntries(locale) {
+  const courses = lessons.filter((item) => item[locale])
+    .sort((a, b) => b['zh-CN'].publishedAt.localeCompare(a['zh-CN'].publishedAt))
+    .map((item) => ({
+      cover: item.slug, path: lessonPath(item), seconds: Math.round(lessonTimeline(item, locale).duration),
+      title: item[locale].title, takeaway: item[locale].takeaway, alt: item[locale].alt,
+    }))
+  return [...courses, ...GUIDE_FILMS.map((film) => ({ cover: film.cover[locale], path: film.path, seconds: film.seconds, ...film[locale] }))]
+}
+
+function renderWatchIndex(locale, runtimeFacts) {
+  const zh = locale === 'zh-CN'
+  const content = contentByLocale[locale]
+  const title = zh ? '看片' : 'Watch'
+  const description = zh
+    ? '用 Nomi 做的短片和做法：每一条都能看成片，也能看它是怎么拍出来的。开箱怎么接、机位怎么换、多出来的东西怎么剪掉、分镜怎么排、改坏了怎么回到上一版。'
+    : 'Short films made with Nomi and how each was made: unboxing shots, camera angles, cuts, shot lists and version history.'
+  const to = (path) => localizedPath(locale, path)
+  const crumbs = [{ name: zh ? '首页' : 'Home', path: '/' }, { name: title, path: WATCH_INDEX }]
+  const entries = watchIndexEntries(locale)
+  const metadata = buildMetadata(locale, {
+    path: to(WATCH_INDEX), htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: '/assets/video/watch/covers/' + entries[0].cover + '.jpg',
+    meta: { title: zh ? '看片：AI 短片和做法｜Nomi' : 'Watch: AI short films and how they were made | Nomi', description, imageAlt: entries[0].alt },
+    alternates: localizedRoutes(WATCH_INDEX),
+    breadcrumbs: crumbs.map((crumb) => ({ ...crumb, path: to(crumb.path) })), graph: [],
+  }, runtimeFacts)
+  const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+  // 一张卡：不动的封面、右下角时长、片名和一句话；整张点进去看。总页不播片，也不下载片子。
+  const card = (entry, heading, lead = false) => `<a class="media-card${lead ? ' pair watch-lead' : ''}" href="${to(entry.path)}">
+      <div class="card-media"><img src="/assets/video/watch/covers/${entry.cover}.jpg" alt="${escapeAttr(entry.alt)}" width="960" height="540"${lead ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async" /><time datetime="PT${entry.seconds}S">${clock(entry.seconds)}</time></div>
+      <div class="card-body"><${heading}>${escapeText(entry.title)}</${heading}><p class="card-text">${escapeText(entry.takeaway)}</p></div>
+    </a>`
+  const [first, ...rest] = entries
+  const main = `<header class="page-hero">
+  <div class="wrap">
+    ${renderBreadcrumbs(crumbs, locale)}
+    <h1>${title}</h1>
+    <p class="lede">${zh ? '每条片子都附做法。' : 'Every film comes with how it was made.'}</p>
+  </div>
+</header>
+<section class="block">
+  <div class="wrap">
+    ${card(first, 'h2', true)}
+    <h2>${zh ? '再看这几条' : 'More films'}</h2>
+    <div class="card-grid two">
+    ${rest.map((entry) => card(entry, 'h3')).join('\n    ')}
+    </div>
+    <div class="actions"><a class="text-link" href="${to('/docs')}">${zh ? '看全部教程' : 'All tutorials'} →</a></div>
+  </div>
+</section>
+${renderDownloadBand(locale)}`
+  return renderDocument({
+    locale, pageKey: 'watch', runtimeFacts, metadata, css: libraryCss() + watchIndexCss, main,
+    alternateHref: localizedPath(otherLocale(locale), WATCH_INDEX),
+  })
+}
+
+const watchIndexCss = `
+.pair.watch-lead { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 0; }
+.watch-lead .card-media { border-bottom: 0; border-right: 1px solid var(--border-subtle); }
+.watch-lead .card-body { justify-content: center; padding: var(--space-5); }
+.media-card .card-media { position: relative; }
+.card-media time { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-control); background: var(--bg-canvas); color: var(--fg-primary); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.block > .wrap > .watch-lead + h2 { margin-top: var(--space-6); }
+.watch-lead ~ .actions { margin-top: var(--space-5); }
+@media (max-width: 960px) {
+  .pair.watch-lead { grid-template-columns: minmax(0, 1fr); }
+  .watch-lead .card-media { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
+  .watch-lead .card-body { padding: var(--space-4); }
+}
+`
+
 export function watchPages() {
-  return lessons.map((item) => ({
+  const index = {
+    output: Object.fromEntries(['zh-CN', 'en'].map((locale) => [locale, outputPathFromRoute(localizedPath(locale, WATCH_INDEX))])),
+    render: renderWatchIndex,
+  }
+  return [index, ...lessons.map((item) => ({
     output: Object.fromEntries(lessonLocales(item).map((locale) => [locale, outputPathFromRoute(localizedPath(locale, lessonPath(item)))])),
     render: (locale, runtimeFacts) => renderWatch(item, locale, runtimeFacts),
-  }))
+  }))]
 }
 
 const lessonCss = `
