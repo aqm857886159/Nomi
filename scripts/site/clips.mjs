@@ -3,7 +3,7 @@
 //   add <slug> <原帖地址> <起秒> <止秒> [x,y,w,h] --curation '<JSON>'   在清单里登记一条（还没转码）；--curation 必填：{reviewer,date,ip,music,sexual,ui,celeb,weak}，后六项各 none/hit
 //   build [id ...]                                    下载 → 截取 → 转码 → 认画面上的字，写回清单（缺 sha256 的，或指定 id）；认出别的模型名就报错
 //   read-screen [id ...]                              只认画面上的字（本机没有成片就从官网取，核对指纹）。一条短片必须从头到尾是同一个模型
-//   cover [id ...] [--at 秒]                          横屏片挑模型库卡片封面帧（没字没黑边）；build 会自动做
+//   cover [id ...] [--at 秒|none]                     横屏片挑模型库卡片封面帧（没字没黑边）；build 会自动做
 //   upload [id ...]                                   传到 R2（内容一样就跳过）
 //   upload-films <本机目录> [id ...] [--dry-run]      按 marketing/content/site-films.json 上传官网影片和整包到 R2（内容一样就跳过、传完核校验和；写了 id 就只传那几条）
 //   takedown <id> [原因]                              下架：删 R2 对象 + 删所有清单里的条目，并记进 _takedowns.json（之后不许再登记）
@@ -73,12 +73,12 @@ function localClip(clip, dir) {
 function covers(args, workdir) {
   const at = args.indexOf('--at')
   const ids = at >= 0 ? args.filter((_, i) => i !== at && i !== at + 1) : args
-  if (at >= 0 && ids.length !== 1) throw new Error('用法：cover <id> --at <秒>')
+  if (at >= 0 && ids.length !== 1) throw new Error('用法：cover <id> --at <秒|none>')
   const dir = path.join(workdir, 'out')
   mkdirSync(dir, { recursive: true })
   const todo = selected(ids).filter(({ clip }) => clip.width > clip.height && (ids.length || clip.cover?.of !== clip.sha256))
   for (const { doc, clip } of todo) {
-    clip.cover = makeCover(localClip(clip, dir), { id: clip.id, outDir: dir, workdir, ...(at >= 0 ? { at: Number(args[at + 1]) } : {}) })
+    clip.cover = makeCover(localClip(clip, dir), { id: clip.id, outDir: dir, workdir, ...(at >= 0 ? { at: args[at + 1] === 'none' ? null : Number(args[at + 1]) } : {}) })
     // 同一份清单在 selected 里各读一次，写之前重读，只改这一条。
     const fresh = readManifest(doc.slug)
     fresh.clips.find((item) => item.id === clip.id).cover = clip.cover

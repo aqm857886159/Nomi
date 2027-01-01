@@ -8,25 +8,61 @@ import { ocrBinary } from './clips-screen.mjs'
 
 const W = 320
 const H = 180
-const EDGE = 6
-const BLACK = 28
 const DARK_FRAME = 35
+const FLAT_FRAME = 18
+const FLAT_EDGES = 2
+const MIN_BAR = 0.03
+const MAX_BAR = 0.2
+const SHARPEST_OF = 5
 
-/** 上下或左右两边同时是一条纯黑，才算黑边；只有一边暗是画面本来就暗。 */
-export function hasBlackBars(gray) {
-  const black = (x0, y0, x1, y1) => {
-    for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) if (gray[y * W + x] > BLACK) return false
-    return true
+/** 上下（或左右）各有一条纯黑或纯白的边，返回要各裁掉的比例；按两边里宽的那条对称裁，字幕压在边上也一起裁掉。只有一边是画面本身。 */
+export function barsOf(gray, width = W, height = H) {
+  const plain = (pixels) => [(v) => v <= 28, (v) => v >= 236].some((match) => pixels.filter(match).length >= pixels.length * 0.88)
+  const row = (y) => Array.from({ length: width }, (_, x) => gray[y * width + x])
+  const column = (x) => Array.from({ length: height }, (_, y) => gray[y * width + x])
+  const run = (size, line, index) => {
+    let count = 0
+    while (count < size * MAX_BAR && plain(line(index(count)))) count += 1
+    return count / size
   }
-  return (black(0, 0, W, EDGE) && black(0, H - EDGE, W, H)) || (black(0, 0, EDGE, H) && black(W - EDGE, 0, W, H))
+  const pair = (size, line) => {
+    const first = run(size, line, (i) => i)
+    const last = run(size, line, (i) => size - 1 - i)
+    return Math.min(first, last) >= MIN_BAR ? Math.max(first, last) : 0
+  }
+  return { x: pair(width, column), y: pair(height, row) }
 }
 
 /** 四角之外出现两个字以上，就是字幕或画面里的大字。 */
 export const hasCaption = (boxes) => boxes.some(([text, x, y]) => text.replace(/[^\p{L}\p{N}]/gu, '').length >= 2 && !((x < 0.22 || x > 0.78) && (y < 0.18 || y > 0.82)))
 
-const grayOf = (png) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-i', png, '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', '-'], { maxBuffer: 1 << 20 })
+const ffmpeg = (args, options) => execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...args], { maxBuffer: 1 << 22, ...options })
+const grayOf = (png) => ffmpeg(['-i', png, '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', '-'])
 
-/** 从正中往两头找第一帧干净又不太黑的；全是暗场就退回第一帧干净的。 */
+/** 第 time 秒裁掉边、铺满 16:9 的那张图：查的和上架的是同一张。 */
+function frameAt(file, time, png) {
+  ffmpeg(['-ss', String(time), '-i', file, '-frames:v', '1', png])
+  const { x, y } = barsOf(grayOf(png))
+  const full = `${png}.full.png`
+  ffmpeg(['-i', png, '-vf', `crop=iw*${1 - 2 * x}:ih*${1 - 2 * y},scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720`, full])
+  return full
+}
+
+/** 亮度的均值、起伏，和相邻像素差（越大越清楚）。 */
+function tone(gray) {
+  let sum = 0
+  let square = 0
+  let edges = 0
+  for (let i = 0; i < gray.length; i += 1) {
+    sum += gray[i]
+    square += gray[i] ** 2
+    if (i % W) edges += Math.abs(gray[i] - gray[i - 1])
+  }
+  const mean = sum / gray.length
+  return { mean, spread: Math.sqrt(Math.max(0, square / gray.length - mean ** 2)), edges: edges / gray.length }
+}
+
+/** 从正中往两头找干净的帧，前几张里挑最清楚的；几乎一片纯色的不要，暗场只在没有别的时候用。 */
 export function pickCoverTime(file, workdir) {
   const { duration } = probe(file)
   const times = []
@@ -34,17 +70,18 @@ export function pickCoverTime(file, workdir) {
   times.sort((a, b) => Math.abs(a - duration / 2) - Math.abs(b - duration / 2))
   const dir = makeTempDir('nomi-cover-frames-')
   try {
+    const clean = []
     let dim = null
     for (const time of times) {
-      const png = path.join(dir, `${time}.png`)
-      execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(time), '-i', file, '-frames:v', '1', png])
-      const gray = grayOf(png)
-      if (hasBlackBars(gray)) continue
+      const png = frameAt(file, time, path.join(dir, `${time}.png`))
+      const { mean, spread, edges } = tone(grayOf(png))
+      if (spread < FLAT_FRAME || edges < FLAT_EDGES) continue
       if (hasCaption(JSON.parse(execFileSync(ocrBinary(workdir), ['--boxes', png], { encoding: 'utf8' }).trim()))) continue
-      if (gray.reduce((sum, value) => sum + value, 0) / gray.length >= DARK_FRAME) return time
-      dim ??= time
+      if (mean < DARK_FRAME) dim ??= time
+      else clean.push({ time, edges })
+      if (clean.length === SHARPEST_OF) break
     }
-    return dim
+    return clean.sort((a, b) => b.edges - a.edges)[0]?.time ?? dim
   } finally {
     cleanupTestTemp(dir)
   }
@@ -54,9 +91,8 @@ export function pickCoverTime(file, workdir) {
 export function makeCover(file, { id, outDir, workdir, at = pickCoverTime(file, workdir) }) {
   const of = sha256File(file)
   if (at === null) return { of, at: null }
-  const png = path.join(outDir, `${id}-cover.png`)
   const webp = path.join(outDir, `${id}-cover.webp`)
-  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-ss', String(at), '-i', file, '-frames:v', '1', '-vf', 'scale=640:360:force_original_aspect_ratio=increase,crop=640:360', png])
-  execFileSync('cwebp', ['-quiet', '-q', '78', png, '-o', webp])
+  const full = frameAt(file, at, path.join(outDir, `${id}-cover.png`))
+  execFileSync('cwebp', ['-quiet', '-q', '78', '-resize', '640', '360', full, '-o', webp])
   return { of, at, sha256: sha256File(webp), bytes: statSync(webp).size }
 }
