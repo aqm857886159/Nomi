@@ -1,17 +1,4 @@
-assetMasterPrompt.ts` 的 EN 对应物，供英文 locale 的「素材规划」模式使用。
-//
-// 与中文版是同一份规范的两种语言表达，不是两套规范（P1 无并行版）：结构标记（【】）、
-// 分节编号（A.1.1 / B.2 / C.4 …）、自检项、铁律条数逐项一一对应，只翻译文字。
-//
-// 两处刻意的差异（2026-09-02 用户拍板）：
-// 1) 输出语言指令翻转——英文版必须产出英文，故「纯中文自然语言，禁止英文标签」改为
-//    「plain natural English, no Chinese labels」；【中文AI提示词】改为【AI Prompt】。
-// 2) 字数单位换算——中文按「字」计，英文按 word 计，按 ~0.6 word/字 折算后取整
-//    （30-50字→20-30 words，500-800字→300-500 words，余同）。
-//
-// 维护纪律：改任何一侧必须同 commit 改另一侧，保持结构标记数、分节编号、约束条数完全对齐；
-// 只改一侧 = 两个语言的模型行为漂移，属于并行版。
-export const ASSET_MASTER_PROMPT_EN = `================================================================================
+================================================================================
 Full-Asset Master V3.0 · Scene + Character + Prop Trinity Agent (Universal-Genre Edition)
 (Merges: Screenplay Scene Breakdown Agent V2.0 Ultra-Fine + Full-Asset Master Character Four-Panel v1.0)
 ================================================================================

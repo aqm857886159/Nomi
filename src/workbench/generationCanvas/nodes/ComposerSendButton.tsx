@@ -10,7 +10,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../
 import { SendCostUnitMenuButton, type SendCostUnitMenuOption } from '../spend/SendCostUnitMenuButton'
 import type { SendCostLabel } from '../spend/sendCostFormat'
 
-const sendMotion = 'transition-[transform,background-color,opacity]'
+// 钮里的字和图标不接指针：按下的落点永远是钮自己。约价到了 / 撤了、转圈换箭头都会换掉里面的节点，
+// 按下时脚下那个节点在松开前没了，Chromium 就不发 click——点了没反应，也没有任何提示。
+const sendMotion = 'transition-[transform,background-color,opacity] [&_*]:pointer-events-none'
 const sendPress = cn(sendMotion, TEXT_BUTTON_PRESS)
 
 // 带字框 = 左右内边距 + 图标 + 间距；校准走查对照实际绘制，不能用它们反过来画 CSS。

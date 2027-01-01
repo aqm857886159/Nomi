@@ -30,6 +30,25 @@ export async function expectCount(locator, count, message, timeout = DEFAULT_TIM
   await expect(locator, message).toHaveCount(count, { timeout })
 }
 
+/**
+ * 等列表到齐 count 个再交出来。要遍历一组元素就走这里，不裸写 `locator.all()`：
+ * `all()` 不等人，弹窗刚弹出、行还没画出来时拿到 0 个，for 循环一次不进，走查照样往下走（eslint 拦裸写）。
+ * count 必须是确切个数——「有一个就算」挡不住列表只画出一半。
+ */
+export async function allOf(locator, count, message, timeout = DEFAULT_TIMEOUT_MS) {
+  await expectCount(locator, count, message, timeout)
+  // eslint-disable-next-line playwright-wait/no-restricted-syntax -- 唯一的主人：上一行已经等到齐
+  return locator.all()
+}
+
+/** 等勾选框到齐 count 个，能勾的逐个勾上，勾完再核一遍它们都还勾着。 */
+export async function checkEvery(boxes, count, message) {
+  const enabled = []
+  for (const box of await allOf(boxes, count, message)) if (!(await box.isDisabled())) enabled.push(box)
+  for (const box of enabled) await box.check()
+  for (const box of enabled) await expect(box, message).toBeChecked()
+}
+
 export async function expectText(locator, pattern, message, timeout = DEFAULT_TIMEOUT_MS) {
   await expect(locator, message).toHaveText(pattern, { timeout })
 }

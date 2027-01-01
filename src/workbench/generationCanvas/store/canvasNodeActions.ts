@@ -19,7 +19,7 @@ import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration,
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { reconcilePrimaryChange, reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
-import { isLiveRun } from './nodeRunOutcome'
+import { isLiveRun } from './runRecordHelpers'
 import type { CanvasNodeActions, CanvasSliceCreator } from './canvasStoreTypes'
 import i18n from '../../../i18n'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'

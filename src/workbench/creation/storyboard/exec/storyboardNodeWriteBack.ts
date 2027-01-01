@@ -4,6 +4,7 @@ import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/story
 import type { CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { withCanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
+import { isLiveGenerationStatus } from '../../../generationCanvas/store/runRecordHelpers'
 import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { readQueuedSendState } from '../../../generationCanvas/runner/queueJump'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -14,7 +15,7 @@ import { canvasState, liveModelEntryIndex, switchedOffKeyframeEdges } from './st
 function isCanvasNodeActivelyGenerating(node: GenerationCanvasNode): boolean {
   // 排队时他改过内容（同意已收回）的不算忙：分镜行的「生成」要照常发得出去。
   const queuedState = readQueuedSendState(node.id)
-  return node.status === 'queued' || node.status === 'running'
+  return isLiveGenerationStatus(node.status)
     || useGenerationQueueStore.getState().entries.some((entry) => entry.nodeId === node.id && isUnsettledQueueEntry(entry) && !(queuedState === 'send' && entry.state === 'queued'))
 }
 

@@ -1,4 +1,4 @@
-import { useGenerationQueueStore } from '../runner/generationQueueStore'
+import { isUnsettledQueueEntry, useGenerationQueueStore } from '../runner/generationQueueStore'
 import { calledName, namesInText, parsePromptSegments, removeMention } from '../../assets/promptMentions'
 import type { CalledImage, PromptCallSheet } from '../../assets/promptReferenceOffer'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
@@ -12,6 +12,7 @@ import { referenceChangeBetween, type ReferenceChange } from './referenceChange'
 import { resultUrl } from '../runner/referenceUrl'
 import { generationNodeDefaultTitles } from '../model/generationNodeKinds'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isNodeGenerating } from './runRecordHelpers'
 
 /** 他亲手拿掉的那几张（来源卡 id）：名字还在字里就不再提。老项目里这份账还记着「自动连过的」，那几张字里还有头像，读法一样。 */
 export const CANVAS_AUTO_REFERENCED_META_KEY = 'autoReferenced'
@@ -21,7 +22,7 @@ type Edge = GenerationCanvasEdge
 type Queue = Pick<ReturnType<typeof useGenerationQueueStore.getState>, 'entries'>
 
 export function isReferenceTargetBusy(queue: Queue, id: string) {
-  return queue.entries.some(entry => entry.nodeId === id && (entry.state === 'queued' || entry.state === 'running'))
+  return queue.entries.some(entry => entry.nodeId === id && isUnsettledQueueEntry(entry))
 }
 
 /** 字里只留他写的字：头像占的位置不算字，也不把前后两截接成一个新名字。 */
@@ -94,8 +95,8 @@ function landed(media: ReturnType<typeof currentReferenceMedia>, url: string) {
 }
 
 function isAutoReferenceTargetEligible(target: Node | undefined, busy: boolean): target is Node {
-  return Boolean(target && !busy && (target.kind === 'image' || target.kind === 'video')
-    && target.status !== 'queued' && target.status !== 'running' && target.status !== 'recoverable')
+  return Boolean(target && !isNodeGenerating(target.status, busy) && (target.kind === 'image' || target.kind === 'video')
+    && target.status !== 'recoverable')
 }
 
 /** 同名的几张先用哪张：往前数最近一镜用的那张；前面的镜都没用过，就是画布上先有的那张。 */

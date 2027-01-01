@@ -1,5 +1,10 @@
+import type { PreparedComfyVerification } from './comfyuiVerification'
+import type { WorkflowBinding } from './comfyuiWorkflowBinding'
+
+export type WorkflowResume = { sessionId: string; revision: number; name?: string; binding?: WorkflowBinding }
+
 export type ModelSettingsPage =
-  | { type: 'home' }
+  | { type: 'home'; prepared?: PreparedComfyVerification }
   | { type: 'otherWays'; section?: 'network' | 'data' }
   | { type: 'moreBuiltin' }
   | { type: 'tikhub' }
@@ -11,6 +16,7 @@ export type ModelSettingsPage =
       focus?: ModelSettingsConnectionFocus
       workflowModelKey?: string
       workflowRequestId?: number
+      workflowResume?: WorkflowResume
     }
   | { type: 'model'; vendorKey: string; modelKey: string }
   | { type: 'capability'; vendorKey: string; modelKey: string }
@@ -79,7 +85,7 @@ export function openModelSettingsConnectionPage(
   navigation: ModelSettingsNavigation,
   vendorKey: string,
   focus?: ModelSettingsConnectionFocus,
-  workflow?: { modelKey?: string; requestId?: number },
+  workflow?: { modelKey?: string; requestId?: number; resume?: WorkflowResume },
 ): ModelSettingsNavigation {
   let connectionIndex = -1
   for (let index = navigation.stack.length - 1; index >= 0; index -= 1) {
@@ -95,6 +101,7 @@ export function openModelSettingsConnectionPage(
     ...(focus ? { focus } : {}),
     ...(workflow?.modelKey ? { workflowModelKey: workflow.modelKey } : {}),
     ...(workflow?.requestId !== undefined ? { workflowRequestId: workflow.requestId } : {}),
+    ...(workflow?.modelKey && workflow.resume ? { workflowResume: workflow.resume } : {}),
   }
   if (connectionIndex >= 0) {
     return { stack: [...navigation.stack.slice(0, connectionIndex), connection] }
@@ -106,6 +113,8 @@ export type SelfCheckReturnOrigin = { vendorKey?: string; modelKey?: string }
 
 export type SelfCheckBackContext = {
   origin?: SelfCheckReturnOrigin | null
+  workflowVendorKey?: string
+  resume?: WorkflowResume
   sessionModelKey?: string
   sessionBaseUrl?: string
   models: ReadonlyArray<{ vendorKey: string; modelKey: string }>
@@ -120,17 +129,21 @@ export function resolveSelfCheckBackNavigation(
   const normalize = (value = '') => value.trim().replace(/\/+$/, '')
   const baseUrl = normalize(context.sessionBaseUrl)
   const modelKey = (context.sessionModelKey || context.origin?.modelKey || '').trim() || undefined
-  let vendorKey = context.vendors.find((vendor) => vendor.vendorKey === context.origin?.vendorKey)?.vendorKey
-  if (!vendorKey) {
-    const byAddress = context.vendors.filter((vendor) => baseUrl && normalize(vendor.baseUrl) === baseUrl)
-    const matches = modelKey ? context.models.filter((model) => model.modelKey === modelKey) : []
-    vendorKey = matches.find((model) => byAddress.some((vendor) => vendor.vendorKey === model.vendorKey))?.vendorKey
-      ?? (!baseUrl ? matches[0]?.vendorKey : undefined)
-      ?? byAddress[0]?.vendorKey
+  const source = context.workflowVendorKey || context.origin?.vendorKey
+  let vendorKey: string | undefined
+  if (source) {
+    // A deleted connection must never hand its draft to a different instance at the same URL.
+    vendorKey = context.vendors.find(vendor => vendor.vendorKey === source)?.vendorKey
+  } else {
+    const candidates = context.vendors.filter(vendor => !baseUrl || normalize(vendor.baseUrl) === baseUrl)
+    const owners = new Set(context.models.filter(model => modelKey && model.modelKey === modelKey).map(model => model.vendorKey))
+    const matches = candidates.filter(vendor => owners.has(vendor.vendorKey))
+    if (matches.length === 1) vendorKey = matches[0].vendorKey
+    else if (baseUrl && candidates.length === 1) vendorKey = candidates[0].vendorKey
   }
-  if (!vendorKey) return createModelSettingsNavigation()
+  if (!vendorKey) return currentModelSettingsPage(navigation).type === 'home' ? navigation : createModelSettingsNavigation()
   return openModelSettingsConnectionPage(
-    navigation, vendorKey, undefined, modelKey ? { modelKey, requestId: context.requestId } : undefined,
+    navigation, vendorKey, undefined, modelKey ? { modelKey, requestId: context.requestId, resume: source ? context.resume : undefined } : undefined,
   )
 }
 

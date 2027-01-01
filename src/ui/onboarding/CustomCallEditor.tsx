@@ -18,6 +18,7 @@ import {
 import { getDesktopBridge } from '../../desktop/bridge'
 import { getTextBrain } from '../../workbench/api/promptLibraryApi'
 import { runWorkbenchTextTaskStream, textTaskFailureText } from '../../workbench/api/taskApi'
+import { useSettingsDiscard } from '../../workbench/settings/settingsUnsavedChanges'
 import { stripCodeFences } from './customCallIntent'
 import { configPatchFromRows, configRowsFromMaskedEntries, hasCustomConfig, type CustomConfigRow } from './customCallConfig'
 import {
@@ -100,24 +101,22 @@ export function CustomCallEditor({
     setScriptDrafts((drafts) => updateCustomCallScriptDraft(drafts, modeId, value))
   }, [])
 
-  const selectMode = React.useCallback(async (modeId: string | null) => {
+  const requestLeave = useSettingsDiscard()
+  const selectMode = React.useCallback((modeId: string | null) => {
     if (modeId === selectedModeId) return
-    if (script !== savedScriptForSelectedScope) {
-      const discard = await confirmDialog({
-        title: t('onboardingProviders.customCall.scopeDiscardTitle'),
-        message: t('onboardingProviders.customCall.scopeDiscardMessage', { scope: selectedScopeLabel }),
-        confirmLabel: t('onboardingProviders.customCall.scopeDiscardConfirm'),
-        danger: true,
-      })
-      if (!discard) return
-      setScriptForMode(selectedModeId, savedScriptForSelectedScope)
-    }
-    abortRef.current?.abort()
-    setSelectedModeId(modeId)
-    setAiError('')
-    setSaveError('')
-    setBriefCopied(false)
-  }, [savedScriptForSelectedScope, script, selectedModeId, selectedScopeLabel, setScriptForMode, t])
+    const modified = script !== savedScriptForSelectedScope
+    void requestLeave(modified, () => {
+      if (modified) setScriptForMode(selectedModeId, savedScriptForSelectedScope)
+      abortRef.current?.abort()
+      setSelectedModeId(modeId)
+      setAiError('')
+      setSaveError('')
+      setBriefCopied(false)
+    }, {
+      title: t('onboardingProviders.customCall.scopeDiscardTitle'),
+      message: t('settings.unsaved.scopeDiscardMessage', { scope: selectedScopeLabel }),
+    })
+  }, [requestLeave, savedScriptForSelectedScope, script, selectedModeId, selectedScopeLabel, setScriptForMode, t])
 
   // 打开时装载既有脚本 + 该供应商已存的自定义配置；关闭清态。
   React.useEffect(() => {
@@ -354,19 +353,7 @@ export function CustomCallEditor({
     window.requestAnimationFrame(() => testResultRef.current?.scrollIntoView({ block: 'nearest' }))
   }, [test.phase, testOutcome])
 
-  const requestClose = React.useCallback(async (): Promise<void> => {
-    if (!dirty) {
-      onClose()
-      return
-    }
-    const discard = await confirmDialog({
-      title: t('settings.unsaved.title'),
-      message: t('settings.unsaved.message'),
-      confirmLabel: t('settings.unsaved.discard'),
-      danger: true,
-    })
-    if (discard) onClose()
-  }, [dirty, onClose, t])
+  const requestClose = React.useCallback(() => requestLeave(dirty, onClose), [requestLeave, dirty, onClose])
   const title = <CustomCallTitle label={target?.label} />
 
   const actionBar = target ? (

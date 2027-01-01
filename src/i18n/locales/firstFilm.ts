@@ -22,7 +22,10 @@ export const zhFirstFilm = {
     wantShot: '拍新画面',
     kept: '这句我先留着。新画面要用别家的 AI 来拍，得先开个账户。连上了我就接着拍。',
     smallPrint: '产品上的小字会走样，拍完看一眼。',
-    asked: { cost: '你要的这一段：{{seconds}} 秒，约 {{price}}', costUnread: '你要的这一段：{{seconds}} 秒' },
+    asked: {
+      cost: '你要的这一段：{{seconds}} 秒，约 {{price}}', costUnread: '你要的这一段：{{seconds}} 秒',
+      shot: '你要的这一段', image: '你要的这张图', imageCost: '你要的这张图，约 {{price}}',
+    },
     any: { cost: '拍一段：{{seconds}} 秒，约 {{price}}', costUnread: '新画面，一段一段地拍' },
     costRule: '拍之前先看价，你点了才扣；',
     chatRule: '跟 Nomi 说话边说边扣',
@@ -72,7 +75,10 @@ export const enFirstFilm: typeof zhFirstFilm = {
     wantShot: 'New shot',
     kept: 'I have kept this message. New shots are filmed by another company’s AI, so you need an account first. Once it is connected, I carry on from here.',
     smallPrint: 'Small print on a product comes out garbled, so check the shot when it is done.',
-    asked: { cost: 'The shot you asked for: {{seconds}} s, about {{price}}', costUnread: 'The shot you asked for: {{seconds}} s' },
+    asked: {
+      cost: 'The shot you asked for: {{seconds}} s, about {{price}}', costUnread: 'The shot you asked for: {{seconds}} s',
+      shot: 'The shot you asked for', image: 'The image you asked for', imageCost: 'The image you asked for, about {{price}}',
+    },
     any: { cost: 'One shot: {{seconds}} s, about {{price}}', costUnread: 'New shots, one at a time' },
     costRule: 'You see the price before each shot and pay only after you click. ',
     chatRule: 'Chatting with Nomi is charged as you go.',

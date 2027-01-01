@@ -1,5 +1,5 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import type { GenerationQueueEntry } from '../../../generationCanvas/runner/generationQueueStore'
+import { isUnsettledQueueEntry, type GenerationQueueEntry } from '../../../generationCanvas/runner/generationQueueStore'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { encodeMention, hasMentions, insertAutoMentions, mentionUrlsInOrder, parsePromptSegments, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { resultUrl } from '../../../../../electron/shared/canvas/canvasReferenceUrl'
@@ -238,7 +238,7 @@ export function autoReferenceFromCanvas<P extends StoryboardPlan>(
       url: card.referenceUrl!,
       ...(card.displayUrl && card.displayUrl !== card.referenceUrl ? { legacyUrl: card.displayUrl } : {}),
     }))
-  const active = new Set(entries.filter(entry => entry.state === 'queued' || entry.state === 'running').map(entry => entry.nodeId))
+  const active = new Set(entries.filter(isUnsettledQueueEntry).map(entry => entry.nodeId))
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })
   const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.displayUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
     || (row.exec.node && active.has(row.exec.node.id)) || (row.exec.keyframeNode && active.has(row.exec.keyframeNode.id))).map(row => stableShotId(row.shot)))

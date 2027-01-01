@@ -3,6 +3,7 @@
 // 两边改了同一个文件但合得出来，不拦（2026-12-27：近 30 天这样拦了 60 次，每次并一次主干、重新排队，云端测的还是同一棵树）。
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
+import { mergeBase } from './lib/baseRevision.mjs'
 
 function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
@@ -10,7 +11,7 @@ function git(args, cwd) {
 
 // 历史合并的浪费量具也用同一判据：合得出来，就不用为它并一次主干。
 export function baseComparison(head, main, cwd = process.cwd()) {
-  if (git(['merge-base', head, main], cwd) === main) return { behind: false }
+  if (mergeBase(cwd, head, main) === main) return { behind: false }
   // 只在对象库里合一遍，不动索引或工作树。冲突时退出 1，树号后面跟着冲突的文件。
   try {
     return { behind: true, tree: git(['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', head, main], cwd).split('\0')[0] }
@@ -24,8 +25,8 @@ export function baseComparison(head, main, cwd = process.cwd()) {
  * 推送前和谁比：从某条发版分支长出来的，和那条的头比；别的都和 main 比。
  * 长出来 = 和它的共同祖先不在 main 里，而且 HEAD 带着的 main 它都有。后半句留给把发版分支并回 main 的那种分支：它要进的是 main。
  */
-export function freshBaseRef(head = 'HEAD', cwd = process.cwd()) {
-  const meet = (a, b) => git(['merge-base', a, b], cwd)
+function freshComparison(head, cwd) {
+  const meet = (a, b) => mergeBase(cwd, a, b)
   const releases = git(['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/release'], cwd).split('\n').filter(Boolean)
   let base = 'origin/main'
   let shared = meet(head, base)
@@ -34,19 +35,27 @@ export function freshBaseRef(head = 'HEAD', cwd = process.cwd()) {
     // 共同祖先严格走在前面：它不在 main 里，main 那边的它又都包着。好几条都算时，取最近的那条。
     if (at !== shared && meet(shared, at) === shared) [base, shared] = [release, at]
   }
-  return base
+  return { base, shared }
 }
 
-export function checkFreshBase(cwd = process.cwd()) {
-  const base = freshBaseRef('HEAD', cwd)
+export function freshBaseRef(head = 'HEAD', cwd = process.cwd()) {
+  return freshComparison(head, cwd).base
+}
+
+// 已有请求以 GitHub 的目标为准。只有尚无目标时才沿用本地发版分支识别。
+export function prMergeBase(cwd, head, target) {
+  return target ? mergeBase(cwd, head, target) : freshComparison(head, cwd).shared
+}
+
+export function checkFreshBase(cwd = process.cwd(), base = freshBaseRef('HEAD', cwd)) {
   const tip = git(['rev-parse', '--verify', `${base}^{commit}`], cwd)
   const result = { base, ...baseComparison('HEAD', tip, cwd) }
   if (result.conflicts) {
     const more = result.conflicts.length > 8 ? ` 等 ${result.conflicts.length} 个` : ''
-    throw new Error(`和 ${base} 合并有冲突：${result.conflicts.slice(0, 8).join('、')}${more}。请 git fetch origin ${base.slice('origin/'.length)} && git merge ${base}，解决冲突后重试。`)
+    throw new Error(`和 ${base} 合并有冲突：${result.conflicts.slice(0, 8).join('、')}${more}。请 git fetch origin && git merge ${base}，解决冲突后重试。`)
   }
   const hours = (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', tip], cwd))) / 3600
-  if (hours > 24) console.warn(`本地 ${base} 已有 ${Math.round(hours)} 小时，若很久没 fetch 请先 git fetch origin ${base.slice('origin/'.length)}。`)
+  if (hours > 24 && base.startsWith('origin/')) console.warn(`本地 ${base} 已有 ${Math.round(hours)} 小时，若很久没 fetch 请先 git fetch origin ${base.slice('origin/'.length)}。`)
   return result
 }
 

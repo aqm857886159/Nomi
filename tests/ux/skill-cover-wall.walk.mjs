@@ -33,6 +33,7 @@ async function wallOf(tab, kind, cardSelector, categoryPrefix) {
     for (let step = 0; step < 200 && inGroup.size < count; step += 1) {
       const cards = host.locator(cardSelector)
       await expect(cards.first()).toBeVisible()
+      // eslint-disable-next-line playwright-wait/no-restricted-syntax -- 虚拟列表只挂看得见的几张，没有确切个数；上面等到首张可见，外层按 count 滚到收齐
       for (const card of await cards.all()) {
         const cardId = await card.getAttribute(cardSelector.match(/\[(data-[a-z-]+)\]/)[1])
         if (inGroup.has(cardId) || !(await card.isVisible())) continue

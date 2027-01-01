@@ -1,5 +1,6 @@
 import React from 'react'
 import { notificationsStore } from '@mantine/notifications'
+import { trackAnchoredPopover } from '../../design/AnchoredPopover'
 import { SHELL_GUTTER } from './shellGeometry'
 import { ASSISTANT_PANE_GUTTER } from '../../workbench/assistantWidthBounds'
 import { EDITING_PANEL_DEFAULTS } from '../../workbench/preview/panelLayout'
@@ -75,6 +76,60 @@ function hasActiveNotifications(): boolean {
   return state.notifications.length > 0 || state.queue.length > 0
 }
 
+// 顶栏的下拉在 body 里另开 Portal，不能靠顶栏按钮的位置或某种语言下的卡宽猜它的左边界。
+// 只有提示和浮层同时在场才请 Floating UI 跟踪，仍由通知容器统一合并助手、面板和菜单的占位。
+function trackTopbarClearance(): () => void {
+  const host = document.querySelector<HTMLElement>('[data-nomi-notifications][data-position="top-right"]')
+  if (!host || typeof MutationObserver === 'undefined') return () => {}
+
+  let surface: HTMLElement | null = null
+  let stopTracking: (() => void) | undefined
+  const clear = () => {
+    host.style.removeProperty('--nomi-toast-right-popup')
+    host.style.removeProperty('--nomi-toast-below-popup')
+  }
+  const bind = () => {
+    const next = document.querySelector<HTMLElement>('[data-topbar-popup], [data-nomi-right-panel="tasks"]')
+    if (surface === next) return
+    stopTracking?.()
+    stopTracking = undefined
+    surface = next
+    host.removeEventListener('pointerleave', clear)
+    // 「撤销」按下时，菜单已经因 outside press 关闭。松开前挪回原处会吃掉这一次 click。
+    if (!next && host.matches(':hover')) {
+      host.addEventListener('pointerleave', clear, { once: true })
+      return
+    }
+    clear()
+    if (!next) return
+    stopTracking = trackAnchoredPopover(next, host, () => {
+      const popup = next.getBoundingClientRect()
+      if (!popup.width || popup.bottom <= 0) return
+      const gap = 12
+      const toast = host.getBoundingClientRect()
+      // 右侧菜单给它让出实宽。左侧项目菜单通常远在提示左边，窄到同一排放不下才换行。
+      const fitsLeft = popup.left >= toast.width + 2 * gap
+      const below = !fitsLeft && popup.right + gap > toast.left
+      host.style.setProperty('--nomi-toast-right-popup', fitsLeft ? Math.ceil(window.innerWidth - popup.left + gap) + 'px' : '0px')
+      host.style.setProperty('--nomi-toast-below-popup', below ? Math.ceil(popup.bottom + gap) + 'px' : '0px')
+    })
+  }
+  const portals = new MutationObserver(bind)
+  portals.observe(document.body, { childList: true })
+  // Mantine 的任务中心和 Notifications 共用 Portal，打开面板时 body 本身不再增加子节点。
+  // 只看两个容器的直接子节点，不观察整棵画布。
+  if (host.parentElement && host.parentElement !== document.body) {
+    portals.observe(host.parentElement, { childList: true })
+  }
+  bind()
+  return () => {
+    portals.disconnect()
+    stopTracking?.()
+    host.removeEventListener('pointerleave', clear)
+    clear()
+  }
+}
+
 /**
  * 仅在有右上通知显示时跟踪常驻 Agent 停靠栏的实时宽度（拖拽调宽、窗口缩放、弹簧展开、切换工作区），
  * 通知清空后立即断开所有观察器，确保空闲与画布拖拽期间零额外监听。
@@ -84,6 +139,7 @@ export function useDockedAgentRightInset(): void {
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined
 
     let active = false
+    let stopTopbar: (() => void) | undefined
     let observedPane: HTMLElement | null = null
     let observedLayer: Element | null = null
     let resizeObserver: ResizeObserver | null = null
@@ -143,6 +199,7 @@ export function useDockedAgentRightInset(): void {
         return
       }
       active = true
+      stopTopbar = trackTopbarClearance()
       window.addEventListener('resize', refresh)
       refresh()
     }
@@ -150,6 +207,8 @@ export function useDockedAgentRightInset(): void {
     const stop = () => {
       if (!active) return
       active = false
+      stopTopbar?.()
+      stopTopbar = undefined
       clearRaf()
       window.removeEventListener('resize', refresh)
       resizeObserver?.disconnect()

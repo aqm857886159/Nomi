@@ -1206,6 +1206,15 @@
     },
     {
       "members": [
+        "before-window",
+        "first-frame",
+        "window-blank"
+      ],
+      "reason": "启动走到哪一步：退出标记（electron/telemetry/sessionExit.ts）、app.previous_exit 事件白名单与 intake-radar 聚合共用的唯一一份；说的是进程死在画面出来之前还是之后，不能复用任务或生成状态表。",
+      "site": "electron/shared/contracts/telemetry.ts::variable:STARTUP_STAGES/as-const"
+    },
+    {
+      "members": [
         "1-5s",
         "2-10m",
         "30-120s",

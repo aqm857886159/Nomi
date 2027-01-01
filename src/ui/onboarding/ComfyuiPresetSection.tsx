@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { IconMovie, IconCheck, IconX, IconCopy, IconExternalLink, IconRefresh, IconAlertTriangle } from '@tabler/icons-react'
 import { DecisionBar, ICON_TIERS, WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { prepareComfyVerification, type OpenComfyVerification } from './comfyuiVerification'
 import { notify } from '../notificationPolicy'
 import { resolvePrecheckGateAction } from './precheckGate'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
@@ -34,7 +35,7 @@ type ComfyuiPresetSectionProps = {
   /** 已有模型标签集合（判「已启用」防重复导入）。 */
   modelLabels: string[]
   onImported: () => void
-  onVerificationRequested?: () => void
+  onVerificationRequested?: OpenComfyVerification
 }
 
 export function ComfyuiPresetSection({ vendorKey, modelLabels, onImported, onVerificationRequested }: ComfyuiPresetSectionProps): JSX.Element | null {
@@ -67,15 +68,13 @@ export function ComfyuiPresetSection({ vendorKey, modelLabels, onImported, onVer
   if (!catalog || presets.length === 0) return null
 
   const enable = async (preset: Preset) => {
-    const prepare = getDesktopBridge()?.onboarding?.integrationSessionPrepareComfy
-    if (!prepare) return
     report(preset.key, '')
     setBusy(true)
     try {
-      await prepare({ vendorKey, name: preset.labelZh, workflow: preset.workflowText, binding: preset.binding })
+      const prepared = await prepareComfyVerification({ vendorKey, name: preset.labelZh, workflow: preset.workflowText, binding: preset.binding })
       if (currentVendor.current !== vendorKey) return
       onImported()
-      onVerificationRequested?.()
+      onVerificationRequested?.(prepared)
     } catch (error) {
       report(preset.key, error instanceof Error ? error.message : String(error))
     } finally { setBusy(false) }

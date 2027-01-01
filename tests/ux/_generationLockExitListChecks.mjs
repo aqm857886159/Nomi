@@ -7,7 +7,7 @@ import { expect } from '@playwright/test'
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { switchWorkspace, switchGenerationView, collapseAgentPanel } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
-import { expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
+import { expectAbsent, proveProbe, waitForVisualQuiescence, checkEvery } from './_assert.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { expectFirstFailure } from './_generationFailureSurface.mjs'
@@ -135,7 +135,7 @@ export async function listEntryLockExitJourney(input) {
     await expectAbsent(failedToast, { provenBy: input.failureProof, message: '列表已显示失败数，再次打开确认卡不应重复通知' })
     await expect(dialog.locator('input[type="checkbox"]:checked')).toHaveCount(1)
     await page.evaluate(() => window.__nomiSetBatchConcurrency(1))
-    for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
+    await checkEvery(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]'), 3)
     await shot('list-queue-confirm')
     await confirmLockExitSpend(page, report, { shot })
     const queued = page.locator('[data-list-card]:has([data-list-status="queued"])').first()
