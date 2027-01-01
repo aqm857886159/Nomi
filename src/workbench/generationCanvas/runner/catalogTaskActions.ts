@@ -4,7 +4,7 @@ import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendor
 import { semanticCanvasNodeSnapshotFromGraph, UI_RUNTIME_META_KEYS } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { MODE_SWITCH_NOTICE_META_KEY } from '../store/canvasModeChoiceForget'
 import { NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY } from '../nodes/controls/narrowedModeGuidance'
-import { matchApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
+import { matchCanvasReferenceApproval, selectCanvasReferencePositions } from '../../../../electron/shared/canvas/referenceApproval'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
@@ -71,6 +71,7 @@ import { waitForCatalogTaskResult } from './catalogTaskPolling'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import { isLocalTaskJobId } from '../../../../electron/shared/contracts/localTaskJobId'
 import { collectLocalAssetUrls, resultUrl } from './referenceUrl'
+import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { mapReferenceMentions } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { readParameterReferenceContract } from '../../../../electron/catalog/parameterReferenceContract'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
@@ -197,6 +198,7 @@ function buildReferenceExtras(
           referenceTooShort: 'generationCommon.runner.referenceTooShort',
           referenceTooLong: 'generationCommon.runner.referenceTooLong',
           referenceTotalTooLong: 'generationCommon.runner.referenceTotalTooLong',
+          referenceDurationConflict: 'generationCommon.runner.referenceDurationConflict',
         } as const
         throw new Error(i18n.t(message[issue.kind], params))
       }
@@ -381,7 +383,10 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   // 旧节点的「先放一边」按节点**记着的**方式判（readParkedReferences 读 archetype.modeId）。下面要把这次真发的方式写进
   // archetype.modeId，所以先把参考落成规范形（先放一边的记进列表），再换 modeId——否则旧首尾帧节点按全能参考发时，
   // 旧界面看不见的残留参考图被发出去、看得见的首帧反而不发（2026-11-12 方式现算后，参考行和请求两边对不上）。
-  const savedListMeta = sendMode ? normalizeReferenceListMeta(rawMeta, sendMode.mode) ?? rawMeta : rawMeta
+  const normalized = sendMode ? normalizeReferenceListMeta(rawMeta, sendMode.mode) : null
+  const savedListMeta = normalized && hasIndexedStoryboardFrames(rawMeta) && Array.isArray(rawMeta.referenceImageUrls)
+    ? { ...normalized, referenceImageUrls: rawMeta.referenceImageUrls }
+    : normalized ?? rawMeta
   const selection = catalogReferenceSelection(assets, savedListMeta, rawReferences)
   const listMeta = selection.meta
   const modeSelection = sendMode
@@ -395,6 +400,7 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
     }
     : listMeta
   const { referenceExtras, promptReferences } = buildReferenceExtras({ ...selection, meta }, sendMode)
+  const referenceSelection = selectCanvasReferencePositions(referenceExtras, selection.identityOf)
   // Materialize only the projected inputs. Parked or replaced previews never reach this step.
   const parameterKeys = readParameterReferenceSlots(meta).map(slot => slot.key)
   const finalMeta = projectReferenceFields({ ...meta, ...referenceExtras }, parameterKeys, selection.resolve)
@@ -407,7 +413,10 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   const exactParameterInputs = comfyParameterContract(meta)
     ? projectReferenceFields(parameterReferenceInputs(meta, selection.references), parameterKeys, selection.resolve)
     : {}
-  const prompt = projectPromptForSend(mapReferenceMentions(rawPrompt, selection.bind), promptReferences)
+  const sentMentions = new Set(promptReferences.map(ref => typeof ref === 'string' ? ref : ref.url))
+  let mentionPosition = 0
+  const boundPrompt = mapReferenceMentions(rawPrompt, address => selection.bindMention(address, sentMentions, ++mentionPosition))
+  const prompt = projectPromptForSend(boundPrompt, promptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
   // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。
   const stagingPositions = references.stagingCharacterPositions?.filter(Boolean).join('；')
@@ -420,7 +429,7 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   // only to this submission so a retry fixes the flagged axis without rewriting the storyboard.
   const promptSuffix = asTrimmedString(options.promptSuffix)
   const finalPrompt = promptSuffix ? `${renderedPrompt}\n\n${promptSuffix}` : renderedPrompt
-  return { vendor, modelKey, kind, meta: finalMeta, sendMode, finalPrompt, exactParameterInputs }
+  return { vendor, modelKey, kind, meta: finalMeta, sendMode, finalPrompt, exactParameterInputs, referenceSelection }
 }
 
 function catalogRequest(
@@ -435,7 +444,7 @@ function catalogRequest(
     return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
   }
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
-  const { vendor, modelKey, kind, meta, sendMode, finalPrompt, exactParameterInputs } = catalogTaskInputs(node, options, purpose)
+  const { vendor, modelKey, kind, meta, sendMode, finalPrompt, exactParameterInputs, referenceSelection } = catalogTaskInputs(node, options, purpose)
   const width = asFiniteNumber(meta.width)
   const height = asFiniteNumber(meta.height)
   const steps = asFiniteNumber(meta.steps)
@@ -487,6 +496,7 @@ function catalogRequest(
     ? sendMode.mode.params.find(param => (OUTPUT_COUNT_KEYS as readonly string[]).includes(param.key))
     : undefined
   const builtRequest: TaskRequestDto = {
+    ...(referenceSelection.length ? { referenceSelection } : {}),
     kind,
     prompt: finalPrompt,
     ...(typeof seed === 'number' ? { seed } : {}),
@@ -533,7 +543,8 @@ function canvasRunSubmitter(
     const shot = { projectId, nodeId, ...run, vendor, request }
     try {
       if (!approved) return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, ...(quoteId ? { quoteId } : {}), ...(resendDecisionId ? { resendDecisionId } : {}) }))
-      const fill = matchApprovedRequest(approved, request)
+      const { fill, referencesChanged } = matchCanvasReferenceApproval(approved, request)
+      if (referencesChanged) throw new Error('generation_requote_required')
       if (!fill) throw new Error('generation_input_changed')
       return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, fill }))
     } catch (error) {

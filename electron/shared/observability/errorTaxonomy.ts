@@ -199,8 +199,17 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'request-header-invalid':
     case 'connector-invalid':
       return local(outboundCode, facts.refusalParams)
-    case 'asset-invalid':
-      return local('asset-invalid')
+    case 'asset-invalid': {
+      const { position } = facts.refusalParams
+      if (!/^[1-9][0-9]*$/.test(position ?? '')) return local('asset-invalid')
+      const params = { position }
+      const reason = facts.refusalParams.ambiguous === 'true' ? 'ambiguousAtPosition' : 'reasonAtPosition'
+      return {
+        ...local('asset-invalid'),
+        reason: { key: keyOf('asset-invalid', reason), params },
+        hint: { key: keyOf('asset-invalid', 'hintAtPosition'), params },
+      }
+    }
     case 'model-config':
     case 'reference-not-in-use':
     case 'aspect-ratio-unsupported':

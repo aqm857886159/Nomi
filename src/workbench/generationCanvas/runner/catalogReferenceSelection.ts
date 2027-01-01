@@ -1,7 +1,8 @@
 import { asUrl, type ReferenceAssetId, type ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
+import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
-import type { MeasuredReference } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { mergeReferenceDurations, type ReferenceDurationEvidence } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import i18n from '../../../i18n'
 import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { PARKED_KEY } from '../nodes/controls/referenceList'
@@ -13,14 +14,16 @@ export type CatalogReferenceSelection = {
   readonly [REFERENCE_SELECTION]: true
   meta: Record<string, unknown>
   references: Partial<ResolvedGenerationReferences>
-  bind: (address: string) => string
+  bindMention: (address: string, sent: ReadonlySet<string>, position: number) => string
   resolve: (bound: string) => string
+  identityOf: (bound: string) => ReferenceAssetId | null | undefined
 }
 
 type BoundReference =
   | { kind: 'asset'; id: ReferenceAssetId; extractedOriginal?: string }
   | { kind: 'legacy'; original: string }
   | { kind: 'preview' }
+  | { kind: 'ambiguous' }
 
 // Placement and prompt numbering use request-local keys. Only after the slots
 // are fixed do the typed bindings resolve to originals for the wire request.
@@ -32,6 +35,7 @@ export function catalogReferenceSelection(
   const assetKeys = new Map<ReferenceAssetId, string>()
   const storedKeys = new Map<string, string>()
   const byKey = new Map<string, BoundReference>()
+  const projectedPositions = new Map<string, number>()
   const bind = (address: string, sourceId?: ReferenceAssetId, extractedOriginal?: string): string => {
     const id = sourceId ?? assets.identify(address)
     const original = address.trim()
@@ -44,19 +48,29 @@ export function catalogReferenceSelection(
       byKey.set(key, { kind: 'asset', id, extractedOriginal })
     } else {
       storedKeys.set(original, key)
-      byKey.set(key, assets.isPreview(original) ? { kind: 'preview' } : { kind: 'legacy', original })
+      byKey.set(key, assets.isAmbiguous(original) ? { kind: 'ambiguous' }
+        : assets.isPreview(original) ? { kind: 'preview' } : { kind: 'legacy', original })
     }
     return key
   }
   const resolve = (value: string): string => {
     const bound = byKey.get(value)
     if (!bound) return value
+    if (!projectedPositions.has(value)) projectedPositions.set(value, projectedPositions.size + 1)
+    const position = projectedPositions.get(value)!
+    if (bound.kind === 'ambiguous') throw referenceIssue(position, true)
     const original = bound.kind === 'asset' ? bound.extractedOriginal ?? assets.original(bound.id)
       : bound.kind === 'legacy' ? bound.original : undefined
     if (original === undefined) {
-      throw new Error(tagNomiError('asset-invalid', i18n.t('generationCommon.runner.referenceOriginalMissing')))
+      throw referenceIssue(position)
     }
     return original
+  }
+  const referenceIssue = (position: number, ambiguous = false) => {
+    const params = { position: String(position) }
+    return new Error(tagNomiError('asset-invalid', i18n.t(ambiguous
+      ? 'generationCommon.runner.referenceAmbiguous' : 'generationCommon.runner.referenceOriginalMissing', params),
+    { ...params, ...(ambiguous ? { ambiguous: 'true' } : {}) }))
   }
   const list = (urls: readonly string[] | undefined, kind: 'image' | 'video' | 'audio', role?: string) => urls && uniqueStrings(
     urls.flatMap(url => {
@@ -70,21 +84,19 @@ export function catalogReferenceSelection(
   const keyed = raw.parameterReferenceUrls
   const fields = readParameterReferenceSlots(meta).map(slot => slot.key)
   const boundMeta = projectReferenceFields(meta, fields, bind, true)
+  if (hasIndexedStoryboardFrames(meta) && Array.isArray(meta.referenceImageUrls)) {
+    boundMeta.referenceImageUrls = meta.referenceImageUrls.map(url => typeof url === 'string' ? bind(url) : url)
+  }
   const parked = new Set(readStringArray(meta[PARKED_KEY]))
   if (parked.size) {
     const used = new Set(readStringArray(meta.referenceImageUrls).filter(url => !parked.has(url)).map(url => bind(url)))
     boundMeta[PARKED_KEY] = uniqueStrings([...parked].map(url => bind(url)).filter(key => !used.has(key)))
   }
 
-  const durations = new Map<string, MeasuredReference>()
-  const conflicted = new Set<string>()
-  const measure = (key: string, duration: MeasuredReference | null) => {
-    if (!duration || conflicted.has(key)) return
-    const previous = durations.get(key)
-    if (previous && (previous.kind !== duration.kind || previous.seconds !== duration.seconds)) {
-      conflicted.add(key)
-      durations.delete(key)
-    } else durations.set(key, duration)
+  const durations = new Map<string, ReferenceDurationEvidence>()
+  const measure = (key: string, item: ReferenceDurationEvidence | null) => {
+    const merged = mergeReferenceDurations(durations.get(key), item)
+    if (merged) durations.set(key, merged)
   }
   for (const [address, duration] of raw.referenceDurations ?? []) {
     if (!assets.identify(address) && raw.connections?.some(connection => connection.assetId && connection.url === address)) continue
@@ -95,8 +107,19 @@ export function catalogReferenceSelection(
   return {
     [REFERENCE_SELECTION]: true,
     meta: boundMeta,
-    bind: address => bind(address),
+    bindMention: (address, sent, position) => {
+      if (assets.isAmbiguous(address)) throw referenceIssue(position, true)
+      const key = bind(address)
+      if (!sent.has(key)) throw referenceIssue(position)
+      return key
+    },
     resolve,
+    identityOf: key => {
+      const bound = byKey.get(key)
+      if (bound?.kind !== 'asset') return bound && null
+      const original = bound.extractedOriginal ?? assets.original(bound.id)
+      return original?.startsWith('nomi-local://asset/awaiting/') ? null : bound.id
+    },
     references: {
       ...raw,
       referenceImages: list(raw.referenceImages, 'image'),

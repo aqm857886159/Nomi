@@ -81,6 +81,8 @@ export type GenerationNodeResult = {
   url?: string
   /** 画布上挂的独立小图（图片缩略 / 视频 poster）。永不等于 url：没有小图就不带，事实写在 previewState。 */
   thumbnailUrl?: string
+  /** Old image-preview locators still used by saved references to this result. */
+  referenceAliases?: string[]
   /**
    * 预览事实（落盘回执给的，见 electron/shared/canvas/canvasMediaPreview）：ready / source / missing。
    * 没有这一栏 = 未知（升级前的旧数据或只交了 URL 的入口），打开项目后 resultMediaBackfillBridge 补齐。

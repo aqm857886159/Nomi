@@ -13,6 +13,7 @@ import type { JsonRecord } from "./jsonUtils";
 export type TaskRequest = {
   kind: ProfileKind;
   prompt: string;
+  referenceSelection?: import("./shared/canvas/referenceApproval").SelectedCanvasReferences;
   negativePrompt?: string;
   seed?: number;
   width?: number;

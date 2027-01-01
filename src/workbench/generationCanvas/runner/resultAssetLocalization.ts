@@ -128,7 +128,13 @@ export function relocalizedResult(result: GenerationNodeResult, asset: Workbench
 
 export function withCanvasPreview(result: GenerationNodeResult, fields: CanvasPreviewFields): GenerationNodeResult {
   if (result.type !== 'image' && result.type !== 'video') return { ...result, ...fields }
-  const { thumbnailUrl: _staleThumbnail, previewState: _staleState, ...rest } = result
+  const { thumbnailUrl: oldPreview, previewState: _staleState, ...rest } = result
+  // A saved mention can still name the previous preview. Keep the association
+  // on this result version when its display preview or storage ID changes.
+  if (result.type === 'image' && oldPreview && oldPreview !== result.url && oldPreview !== fields.thumbnailUrl) {
+    const referenceAliases = [...new Set([...(rest.referenceAliases ?? []), oldPreview])]
+    return { ...rest, ...fields, referenceAliases }
+  }
   return { ...rest, ...fields }
 }
 

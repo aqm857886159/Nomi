@@ -501,6 +501,9 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
+        reasonAtPosition: '找不到第 {{position}} 项参考素材的原件',
+        ambiguousAtPosition: '第 {{position}} 项旧引用关联了多个素材',
+        hintAtPosition: '请重新导入原件，或在参考栏手动移除第 {{position}} 项及提示词中的对应 @ 引用。修改后重新报价并确认，才会提交。',
         hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
@@ -604,7 +607,7 @@ export const zhGenerationCommon = {
         detail: '这次生成结束时没有带回任何错误信息——这是 Nomi 这侧的缺口，不是你的操作问题。请用这张卡片上的「反馈此问题」把它发给我们，技术详情里是我们目前能拿到的全部线索。',
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
-      generationPriceChanged: '原报价已失效，这一镜没发。请在重试前查看新报价。',
+      generationPriceChanged: '原报价已失效，这一镜没发。请重新报价并确认，再提交生成。',
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
       nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
@@ -2259,7 +2262,8 @@ export const zhGenerationCommon = {
   },
   // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
   runner: {
-    referenceOriginalMissing: '找不到参考素材的原件。请重新导入原件，或重新生成来源卡后再试。',
+    referenceOriginalMissing: '找不到第 {{position}} 项参考素材的原件。请重新导入原件，或移除该项及对应 @ 引用后重新报价并确认。',
+    referenceAmbiguous: '第 {{position}} 项旧引用指向多个素材。请移除该引用，再选择要用的原件，然后重新报价并确认。',
     sampleModelUnknown: '这条样片的模型认不出来了，出不了高清。',
     vendorRequired: '请先在模型管理里选择一个可用模型',
     modelRequired: '请先选择模型',
@@ -2267,6 +2271,7 @@ export const zhGenerationCommon = {
     referenceTooShort: '{{media}}至少需要 {{seconds}} 秒，请换一段更长的素材。',
     referenceTooLong: '每段{{media}}不能超过 {{seconds}} 秒，请先裁短。',
     referenceTotalTooLong: '{{media}}合计不能超过 {{seconds}} 秒，请裁短或移除部分素材。',
+    referenceDurationConflict: '{{media}}的时长记录不一致。请重新导入原件后再试。',
     unsupportedNodeKind: '暂不支持「{{kind}}」类型节点的生成',
     upstreamFailed: '上游「{{title}}」本批生成失败,本节点未执行',
     relayFrameFailed: '视频接力抽帧失败',
@@ -2779,6 +2784,9 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
+        reasonAtPosition: 'The original for reference {{position}} is unavailable',
+        ambiguousAtPosition: 'Old reference {{position}} matches more than one asset',
+        hintAtPosition: 'Re-import the original, or remove reference {{position}} from the reference panel and remove its @ mention. Get a new quote and confirm it before submitting.',
         hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
@@ -2876,7 +2884,7 @@ export const enGenerationCommon = {
         detail: "This generation ended without carrying back any error information - that is a gap on Nomi's side, not something you did. Use \"Report this problem\" on this card to send it to us; the technical details hold everything we currently have.",
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
-      generationPriceChanged: 'The estimate expired. This shot wasn’t sent. Check the new estimate before retrying.',
+      generationPriceChanged: 'The previous quote is no longer valid. This shot wasn’t sent. Get a new quote and confirm it to generate the shot.',
       storyboardContentChanged: 'This shot changed, so it was not submitted',
       nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
@@ -4490,7 +4498,8 @@ export const enGenerationCommon = {
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
   },
   runner: {
-    referenceOriginalMissing: 'The original for a reference is missing. Re-import the original or regenerate the source card, then try again.',
+    referenceOriginalMissing: 'The original for reference {{position}} is unavailable. Re-import the original, or remove that reference and its @ mention, then get a new quote and confirm it.',
+    referenceAmbiguous: 'Old reference {{position}} points to several assets. Remove the reference, select the intended original, then get a new quote and confirm it.',
     sampleModelUnknown: 'Nomi can’t identify the model used for this draft, so it can’t generate an HD version.',
     vendorRequired: 'Choose an available model in Settings › Models first.',
     modelRequired: 'Choose a model first.',
@@ -4498,6 +4507,7 @@ export const enGenerationCommon = {
     referenceTooShort: '{{media}} must be at least {{seconds}} seconds long. Choose a longer clip.',
     referenceTooLong: '{{media}} exceeds {{seconds}} seconds. Trim the clip before submitting.',
     referenceTotalTooLong: '{{media}} exceeds {{seconds}} seconds in total. Trim or remove some clips.',
+    referenceDurationConflict: 'The saved durations for {{media}} disagree. Re-import the original and try again.',
     unsupportedNodeKind: 'Generation isn\'t supported for "{{kind}}" nodes yet',
     upstreamFailed: 'Upstream "{{title}}" failed in this batch, so this node was not run',
     relayFrameFailed: 'Couldn\'t extract the last frame for video relay',

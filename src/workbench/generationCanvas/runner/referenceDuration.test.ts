@@ -48,6 +48,17 @@ describe('measured media on the exact inputs sent by the canvas', () => {
     expect(prepare(kling, 'reference', [oldCopy, known])).toThrow(/30/)
   })
 
+  it('refuses a selected video with conflicting measured durations instead of dropping its limit', () => {
+    const video = media('v', 31, 'video', 'same')
+    const close = media('close', 31.01, 'video', 'same')
+    expect(prepare(kling, 'reference', [video, close])).toThrow(/30/)
+    expect(prepare(kling, 'reference', [close, video])).toThrow(/30/)
+    const conflict = media('conflict', 31.1, 'video', 'same')
+    expect(prepare(kling, 'reference', [video, conflict])).toThrow(/时长记录不一致/)
+    expect(prepare(kling, 'reference', [conflict, video])).toThrow(/时长记录不一致/)
+    expect(prepare(kling, 'reference', [media('near', 29.95, 'video', 'same'), media('limit', 30, 'video', 'same')])).not.toThrow()
+  })
+
   it('keeps the edit minimum separate from extension and the provider’s trimming rule', () => {
     expect(prepare(kling, 'edit', [media('v', 2.99)])).toThrow(/3/)
     expect(prepare(kling, 'edit', [media('v', 3)])).not.toThrow()
@@ -75,6 +86,6 @@ describe('measured media on the exact inputs sent by the canvas', () => {
     const estimated = media('plan', 50)
     delete estimated.result!.assetId
     expect(prepare(omni, 'edit', [estimated])).not.toThrow()
-    expect(prepare(omni, 'edit', [media('a', 18), media('copy', 8, 'video', 'a')])).not.toThrow()
+    expect(prepare(omni, 'edit', [media('a', 18), media('copy', 8, 'video', 'a')])).toThrow(/时长记录不一致/)
   })
 })

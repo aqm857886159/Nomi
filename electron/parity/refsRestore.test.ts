@@ -2,16 +2,21 @@ import { afterAll, beforeAll, expect, expectTypeOf, it, vi } from "vitest";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
+import { relocalizedResult } from "../../src/workbench/generationCanvas/runner/resultAssetLocalization";
 import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
+import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
-import { prepareCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { buildCatalogTaskRequest, prepareCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { stillAsShown } from "../../src/workbench/generationCanvas/spend/shownQuote";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from "../../src/workbench/project/workbenchProjectSession";
 import { encodeMention } from "../../src/workbench/assets/promptMentions";
 import { createComposerGraphSelector } from "../../src/workbench/generationCanvas/nodes/composerGraphSnapshot";
-import type { ReferenceAssetId } from "../shared/canvas/canvasReferenceUrl";
+import { storedReferenceAssetId, type ReferenceAssetId } from "../shared/canvas/canvasReferenceUrl";
+import { matchCanvasReferenceApproval, selectCanvasReferencePositions, type SelectedCanvasReferences } from "../shared/canvas/referenceApproval";
+import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
+import i18n from "../../src/i18n";
 import { migrateProjectV51ToV60 } from "../../src/workbench/project/projectV51ToV60Migration";
 import { matchApprovedRequest, sameApprovableRequest, withAwaitedFilled } from "../shared/canvas/approvedRequest";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -53,6 +58,11 @@ const media = ["a", "b"].map((name, index) => ({
   originalBytes: [index, 1, 2, 3],
   previewBytes: [index, 1],
 }));
+const localMedia = media.map(item => ({
+  id: "receipt-" + item.id,
+  url: "nomi-local://asset/identity-fixture/assets/" + item.id + "-source.png",
+  preview: "nomi-local://asset/identity-fixture/assets/" + item.id + ".preview.jpg",
+}));
 const bytesByUrl = new Map(media.flatMap(item => [
   [item.original, item.originalBytes] as const,
   [item.thumbnail, item.previewBytes] as const,
@@ -75,20 +85,23 @@ afterAll(() => {
   world?.cleanup();
 });
 
-function restoreOldCanvas(withEdges: boolean, reopened: boolean) {
+function restoreOldCanvas(withEdges: boolean, reopened: boolean, alreadyLocal = false) {
+  const sourceAt = (index: number) => alreadyLocal ? localMedia[index].url : media[index].original;
+  const previewAt = (index: number) => alreadyLocal ? localMedia[index].preview : media[index].thumbnail;
   const inputs = media.map((item, index): GenerationCanvasNode => ({
     ...createGenerationNode({ id: item.id, kind: index === 0 ? "character" : "scene", prompt: "Fixture card" }),
     status: "success",
-    result: { id: "result-" + item.id, assetId: "asset-" + item.id, type: "image", url: item.original, thumbnailUrl: item.thumbnail, createdAt: 1 },
-  }));
+    result: { id: "result-" + item.id, assetId: "asset-" + item.id, type: "image", url: sourceAt(index), thumbnailUrl: previewAt(index), createdAt: 1,
+      ...(alreadyLocal ? { providerUrl: item.original, previewState: "ready" } : {}) },
+  })).map(input => ({ ...input, history: [input.result!] }));
   const node = createGenerationNode({
     id: "shot", kind: "image",
-    prompt: media.slice().reverse().map(item => encodeMention(item.thumbnail)).join(" then "),
+    prompt: media.map((_, index) => encodeMention(previewAt(index))).reverse().join(" then "),
   });
   node.meta = {
     ...models, vendor: "apimart", archetype: { id: "seedream-5-5", modeId: "edit" }, size: "16:9",
     resolution: "2K", output_format: "png", background: "auto", watermark: false, nsfw_check: false,
-    referenceImageUrls: media.map(item => item.thumbnail),
+    referenceImageUrls: media.map((_, index) => previewAt(index)),
   };
   const edges: GenerationCanvasEdge[] = withEdges
     ? inputs.map((input, order) => ({ id: "edge-" + input.id, source: input.id, target: node.id, mode: "character_ref", order }))
@@ -276,4 +289,149 @@ it("compiles repeated assistant references as one asset before the provider requ
     expect(result.failure).toBeUndefined();
     expect(result.request?.body).toMatchObject({ image_urls: media.map(item => item.original), prompt: "@image1 then @image2" });
   } finally { capture.restore(); }
+});
+
+it.each(["already local", "remote-to-local"] as const)("keeps a saved preview mention through a %s opening", state => {
+  const { snapshot, node, graph } = restoreOldCanvas(false, true, state === "already local");
+  try {
+    const nodes = graph.nodes.map(source => {
+      const at = media.findIndex(item => item.id === source.id);
+      if (state === "already local" || at < 0 || !source.result) return source;
+      const receipt = {
+        id: localMedia[at].id, name: media[at].id + ".png", projectId: project.projectId,
+        userId: "fixture-user", createdAt: new Date(1).toISOString(), updatedAt: new Date(1).toISOString(),
+        data: { url: localMedia[at].url, previewState: "source" },
+      };
+      return {
+        ...source,
+        result: relocalizedResult(source.result, receipt) ?? source.result,
+        history: source.history?.map(result => relocalizedResult(result, receipt) ?? result),
+      };
+    });
+    const ready = { ...graph, nodes };
+    const references = resolveGenerationReferences(node, ready);
+    const request = buildCatalogTaskRequest(node, { references, referenceContext: ready }).request;
+    expect(request.prompt).toBe("@image2 then @image1");
+    expect(request.extras?.referenceImages).toEqual(localMedia.map(item => item.url));
+  } finally {
+    restoreWorkbenchProjectPayload(snapshot, project.projectId);
+  }
+});
+
+it("preserves each indexed old keyframe position after resolving two addresses for the same asset", () => {
+  const { snapshot, node, graph } = restoreOldCanvas(false, false);
+  try {
+    const target = { ...node, prompt: "Loop back to the first frame", meta: {
+      ...node.meta, shotId: "loop-fixture", storyboardFrameOrder: [0, 1, 2],
+      referenceImageUrls: [media[0].thumbnail, media[1].original, media[0].original],
+    } };
+    const canvas = { ...graph, groups: [], selectedNodeIds: [], nodes: graph.nodes.map(item => item.id === target.id ? target : item) };
+    const opened = migrateProjectV51ToV60({
+      version: 1, id: project.projectId, name: "Indexed fixture", createdAt: 1, updatedAt: 1,
+      payload: { ...snapshot, generationCanvas: canvas },
+    });
+    const ready = opened.record.payload.generationCanvas;
+    expect(ready.edges).toHaveLength(0);
+    const expected = [media[0].original, media[1].original, media[0].original];
+    const shown = resolveReferencePlacement(target, ready.nodes, ready.edges).slots.find(slot => slot.slotKind === "image_ref");
+    expect(shown?.fills.map(fill => fill.position)).toEqual([0, 1, 2]);
+    const request = buildCatalogTaskRequest(target, {
+      references: resolveGenerationReferences(target, ready), referenceContext: ready,
+    }).request;
+    expect(request.extras?.referenceImages).toEqual(expected);
+    expect(request.extras?.archetypeInput).toMatchObject({ image_urls: expected });
+  } finally {
+    restoreWorkbenchProjectPayload(snapshot, project.projectId);
+  }
+});
+
+it.each([false, true])("asks to reselect an ambiguous saved address with an upload entry set to %s", hasUpload => {
+  const { snapshot, node, graph } = restoreOldCanvas(true, false);
+  try {
+    const address = media[0].original;
+    const target = { ...node, prompt: "Select " + encodeMention(address), meta: {
+      ...node.meta, referenceImageUrls: hasUpload ? [address] : [],
+    } };
+    const sources = graph.nodes.map(source => source.id === media[1].id && source.result
+      ? { ...source, result: { ...source.result, url: address } } : source);
+    const ready = { ...graph, nodes: sources };
+    expect(() => buildCatalogTaskRequest(target, {
+      references: resolveGenerationReferences(target, ready), referenceContext: ready,
+    })).toThrow(/asset-invalid.*(选择|select)/i);
+  } finally {
+    restoreWorkbenchProjectPayload(snapshot, project.projectId);
+  }
+});
+
+it("keeps same-session copy mentions with no migration or restored edges", () => {
+  const { snapshot, node, graph } = restoreOldCanvas(false, false);
+  try {
+    const next = graph.nodes.map(source => {
+      const at = media.findIndex(item => item.id === source.id);
+      if (at < 0 || !source.result) return source;
+      const result = relocalizedResult(source.result, {
+        id: localMedia[at].id, name: media[at].id + ".png", projectId: project.projectId,
+        userId: "fixture-user", createdAt: new Date(1).toISOString(), updatedAt: new Date(1).toISOString(),
+        data: { url: localMedia[at].url, previewState: "source" },
+      });
+      return result ? { ...source, result, history: [result] } : source;
+    });
+    const ready = { ...graph, nodes: next };
+    const request = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, ready), referenceContext: ready }).request;
+    expect(request.prompt).toBe("@image2 then @image1");
+    expect(request.extras?.referenceImages).toEqual(localMedia.map(item => item.url));
+  } finally {
+    restoreWorkbenchProjectPayload(snapshot, project.projectId);
+  }
+});
+
+it("names the unresolved mention and the remove-and-requote recovery in both locales", async () => {
+  const { snapshot, node, graph } = restoreOldCanvas(true, false);
+  const priorLocale = i18n.language;
+  try {
+    const target = { ...node, prompt: encodeMention(media[0].thumbnail) + " then " + encodeMention(origin + "removed.png") };
+    const request = () => buildCatalogTaskRequest(target, { references: resolveGenerationReferences(target, graph), referenceContext: graph });
+    let message = "";
+    try { request(); } catch (error) { if (error instanceof Error) message = error.message; }
+    for (const [locale, position, recovery] of [
+      ["zh-CN", /第 2 项/, /移除.*重新报价并确认/],
+      ["en", /reference 2/, /remove reference 2.*new quote and confirm/],
+    ] as const) {
+      await i18n.changeLanguage(locale);
+      const report = classifyGenerationError(message);
+      expect(report.reason).toMatch(position);
+      expect(report.hint).toMatch(recovery);
+    }
+  } finally {
+    await i18n.changeLanguage(priorLocale);
+    restoreWorkbenchProjectPayload(snapshot, project.projectId);
+  }
+});
+
+it("requotes a legacy approval when duplicate images reduce the approved role's count", () => {
+  const url = media[0].original;
+  const current = { kind: "image_edit", prompt: "", extras: { archetypeInput: { image_urls: [url] } } };
+  const legacy = { ...current, extras: { archetypeInput: { image_urls: [url, url] } } };
+  const approval = { requests: [legacy] as const, awaits: [] };
+  expect(matchCanvasReferenceApproval(approval, current)).toEqual({ fill: null, referencesChanged: true });
+  expect(matchCanvasReferenceApproval(approval, legacy)).toEqual({ fill: { request: 0, values: {} }, referencesChanged: false });
+});
+
+it("keeps the frozen request for the same ordered roles and asset ids, and refuses role or identity swaps", () => {
+  const a = storedReferenceAssetId("a");
+  const b = storedReferenceAssetId("b");
+  const selected = (first: string, last: string) => selectCanvasReferencePositions(
+    { firstFrameUrl: first, lastFrameUrl: last }, key => key === "a" ? a : b,
+  );
+  expectTypeOf([{ role: "firstFrameUrl", position: "[]", asset: a }]).not.toExtend<SelectedCanvasReferences>();
+  const expected = { kind: "image_to_video", prompt: "", referenceSelection: selected("a", "b"), extras: { firstFrameUrl: media[0].original } };
+  const approval = { requests: [expected] as const, awaits: [] };
+  const newAddress = { ...expected, extras: { firstFrameUrl: media[0].thumbnail } };
+  const matched = matchCanvasReferenceApproval(approval, newAddress);
+  expect(matched).toEqual({ fill: { request: 0, values: {} }, referencesChanged: false });
+  expect(withAwaitedFilled(approval.requests[matched.fill!.request], matched.fill!.values)).toEqual(expected);
+  for (const changed of [selected("b", "a"), selected("a", "a")]) {
+    expect(matchCanvasReferenceApproval(approval, { ...expected, referenceSelection: changed }))
+      .toEqual({ fill: null, referencesChanged: true });
+  }
 });

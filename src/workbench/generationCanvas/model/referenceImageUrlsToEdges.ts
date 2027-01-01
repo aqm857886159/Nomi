@@ -1,6 +1,7 @@
 // 老参考列表只在当前画布卡仍显示同一份素材时迁成连线。历史版本或已删来源仍按保存的引用读取。
 import type { GenerationCanvasEdge, GenerationCanvasNode } from './generationCanvasTypes'
 import { connectNodes } from './graphOps'
+import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { canvasReferenceAssets, nodeReferenceAssetId, type ReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 
 function currentSources(nodes: readonly GenerationCanvasNode[]) {
@@ -33,7 +34,8 @@ export type ReferenceImageUrlsMigration = {
 export function hasMigratableReferenceImageUrls(nodes: readonly GenerationCanvasNode[]): boolean {
   const sourceFor = currentSources(nodes)
   for (const node of nodes) {
-    const raw = ((node.meta || {}) as Record<string, unknown>).referenceImageUrls
+    if (hasIndexedStoryboardFrames(node.meta)) continue
+    const raw = node.meta?.referenceImageUrls
     if (!Array.isArray(raw) || raw.length === 0) continue
     for (const value of raw) {
       const url = typeof value === 'string' ? value.trim() : ''
@@ -61,6 +63,7 @@ export function migrateReferenceImageUrlsToEdges(
   let anyNodeChanged = false
 
   const mappedNodes = nodes.map((node): GenerationCanvasNode => {
+    if (hasIndexedStoryboardFrames(node.meta)) return node
     const meta = (node.meta || {}) as Record<string, unknown>
     const raw = meta.referenceImageUrls
     if (!Array.isArray(raw) || raw.length === 0) return node

@@ -1,5 +1,5 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import type { MeasuredReference } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { mergeReferenceDurations, type MeasuredReference, type ReferenceDurationEvidence } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { archetypeForNode, referenceAssetKindForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode, type ArchetypeModeResolution } from '../nodes/controls/archetypeMeta'
@@ -24,8 +24,8 @@ export type ResolvedGenerationReferences = {
    *  槽——B4 修：此前视频源 URL 漏进 referenceImages 当图片/首帧发，且 video_ref 槽只收 meta 上传。 */
   referenceVideos: string[]
   referenceAudios: string[]
-  referenceDurations?: ReadonlyMap<string, MeasuredReference | null>
-  referenceAssetDurations?: ReadonlyMap<ReferenceAssetId, { address: string; duration: MeasuredReference }>
+  referenceDurations?: ReadonlyMap<string, ReferenceDurationEvidence | null>
+  referenceAssetDurations?: ReadonlyMap<ReferenceAssetId, { address: string; duration: ReferenceDurationEvidence }>
   firstFrameUrl?: string
   firstFrameAssetId?: ReferenceAssetId
   firstFrameExtracted?: boolean
@@ -259,8 +259,7 @@ function resolveReferencesWithFrames(
   let relayEdge: GenerationCanvasEdge | undefined
   const edgeByImageUrl = new Map<string, GenerationCanvasEdge>()
   const measureDurations = archetypeMode?.mode.slots.some(slot => slot.durationLimits)
-  const measured = new Map<string, { assetId?: ReferenceAssetId; address: string; duration: MeasuredReference }>()
-  const conflictingDurations = new Set<string>()
+  const measured = new Map<string, { assetId?: ReferenceAssetId; address: string; duration: ReferenceDurationEvidence }>()
   const pushFromEdge = (url: string, edge: GenerationCanvasEdge) => {
     if (measureDurations) {
       // 与这条边实际取出的地址核对。历史回退、海报及仅由剪辑计划推算的结果没有当前素材回执。
@@ -273,13 +272,8 @@ function resolveReferencesWithFrames(
         : null
       const assetId = assetIdOf(edge.source)
       const key = assetId ?? url
-      if (item && !conflictingDurations.has(key)) {
-        const previous = measured.get(key)?.duration
-        if (previous && (previous.kind !== item.kind || previous.seconds !== item.seconds)) {
-          measured.delete(key)
-          conflictingDurations.add(key)
-        } else measured.set(key, { assetId, address: url, duration: item })
-      }
+      const duration = mergeReferenceDurations(measured.get(key)?.duration, item)
+      if (duration) measured.set(key, { assetId, address: url, duration })
     }
     if (!edgeByImageUrl.has(url)) edgeByImageUrl.set(url, edge)
     pushUnique(referenceImages, url)

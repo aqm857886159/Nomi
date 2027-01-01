@@ -7,7 +7,7 @@ import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shar
 import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
 import { takesFramesOnly } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { EDGE_MODE_SLOTS } from '../../../../electron/shared/canvas/edgeAdmission'
-import { isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
+import { hasIndexedStoryboardFrames, isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
 import type { ReferenceAssetId, ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import type { ReferenceLayout } from './nodeReferenceLayout'
@@ -289,7 +289,9 @@ export function arrangeReferences(
 
   const heldCards = late.filter((connection) => !placeConnection(connection)).map((connection) => connection.sourceNodeId)
 
-  storyboardSequence(meta, positionsBySlot, connections, inputs.list, mode, options)
+  const indexed = hasIndexedStoryboardFrames(meta) && Array.isArray(meta.referenceImageUrls)
+    ? meta.referenceImageUrls : inputs.list
+  storyboardSequence(meta, positionsBySlot, connections, indexed, mode, options, keysByFill)
   const fills = positionsBySlot.map(row => row.filter((cell): cell is ReferenceFill => cell !== null))
   return {
     unused: placement.unused.map(id => uploadById.get(id)!),
@@ -314,9 +316,10 @@ function storyboardSequence(
   meta: Record<string, unknown>,
   fills: (ReferenceFill | null)[][],
   connections: readonly ReferenceConnection[],
-  uploads: readonly string[],
+  uploads: readonly unknown[],
   mode: ReferenceLayout,
   options: ReferencePlacementOptions,
+  keysByFill: ReadonlyMap<ReferenceFill, string>,
 ): void {
   const order = meta.storyboardFrameOrder
   if (!Array.isArray(order) || !order.length || !meta.shotId) return
@@ -329,11 +332,11 @@ function storyboardSequence(
   // 只重排已经准入的图。上传序号认当前规范列表，生成图认本方案、本镜、同帧的连线。
   const identify = (url: string) => options.assets?.identify(url) ?? url
   const byKey = new Map<string | number, ReferenceFill>()
+  const byAsset = new Map<string, ReferenceFill>()
   for (const fill of fills[index]) {
     if (!fill) continue
-    const id = fill.url && identify(fill.url)
-    const upload = id ? uploads.findIndex(url => identify(url) === id) : -1
-    if (upload >= 0) byKey.set(upload, fill)
+    const id = keysByFill.get(fill)
+    if (id && !byAsset.has(id)) byAsset.set(id, fill)
     if (fill.origin.type !== 'edge') continue
     const origin = fill.origin
     const frame = connections.find((connection) => connection.sourceNodeId === origin.sourceNodeId)?.frame
@@ -341,7 +344,11 @@ function storyboardSequence(
     if (frame.frameId) byKey.set(frame.frameId, fill)
   }
   // 画面按镜内顺序排在前，同一格里的参考图照原来的先后接在后面。少一张画面就不重排。
-  const pictures = order.map((key) => byKey.get(key))
+  const pictures = order.map(key => {
+    if (typeof key !== 'number') return byKey.get(key)
+    const source = uploads[key]
+    return typeof source === 'string' ? byAsset.get(identify(source.trim())) : undefined
+  })
   if (!pictures.every((fill): fill is ReferenceFill => Boolean(fill))) return
   // 首尾同一张的循环片：同一张图在画面里出现两次就发两次，不去重。
   const sequence = [...pictures, ...fills[index].filter((fill): fill is ReferenceFill => fill !== null && !pictures.includes(fill))]

@@ -10,6 +10,7 @@ type ReferenceResult = {
   url?: unknown
   providerUrl?: unknown
   thumbnailUrl?: unknown
+  referenceAliases?: readonly string[]
 }
 export type ResultSource = { result?: ReferenceResult | null; history?: readonly ReferenceResult[] }
 
@@ -69,6 +70,7 @@ export type ReferenceAssetIndex = Readonly<{
   identify: (address: string) => ReferenceAssetId | undefined
   original: (id: ReferenceAssetId) => string | undefined
   isPreview: (address: string) => boolean
+  isAmbiguous: (address: string) => boolean
 }>
 
 const referenceAssetsByGraph = new WeakMap<readonly AssetNode[], ReferenceAssetIndex>()
@@ -121,12 +123,19 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
       addAlias(provider, id)
       // A poster can't acquire the identity of a video or an audio asset.
       if (result.type !== 'video' && result.type !== 'audio') addAlias(preview, id)
+      for (const alias of result.referenceAliases ?? []) {
+        const address = asUrl(alias)
+        if (!address) continue
+        previews.add(address)
+        addAlias(address, id)
+      }
     }
   }
 
   const index: ReferenceAssetIndex = {
     identify: address => idsByAddress.get(address.trim()) ?? undefined,
     original: id => originalById.get(id),
+    isAmbiguous: address => idsByAddress.get(address.trim()) === null,
     isPreview: address => {
       const url = address.trim()
       return isCanvasPreviewAddress(url) || (previews.has(url) && !knownOriginals.has(url))

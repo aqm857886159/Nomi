@@ -47,6 +47,7 @@ const generationNodeResultSchema = z.object({
   type: z.enum(['image', 'video', 'text', 'audio', 'model3d']),
   url: z.string().optional(),
   thumbnailUrl: z.string().optional(),
+  referenceAliases: z.array(z.string()).optional(),
   previewState: z.enum(CANVAS_PREVIEW_STATES).optional(),
   text: z.string().optional(),
   model: z.string().optional(),

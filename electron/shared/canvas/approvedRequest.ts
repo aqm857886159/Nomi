@@ -112,7 +112,7 @@ export const withAwaitedFilled = <R extends ApprovableRequest>(request: R, value
   filled(request, Object.keys(values), values) as R
 
 /** 上传名单是从请求别处算出来的（`collectLocalAssetUrls`），不拿它认产物。 */
-const DERIVED_KEYS: ReadonlySet<string> = new Set(['activeAssetUrls'])
+const DERIVED_KEYS: ReadonlySet<string> = new Set(['activeAssetUrls', 'referenceSelection'])
 
 /**
  * 顺着这份模板读现在这份请求：占位处写了什么，以及和别的模板不一样的地方（画幅）现在是哪一种。
@@ -170,11 +170,14 @@ function readText(parts: ReturnType<typeof pieces>, actual: string, values: Reco
  * 轮到这一镜了：点头的是哪一份模板、占位里填什么，照现在这份请求读出来。读不出来（连线断了、画幅不在点头的那几种里）→ null，不发。
  * 创作者改没改过这一镜不在这里判，归 `captureApprovedGenerationInputs`；就算漏了，发出去的也还是他点头的那一份。
  */
-export function matchApprovedRequest(approved: ApprovedRequest, actual: ApprovableRequest): ApprovedRequestFill | null {
+export function matchApprovedRequest(
+  approved: ApprovedRequest, actual: ApprovableRequest, matchesReferences: (index: number) => boolean = () => true,
+): ApprovedRequestFill | null {
   const tokens = tokensOf(approved)
   const templates = approved.requests.map((request) => plain(request))
   const now = plain(actual)
   for (const [index, template] of templates.entries()) {
+    if (!matchesReferences(index)) continue
     const values: Record<string, string> = {}
     if (readTurn(template, templates.filter((peer) => peer !== template), now, tokens, values)) return { request: index, values }
   }
