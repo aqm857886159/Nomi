@@ -31,3 +31,12 @@ it("requires a resolved URL for the approved asset instead of counting an explic
     { image_urls: "{{request.params.image_urls}}" }, omni, null, providerReferenceValueValidator(), archetype,
   )).toThrow("Approved reference URL is unavailable");
 });
+
+it("asks for a fresh confirmation when a sealed request lists the same reference twice", () => {
+  const reference = { assetId: "asset-1", contentHash: "a".repeat(64), version: 1, kind: "image" as const, role: "reference" as const };
+  expect(() => placeRunReferences(
+    { modelId: "doubao-seedance-2.5", mode: "image_to_video", modeId: "omni", prompt: "p", parameters: {}, references: [reference, { ...reference }],
+      referenceUrls: { [spendReferenceKey(reference)]: "https://cdn.example/one.png" } } as never,
+    { image_urls: "{{request.params.image_urls}}" }, archetype.modes.find(mode => mode.id === "omni")!, null, providerReferenceValueValidator(), archetype,
+  )).toThrow(/^generation_requote_required$/);
+});

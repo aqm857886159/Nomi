@@ -224,9 +224,9 @@ export function placeRunReferences(
   /** 这个模型的档案：放不下时点名收得下的另一个方式。 */
   archetype: ModelArchetype | null = null,
 ): PlacedRunReferences {
-  // A previously sealed Run must be approved again if its reference list would change.
+  // 老版本封好的单同一份参考写了两遍：并起来就不是他点头的那一份，走现成的重新确认（新单合同里已经并好）。
   if (new Set(input.references.map(spendReferenceKey)).size !== input.references.length) {
-    throw new ApimartGenerationProviderError("Repeated asset references in the approved request. Review and approve the shot again.");
+    throw new ApimartGenerationProviderError("generation_requote_required");
   }
   if (mode) assertFrameModeTakesReferences(input.references, mode, archetype);
   let parameters = structuredClone(input.parameters);

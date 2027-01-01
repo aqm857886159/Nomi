@@ -10,7 +10,6 @@ type ReferenceResult = {
   url?: unknown
   providerUrl?: unknown
   thumbnailUrl?: unknown
-  referenceAliases?: readonly string[]
 }
 export type ResultSource = { result?: ReferenceResult | null; history?: readonly ReferenceResult[] }
 
@@ -136,12 +135,6 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
     addAlias(provider, id)
     // A poster can't acquire the identity of a video or an audio asset.
     if (result.type !== 'video' && result.type !== 'audio') addAlias(preview, id)
-    for (const alias of result.referenceAliases ?? []) {
-      const address = asUrl(alias)
-      if (!address) continue
-      previews.add(address)
-      addAlias(address, id)
-    }
   }
 
   /** 缩小视图地址和它的文件地址是同一张图：画布没单独记过那一种写法，就按文件地址认。 */
