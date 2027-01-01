@@ -47,13 +47,13 @@ export function dreaminaCliStub() {
     isDreaminaInstalled: () => true,
     resolveDreaminaBin: () => "/synthetic/dreamina",
     runDreaminaCli: async (args: readonly string[]) => {
-      if (args[0] !== "user_credit") throw new Error("synthetic: 即梦 CLI unavailable in offline tests");
+      if (args[0] !== "user_credit") throw new Error("Unexpected Dreamina CLI operation in offline tests");
       return { code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 80 }), stderr: "" };
     },
   };
 }
 
-/** 主进程渠道会先取样图。只接住套件自己的静态地址，其他请求仍走原来的网络守卫。 */
+/** 主进程渠道会先取样图。只读套件自己的静态样图，其余地址一律拒绝，不转给真实网络。 */
 export async function parityImageFetchStub(prefix: string) {
   const { vi } = await import("vitest");
   const original = await vi.importActual<typeof import("../hardenedFetch")>("../hardenedFetch");
@@ -61,9 +61,9 @@ export async function parityImageFetchStub(prefix: string) {
   const bytes = readFileSync(new URL("../providerAdapter/__fixtures__/certification-media/valid.png", import.meta.url));
   return {
     ...original,
-    hardenedFetch: (...args: Parameters<typeof original.hardenedFetch>) =>
-      args[0].startsWith(prefix) && args[0].endsWith(".png")
-        ? Promise.resolve({ bytes, contentType: "image/png", status: 200, finalUrl: args[0], truncated: false })
-        : original.hardenedFetch(...args),
+    hardenedFetch: async (url: string): Promise<import("../hardenedFetch").HardenedFetchResult> => {
+      if (!url.startsWith(prefix) || !url.endsWith(".png")) throw new Error("Unexpected image request in offline tests");
+      return { bytes, contentType: "image/png", status: 200, finalUrl: url, truncated: false };
+    },
   };
 }
