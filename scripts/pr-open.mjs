@@ -99,7 +99,7 @@ async function open(argv) {
   if (localHeadSha !== null) {
     const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
     // 整套检查里有拿临时仓跑判据的测试：指着本仓提交的两项不能带进去（01-01 改判据的分支因此开不了请求）。
-    const { PR_JUDGEMENT_HEAD_REF: _head, PR_JUDGEMENT_REPO_ROOT: _root, ...gateEnv } = env
+    const gateEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !['PR_JUDGEMENT_HEAD_REF', 'PR_JUDGEMENT_REPO_ROOT'].includes(key)))
     const full = spawnSync(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], { cwd: root, env: gateEnv, stdio: ['ignore', 'inherit', 'inherit'] })
     if (full.error) throw full.error
     if (full.status !== 0) throw new Error('本机整套检查没过，没开请求。照上面点名的改完、推上去，再开。')
