@@ -408,11 +408,12 @@ test('perf smoke: an unfinished perf job (no verdict) is an infrastructure probl
 })
 test('issue writes: only the scheduled run on main may touch the nightly issue; branch and manual runs only write their own summary', () => {
   const base = { GH_REPO: 'o/r' }
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), true)
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/ci/nightly-perf-smoke' }), false)
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }), false)
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/other' }), false)
-  assert.equal(mayWriteIssue({ GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), false)
+  const main = { ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'true' }), true)
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'false' }), false)
+  assert.equal(mayWriteIssue(main), false)
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'true', GITHUB_REF: 'refs/heads/ci/nightly-perf-smoke' }), false)
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'true', GH_REPO: '' }), false)
 })
 
 // ── 红了留图（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志、没有图，定不了是卡没出还是确认 / 收起卡住 ──
