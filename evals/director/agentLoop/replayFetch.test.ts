@@ -18,6 +18,8 @@ describe('agent-loop recording / replay', () => {
     const b = 'Applied (changeId canvas:v1:prop_cb900038-a). 3D-BOX node gen-v2-director-mvb68t98-r07g, again gen-v2-director-mvb68t98-r07g'
     expect(normalizeVolatileIds(a)).toBe(normalizeVolatileIds(b))
     expect(normalizeVolatileIds(a)).not.toBe(normalizeVolatileIds(a.replace('again', 'once more')))
+    const content = `project ${crypto.randomUUID()}`
+    expect(normalizeVolatileIds(content)).toBe(content)
   })
 
   it('replays the recorded replies in order and points recorded ids at the ids of this run', async () => {
@@ -29,7 +31,8 @@ describe('agent-loop recording / replay', () => {
     const used: RecordedExchange[] = []
     const fetch = replayFetch(recorded, (why) => stale.push(why), used)
     expect(await (await fetch('x', json('{"messages":[]}'))).text()).toBe('call stage_scene')
-    expect(await (await fetch('x', json('{"messages":["node gen-v2-director-new2-bbbb"]}'))).text()).toBe('patch gen-v2-director-new2-bbbb')
+    const nodeId = crypto.randomUUID()
+    expect(await (await fetch('x', json(`{"messages":["node ${nodeId}"]}`))).text()).toBe(`patch ${nodeId}`)
     expect(stale).toEqual([])
     expect(used).toHaveLength(2)
   })

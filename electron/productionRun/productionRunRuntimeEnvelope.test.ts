@@ -38,7 +38,7 @@ describe("ProductionRunRuntimeEnvelope", () => {
     expect(restarted.seal({ ...input, request: { modelId: "model.image.v1", prompt: "fox", providerId: "provider.image" } })).toEqual(sealed);
   });
 
-  it("rejects replacing a sealed contract and records provider acceptance before polling", () => {
+  it("rejects replacing a sealed contract and records provider acceptance before polling", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-envelope-"));
     tempDirs.push(dir);
     const envelope = createProductionRunRuntimeEnvelope({ filePath: path.join(dir, "envelope.json") });
@@ -50,18 +50,18 @@ describe("ProductionRunRuntimeEnvelope", () => {
       runId: "run-1", jobId: "job-1", runtimeTaskId: "task-1", contractHash: "c".repeat(64),
       providerIdempotencyKey: "key-1", requestFingerprint: "d".repeat(64), request: { prompt: "cat" },
     })).toThrow(RuntimeEnvelopeConflictError);
-    const accepted = envelope.markProviderAccepted({ providerTaskId: "provider-task-1", rawReceipt: { id: "provider-task-1" } });
+    const accepted = await envelope.markProviderAccepted({ providerTaskId: "provider-task-1", rawReceipt: { id: "provider-task-1" } });
     expect(accepted).toMatchObject({ state: "provider_accepted", providerTaskId: "provider-task-1" });
     expect(envelope.read()).toEqual(accepted);
   });
 
-  it("rejects a project-edited recovery route before it can reach a provider", () => {
+  it("rejects a project-edited recovery route before it can reach a provider", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-envelope-"));
     tempDirs.push(dir);
     const filePath = path.join(dir, "envelope.json");
     const envelope = createProductionRunRuntimeEnvelope({ filePath, receiptKey: "local-fixture" });
     envelope.seal({ runId: "run-1", jobId: "job-1", runtimeTaskId: "task-1", contractHash: "a", providerIdempotencyKey: "key", requestFingerprint: "b", request: {} });
-    const saved = envelope.markProviderAccepted({ providerTaskId: "remote-1", acceptance: {
+    const saved = await envelope.markProviderAccepted({ providerTaskId: "remote-1", acceptance: {
       vendorKey: "original", modelKey: "m", modeId: "text_to_image", baseUrl: "https://original.example",
       model: { vendorKey: "original", modelKey: "m", kind: "image", labelZh: "Fixture", enabled: true, createdAt: "", updatedAt: "" },
       acceptedAt: "now", rawAcceptance: { id: "remote-1" }, remoteTaskId: "remote-1", taskId: "remote-1", source: "profile",
@@ -80,7 +80,7 @@ describe("ProductionRunRuntimeEnvelope", () => {
       runId: "run-1", jobId: "job-1", runtimeTaskId: "task-1", contractHash: "a".repeat(64),
       providerIdempotencyKey: "key-1", requestFingerprint: "b".repeat(64), request: { prompt: "fox" },
     });
-    envelope.markProviderAccepted({ providerTaskId: "provider-task-1" });
+    await envelope.markProviderAccepted({ providerTaskId: "provider-task-1" });
 
     const observed = await envelope.markPolled({ observed: envelope.read()!, status: "processing", raw: { status: "processing", progress: 42 } });
     expect(observed).toMatchObject({ kind: "settled", providerStatus: "processing", raw: { status: "processing", progress: 42 } });
@@ -102,7 +102,7 @@ it("gives up waiting for the lifecycle lock at its deadline, with the busy error
   const store = createProductionRunRuntimeEnvelope({ filePath, lifecycleWaitMs: 60 });
   const request = { runId: "run-1", jobId: "job-1", runtimeTaskId: "t", contractHash: "h", providerIdempotencyKey: "k", requestFingerprint: "f", request: {} };
   store.seal(request);
-  const observed = store.markProviderAccepted({ providerTaskId: "task-1" });
+  const observed = await store.markProviderAccepted({ providerTaskId: "task-1" });
   // 一直有效的租约：别的进程活着。等到期限就交上层，不无限等、不抢。
   fs.writeFileSync(`${filePath}.lifecycle-lock`, JSON.stringify({ schemaVersion: 1, ownerId: "alive", pid: 1, acquiredAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60_000).toISOString(), fencingEpoch: 1, nonce: "n" }));
 
@@ -116,7 +116,7 @@ it("does not rewrite an unchanged pending observation but preserves terminal raw
   const filePath = path.join(dir, "envelope.json");
   const envelope = createProductionRunRuntimeEnvelope({ filePath, now: () => String(++tick) });
   envelope.seal({ runId: "run", jobId: "job", runtimeTaskId: "task", contractHash: "a", providerIdempotencyKey: "key", requestFingerprint: "b", request: {} });
-  envelope.markProviderAccepted({ providerTaskId: "task" });
+  await envelope.markProviderAccepted({ providerTaskId: "task" });
   await envelope.markPolled({ observed: envelope.read()!, status: "processing", raw: { percent: 1 } });
   const before = fs.readFileSync(filePath, "utf8");
   const writes = vi.spyOn(fs, "renameSync");
@@ -144,7 +144,7 @@ it("skips locks and writes for transient or unchanged pending polls and persists
     requestFingerprint: "b".repeat(64),
     request: { prompt: "readonly probe" },
   });
-  const accepted = envelope.markProviderAccepted({ providerTaskId: "provider-readonly-1" });
+  const accepted = await envelope.markProviderAccepted({ providerTaskId: "provider-readonly-1" });
   const acceptedSnapshot = fs.readFileSync(filePath, "utf8");
 
   const onChanged = vi.fn();
@@ -205,7 +205,7 @@ it.each(["provider_accepted", "materialized"] as const)("R2 race: superseded pol
   const delayed = createProductionRunRuntimeEnvelope({ filePath });
   const winner = createProductionRunRuntimeEnvelope({ filePath });
   delayed.seal({ runId: "run", jobId: "job", runtimeTaskId: "task", contractHash: "h", providerIdempotencyKey: "k", requestFingerprint: "f", request: {} });
-  const accepted = delayed.markProviderAccepted({ providerTaskId: "task" });
+  const accepted = await delayed.markProviderAccepted({ providerTaskId: "task" });
   expect(accepted.lastPoll).toBeUndefined();
   const raw = { assetUrl: "result.png" };
   await winner.markPolled({ observed: accepted, status: "completed", raw });

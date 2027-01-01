@@ -87,6 +87,8 @@ export type ArchetypeReferenceSlot = {
   /** Filled together with any of these slots, the request is refused before it is sent. */
   excludes?: ArchetypeReferenceSlotKind[];
   roleName?: string;
+  /** 这一格是按位置读的图片列表：供应商把第 1 张当首帧、第 2 张当尾帧。明说首帧 / 尾帧的线按这两个位置放。 */
+  framesByPosition?: boolean;
 };
 
 export type ArchetypeExpressionChannel = {

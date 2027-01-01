@@ -1,13 +1,15 @@
 import React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { composerOverflowSide } from '../components/canvasArrivalModel'
+import { CanvasChromeOcclusionScope, useCanvasChromeOcclusionController, type CanvasChromeOcclusionController } from '../components/useCanvasChromeOcclusion'
 import { buildAspectRatioNodePatch, NODE_COMPOSER_WIDTH, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { ensureDeconstructionShotTable } from '../nodes/shotTable/factBridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { composerScreenRect, stageView } from './selectionComposerViewport'
 import { resolveArrivalViewport, useCanvasArrivalHint } from './useCanvasArrivalHint'
+import { useReactFlowViewportAnimation } from './useReactFlowViewportAnimation'
 
 describe('resolveArrivalViewport (group-baseline 边缘提示落位)', () => {
   it('点边缘提示框住含唯一选中节点的新到节点时，为其生成框在自由区留空，不压住左下角 zoom-bar 与底部 dock', () => {
@@ -65,6 +67,100 @@ describe('composer hint and its click agree', () => {
     expect(composerOverflowSide(composerScreenRect(landed, video), narrow)).toBe('left')
     const next = resolveArrivalViewport({ bounds: video.node, free: narrow, maxZoom: 1, editor: video })
     expect(composerOverflowSide(composerScreenRect(next, video), narrow)).toBeNull()
+  })
+})
+
+describe('useCanvasArrivalHint during viewport motion', () => {
+  const video = (id: string, x: number): GenerationCanvasNode => ({
+    id, kind: 'video', title: id, position: { x, y: 100 }, size: { width: 300, height: 180 },
+  })
+
+  function mount() {
+    const renderer = createReactTestRenderer()
+    onTestFinished(renderer.close)
+    const viewport = { x: 0, y: 0, zoom: 1 }
+    const flow = {
+      getViewport: () => viewport,
+      setViewport: async (next: typeof viewport) => { Object.assign(viewport, next); return true },
+    }
+    const stageSize = { width: 1000, height: 600 }
+    let motion!: CanvasChromeOcclusionController
+    let animation!: ReturnType<typeof useReactFlowViewportAnimation>
+    let current!: ReturnType<typeof useCanvasArrivalHint>
+    let nodes = [video('original', 1700)]
+    let viewportSettleVersion = 0
+    function Host() {
+      motion = useCanvasChromeOcclusionController()!
+      animation = useReactFlowViewportAnimation({
+        flow, zoomRef: React.useRef(1), offsetRef: React.useRef({ x: 0, y: 0 }),
+        onAnimationActiveChange: active => active ? motion.beginPause('viewport-animation') : motion.endPause('viewport-animation'),
+        onAnimationSettled: () => { viewportSettleVersion++ },
+      })
+      current = useCanvasArrivalHint({
+        ready: true, allNodes: nodes, activeCategoryId: 'shots', getViewport: flow.getViewport,
+        viewportSettleVersion, stageSize, animateViewportTo: animation.animateViewportTo,
+      })
+      return null
+    }
+    function render() {
+      renderer.render(React.createElement(CanvasChromeOcclusionScope, null, React.createElement(Host)))
+      renderer.flushPassiveEffects()
+      return current.hint
+    }
+    render()
+    return {
+      motion, animation, render,
+      add(id: string, x: number) {
+        nodes = [...nodes, video(id, x)]
+        return render()
+      },
+      settle(x: number, zoom = 1) {
+        Object.assign(viewport, { x, zoom })
+        viewportSettleVersion++
+        return render()
+      },
+      hint() {
+        renderer.flushPassiveEffects()
+        return current.hint
+      },
+    }
+  }
+
+  it.each(['alone', 'replacing another animation'])('points at it when it arrives halfway through Fit View (%s)', (scenario) => {
+    let frame!: FrameRequestCallback
+    vi.stubGlobal('window', { requestAnimationFrame: (cb: FrameRequestCallback) => { frame = cb; return 1 }, cancelAnimationFrame: vi.fn() })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const canvas = mount()
+    if (scenario !== 'alone') canvas.animation.animateViewportTo(1, { x: 500, y: 0 })
+    canvas.animation.animateViewportTo(1, { x: -1500, y: 0 }, 200)
+    frame(0)
+    frame(20)
+    expect(canvas.add('new', 300)).toBeNull()
+    frame(200)
+    expect(canvas.render()).toMatchObject({ kind: 'direction', direction: 'left', count: 1, nodeIds: ['new'] })
+    expect(canvas.animation.isViewportAnimating()).toBe(false)
+  })
+
+  it('counts only the rapid arrivals outside the final pan and zoom, even when the slider releases last', () => {
+    const canvas = mount()
+    canvas.motion.beginPause('reactflow-move')
+    canvas.motion.beginPause('zoom-slider')
+    expect(canvas.add('a', 600)).toBeNull()
+    expect(canvas.add('b', 800)).toBeNull()
+    expect(canvas.add('in-view', 200)).toBeNull()
+    canvas.motion.endPause('reactflow-move')
+    expect(canvas.settle(-300, 2)).toBeNull()
+    canvas.motion.endPause('zoom-slider')
+    expect(canvas.hint()).toMatchObject({ kind: 'direction', direction: 'right', count: 2, nodeIds: ['a', 'b'] })
+  })
+
+  it('never points at an arrival that lands onscreen, even after panning away again', () => {
+    const canvas = mount()
+    canvas.motion.beginPause('pointer-pan')
+    expect(canvas.add('new', 2100)).toBeNull()
+    canvas.motion.endPause('pointer-pan')
+    expect(canvas.settle(-1500)).toBeNull()
+    expect(canvas.settle(0)).toBeNull()
   })
 })
 
@@ -260,5 +356,47 @@ describe('useCanvasArrivalHint shell selection isolation', () => {
     } finally {
       renderer.close()
     }
+  })
+})
+
+// 画布还在动（点「适应」、滚轮、拖动）时来了一张新卡，停下来以后它在屏外：边上要有箭头指过去。
+describe('a card that arrives while the canvas is still moving', () => {
+  /** 画布从 from 挪到 to；新卡在 settledFirst 时等停稳了才来，否则在半路上来。返回停稳以后的提示。 */
+  function arriveDuringMove(settledFirst: boolean) {
+    const viewport = { x: 0, y: 0, zoom: 1 }
+    const arrival: GenerationCanvasNode = { id: 'new', kind: 'image', title: 'Shot', categoryId: 'shots', position: { x: 100, y: 100 } }
+    let hint: unknown
+    let nodes: GenerationCanvasNode[] = []
+    const getViewport = () => viewport
+    const stageSize = { width: 700, height: 600 }
+    function Host({ settled }: { settled: number }) {
+      hint = useCanvasArrivalHint({ ready: true, allNodes: nodes, activeCategoryId: 'shots', getViewport, viewportSettleVersion: settled, stageSize, animateViewportTo: () => {} }).hint
+      return null
+    }
+    const renderer = createReactTestRenderer()
+    const render = (settled: number) => {
+      renderer.render(React.createElement(Host, { settled }))
+      renderer.flushPassiveEffects()
+    }
+    try {
+      render(0)
+      viewport.x = -1000
+      if (settledFirst) render(1)
+      nodes = [arrival]
+      render(settledFirst ? 1 : 0)
+      render(settledFirst ? 1 : 2)
+      return hint
+    } finally {
+      renderer.close()
+    }
+  }
+
+  it('points at it when it arrives after the canvas has settled', () => {
+    expect(arriveDuringMove(true)).toMatchObject({ kind: 'direction', direction: 'left', count: 1, nodeIds: ['new'] })
+  })
+
+  // 今天做不到：半路上按出发时的画面判「看见过」，箭头就没了。修好那天这条会变红，把 `.fails` 去掉就行。
+  it.fails('points at it when it arrives halfway', () => {
+    expect(arriveDuringMove(false)).toMatchObject({ kind: 'direction', direction: 'left', count: 1, nodeIds: ['new'] })
   })
 })

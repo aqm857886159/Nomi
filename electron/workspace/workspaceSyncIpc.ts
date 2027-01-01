@@ -1,5 +1,5 @@
 import { ipcMain } from "electron";
-import path from "node:path";
+import fs from "node:fs";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import pLimit from "p-limit";
@@ -18,7 +18,6 @@ import {
   writeWorkspaceSyncBaselineAsync,
 } from "./workspaceSyncBaseline";
 
-type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
 type InspectionPurpose = "library" | "registration";
 
 /** 批量检查同时在飞的项目数。每个项目内部还有素材探测（workspaceSync 里另有进程级上限）。 */
@@ -61,7 +60,7 @@ async function inspectProjectSync(
   // 只在首次登记时绑定检查前的目录。写入口会复核实例，不能给旧表用当前副本追补授权。
   const nativeInstance = baseline === null && intent !== "open" ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
   const inspection = await inspect(rootPath, id, baseline ?? undefined);
-  if (intent === "open" && !inspection.manifestExists && !inspection.backupExists) {
+  if (intent === "open" && inspection.status === "corrupt-manifest" && !inspection.manifestExists && !inspection.backupExists) {
     throw new Error("Project folder is unavailable");
   }
   if (inspection.observedRevision === null || !inspection.contentHash) return inspection;
@@ -146,7 +145,7 @@ export async function inspectProjectsSyncBatch(
   return Object.fromEntries(entries);
 }
 
-export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): void {
+export function registerWorkspaceSyncIpc(): void {
   ipcMain.handle("nomi:workspace:sync-inspect", async (event, payload: unknown) => {
     assertTrustedSender(event);
     const id = typeof payload === "object" && payload !== null
@@ -155,14 +154,13 @@ export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): 
     const adopt = typeof payload === "object" && payload !== null ? (payload as { adopt?: unknown }).adopt : undefined;
     if (!id) throw new Error("projectId is required");
     const settingsRoot = getSettingsRoot();
+    const rootPath = await findRegisteredWorkspaceRootAsync(settingsRoot, id);
+    if (!rootPath) throw new Error("Project folder is unavailable");
     if (adopt === false) {
-      const rootPath = await findRegisteredWorkspaceRootAsync(settingsRoot, id);
-      if (!rootPath) throw new Error("Project folder is unavailable");
       return inspectProjectSync(settingsRoot, id, rootPath, "open", "library");
     }
-    const project = (await deps.readProject(id)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
-    if (!rootPath) throw new Error("Project folder is unavailable");
+    const exists = await fs.promises.stat(rootPath).then((stat) => stat.isDirectory(), () => false);
+    if (!exists) throw new Error("Project folder is unavailable");
     return inspectProjectSync(settingsRoot, id, rootPath, adopt === true ? "adopt" : "inspect");
   });
 

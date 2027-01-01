@@ -43,6 +43,7 @@ test('counts calls, errors, retries, zero-call cases, and normalizes failure mes
   assert.equal(report.runs[0].tools[0].tool, 'add_shots')
   assert.ok(report.runs[0].topFailures.some((item) => item.message === 'op-# failed on gen-v#-#-#-# call_# at # ms'))
   assert.equal(normalizeFailureMessage('  one\n two  123 '), 'one two #')
+  assert.equal(normalizeFailureMessage(`failed on ${crypto.randomUUID()}`), normalizeFailureMessage('failed on gen-v2-video-abc123-def456'))
 })
 
 test('comparison preserves run order and includes tools missing from a run', () => {

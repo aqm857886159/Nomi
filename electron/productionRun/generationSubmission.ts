@@ -1,5 +1,5 @@
 import type { ProductionRunRuntimeEnvelopeStore, RuntimeEnvelopeSealInput } from "./productionRunRuntimeEnvelope";
-import { SubmissionReceiptUnknownError, createSubmissionOutbox, type SubmissionOutboxDependencies, type SubmissionOutboxRequest } from "./submissionOutbox";
+import { SubmissionReceiptUnknownError, createSubmissionOutbox, notSentIfOccupied, type SubmissionOutboxDependencies, type SubmissionOutboxRequest } from "./submissionOutbox";
 
 export type RunOwnedGenerationSubmissionInput = {
   request: SubmissionOutboxRequest;
@@ -14,17 +14,20 @@ export function createRunOwnedGenerationSubmission(deps: RunOwnedGenerationSubmi
   const outbox = createSubmissionOutbox({
     ...deps,
     queuePermit: undefined,
-    persistAcceptance: (receipt, input) => {
-      deps.envelopeFor({ runId: input.run.runId, jobId: input.job.jobId }).markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt });
-    },
-    afterDispatch: (result, input) => {
-      deps.envelopeFor({ runId: input.run.runId, jobId: input.job.jobId }).markProviderAccepted({ providerTaskId: result.providerTaskId, rawReceipt: result });
+    persistAcceptance: (receipt, input, onSaved) =>
+      deps.envelopeFor({ runId: input.run.runId, jobId: input.job.jobId }).markProviderAccepted({ providerTaskId: receipt.taskId, acceptance: receipt }, onSaved),
+    afterDispatch: async (result, input) => {
+      await deps.envelopeFor({ runId: input.run.runId, jobId: input.job.jobId }).markProviderAccepted({ providerTaskId: result.providerTaskId, rawReceipt: result });
     },
   });
 
   async function submit(input: RunOwnedGenerationSubmissionInput) {
     const envelope = deps.envelopeFor({ runId: input.request.runId, jobId: input.request.jobId });
-    envelope.seal(input.envelope);
+    try {
+      envelope.seal(input.envelope);
+    } catch (error) {
+      throw notSentIfOccupied(error);
+    }
     try {
       return await outbox.submit(input.request);
     } catch (error) {

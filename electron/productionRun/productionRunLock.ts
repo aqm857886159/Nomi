@@ -326,7 +326,7 @@ export function createProductionRunLock(deps: ProductionRunLockDeps) {
   }
 
   /** Only the immediate successor of our own expired durable lease may finish its pending receipt. */
-  async function recoverExpired<T>(previous: ProductionRunLockLease, finish: () => T): Promise<T> {
+  async function recoverExpired<T>(previous: ProductionRunLockLease, finish: () => T | Promise<T>): Promise<T> {
     const current = parseLease(deps.filePath);
     if (!durable || !current || !sameLease(current, previous) || Date.parse(now()) < Date.parse(current.expiresAt)) {
       throw new ProductionRunLockLostError();

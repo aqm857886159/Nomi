@@ -114,7 +114,7 @@ export function labExec(over?: Partial<ShotRowExec>): ShotRowExec {
     ignoredAnchors: [],
     missingSlots: [],
     changedRefs: [],
-    resultUrl: null,
+    displayUrl: null,
     progressPercent: null,
     progressMessage: null,
     errorMessage: null,
@@ -129,11 +129,13 @@ function labAnchorNode(anchor: PlanAnchor, url: string): GenerationCanvasNode {
 }
 
 export function labAnchorRuntime(anchor: PlanAnchor, over?: Partial<AnchorCardRuntime>): AnchorCardRuntime {
+  const url = over?.displayUrl ?? over?.referenceUrl ?? null
   return {
     anchor,
-    node: over?.resultUrl ? labAnchorNode(anchor, over.resultUrl) : null,
+    node: url ? labAnchorNode(anchor, url) : null,
     visual: anchor.carrier === 'visual',
-    resultUrl: null,
+    displayUrl: url,
+    referenceUrl: over?.referenceUrl ?? url,
     generating: false,
     failed: false,
     recoverable: false,

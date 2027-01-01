@@ -314,6 +314,8 @@ export function renderFilmShowcase({
   tag = 'section',
   className = 'block film-showcase',
   wrap = true,
+  heading = 'h2',
+  headingClass = '',
   fileExists = siteMediaExists,
 }) {
   const film = FILMS[filmKey]
@@ -339,7 +341,7 @@ export function renderFilmShowcase({
   const actions = [watchHtml, linkHtml, extraHtml].filter(Boolean).join('')
   const inner = `${frame}
   <div class="film-showcase-copy">
-    <h2>${titleTurns(copy.title)}</h2>
+    <${heading}${headingClass ? ` class="${escapeAttr(headingClass)}"` : ''}>${titleTurns(copy.title)}</${heading}>
     ${renderTurns(copy.body)}
     ${actions ? `<div class="actions">${actions}</div>` : ''}
   </div>`

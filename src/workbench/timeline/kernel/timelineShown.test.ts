@@ -83,10 +83,11 @@ describe('looksSame reference-preserving fast path (#214)', () => {
     expect(editTimeline(timeline, [{ kind: 'clip-framing', clipId: 'c-0', framing: { offsetX: 0 } }]).timeline).toBe(timeline)
     const result = editTimeline(timeline, [
       { kind: 'clip-framing', clipId: 'c-0', framing: { scale: 1.25 } },
+      // scale=1.25 时上下最多可平移 ±0.125 不露黑；-0.2 超过边缘，内核按 keepFilled 夹到 -0.125。
       { kind: 'clip-framing', clipId: 'c-0', framing: { offsetX: 0.1, offsetY: -0.2 } },
     ])
     expect(result.ok).toBe(true)
-    expect(resolveFramingTarget(result.timeline, ['c-0'], '9:16')?.framing).toEqual({ fit: 'cover', scale: 1.25, offsetX: 0.1, offsetY: -0.2 })
+    expect(resolveFramingTarget(result.timeline, ['c-0'], '9:16')?.framing).toEqual({ fit: 'cover', scale: 1.25, offsetX: 0.1, offsetY: -0.125 })
   })
 
   it('treats unseen-only and explicit default audio changes as identical', () => {

@@ -18,12 +18,23 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
       const target = frame.closest('section, article') || frame
       target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
     }
+    // 换看下一段，前一段收回封面，再点从头播。只暂停不够：没下完的片子占着下载通道，连开三段，第四段要等十几秒。
+    const closeFilm = (frame, player) => {
+      frame.dataset.filmSrc = player.getAttribute('src')
+      frame.setAttribute('role', 'button')
+      frame.setAttribute('tabindex', '0')
+      frame.setAttribute('aria-label', player.getAttribute('aria-label'))
+      player.removeAttribute('src')
+      player.load()
+      player.remove()
+    }
     const openFilm = (frame, focusPlayer, { scroll = false } = {}) => {
       const src = frame?.dataset.filmSrc || frame?.querySelector('video.film-video')?.getAttribute('src')
       if (!frame || !src) return
       if (scroll) scrollToFrame(frame)
       for (const other of document.querySelectorAll('video.film-video')) {
-        if (other.closest('[data-film-frame]') !== frame) other.pause()
+        const its = other.closest('[data-film-frame]')
+        if (its !== frame) closeFilm(its, other)
       }
       const existing = frame.querySelector('video.film-video')
       if (existing) {
@@ -255,6 +266,60 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
       menuToggle?.focus()
     }
   })
+
+  // 长目录在桌面端独立滚动时，随正文高亮当前小节并把它带回目录可视区（照 Stripe Docs / MDN 做法）；
+  // 短目录与手机端（max-height: none）scrollHeight 不超出 clientHeight，不会触发目录滚动。
+  const tocNavs = Array.from(document.querySelectorAll('nav.toc:not(.ref-toc)'))
+  for (const toc of tocNavs) {
+    const items = Array.from(toc.querySelectorAll('a[href^="#"]')).map((link) => {
+      const raw = (link.getAttribute('href') || '').slice(1)
+      let id = raw
+      try { id = decodeURIComponent(raw) } catch {}
+      const target = id ? document.getElementById(id) : null
+      return target ? { link, target } : null
+    }).filter(Boolean)
+    if (!items.length) continue
+    let activeIndex = -1
+    let rafId = 0
+    const syncToc = () => {
+      rafId = 0
+      const headerHeight = document.querySelector('.site-header')?.getBoundingClientRect().height || 64
+      const cutoff = headerHeight + 64
+      let current = 0
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].target.getBoundingClientRect().top <= cutoff) current = i
+      }
+      if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) {
+        for (let i = items.length - 1; i >= 0; i--) {
+          if (items[i].target.getBoundingClientRect().top < innerHeight) { current = i; break }
+        }
+      }
+      if (current === activeIndex) return
+      activeIndex = current
+      items.forEach(({ link }, index) => {
+        const hit = index === current
+        link.classList.toggle('is-active', hit)
+        if (hit) link.setAttribute('aria-current', 'location')
+        else link.removeAttribute('aria-current')
+      })
+      if (toc.scrollHeight > toc.clientHeight + 1) {
+        const tocRect = toc.getBoundingClientRect()
+        const linkRect = items[current].link.getBoundingClientRect()
+        const pad = 24
+        if (linkRect.top < tocRect.top + pad) {
+          toc.scrollTop -= (tocRect.top + pad) - linkRect.top
+        } else if (linkRect.bottom > tocRect.bottom - pad) {
+          toc.scrollTop += linkRect.bottom - (tocRect.bottom - pad)
+        }
+      }
+    }
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(syncToc)
+    }
+    addEventListener('scroll', schedule, { passive: true })
+    addEventListener('hashchange', syncToc)
+    syncToc()
+  }
 
   // 「复制」：带着整条原文的按这份抄（data-copy-text），没带的抄它指向的那块字。
   // 剪贴板被拒时退回「选中它」，让人自己按复制；指向的是一个链接（卡片）就带人去那一页。

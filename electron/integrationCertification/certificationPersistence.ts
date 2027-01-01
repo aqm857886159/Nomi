@@ -1,8 +1,7 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fsyncDirectoryIfDurable, fsyncIfDurable } from "../durability";
-import { renameSyncWithRetry } from "../jsonFile";
+import { fsyncDirectoryIfDurable } from "../durability";
+import { writeJsonBytesAtomic } from "../jsonFile";
 
 /**
  * 这一族状态文件的硬上限：**最后一道兜底，不该是用户撞上的那一道**。谁在它之前按预算
@@ -30,23 +29,13 @@ export class CertificationPersistenceError extends Error {
 }
 
 export function writeCertificationJsonAtomic(filePath: string, state: unknown): void {
-  const serialized = serializeCertificationJson(state);
-  if (Buffer.byteLength(serialized) > CERTIFICATION_MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Certification persistence exceeds size limit");
+  const bytes = Buffer.from(serializeCertificationJson(state), "utf8");
+  if (bytes.byteLength > CERTIFICATION_MAX_FILE_BYTES) throw new CertificationPersistenceError("oversized", "Certification persistence exceeds size limit");
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   fs.chmodSync(dir, 0o700);
-  const tempPath = path.join(dir, `.${path.basename(filePath)}.${crypto.randomUUID()}.tmp`);
-  let renamed = false;
-  try {
-    const fd = fs.openSync(tempPath, "wx", 0o600);
-    try { fs.writeFileSync(fd, serialized, "utf8"); fsyncIfDurable(fd); } finally { fs.closeSync(fd); }
-    renameSyncWithRetry(tempPath, filePath);
-    renamed = true;
-    fs.chmodSync(filePath, 0o600);
-    fsyncDirectoryIfDurable(dir);
-  } finally {
-    if (!renamed) try { fs.rmSync(tempPath, { force: true }); } catch { /* preserve original failure */ }
-  }
+  writeJsonBytesAtomic(filePath, bytes, { mode: 0o600 });
+  fsyncDirectoryIfDurable(dir);
 }
 
 /** 上次写到一半就退出留下的临时文件；五分钟内的可能还有别的窗口在写，不动。 */

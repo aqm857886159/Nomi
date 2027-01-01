@@ -12,8 +12,10 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseFragment } from 'parse5'
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
-import { decodeEntities, withoutBreakMarks } from './html-scan.mjs'
+import { titleSelectors } from '../lib/siteStyleRules.mjs'
+import { withoutBreakMarks } from './html-scan.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const FONT_DIR = 'marketing/assets/fonts'
@@ -45,24 +47,27 @@ const versionOf = (face) => {
 const FALLBACKS = `@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
 @font-face { font-family: "Fraunces Fallback"; src: local("Georgia"), local("Liberation Serif"); size-adjust: 100%; ascent-override: 97.8%; descent-override: 25.5%; line-gap-override: 0%; }`
 
-/** 不断行的空格就是空格；零宽连接符（typeset.mjs 放的）不画。 */
-const letters = (html) => new Set(decodeEntities(withoutBreakMarks(html).replace(/<[^>]+>/g, '')))
 /** 日文字集（JIS）：日文页上抄来的中文原文，简体字不在里面，那几个字用 SC 那份画。 */
 const JIS = new Set()
 for (let lead = 0x81; lead < 0xf0; lead += 1) for (let trail = 0x40; trail < 0xfd; trail += 1) JIS.add(new TextDecoder('shift_jis').decode(Uint8Array.of(lead, trail)))
 const isJapanese = (char) => char <= '\u30ff' || JIS.has(char)
 const isWide = (char) => char.codePointAt(0) > 0x2e7f || /[\u2190-\u2bff]/.test(char)
 
-/** 一页标题里的字，大字和小一号的标题分开。总价会随手一拨就变，数字给全。 */
+const SELECTORS = titleSelectors()
+/** 一页里用标题那款字写的字，大字和小一号的标题分开。哪些地方用这款字，只认 tokens.css 里的选择器：那边加一种标题，这里自己就收到。
+ *  没开脚本时才露出来的那一块（noscript）也收。不断行的空格就是空格；零宽连接符（typeset.mjs 放的）不画。 */
 export function titleLetters(html) {
   const big = new Set()
   const title = new Set()
-  const body = html.replace(/<script\b[\s\S]*?<\/script>/gi, '')
-  for (const [, tag, attributes, inner] of body.matchAll(/<(h1|h2|[a-z]+(?=[^>]*\sclass="[^"]*\bt-(?:big|title)\b))\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
-    const isBig = tag === 'h1' || /\bt-big\b/.test(attributes)
-    for (const char of letters(inner)) (isBig ? big : title).add(char)
-    if (!/^h[12]$/.test(tag)) for (const char of '0123456789$.,') big.add(char)
+  const walk = (node, set) => {
+    if (node.nodeName === 'script' || node.nodeName === 'style') return
+    if (node.nodeName === '#text' && set) for (const char of withoutBreakMarks(node.value)) set.add(char)
+    const classes = node.attrs?.find(({ name }) => name === 'class')?.value.split(/\s+/) ?? []
+    const is = (name) => name.startsWith('.') ? classes.includes(name.slice(1)) : node.nodeName === name
+    const used = SELECTORS.find(({ name, not }) => is(name) && !is(not))
+    for (const child of node.childNodes ?? []) walk(child, used ? (used.big ? big : title) : set)
   }
+  walk(parseFragment(html, { scriptingEnabled: false }), null)
   return { big, title }
 }
 
@@ -78,13 +83,13 @@ export function pageFonts(html) {
   const lang = /<html\b[^>]*\slang="([a-z]+)/i.exec(html)?.[1]
   if (!lang) throw new Error('pageFonts: 页面没写 <html lang>')
   const { big, title } = titleLetters(html)
-  const latin = new Set([...'Nomi ', ...[...big, ...title].filter((char) => !isWide(char))])
+  const latin = new Set([...big, ...title].filter((char) => !isWide(char)))
   const wide = [['600', big], ['700', title]].flatMap(([weight, set]) => {
     const chars = [...set].filter(isWide)
     const japanese = lang === 'ja' ? chars.filter(isJapanese) : []
     return [[`serif-jp-${weight}`, line(japanese)], [`serif-sc-${weight}`, line(chars.filter((char) => !japanese.includes(char)))]]
   })
-  return [cut('inter', null), cut('fraunces', line(latin)), ...wide.filter(([, text]) => text).map(([name, text]) => cut(name, text))]
+  return [cut('inter', null), ...[['fraunces', line(latin)], ...wide].filter(([, text]) => text).map(([name, text]) => cut(name, text))]
 }
 
 const faceRules = (fonts, url) => `<style data-fonts>

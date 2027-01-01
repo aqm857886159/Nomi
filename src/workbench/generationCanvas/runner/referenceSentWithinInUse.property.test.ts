@@ -990,7 +990,7 @@ describe('免费抓包：本机假上游收到的请求体（四个场景 + 没�
 // 来历：方向检查 D-b1a-refslots 的特征测试（原 referenceInUseIsSent.characterization.test.ts，10 条 it.fails）。
 // 「发出去的 ⊆ 在用」那 7 条与上面的性质 / 场景同一把尺子，并进上面；这里只留另一半性质：在用 ∪ 未用到 = 原来那一份。
 
-/** 参考行淡显「未用到」的图：和 NodeParameterControls 一样，槽值和 unusedUploads 都取 resolveReferencePlacement。 */
+/** 参考行淡显「未用到」的图：和 NodeParameterControls 一样，槽值和落槽结果都取 resolveReferencePlacement。 */
 function unusedOf(graph: Graph, archetype: ModelArchetype): string[] {
   const meta = graph.node.meta || {}
   const mode = effectiveArchetypeMode(archetype, graph.node, { nodes: graph.nodes, edges: graph.edges }).mode
@@ -1002,7 +1002,7 @@ function unusedOf(graph: Graph, archetype: ModelArchetype): string[] {
   }
   return computeReferenceRowModel({
     node: graph.node, nodes: graph.nodes, edges: graph.edges, meta, assetSlots: [], assetValuesByKey,
-    arraySlots: archetypeModeArraySlots(mode), unusedUploads: placement.unused, showReferences: false, fallbackName: () => '',
+    arraySlots: archetypeModeArraySlots(mode), placement, showReferences: false, fallbackName: () => '',
   }).unusedUrls
 }
 const everyReference = (graph: Graph, archetype: ModelArchetype) => new Set([...inUse(graph), ...unusedOf(graph, archetype)])

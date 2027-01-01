@@ -112,13 +112,13 @@ Here is what the pictures in the hand cream ad cost, made once from start to fin
 
 Retakes are extra, and so is chatting with the assistant: those five messages, on Gemini 4 Neon, came to about $1.50 at list price.
 
-At 720p, the same pictures would cost about $0.64. The video rate is APIMart's public price on December 25, 2026; the photo is what we were actually charged. Prices change, so go by the estimate in&nbsp;the&nbsp;app.
+The video rate is APIMart's public price on December 25, 2026; the photo is what we were actually charged. Prices change, so go by the estimate in&nbsp;the&nbsp;app.
 
 With the built-in APIMart, an estimate sits next to the send button. By default nothing is spent until you say yes, and what you approve is exactly what&nbsp;gets&nbsp;sent.
 
 > **Disclosure:** you always use your own key and pay the provider directly. Nomi does not sit in between or resell anything, and you can swap any provider for your own. The APIMart link on this page carries a referral code.
 
-[Price list](https://nomiaqm.com/en/pricing) · [Cost calculator](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+[Price list](https://nomiaqm.com/en/pricing)
 
 ## Download and install
 

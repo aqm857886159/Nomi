@@ -1,5 +1,5 @@
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { autoReferenceFromCanvas, autoReferencedMode, type StoryboardModelDefaults } from './storyboardAutoReference'
+import { autoReferenceFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
@@ -33,7 +33,7 @@ import {
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { completeNodeModelRecord, preloadNodeModelRecords } from '../../../generationCanvas/nodes/nodeModelRecord'
-import { resolveCanvasReferenceConnection } from '../../../generationCanvas/model/canvasReferenceConnection'
+import { resolveCanvasReferenceConnection, resolvePlainEdgeMode } from '../../../generationCanvas/model/canvasReferenceConnection'
 import { connectNodes } from '../../../generationCanvas/model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../generationCanvas/model/parameterReferenceSlots'
 import { isAspectInputEdgeMode } from '../../../generationCanvas/nodes/aspectRatio'
@@ -222,6 +222,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
     if (normalized !== shot) mode = autoReferencedMode(normalized, defaults) ?? mode
     shot = normalized
   }
+  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
   const includedFrameIds = includedGeneratedFrameIds(shot, mode)
   for (const frameId of includedFrameIds) {
@@ -267,6 +268,7 @@ export async function shotFrameArgs(
   shot: PlanShot,
   frameId: string,
 ): Promise<PlanCreateNodesArgs | null> {
+  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return null
   const existing = findShotFrameNode(canvasState().nodes, ctx.designId, shot, frameId)
@@ -302,7 +304,7 @@ export async function shotFrameDraft(
       ...landed,
       ...projectFrameForGeneration(
         ctx.plan, shot, landed, { kind: 'frame', frameId }, entries,
-        (await storyboardModelDefaults()).image,
+        (await storyboardModelDefaults()).image, canvasState().nodes,
       ),
     }
     : landed
@@ -355,7 +357,7 @@ function connectPlanned(graph: ComposerGraph, edge: PlanCreateNodesArgs['edges']
   if (!source || !target || !validateReferenceEdge(source, target, edge.mode).ok) return graph
   const slot = readParameterReferenceSlots(target.meta).length
     ? resolveCanvasReferenceConnection(source, target, graph.nodes, graph.edges, edge.mode)
-    : { ok: true as const, mode: edge.mode ?? 'reference' as const, targetParamKey: undefined }
+    : { ok: true as const, mode: resolvePlainEdgeMode(source, target, graph.nodes, graph.edges, edge.mode), targetParamKey: undefined }
   if (!slot.ok) return graph
   const connected = connectNodes(graph.edges, source.id, target.id, slot.mode, slot.targetParamKey, edge.order)
   if (connected === graph.edges) return graph
@@ -436,6 +438,7 @@ export async function shotRowDrafts(
       landedShot,
       'shot',
       entries,
+      canvasState().nodes,
       prepared.mode,
       edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined,
     ),
@@ -446,7 +449,7 @@ export async function shotRowDrafts(
     if (existingFrame && !hasUsableResult(existingFrame)) {
       graph = replaceNode(graph, {
         ...existingFrame,
-        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.imageDefaults),
+        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.imageDefaults, canvasState().nodes),
       })
     }
     const frameNode = nodeIn(graph, existingFrame?.id ?? shotFrameClientId(shot, frameId))

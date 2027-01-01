@@ -109,6 +109,7 @@ describe('任务保护与版本重启动作', () => {
     expect(html).toContain('还有 3 个任务在跑')
     expect(html).toContain('知道了')
     expect(html).not.toContain('立即重启体验')
+    expect(html).not.toMatch(/大约 \d+ 秒/)
   })
 
   it('没有任务：给「稍后」和对应版本重启按钮', async () => {
@@ -117,6 +118,13 @@ describe('任务保护与版本重启动作', () => {
     expect(html).toContain('立即重启体验 v0.24.0')
     expect(html).toContain('稍后')
     expect(html).not.toContain('知道了')
+    expect(html).toMatch(/Nomi 会关掉大约 \d+ 秒，装好自己打开/)
+  })
+
+  it('没装上、点重试也会关掉 Nomi：同样先说大约多久', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const html = renderToStaticMarkup(<UpdateDialogCard view="failed" showcase={legacy('0.24.0')} releaseUrl={null} canAutoInstall errorStage="install" errorReason="other" />)
+    expect(html).toMatch(/没有装完。点重试再装一次，Nomi 会关掉大约 \d+ 秒。/)
   })
 })
 
@@ -149,7 +157,7 @@ describe('主进程拒绝立即安装（有任务在跑，数量未知）后，�
     await i18n.changeLanguage('zh-CN')
     const html = renderToStaticMarkup(<UpdateDialogCard view="failed" showcase={legacy('0.24.0')} releaseUrl={null} canAutoInstall errorStage="install" errorReason="other" installBlocked />)
     expect(html).toContain('还有任务在跑')
-    expect(html).not.toContain('安装程序没能启动')
+    expect(html).not.toContain('没有装完')
     expect(html).not.toContain('重试</button>')
   })
 })
@@ -287,5 +295,6 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     expect(pill).toContain('aria-label="新版本 0.25 · 一句标题"')
     expect(pill).toContain('title="新版本 0.25 · 一句标题"')
     expect(renderToStaticMarkup(<UpdatePillView phase="downloading" version="0.25.0" host="appbar" percent={56} compact />)).toContain('56%')
+    expect(renderToStaticMarkup(<UpdatePillView phase="error" failedStage="install" version="0.25.0" host="appbar" />)).toContain('>上次没装上 · 点一下重试<')
   })
 })

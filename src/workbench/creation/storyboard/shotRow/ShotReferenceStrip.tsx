@@ -48,6 +48,8 @@ type Props = {
   onRemove: (slotKey: string, url: string) => void
   /** 点缩略图 = 在提示词光标处插一枚指向它的 @（画布同一手势）。 */
   onInsertMention?: ((url: string) => void) | undefined
+  /** 按原图地址查缩略图地址：小方块渲染缩略图，不解码原图。 */
+  thumbnailByUrl?: ((url: string) => string | undefined) | undefined
   /** 没有可识别的档案时复用 @ 列表，确认前不动提示词。 */
   mention?: {
     search(query: string): MentionSuggestionItem[]
@@ -149,7 +151,7 @@ function isStripEmpty(parts: {
 }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, layout, requireAll, alwaysShowAdd, disabledAddReason,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, thumbnailByUrl, mention, canSwitchMode, notice, layout, requireAll, alwaysShowAdd, disabledAddReason,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -200,12 +202,24 @@ export default function ShotReferenceStrip({
     return true
   }
 
+  const tileAsset = (tile: Tile): AssetRef => {
+    const thumbUrl = thumbnailByUrl?.(tile.url)
+    return {
+      id: tile.url,
+      kind: tile.kind,
+      name: tile.name,
+      renderUrl: tile.url,
+      ...(thumbUrl && thumbUrl !== tile.url ? { thumbUrl } : {}),
+      source: 'project',
+      origin: { source: 'project', projectId: '', relativePath: '' },
+    }
+  }
   const tileClass = narrow || above ? 'w-7 h-7' : 'w-9 h-9'
   const renderTile = (tile: Tile): JSX.Element => above ? renderChip(tile) : (
     <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })} data-storyboard-ref-thumb={tile.number}>
       <AssetTile
         className={tileClass}
-        asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
+        asset={tileAsset(tile)}
         onRemove={() => onRemove(tile.slotKey, tile.url)}
         onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
       />
@@ -218,7 +232,7 @@ export default function ShotReferenceStrip({
       className="inline-flex h-7 max-w-[160px] items-center gap-1.5 rounded-pill bg-nomi-accent-soft pr-2.5">
       <AssetTile
         className="w-7 h-7"
-        asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
+        asset={tileAsset(tile)}
         onRemove={() => onRemove(tile.slotKey, tile.url)}
         onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
       />
@@ -299,7 +313,7 @@ export default function ShotReferenceStrip({
               <span key={`all-${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })}>
                 <AssetTile
                   className="w-9 h-9"
-                  asset={{ id: tile.url, kind: tile.kind, name: tile.name, renderUrl: tile.url, source: 'project', origin: { source: 'project', projectId: '', relativePath: '' } }}
+                  asset={tileAsset(tile)}
                   onRemove={() => onRemove(tile.slotKey, tile.url)}
                   onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
                 />
