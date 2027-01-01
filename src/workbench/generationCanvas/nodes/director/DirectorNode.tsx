@@ -38,6 +38,7 @@ import type { DirectorOutput } from './OutputsContext'
 import { DirectorCardFrameContext, type ReadDirectorCardFrame } from './DirectorEditorContext'
 import { canvasImageSourceOf } from '../canvasImageSource'
 import { DeferredNodeImage } from '../DeferredNodeMedia'
+import type { CanvasMutationOptions } from '../../store/canvasGuards'
 
 // 资产节点连进来的文件只认泼溅 / 模型（全景走全景节点，场景 JSON 不从连线来）
 function linkedAssetKindOf(url: string): DirectorLinkedAsset['kind'] | null {
@@ -119,9 +120,9 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
   }, [incoming, t])
 
   const handleProjectChange = React.useCallback(
-    (project: DirectorProject) => {
+    (project: DirectorProject, options?: CanvasMutationOptions) => {
       const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
-      updateNode(node.id, { meta: { ...(current?.meta || {}), [DIRECTOR_PROJECT_META_KEY]: project } })
+      updateNode(node.id, { meta: { ...(current?.meta || {}), [DIRECTOR_PROJECT_META_KEY]: project } }, options)
     },
     [node.id, updateNode],
   )

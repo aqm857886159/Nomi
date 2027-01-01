@@ -2,7 +2,7 @@
  * 导演编辑器「谁把工程写回节点」的规矩不分界面（S2，方向检查 docs/plan/2026-10-16-director-editor-persistence-direction-check.md）。
  *
  * 用户 10-16 拍板 3D-BOX 是唯一的导演台（导演 / 精修两面）。哪一面开着，写回规矩都一样：Agent 的写入、撤销进来以后，2 秒一次的自动保存和退出保存都不许把旧工程写回去。
- * 走真实边界：真编辑器 store（createDirectorStore）、真外部写口（writeExternalDirectorProject）、真撤销前落盘登记
+ * 走真实边界：真编辑器 store（createDirectorStore）、真外部写口（replaceDirectorProject）、真撤销前落盘登记
  * （flushEmbeddedEditors），只有计时器是假的。
  */
 import fs from 'node:fs'
@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushEmbeddedEditors } from '../../agent/embeddedEditorFlush'
-import { registerDirectorSession, writeExternalDirectorProject } from './directorSessionRegistry'
+import { registerDirectorSession, replaceDirectorProject } from './directorSessionRegistry'
 import { createDirectorEditorPersistence, DIRECTOR_AUTOSAVE_IDLE_MS } from './directorEditorPersistence'
 import { CAMERA_PRESETS, buildCameraFromPreset } from './model/cameraPresets'
 import { createDefaultProject } from './model/directorProject'
@@ -136,7 +136,7 @@ describe('director editor persistence is one rule for every layout', () => {
   it('an Agent write that lands while the editor is open is persisted once and never overwritten by the idle save', () => {
     const editor = openEditor()
     handEdit(editor.store)
-    expect(writeExternalDirectorProject(NODE, agentRevision())).toBe(true)
+    replaceDirectorProject(NODE, agentRevision(), {})
     expect(cameraCount(editor.written.at(-1)!)).toBe(3)
     const before = editor.written.length
     vi.advanceTimersByTime(DIRECTOR_AUTOSAVE_IDLE_MS * 2)
