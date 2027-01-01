@@ -314,7 +314,14 @@ const flatOf = (node, prefix = '') => Object.entries(node).flatMap(([key, value]
 
 /** 返回 { hits: [{locale,key,text}]，stale: [key] }。dictionaries = { 'zh-CN': {...}, en: {...} }。 */
 /** 钱的单位只叫「积分」（词条在 sendCost.amount.credits）：金额占位后面写「点」就红，登记过原句也不放行。{{count}} 点这类计数不是钱。 */
-export const RETIRED_MONEY_UNIT = /\{\{\s*(?:value|amount|credits|cost|balance|need|shortfall)\s*\}\}\s*点(?![击钟])/
+export const RETIRED_MONEY_UNIT = /\{\{\s*(?:value|amount|credits|cost|balance|need|shortfall|points)\s*\}\}\s*点(?![击钟])/
+
+/** 主进程文案（确认框、给外部助手的回话）不在界面字典里，单位这一条照样按源码行查。 */
+export function scanRetiredUnit(sources) {
+  const hits = Object.entries(sources).flatMap(([file, code]) => code.split('\n').flatMap((text, index) =>
+    RETIRED_MONEY_UNIT.test(text) ? [{ locale: 'zh-CN', key: `${file}:${index + 1}`, text: text.trim().slice(0, 60), rule: 'retired-money-unit' }] : []))
+  return hits
+}
 
 export function scanDictionaries(dictionaries, { notMoney = NOT_MONEY, chargeRiskExact = CHARGE_RISK_DISCLOSURE_EXACT } = {}) {
   const hits = []
@@ -371,7 +378,8 @@ async function main() {
     'electron/harness/context/agentContext.ts': fs.readFileSync(path.resolve('electron/harness/context/agentContext.ts'), 'utf8'),
     'src/config/knownVendors.ts': fs.readFileSync(path.resolve('src/config/knownVendors.ts'), 'utf8'),
   })
-  const hits = [...valueHits, ...keyHits, ...sourceHits]
+  const unitHits = scanRetiredUnit({ 'electron/desktopStrings.ts': fs.readFileSync(path.resolve('electron/desktopStrings.ts'), 'utf8') })
+  const hits = [...valueHits, ...keyHits, ...sourceHits, ...unitHits]
   if (!hits.length) { console.log('check:i18n-no-cost-claims OK'); return }
   for (const h of hits) console.error(`  ${h.locale} ${h.key}: ${h.text}${h.rule === 'retired-money-unit' ? '  ← 钱的单位写「积分」，用 generationCommon.composer.sendCost.amount.credits' : ''}`)
   if (hits.length) console.error(FIX_HINT)

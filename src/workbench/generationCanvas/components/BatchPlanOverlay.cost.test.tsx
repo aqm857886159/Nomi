@@ -74,7 +74,7 @@ describe.each(['zh-CN', 'en'])('批量条合计 %s', (locale) => {
   const zh = locale === 'zh-CN'
   const missing = zh ? '其中 1 项价未知，未计入' : '1 with no estimate, not included'
   it.each([
-    { name: '多单位和缺价', items: [apimart(0.1), apimart(0.21), { vendorKey: 'apimart', price: null }, kie], amount: zh ? '至少 0.31 积分 + 5 点' : 'at least 0.31 credits + 5 credits', note: missing },
+    { name: '多单位和缺价', items: [apimart(0.1), apimart(0.21), { vendorKey: 'apimart', price: null }, kie], amount: zh ? '至少 0.31 积分 + 5 积分' : 'at least 0.31 credits + 5 credits', note: missing },
     { name: '报价加粗估', items: [apimart(0.1), rough], amount: zh ? '约 0.31 积分' : 'about 0.31 credits' },
     { name: '全粗估', items: [rough, rough], amount: zh ? '约 0.42 积分' : 'about 0.42 credits' },
     { name: '第二波引用同批第一波的图', items: [apimart(0.35, 'rough'), needsReference], amount: zh ? '约 0.79 积分' : 'about 0.79 credits' },

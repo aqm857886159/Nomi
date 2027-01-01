@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHARGE_RISK_DISCLOSURE_EXACT, COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
+import { CHARGE_RISK_DISCLOSURE_EXACT, COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries , scanRetiredUnit } from './check-i18n-no-cost-claims.mjs'
 
 const dict = (zh, en = {}) => ({ 'zh-CN': zh, en })
 
@@ -214,4 +214,9 @@ test('钱的单位只叫「积分」：金额占位后面写「点」就红，�
   }
   // 不是钱的「点」照旧：轨迹点的个数、钟点、「{{value}} 点击」。
   assert.deepEqual(scanDictionaries(dict({ a: { pointCount: '{{count}} 个点', track: '{{count}} 点', hint: '{{value}} 点击' } })).hits, [])
+})
+
+test('主进程那份文案里的金额占位后面写「点」也红', () => {
+  const hits = scanRetiredUnit({ 'electron/desktopStrings.ts': '    "spend.points": "{{points}} 点",\n    "spend.total": "合计最多 {{amount}}",\n' })
+  assert.deepEqual(hits.map((hit) => [hit.key, hit.rule]), [['electron/desktopStrings.ts:1', 'retired-money-unit']])
 })
