@@ -3,14 +3,15 @@ import { PAUSED_WORD } from '../../../electron/shared/contracts/pausedFeatures'
 export const zhOnboardingProviders = {
   apimartConnect: {
     pageTitle: '连接 APIMart',
-    title: '开一个 APIMart 账户，\n新画面就能拍了',
+    title: '接上模型，\n就能拍新画面',
+    otherProvider: '已经有别家的账户？在这里接',
     steps: {
-      signup: { label: '注册', note: '已有账号直接登录' },
+      signup: { label: '注册 APIMart', note: '已有账号直接登录' },
       topup: { label: '充值', note: '先充值，用多少扣多少，没有月费。', refund: '没用完的，7 天内可以申请退' },
       createKey: { label: '建 Key 并复制', note: '一串 sk- 开头的字，Nomi 凭它用你的账户，只存在本机' },
     },
     returnToSentence: '连好以后自动回到你写的那句话，接着拍',
-    openSite: '打开官网',
+    openSite: '去 APIMart 官网',
     cantOpenTrigger: '打不开？',
     inviteNote: '这个链接带 Nomi 的推荐码。钱直接付给 APIMart，不经过 Nomi。',
     cantOpen: {
@@ -33,11 +34,10 @@ export const zhOnboardingProviders = {
   entries: {
     connectModel: '连接模型',
     modelChipEmpty: '未连模型',
-    composerTooltipImage: '出图要先连一个 APIMart 账户（通常几分钟），这段草稿会留着',
-    composerTooltipVideo: '出视频要先连一个 APIMart 账户（通常几分钟），这段草稿会留着',
-    composerTooltipGeneric: '生成要先连一个 APIMart 账户（通常几分钟），这段草稿会留着',
-    agentPointerBody: '写分镜、出图、出视频，都要先连上模型。一个 APIMart 账户就够，几分钟连好。',
-    agentPointerTitle: '连接 APIMart',
+    composerTooltipImage: '接上图片模型就能出图，通常只需几分钟。草稿会保留。',
+    composerTooltipVideo: '接上视频模型就能出视频，通常只需几分钟。草稿会保留。',
+    composerTooltipGeneric: '接上模型就能生成，通常只需几分钟。草稿会保留。',
+    agentPointerBody: '接上模型就能写分镜、出图或出视频，通常只需几分钟。',
   },
   handbook: {
     closeAria: '关闭上手手册',
@@ -1300,14 +1300,15 @@ type TranslationShape<T> = {
 export const enOnboardingProviders = {
   apimartConnect: {
     pageTitle: 'Connect APIMart',
-    title: 'Open an APIMart account\nand get new shots',
+    title: 'Connect a model\nto create new shots',
+    otherProvider: 'Use another provider? Connect it here',
     steps: {
-      signup: { label: 'Sign up', note: 'Already have an account? Just log in' },
+      signup: { label: 'Sign up for APIMart', note: 'Already have an account? Just log in' },
       topup: { label: 'Top up', note: 'Prepaid, charged as you use it, no monthly fee. ', refund: 'Ask within 7 days to get back what you haven’t used' },
       createKey: { label: 'Create and copy a key', note: 'A string starting with sk-. Nomi uses your account with it, and it stays on this computer' },
     },
     returnToSentence: 'Once connected, you go back to the sentence you wrote and carry on',
-    openSite: 'Open site',
+    openSite: 'Visit APIMart',
     cantOpenTrigger: 'Can’t open it?',
     inviteNote: 'This link carries Nomi’s referral code. You pay APIMart directly; nothing goes through Nomi.',
     cantOpen: {
@@ -1330,11 +1331,10 @@ export const enOnboardingProviders = {
   entries: {
     connectModel: 'Connect',
     modelChipEmpty: 'No model',
-    composerTooltipImage: 'Generating images needs an APIMart account (usually a few minutes). Your draft stays here.',
-    composerTooltipVideo: 'Generating video needs an APIMart account (usually a few minutes). Your draft stays here.',
-    composerTooltipGeneric: 'Generating needs an APIMart account (usually a few minutes). Your draft stays here.',
-    agentPointerBody: 'Shots, images and video all need a model first. One APIMart account covers them, set up in minutes.',
-    agentPointerTitle: 'Connect APIMart',
+    composerTooltipImage: 'Connect an image model in a few minutes. Your draft stays here.',
+    composerTooltipVideo: 'Connect a video model in a few minutes. Your draft stays here.',
+    composerTooltipGeneric: 'Connect a model in a few minutes. Your draft stays here.',
+    agentPointerBody: 'Connect models for storyboards, images, or video. It usually takes a few minutes.',
   },
   handbook: {
     closeAria: 'Close quick-start guide',

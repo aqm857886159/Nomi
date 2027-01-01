@@ -215,12 +215,20 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     : address.modelKey
       ? (selected?.label || address.modelKey)
       : t('generationCommon.textProcess.followAgent')
+  const openTextModelAccess = () => {
+    // 历史节点明确选中的模型已暂停，仍应去设置管理它；其余连接入口由设置控制器统一分流。
+    if (modelPaused) {
+      openModelSettingsHome()
+      return
+    }
+    window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
+  }
   const modelItems: WorkbenchMenuNode[] = noTextModelConnected
     ? [
         {
           id: 'connect-model',
           label: `${t('generationCommon.parameters.noVendorConnected')} · ${t('generationCommon.parameters.connectVendorAction')}`,
-          onSelect: () => openModelSettingsHome(),
+          onSelect: openTextModelAccess,
         },
       ]
     : [
@@ -340,7 +348,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                     data-text-composer="connect"
                     data-board="u3.canvas.inplace-model-connect"
                     data-composer-connect="true"
-                    onClick={(event) => { event.stopPropagation(); openModelSettingsHome() }}
+                    onClick={(event) => { event.stopPropagation(); openTextModelAccess() }}
                   >
                     {t('onboardingProviders.entries.connectModel')}
                   </WorkbenchButton>
