@@ -5,6 +5,7 @@ import { projectSaveFailure, projectSaveReason } from '../../../electron/shared/
 import { WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererError } from '../../desktop/rendererLog'
+import { announceSettled, settledSnapshot, subscribeSettled } from './projectCopyNotice'
 import { blockedExit, clearBlockedExit, subscribeBlockedExit } from './projectExit'
 import { projectOperationFailureText } from './projectOperationFailureText'
 import { releaseUnsavedProject, retryUnsavedProject, subscribeRecoveredProjects, subscribeUnsavedProjects, unsavedContent, unsavedProjects } from './workbenchProjectSession'
@@ -13,21 +14,7 @@ import { releaseUnsavedProject, retryUnsavedProject, subscribeRecoveredProjects,
 const RETRY_MS = 10_000
 const isStale = (error: unknown) => (projectSaveReason(error) ?? projectSaveFailure(error, 'save-project').kind) === 'binding-stale'
 
-/** 最后一句好消息（已存上 / 已另存）。放在组件外：另存之后人会换页，新页面上还得看得到。 */
-type Settled = Readonly<{ key: 'studio.saveRecovered' | 'studio.saveCopied'; name: string }>
-const SETTLED_MS = 8_000
-let settled: Settled | null = null
-const settledListeners = new Set<() => void>()
-const subscribeSettled = (listener: () => void) => { settledListeners.add(listener); return () => { settledListeners.delete(listener) } }
-let settledTimer: ReturnType<typeof setTimeout> | null = null
-const settledSnapshot = () => settled
-function announce(next: Settled | null): void {
-  if (settledTimer) clearTimeout(settledTimer)
-  settledTimer = next ? setTimeout(() => announce(null), SETTLED_MS) : null
-  settled = next
-  settledListeners.forEach((listener) => listener())
-}
-subscribeRecoveredProjects((project) => announce({ key: 'studio.saveRecovered', name: project.name }))
+subscribeRecoveredProjects((project) => announceSettled({ key: 'studio.saveRecovered', name: project.name }))
 
 type CopyFailure = Readonly<{ projectId: string; error: unknown; missingBytes?: number; neededBytes?: number }>
 const megabytes = (bytes: number) => Math.max(1, Math.ceil(bytes / 1_000_000))
@@ -46,17 +33,19 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
       const content = await unsavedContent(projectId)
       const save = getDesktopBridge()?.projects.saveCopy
       if (!content || !save) return
-      const result = await save(projectId, content.name, content.payload)
+      const result = await save(projectId, t('studio.saveCopyName', { name: content.name || t('appBar.untitledProject') }), content.payload)
       if (!result.ok) {
         setCopyFailure({ projectId, error: { reason: result.reason }, missingBytes: result.missingBytes, neededBytes: result.neededBytes })
         return
       }
       releaseUnsavedProject(projectId)
-      announce({ key: 'studio.saveCopied', name: content.name })
-      // 正在走某条离开的路就接着走完；否则打开另存出来的那一份。
+      const { id: copyId, name, omitted } = result.value
+      // 正在走某条离开的路就接着走完，给一颗「打开」；没有要走的路就直接打开副本——
+      // 原项目这边欠的账已经交给副本了，人不能停在原项目上接着打字。
+      announceSettled({ key: 'studio.saveCopied', name, omitted, ...(exit ? { copyId } : {}) })
       clearBlockedExit()
       if (exit) await exit.again()
-      else onOpen(result.value.id)
+      else onOpen(copyId)
     } catch (error) {
       logRendererError('project-save-copy-failed', error)
       setCopyFailure({ projectId, error })
@@ -72,7 +61,18 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
   }, [unsaved])
 
   const lines = unsaved.length ? unsaved : exit ? [{ projectId: exit.projectId, name: exit.name ?? '', error: exit.error }] : []
-  const doneLine = done ? <div role="status" className="px-4 py-2 text-caption text-nomi-ink-60">{t(done.key, { name: done.name || t('appBar.untitledProject') })}</div> : null
+  const doneLine = done ? (
+    <div role="status" className="flex flex-wrap items-center gap-2 px-4 py-2 text-caption text-nomi-ink-60">
+      <span>
+        {t(done.key, { name: done.name || t('appBar.untitledProject') })}
+        {'omitted' in done && done.omitted ? t('studio.saveCopyOmitted', { count: done.omitted }) : null}
+      </span>
+      {'copyId' in done && done.copyId ? (
+        <WorkbenchButton onClick={() => { announceSettled(null); onOpen(done.copyId!) }}>{t('studio.saveCopyOpen')}</WorkbenchButton>
+      ) : null}
+      {done.key !== 'studio.saveRecovered' ? <WorkbenchButton onClick={() => announceSettled(null)}>{t('studio.saveCopyDismiss')}</WorkbenchButton> : null}
+    </div>
+  ) : null
   if (!lines.length) return doneLine
   const stale = lines.some((line) => isStale(line.error))
   return (
@@ -95,7 +95,7 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
             }}>{t('studio.quarantineRevealFolder')}</WorkbenchButton>
           ) : null}
           {copyFailure?.projectId === line.projectId ? (
-            <span className="basis-full">
+            <span className="basis-full text-nomi-ink-60">
               {copyFailure.missingBytes ? t('studio.saveCopyShort', { size: megabytes(copyFailure.missingBytes) })
                 : copyFailure.neededBytes ? t('studio.saveCopyNoSpace', { size: megabytes(copyFailure.neededBytes) })
                   : t('studio.saveCopyFailed', { message: projectOperationFailureText('save', copyFailure.error, t) })}
@@ -106,7 +106,7 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
       {exit ? (
         <div className="flex flex-wrap items-center gap-2">
           <WorkbenchButton onClick={() => { void exit.leaveAnyway() }}>{t('studio.saveLeaveAnyway')}</WorkbenchButton>
-          <span>{t(exit.losesDraft ? 'studio.saveLeaveLost' : stale ? 'studio.saveLeaveStale' : 'studio.saveLeaveKept')}</span>
+          <span className="text-nomi-ink-60">{t(exit.losesDraft ? 'studio.saveLeaveLost' : stale ? 'studio.saveLeaveStale' : 'studio.saveLeaveKept')}</span>
         </div>
       ) : null}
     </div>

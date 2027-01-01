@@ -32,7 +32,7 @@ export type ProjectsIpcDeps = {
   readProject: (projectId: string) => unknown;
   readProjectAsync: (projectId: string) => Promise<unknown>;
   saveProject: (projectId: string, command: ProjectSaveCommand) => unknown;
-  saveProjectCopy: (projectId: string, name: string, payload: unknown) => Promise<{ id: string }>;
+  saveProjectCopy: (projectId: string, name: string, payload: unknown) => Promise<{ id: string; name: string; omitted: number }>;
   /** intent 来自渲染层确认框，未经校验（主进程 deleteProject 自己核，缺失 / 不认识即拒绝）。 */
   deleteProject: (projectId: string, intent: unknown) => Promise<unknown>;
   diagnoseProject: (projectId: string) => unknown;

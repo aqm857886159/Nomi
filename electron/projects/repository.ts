@@ -36,9 +36,10 @@ import {
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
-import { createAssetProbe, resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir, workspaceProjectFile } from "../workspace/workspacePaths";
+import { resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir, workspaceProjectFile } from "../workspace/workspacePaths";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
-import { prepareWorkspaceConflict, workspaceAssetReferences } from "../workspace/workspaceSync";
+import { copyAsNewProject, type ProjectCopyResult } from "./projectCopy";
+import { prepareWorkspaceConflict } from "../workspace/workspaceSync";
 import { hasWorkspaceReadTarget } from "../workspace/workspaceSyncBaseline";
 import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
 import { readAssetSidecarMeta, writeAssetSidecarMeta } from "../assets/assetSidecar";
@@ -236,6 +237,8 @@ function prepareDefaultProjectTarget(input: unknown): { root: string; rootPath: 
   return { root, rootPath: path.join(root, unique) };
 }
 
+const defaultTargetFor = (name: string) => prepareDefaultProjectTarget({ name });
+
 function createDefaultProject(input: unknown): ProjectRecord {
   const { root, rootPath } = prepareDefaultProjectTarget(input);
   ensureDir(root);
@@ -263,7 +266,7 @@ async function createDefaultProjectAsync(input: unknown): Promise<ProjectRecord>
 }
 
 /** 恢复时才拷素材并创建普通项目。只接登记过的项目号和原件摘要，不接受客户端指定文件、路径或新项目号。 */
-export async function openWorkspaceConflict(projectId: string, conflictId: string): Promise<{ id: string }> {
+export async function openWorkspaceConflict(projectId: string, conflictId: string): Promise<ProjectCopyResult> {
   const deps = getWorkspaceRepositoryDeps();
   if (!projectId || !/^[a-f0-9]{64}$/.test(conflictId)) throw new Error("Invalid workspace conflict");
   const id = "workspace-" + conflictId;
@@ -272,12 +275,13 @@ export async function openWorkspaceConflict(projectId: string, conflictId: strin
     if (!root || !await hasWorkspaceReadTarget(deps.settingsRoot, projectId, root)) throw new Error("Workspace unavailable");
     const source = await prepareWorkspaceConflict(root, projectId, conflictId);
     const key = "workspace-conflict-" + conflictId;
-    return copyAsNewProject({ id, key, sourceRoot: root, sourceProjectId: projectId, name: source.name, payload: source.payload });
+    const copy = { id, key, sourceRoot: root, sourceProjectId: projectId, name: source.name, payload: source.payload };
+    return copyAsNewProject(copy, defaultTargetFor, deps);
   });
 }
 
 /** 没存上的那份另存成一个新项目（「另存一份」）。原项目一个字节不动；原文件夹没了就只带内容。 */
-export async function saveProjectCopy(projectId: string, name: string, payload: unknown): Promise<{ id: string }> {
+export async function saveProjectCopy(projectId: string, name: string, payload: unknown): Promise<ProjectCopyResult> {
   const deps = getWorkspaceRepositoryDeps();
   if (!projectId || !isJsonRecord(payload)) throw new Error("Invalid project copy");
   const hash = crypto.createHash("sha256").update(projectId + "\n" + JSON.stringify(payload)).digest("hex");
@@ -285,80 +289,7 @@ export async function saveProjectCopy(projectId: string, name: string, payload: 
   return enqueueProjectWrite(id, deps, async () => copyAsNewProject({
     id, key: "unsaved-copy-" + hash, sourceRoot: await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId),
     sourceProjectId: projectId, name, payload,
-  }));
-}
-
-/**
- * 一份内容连同它引用的素材，落成默认位置下一个新的普通项目（地址改到新项目号、登记好）。
- * 盘上的冲突原件和没存上的内容共用这一段。放不下就先说差多少，一个文件都不写。
- */
-async function copyAsNewProject(copy: {
-  id: string; key: string; sourceRoot: string | null; sourceProjectId: string; name: string; payload: unknown;
-}): Promise<{ id: string }> {
-  const deps = getWorkspaceRepositoryDeps();
-  const { id, key, sourceRoot, sourceProjectId } = copy;
-  const existing = await readWorkspaceProjectAsync(id, deps);
-  if (existing) {
-    if (existing.seedKey !== key) throw new Error("Workspace copy changed");
-    return { id };
-  }
-  const name = availableProjectName(copy.name, registeredProjectNames(deps.settingsRoot));
-  const target = prepareDefaultProjectTarget({ name });
-  await fs.promises.mkdir(target.root, { recursive: true });
-  // 只搬清单引用、归原项目所有的素材。缺件、跨项目引用继续指向原来的位置。
-  const files: Array<{ relative: string; from: string }> = [];
-  const replacements = new Map<string, string>();
-  const probe = sourceRoot ? await createAssetProbe(sourceRoot) : null;
-  let bytes = Buffer.byteLength(JSON.stringify(copy.payload) ?? "") * 2;
-  const seen = new Set<string>();
-  for (const [url, relative] of workspaceAssetReferences(JSON.stringify(copy.payload) ?? "", sourceProjectId)) {
-    if (!relative.startsWith("assets/") && !relative.startsWith("exports/")) continue;
-    if (!seen.has(relative)) {
-      const file = await probe?.(relative);
-      if (file?.state !== "present") continue;
-      seen.add(relative);
-      files.push({ relative, from: file.absolutePath });
-      bytes += (await fs.promises.stat(file.absolutePath)).size;
-      replacements.set(stableAssetId(sourceProjectId, relative), stableAssetId(id, relative));
-    }
-    replacements.set(url, localAssetUrl(id, relative));
-  }
-  const disk = await fs.promises.statfs(target.root);
-  const missingBytes = bytes - disk.bavail * disk.bsize;
-  const noSpace = { code: "ENOSPC", neededBytes: bytes, ...(missingBytes > 0 ? { missingBytes } : {}) };
-  if (missingBytes > 0) throw Object.assign(new Error("Not enough space for the project copy"), noSpace);
-  // 系统也可能在建目录、写清单时才说满：同样带上这份要多大。
-  try {
-    await fs.promises.mkdir(target.rootPath);
-    for (const { relative, from } of files) {
-      const destination = resolveWorkspaceRelativePath(target.rootPath, relative);
-      await fs.promises.mkdir(path.dirname(destination), { recursive: true });
-      await fs.promises.copyFile(from, destination, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
-      if ((await probe!(relative + ".meta")).state === "present") writeAssetSidecarMeta(destination, readAssetSidecarMeta(from));
-    }
-    const payload: unknown = copy.payload === undefined ? undefined : JSON.parse(JSON.stringify(copy.payload),
-      (field, value: unknown) => {
-        if (typeof value === "string") return replacements.get(value) ?? value;
-        if (field === "asset" && isJsonRecord(value) && value.projectId === sourceProjectId && isJsonRecord(value.data)
-          && typeof value.data.relativePath === "string" && seen.has(value.data.relativePath)) return { ...value, projectId: id };
-        return value;
-      });
-    // 新身份没有原项目的事件日志和派发顺序。保留整张已存画布，从副本的首次编辑重新记。
-    if (isJsonRecord(payload)) {
-      delete payload.generationCanvasLastSeq;
-      delete payload.generationCanvasScopeStamp;
-    }
-    if (sourceRoot && await findRegisteredWorkspaceRootAsync(deps.settingsRoot, sourceProjectId) !== sourceRoot) throw new Error("project_binding_stale");
-    const restored = await createWorkspaceProjectAsync({
-      rootPath: target.rootPath, origin: { source: "native", nativeRootPath: target.root },
-      record: { id, name, seedKey: key, payload },
-    }, deps);
-    if (restored.id !== id || restored.seedKey !== key) throw new Error("Workspace copy changed");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOSPC") Object.assign(error as Error, noSpace);
-    throw error;
-  }
-  return { id };
+  }, defaultTargetFor, deps));
 }
 
 export function createProject(input: unknown): ProjectRecord {
