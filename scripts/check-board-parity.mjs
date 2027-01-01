@@ -827,7 +827,7 @@ async function main() {
     if (process.argv.includes('--fail-on-overdue') && summary.overdueBoards > 0) process.exit(1)
     return
   }
-  const errors = await runBoardParity({ baseRef: parseBoardParityBase() ?? (process.env.ROOT_CAUSE_BASE_REF || undefined) })
+  const errors = await runBoardParity({ baseRef: parseBoardParityBase() })
   if (errors.length) {
     console.error(`拍板图对账未通过（${errors.length} 条）：`)
     for (const e of errors) console.error(`  ✗ ${e}`)

@@ -5,7 +5,8 @@ import { mergeBase } from './baseRevision.mjs'
 import { gitPaths } from './gitPaths.mjs'
 
 export function parseBoardParityBase(args = process.argv.slice(2)) {
-  return parseArgs({ args, options: { base: { type: 'string' } } }).values.base
+  const explicit = parseArgs({ args, options: { base: { type: 'string' } } }).values.base
+  return explicit ?? (process.env.ROOT_CAUSE_BASE_REF || undefined)
 }
 
 const APPROVAL_REFERENCE = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/[1-9]\d*\b|#[1-9]\d*\b|\bD-\d{4}-[\w-]+\b/
