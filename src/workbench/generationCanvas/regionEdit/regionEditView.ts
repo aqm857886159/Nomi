@@ -3,6 +3,7 @@ import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecor
 import { listNodeResultVersions, resultIdentity } from '../model/nodeResultLifecycle'
 import type { RegionRect } from '../../../../electron/shared/imageRegion'
 import { regionEditRunOf } from './regionEditRuns'
+import { isLiveRun } from '../store/runRecordHelpers'
 
 export type RegionEditView =
   | Readonly<{ kind: 'running'; startedAt: number | undefined }>
@@ -21,7 +22,7 @@ export function regionEditView(node: GenerationCanvasNode, since: number, draft:
   const latest = node.runs?.[0]
   if (run?.phase === 'active') {
     // 准入前只有进度、还没有记录：先不报时间，不拿上一次的顶。
-    return { kind: 'running', startedAt: node.runs?.find((entry) => entry.status === 'queued' || entry.status === 'running')?.startedAt }
+    return { kind: 'running', startedAt: node.runs?.find(isLiveRun)?.startedAt }
   }
   const settled = latest?.attempt?.editedFrom && (latest.completedAt ?? latest.updatedAt) >= since ? latest : undefined
   if (settled?.status === 'error') return { kind: 'failed', error: settled.error || '' }
