@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// #582: confirm a storyboard, pause its reference wave on a real local provider,
-// delete the old shot in the canvas, release the reference, then inspect the actual
-// second card, main-process run ledger and vendor create calls. No external calls.
+// 分镜点了头，参考图先在本机假供应商那里停住；这时到画布上删掉那一镜，再放行参考图。
+// 看真的第二张确认卡、主进程的账、供应商收到几次。不连外网。
 // pnpm run build && NOMI_WALK_OUT=/tmp/consent node tests/ux/storyboard-rebuilt-consent.walk.mjs
 import fs from 'node:fs'
 import path from 'node:path'

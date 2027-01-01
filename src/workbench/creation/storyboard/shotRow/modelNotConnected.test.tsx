@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption } from '../../../../config/models'
-import { seedModelCatalogForTests } from '../../../../config/modelCatalogCache'
+import { applyPushedCatalogSnapshot, resetCatalogStoreForTests } from '../../../../config/modelCatalogCache'
 import { TooltipProvider } from '../../../../design'
 import i18n from '../../../../i18n'
 import type { ModelCatalogModelDto } from '../../../api/modelCatalogApi'
@@ -18,8 +18,9 @@ vi.mock('./StoryboardShotFrame', () => ({ default: () => null }))
 vi.mock('./StoryboardFrameActions', () => ({ default: () => null }))
 
 const connected = { value: 'nano-banana-2', label: 'Nano Banana 2', vendor: 'kie', modelKey: 'nano-banana-2', kind: 'image', meta: { archetypeId: 'nano-banana-2' } } as ModelOption
-const row = (vendorKey: string, modelKey: string, labelZh: string, reason?: string) => ({
-  vendorKey, modelKey, labelZh, kind: 'image', enabled: Boolean(reason), ...(reason ? { availability: { usable: false, reason } } : {}), createdAt: '', updatedAt: '',
+const row = (vendorKey: string, modelKey: string, labelZh: string, enabled: boolean, reason?: string) => ({
+  vendorKey, modelKey, labelZh, kind: 'image', enabled, published: true, publishedModes: ['text_to_image', 'image_edit'],
+  availability: reason ? { usable: false, reason } : { usable: enabled }, createdAt: '', updatedAt: '',
 }) as unknown as ModelCatalogModelDto
 const shot = (modelKey: string, modelVendor: string): PlanShot => ({ index: 1, shotId: 's1', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: '雨夜巷口', modelKey, modelVendor })
 
@@ -53,10 +54,15 @@ beforeEach(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList
   Range.prototype.getBoundingClientRect = () => new DOMRect()
   Element.prototype.scrollIntoView ??= () => undefined
-  seedModelCatalogForTests(
-    { ok: true, counts: { vendors: 1, enabledVendors: 0, models: 2, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] },
-    [], [row('my-relay', 'studio-paint', 'Studio Paint'), row('apimart', 'paused-img', 'Paused Img', 'model_paused')],
-  )
+  resetCatalogStoreForTests()
+  expect(applyPushedCatalogSnapshot({
+    revision: 1,
+    health: { ok: true, counts: { vendors: 3, enabledVendors: 2, models: 4, enabledModels: 2, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] },
+    vendors: [{ key: 'kie', name: 'KIE', enabled: true }, { key: 'apimart', name: 'APIMart', enabled: true }, { key: 'my-relay', name: 'my-relay', enabled: false }],
+    mappings: [],
+    models: [row('kie', 'nano-banana-2', 'Nano Banana 2', true), row('apimart', 'nano-banana-2', 'Nano Banana 2', true),
+      row('my-relay', 'studio-paint', 'Studio Paint', false), row('apimart', 'paused-img', 'Paused Img', true, 'model_paused')],
+  })).toBe('applied')
   root = createRoot(document.body.appendChild(document.createElement('div')))
 })
 afterEach(async () => {
@@ -119,7 +125,7 @@ describe('没记着哪一家', () => {
   it('好几家都接着：会用的那家写在价前面；没价也写', async () => {
     for (const price of ['~4.8', i18n.t('generationCommon.composer.sendCost.unknownPill')]) {
       await mountRow(bare, [connected, apimart], price)
-      expect(button().textContent).toContain(`KIE · ${price}`)
+      expect(button().textContent).toContain(`Kie · ${price}`)
     }
   })
 

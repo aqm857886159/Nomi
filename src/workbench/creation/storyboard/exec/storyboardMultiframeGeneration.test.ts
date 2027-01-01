@@ -192,9 +192,8 @@ const quiet = async () => {
 }
 
 describe('分镜多画面接上生成：出站、报价、批次与老项目一字不差', () => {
-
-
-  it('整批混排旧镜身份不明与同名裸型号时，只有健康镜报价和发单；确认后失去身份也单独停', async () => {
+  // 0.26.0 存的老项目里，镜头可能只记着型号、没记哪一家。点之前就写明用哪一家，点了头，发出去的就是那一家。
+  it('没记着哪一家的镜：清单上写明会用哪一家、一起报价，发出去的就是那一家；点头后那一家变了，写明新的那家再问一次，没点就不发', async () => {
     const old: PlanShot = { shotId: 'old', index: 1, shotKind: 'image', durationSec: 2, anchorIds: [], prompt: '旧图' }
     const bare: PlanShot = { ...old, shotId: 'bare', index: 2, modelKey: 'gpt-image-2' }
     const good: PlanShot = { ...old, shotId: 'good', index: 3, modelKey: 'gpt-image-2', modelVendor: 'apimart' }
@@ -212,25 +211,25 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     await runStoryboardBatch(ctx, rows(plan.shots))
     await quiet()
     const card = calls.confirm.mock.calls[0]![0]
-    expect(card.planRows).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'shot:old', checked: false, disabled: true }),
-      expect.objectContaining({ id: 'shot:bare', checked: false, disabled: true }),
-      expect.objectContaining({ id: 'shot:good', checked: true }),
-    ]))
-    expect(card.price.map((candidate: { rowId: string }) => candidate.rowId)).toEqual(['shot:good'])
-    expect(calls.execute.mock.calls.map(([node]) => node.meta?.shotId)).toEqual(['good'])
-    expect(canvas().nodes.find(node => node.id === 'old-node')?.result?.id).toBe('v1')
+    const sent = () => calls.execute.mock.calls.map(([node]) => `shot:${String(node.meta?.shotId)} ${String(node.meta?.modelVendor)}`).sort()
+    const shown = card.planRows.map((row: { id: string; detail: string }) => `${row.id} ${/（(.+?)）/.exec(row.detail)?.[1]?.toLowerCase()}`).sort()
+    expect(shown).toEqual(['shot:bare openai', 'shot:good apimart', 'shot:old openai'])
+    expect(card.planRows.every((row: { checked: boolean }) => row.checked)).toBe(true)
+    expect(card.price.map((candidate: { rowId: string }) => candidate.rowId).sort()).toEqual(['shot:bare', 'shot:good', 'shot:old'])
+    expect(sent()).toEqual(shown)
 
-    // The old row had a known result address at quote time; its record becomes partial while the card is open.
+    // 报价那一刻还知道上次是 apimart 出的；确认卡开着时这条记录没了，算出来就成了另一家：不许拿旧的点头去发。
     const identified = { ...oldNode, result: { ...oldNode.result, provenance: { provider: 'apimart', modelKey: 'gpt-image-2', timestamp: 1 } } }
     seed([identified])
     calls.execute.mockClear()
-    calls.confirm.mockClear().mockImplementationOnce(async () => { seed([oldNode]); return true })
+    calls.confirm.mockClear().mockImplementationOnce(async () => { seed([oldNode]); return true }).mockResolvedValueOnce(false)
     const latePlan = { ...plan, shots: [old, good] }
     await runStoryboardBatch({ ...ctx, plan: latePlan }, rows(latePlan.shots, latePlan))
     await quiet()
     expect(calls.confirm.mock.calls[0]![0].planRows).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'shot:old', checked: true })]))
-    expect(calls.execute.mock.calls.map(([node]) => node.meta?.shotId)).toEqual(['good'])
+    const again = calls.confirm.mock.calls[1]![0].planRows.find((row: { id: string }) => row.id === 'old-node')
+    expect(again.detail.toLowerCase()).toContain('openai')
+    expect(sent()).toEqual([])
     expect(canvas().nodes.find(node => node.id === 'old-node')?.result?.id).toBe('v1')
   })
 
