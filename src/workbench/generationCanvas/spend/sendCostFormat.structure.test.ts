@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import { readSource, readSourceComments } from '../../../../tests/setup/readTestInput'
 import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
-import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { hasConvertedCredits, hasConvertedUsd, sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { filmCosts, takeCost } from './filmCost'
@@ -17,8 +17,6 @@ import {
   formatCreditValue,
   formatPriceAsOf,
   formatSendCostVendorName,
-  hasConvertedCredits,
-  hasConvertedUsd,
   publicEstimateCny,
   publicEstimateUsd,
   resolveSendCostUnit,
@@ -626,7 +624,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
   })
 
   it('画面上的合计只从 priceTotalsForDisplay 出：同一份价不会在菜单里有数、到付费条上变成「价未知」', () => {
-    expect(users(/\bsumPricesByUnit\b/).filter((file) => file.startsWith('src/'))).toEqual(['src/workbench/generationCanvas/spend/sendCostFormat.ts'])
+    expect(users(/\bpriceTotalsForDisplay\s*\(/)).toContain('src/workbench/generationCanvas/spend/sendCostFormat.ts')
+    expect(users(/\bsumPricesByUnit\b/).filter((file) => file.startsWith('src/'))).toEqual([])
   })
 
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {

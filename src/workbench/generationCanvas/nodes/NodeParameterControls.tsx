@@ -1,6 +1,6 @@
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
 import { notify } from '../../../ui/notificationPolicy'
-import { normalizeConditionalParameters } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { resolveParameterBounds } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { nodeReferenceCapacity, nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -74,7 +74,6 @@ import { buildModeMenu } from './controls/modeMenuModel'
 import { modeMenuOptions } from './controls/modeMenuOptions'
 import { composerAssetSlots } from './controls/composerAssetSlots'
 import { liveModeSwitchNotice } from '../store/canvasModeChoiceForget'
-import { readModePreference } from './controls/modePreference'
 import AssetReference, { type AssetSlot } from '../../assets/AssetReference'
 import { linkedFrameCells } from './linkedFrameCells'
 import { parameterChipOptions } from './primaryParameterChips'
@@ -208,29 +207,17 @@ export default function NodeParameterControls({
 
   // 选项依赖参考槽（`when: { slotEmpty }`）按这张卡此刻放了几件来判；和面板收窄同一个数（nodeReferenceCounts）。
   const referenceCounts = nodeReferenceCounts(node, nodes, edges)
-  const referenceCountsKey = JSON.stringify(referenceCounts)
+  const applyParameterEdit = (next: Record<string, unknown>) => sendMode
+    ? resolveParameterBounds(sendMode.params, next, referenceCounts, 'dependent', channel?.allowOption).params
+    : next
   const updateMeta = (patch: Record<string, unknown>, options?: CanvasMutationOptions) => {
-    updateNode(node.id, {
-      meta: sendMode ? normalizeConditionalParameters(sendMode.params, { ...getLatestMeta(), ...patch }, referenceCounts) : { ...getLatestMeta(), ...patch },
-    }, options)
+    updateNode(node.id, { meta: applyParameterEdit({ ...getLatestMeta(), ...patch }) }, options)
   }
-
-  // 条件参数纠偏只在「这次发的就是节点存着的那个方式」时写：方式因为放了 / 删了图现算成别的时不写回
-  // （参数在发送时按现算方式收窄，删了图回到原来存的值）。
-  const sendModeIsStored = Boolean(sendMode && archetype && readModePreference(archetype, meta)?.modeId === sendMode.id)
-  React.useEffect(() => {
-    if (!ownsDerivedWrites || !sendMode || !sendModeIsStored) return
-    const latest = getLatestMeta()
-    const next = normalizeConditionalParameters(sendMode.params, latest, referenceCounts)
-    if (next !== latest) updateMeta(next, { history: false })
-    // The effect only writes when a conditional selection is invalid.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sendMode, sendModeIsStored, meta, ownsDerivedWrites, referenceCountsKey])
 
   const updateAspectRatioMeta = (patch: Record<string, unknown>, targetRatio: number | null) => {
     const latest = latestNode(node.id)
     if (!latest) return
-    const nextMeta = { ...(latest.meta || {}), ...patch }
+    const nextMeta = applyParameterEdit({ ...(latest.meta || {}), ...patch })
     updateNode(
       node.id,
       buildAspectRatioNodePatch(latest, nextMeta, targetRatio),
@@ -501,6 +488,7 @@ export default function NodeParameterControls({
         modelOptions={modelMenuOptions}
         modelCatalogStatus={modelCatalogStatus}
         renderedControls={panelRenderedControls}
+        adjustmentControls={renderedControls}
         selectedModelOption={selectedModelOption}
         savedModel={{ vendorKey: selectedModelVendor, modelKey: selectedModelValue, modelAuto: meta.modelAuto === true }}
         archetype={archetype}

@@ -23,10 +23,12 @@ export function listHtmlFiles(root = repoRoot) {
     .sort()
 }
 
-// 不进搜索的页（noindex）：Wrangler 的错误页、技能附属资料小页（中英日共用）、公开合集里一条一页的（原文早就公开）。
+// 不进搜索的页（noindex）：Wrangler 的错误页、技能附属资料小页（中英日共用）、公开合集里一条一页的（原文早就公开）、Nomi Publisher 的条款两页。
 // 都不占公开索引路由，不参与双语配对、SEO 和退役重定向检查。
 export const NOT_FOUND_PAGE = 'marketing/404.html'
-export const isUnlistedPage = (file) => /^marketing\/(?:skills\/[^/]+\/files|(?:en\/)?prompts\/collections\/[^/]+)\//.test(file)
+/** Nomi Publisher 的条款两页是原样发布的定稿，自带样式，不归官网的版面、字体两把尺子管。 */
+export const isStandalonePage = (file) => /^marketing\/publisher\//.test(file)
+export const isUnlistedPage = (file) => isStandalonePage(file) || /^marketing\/(?:skills\/[^/]+\/files|(?:en\/)?prompts\/collections\/[^/]+)\//.test(file)
 export const listIndexableHtmlFiles = (root = repoRoot) => listHtmlFiles(root).filter((file) => file !== NOT_FOUND_PAGE && !isUnlistedPage(file))
 
 /** 只管在哪儿断行的记号（typeset.mjs 写的 <wbr>、不断行空格、连字符，和一小截不断开的 span.turn）去掉，还原成读者念到的字。

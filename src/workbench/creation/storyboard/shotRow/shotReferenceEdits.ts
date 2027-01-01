@@ -17,6 +17,9 @@ import {
   shotFrameById,
   type FrameImagePlan,
 } from '../../../../../electron/shared/storyboard/shotFrames'
+import type { ModelOption } from '../../../../config/models'
+import { resolveShotArchetypeMode } from './shotRowModel'
+import { resolveStoryboardParameterEdit } from './storyboardComposerModel'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { followMentions, modeTakingReferences, type ReferenceOwner, type ReferenceRow, type RefusedReference } from './shotReferencePlacement'
 import { assertKeyframeReferenceBindings, orderedReferenceUrls, removeReferenceWithMention, type ReferenceBindingMap, type ShotReferencePick } from './shotReferenceSlots'
@@ -102,20 +105,36 @@ export function useReferenceNotice(): ReferenceNotice {
 export function useReferenceEdits(
   onUpdate: (edit: (latest: PlanShot) => ReferenceOwner & Partial<Pick<PlanShot, 'prompt' | 'promptSegments'>>) => PlanShot | null,
   canSwitchMode: boolean,
-): typeof onUpdate {
+  option: ModelOption | null,
+  variantId: string | undefined,
+) {
   const switched = React.useRef<{ from: string | undefined; to: string } | null>(null)
-  return (edit) => onUpdate((latest) => {
-    const patch = edit(latest)
-    if (patch.modeId) {
-      if (patch.modeId !== latest.modeId) switched.current = { from: latest.modeId, to: patch.modeId }
-      return patch
-    }
-    const back = switched.current
-    const emptied = patch.referenceBindings && orderedReferenceUrls(patch.referenceBindings).length === 0
-    if (!back || !emptied || !canSwitchMode || latest.modeId !== back.to) return patch
-    switched.current = null
-    return { ...patch, modeId: back.from }
-  })
+  return (edit: Parameters<typeof onUpdate>[0]) => {
+    let changes: ReturnType<typeof resolveStoryboardParameterEdit>['changes'] = []
+    const shot = onUpdate((latest) => {
+      let patch = edit(latest)
+      if (!('referenceBindings' in patch || 'modeId' in patch)) return patch
+      if (patch.modeId) {
+        if (patch.modeId !== latest.modeId) switched.current = { from: latest.modeId, to: patch.modeId }
+      } else {
+        const back = switched.current
+        const emptied = patch.referenceBindings && orderedReferenceUrls(patch.referenceBindings).length === 0
+        if (back && emptied && canSwitchMode && latest.modeId === back.to) {
+          switched.current = null
+          patch = { ...patch, modeId: back.from }
+        }
+      }
+      // 放图与数量/秒数只算一次编辑。不能在打开老分镜或重绘时改写。
+      const changed = { ...latest, ...patch, variantId }
+      const mode = resolveShotArchetypeMode(option, changed)?.mode
+      if (!mode) return patch
+      const adjusted = resolveStoryboardParameterEdit({ ...changed, modeId: mode.id }, option, changed.params)
+      changes = adjusted.changes
+      return { ...patch, ...adjusted.patch }
+    })
+    // 回传本次实际变更，不能把解释字段一并写进分镜。
+    return shot ? { shot, changes } : null
+  }
 }
 
 /** 提示词里的引用块写「小图 + 名字」：名字就是参考框里这张图绑定时的名字（重名加「·2」）。 */

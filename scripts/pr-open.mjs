@@ -65,6 +65,9 @@ async function open(argv) {
       }),
     },
   })
+  // 单号只靠分支名认得回来（公开正文不写单号），所以新开时就要带上。
+  const branch = operation === 'create' && (values.head?.replace(/^[^:]*:/, '') ?? execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim())
+  if (branch && !/(?:^|\/)[1-9]\d{0,3}-/.test(branch)) throw new Error(`分支名 ${branch} 里「/」后面没有紧跟单号，没开请求。改成「类别/单号-短名」（例如 fix/637-短名）：git branch -m <新名>，推上去再开；还没有单就先开一张单。`)
   const file = values['body-file']
   if (!file || file === '-' || tokens.filter((t) => t.name === 'body-file').length !== 1) throw new Error('需要一份 --body-file <路径>')
   const body = readFileSync(file, 'utf8')

@@ -9,20 +9,28 @@ const controls: ModelParameterControl[] = [
   { key: 'sound', label: 'Sound', type: 'boolean', defaultValue: false, options: [] },
   { key: 'optional', label: 'Optional', type: 'select', options: [{ value: 'yes', label: 'yes' }] },
 ]
-const human = { author: '人手', invalid: '只修下拉不管数值' } as const
+const human = { author: '人手', invalid: '按范围就近调整' } as const
 const agent = { author: 'Agent', invalid: '静默丢换默认' } as const
 const review = { author: '发送复查', invalid: '钳+说明', durationRange: { min: 4, max: 15 } } as const
 
 describe('resolveModelParams / existing policies', () => {
-  it('keeps strict mode enums, untouched numeric values, absent keys and unrelated meta', () => {
+  it('uses the nearest available value without filling absent keys or changing unrelated meta', () => {
     const previousParams = { duration: 20, steps: '5', optional: 'bad', keep: 1 }
     const result = resolveModelParams({ controls, intent: {}, previousParams, policy: human })
-    expect(result.params).toEqual({ duration: 20, steps: 5, keep: 1 })
+    expect(result.params).toEqual({ duration: 15, steps: 5, keep: 1 })
     // 存的 '5' 经值门就是档位 5：同一个值换成内部类型，不算「被改成默认」。
-    expect(result.changes.map(change => change.key)).toEqual(['optional'])
+    expect(result.changes.map(change => change.key)).toEqual(['duration', 'optional'])
     expect(previousParams).toEqual({ duration: 20, steps: '5', optional: 'bad', keep: 1 })
     const valid = { steps: 5 }
     expect(resolveModelParams({ controls, intent: {}, previousParams: valid, policy: human }).params).toBe(valid)
+  })
+
+  it('breaks ties down even in descending lists and never treats auto as a nearby tier', () => {
+    const duration: ModelParameterControl = { key: 'duration', label: 'Duration', type: 'select', defaultValue: 8, autoValue: -1, options: [8, -1, 4].map(value => ({ value, label: String(value) })) }
+    for (const [requested, accepted] of [[6, 4], [0, 4], [-1, -1], [15, 8]]) {
+      const result = resolveModelParams({ controls: [duration], intent: {}, previousParams: { duration: requested }, policy: human })
+      expect(result.params.duration).toBe(accepted)
+    }
   })
 
   it('a stored "8" on a numeric 5/8 select is the 8 the creator picked, not a reset to the default 5', () => {
@@ -44,9 +52,9 @@ describe('resolveModelParams / existing policies', () => {
     }
   })
 
-  it('drops invalid agent values, admits numeric strings as the declared number, fills defaults and ignores unknown keys', () => {
+  it('bounds numeric agent values, admits numeric strings as the declared number, fills defaults and ignores unknown keys', () => {
     const result = resolveModelParams({ controls, intent: {}, previousParams: { duration: 3, steps: '5', quality: null, sound: 'yes', unknown: 1 }, policy: agent })
-    expect(result.params).toEqual({ duration: 6, quality: '720p', steps: 5, sound: false })
+    expect(result.params).toEqual({ duration: 4, quality: '720p', steps: 5, sound: false })
     expect(result.changes.filter(change => change.reason === 'param.value').map(change => change.key)).toEqual(['duration', 'quality', 'sound'])
   })
 

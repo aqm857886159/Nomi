@@ -270,7 +270,11 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       const frozen = structuredClone(request);
       const fingerprint = digest(frozen);
       // Ad hoc media and page URLs are needed only in memory until the card closes.
-      const persisted = request.source ? { vendor: request.vendor, model: request.model, kind: request.kind, prompt: "", params: {} } : frozen;
+      // 拆片重发若被当场拒绝，前一轮断线仍可能已扣。只延续这一位，不保存提示词、帧或音轨地址。
+      const persisted = request.source ? {
+        vendor: request.vendor, model: request.model, kind: request.kind, prompt: "", params: {},
+        ...(request.source.kind === "deconstruct" && request.priorOutcomeUnknown ? { priorOutcomeUnknown: true } : {}),
+      } : frozen;
       const run = prior ?? repository.createGenerationDraft({
         operationId: runId, projectId, origin: { host: "nomi" }, cardHidden: true,
         candidate: { candidateId: runId, revision: 1, moduleId: "generation", providerId: request.vendor, modelId: request.model,
