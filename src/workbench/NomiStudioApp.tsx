@@ -68,7 +68,7 @@ import { LaneCommandFailure, laneFailureText } from './ai/lane/laneCommandFailur
 import { projectNotice, projectOperationFailureText, type UserText } from './project/projectOperationFailureText'
 import { TextModelAvailability, useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
-import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
+import { openApimartConnect, subscribeApimartConnect } from '../ui/onboarding/apimartConnectRoute'
 import type { CanvasConnectShot } from './generationCanvas/spend/useNodePricePreview'
 import { ensureTelemetryMigrated } from './onboarding/onboardingState'
 import { subscribeCatalogStore } from '../config/modelCatalogCache'
@@ -206,15 +206,10 @@ export default function NomiStudioApp(): JSX.Element {
     return () => window.removeEventListener('nomi-open-handbook', handleOpenHandbook)
   }, [])
 
-  React.useEffect(() => {
-    const handleOpenApimartConnect = (event: Event) => {
-      settingsDialogController.closeSettings()
-      const canvasShot = (event as CustomEvent<CanvasConnectShot | null>).detail ?? undefined
-      setApimartConnect(previous => ({ canvasShot, focusNonce: (previous?.focusNonce ?? 0) + 1 }))
-    }
-    window.addEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, handleOpenApimartConnect)
-    return () => window.removeEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, handleOpenApimartConnect)
-  }, [settingsDialogController])
+  React.useEffect(() => subscribeApimartConnect(canvasShot => {
+    settingsDialogController.closeSettings()
+    setApimartConnect(previous => ({ canvasShot, focusNonce: (previous?.focusNonce ?? 0) + 1 }))
+  }), [settingsDialogController])
 
   React.useEffect(() => {
     const handleOpenBrowser = () => {

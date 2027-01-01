@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
-import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect, openApimartConnectForShot } from '../../../ui/onboarding/apimartConnectRoute'
+import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect, openApimartConnectForShot, subscribeApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
 import InlineParameterBar from './InlineParameterBar'
 import { EmptyModelCatalogControl } from './InlineParameterBarParts'
 
@@ -37,8 +37,7 @@ it('空目录的连接按钮和模型菜单各交接同一张卡一次；通用�
   const root = createRoot(container)
   const shot = { kind: 'image' as const, prompt: '玻璃窗的倒影', price: { rowId: 'card', request: null } }
   const received: unknown[] = []
-  const receive = (event: Event) => { received.push((event as CustomEvent).detail) }
-  window.addEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, receive)
+  const unsubscribe = subscribeApimartConnect(shot => received.push(shot))
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
@@ -56,9 +55,11 @@ it('空目录的连接按钮和模型菜单各交接同一张卡一次；通用�
     await act(async () => container.querySelector<HTMLButtonElement>(`button[aria-label="${model}"]`)!.click())
     await act(async () => document.querySelector<HTMLElement>('[data-nomi-select-option-label]')!.click())
     openApimartConnect()
-    expect(received).toEqual([shot, shot, null])
+    unsubscribe()
+    openApimartConnectForShot(shot)
+    expect(received).toEqual([shot, shot, undefined])
   } finally {
-    window.removeEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, receive)
+    unsubscribe()
     await act(async () => root.unmount())
     if (!hadScrollIntoView) Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     container.remove()

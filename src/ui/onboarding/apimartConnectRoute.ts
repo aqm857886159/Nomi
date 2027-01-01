@@ -32,6 +32,12 @@ export function openApimartConnectForShot(shot?: CanvasConnectShot): void {
   }
 }
 
+export function subscribeApimartConnect(open: (shot?: CanvasConnectShot) => void): () => void {
+  const receive = (event: Event) => open((event as CustomEvent<CanvasConnectShot | null>).detail ?? undefined)
+  window.addEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, receive)
+  return () => window.removeEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, receive)
+}
+
 export type OpenModelSettingsOptions = {
   scrollToNetwork?: boolean
 }
