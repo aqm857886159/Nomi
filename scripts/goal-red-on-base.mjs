@@ -23,6 +23,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { gitPaths } from './lib/gitPaths.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -144,7 +145,7 @@ function importersAt(head, file) {
 function buildCopy({ base, head }) {
   const root = makeTempDir('nomi-goal-red-')
   const links = []
-  const top = gitText(['ls-tree', '--name-only', base]).split('\n').filter(Boolean)
+  const top = gitPaths(['ls-tree', '--name-only', base], { cwd: REPO_ROOT })
   const copied = top.filter((name) => !LINKED_DIRS.includes(name))
   const archive = git(['archive', '--format=tar', base, '--', ...copied])
   const untar = spawnSync('tar', ['-x', '-C', root], { input: archive, maxBuffer: 16 * 1024 * 1024 })
@@ -155,7 +156,7 @@ function buildCopy({ base, head }) {
     fs.symlinkSync(source, path.join(root, name), 'junction')
     links.push(path.join(root, name))
   }
-  const changed = gitText(['diff', '--name-only', '--diff-filter=AMR', base, head]).split('\n').filter(Boolean)
+  const changed = gitPaths(['diff', '--name-only', '--diff-filter=AMR', base, head], { cwd: REPO_ROOT })
   const helpers = testOnlyHelpers(changed, (file) => importersAt(head, file))
   const testSide = (file) => isTestSide(file) || helpers.has(file)
   const overlaid = changed.filter((file) => testSide(file) && !LINKED_DIRS.includes(file.split('/')[0]))

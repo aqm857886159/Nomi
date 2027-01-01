@@ -625,36 +625,8 @@
       "count": 4
     }
   },
-  "scripts/check-control-contract.test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-error-surface.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
   "scripts/check-framework-boundary.mjs": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "scripts/check-generation-entrances.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-generation-entrances.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-git-path-quoting.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -855,11 +827,6 @@
       "count": 1
     }
   },
-  "scripts/lib/scanGuardDetect.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "scripts/lint-changed.mjs": {
     "no-useless-assignment": {
       "count": 1
@@ -905,11 +872,6 @@
   },
   "scripts/perf-scenarios.mjs": {
     "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
-  "scripts/pre-push-contracts.mjs": {
-    "no-useless-assignment": {
       "count": 1
     }
   },

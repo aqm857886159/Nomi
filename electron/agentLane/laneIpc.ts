@@ -33,7 +33,8 @@ export interface LaneIpcRegistration { dispose(): Promise<void> }
 const MAX_DIAGNOSTIC_CHARS = 2048
 
 function laneDiagnostic(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error)
+  const text = error instanceof LaneCommandError ? error.diagnostic ?? error.message
+    : error instanceof Error ? error.message : String(error)
   return text.length > MAX_DIAGNOSTIC_CHARS ? `${text.slice(0, MAX_DIAGNOSTIC_CHARS)}…` : text
 }
 
@@ -296,7 +297,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
       }
       return desktopOutcome(owner.workspace, await execution)
     } catch (error) {
-      // 桥上只出**码**。`message` 留着是给日志与「技术详情」的诊断串——渲染层的显示边界
+      // 桥上用**码**标识失败，诊断串供日志与「技术详情」。渲染层的显示边界
       // (`laneCommandFailureText`) 按码取本地化文案，永不把它印成界面文字。
       // 诊断串封顶：一条来自第三方栈/上游正文的失败可以是几十 KB，而它的用途只有日志与
       // 「技术详情」。Codex 对同一格的处置是 UI 2KB / 正文 1KB 上限（codex-rs/protocol/src/error.rs:34）。

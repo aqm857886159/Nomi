@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
 import { gitNameStatus, trackedFiles } from './lib/gitPaths.mjs'
-import { filesReaching } from './pre-push-gate-inputs.mjs'
+import { filesReaching } from './lib/implementationFiles.mjs'
 import { classifyValidationPolicy, isPureTestOrDocFile, LARGE_CHANGE_FILES, packagingManifest, SPEND_WALK_REACHES, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/

@@ -69,7 +69,7 @@ export function renderMarkdown(status) {
     lines.push(
       `### 孤儿介绍：${status.orphans.length} 篇`,
       '',
-      '目录里已经没有对应模型（退役或并入别的模型）的介绍，需要删掉，否则 `check:site` 会红：',
+      '目录里已经没有对应模型（退役或并入别的模型）的介绍，需要删掉，否则 `ci:site` 会红：',
       '',
       ...status.orphans.map((slug) => `- \`${slug}\``),
       '',

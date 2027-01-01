@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { validateRetiredPageRedirects } from './build-marketing-site.mjs'
+import fs from 'node:fs'
+import { validateRetiredPageRedirects, withSlashTwins } from './build-marketing-site.mjs'
+
+test('每条搬家规则带斜杠和不带斜杠都走得通，重跑不翻倍', () => {
+  const once = withSlashTwins('# 说明\n/docs/guides  /docs  301\n')
+  assert.equal(once, '# 说明\n/docs/guides  /docs  301\n/docs/guides/  /docs  301\n')
+  assert.equal(withSlashTwins(once), once)
+  assert.equal(withSlashTwins(once.replace('/docs/guides  /docs ', '/docs/guides  /faq ')), once.replaceAll('/docs  301', '/faq  301'))
+  const committed = fs.readFileSync(new URL('../marketing/_redirects', import.meta.url), 'utf8')
+  assert.equal(committed, withSlashTwins(committed))
+})
 
 test('validateRetiredPageRedirects: 已上线页被删且没配 301 → 报错', () => {
   const problems = validateRetiredPageRedirects({

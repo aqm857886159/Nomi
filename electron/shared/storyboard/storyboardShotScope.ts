@@ -40,8 +40,8 @@ import type { ModelParameterControl } from '../videoCapabilities/types'
  *
  * 只动 `FILM_DEFAULTS` 一张表：登记「plan 上住在哪 / 落到哪个参数键 / 行级覆盖写在哪」。
  * 落画布、写回节点、表格显示三条路都从这张表 derive，不需要各自再记得一次。
- * `check:storyboard-owner` 会核验：表里每个键都在 `storyboardPlanSchema` 里有落脚点，
- * 且两条落地路径都没有绕过 resolver 直接铺 `shot.params`。
+ * storyboardShotScope.test.ts 对照实际方案与助手提案两份 schema，
+ * ESLint 的 w2-storyboard-owner/single-owner 检查绕过解析器读取 shot.params 的路径。
  */
 
 
@@ -120,7 +120,7 @@ const FILM_DEFAULTS: readonly FilmDefaultSpec[] = [
 /** 登记在案的整片级参数键（门岗与 UI 说明共用；不要在别处手抄这份清单）。 @internal 只给测试用 */
 export const FILM_DEFAULT_PARAM_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.paramKey)
 
-/** 登记在案的整片级 plan 字段名（`check:storyboard-owner` 拿它去核验两处 schema）。 @internal 只给测试用 */
+/** 登记在案的整片级 plan 字段名，用来核验两处输入 schema。 @internal 只给测试用 */
 export const FILM_DEFAULT_PLAN_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.planKey)
 
 /** 这一行**生效**的画幅（覆盖优先，否则整片默认）——画面格几何、请求体都读这一个。 */

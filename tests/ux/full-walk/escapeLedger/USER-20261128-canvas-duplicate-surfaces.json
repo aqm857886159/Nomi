@@ -18,7 +18,7 @@
     "file": "tests/ux/feel-policy.test.mjs"
   },
   "evidence": [
-    "src/ui/app-shell/shell/nomiEntryLook.test.ts",
+    "src/ui/app-shell/shell/nomiEntryLook.structure.test.ts",
     "src/ui/app-shell/shell/ShellNomiEntry.wiring.test.tsx",
     "src/ui/onboarding/onboardingS7aEntries.test.tsx",
     "src/workbench/generationCanvas/components/CanvasEmptyState.test.tsx",

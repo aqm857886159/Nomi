@@ -20,7 +20,7 @@ test('红的检查各说一行：上次改是哪笔、这次改没改它、谁�
   }
   git('init', '-qb', 'main')
   commit('检查写下来', {
-    'package.json': JSON.stringify({ scripts: { 'check:pages': 'node scripts/check-pages.mjs' } }),
+    'package.json': JSON.stringify({ scripts: { 'check:pages': 'pnpm run pages', pages: 'node ./scripts/check-pages.mjs' } }),
     'src/button.tsx': 'export const Button = 1\n',
     'src/button.test.tsx': "import { Button } from './button'\n",
     'src/other.ts': 'export const other = 1\n',

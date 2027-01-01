@@ -49,7 +49,7 @@
     "why_not": "门表数的是调用方，不是实现：三扇门现在都调同一份 findSkillRecord（实现从两份减到一份，渲染层三处手写比较删掉）。主进程两处调用方各管一件事（注入技能、记执行凭据），界面一处翻名字，不需要再合并。"
   },
   "regression_tests": [
-    "src/workbench/skillLibrary/skillDisplay.test.ts",
+    "src/workbench/skillLibrary/skillDisplay.structure.test.ts",
     "src/workbench/ai/lane/laneViewModel.test.ts"
   ],
   "residual_risks": [
@@ -103,11 +103,11 @@
     "artifacts": [
       "electron/shared/skillKey.ts",
       "src/workbench/skillLibrary/skillDisplay.ts",
-      "src/workbench/skillLibrary/skillDisplay.test.ts"
+      "src/workbench/skillLibrary/skillDisplay.structure.test.ts"
     ]
   },
   "class_regression_tests": [
-    "src/workbench/skillLibrary/skillDisplay.test.ts"
+    "src/workbench/skillLibrary/skillDisplay.structure.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -126,7 +126,7 @@
   "invariant_owner_layer": {
     "layer": "electron/shared/skillKey.ts",
     "tests": [
-      "src/workbench/skillLibrary/skillDisplay.test.ts"
+      "src/workbench/skillLibrary/skillDisplay.structure.test.ts"
     ]
   }
 }

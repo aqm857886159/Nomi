@@ -362,6 +362,9 @@ importers:
       i18next:
         specifier: 26.3.6
         version: 26.3.6(typescript@5.9.3)
+      image-size:
+        specifier: ^2.4.0
+        version: 2.4.0
       immer:
         specifier: ^11.2.15
         version: 11.2.15
@@ -380,6 +383,9 @@ importers:
       onnxruntime-common:
         specifier: 1.21.0
         version: 1.21.0
+      oxc-parser:
+        specifier: 0.162.0
+        version: 0.162.0
       perfect-freehand:
         specifier: ^1.2.2
         version: 1.2.3
@@ -4535,6 +4541,11 @@ packages:
   ignore@7.0.8:
     resolution: {integrity: sha512-YYNsSlXBjMk92SKnkwvB5LOVSa6OznlFUGcsvrFgNJbJCd0M1XKeFVRc8ZByeCqz32FivYNHJVooLmdqrmvp/Q==}
     engines: {node: '>= 4'}
+
+  image-size@2.4.0:
+    resolution: {integrity: sha512-eGePLgMFrKqI7uDdbn961p+yrb1UbpU2pB/918H+FEhUc9Vtsh59x7hfBN+oa0rpxeTo3tiNOmR5O47AWbWwTw==}
+    engines: {node: '>=22'}
+    hasBin: true
 
   immediate@3.0.6:
     resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
@@ -11615,6 +11626,8 @@ snapshots:
   ignore@7.0.18: {}
 
   ignore@7.0.8: {}
+
+  image-size@2.4.0: {}
 
   immediate@3.0.6: {}
 
