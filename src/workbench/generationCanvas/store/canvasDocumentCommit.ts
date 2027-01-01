@@ -61,6 +61,7 @@ type Returned = Readonly<{ node: GenerationCanvasNode; outcomes: HeldNodeOutcome
 type FactRule = (target: GenerationCanvasNode, live: GenerationCanvasNode) => GenerationCanvasNode
 
 function readOutcome(landed: Readonly<Record<string, unknown>>): HeldNodeOutcome | null {
+  if (landed.kind === 'written') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'result' && landed.result && typeof landed.result === 'object') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'content' && landed.contentJson && typeof landed.contentJson === 'object') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'status' && typeof landed.status === 'string') return landed as unknown as HeldNodeOutcome

@@ -1,3 +1,4 @@
+import type { LaneFailureCode } from '../shared/agentLane/laneToolContract';
 import { getDesktopLocale } from '../desktopLocale'
 import { uiActionLabel } from '../shared/contracts/uiActionLabels'
 import { findInternalId } from '../shared/redaction/internalId'
@@ -188,7 +189,7 @@ export function directorPreviewBlockedDecision(blocks: readonly DirectorPreviewB
       + (failed.length ? failedGuidance : 'Tell the user the preview is still rendering and call generate again once look_at_canvas shows preview=ready.') }
 }
 
-function failure(code: string): Extract<RuntimeToolDecision, { ok: false }> {
+function failure(code: LaneFailureCode): Extract<RuntimeToolDecision, { ok: false }> {
   return { ok: false, code, message: code }
 }
 
@@ -201,7 +202,7 @@ function generationSurfaceUnavailable(): Extract<RuntimeToolDecision, { ok: fals
   return { ok: false, code: 'generation_surface_unavailable', message: residentGenerationUnavailableMessage() }
 }
 
-function rejectPreparation(code: string): never {
+function rejectPreparation(code: LaneFailureCode): never {
   if (code === 'task_reference_required') throw new LaneDomainFailure({ code,
     message: 'The task reference has no verified domain (task_reference_required).',
     nextAction: 'Read the task result or canvas and copy domain and jobId from taskRef. Do not infer a task ID from a node ID.' })

@@ -17,6 +17,7 @@ import { isProductionRunRecord } from '../../../../electron/shared/productionSho
 import { failedSampleFinalOf } from '../model/sampleFacts'
 import { editedVersionReplaced, failedRegionEditOf } from '../regionEdit/regionEditRuns'
 import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { writtenPatch, type LandedWriteback } from './nodeWriteback'
 
 export type NodeRunOutcome = (
   | Readonly<{ kind: 'result'; result: GenerationNodeResult; mediaDimensions?: MediaDimensions }>
@@ -413,6 +414,7 @@ export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRun
     case 'host-open-run': return hostOpenRunPatch(node, outcome)
     case 'text': return writingPatch(node, outcome)
     case 'content': return { contentJson: outcome.contentJson }
+    case 'written': return writtenPatch(node, outcome)
   }
 }
 
@@ -425,6 +427,8 @@ export type LandedNodeOutcome =
   | (Extract<NodeRunOutcome, { kind: 'result' }> & Readonly<{ contentJson?: TiptapDocJson }>)
   /** 没有结果版本、只有正文：停下 / 断掉时接上的那半段；旧版本的文本定稿也这么记。 */
   | Readonly<{ kind: 'content'; contentJson: TiptapDocJson }>
+  /** 后台写回改了哪几项（store/nodeWriteback）。 */
+  | LandedWriteback
 
 /** 一个结局落下去之后日志上记什么：正文动了就连整篇一起记。没换上的结果不是落地，不记。 */
 export function landedRecord<T extends HeldNodeOutcome>(outcome: T, patch: NodeRunOutcomePatch): T | LandedNodeOutcome | undefined {
