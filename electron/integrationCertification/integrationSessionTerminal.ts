@@ -5,7 +5,12 @@ import {
   terminalWriteBudgetMs,
 } from "../providerAdapter/terminalGuarantee";
 import { INTEGRATION_STAGES, type IntegrationStage } from "../shared/integrationContract";
+import type { ProfileKind } from "../catalog/types";
+import { nowIso } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
+import { certificationModeOperationKey } from "./modeIdentity";
+import type { OperationLedger } from "./operationLedger";
+import type { CertificationOperationRecord } from "./types";
 
 /**
  * 「每个接入会话都在有限时间内落终态，cancel 在任何非终态都可达」——这条不变量归
@@ -24,10 +29,11 @@ import { logWarn } from "../logging/logger";
  * 三种里 `cancel` 都直接抛 `Cannot cancel certification in progress`，于是用户和驱动 Agent
  * 双双没有出口——正是「接入验证一直转然后全部失败、只能重启 app」那条投诉的形状。
  *
- * 本模块只做两件事，都是**会响的**，不是静默兜底：
+ * 会话层还负责以下边界：
  *   - 给每个进入 `certifying` 的会话一个落盘的 deadline，并用**同一只**看门狗
  *     （`TerminalReaper`，run 层那只）把过期的非终态会话收成 `failed`，理由写明。
  *   - 把「放弃本地会话」从「撤销远端」里拆出来：cancel 永远可达，撤不掉的如实标注。
+ *   - ComfyUI 自检的提交许可绑定到会话和本次账本版本，取消或被替换后失效。
  */
 
 /** 会话层的终态词表。run 层的那份在 `store.isTerminalAdapterStage`，两边各管自己的状态机。 */
@@ -42,6 +48,47 @@ export function isTerminalIntegrationStage(stage: string): boolean {
 /** 会话中间态：这两个阶段之外的阶段都在等人动手，等多久都不算卡死。 */
 export function isCertifyingIntegrationStage(stage: string): stage is IntegrationStage {
   return stage === "certifying" || stage === "committing";
+}
+
+/** Only the active session and its exact submitting reservation can authorize the send. */
+export function beginComfyCertificationSubmission({
+  session, signal, ledger, operation, candidate, now = nowIso,
+}: {
+  session: { stage: IntegrationStage };
+  signal: AbortSignal;
+  ledger: Pick<OperationLedger, "getByRunId" | "markSubmitting">;
+  operation: CertificationOperationRecord;
+  candidate: { revisionId: string; modelKey: string; taskKind: string };
+  now?: () => string;
+}) {
+  const assertOpen = () => {
+    signal.throwIfAborted();
+    if (session.stage !== "certifying") throw new Error("comfy_session_closed");
+  };
+  assertOpen();
+  const taskKind = candidate.taskKind as ProfileKind;
+  const submitting = ledger.markSubmitting(operation.runId, {
+    operationKey: certificationModeOperationKey(candidate.modelKey, taskKind, 1),
+    modelKey: candidate.modelKey,
+    taskKind,
+    attempt: 1,
+    providerIdempotency: "unknown",
+    expectedRevision: operation.revision,
+    now: now(),
+  });
+  return {
+    operation: submitting,
+    permit: {
+      revisionId: candidate.revisionId,
+      assertCurrent: () => {
+        assertOpen();
+        const current = ledger.getByRunId(submitting.runId);
+        if (current?.submissionState !== "submitting" || current.revision !== submitting.revision) {
+          throw new Error("comfy_reservation_unavailable");
+        }
+      },
+    },
+  };
 }
 
 /**

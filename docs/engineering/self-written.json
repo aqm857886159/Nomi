@@ -11243,6 +11243,41 @@
       "revisitWhen": "画布已有的悬停互亮能认时间轴的段和卡上的一处时，把后一个并进去。"
     },
     {
+      "id": "catalog-current-connection-evidence",
+      "capability": "Nomi 模型目录按已启用的连接身份和本次探测证据决定模型可选与新任务可发，并拒绝旧配置的迟到结果",
+      "status": "justified",
+      "paths": [
+        "electron/catalog/catalogConnection.ts",
+        "electron/catalog/catalogConnectionRefresh.ts",
+        "electron/catalog/connectionChecks.ts",
+        "electron/catalog/externalConnectionEvidence.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "现有连接身份 normalizedConnectionScope 已接入，改配置时沿用同一个比较口径",
+          "source": "electron/catalog/vendorValidationInvalidation.ts"
+        },
+        {
+          "name": "现有 ComfyUI 与本地文本探针已接入，各自复用 appFetch 和 AbortSignal.timeout；目录不实现 HTTP 客户端",
+          "source": "electron/comfyuiProbe.ts"
+        },
+        {
+          "name": "本地文本复用既有 OpenAI-compatible /models 解析，分页证据只证明返回的模型",
+          "source": "electron/localRuntime/localTextEndpoints.ts"
+        },
+        {
+          "name": "Codex CLI 的 login status 由现有 Codex 探针调用；要接受哪种登录状态由 Nomi 的生图入口决定",
+          "source": "https://learn.chatgpt.com/docs/developer-commands?surface=cli#codex-login"
+        },
+        {
+          "name": "p-memoize 可合并同键在途请求，无法判断设置发起的独立请求与当前目录连接是否仍是同一代，也不负责撤销已发出的提交许可",
+          "source": "https://github.com/sindresorhus/p-memoize#readme"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：一次探测只证明当前已启用的那条目录连接。换地址、禁用或丢失所选模型时，旧证据与旧提交许可必须失效，局部模型名单缺项仍是未知；已受理任务继续按原任务号查。各入口共用这份证据，探测、传输和标准异步原语由既有实现负责。",
+      "revisitWhen": "如果现有目录连接 API 能产出按连接和配置代际绑定的证据，并接收设置探测、保留部分名单语义和既有任务查询，移除该登记及被接管的实现。"
+    },
+    {
       "id": "staged-file-exclusive-publish",
       "capability": "把暂存好的文件放进项目，名字被占就停下，绝不盖掉别人的；在不支持硬链接的盘（exFAT 移动硬盘）上也行。",
       "status": "justified",

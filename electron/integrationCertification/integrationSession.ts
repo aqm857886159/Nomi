@@ -19,6 +19,7 @@ import {
   type IntegrationSessionProjection,
 } from "./integrationSessionRunView";
 import {
+  beginComfyCertificationSubmission,
   createIntegrationSessionReaper,
   integrationCertifyingDeadlineAt,
   isTerminalIntegrationStage,
@@ -55,7 +56,6 @@ import {
 } from "./integrationSessionRecord";
 import { assertRecord, rejectWorkflowKeys } from "./integrationWorkflowBinding";
 import { id, MAX_WORKFLOW, submittedWorkflow, text, type ComfyWorkflowSubmission } from "./integrationSessionInput";
-import { certificationModeOperationKey } from "./modeIdentity";
 import { discoverAndPersistHttpCandidates } from "./httpModelDiscovery";
 import { comfyHistoryOf } from "./integrationSessionComfyHistory";
 import { candidateRevisionId } from "../catalog/stagedVendorIdentity";
@@ -283,19 +283,6 @@ export function createRuntimeIntegrationSessionService(
       extras: { ...certificationMedia, modelKey: staged.modelKey, modelAlias: staged.modelKey, nodeId: reserved.runId,
         certifyOutput: true, comfyCertificationRevisionId: staged.revisionId, integrationSessionId: session.id },
     };
-    const markSubmitting = () => {
-      if (session.stage !== "certifying") throw new Error("comfy_session_closed");
-      const operationKey = certificationModeOperationKey(staged.modelKey, staged.taskKind as ProfileKind, 1);
-      operation = comfyOperationLedger.markSubmitting(operation.runId, {
-        operationKey,
-        modelKey: staged.modelKey,
-        taskKind: staged.taskKind as ProfileKind,
-        attempt: 1,
-        providerIdempotency: "unknown",
-        expectedRevision: operation.revision,
-        now: (input.now || (() => new Date().toISOString()))(),
-      });
-    };
     const recordSubmitted = async (remoteTaskId: string) => {
       const current = comfyOperationLedger.getByRunId(operation.runId);
       if (!current || current.submissionState !== "submitting") return;
@@ -323,19 +310,11 @@ export function createRuntimeIntegrationSessionService(
           task = claimAppTask(reserved.runId, { source: { kind: "certification" }, vendor: staged.vendorKey, model: staged.modelKey,
             kind: request.kind, prompt: request.prompt, params: request.extras });
           return observe(await task.submit((payload, admission, options) => {
-            signal.throwIfAborted();
-            markSubmitting();
-            return runTask(payload, admission, { ...options, comfyCertification: {
-              revisionId: staged.revisionId,
-              assertCurrent: () => {
-                signal.throwIfAborted();
-                if (session.stage !== "certifying") throw new Error("comfy_session_closed");
-                const current = comfyOperationLedger.getByRunId(operation.runId);
-                if (current?.submissionState !== "submitting" || current.revision !== operation.revision) {
-                  throw new Error("comfy_reservation_unavailable");
-                }
-              },
-            } });
+            const submission = beginComfyCertificationSubmission({
+              session, signal, ledger: comfyOperationLedger, operation, candidate: staged, now: input.now,
+            });
+            operation = submission.operation;
+            return runTask(payload, admission, { ...options, comfyCertification: submission.permit });
           }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult);
         },
         fetchTaskResult: async (payload) => ({
