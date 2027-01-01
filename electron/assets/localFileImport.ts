@@ -15,8 +15,9 @@ import {
   transcodeFileToPlayableMp4IfNeeded,
 } from "./videoImportNormalize";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { contentHashForFile, storedAssetRecord } from "./uploadContentStore";
+import { contentHashForFile, persistConvertedPhoto, storedAssetRecord } from "./uploadContentStore";
 import { logWarn } from "../logging/logger";
+import { providerMediaSaveFailure } from "./providerMediaFetch";
 import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
 import { projectDirById } from "../projects/repository";
 import { createUploadStagingDir, removeScratchAfterUse, writePhotoScratch } from "./scratchCleanup";
@@ -217,14 +218,20 @@ async function importPhonePhoto<K extends string>(
           fs.promises.writeFile(handle, file.createReadStream({ start: 0, end: sizeBytes - 1 }), { signal }), checkSize));
     signal?.throwIfAborted();
     context.assertCurrent();
-    const jpeg = await phonePhotoToJpeg(source, directory, options.signal).catch((error: unknown) => {
-      if (options.signal?.aborted) throw error;
+    const jpeg = await phonePhotoToJpeg(source, directory, signal, (part, bytes, file) => {
+      context.importCapacity.track(part, file);
+      assertAdmitted(context.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload), undefined, {
+        capacity: context.importCapacity, writeBytes: bytes, part, streaming: part === "photo-jpeg",
+      });
+    }).catch((error: unknown) => {
+      if (signal?.aborted || error instanceof MediaImportRejectedError || providerMediaSaveFailure(error) === "no-disk-space") throw error;
       logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
       throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
     });
-    const converted = { ...payload, bytes: undefined, sourcePath: jpeg, fileName: canonicalAssetFileName(name, "image/jpeg"), contentType: "image/jpeg" };
-    return await importToCapturedProject(converted, { ...options, allowSourcePath: true }, context,
-      checkedUserAssetKind(payload.kind, "upload", "local_file_import_refuses_generated_output"));
+    const fileName = canonicalAssetFileName(name, "image/jpeg");
+    const kind = checkedUserAssetKind(payload.kind, "upload", "local_file_import_refuses_generated_output");
+    const saved = await persistConvertedPhoto(context, jpeg, fileName, localUploadMeta({ ...payload, fileName }, kind));
+    return await attachPublishedImportPreview(saved, undefined, { signal, localImport: true });
   } finally {
     await removeScratchAfterUse(directory);
   }

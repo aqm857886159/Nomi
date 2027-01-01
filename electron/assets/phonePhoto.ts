@@ -3,7 +3,7 @@
 //
 // 方向：容器里写的旋转由 libheif 转进像素；照片信息（EXIF）里那份只是给人看的副本，标准要求不理它，macOS 也不理。
 // 所以换出来的 JPG 不带方向，后面谁也不会再转一次。
-import fs from "node:fs";
+import type { VerifyStagedFile } from "./scratchCleanup";
 import { Worker } from "node:worker_threads";
 import pLimit from "p-limit";
 
@@ -27,15 +27,22 @@ const { parentPort, workerData } = require("node:worker_threads");
 const fs = require("node:fs");
 const photo = fs.readFileSync(workerData.photo);
 require(workerData.decoder)({ buffer: photo }).then(({ width, height, data }) => {
-  fs.writeFileSync(workerData.pixels, data);
-  const profile = photo.indexOf("colrprof") + 8;
-  parentPort.postMessage({ width, height, colorProfile: profile < 8 ? null : photo.subarray(profile, profile + photo.readUInt32BE(profile)) });
+  parentPort.once("message", () => {
+    try { fs.writeFileSync(workerData.pixels, data); }
+    catch (error) {
+      parentPort.postMessage({ writeError: typeof error.code === "string" ? error.code : "EIO" });
+      return;
+    }
+    const profile = photo.indexOf("colrprof") + 8;
+    parentPort.postMessage({ width, height, colorProfile: profile < 8 ? null : photo.subarray(profile, profile + photo.readUInt32BE(profile)) });
+  });
+  parentPort.postMessage({ bytes: data.byteLength });
 });
 `;
 
 type DecodedPhoto = { width: number; height: number; colorProfile: Uint8Array | null };
 
-function decodePixels(photo: string, pixels: string, signal: AbortSignal): Promise<DecodedPhoto> {
+function decodePixels(photo: string, pixels: string, signal: AbortSignal, admit?: (bytes: number) => void): Promise<DecodedPhoto> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker(DECODE_WORKER, { eval: true, workerData: { photo, pixels, decoder: require.resolve("heic-decode") } });
@@ -47,16 +54,28 @@ function decodePixels(photo: string, pixels: string, signal: AbortSignal): Promi
       signal.removeEventListener("abort", stop);
       done();
     };
-    const stop = (): void => {
+    const terminate = (reason: unknown): void => {
       if (settled || terminating) return;
       terminating = true;
       void worker.terminate()
         .catch((error) => ignoreExpectedError("phone-photo-worker-terminate", error))
-        .finally(() => finish(() => reject(signal.reason)));
+        .finally(() => finish(() => reject(reason)));
     };
+    const stop = () => terminate(signal.reason);
     signal.addEventListener("abort", stop, { once: true });
-    worker.once("message", (decoded: DecodedPhoto) => {
+    worker.on("message", (decoded: DecodedPhoto | { bytes: number } | { writeError: string }) => {
       if (terminating) return;
+      if ("writeError" in decoded) {
+        finish(() => reject(Object.assign(new Error("Photo pixel scratch write failed"), { code: decoded.writeError })));
+        return;
+      }
+      if ("bytes" in decoded) {
+        try {
+          admit?.(decoded.bytes);
+          worker.postMessage("write");
+        } catch (error) { terminate(error); }
+        return;
+      }
       finish(() => resolve(decoded));
     });
     worker.once("error", (error) => {
@@ -79,20 +98,38 @@ function withColorProfile(jpeg: Buffer, profile: Uint8Array | null): Buffer {
 }
 
 /** 把一张 HEIC 换成 JPG，放在 `directory` 里，返回它的路径。打不开就抛。 */
-export function phonePhotoToJpeg(photo: string, directory: string, signal?: AbortSignal): Promise<string> {
+export function phonePhotoToJpeg(
+  photo: string, directory: string, signal?: AbortSignal,
+  admit?: (part: "photo-pixels" | "photo-jpeg", bytes: number, file: string) => void,
+): Promise<{ file: string; verify: VerifyStagedFile }> {
   return onePhotoAtATime(async () => {
     const deadline = AbortSignal.timeout(DECODE_TIMEOUT_MS);
     const { file: pixels, value: { width, height, colorProfile } } = await writePhotoScratch(directory, "pixels.rgba",
-      file => decodePixels(photo, file, signal ? AbortSignal.any([signal, deadline]) : deadline));
-    const { file } = await writePhotoScratch(directory, "photo.jpg", async (jpeg, handle) => {
+      file => decodePixels(photo, file, signal ? AbortSignal.any([signal, deadline]) : deadline,
+        bytes => admit?.("photo-pixels", bytes, file)));
+    const { file, verify } = await writePhotoScratch(directory, "photo.jpg", async (jpeg, handle) => {
+      let written = 0;
+      let prefix: Buffer = Buffer.alloc(0);
       const { code, stderr } = await runBoundedProcess(resolveFfmpegPath(), [
         "-hide_banner", "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${width}x${height}`, "-i", pixels,
-        "-frames:v", "1", "-q:v", "2", jpeg,
-      ], { signal, timeoutMs: DECODE_TIMEOUT_MS, maxStdoutBytes: 1024, maxStderrBytes: 64 * 1024 });
-      if (code !== 0) throw new Error(`photo could not be written as JPG: ${stderr}`);
-      await handle.writeFile(withColorProfile(await fs.promises.readFile(jpeg), colorProfile));
+        "-frames:v", "1", "-q:v", "2", "-f", "image2pipe", "pipe:1",
+      ], {
+        signal, timeoutMs: DECODE_TIMEOUT_MS, maxStdoutBytes: 1024, maxStderrBytes: 64 * 1024,
+        async onStdoutChunk(chunk) {
+          if (written === 0) {
+            prefix = Buffer.concat([prefix, chunk]);
+            if (prefix.length < 2) return;
+            chunk = withColorProfile(prefix, colorProfile);
+            prefix = Buffer.alloc(0);
+          }
+          admit?.("photo-jpeg", written + chunk.length, jpeg);
+          await handle.writeFile(chunk);
+          written += chunk.length;
+        },
+      });
+      if (code !== 0 || written === 0) throw new Error(`photo could not be written as JPG: ${stderr}`);
     });
-    return file;
+    return { file, verify };
   });
 }

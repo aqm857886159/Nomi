@@ -7,7 +7,7 @@
 import fs from "node:fs";
 
 import { projectDirById } from "../projects/repository";
-import { IMPORT_DISK_LOW_SPACE_BYTES, type StorageCapacity } from "../shared/contracts/mediaImportPolicy";
+import { type StorageCapacity } from "../shared/contracts/mediaImportPolicy";
 
 /** 量到的余量缓存这么久——磁盘余量变化远慢于一次导入批次，每个文件都 statfs 是白花 syscall。 */
 const CAPACITY_TTL_MS = 5_000;
@@ -45,7 +45,8 @@ export function readStorageCapacity(projectId: string, refresh = false): Storage
   return capacity;
 }
 
-type ImportPart = "original" | "derivative" | "photo-staging";
+export type ImportPart = "original" | "derivative" | "photo-staging" | "photo-pixels" | "photo-jpeg" | "retained-copy";
+const IMPORT_DISK_LOW_SPACE_BYTES = 2 * 1024 ** 3;
 type ImportClaim = { bytes: number; stagedPath?: string };
 const volumeClaims = new Map<bigint, { active: number; claims: Set<ImportClaim> }>();
 const warnedProjects = new Set<string>();
@@ -54,6 +55,8 @@ export type LocalImportCapacity = {
   /** 准入和占用在同一同步调用完成；写盘和转码不持有锁。 */
   reserve(bytes: number, admit: (capacity: StorageCapacity | null, extraBytes: number) => void, part?: ImportPart): void;
   track(part: ImportPart, file: string): void;
+  /** The complete file is on disk. A rename will not write the reserved bytes again. */
+  written(file: string): void;
 };
 
 function unwrittenBytes(claim: ImportClaim): number {
@@ -70,11 +73,12 @@ export async function withLocalImportCapacity<T>(root: string, work: (capacity: 
   const volume = volumeClaims.get(device) ?? { active: 0, claims: new Set<ImportClaim>() };
   volumeClaims.set(device, volume);
   volume.active++;
-  const claims: Record<ImportPart, ImportClaim> = { original: { bytes: 0 }, derivative: { bytes: 0 }, "photo-staging": { bytes: 0 } };
+  const claims = new Map<ImportPart, ImportClaim>();
   try {
     return await work({
       reserve(bytes, admit, part = "original") {
-        const claim = claims[part];
+        const claim = claims.get(part) ?? { bytes: 0 };
+        claims.set(part, claim);
         const extra = Math.max(0, bytes - claim.bytes);
         if (!extra) { admit(null, 0); return; }
         // 先数尚未写入的预占，再问当前真实盘。已经写的字节由磁盘自己扣。
@@ -85,10 +89,22 @@ export async function withLocalImportCapacity<T>(root: string, work: (capacity: 
         claim.bytes += extra;
         volume.claims.add(claim);
       },
-      track(part, file) { claims[part].stagedPath = file; },
+      track(part, file) {
+        const claim = claims.get(part) ?? { bytes: 0 };
+        claim.stagedPath = file;
+        claims.set(part, claim);
+      },
+      written(file) {
+        for (const claim of claims.values()) {
+          if (claim.stagedPath !== file) continue;
+          volume.claims.delete(claim);
+          claim.bytes = 0;
+          delete claim.stagedPath;
+        }
+      },
     });
   } finally {
-    for (const claim of Object.values(claims)) volume.claims.delete(claim);
+    for (const claim of claims.values()) volume.claims.delete(claim);
     if (--volume.active === 0) volumeClaims.delete(device);
     cache.clear();
   }

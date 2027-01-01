@@ -120,7 +120,7 @@ export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onIm
   const scene = useMemo(() => scenes(still), [still])
   const active = useRef(false)
   const pending = useRef(false)
-  const imported = useRef<CanvasExampleImportProgress>(new WeakMap())
+  const imported = useRef<CanvasExampleImportProgress>({ assets: new Map() })
   useLayoutEffect(() => {
     active.current = true
     return () => { active.current = false }
@@ -140,7 +140,7 @@ export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onIm
         if (!example || !ready()) return
         if (id === 'move' || id === 'same' || id === 'sample') onFitAfterPlacement?.()
         applyCanvasExample(example, getInsertionPosition())
-        imported.current.delete(project.signal)
+        imported.current.assets.clear()
       } catch (error) {
         if (ready() && !project.signal.aborted && !isProjectImportCancellation(error)) failed(project.binding.projectId, error)
       } finally {

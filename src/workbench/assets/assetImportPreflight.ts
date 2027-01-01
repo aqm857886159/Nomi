@@ -1,6 +1,7 @@
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { StorageCapacity } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { filterImportableMediaFiles } from './uploadClassification'
+import { dropKindFromFile } from '../generationCanvas/model/nodeAssetDrop'
 
 /** 占这么多就算大：导入前要问他一声。 */
 export const LARGE_IMPORT_BYTES = 1024 ** 3
@@ -21,10 +22,12 @@ export async function preflightImport(
     || worst.rejected.some(item => item.rejection.reason === 'no-disk-space')
   const measure = tight ? getDesktopBridge()?.assets?.importWriteBytes : undefined
   const measured = new Map<File, number>()
-  if (measure) {
-    // 量不到就按整份抄算，和没量一样。
-    const bytes = await measure(files, projectId).catch(() => [])
-    files.forEach((file, index) => { const value = bytes[index]; if (typeof value === 'number') measured.set(file, value) })
-  }
+  const bytes = measure ? await measure(files, projectId).catch(() => []) : []
+  files.forEach((file, index) => {
+    const value = bytes[index]
+    if (typeof value === 'number') measured.set(file, value)
+    // 视频的派生大小在编码前未知，由主进程按输出块准入。
+    else if (dropKindFromFile(file) === 'video') measured.set(file, file.size)
+  })
   return filterImportableMediaFiles(surface, files, capacity, names, onDuplicate, measured)
 }

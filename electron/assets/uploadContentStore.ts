@@ -15,7 +15,7 @@ import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteCo
 import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgress'
 import { isAtomicTempFilePath, writeJsonFileAtomic, writeJsonFileAtomicAsync } from '../jsonFile'
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, type VerifyStagedFile } from './scratchCleanup'
-import { publishStagedFile, safeUnlink } from './publishStagedFile'
+import { publishStagedFile, safeUnlink, STAGED_PUBLISH_COPY } from './publishStagedFile'
 import { finalizeAssetMeta, reconcileReuse } from './assetSourceEvidence'
 import { isGeneratedAssetMeta, type VerifiedStagedAsset } from './generatedAssetStaging'
 import { inspectMediaDecode, type DecodeVerdict } from './generatedMediaDecode'
@@ -99,6 +99,16 @@ async function publish(context: AssetWriteContext, upload: PreparedUpload | Prep
       context.importCapacity?.track('original', target)
       return writeNewFile(target, files.bytes)
     }
+    // Once staging is complete the bytes are in statfs, including throughout the rename and preview work.
+    const capacity = context.importCapacity
+    capacity?.written(files.stagedPath)
+    const publicationCopy = files.keepStaged && capacity ? path.join(path.dirname(files.stagedPath), STAGED_PUBLISH_COPY) : undefined
+    if (publicationCopy && capacity) {
+      const { size } = await fs.promises.stat(files.stagedPath)
+      assertAdmitted(context.projectId, String(files.meta.originalName ?? path.basename(target)), String(files.meta.contentType),
+        size, 'project-storage', undefined, { capacity, writeBytes: size, part: 'retained-copy' })
+      capacity.track('retained-copy', publicationCopy)
+    }
     const owned = await publishStagedFile(files.stagedPath, target, {
       keepStaged: files.keepStaged,
       beforePublish: () => {
@@ -108,6 +118,7 @@ async function publish(context: AssetWriteContext, upload: PreparedUpload | Prep
       },
       verifyTarget: files.verify,
     })
+    if (publicationCopy) capacity?.written(publicationCopy)
     created.push({ file: target, owned })
   }
   if ('publish' in upload) return await upload.publish(writeFiles)
@@ -307,6 +318,14 @@ async function prepareSnapshot(
   return { hash, size, fileName, contentType, meta, stagedPath: snapshot, ...(verify && { verify }) }
 }
 
+/** A converted photo is already a verified project-owned snapshot on the destination volume. */
+export async function persistConvertedPhoto(
+  context: AssetWriteContext, snapshot: { file: string; verify: VerifyStagedFile }, fileName: string, meta: JsonRecord,
+) {
+  const prepared = await prepareSnapshot(snapshot.file, fileName, 'image/jpeg', finalizeAssetMeta(meta), context, { verify: snapshot.verify })
+  return (await commitUpload(context, prepared)).receipt
+}
+
 /** 原件只复制一次。校验、转换和最终发布用同一份私有快照，撤销时不发布半成品。 */
 async function importVideo(
   context: AssetWriteContext, source: Buffer | string, fileName: string, contentType: string,
@@ -338,10 +357,10 @@ async function importVideo(
           const capacity = scoped.importCapacity
           playback = await normalizeToPlayableMp4(original, fileName, directory, {
             signal, onProgress: options.onProgress,
-            ...(capacity && { beforeWrite: (size: number, output: string) => {
-              assertAdmitted(context.projectId, fileName, contentType, size, "project-storage",
-                undefined, { capacity, writeBytes: size, part: "derivative" })
+            ...(capacity && { admitOutput: (size: number, output: string) => {
               capacity.track('derivative', output)
+              assertAdmitted(context.projectId, fileName, contentType, original.byteLength, "project-storage",
+                undefined, { capacity, writeBytes: size, part: "derivative", streaming: true })
             } }),
           })
         } catch (error) {

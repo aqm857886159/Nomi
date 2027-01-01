@@ -14,6 +14,7 @@ import { withCanvasGestureContext } from '../events/canvasGestureContext'
 // 尺寸上下界与"卡片实际渲染多大"都从 nodeSizing 拿——这里再抄一份就是布局错位的温床。
 import { computeMediaMetaPatch, MAX_NODE_WIDTH, MIN_NODE_WIDTH, resolveNodeVisualSize } from './nodeSizing'
 import i18n from '../../../i18n'
+import { userFailureText } from '../../observability/userText'
 
 // 裁切 / 旋转 / 网格切分统一产 PNG **Blob**，落盘换 nomi-local:// 之后才写 store。
 //
@@ -22,7 +23,7 @@ import i18n from '../../../i18n'
 // 9 段 base64 先塞进 store 再逐个落盘替换 —— 主线程连冻 1.6s（9 次同步 PNG 编码就占 700ms），
 // 且 1+9 次 updateNode 每次都被 emitCanvasGesture 做 JSON 深拷贝，共 60MB 走一遍 JSON。
 // 现在三件事都堵在源头：源图只解码一次；裁剪+编码交给 createImageBitmap/convertToBlob（不占主线程）；
-// store 只收门牌号、只写一次。落盘失败才退回 base64 兜底（可持久化、不丢图）。
+// store 只收落盘后的门牌号。失败时保留选区。
 const PNG_TYPE = 'image/png'
 
 type EditedTile = { blob: Blob; width: number; height: number }
@@ -233,12 +234,14 @@ export function useNodeImageEditing(
     }
   }, [nodeId])
 
-  // 切图（N 格）：每切好一格就**当场落一个节点**在画布上，一张接一张冒出来（用户拍板 2026-08-20）——
-  // 进度就是画面本身，不用另加进度条；切完把这批瓦片编成一组，整组能一起拖走。
+  // 切图先保存整组选区的瓦片。中途失败时保留选区，画布不出现只切了一半的卡片。
   // 落点走纯函数 computeSplitLayout（紧凑方块，单测锁不变量）+ exactPosition 信任落点，
   // 否则逐卡避让会把成组瓦片推散（「切完飘」的老根因）。原图零改动。
   const splitIntoTiles = React.useCallback(
-    async (imageUrl: string, grid: CropGridSize, cells: GridCell[], frameWidth: number, project: ProjectExecutionContext) => {
+    async (
+      imageUrl: string, grid: CropGridSize, cells: GridCell[], frameWidth: number, project: ProjectExecutionContext,
+      reportProgress: (done: number) => void, isOwnedEditRun: () => boolean,
+    ) => {
       const store = useGenerationCanvasStore.getState()
       const createdAt = Date.now()
       const baseX = Math.round(nodePositionX + visualWidth + 40)
@@ -274,65 +277,73 @@ export function useNodeImageEditing(
         })
       })
       const layout = computeSplitLayout(cells, tileSizes)
+      const saved: { width: number; height: number; stored: Awaited<ReturnType<typeof persistNodeImageBlob>> }[] = []
       try {
         project.assertCurrent()
         for (const [index, cell] of cells.entries()) {
           const tile = await cropBitmapRegion(source, cell)
           project.assertCurrent()
-          if (!tile) continue
+          if (!isOwnedEditRun()) return 0
+          if (!tile) throw new Error('image split produced no tile')
           const stored = await persistNodeImageBlob(tile.blob, nodeId, `split-${nodeId}-${createdAt}-${index}.png`, project)
           project.assertCurrent()
-          const slot = layout[index]
-          const created = inSplitTxn(() =>
-            store.addNode({
-              kind: 'asset',
-              title: i18n.t('generationCommon.imageToolbar.tileTitle', {
-                source: nodeTitle || i18n.t('generationCommon.imageToolbar.image'),
-                index: index + 1,
-              }),
-              position: { x: baseX + slot.x, y: baseY + slot.y },
-              categoryId: nodeCategoryId,
-              exactPosition: true,
-              select: false,
-            }),
-          )
-          inSplitTxn(() => {
-            const result: GenerationNodeResult = {
-              id: `image-split-${created.id}-${createdAt}`,
-              type: 'image' as const,
-              ...stored.media,
-              createdAt,
-            }
-            const mediaMeta = computeMediaMetaPatch({
-              resultType: result.type,
-              meta: created.meta || {},
-              width: tile.width,
-              height: tile.height,
-            })?.meta
-            updateNode(created.id, {
-              result,
-              history: [result],
-              status: 'success',
-              size: { width: slot.width, height: slot.height },
-              meta: {
-                ...(created.meta || {}),
-                ...(mediaMeta || {}),
-                source: `image-grid-split-${grid.rows}x${grid.cols}`,
-                sourceNodeId: nodeId,
-                localOnly: stored.localOnly,
-                ...(stored.localOnly ? {} : { uploadStatus: 'uploaded' as const }),
-                gridRows: grid.rows,
-                gridColumns: grid.cols,
-                gridRow: cell.row,
-                gridColumn: cell.column,
-                previewHeight: slot.height,
-              },
-            })
-          })
-          tileIds.push(created.id)
+          if (!isOwnedEditRun()) return 0
+          saved.push({ width: tile.width, height: tile.height, stored })
+          reportProgress(saved.length)
         }
       } finally {
         source.close()
+      }
+      for (const [index, { width, height, stored }] of saved.entries()) {
+        const cell = cells[index]
+        const slot = layout[index]
+        const created = inSplitTxn(() =>
+          store.addNode({
+            kind: 'asset',
+            title: i18n.t('generationCommon.imageToolbar.tileTitle', {
+              source: nodeTitle || i18n.t('generationCommon.imageToolbar.image'),
+              index: index + 1,
+            }),
+            position: { x: baseX + slot.x, y: baseY + slot.y },
+            categoryId: nodeCategoryId,
+            exactPosition: true,
+            select: false,
+          }),
+        )
+        inSplitTxn(() => {
+          const result: GenerationNodeResult = {
+            id: `image-split-${created.id}-${createdAt}`,
+            type: 'image' as const,
+            ...stored.media,
+            createdAt,
+          }
+          const mediaMeta = computeMediaMetaPatch({
+            resultType: result.type,
+            meta: created.meta || {},
+            width,
+            height,
+          })?.meta
+          updateNode(created.id, {
+            result,
+            history: [result],
+            status: 'success',
+            size: { width: slot.width, height: slot.height },
+            meta: {
+              ...(created.meta || {}),
+              ...(mediaMeta || {}),
+              source: `image-grid-split-${grid.rows}x${grid.cols}`,
+              sourceNodeId: nodeId,
+              localOnly: stored.localOnly,
+              ...(stored.localOnly ? {} : { uploadStatus: 'uploaded' as const }),
+              gridRows: grid.rows,
+              gridColumns: grid.cols,
+              gridRow: cell.row,
+              gridColumn: cell.column,
+              previewHeight: slot.height,
+            },
+          })
+        })
+        tileIds.push(created.id)
       }
       if (tileIds.length < 2) return tileIds.length
       // 编组：这 9 张是一件东西的九个部分，整组能一起选、一起拖、一起删。
@@ -358,9 +369,8 @@ export function useNodeImageEditing(
     async (confirmed: CropGridResult) => {
       const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
       const grid = editGrid
-      cancelEdit()
-      clearPriorFailure()
       if (!imageUrl || grid == null || imageOpBusy) return
+      clearPriorFailure()
       await withProjectAction(async (project) => {
         setImageOpBusy(true)
         const cells = computeGridCells(confirmed.rect, confirmed.cols, confirmed.rows)
@@ -396,10 +406,12 @@ export function useNodeImageEditing(
           reportProgress(0, true)
           // 切图 = 摊成 N 个节点（原图不动）；裁剪 = 原地改这张（进本节点堆叠）。
           if (isSplit) {
-            const made = await splitIntoTiles(imageUrl, grid, cells, confirmed.rect.w, project)
+            const made = await splitIntoTiles(imageUrl, grid, cells, confirmed.rect.w, project, reportProgress, isOwnedEditRun)
             project.assertCurrent()
+            if (!isOwnedEditRun()) return
             if (made === 0) throw new Error('image split produced no tile')
-            if (isOwnedEditRun()) updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false })
+            updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false })
+            cancelEdit()
             return
           }
           const source = await decodeSourceBitmap(imageUrl)
@@ -453,13 +465,14 @@ export function useNodeImageEditing(
               previewHeight: newSize?.previewHeight,
             },
           })
+          cancelEdit()
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
           // 源图读不进画布（CORS/解码失败）时别再静默——用户点了确认什么都没发生，看起来就是「卡死」。
           const owned = isOwnedEditRun()
           if (owned) updateNode(nodeId, { status: previousStatus, progress: undefined })
           if (!owned) return
-          const message = i18n.t('generationCommon.imageToolbar.editFailed')
+          const message = userFailureText('generationCommon.imageToolbar.editFailed', error, null)
           if (onInlineFailure) onInlineFailure({ message })
           else reportFeedback(message)
         } finally {

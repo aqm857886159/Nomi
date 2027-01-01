@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { admitMediaImport, MediaImportRejectedError } from '../shared/contracts/mediaImportPolicy'
@@ -76,6 +77,31 @@ it('同卷的慢导入占用还未写的空间，小图有余量就能独立完�
   await expect(withLocalImportCapacity(volumeRoot, async capacity => {
     reserve(capacity, 100 * mib)
   })).resolves.toBeUndefined()
+})
+
+it('已改名的原件仍在等待预览时，同盘的小图按真实余额准入', async () => {
+  let free = 280 * mib
+  mockFreeSpace(() => free)
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-capacity-fixture-'))
+  const real = path.join(root, 'old-project')
+  const linked = path.join(root, 'linked-project')
+  fs.mkdirSync(real)
+  fs.symlinkSync(real, linked, process.platform === 'win32' ? 'junction' : 'dir')
+  const staging = path.join(real, 'past-staging.dat')
+  try {
+    await withLocalImportCapacity(real, async first => {
+      reserve(first, 100 * mib)
+      first.track('original', staging)
+      // The bytes are already charged by statfs. The scratch name disappears at publication.
+      free -= 100 * mib
+      first.written(staging)
+      await withLocalImportCapacity(linked, async next => {
+        reserve(next, 20 * mib)
+      })
+    })
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })
 
 it('低水位成功提醒同一项目只取一次，另一个项目独立', () => {

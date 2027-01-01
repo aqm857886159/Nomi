@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { sameProjectAgentBinding } from '../../../../electron/shared/projectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { AssetRef } from '../../assets/assetTypes'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
@@ -24,7 +25,10 @@ export type PreparedCanvasExample =
   | { id: 'sample'; source: AssetRef; film: AssetRef }
 
 /** Successfully imported sample references live only for this guide and the issuing project lifetime. */
-export type CanvasExampleImportProgress = WeakMap<AbortSignal, Map<keyof typeof samples, AssetRef>>
+export type CanvasExampleImportProgress = {
+  owner?: ProjectExecutionContext
+  assets: Map<keyof typeof samples, AssetRef>
+}
 
 /** 全部素材进当前项目后才改画布。每次异步返回都检查项目、空态和本次挂载是否仍有效。 */
 export async function prepareCanvasExample(
@@ -34,8 +38,13 @@ export async function prepareCanvasExample(
   t: TFunction,
   progress?: CanvasExampleImportProgress,
 ): Promise<PreparedCanvasExample | null> {
-  const imported = progress?.get(project.signal) ?? new Map<keyof typeof samples, AssetRef>()
-  progress?.set(project.signal, imported)
+  project.assertCurrent()
+  if (progress && (!progress.owner || progress.owner.signal.aborted
+    || !sameProjectAgentBinding(progress.owner.binding, project.binding))) {
+    progress.assets.clear()
+    progress.owner = project
+  }
+  const imported = progress?.assets ?? new Map<keyof typeof samples, AssetRef>()
   const load = async (key: keyof typeof samples) => {
     if (!active()) return null
     project.assertCurrent()
@@ -45,10 +54,11 @@ export async function prepareCanvasExample(
       const invalid = await getDesktopBridge()?.assets?.missingFiles?.({
         urls: [saved.renderUrl],
         verifyUploadContent: { projectId: project.binding.projectId },
-      }).catch(() => null)
+      })
       project.assertCurrent()
       if (!active()) return null
-      if (invalid && !invalid.includes(saved.renderUrl)) return saved
+      if (!invalid) throw new Error('Could not verify the existing sample')
+      if (!invalid.includes(saved.renderUrl)) return saved
       imported.delete(key)
     }
     const data = await samples[key]()

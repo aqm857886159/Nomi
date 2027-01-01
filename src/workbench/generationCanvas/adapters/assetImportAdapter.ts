@@ -31,6 +31,7 @@ import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { WorkbenchProjectPayload } from '../../project/projectRecordSchema'
+import { localProcessingError } from '../../observability/localProcessingError'
 import { failedLocalImport, ownLocalImports, sharedLegacyOriginal } from '../model/localImportState'
 import { AssetImportError, isAssetDecodeRejection } from '../../../../electron/shared/contracts/assetImportResult'
 import type { ToastValidity } from '../../../ui/toast'
@@ -323,7 +324,7 @@ async function uploadAndApplyAssetToNode(
         const rejection = { reason: 'no-disk-space' as const, waitingForImports: error.waitingForImports, ...error.diskSpace } as Extract<MediaImportRejection, { reason: 'no-disk-space' }>
         const [message] = mediaImportRejectionMessages([{ fileName: file.name, rejection }])
         pendingRetryImports.set(nodeId, { file, attempt: importAttemptId, context })
-        inUndoTxn(undoTxn, () => store.updateNode(nodeId, { ...failedLocalImport(node.meta), error: message }))
+        inUndoTxn(undoTxn, () => store.updateNode(nodeId, { ...failedLocalImport(node.meta), error: localProcessingError(message) }))
         return rejection
       }
       if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
@@ -374,7 +375,14 @@ type Replacement = {
   reportFeedback?: (message: string) => void
 }
 
-export async function retryLocalAssetImport(nodeId: string, replacement?: Replacement): Promise<boolean> {
+export function hasRetainedLocalAssetImport(node: GenerationCanvasNode): boolean {
+  const pending = pendingRetryImports.get(node.id)
+  return !!pending && !pending.context.signal.aborted && pending.attempt === node.meta?.importAttemptId
+}
+
+export async function retryLocalAssetImport(
+  nodeId: string, replacement?: Replacement, reportFeedback = replacement?.reportFeedback,
+): Promise<boolean> {
   const pending = replacement ?? pendingRetryImports.get(nodeId)
   if (!pending) return false
   const { file, context } = pending
@@ -389,8 +397,9 @@ export async function retryLocalAssetImport(nodeId: string, replacement?: Replac
     if (useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId) !== original) return false
     const admitted = await preflightImport('generation-canvas', [file], context.binding.projectId, capacity)
     context.assertCurrent()
+    if (useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId) !== original) return false
     if (!admitted.files.length) {
-      for (const message of mediaImportRejectionMessages(admitted.rejected)) replacement?.reportFeedback?.(message)
+      for (const message of mediaImportRejectionMessages(admitted.rejected)) reportFeedback?.(message)
       return false
     }
     const kind = dropKindFromFile(file) === 'video' ? 'video' : 'image'
@@ -411,7 +420,7 @@ export async function retryLocalAssetImport(nodeId: string, replacement?: Replac
       if (typeof outcome === 'object') {
         // 换文件时原卡是用户的，只报错，保留原位置和连线。
         for (const message of mediaImportRejectionMessages([{ fileName: file.name, rejection: outcome }])) {
-          replacement?.reportFeedback?.(message)
+          reportFeedback?.(message)
         }
       }
       return outcome === true

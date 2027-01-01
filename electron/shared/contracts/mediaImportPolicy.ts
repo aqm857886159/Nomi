@@ -124,7 +124,6 @@ export type StorageCapacity = { freeBytes: number; reservedBytes?: number }
 /** 素材入库后留给项目元数据和撤销记录的硬预留。 */
 export const IMPORT_DISK_RESERVE_BYTES = 100 * 1024 * 1024
 /** 低于该水位仍可导入，只在素材成功入库后提醒。 */
-export const IMPORT_DISK_LOW_SPACE_BYTES = 2 * 1024 * 1024 * 1024
 
 /**
  * 视频最坏情况在盘上同时存在两份（原片 + 可播产物），所以要按两倍算得下才放行。

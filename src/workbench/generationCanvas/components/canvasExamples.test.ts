@@ -148,14 +148,17 @@ describe('canvas examples', () => {
 
   it('reuses the installed photo after a video failure only within the original project lifetime', async () => {
     vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
-    const progress: CanvasExampleImportProgress = new WeakMap()
+    const progress: CanvasExampleImportProgress = { assets: new Map() }
     const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
     const controller = new AbortController()
-    const original = { ...project, signal: controller.signal, assertCurrent: () => controller.signal.throwIfAborted() }
+    const makeAttemptContext = () => ({
+      ...project, signal: AbortSignal.any([controller.signal]), assertCurrent: () => controller.signal.throwIfAborted(),
+    })
+    const original = makeAttemptContext()
     write.mockImplementationOnce(async (file: File) => ({
       id: 'original-photo', name: file.name, data: { url: 'nomi-local://asset/test/photo', relativePath: file.name },
     })).mockRejectedValueOnce(failure)
-    const attempt = (context = original) => prepareCanvasExample('sample', context, () => true, i18n.t, progress)
+    const attempt = (context = makeAttemptContext()) => prepareCanvasExample('sample', context, () => true, i18n.t, progress)
     await expect(attempt()).rejects.toBe(failure)
     expect(state().nodes).toEqual([])
     expect(write.mock.calls.map(([file]) => file.type)).toEqual(['image/webp', 'video/mp4'])
@@ -171,7 +174,7 @@ describe('canvas examples', () => {
 
   it('imports a fresh photo if the asset drawer deleted it after a partial insert', async () => {
     vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
-    const progress: CanvasExampleImportProgress = new WeakMap()
+    const progress: CanvasExampleImportProgress = { assets: new Map() }
     const attempt = () => prepareCanvasExample('sample', project, () => true, i18n.t, progress)
     write.mockImplementationOnce(async (file: File) => ({
       id: 'deleted-photo', name: file.name, data: { url: 'nomi-local://asset/test/deleted', relativePath: file.name },

@@ -4,12 +4,9 @@ import { canonicalAssetFileName } from "./assetPaths";
 import { readAssetHeader } from "./assetBytes";
 import { contentTypeFromMagicBytes } from "./mediaTypes";
 import { admitMediaImport, importDiskBytes, mediaImportSizeRejection, mediaKindForImport, MediaImportRejectedError, type MediaImportSurfaceId, type StorageCapacity } from "../shared/contracts/mediaImportPolicy";
-import { readStorageCapacity, type LocalImportCapacity } from "./storageCapacity";
+import { readStorageCapacity, type ImportPart, type LocalImportCapacity } from "./storageCapacity";
 import { projectDirById } from "../projects/repository";
 import { canReuseOriginal } from "./assetImportProgress";
-import { videoNeedsPlayabilityTranscode } from "./videoImportNormalize";
-import { probeMediaMetadata } from "../export/mediaProbe";
-import { effectiveContentType } from "./storedAssetFile";
 import { isPhonePhoto } from "./phonePhoto";
 import { ignoreExpectedError } from "../shared/expectedError";
 
@@ -27,7 +24,7 @@ function checkImport(
   surface: MediaImportSurfaceId,
   header?: Uint8Array,
   writeBytes?: number,
-  reservation?: { capacity: LocalImportCapacity; part?: "derivative" | "photo-staging" },
+  reservation?: { capacity: LocalImportCapacity; part?: ImportPart; streaming?: boolean },
 ): void {
   // 助手引用的画布标题、剪贴板文件名和声明类型都可能与字节不符。
   // 音频与视频可能共用容器（如 WebM），保留原有音频声明；GLB 则有独立的二进制标记。
@@ -41,8 +38,8 @@ function checkImport(
   const admit = (read: StorageCapacity | null, extra = writeBytes) => {
     const admission = admitMediaImport(surface, { kind, sizeBytes, writeBytes: extra }, read);
     if (admission.ok) return;
-    if (admission.reason === "no-disk-space" && reservation?.part === "derivative" && !admission.waitingForImports) {
-      // 转码输出在写完前没有准确长度。用预计占用保护本机，但不能把预计差额当事实。
+    if (admission.reason === "no-disk-space" && reservation?.streaming && !admission.waitingForImports) {
+      // 流还没结束，只知道下一段装不下，无法报告整份产物的缺口。
       throw new MediaImportRejectedError({ reason: "no-disk-space" }, fileName);
     }
     throw new MediaImportRejectedError(admission, fileName);
@@ -55,31 +52,21 @@ function checkImport(
 }
 
 export function assertAdmitted(projectId: string | null, name: string, type: string, size: number, surface: MediaImportSurfaceId,
-  header?: Uint8Array, reservation?: { capacity: LocalImportCapacity; writeBytes: number; part?: "derivative" | "photo-staging" }): void {
+  header?: Uint8Array, reservation?: { capacity: LocalImportCapacity; writeBytes: number; part?: ImportPart; streaming?: boolean }): void {
   checkImport(!reservation && projectId ? readStorageCapacity(projectId) : null, name, type, size, surface,
     header, reservation?.writeBytes, reservation);
 }
 
-/** 本机原件进项目要新写多少：能直接复用的原件记 0；放不了、要转格式的视频另写一份副本。手机照片要换成 JPG，按整份算。 */
+/** 仅报告已知的原件或暂存增量。衍生输出在写入时按真实字节准入。 */
 export async function measureImportWriteBytes(input: {
-  projectRoot: string; sourcePath: string; fileName: string; contentType?: string; signal?: AbortSignal;
+  projectRoot: string; sourcePath: string; signal?: AbortSignal;
 }): Promise<number> {
   const { projectRoot, sourcePath, signal } = input;
   const source = await stat(sourcePath, { bigint: true });
   const size = Number(source.size);
   const header = await readAssetHeader(sourcePath, signal);
   if (isPhonePhoto(header)) return size;
-  const contentType = effectiveContentType(input.fileName, input.contentType || "application/octet-stream", header);
-  const original = (await canReuseOriginal(source.dev, projectRoot, signal)) ? 0 : size;
-  if (mediaKindForImport(input.fileName, contentType) !== "video") return original;
-  const needsCopy = await probeMediaMetadata(sourcePath, { signal })
-    .then(probe => videoNeedsPlayabilityTranscode(canonicalAssetFileName(input.fileName, contentType), probe) !== null)
-    .catch((error: unknown) => {
-      signal?.throwIfAborted();
-      ignoreExpectedError("import-write-bytes-probe", error);
-      return true; // 看不出格式就按要转算。
-    });
-  return original + (needsCopy ? size : 0);
+  return (await canReuseOriginal(source.dev, projectRoot, signal)) ? 0 : size;
 }
 
 export async function measureImportWriteBytesBatch(payload: unknown): Promise<(number | null)[]> {
@@ -90,7 +77,7 @@ export async function measureImportWriteBytesBatch(payload: unknown): Promise<(n
   for (const value of paths) {
     const sourcePath = typeof value === "string" ? value : "";
     out.push(!projectRoot || !sourcePath ? null
-      : await measureImportWriteBytes({ projectRoot, sourcePath, fileName: path.basename(sourcePath) })
+      : await measureImportWriteBytes({ projectRoot, sourcePath })
         .catch((error: unknown) => { ignoreExpectedError("import-write-bytes", error); return null; }));
   }
   return out;

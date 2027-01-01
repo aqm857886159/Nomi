@@ -13,3 +13,25 @@ declare module '*.mp4' {
   const url: string
   export default url
 }
+
+/** Bundled canvas samples use both URL and inline modes. */
+declare module '*.jpg' {
+  const url: string
+  export default url
+}
+declare module '*.png' {
+  const url: string
+  export default url
+}
+declare module '*.jpg?inline' {
+  const dataUrl: string
+  export default dataUrl
+}
+declare module '*.webp?inline' {
+  const dataUrl: string
+  export default dataUrl
+}
+declare module '*.mp4?inline' {
+  const dataUrl: string
+  export default dataUrl
+}

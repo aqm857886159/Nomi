@@ -105,6 +105,23 @@ describe('手机照片进项目', () => {
     }
   })
 
+  it('HEIC 原件放得下但解码像素放不下时，按磁盘空间失败并清理本次暂存', async () => {
+    const photo = onDesktop(PHONE, 'limited.HEIC')
+    const original = fs.readFileSync(photo)
+    const freeBytes = IMPORT_DISK_RESERVE_BYTES + original.length + 1024
+    const disk = vi.spyOn(fs, 'statfsSync').mockReturnValue({
+      type: 0, bsize: 1, blocks: freeBytes, bfree: freeBytes, bavail: freeBytes, files: 0, ffree: 0,
+    })
+    try {
+      const result = await importLocalFilePaths(projectId(), [photo])
+      expect(result.created).toEqual([])
+      expect(result.rejected).toMatchObject([{ fileName: 'limited.HEIC', rejection: { reason: 'no-disk-space', fileBytes: original.length } }])
+      expect(fs.readFileSync(photo)).toEqual(original)
+      expect(listProjectAssets({ projectId: projectId() }).items).toEqual([])
+      expect(fs.readdirSync(projectDirById(projectId())!).filter(name => name.startsWith('.nomi-upload-'))).toEqual([])
+    } finally { disk.mockRestore() }
+  })
+
   it('进来就是一张能用的 JPG，方向和手机上看到的一样，他自己的那份一个字节没动', async () => {
     const photo = onDesktop(PHONE, 'IMG_0412.HEIC')
     const before = crypto.createHash('sha256').update(fs.readFileSync(photo)).digest('hex')

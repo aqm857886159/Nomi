@@ -144,7 +144,7 @@ export function playableMp4FileName(fileName: string): string {
 
 type VideoNormalizeOptions = {
   signal?: AbortSignal;
-  beforeWrite?: (sourceBytes: number, outputPath: string) => void;
+  admitOutput?: (writtenBytes: number, outputPath: string) => void;
   /**
    * 转换进度（0..1）。一开始报一次 0（= 开始转换）；之后只有探到片长才报比例、跑完报 1。
    * 片长未知时只有开头那个 0——不编一个比例，界面据此显示不带百分比的「转换格式」。
@@ -248,7 +248,7 @@ export async function inspectVideoForImport(inputPath: string, fileName: string,
   const contentType = resolveContentType(fileName, await readAssetHeader(inputPath));
   const size = (await fs.promises.stat(inputPath)).size;
   const verdict = await inspectMediaDecode({ kind: "video", stagedPath: inputPath, byteLength: size, contentType, signal });
-  return { ...verdict, inputPath };
+  return { ...verdict, inputPath, byteLength: size };
 }
 
 /** 导入已在项目暂存件上完成检查，旧资产自愈也须先取得同一种判决。 */
@@ -276,7 +276,7 @@ export async function normalizeToPlayableMp4(
   if (!reason) return null;
 
   const outputPath = path.join(outputDir, VIDEO_OUTPUT);
-  if (options.beforeWrite) options.beforeWrite((await fs.promises.stat(inputPath)).size, outputPath);
+  const { admitOutput } = options;
   const plan = playableMp4Plan(reason, probe, playableCodecs);
   const args = plan.video === "encode"
     ? transcodeArgsForPlayableMp4(inputPath, outputPath)
@@ -291,39 +291,58 @@ export async function normalizeToPlayableMp4(
     const output = await prepareVideoOutput(outputDir);
     const releasePartial = async () => {
       try {
-        await output.closed();
+        await output.closed(Boolean(admitOutput));
       } catch (error) {
         logWarn("assets", "video-scratch-cleanup-deferred", undefined, error);
       }
     };
     // -loglevel error：只留真正的错误，警告刷屏不再挤占 stderr；进度走 -progress，tail 模式不因量杀进程。
     // 坏包不能被换封装或重编码抹掉。转换失败时导入原件，由上传回执给出播放提醒。
-    const result = await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror", ...args], {
+    // The local import writes guarded binary chunks. Other callers retain direct, fast-start output.
+    const outputArgs = admitOutput
+      ? [...args.slice(0, -3), "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]
+      : args;
+    let writer: fs.promises.FileHandle | undefined;
+    let written = 0;
+    const result = await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror", ...outputArgs], {
       timeoutMs: transcodeTimeoutMs(probe.durationSeconds),
       maxStdoutBytes: 64 * 1024,
       maxStderrBytes: 128 * 1024,
       stderrMode: "tail",
       lowPriority: plan.video === "encode",
       signal,
+      ...(admitOutput && { onStdoutChunk: async (chunk: Buffer) => {
+        signal.throwIfAborted();
+        admitOutput(written + chunk.length, outputPath);
+        if (!writer) {
+          writer = await fs.promises.open(outputPath, "wx", 0o600);
+          output.observe(await writer.stat({ bigint: true }));
+        }
+        signal.throwIfAborted();
+        await writer.writeFile(chunk);
+        written += chunk.length;
+      } }),
       onProgress: (progress) => {
-        output.observe();
+        if (!admitOutput) output.observe();
         if (durationMs !== undefined && progress.outTimeMs !== undefined) options.onProgress?.(progressFromOutTime(progress.outTimeMs, durationMs));
       },
-    }).catch(async (error: unknown) => {
-      // These failures are delivered only after close. A cleanup deadline is not close.
-      if (error instanceof BoundedProcessError && ["cancelled", "timeout", "output_limit"].includes(error.code)) await releasePartial();
+    }).finally(async () => { await writer?.close(); }).catch(async (error: unknown) => {
+      // With piped output, only this process can write the exclusive scratch handle.
+      if (admitOutput || (error instanceof BoundedProcessError && ["cancelled", "timeout", "output_limit"].includes(error.code))) {
+        await releasePartial();
+      }
       throw error;
     });
     if (result.code !== 0) {
       // -n can refuse a name claimed after our preflight. A refusal cannot confer ownership.
       if (!/already exists|not overwriting|file exists/i.test(result.stderr)) await releasePartial();
       const failure = new Error(ffmpegFailureMessage(result.stderr, result.code));
-      if (options.beforeWrite && /no space left on device|disk quota exceeded/i.test(result.stderr)) {
+      if (admitOutput && /no space left on device|disk quota exceeded/i.test(result.stderr)) {
         throw Object.assign(failure, { code: "ENOSPC" });
       }
       throw failure;
     }
-    const stat = await output.closed();
+    const stat = await output.closed(Boolean(admitOutput));
     if (signal.aborted) throw new BoundedProcessError("cancelled");
     if (!stat || stat.size <= 0n) throw new Error("transcoded mp4 is empty");
     const derivative = await inspectMediaDecode({ kind: "video", stagedPath: outputPath, byteLength: Number(stat.size), contentType: "video/mp4", signal });

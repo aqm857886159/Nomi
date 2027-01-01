@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearPendingRetryImports, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport, restoreInterruptedLocalImports } from './assetImportAdapter'
+import { clearPendingRetryImports, hasRetainedLocalAssetImport, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport, restoreInterruptedLocalImports } from './assetImportAdapter'
 import { throughDisk } from '../store/testSupport/canvasEventDisk'
 import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 import { classifyUploadFiles } from '../../assets/uploadClassification'
@@ -424,6 +424,25 @@ describe('拖多少进多少（2026-12-24）', () => {
     expect(await read([claim, claim])).toEqual(new Map())
     expect(await read([claim, { ...sibling, sharedOriginal: { ...shared, nodeId: 'different' } }])).toEqual(new Map())
     expect(await read([claim, sibling], [url])).toEqual(new Map())
+  })
+
+  it('retains the exact selected file after a disk refusal and retries it once on the same card', async () => {
+    const selected = makeImageFile('fixture.png')
+    const refusal = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
+    await run([selected], vi.fn().mockRejectedValueOnce(refusal))
+    const failed = state().nodes[0]!
+    expect(failed.status).toBe('error')
+    expect(hasRetainedLocalAssetImport(failed)).toBe(true)
+    const importNativeFile = vi.fn(async () => ({ ok: true, asset }))
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importNativeFile } } })
+    vi.spyOn(capacitySnapshot, 'readStorageCapacitySnapshot').mockResolvedValue(null)
+    expect(importNativeFile).not.toHaveBeenCalled()
+    const results = await Promise.all([retryLocalAssetImport(failed.id), retryLocalAssetImport(failed.id)])
+    expect(results).toEqual([true, false])
+    expect(importNativeFile).toHaveBeenCalledExactlyOnceWith(selected, expect.objectContaining({ ownerNodeId: failed.id }))
+    expect(state().nodes).toHaveLength(1)
+    expect(state().nodes[0]).toMatchObject({ id: failed.id, position: failed.position, status: 'success' })
+    expect(hasRetainedLocalAssetImport(state().nodes[0]!)).toBe(false)
   })
 
   it('45 张卡重开，只接回自己的三份落盘回执，快照和事件尾巴都要收口，正常重开不查不改', async () => {
