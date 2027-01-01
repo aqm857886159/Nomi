@@ -6,7 +6,7 @@
 import type { AgentModelEntry } from "../agentCapabilities/availableModels";
 import { stamp } from "../agentCapabilities/seenWrite";
 import { parameterReferenceModelIdentity } from "../contracts/parameterReferenceContract";
-import { parametersForPlannedNode, reviewShotParameters } from "../videoCapabilities/resolveModelParams";
+import { parametersAfterModeSwitch, parametersForPlannedNode } from "../videoCapabilities/resolveModelParams";
 import {
   canonicalArchetypeVariantId,
   resolveModelArchetype,
@@ -257,17 +257,11 @@ export function plannedNodeMetaOf(
  * 语义槽 `aspect_ratio` 里是创作者的原话，原样留着：目标方式没有这一档，也只在落地时取最接近的，不改写他说的。
  */
 export function reconcileModeSwitchParams(
+  previous: readonly ModelParameterControl[],
   controls: readonly ModelParameterControl[],
   currentParams: Readonly<Record<string, unknown>> | undefined,
 ) {
   if (!currentParams || Object.keys(currentParams).length === 0) return { params: undefined, changes: [] };
-  if (!controls.length) return { params: { ...currentParams }, changes: [] };
-  const { aspect_ratio: aspect, ...rest } = currentParams;
-  const { params, changes } = reviewShotParameters(controls, rest);
-  const ratioKey = shapeControlKey(aspectRatioControlsOf(controls));
-  if (typeof aspect === 'string' && aspect) {
-    if (ratioKey) delete params[ratioKey];
-    params.aspect_ratio = aspect;
-  }
+  const { params, changes } = parametersAfterModeSwitch(previous, controls, currentParams, { authoredParams: true });
   return { params: Object.keys(params).length > 0 ? params : undefined, changes };
 }

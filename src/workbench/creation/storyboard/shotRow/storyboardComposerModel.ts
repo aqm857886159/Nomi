@@ -8,6 +8,7 @@ import type { PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/
 import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { resolveArchetypeForOption, resolveRenderedControls } from '../../../generationCanvas/nodes/nodeModelArchetype'
 import { isParameterControl, type DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
+import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { placeShotInputs } from '../../../../../electron/shared/storyboard/shotInputPlacement'
 import { resolveParameterBounds } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { archetypeModeById } from '../../../generationCanvas/nodes/controls/archetypeMeta'
@@ -166,20 +167,22 @@ export function resolveStoryboardParameterEdit(
  */
 function resolveStoryboardModeParams(
   option: ModelOption | null | undefined,
-  currentParams: Readonly<Record<string, unknown>> | undefined,
+  row: ParameterRow,
   next: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>,
   kind: 'image' | 'video',
 ) {
-  if (!option || !currentParams || !Object.keys(currentParams).length) return reconcileModeSwitchParams([], currentParams)
+  if (!option || !row.params || !Object.keys(row.params).length) return reconcileModeSwitchParams([], [], row.params)
   const entries = composerEntryIndex(option)
-  const nextMeta = storyboardComposerMeta({
-    modelKey: option.modelKey || option.value,
-    modelVendor: option.vendor,
-    ...next,
-    params: currentParams,
-  }, entries)
+  const identity = { modelKey: option.modelKey || option.value, modelVendor: option.vendor }
+  const archetype = resolveArchetypeForOption(option, { variantId: row.variantId, modelId: option.modelKey })
+  const oldMode = row.shotKind && archetype
+    ? resolveShotModeFromInputs(archetype, { ...row, shotKind: row.shotKind }).mode?.id
+    : row.modeId
+  const previousMeta = storyboardComposerMeta({ ...row, ...identity, modeId: oldMode }, entries)
+  const nextMeta = storyboardComposerMeta({ ...identity, ...next, params: row.params }, entries)
+  const previous = storyboardComposerControls(option, previousMeta, kind).filter(isParameterControl)
   const controls = storyboardComposerControls(option, nextMeta, kind).filter(isParameterControl)
-  return reconcileModeSwitchParams(controls, currentParams)
+  return reconcileModeSwitchParams(previous, controls, row.params)
 }
 
 export function buildStoryboardModeChangeParams(...args: Parameters<typeof resolveStoryboardModeParams>) {
@@ -188,12 +191,12 @@ export function buildStoryboardModeChangeParams(...args: Parameters<typeof resol
 
 /** 方式先决定保留哪些参数，随后收窄依赖和独立的时长。回执要包括两个阶段，只有补丁进项目。 */
 export function storyboardModeEdit(
-  row: PlanShot,
+  row: ParameterRow,
   option: ModelOption | null,
   next: Pick<PlanModelChoice, 'modeId' | 'variantId'>,
   kind: 'image' | 'video',
 ) {
-  const retained = resolveStoryboardModeParams(option, row.params, next, kind)
+  const retained = resolveStoryboardModeParams(option, { ...row, variantId: row.variantId ?? next.variantId }, next, kind)
   const adjusted = resolveStoryboardParameterEdit({ ...row, ...next }, option, retained.params)
   return { patch: { modeId: next.modeId, ...adjusted.patch }, changes: [...retained.changes, ...adjusted.changes] }
 }
@@ -216,5 +219,5 @@ export function storyboardModelPick(
   if (!sameModel || !picked.variantId) return fresh
   const archetype = resolveArchetypeForOption(current, { variantId: picked.variantId, modelId: current.modelKey })
   const modeId = archetype?.modes.some((mode) => mode.id === row.modeId) ? row.modeId : undefined
-  return { ...fresh, modeId, params: buildStoryboardModeChangeParams(current, row.params, { modeId, variantId: picked.variantId }, kind) }
+  return { ...fresh, modeId, params: buildStoryboardModeChangeParams(current, row, { modeId, variantId: picked.variantId }, kind) }
 }

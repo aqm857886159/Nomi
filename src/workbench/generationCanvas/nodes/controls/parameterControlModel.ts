@@ -16,9 +16,8 @@ import {
 import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
 import { OUTPUT_COUNT_KEYS } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import { normalizeOrientation, type Orientation } from '../../../../utils/orientation'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 import { EVERY_VARIANT, rescopeArchetypeVariant, type ModelArchetype } from '../../../../../electron/shared/modelArchetypes'
-import { parametersAfterEdit, parametersAfterModelSwitch } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
+import { parametersAfterEdit, parametersAfterModelSwitch, RESOLUTION_CONTROL_KEYS, SIZE_CONTROL_KEYS } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
 import { isComfyuiVendorKey } from '../../model/comfyuiVendor'
 import {
@@ -113,11 +112,10 @@ export function getSlotThumbUrl(meta: Record<string, unknown>, paramKey: string,
 }
 
 const DURATION_ALIASES = ['durationSeconds', 'videoDuration', 'duration', 'video_duration', 'length', 'clip_length']
-const RESOLUTION_ALIASES = ['resolution', 'videoResolution', 'video_resolution', 'output_resolution', 'outputResolution', 'resolution_type', 'mode', 'upscale_factor']
 // `quality` has the same paid/output role as resolution, but it is an
 // independently selectable catalog parameter. Keep it out of the
 // equivalence map so dedupe does not erase a model's resolution control.
-const RESOLUTION_ROLE_ALIASES = [...RESOLUTION_ALIASES, 'quality']
+const RESOLUTION_ROLE_ALIASES = [...RESOLUTION_CONTROL_KEYS, 'quality']
 const FORMAT_ALIASES = ['output_format', 'outputFormat', 'format', 'image_format']
 
 function buildAliasMap(groups: string[][]): Record<string, string[]> {
@@ -133,7 +131,7 @@ function buildAliasMap(groups: string[][]): Record<string, string[]> {
 const PARAMETER_CONTROL_BINDING_KEYS: Record<string, string[]> = buildAliasMap([
   [...ASPECT_RATIO_META_KEYS],
   DURATION_ALIASES,
-  RESOLUTION_ALIASES,
+  RESOLUTION_CONTROL_KEYS,
   FORMAT_ALIASES,
 ])
 
@@ -339,7 +337,7 @@ function controlEquivalentKeys(key: string): string[] {
  * 以前按键名一律算比例：Agnes 视频 2.5 的清晰度叫 `size`、比例叫 `aspect_ratio`，去重把比例控件吞掉，
  * 用户在节点底栏和付费卡上都选不到比例（铁律 ⑪ 首跑 LAW11-ALIAS-DEDUPE）。
  */
-const KEYS_NAMING_NO_ROLE = new Set(['size', 'imageSize', 'videoSize', 'video_size', 'image_size'])
+const KEYS_NAMING_NO_ROLE = new Set(SIZE_CONTROL_KEYS)
 
 function parameterIsAspectAlias(control: ModelParameterControl): boolean {
   if (!ASPECT_RATIO_META_KEYS.includes(control.key as typeof ASPECT_RATIO_META_KEYS[number])) return false
@@ -657,11 +655,8 @@ export function resetNodeParameters(
   meta: Record<string, unknown>, previous: readonly DynamicModelControl[], next: readonly DynamicModelControl[],
   planned?: Record<string, unknown>,
 ) {
-  const keepAspect = planned && meta[ASPECT_EXPLICIT_META_KEY] === true && planned[ASPECT_EXPLICIT_META_KEY] !== true
-  const oldKeys = previous.flatMap(control => keepAspect && isAspectRatioControl(control) ? [] : controlStoredKeys(control))
-  if (planned && !keepAspect) oldKeys.push(ASPECT_RATIO_ALIAS_KEY)
-  if (!planned) oldKeys.push(ASPECT_EXPLICIT_META_KEY)
-  return parametersAfterModelSwitch(modelParamControls(next), meta, planned ? oldKeys.filter(key => !(key in planned)) : oldKeys)
+  const stored = previous.map(control => ({ key: control.key, storedKeys: controlStoredKeys(control), aspect: isAspectRatioControl(control) }))
+  return parametersAfterModelSwitch(modelParamControls(next), meta, stored, planned)
 }
 
 export function defaultPatchForControls(controls: readonly DynamicModelControl[]): Record<string, unknown> {

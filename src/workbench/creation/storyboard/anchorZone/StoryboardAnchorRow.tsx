@@ -32,7 +32,7 @@ import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
 import { useReferenceNotice } from '../shotRow/shotReferenceEdits'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
-import { storyboardModelPick, storyboardParameterEdit, storyboardSentAspect } from '../shotRow/storyboardComposerModel'
+import { storyboardModeEdit, storyboardModelPick, storyboardParameterEdit, storyboardSentAspect } from '../shotRow/storyboardComposerModel'
 import ShotSentAspectNote from '../shotRow/ShotSentAspectNote'
 import { removeBinding } from '../shotRow/shotReferenceSlots'
 import { containedBox, densityBox, frameMediaBox, isPortraitBox, sameAspectAsBox, visualColumnWidth } from '../shotRow/shotFrameGeometry'
@@ -281,7 +281,7 @@ export default function StoryboardAnchorRow({
                   kind="image"
                   modelOptions={modelOptions}
                   onModelChange={(picked) => onUpdate((latest) => storyboardModelPick(latest, modelOption, picked, 'image'))}
-                  onModeChange={(modeId) => onUpdate((latest) => ({ modeId, ...storyboardParameterEdit({ ...latest, modeId }, modelOption, latest.params) }))}
+                  onModeChange={(modeId) => onUpdate((latest) => storyboardModeEdit(latest, modelOption, { modeId, variantId: latest.variantId }, 'image').patch)}
                   onChange={(change) => {
                     // 锚没有整片默认那一段：比例就写进它自己的参数，落地时按模式翻成真实键。
                     if (change.kind === 'aspect') onUpdate((latest) => ({ params: withOwnAspect(latest, change.value).params }))

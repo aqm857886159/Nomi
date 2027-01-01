@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../../config/models'
 import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { parameterPlacement } from '../../../generationCanvas/nodes/controls/parameterControlModel'
-import { storyboardParameterEdit, composerEntryIndex, storyboardComposerChange, storyboardComposerControls, storyboardComposerMeta, storyboardModelPick } from './storyboardComposerModel'
+import { storyboardModeEdit, storyboardParameterEdit, composerEntryIndex, storyboardComposerChange, storyboardComposerControls, storyboardComposerMeta, storyboardModelPick } from './storyboardComposerModel'
 
 /**
  * 分镜行复用画布底栏的数据适配层：显示值走落画布同一个构造器，改一个控件写回分镜的那一处。
@@ -19,6 +19,30 @@ describe('storyboardParameterEdit', () => {
     expect(patch).toEqual({ durationSec: 15, params: { resolution: '2K', seed: 17 } })
     expect(row.durationSec).toBe(20)
     expect(storyboardParameterEdit(row, model, { ...row.params, resolution: '768P' })).toEqual({ params: { resolution: '768P', seed: 17 } })
+  })
+})
+
+describe('storyboardModeEdit', () => {
+  const nano = { value: 'gemini-nano-banana-3-ext', modelKey: 'gemini-nano-banana-3-ext', label: 'Nano Banana 3 Ext', vendor: 'apimart', kind: 'image' } as ModelOption
+  const row = { modelKey: nano.modelKey, modelVendor: nano.vendor, modeId: 'upscale', shotKind: 'image' as const }
+  it('does not store automatic defaults but keeps the authored selection even when it equals the former default', () => {
+    const entries = composerEntryIndex(nano)
+    expect(storyboardComposerMeta(row, entries).resolution).toBe('2K')
+    const next = { modeId: 't2i' }
+    const implicit = storyboardModeEdit(row, nano, next, 'image').patch
+    expect(implicit.params).toBeUndefined()
+    expect(storyboardComposerMeta({ ...row, ...implicit }, entries).resolution).toBe('1K')
+    const explicit = storyboardModeEdit({ ...row, params: { resolution: '2K', aspect_ratio: '9:16' } }, nano, next, 'image').patch
+    expect(explicit.params).toEqual({ resolution: '2K', aspect_ratio: '9:16' })
+    expect(storyboardComposerMeta({ ...row, ...explicit }, entries).resolution).toBe('2K')
+  })
+
+  it('preserves old parameters when no target is known and retires a known old mode-only field otherwise', () => {
+    const params = { media_resolution: 'ultra_high', resolution: '4K', aspect_ratio: '9:16' }
+    const old = { ...row, modeId: 'i2i', params }
+    const next = { modeId: 't2i' }
+    expect(storyboardModeEdit(old, null, next, 'image').patch.params).toEqual(params)
+    expect(storyboardModeEdit(old, nano, next, 'image').patch.params).toEqual({ resolution: '4K', aspect_ratio: '9:16' })
   })
 })
 

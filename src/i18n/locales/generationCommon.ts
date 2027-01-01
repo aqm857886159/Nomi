@@ -1041,6 +1041,7 @@ export const zhGenerationCommon = {
     durationReduced: '{{resolution}} 最长 {{to}} 秒，已将 {{from}} 秒调为 {{to}} 秒。',
     unavailableValue: '{{label}}的原值 {{from}} 已不可用。',
     adjustedValue: '{{label}}已从 {{from}} 调为 {{to}}。',
+    modeHasNoSetting: '这种方式不能选{{label}}，{{from}} 没带过来。',
     secondsValue: '{{value}} 秒',
     useValue: '改为 {{value}}',
     // 底栏「高级设置」：五类不常改的参数（种子、水印、输出格式、提交前内容审核、返回尾帧）住这里（2026-11-14 用户定稿）。
@@ -3327,6 +3328,7 @@ export const enGenerationCommon = {
     durationReduced: 'Shortened from {{from}} s to {{to}} s, the {{resolution}} limit.',
     unavailableValue: '{{label}} can no longer be set to {{from}}.',
     adjustedValue: '{{label}} changed from {{from}} to {{to}}.',
+    modeHasNoSetting: 'This mode has no {{label}} setting, so {{from}} wasn\'t kept.',
     secondsValue: '{{value}} s',
     useValue: 'Use {{value}}',
     advanced: 'Advanced settings',

@@ -1,10 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { WorkbenchButton } from '../../../../design'
 import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { useTranslation } from 'react-i18next'
 import { hasNumericBounds, numericRangeOf } from '../../../../../electron/shared/videoCapabilities/paramConstraints'
 import { admitNumber } from '../../../../../electron/shared/videoCapabilities/paramValue'
+import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
+import { chosenBeforeModeSwitch } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
+import { controlDisplayValue } from '../composerHeadlineSummary'
 import { dropdownFallbackChange, isParameterControl, missingOriginalAudio, type DynamicModelControl } from './parameterControlModel'
 import { isVoiceVideoOutput, videoOutputState } from './voiceOutputModel'
 
@@ -20,17 +23,48 @@ function adjustment(controls: readonly DynamicModelControl[], before: Values, af
   }
 }
 
+/** 同一个模型、同一档，眼下是哪种方式。换模型和换档位不算换方式：那边整份重铺，不加说明。 */
+function modeOf(meta: Values) {
+  const { id, modeId, variantId } = archetypeChoiceInMeta(meta)
+  return { model: [meta.modelVendor, meta.modelKey, id, variantId].join('|'), modeId }
+}
+
+type NotCarried = { was: ModelParameterControl; from: string; now?: ModelParameterControl; to?: string }
+
+/** 刚换了方式：他调过、却没原样带过来的那几项。默认值换了不说。 */
+function notCarried(
+  before: { controls: readonly DynamicModelControl[]; meta: Values }, controls: readonly DynamicModelControl[], meta: Values,
+  shown: (control: ModelParameterControl, values: Values) => string,
+): NotCarried[] | undefined {
+  const [was, now] = [modeOf(before.meta), modeOf(meta)]
+  if (was.model !== now.model || was.modeId === now.modeId || !now.modeId) return undefined
+  return chosenBeforeModeSwitch(before.controls.filter(isParameterControl), controls.filter(isParameterControl), before.meta).flatMap((pair) => {
+    const from = shown(pair.was, before.meta)
+    if (!pair.now) return [{ was: pair.was, from }]
+    const to = shown(pair.now, meta)
+    return from === to ? [] : [{ was: pair.was, from, now: pair.now, to }]
+  })
+}
+
 /** 留在组件里的一句回执。打开旧项目只有建议，不能借挂载或重绘改写节点。 */
 export function useParameterAdjustment(
   controls: readonly DynamicModelControl[], meta: Values,
   onAdopt: (control: ModelParameterControl, value: string) => void, cost?: string,
 ) {
   const { t } = useTranslation()
-  const previous = useRef(meta)
+  const shown = useCallback((control: ModelParameterControl, values: Values) => {
+    const value = controlDisplayValue({ ...control, binding: 'parameter' }, values, t('generationCommon.parameters.auto'))
+    if (control.type === 'boolean') return t(value === 'true' ? 'onboardingProviders.workspace.capability.editor.booleanTrue' : 'onboardingProviders.workspace.capability.editor.booleanFalse')
+    return control.key === 'duration' && admitNumber(value) !== undefined ? t('generationCommon.parameters.secondsValue', { value }) : translateModelDisplayText(value)
+  }, [t])
+  const previous = useRef({ controls, meta })
   const [recent, setRecent] = useState<ReturnType<typeof adjustment>>()
+  const [left, setLeft] = useState<{ modeId: string | undefined; model: string; lines: NotCarried[] }>()
   useEffect(() => {
-    const before = previous.current
-    previous.current = meta
+    const { controls: earlier, meta: before } = previous.current
+    previous.current = { controls, meta }
+    const lines = before !== meta ? notCarried({ controls: earlier, meta: before }, controls, meta, shown) : undefined
+    if (lines) { setLeft({ ...modeOf(meta), lines }); setRecent(undefined); return }
     const changed = before !== meta && adjustment(controls, before, meta)
     if (changed) setRecent(changed)
     else if (recent) {
@@ -38,7 +72,7 @@ export function useParameterAdjustment(
       const stillApplies = adjustment(controls, { ...meta, [key]: recent.from })
       if (admitNumber(meta[key]) !== recent.to || stillApplies?.control.key !== key || stillApplies.to !== recent.to) setRecent(undefined)
     }
-  }, [controls, meta, recent])
+  }, [controls, meta, recent, shown])
   // 旧卡打开时不会触发断线手势。没有参考视频时不能拿尚未选过的自动档生成。
   for (const control of controls) {
     const blocked = isVoiceVideoOutput(control) && videoOutputState(control, meta).blocked
@@ -48,6 +82,19 @@ export function useParameterAdjustment(
     return { control, text, notice, pending: true }
   }
   const pending = adjustment(controls, meta)
+  const { model, modeId } = modeOf(meta)
+  // 他又改过的那一项、又换过的方式，那句话就不成立了。
+  const lines = left?.model === model && left.modeId === modeId ? left.lines.filter(({ now, to }) => !now || shown(now, meta) === to) : []
+  if (!pending && lines.length) {
+    const texts = lines.map(({ was, from, to }) => t(to === undefined ? 'generationCommon.parameters.modeHasNoSetting' : 'generationCommon.parameters.adjustedValue',
+      { label: translateModelDisplayText(was.label), from, to }))
+    const notice = (
+      <div role="status" data-parameter-left-behind="" className="flex min-w-0 flex-col gap-y-1 text-caption leading-snug text-nomi-ink-80">
+        {texts.map((line) => <span key={line}>{line}</span>)}
+      </div>
+    )
+    return { control: lines[0].now ?? lines[0].was, text: texts.join(' '), notice, pending: false }
+  }
   const current = pending ?? recent
   if (!current) return null
   const { control, from, to } = current

@@ -57,7 +57,7 @@ describe('resolveModelParams / existing policies', () => {
   })
 
   it('resets only previous stored keys, fills target defaults, and preserves unrelated meta', () => {
-    expect(parametersAfterModelSwitch(controls, { duration: 20, quality: 'bad', old: 1, keep: 2 }, ['duration', 'quality', 'old']).params)
+    expect(parametersAfterModelSwitch(controls, { duration: 20, quality: 'bad', old: 1, keep: 2 }, ['duration', 'quality', 'old'].map(key => ({ key, storedKeys: [key], aspect: false }))).params)
       .toEqual({ keep: 2, duration: 6, quality: '720p', steps: 5, sound: false })
   })
 
@@ -69,6 +69,24 @@ describe('resolveModelParams / existing policies', () => {
       { key: 'steps', from: '5', to: 8, reason: 'reset', details: {} },
     ] })
     expect(parametersAfterModeSwitch(old, next, { steps: 10, keep: 1 }).params).toEqual({ steps: 10, keep: 1 })
+  })
+
+  it('transfers the same selection across a declared mode key change and retires the old key', () => {
+    const resolution: ModelParameterControl = { key: 'resolution', label: 'Resolution', type: 'select', options: ['1K', '2K', '4K'].map(value => ({ value, label: value })), defaultValue: '2K' }
+    const nextResolution = { ...resolution, key: 'resolution_type', defaultValue: '1K' }
+    const duration = controls[0]!
+    const nextDuration = { ...duration, key: 'durationSeconds', defaultValue: 4 }
+    expect(parametersAfterModeSwitch([resolution, duration], [nextResolution, nextDuration], { resolution: '4K', duration: 12, videoDuration: 17, keep: 1 }).params)
+      .toEqual({ resolution_type: '4K', durationSeconds: 12, videoDuration: 17, keep: 1 })
+    expect(parametersAfterModeSwitch([resolution, duration], [nextResolution, nextDuration], { resolution: '2K', duration: 6 }).params)
+      .toEqual({ resolution_type: '1K', durationSeconds: 4 })
+  })
+
+  it('retains an explicit aspect across a shape key change', () => {
+    const size: ModelParameterControl = { key: 'size', label: 'Aspect', type: 'select', options: ['1:1', '9:16', '16:9'].map(value => ({ value, label: value })), defaultValue: '1:1' }
+    const ratio = { ...size, key: 'ratio', defaultValue: '16:9' }
+    expect(parametersAfterModeSwitch([size], [ratio], { size: '1:1', aspect_ratio: '1:1' }, { explicitAspect: true }).params)
+      .toEqual({ ratio: '1:1', aspect_ratio: '1:1' })
   })
 
   it('keeps encoded legacy defaults opaque, including their stored aliases', () => {

@@ -112,14 +112,14 @@ describe('① 镜头卡底栏：选 APIMart 那条 → 镜头的 (modelKey, mode
 })
 
 describe('③ 锚行模型框：两家同名模型是两个可区分的选项，选 APIMart 写 apimart', () => {
-  function renderAnchor(anchor: PlanAnchor) {
+  function renderAnchor(anchor: PlanAnchor, modelOptions = OPTIONS) {
     const onUpdate = vi.fn()
     renderToStaticMarkup(createElement(StoryboardAnchorRow, {
       runtime: {
         anchor, node: null, visual: true, displayUrl: null, referenceUrl: null, generating: false, failed: false, recoverable: false,
         errorMessage: null, progressPercent: null, locked: false, referencedByCount: 0,
       },
-      aspect: '16:9', modelOptions: OPTIONS, onUpdate: edit => { onUpdate(edit(anchor)); return anchor },
+      aspect: '16:9', modelOptions, onUpdate: edit => { onUpdate(edit(anchor)); return anchor },
       onChangeKind: () => {}, onRemove: () => {}, onGenerate: () => {}, onRegenerate: () => {}, onToggleFrozen: () => {},
     }))
     return { onUpdate, select: findSelect(i18n.t('generationCommon.parameters.model')) }
@@ -140,6 +140,15 @@ describe('③ 锚行模型框：两家同名模型是两个可区分的选项，
     const apimartRow = select.options.find((option) => option.label === 'GPT Image 2')!
     select.onChange(apimartRow.value)
     expect(onUpdate.mock.calls[0]![0]).toMatchObject({ modelKey: 'gpt-image-2', modelVendor: 'apimart' })
+  })
+
+  it('mode menu uses the same parameter switch as the shot: a Nano Banana 3 Ext edit-only value retires', () => {
+    const nano = { value: 'gemini-nano-banana-3-ext', modelKey: 'gemini-nano-banana-3-ext', label: 'Nano Banana 3 Ext', vendor: 'apimart', kind: 'image' } as ModelOption
+    const { onUpdate } = renderAnchor(anchor({ modelKey: nano.modelKey, modelVendor: nano.vendor, modeId: 'i2i', params: { media_resolution: 'ultra_high', resolution: '2K', aspect_ratio: '9:16' } }), [nano])
+    const modeSelect = findSelect(i18n.t('generationCommon.modeMenu.heading'))
+    expect(modeSelect.value).toBe('i2i')
+    modeSelect.onChange('t2i')
+    expect(onUpdate.mock.calls[0]![0]).toEqual({ modeId: 't2i', params: { resolution: '2K', aspect_ratio: '9:16' } })
   })
 
   it('锚存的是 (gpt-image-2, apimart)：回显 APIMart 那一行', () => {

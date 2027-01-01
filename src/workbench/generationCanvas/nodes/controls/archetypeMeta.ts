@@ -400,7 +400,7 @@ export function resolveHumanModeChoice(
   const recorded = readModePreference(archetype, rawMeta)
   const previous = archetypeModeById(specialized, recorded?.chosenBy === 'human' ? recorded.modeId : previousModeId ?? recorded?.modeId)
   const modeChanged = previous.id !== mode.id
-  const defaults = modeChanged ? parametersAfterModeSwitch(previous.params, mode.params, meta, meta[ASPECT_EXPLICIT_META_KEY] === true) : { params: meta, changes: [] }
+  const defaults = modeChanged ? parametersAfterModeSwitch(previous.params, mode.params, meta, { explicitAspect: meta[ASPECT_EXPLICIT_META_KEY] === true }) : { params: meta, changes: [] }
   const numeric = modeChanged ? resolveParameterBounds(mode.params, defaults.params, undefined, 'numeric') : defaults
   const next = withHumanModePreference(numeric.params, archetype.id, mode.id)
   const selected = variantId ? { ...next, archetype: { ...(next.archetype as object), variantId } } : next

@@ -9,6 +9,7 @@ import {
   shouldUseVideoFrameSlotFallback,
   toAspectSeedControl,
   parameterControlChangePatch,
+  resetNodeParameters,
   type DynamicModelControl,
 } from './parameterControlModel'
 import { parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
@@ -105,6 +106,15 @@ describe('videoAspectDefaultPatch（2026-07-17：视频首选 16:9 / 输入全�
 // 2026-08-20：原先这里测的是 buildComfyWorkflowImageUrlSlots——一个只认 firstFrame/lastFrame
 // 两个角色的 ComfyUI 特例。它已按 P1 删除：导入侧把**声明的每个**媒体输入都写成 type:'image-url'
 // 参数，于是通用的 buildImageUrlSlots 逐条出槽。下面测的就是这条通用路（群反馈 G2#421 的判据）。
+describe('resetNodeParameters', () => {
+  it('removes a declared legacy catalog key as well as its compatibility aliases on a manual model change', () => {
+    const previous: DynamicModelControl = { key: 'customResolution', label: 'Resolution', binding: 'resolution', options: ['1K', '2K'], defaultValue: '2K' }
+    const next: DynamicModelControl = { key: 'resolution', label: 'Resolution', binding: 'resolution', options: ['720p', '1080p'], defaultValue: '720p' }
+    expect(resetNodeParameters({ customResolution: '2K', resolution: '2K', videoResolution: '2K', keep: 1 }, [previous], [next]).params)
+      .toEqual({ resolution: '720p', videoResolution: '720p', keep: 1 })
+  })
+})
+
 describe('buildImageUrlSlots — ComfyUI 导入工作流按声明逐条出槽', () => {
   const comfyMeta = (parameters: Array<{ key: string; label: string; type: string }>) => ({ parameters })
 
