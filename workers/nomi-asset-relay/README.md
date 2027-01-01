@@ -11,15 +11,14 @@ This Worker is a bounded Nomi-owned fallback upload channel. Configured provider
 
 ## Deploy
 
-Create the bucket once, set a real `PUBLIC_BASE_URL` in `wrangler.toml` or the Cloudflare dashboard, then run:
+Create the bucket once, set a real `PUBLIC_BASE_URL` in `wrangler.json` or the Cloudflare dashboard, then run:
 
 ```sh
+cd workers/nomi-asset-relay
 wrangler r2 bucket create nomi-assets
 wrangler secret put RELAY_TOKEN
-wrangler deploy --config workers/nomi-asset-relay/wrangler.toml
+wrangler deploy
 ```
-
-Always pass `--config`: inside the Nomi repo `npx wrangler` resolves from the repo root and would pick up the root `wrangler.json` (the marketing site Worker) instead of this one. Run `wrangler deploy --dry-run --config …` first and check that the bindings list `env.ASSETS (nomi-assets)`.
 
 The published desktop build uses the public relay URL without asking users for a token. Enable it with `PUBLIC_UPLOAD_ENABLED=true`; the private `RELAY_TOKEN` remains only for administrators and self-hosted installations. Configure the optional rate-limit binding before enabling public mode.
 

@@ -196,7 +196,7 @@ jobs:
             eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
-      # 官网短末行门岗（check:site 的 check-site-orphan-lines）要真浏览器排版。
+      # 官网短末行门岗（ci:site 的 check-site-orphan-lines）要真浏览器排版。
       - name: Install Chromium for site orphan-line gate
         id: chromium
         run: bash scripts/ci-install-chromium.sh
@@ -721,7 +721,7 @@ jobs:
         run: sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk'
       - name: Design lab orphan lines
         id: orphan
-        run: pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: pnpm run ci:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
   dependency-audit:
     name: Dependency audit

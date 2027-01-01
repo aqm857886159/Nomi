@@ -102,7 +102,7 @@ export function assertNoSecretOnDisk(dir, secrets) {
   if (hits.length) throw new Error(`key 泄漏进了证据目录（${hits.length} 个文件）：${redact(hits.join('、'), secrets)}——立即删掉这些文件并更换这把 key`)
 }
 
-// 首页的 APIMart 快捷入口只在没有账号时出现，混合接入必须先走它。名单和替身共用产品种子。
+// 首页按当前可接入平台显示快捷行，混合接入逐次读界面。名单和替身共用产品种子。
 const { APIMART_VENDOR_SEED } = tsxRequire('../../electron/catalog/apimartVendor.ts', import.meta.url)
 const { METASO_VENDOR_SEED } = tsxRequire('../../electron/catalog/metasoVendor.ts', import.meta.url)
 const { AGNES_VENDOR_SEED } = tsxRequire('../../electron/catalog/agnesVendor.ts', import.meta.url)
@@ -161,14 +161,15 @@ async function connectThroughVisibleUi(win, vendorKey, apiKey, want, stopAfterSa
     await home.waitFor({ state: 'visible', timeout: STEP_MS })
     const keyPage = win.locator(`[data-key-only-vendor="${vendorKey}"]`).first()
     const connectPage = win.locator('[data-apimart-connect-page]').first()
-    if (vendorKey !== ENV_KEY_VENDOR) {
+    const direct = home.locator(`[data-model-home-available="${vendorKey}"]`).first()
+    if (await direct.isVisible()) {
+      await direct.click({ timeout: STEP_MS })
+      await connectPage.or(keyPage).first().waitFor({ state: 'visible', timeout: STEP_MS })
+    } else {
       await home.locator('[data-model-home-action="other-ways"]').click({ timeout: STEP_MS })
       await win.locator('[data-model-home-action="more-builtin"]').click({ timeout: STEP_MS })
       await win.locator(`[data-builtin-platform="${vendorKey}"]`).click({ timeout: STEP_MS })
       await keyPage.waitFor({ state: 'visible', timeout: STEP_MS })
-    } else {
-      await home.locator(`[data-model-home-available="${ENV_KEY_VENDOR}"]`).first().click({ timeout: STEP_MS })
-      await connectPage.or(keyPage).first().waitFor({ state: 'visible', timeout: STEP_MS })
     }
     if (vendorKey === ENV_KEY_VENDOR && await connectPage.isVisible()) {
       const keyInput = connectPage.locator('#apimart-connect-key-input').first()

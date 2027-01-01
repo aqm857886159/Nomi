@@ -995,6 +995,9 @@ describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemi
   const work = '把设置页的快捷键清单做出来。'
   const gemini = '为什么不给 Gemini：合之前最后一眼'
   const whom = '照谁做：不适用，修毛病'
+  const dir = makeTempDir('whom-')
+  fs.mkdirSync(path.join(dir, '资料/某页'), { recursive: true })
+  fs.writeFileSync(path.join(dir, '资料/某页/照谁做.md'), '样子')
   const run = (tool_input, hook = HOOK) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_name: 'Agent', tool_input }), encoding: 'utf8' })
   test('空着：两条都拦，拦下的话里给出两行的样子', () => {
     const result = run({ prompt: work })
@@ -1010,8 +1013,17 @@ describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemi
   })
   test('好理由放行', () => {
     for (const why of ['合之前最后一眼', '要我签字', '它们两轮没过', '已经第三轮了', '要听他本人的录音', '只差推送']) {
-      assert.deepEqual(checker.dispatchAnswerProblems(`为什么不给 Gemini：${why}\n照谁做：资料/某页/照谁做.md`), [], why)
+      assert.deepEqual(checker.dispatchAnswerProblems(`为什么不给 Gemini：${why}\n照谁做：资料/某页/照谁做.md`, undefined, [dir]), [], why)
     }
+  })
+  test('写成文件链接的真路径放行', () => {
+    const file = path.join(dir, '资料/某页/照谁做.md')
+    assert.deepEqual(checker.dispatchAnswerProblems(`${gemini}\n照谁做：[照谁做.md](file://${file})（校验过）`), [])
+  })
+  test('填一个不存在的照谁做路径：拦，说出是哪个文件（01-01 Mac2 复跑放过了）', () => {
+    const out = checker.dispatchAnswerProblems(`${gemini}\n照谁做：missing/照谁做.md`)
+    assert.equal(out.length, 1)
+    assert.match(out[0], /missing\/照谁做\.md」这个文件不存在/)
   })
   test('写额度用完：当场量，剩不到 5% 才认；还有、量不出来都拦；没写额度的不去量', () => {
     const say = (why) => `为什么不给 Gemini：${why}\n${whom}`

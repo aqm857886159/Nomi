@@ -28,9 +28,9 @@ export function referenceModeWrite(shot, option, modeId) {
   captured.reference = null
   renderRow(shot, option, { onUpdate: edit => { patch = edit(shot); return { ...shot, ...patch } } })
   if (!captured.reference?.canSwitchMode) throw new Error('reference mode switch not offered')
-  captured.reference.onEdit(() => ({ modeId }))
+  const receipt = captured.reference.onEdit(() => ({ modeId }))
   if (!patch) throw new Error('reference mode callback did not write')
-  return patch
+  return { patch, receipt }
 }
 export function renderRow(shot, option, extra = {}) {
   return renderToStaticMarkup(React.createElement(HeadlessMantineProvider, null, React.createElement(StoryboardShotRow, {

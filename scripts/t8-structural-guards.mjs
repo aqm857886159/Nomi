@@ -190,7 +190,7 @@ export const MODEL_IDENTITY_FROZEN_ALLOWLIST = Object.freeze({
 export const MODEL_IDENTITY_MESSAGE =
   '模型身份唯一键是 (vendor, modelKey)：在多供应商并存层（src/workbench、src/config）声明 modelKey / modelAlias 的接口、类型字面量或函数参数，必须同时声明供应商字段（vendor / vendorKey / modelVendor / providerKey / provider）。'
 
-function staticKeyName(key, computed = false) {
+export function staticKeyName(key, computed = false) {
   if (!key) return null
   if (key.type === 'Identifier' && !computed) return key.name
   if (key.type === 'Literal' && typeof key.value === 'string') return key.value
@@ -283,7 +283,7 @@ const GIT_NETWORK_SUBCOMMANDS = new Set(['fetch', 'ls-remote', 'pull', 'clone'])
 export const SCRIPT_NETWORK_RETRY_FIX_HINT =
   '读：execGhReadSync / fetchWithRetry / retryTransient 包住；写：execGhWriteSync（只试一次）。见 scripts/lib/transientRetry.mjs'
 
-function unwrapTsExpression(node) {
+export function unwrapTsExpression(node) {
   let current = node
   while (
     current

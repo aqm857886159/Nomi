@@ -79,13 +79,15 @@ describe("Catalog reference projection", () => {
       fetchImpl: vi.fn(),
     });
     const reference = { assetId: "asset-1", contentHash: "a".repeat(64), version: 1, kind: "image" as const };
-    const body = provider.buildRequest(input({
+    const request = (duration: number) => input({
       modelId: "doubao-seedance-2.0",
       mode: "image_to_video",
       references: [reference],
       referenceUrls: approvedUrls([[reference, "https://cdn.example/character.png"]]),
-      parameters: { duration: 3 },
-    }));
+      parameters: { duration },
+    });
+    expect(() => provider.buildRequest(request(3))).toThrow(/duration/);
+    const body = provider.buildRequest(request(4));
     // 2026-09-21 更正（NEW-1）：这条 mapping 的 body **同时**声明 image_urls 与 image_with_roles
     // （官方互斥，由档案模式区分）。旧口径「通道由 mapping 决定」在这里答不出来，于是无条件选了
     // image_with_roles——手动路同一张图走的却是 image_urls。没有 modeId = 没有模式 = 扁平族键。
@@ -101,14 +103,16 @@ describe("Catalog reference projection", () => {
       fetchImpl: vi.fn(),
     });
     const reference = { assetId: "asset-1", contentHash: "a".repeat(64), version: 1, kind: "image" as const, role: "first_frame" as const };
-    const body = provider.buildRequest(input({
+    const request = (duration: number) => input({
       modelId: "doubao-seedance-2.0",
       mode: "image_to_video",
       modeId: "firstlast",
       references: [reference],
       referenceUrls: approvedUrls([[reference, "https://cdn.example/character.png"]]),
-      parameters: { duration: 3 },
-    }));
+      parameters: { duration },
+    });
+    expect(() => provider.buildRequest(request(3))).toThrow(/duration/);
+    const body = provider.buildRequest(request(4));
     expect(body).toMatchObject({ image_with_roles: [{ url: "https://cdn.example/character.png", role: "first_frame" }] });
     expect(body).not.toHaveProperty("image_urls");
   });
@@ -227,12 +231,17 @@ describe("引擎 B 取产物：合同字段回显的参考图不当产物（V-12
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ code: 200, data: [{ status: "submitted", task_id: "echo-task" }] }), { status: 200 }));
     return createProvider({ vendorKey: "v1213", catalogReader: () => state, resolveConnection: () => ({ apiKey: "synthetic" }), fetchImpl: fetchImpl as unknown as typeof fetch });
   }
-  const semantic = (imageUrls: string[]) => input({
+  // 合成渠道使用通用档 3、5、10 秒。另有真实渠道的 4 秒用例，不能把它的范围借给这里。
+  const semantic = (imageUrls: string[], duration = 5) => input({
     providerId: "v1213", modelId: "kling-v3", mode: "image_to_video",
     references: [{ assetId: "synthetic-ref", contentHash: "c".repeat(64), version: 1, kind: "image", role: "character" }],
-    parameters: { duration: 4, imageUrls },
+    parameters: { duration, imageUrls },
   });
-  const context = (imageUrls: string[]) => ({ modelId: "kling-v3", mode: "image_to_video", parameters: { duration: 4, imageUrls } });
+  const context = (imageUrls: string[]) => ({ modelId: "kling-v3", mode: "image_to_video", parameters: { duration: 5, imageUrls } });
+
+  it("通用档案不能把旧的 4 秒擅自改成 5 秒后发送", () => {
+    expect(() => echoContractProvider().buildRequest(semantic([REF], 4))).toThrow(/duration/);
+  });
 
   it.each([REF, BARE_REF])("同一进程提交过：提交时发出去的参考地址被记住，合同位置回显它 → 不落产物（%s）", async (ref) => {
     const provider = echoContractProvider();

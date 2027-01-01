@@ -291,13 +291,22 @@ export function controlValueToString(value: unknown): string {
 }
 
 export function dropdownFallbackChange(control: ModelParameterControl, meta: Record<string, unknown>) {
-  if (control.type !== 'select' || control.defaultValue === undefined || !(control.key in meta)) return undefined
-  const { changes } = resolveModelParams({ controls: [control], intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } })
+  if ((control.type !== 'select' && control.type !== 'number') || !(control.key in meta)) return undefined
+  const { changes } = resolveModelParams({ controls: [control], intent: {}, previousParams: meta, policy: { author: '人手', invalid: '按范围就近调整' } })
   return changes.find((change) => change.to !== undefined)
 }
 
+/** 原声需要视频。只有档案明确声明了参考限制时才拦，不能按同名参数猜其他渠道的语义。 */
+export function missingOriginalAudio(control: DynamicModelControl, meta: Record<string, unknown>): boolean {
+  return isParameterControl(control) && control.key === 'audio_setting' && meta[control.key] === 'origin'
+    && Boolean(control.optionConstraints?.some(rule => 'slotEmpty' in rule.when && rule.when.slotEmpty === 'video_ref'))
+    && dropdownFallbackChange(control, meta)?.to === 'auto'
+}
+
 export function controlInitialValue(control: ModelParameterControl, meta: Record<string, unknown>): string {
-  const current = dropdownFallbackChange(control, meta)?.to ?? meta[control.key]
+  // 缺参考时原选项不能发。高亮尚未采用的唯一备选会让单选按钮吃掉这次点击。
+  const requiresSlot = control.type === 'select' && control.optionConstraints?.some(rule => 'slotEmpty' in rule.when)
+  const current = requiresSlot ? meta[control.key] : dropdownFallbackChange(control, meta)?.to ?? meta[control.key]
   if (typeof current !== 'undefined') return controlValueToString(current)
   if (typeof control.defaultValue !== 'undefined') return controlValueToString(control.defaultValue)
   const firstOption = control.options[0]

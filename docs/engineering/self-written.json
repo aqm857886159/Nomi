@@ -2353,6 +2353,14 @@
       "reason": "画布事件：主进程改了盘上的画布，把改前改后的差别记成我们自己的画布事件（卡片、连线、组）"
     },
     {
+      "path": "electron/projects/caseProjectContent.ts",
+      "reason": "案例副本必须同时保留分镜、画布各版产物、参考快照与时间轴的归属，所有素材指回新项目"
+    },
+    {
+      "path": "electron/projects/prepareCaseProject.ts",
+      "reason": "案例专用独立副本在首次打开前只写已核准的素材及新项目主备，检查版本和原生表后交给工作区"
+    },
+    {
       "path": "electron/projects/projectCanvasWrite.ts",
       "reason": "项目库：目录、最近项目与项目身份"
     },
@@ -10084,6 +10092,30 @@
       ],
       "whyNotIntegrated": "领域约束：这里没有通用机制，只有 Nomi 的 Agent 入口规则——脸不算待确认、胶囊只在待确认且放得下且面板没开时出、未读不含待确认那几条、角标封顶 9+，全部来自 2026-11-22 NomiEntryTopbar 板拍板（docs/plan/2026-11-22-nomi-entry-topbar.md）；纯规则在 nomiEntryLook.ts，本文件只把现成的 zustand 仓与 i18n 接到这套规则上。顶栏、设计实验室、形态探针共用这一份，不各算各的。",
       "revisitWhen": "顶栏出现第二个要按 Agent 状态变长相的入口（那时把入口数据层并成共用的一份），或常驻 Agent 的角标投影换成别的状态来源时"
+    },
+    {
+      "id": "generation-parameter-adjustment",
+      "capability": "画布与分镜参数行的改动说明。拿已保存原值、这次实际可选档和对应报价区分旧项目待采用与主动换档后的反馈。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/controls/useParameterAdjustment.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用参数行已有的建议值，按这次可选范围说明变更",
+          "source": "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts:293"
+        },
+        {
+          "name": "Mantine usePrevious 在渲染时返回上一个值",
+          "source": "https://mantine.dev/hooks/use-previous/"
+        },
+        {
+          "name": "沿用 React useRef 在提交后的 effect 里读上次已提交的项目参数，按钮复用 WorkbenchButton",
+          "source": "https://react.dev/reference/react/useRef"
+        }
+      ],
+      "whyNotIntegrated": "旧项目即使尚无上一帧也要显示原数、建议和费用，只有主动采用才能写回。换档后价格异步返回，说明必须随新价保留，用户另选、撤销或切到不再适用的范围时再清掉。只读前一帧无法判断这两种状态，原数和建议仍由参数行与模型约束提供。",
+      "revisitWhen": "画布和分镜可直接在参数行读取同一份带有效期的编辑结果及原值时，删去本地对比，直接呈现结果。"
     },
     {
       "id": "variant-axis-live-of-row-hook",

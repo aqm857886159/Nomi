@@ -88,6 +88,18 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
         }
       })
     }
+    for (const reel of document.querySelectorAll('[data-reel]')) {
+      const current = () => {
+        const index = Array.from(reel.querySelectorAll('input')).findIndex((input) => input.checked)
+        return reel.querySelectorAll('[data-reel-slide]')[index]?.querySelector('[data-film-frame]')
+      }
+      reel.querySelector('[data-reel-sound]')?.addEventListener('click', () => openFilm(current(), true))
+      reel.querySelector('[data-reel-pause]')?.addEventListener('click', () => {
+        const video = current()?.querySelector('video')
+        if (!video) return
+        if (video.paused) { delete video.dataset.held; video.play().catch(() => {}) } else { video.dataset.held = '1'; video.pause() }
+      })
+    }
     const params = new URLSearchParams(window.location.search)
     const firstFrame = filmFrames[0]
     const wantFilm = firstFrame && firstFrame.dataset.filmSrc && (params.get('film') === '1' || window.location.hash === '#film')

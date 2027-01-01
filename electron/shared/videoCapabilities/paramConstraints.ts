@@ -25,7 +25,34 @@ import type { ArchetypeMode, ModelParameterControl } from "./types";
 
 /** 在一组档位里取离 `wanted` 最近的那个（档位非空时才有意义）。 */
 export function nearestNumber(wanted: number, values: readonly number[]): number {
-  return values.reduce((nearest, value) => (Math.abs(value - wanted) < Math.abs(nearest - wanted) ? value : nearest), values[0]!);
+  return values.reduce((nearest, value) => {
+    const distance = Math.abs(value - wanted);
+    const best = Math.abs(nearest - wanted);
+    return distance < best || (distance === best && value < nearest) ? value : nearest;
+  }, values[0]!);
+}
+
+/** 含自动档或数字串档位的下拉，也要守住数值边界。 */
+export function hasNumericBounds(control: ModelParameterControl): boolean {
+  return control.type === "number" || (control.type === "select" && control.options.some(option => admitNumber(option.value) !== undefined));
+}
+
+/** 只替有数值距离的档位找邻居。保留声明里的类型和小数精度，不把「自动」算成可比较的数字档。 */
+export function nearestParameterValue(control: ModelParameterControl, stored: unknown): string | number | undefined {
+  const wanted = admitNumber(stored);
+  if (wanted === undefined) return undefined;
+  if (control.options.length) {
+    const tiers = control.options.flatMap(({ value }) => {
+      const n = admitNumber(value);
+      return n === undefined || n === control.autoValue ? [] : [n];
+    });
+    if (!tiers.length) return undefined;
+    const selected = nearestNumber(wanted, tiers);
+    const raw = control.options.find(option => admitNumber(option.value) === selected)?.value;
+    return typeof raw === "string" ? raw : selected;
+  }
+  if (control.type !== "number" || Object.is(wanted, control.autoValue)) return undefined;
+  return Math.max(control.min ?? -Infinity, Math.min(control.max ?? Infinity, wanted));
 }
 
 /** 一个参数的合法取值范围：枚举档位（`enum` 非空）或连续区间。 */
