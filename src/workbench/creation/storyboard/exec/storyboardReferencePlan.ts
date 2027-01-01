@@ -209,8 +209,8 @@ function referenceTargetOnCanvas(shot: PlanShot, node: GenerationCanvasNode, mod
   return { ...shot, prompt, referenceBindings }
 }
 
-/** 外部按整份方案调用；单镜计算由同一计划调用。 */
-export function autoReferenceShot(
+/** 单镜计算只由整份方案调用，按实际画布输入保护用户编辑。 */
+function autoReferenceShot(
   shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [],
   defaults: StoryboardModelDefaults = {}, node?: GenerationCanvasNode,
   canvasPrompts?: Map<string, CanvasPromptEdit>,
