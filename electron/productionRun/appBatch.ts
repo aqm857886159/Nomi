@@ -6,11 +6,11 @@ import type { TaskRequest, TaskResult } from "../runtime";
 import type { BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
 import { appIntent, AppTaskAlreadyClaimedError, settleOrder, type AppOrderOutcome } from "./appOrder";
-import { askForAppBatch, type AppBatchLine, type AppBatchOrigin } from "./appSpendDecision";
+import { askForAppBatch, quoteAppBatch, type AppBatchLine, type AppBatchOrigin } from "./appSpendDecision";
 import { stoppableAdmission, type TaskAdmission } from "./runApprovedAdmission";
 import { SubmissionDeclinedError, type SubmissionIntentReceipt } from "./submissionIntent";
 
-export type AppBatchOrder = AppBatchLine & {
+export type AppBatchOrder = Omit<AppBatchLine, "intentId"> & {
   /** 请求模板之外、决定「是不是同一单」的东西：素材的内容指纹、抽哪几秒的帧。 */
   basis: readonly string[];
   /** 他点名要重来的这一单：上次答过也再发一次。 */
@@ -40,33 +40,46 @@ function keptAnswer(order: AppBatchOrder, receipt: SubmissionIntentReceipt | nul
   return reply?.status === "succeeded" && order.readable(reply) ? reply : undefined;
 }
 
-/** 翻旧账、报价、问他。没点头 = null，一单都不发。 */
-export async function openAppBatch(input: {
+type AppBatchPlan = {
   scope: readonly string[];
   orders: readonly AppBatchOrder[];
-  origin: AppBatchOrigin;
-  projectId: string;
-  projectName?: string;
-  nodeId: string;
   signal: AbortSignal;
-  /** 这次要发几单（问他之前就知道）；真过了闸的一单一单报。 */
-  count: { quoted: (calls: number) => void; admitted: () => void };
-  run: (payload: { vendor: string; request: TaskRequest }, admission: TaskAdmission, options: { idempotencyKey: BoundIdempotencyKey }) => Promise<TaskResult>;
-}): Promise<AppBatch | null> {
-  const { signal } = input;
+};
+
+async function readAppBatch(input: AppBatchPlan) {
   const entries = new Map<string, Entry>();
   for (const [index, order] of input.orders.entries()) {
     if (index % LOOKUPS_PER_TURN === LOOKUPS_PER_TURN - 1) await new Promise<void>((resolve) => { setImmediate(resolve); });
+    input.signal.throwIfAborted();
     const intent = appIntent([...input.scope, JSON.stringify([order.vendorKey, order.modelKey, order.approved, order.basis])]);
     const receipt = intent.read();
     const kept = keptAnswer(order, receipt);
     entries.set(order.key, { order, intent, ...(kept ? order.again ? { refusedAttempt: receipt?.attemptId } : { kept } : {}) });
   }
-  const unanswered = [...entries.values()].filter((entry) => !entry.kept).map((entry) => entry.order);
+  const unanswered = [...entries.values()].filter((entry) => !entry.kept).map(({ order, intent }) => ({ ...order, intentId: intent.intentId }));
+  return { entries, unanswered };
+}
+
+export async function previewAppBatch(input: AppBatchPlan) {
+  return quoteAppBatch((await readAppBatch(input)).unanswered).preview;
+}
+
+/** 翻旧账、报价、问他。没点头 = null，一单都不发。 */
+export async function openAppBatch(input: AppBatchPlan & {
+  origin: AppBatchOrigin;
+  projectId: string;
+  projectName?: string;
+  nodeId: string;
+  resumeQuoteId?: string;
+  /** 这次要发几单（问他之前就知道）；真过了闸的一单一单报。 */
+  count: { quoted: (calls: number) => void; admitted: () => void };
+  run: (payload: { vendor: string; request: TaskRequest }, admission: TaskAdmission, options: { idempotencyKey: BoundIdempotencyKey }) => Promise<TaskResult>;
+}): Promise<AppBatch | null> {
+  const { entries, unanswered } = await readAppBatch(input);
   input.count.quoted(unanswered.length);
+  const { signal, origin, projectId, projectName, nodeId, resumeQuoteId } = input;
   signal.throwIfAborted();
-  const { origin, projectId, projectName, nodeId } = input;
-  const agreement = await askForAppBatch({ origin, projectId, ...(projectName ? { projectName } : {}), nodeId, lines: unanswered, signal });
+  const agreement = await askForAppBatch({ origin, projectId, ...(projectName ? { projectName } : {}), nodeId, lines: unanswered, resumeQuoteId, signal });
   if (!agreement) return null;
 
   let broken: Error | null = null;

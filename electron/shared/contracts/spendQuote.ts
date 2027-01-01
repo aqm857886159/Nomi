@@ -1,5 +1,9 @@
 import type { TaskRequest } from '../../taskTypes'
 import type { VendorPricePreview, VendorPriceRequest } from './vendorPricePreview'
+import type { PriceTotals } from './vendorPriceTotals'
+
+/** 继续拆：镜数只含还要读的画面，价格也含还要做的转写。引用绑定整批未答请求及各自的报价。 */
+export type DeconstructionQuote = Readonly<{ quoteId: string; shotCount: number; totals: PriceTotals }>
 
 /**
  * 一次会真正发出去的付费调用：报价按它的请求算（价目主人 `quoteFinalRequest`，和发送键同一个函数）。

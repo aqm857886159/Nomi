@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { quoteFinalRequest, quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { localAssetUrl } from "../assets/assetPaths";
 import { waitForGenerationGateAnswer } from "../capabilityCore/generationGateWait";
@@ -10,10 +11,12 @@ import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromptExtraction";
 import { SCRIPT_TRIAL_SPEND_INTENT, UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
 import { priceStillApproved } from "../shared/contracts/shotPricingRule";
-import { sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
+import { priceTotalsForDisplay, sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
+import type { DeconstructionQuote } from "../shared/contracts/spendQuote";
 import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { approvedRequestDigest } from "./runApprovedAdmission";
+import { productionGenerationPayloadHash } from "./productionGenerationAuthorization";
 import { ledgerShotPriceOf } from "./shotPricing";
 
 export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
@@ -66,6 +69,7 @@ export type AppBatchOrigin = { kind: "nomi-ui-click" } | { kind: "remote" };
 
 /** 一批里的一单：点头时就定死的那份请求，还没做出来的文件（帧、音轨）放一个声明过的占位。 */
 export type AppBatchLine = {
+  intentId: string;
   key: string;
   role: "vision" | "transcribe";
   vendorKey: string;
@@ -88,6 +92,25 @@ export type BatchAgreement = {
 const orderDigest = ({ vendor, model, kind, prompt, params, source }: AppSpendRequest) =>
   approvedRequestDigest({ vendor, request: { model, kind, prompt, params, source } });
 
+const quoteOf = (line: AppBatchLine, request: TaskRequest, catalog: CatalogView) =>
+  quoteSpendLine({ vendorKey: line.vendorKey, modelKey: line.modelKey, request }, catalog);
+
+const priceChanged = () => new PreSendError("price-changed", "The price changed after it was approved; nothing further was sent");
+
+/** 预览与开单共用同一份逐单报价。用账本身份认素材、取帧和请求，不能只比合计。 */
+export function quoteAppBatch(pending: readonly AppBatchLine[]) {
+  const catalog = readCatalog("shared");
+  const quoted = new Map(pending.map((line) => [line.key, { line, quote: quoteOf(line, line.approved.requests[0], catalog) }]));
+  const entries = [...quoted.values()];
+  const lines = entries.map(({ quote }) => quote);
+  const preview: DeconstructionQuote = {
+    quoteId: productionGenerationPayloadHash(entries.map(({ line: { intentId, key, role }, quote }) => ({ intentId, key, role, quote }))),
+    shotCount: entries.filter(({ line }) => line.role === "vision").length,
+    totals: priceTotalsForDisplay(lines),
+  };
+  return { quoted, lines, preview };
+}
+
 /**
  * 一批只问一次：主窗口里起的、一共不超过 `DECONSTRUCT_ASK_ABOVE_CALLS` 次，那一下就是同意（和画布节点点 ↑ 一样）；
  * 超过了、或是外面的助手发起的，弹一张写明次数的卡。没点头 = null，一单都不发。
@@ -98,12 +121,11 @@ export async function askForAppBatch(input: {
   projectName?: string;
   nodeId: string;
   lines: readonly AppBatchLine[];
+  resumeQuoteId?: string;
   signal?: AbortSignal;
 }): Promise<BatchAgreement | null> {
-  const catalog = readCatalog("shared");
-  const quoteOf = (line: AppBatchLine, request: TaskRequest, now: CatalogView) => quoteSpendLine({ vendorKey: line.vendorKey, modelKey: line.modelKey, request }, now);
-  const quoted = new Map(input.lines.map((line) => [line.key, { line, quote: quoteOf(line, line.approved.requests[0], catalog) }]));
-  const lines = [...quoted.values()].map(({ quote }) => quote);
+  const { quoted, lines, preview } = quoteAppBatch(input.lines);
+  if (input.resumeQuoteId !== undefined && input.resumeQuoteId !== preview.quoteId) throw priceChanged();
   const [first] = input.lines;
   if (first && (input.origin.kind === "remote" || lines.length > DECONSTRUCT_ASK_ABOVE_CALLS)) {
     // 读图、转写各一行：卡上看到的就是拆解栏里选的，也是这一批真会叫的。
@@ -117,7 +139,7 @@ export async function askForAppBatch(input: {
       intent: "deconstruct", vendor: first.vendorKey, modelKey: first.modelKey, prompt: "",
       quote: { quoteId, lines, totals: sumPricesByUnit(lines) },
       // 只报这次还要读的镜头。已读过的已被滤掉，转写另算一次调用。
-      callCount: lines.length, shotCount: input.lines.filter((line) => line.role === "vision").length, legs,
+      callCount: lines.length, shotCount: preview.shotCount, legs,
     }) as Promise<{ confirmed?: boolean } | null>;
     const reply = await waitForGenerationGateAnswer(asked, input.signal, quoteId, requestRendererDecision);
     if (input.signal?.aborted || reply?.confirmed !== true) return null;
@@ -133,9 +155,11 @@ export async function askForAppBatch(input: {
       const { line, quote } = entryOf(key);
       const ours = localAssetUrl(input.projectId, "");
       const request = fillApprovedRequest(line.approved, { request: 0, values: files }, (_slot, file) => file.startsWith(ours));
-      if (!priceStillApproved(ledgerShotPriceOf(quote.price), ledgerShotPriceOf(quoteOf(line, request, readCatalog("shared")).price))) {
-        throw new PreSendError("price-changed", "The price changed after it was approved; nothing further was sent");
-      }
+      // 账本不把粗估记成确定金额。此时重报原模板来识别价目变化，避免把补齐文件才算出的价当成涨价。
+      const approved = ledgerShotPriceOf(quote.price);
+      const current = quoteOf(line, approved.known ? request : line.approved.requests[0], readCatalog("shared"));
+      const unchanged = approved.known ? priceStillApproved(approved, ledgerShotPriceOf(current.price)) : isDeepStrictEqual(quote, current);
+      if (!unchanged) throw priceChanged();
       const order: AppSpendRequest = { vendor: line.vendorKey, model: line.modelKey, kind: request.kind, prompt: request.prompt,
         params: request.extras ?? {}, source: { kind: "deconstruct", line: key } };
       issued.add(orderDigest(order));

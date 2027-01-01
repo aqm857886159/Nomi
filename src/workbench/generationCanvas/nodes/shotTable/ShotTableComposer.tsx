@@ -8,10 +8,12 @@ import type { DeconstructionShotTableDocument } from '../../../../../electron/sh
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
 import { ComposerAnchor } from '../composerAnchor'
+import type { DeconstructionQuote } from '../../../../../electron/shared/contracts/spendQuote'
+import { useSendCostUnit } from '../../spend/sendCostUnitStore'
 import { DeconstructModelPicker } from './DeconstructModelPicker'
 import { useDeconstructActions } from './deconstructLegChoice'
-import { cancelDeconstruction, deconstructToShotTable } from './factBridge'
-import { canRestartDeconstruction, deconstructionRunningText } from './deconstructionLifecycle'
+import { cancelDeconstruction, deconstructToShotTable, quoteRemainingShots } from './factBridge'
+import { canRestartDeconstruction, deconstructionResumeAction, deconstructionRunningText } from './deconstructionLifecycle'
 import { editShotTableFacts } from './shotTableActions'
 import { formatClock } from '../../../generation/list/generationListMediaFacts'
 
@@ -44,9 +46,11 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
   const running = table.source.status === 'running'
   // 选的模型用不了：不悄悄换、也不让拆（拆了等于花钱去撞一个已知用不了的模型）；「改用云端」只盖过转写腿，读图腿失效照样拦。
   const { vision, action, paused, stale, blockedReason, cloudBlocked } = useDeconstructActions(table.source, sourceAvailable)
-  const run = (transcribe?: 'cloud') => {
+  const priceChanged = table.source.failureKind === 'price-changed'
+  const actionTitle = !sourceAvailable ? t('shotTable.sourceVideoMissing') : blockedReason
+  const run = (transcribe?: 'cloud', resumeQuoteId?: string) => {
     withProjectAction((project) => {
-      void deconstructToShotTable(table.source.sourceNodeId, project, transcribe).catch((cause: unknown) => onError(describeOpaqueFailure(cause)))
+      void deconstructToShotTable(table.source.sourceNodeId, project, transcribe, resumeQuoteId).catch((cause: unknown) => onError(describeOpaqueFailure(cause)))
     })
   }
   const addColumn = async () => {
@@ -86,7 +90,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                   ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: formatClock(sourceSeconds) })
                   : t('shotTable.node.composerTitle', { title: table.source.title || t('shotTable.title') })}</span>
                 {/* 停用的那句就写在「怎么点」这一行里：点不了的时候不再教他点，底栏也不长高。 */}
-                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{running ? deconstructionRunningText(table.source, t) : paused ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
+                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{running ? deconstructionRunningText(table.source, t) : paused ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows || priceChanged ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
               </span>
             </div>
             <div className="h-px bg-nomi-line-soft" />
@@ -105,7 +109,8 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                   : canRestartDeconstruction(table.source.status)
                     && (action.kind === 'connect'
                       ? <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-connect-model" onClick={openApimartConnect}><IconPlugConnected />{t('shotTable.firstDemo.connect')}</WorkbenchButton>
-                      : <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction" disabled={action.disabled} title={!sourceAvailable ? t('shotTable.sourceVideoMissing') : blockedReason} onClick={() => run()}>{hasRows ? t('shotTable.retry') : t('shotTable.node.deconstruct')}</WorkbenchButton>)}
+                      : <StartButton nodeId={nodeId} resumeTable={priceChanged ? table : undefined} disabled={action.disabled}
+                          title={actionTitle} onStart={quoteId => run(undefined, quoteId)} hasRows={hasRows} />)}
               </span>
             </div>
             {stale && blockedReason && !paused && !running && <p role="status" data-testid="shot-table-model-stale" className="m-0 text-micro text-nomi-danger">{blockedReason}</p>}
@@ -113,5 +118,49 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
         )}
       </div>
     </ComposerAnchor>
+  )
+}
+
+type StartProps = Pick<Props, 'nodeId' | 'hasRows'> & {
+  resumeTable?: DeconstructionShotTableDocument
+  disabled: boolean
+  title?: string
+  onStart: (quoteId?: string) => void
+}
+
+/** 只有因涨价停下的表要先问价。换过模型、列或项目后的迟到回话不能覆盖它。 */
+function StartButton({ nodeId, resumeTable: table, disabled, title, onStart, hasRows }: StartProps): JSX.Element {
+  const { t, i18n } = useTranslation()
+  const [unit] = useSendCostUnit()
+  const [attempt, retry] = React.useReducer((n: number) => n + 1, 0)
+  const [answer, setAnswer] = React.useState<{ table: DeconstructionShotTableDocument; quote: DeconstructionQuote | null; error?: string }>()
+  React.useEffect(() => {
+    if (!table || disabled) return
+    const controller = new AbortController()
+    const { signal } = controller
+    withProjectAction(project => {
+      void quoteRemainingShots(nodeId, table, project, signal).then(quote => {
+        if (!signal.aborted && !project.signal.aborted) setAnswer({ table, quote })
+      }, error => {
+        if (!signal.aborted && !project.signal.aborted) setAnswer({ table, quote: null, error: describeOpaqueFailure(error) })
+      })
+    }, () => setAnswer({ table, quote: null }))
+    return () => controller.abort()
+  }, [nodeId, table, disabled, attempt])
+  const current = answer?.table === table ? answer : undefined
+  const action = current?.quote && deconstructionResumeAction(current.quote, i18n.language, unit, t)
+  const start = () => {
+    if (!table) onStart()
+    else if (action) onStart(action.resumeQuoteId)
+    else { setAnswer(undefined); retry() }
+  }
+  const label = table
+    ? action?.label ?? (current ? t('shotTable.node.retryQuote') : t('shotTable.node.quoting'))
+    : hasRows ? t('shotTable.retry') : t('shotTable.node.deconstruct')
+  return (
+    <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction"
+      disabled={disabled || Boolean(table && !current)} title={title || current?.error} onClick={start}>
+      {label}
+    </WorkbenchButton>
   )
 }
