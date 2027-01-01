@@ -63,6 +63,7 @@ const HOME_SHOT_SIZES = Object.freeze({
   'agent-connect': { width: 1280, height: 1024 },
   // Nomi 0.26.0 正式版深色界面。接入页英文说明换行较多，保留各自的真实高度。
   'step-connect': { width: 1136, height: 888, enHeight: 1016 },
+  'canvas-refs': { width: 2560, height: 1600 },
   'send-price': { width: 1225, height: 493 },
 })
 export const homeShot = (name, locale) => {

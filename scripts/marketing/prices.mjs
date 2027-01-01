@@ -31,20 +31,27 @@ export {
 } from './model-pricing.mjs'
 import { note } from './note.mjs'
 
-const apimart = rawSnapshot.vendors?.apimart
+export const GUIDE_RATE_VENDOR = 'apimart'
+const apimart = rawSnapshot.vendors?.[GUIDE_RATE_VENDOR]
 if (!apimart?.asOf || !apimart?.models) throw new Error('electron/catalog/priceSnapshot.json 缺少 vendors.apimart.asOf 或 models')
 /** APIMart 单价的核对日期，全站一个。 */
 export const PRICE_CHECKED = apimart.asOf
 /** 官方价、和价目快照里没有的那几行的核对日期。 */
 export const OFFICIAL_PRICE_CHECKED = '2026-12-12'
 
-/** 单价保留有效小数位，最少两位。 */
+// 价格页和跨型号比较统一按美元显示单价，保留 2–4 位小数。原始快照仍供软件按完整精度取价。
+const snapshotRateDisplay = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+  useGrouping: false,
+})
+
+/** 从快照取价并按官网展示精度格式化。 */
 function snapshotRate([modelId, tier]) {
   const entry = apimart.models[modelId]
   const rate = entry?.unitRates?.[tier] ?? entry?.roughEstimate?.unitRates?.[tier]
   if (!Number.isFinite(rate) || rate <= 0) throw new Error(`priceSnapshot.json 找不到 ${modelId} 的档位 ${tier}`)
-  const [whole, digits = ''] = String(Number(rate.toFixed(6))).split('.')
-  return `$${whole}.${digits.padEnd(2, '0')}`
+  return `$${snapshotRateDisplay.format(rate)}`
 }
 
 /** `snapshot` = 快照里的 [模型, 档位]；快照里没有的行才手写 `apimart`，日期是手核那天。 */
@@ -191,6 +198,19 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
 ].map(priced))
 
 export const ALL_PRICING_ROWS = Object.freeze([...VERIFIED_PRICING_ROWS, ...REFERENCE_ONLY_ROWS])
+
+// 样页只比较 APIMart 纯文字、720p 带声的同一档。Fast 和 Mini 在软件里是同一个模型的版本，
+// 独立的同名目录项属于另一个供应商。金额、可选分辨率和日期均取软件快照。
+export const GUIDE_RATES = Object.freeze([
+  ...ALL_PRICING_ROWS.filter((row) => ['seedance-2-0-720p', 'kling-3-720p-audio', 'seedance-2-5-720p'].includes(row.id)),
+  ...['fast', 'mini'].map((variant) => {
+    const model = `seedance-2.0-${variant}`
+    return priced({
+      id: `seedance-2-0-${variant}-720p`, slug: 'seedance-2-0', unit: 'second', snapshot: [model, '720p'],
+      resolutions: Object.keys(apimart.models[model].unitRates).filter((tier) => /^\d+(p|k)$/i.test(tier)),
+    })
+  }),
+])
 
 /** 表里出现的全部金额（门岗用它核对价格块里没有表外数字）。 */
 export const PRICE_AMOUNTS = Object.freeze([
