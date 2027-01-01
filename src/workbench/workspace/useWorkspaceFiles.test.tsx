@@ -5,13 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notifyWorkspaceFilesChanged, useWorkspaceFiles } from './useWorkspaceFiles'
 
 const listFiles = vi.fn(async () => ({ items: [], truncated: false }))
-vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: () => ({ workspace: { listFiles } }) }))
-
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); Reflect.deleteProperty(window, 'nomiDesktop') })
 
 describe('useWorkspaceFiles', () => {
   it('在场时别处导入了文件会重列，连着导几十个只重列一次', async () => {
     vi.useFakeTimers()
+    Object.assign(window, { nomiDesktop: { workspace: { listFiles } } })
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     function Panel() { useWorkspaceFiles('project-a'); return null }
     const root = createRoot(document.createElement('div'))
