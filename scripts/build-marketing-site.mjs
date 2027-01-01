@@ -7,7 +7,7 @@ import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
 import { fontProblems, neededFonts, writeFonts } from './marketing/fonts.mjs'
-import { isUnlistedPage, listHtmlFiles, listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
+import { isStandalonePage, isUnlistedPage, listHtmlFiles, listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
 import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
@@ -147,10 +147,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const missingPrebuilt = prebuiltPages
     .filter(({ relativePath }) => !fs.existsSync(path.join(root, relativePath)))
     .map(({ relativePath }) => relativePath)
+  // Nomi Publisher 的条款两页是定稿正文，原样搬过去，不套官网模板。
+  const publisherPages = ['privacy', 'terms'].map((name) => ({
+    relativePath: `marketing/publisher/${name}/index.html`,
+    contents: fs.readFileSync(path.join(root, `scripts/marketing/publisher-approved/${name}.html`), 'utf8'),
+  }))
   const generatedOutputs = [
     ...allOutputs.filter(({ prebuilt }) => !prebuilt),
     ...skillRefOutputs,
     ...lessonTracks(),
+    ...publisherPages,
     { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
     { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },
     { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
@@ -162,7 +168,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     },
   ]
   // 每一页标题要哪些字体：生成的页看内容，教程页（Astro 已落盘）看盘上。
-  const fonts = () => neededFonts([...generatedOutputs.filter(({ relativePath }) => relativePath.endsWith('.html')).map(({ contents }) => contents), ...prebuiltPages.map(({ contents }) => contents)])
+  const fonts = () => neededFonts([...generatedOutputs.filter((output) => output.relativePath.endsWith('.html') && !isStandalonePage(output.relativePath)).map(({ contents }) => contents), ...prebuiltPages.map(({ contents }) => contents)])
   const trackedOutputs = [
     { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
   ]
@@ -170,7 +176,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
 
   // 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
   // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
-  const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
+  const expected = new Set([...allOutputs, ...publisherPages].map(({ relativePath }) => relativePath))
   const orphans = listIndexableHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
   const staleUnlisted = listHtmlFiles(root).filter((relativePath) => isUnlistedPage(relativePath) && !expected.has(relativePath) && !expectedSkillRefPaths.has(relativePath))
   const redirectsPath = path.join(siteDir, '_redirects')
