@@ -445,7 +445,7 @@ export function isComplianceConfirmationRequired(text: string): boolean {
 
 /** 传输失败也会打印 authsdk: refresh failed。只有明确的账号拒绝才撤下模型。 */
 export function isLoginExpired(text: string): boolean {
-  return /not logged in|please log ?in|login required|未登录|登录(?:已)?过期|登录态失效|token (?:expired|invalid)/i.test(String(text || ""));
+  return /not logged in|please log ?in|login required|未检测到有效登录态|未登录|登录(?:已)?过期|登录态失效|token (?:expired|invalid)/i.test(String(text || ""));
 }
 
 /**

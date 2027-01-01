@@ -10,7 +10,7 @@ vi.mock("./dreaminaCli", () => ({
   resolveDreaminaBin: () => resolveDreaminaBin(),
 }));
 
-import { dreaminaLoginStart, dreaminaLogout, dreaminaStatus, isDreaminaConnected, onDreaminaConnectionChange } from "./dreaminaLoginIpc";
+import { dreaminaLoginPoll, dreaminaLoginStart, dreaminaLogout, dreaminaStatus, isDreaminaConnected, onDreaminaConnectionChange } from "./dreaminaLoginIpc";
 import { assertModelConnection, createCatalogAvailability } from "./catalogModelAvailability";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { derivePublishedExecution, rowServesMode } from "../shared/modelPublication";
@@ -20,6 +20,17 @@ describe("dreaminaLoginIpc", () => {
     runDreaminaCli.mockReset();
     isDreaminaInstalled.mockReturnValue(true);
     resolveDreaminaBin.mockReturnValue("/tmp/dreamina");
+  });
+
+  it("刚接入还没确认过账号，失败或不完整的检查不能要求重登", async () => {
+    runDreaminaCli.mockResolvedValueOnce({ code: 0, stdout: "OAuth 登录成功", stderr: "" });
+    await dreaminaLoginPoll("test-device");
+    runDreaminaCli.mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({ code: 0, stdout: "{}", stderr: "" });
+    for (let i = 0; i < 2; i++) {
+      expect(await dreaminaStatus()).toMatchObject({ installed: true, loggedIn: null });
+      expect(isDreaminaConnected()).toBeUndefined();
+    }
   });
 
   it("旧目录中开着的即梦，未登录时图片和视频都不能入选", async () => {
@@ -47,6 +58,12 @@ describe("dreaminaLoginIpc", () => {
       expect(() => assertModelConnection({ key: "dreamina", name: "Dreamina" })).not.toThrow();
     }
     expect(changed).not.toHaveBeenCalled();
+    // CLI v1.4.17 实测原文。不能只认英文的 please login。
+    runDreaminaCli.mockResolvedValueOnce({ code: 1, stdout: "未检测到有效登录态，请先执行 dreamina login", stderr: "" });
+    expect((await dreaminaStatus()).loggedIn).toBe(false);
+    expect(visible()).toEqual([]);
+    expect(() => assertModelConnection({ key: "dreamina", name: "Dreamina" })).toThrow();
+    expect(changed).toHaveBeenCalledTimes(1);
     await dreaminaLogout();
     expect(visible()).toEqual([]);
   });

@@ -104,6 +104,16 @@ export const REFERENCE_TASK_KINDS: readonly DeclaredReferenceProfileKind[] = PRO
 export const AI_SDK_PROVIDER_KINDS = ['openai-compatible', 'anthropic', 'openai-responses'] as const
 export const VENDOR_AUTH_TYPES = ['none', 'bearer', 'x-api-key', 'query'] as const
 export type VendorAuthType = (typeof VENDOR_AUTH_TYPES)[number]
+
+/** 即梦本机状态只走运行时 IPC。登录为 null 表示尚无确定的账号回执。 */
+export type DreaminaStatus = {
+  installed: boolean
+  loggedIn: boolean | null
+  totalCredit: number | null
+  vipLevel: string
+  notMaestroVip: boolean
+}
+
 export const ASSET_MEDIA_KINDS = ['image', 'video', 'audio'] as const
 
 // Iterable mirror of the owning union in videoCapabilities/types.ts. The

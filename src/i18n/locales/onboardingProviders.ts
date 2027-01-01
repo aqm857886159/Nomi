@@ -938,6 +938,7 @@ export const zhOnboardingProviders = {
     name: '即梦会员',
     subtitle: '用即梦接入跑 Seedance 2.0 视频',
     status: {
+      unverified: '暂时无法确认登录状态',
       notInstalled: '未安装',
       loginRequired: '待登录',
       notPremium: '非高级会员',
@@ -2241,6 +2242,7 @@ export const enOnboardingProviders = {
     name: 'Dreamina account',
     subtitle: 'Use Dreamina account access for Seedance 2.0 video',
     status: {
+      unverified: 'Could not verify sign-in',
       notInstalled: 'Not installed',
       loginRequired: 'Login required',
       notPremium: 'Not Premium',
