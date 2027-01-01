@@ -42,6 +42,11 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
   const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
   if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return { rowId, request: null }
   if (!hasUsableModelForGenerationNode(node, graph)) return { rowId, request: null }
+  return projectPriceCandidate(node, graph, rowId, regionEdit)
+}
+
+/** Project an already selected model into a local, prompt-free price request. */
+export function projectPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string, regionEdit?: RegionEditRequest): PriceCandidate {
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0

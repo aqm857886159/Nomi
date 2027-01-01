@@ -1,5 +1,6 @@
 import { userFailureText } from '../../observability/userText'
 import { ApimartConnectedHint } from '../../../ui/onboarding/ApimartConnectedHint'
+import { openApimartConnectForShot } from '../../../ui/onboarding/apimartConnectRoute'
 import { notify } from '../../../ui/notificationPolicy'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import React, { type JSX } from 'react'
@@ -60,6 +61,7 @@ import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@t
 import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
 import { useSendCost } from '../spend/useSendCost'
+import { canvasConnectShot } from '../../../ui/onboarding/apimartCanvasConnectShot'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
 import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/referenceNames'
 import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
@@ -605,6 +607,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               onClick: handleGenerate,
               queue: { nodeId: node.id, shot: Boolean(node.meta?.shotId) },
             },
+            onConnectModel: () => openApimartConnectForShot(canvasConnectShot(latestNode(nodeId) ?? node, graph)),
             connectTooltip: nodeExecutionKind === 'image'
               ? t('onboardingProviders.entries.composerTooltipImage')
               : nodeExecutionKind === 'video'

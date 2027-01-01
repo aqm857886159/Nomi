@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { printableQuote, publicEstimateCny, publicEstimateUsd } from '../../generationCanvas/spend/sendCostFormat'
+import { printableCost, publicEstimateCny, publicEstimateUsd, sendCostAmountText } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { usePriceCandidates, type PriceCandidate } from '../../generationCanvas/spend/useNodePricePreview'
 
@@ -20,11 +20,21 @@ const FIRST_SHOT_REQUEST: VendorPriceRequest = {
 export const FIRST_SHOT_PRICE: readonly PriceCandidate[] = [{ rowId: 'first-shot', request: FIRST_SHOT_REQUEST }]
 
 /** 拍这一段大约多少，写成他花的那种钱。价由主进程那一个报价函数出，读不到是 null。 */
-export function useFirstShotPrice(): string | null {
-  const { i18n } = useTranslation()
+export function useFirstShotPrice(canvasPrice?: PriceCandidate, defaultModel?: true): string | null {
+  const { t, i18n } = useTranslation()
   const [unit] = useSendCostUnit()
-  const quote = printableQuote(usePriceCandidates(FIRST_SHOT_PRICE)?.[0]?.price)
-  if (!quote) return null
+  const price = usePriceCandidates(canvasPrice ? [canvasPrice] : FIRST_SHOT_PRICE)?.[0]?.price
+  const quote = printableCost(price)
+  // 多张合价、上下限和只算输出的价格都不能写成这一张的约价。
+  if (!quote || (canvasPrice?.outputCount ?? 1) > 1) return null
+  if (defaultModel) {
+    // 默认档的官方估算（包括按 token 结算的模型）和发送键用同一个数、单位与精度。
+    const defaultEstimate = quote.kind === 'rough' && (quote.basis === 'official-token' || quote.basis === 'auto-param-default')
+    return quote.kind === 'estimate' || defaultEstimate
+      ? sendCostAmountText(quote, i18n.language, unit, t)
+      : null
+  }
+  if (quote.kind === 'rough' || (canvasPrice && quote.kind !== 'estimate')) return null
   // 他还没用过积分，默认写他花的那种钱。
   const inCny = unit === 'cny' || (unit === 'credits' && i18n.language.toLowerCase().startsWith('zh'))
   return inCny ? publicEstimateCny(quote, i18n.language) : publicEstimateUsd(quote, i18n.language)

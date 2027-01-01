@@ -138,7 +138,7 @@ function catalogOptionsKey(kind: NodeKind | undefined, requiredMode: ModelQueryM
   return { catalogKind, cacheKey: `${catalogKind}:${requiredMode}` }
 }
 
-function optionsFromRows(
+export function optionsFromRows(
   rows: readonly ModelCatalogModelDto[],
   vendors: readonly ModelCatalogVendorDto[],
   requiredMode: ModelQueryMode,
