@@ -67,7 +67,11 @@ const REFERENCE_ONLY_EDGE_MODES: ReadonlySet<string> = new Set(['character_ref',
  */
 export function staysOffTail(source: VisualAnchorNodeLike | undefined, edgeMode?: string): boolean {
   if (edgeMode === 'first_frame' || edgeMode === 'last_frame') return false
-  return visualAnchorKindOf(source) !== null || REFERENCE_ONLY_EDGE_MODES.has(edgeMode ?? '')
+  if (visualAnchorKindOf(source) !== null || source?.meta?.referenceSheet === true) return true
+  // 旧画布把普通图片接到按序编号的图片格也写成 character_ref。仅还原这种图的用途，
+  // 保留定妆卡、导入素材上指明的角色参考和来源不明的标记，不动项目里的边。
+  if (edgeMode === 'character_ref' && source?.kind === 'image') return false
+  return REFERENCE_ONLY_EDGE_MODES.has(edgeMode ?? '')
 }
 
 /**

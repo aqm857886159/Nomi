@@ -10,6 +10,7 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
+import { LAYER_SPLIT_WIRE_MISSING } from "./shared/contracts/layerSplitMessages";
 import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE } from "./shared/contracts/pausedFeatures";
 import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
 
@@ -671,7 +672,7 @@ export const desktopTranslations = {
     "h3.edit": "改图至少需要一张参考图。",
     "h3.json": "需要 JSON 请求体。",
     "h3.callback": "不支持 callback_url。",
-    "modeInput.layerSplitWireMissing": "这次没有发出：当前接入的这一家拆不了图层，发出去只会是一次普通改图。请换成能拆图层的模型（如 APIMart 的 Seedream 5.5）。",
+    "modeInput.layerSplitWireMissing": LAYER_SPLIT_WIRE_MISSING["zh-CN"],
     "modeInput.layerSplitCustomScriptUnsupported": "这次没有发出：自定义请求脚本带不回图层坐标与顺序，拆不了图层。请移除该脚本，或换一个能拆图层的模型。",
     "modeInput.or": "或",
     "modeInput.comma": "、",
@@ -1440,7 +1441,7 @@ export const desktopTranslations = {
     "h3.edit": "Provide at least one reference image for editing.",
     "h3.json": "Provide a JSON request body.",
     "h3.callback": "This operation does not support callback_url.",
-    "modeInput.layerSplitWireMissing": "This request was not sent: the provider you are using can't split layers, so it would only run a normal edit. Switch to a model that can split layers (such as Seedream 5.5 on APIMart).",
+    "modeInput.layerSplitWireMissing": LAYER_SPLIT_WIRE_MISSING.en,
     "modeInput.layerSplitCustomScriptUnsupported": "Not sent: request scripts can't return layer bounds or order. Remove the script or switch models.",
     "modeInput.or": " or ",
     "modeInput.comma": ", ",

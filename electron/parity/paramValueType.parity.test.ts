@@ -55,6 +55,9 @@ import { createGenerationNode } from "../../src/workbench/generationCanvas/model
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
+import { buildNodeModelChangePatch } from "../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch";
+import { referenceSendTally } from "../../src/workbench/generationCanvas/nodes/controls/referenceRowModel";
+import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
 import { parameterChipOptions, parameterChipValue } from "../../src/workbench/generationCanvas/nodes/primaryParameterChips";
@@ -311,6 +314,51 @@ describe("画布生成方式与实际请求", () => {
     console.info(`[全目录] HTTP ${http} 个方式，本机进程 ${local} 个方式`);
   }, 240_000);
 
+  it.each([
+    ["runway", "veo3.1", 2],
+    ["runway", "veo3.1_fast", 2],
+    ["runway", "gemini_omni_flash", 1],
+    ["runway", "happyhorse_1_0", 1],
+    ["apimart", "kling-3.0-turbo", 1],
+  ] as const)("连线后换到 %s %s：卡上用到的图和出站一致，溢出的在卡上说明", async (vendor, modelKey, capacity) => {
+    const prior = rowOf("runway", "seedance2");
+    const next = rowOf(vendor, modelKey);
+    const node = canvasNode(prior, "omni", { referenceImageUrls: [] });
+    for (const count of [1, 2]) {
+      const images = Array.from({ length: count }, (_, i): GenerationCanvasNode => ({
+        ...createGenerationNode({ id: "s" + i, kind: "image" }),
+        result: { id: "r" + i, type: "image", url: REFERENCE_URL(i), createdAt: 0 },
+      }));
+      const edges = images.map((source, order) => ({
+        id: "e" + order, source: source.id, target: node.id, order, mode: "character_ref" as const,
+      }));
+      const target = { ...node, ...buildNodeModelChangePatch({
+        node, nodes: [...images, node], edges, modelOptions: [prior.option, next.option], value: next.option.value, vendor,
+      }) };
+      const graph = { nodes: [...images, target], edges };
+      const card = resolveReferencePlacement(target, graph.nodes, edges);
+      const refs = resolveGenerationReferences(target, graph);
+      const { request } = buildCatalogTaskRequest(target, { references: refs, referenceContext: graph });
+      const tally = referenceSendTally(target, card, refs.connections ?? []);
+      const urls = images.map((_, i) => REFERENCE_URL(i));
+      const used = urls.slice(0, capacity);
+      expect(card.slots.flatMap(slot => slot.fills.map(fill => fill.url))).toEqual(used);
+      expect(tally.sent.image).toBe(used.length);
+      expect(tally.notSent.image + (tally.heldCards?.length ?? 0)).toBe(count - used.length);
+      const sent = await sendNode(target, request);
+      expect(sent.failure).toBeUndefined();
+      expect(capture.calls).toHaveLength(1);
+      const call = capture.calls[0]!;
+      if (vendor === "runway") expect(new URL(call.url).pathname).toBe("/v1/image_to_video");
+      const wire = JSON.stringify(call.body);
+      for (const url of used) expect(wire).toContain(url);
+      for (const url of urls.slice(capacity)) expect(wire).not.toContain(url);
+      if (used.length === 2) expect(call.body).toMatchObject({ promptImage: [
+        { uri: used[0], position: "first" }, { uri: used[1], position: "last" },
+      ] });
+    }
+  });
+
   it.each(["veo3.1", "veo3.1_fast"])("%s 有首尾帧，不把参考图当首帧", async (key) => {
     const row = rowOf("runway", key);
     const pick = channel(row);
@@ -362,6 +410,27 @@ describe("画布生成方式与实际请求", () => {
     ] });
     if (model === "wan3") expect(call.body).toMatchObject({ ratio: "auto_720p" });
     for (const key of ["image_urls", "first_frame_url", "last_frame_url"]) expect(call.body).not.toHaveProperty(key);
+  });
+
+  it.each([
+    ["t2v", "720:960", "832:1104", "text_to_video"],
+    ["t2v", "960:720", "1104:832", "text_to_video"],
+    ["t2v", "720:720", "960:960", "text_to_video"],
+    ["first", "480:640", "auto_480p", "image_to_video"],
+    ["first", "1080:1440", "auto_1080p", "image_to_video"],
+  ])("Runway Wan 3 旧卡 %s 的 %s 在卡片和请求中迁移成 %s", async (modeId, stored, expected, taskKind) => {
+    const row = rowOf("runway", "wan3");
+    // 旧版文生和首帧都把像素档存到节点的 aspect_ratio。
+    const node = canvasNode(row, modeId, { aspect_ratio: stored });
+    const request = requestOf(node);
+    expect.soft(shownOnNode(row, node, "aspect_ratio")?.value).toBe(expected);
+    expect.soft(request.extras?.aspect_ratio).toBe(expected);
+    expect(request.kind).toBe(taskKind);
+    const sent = await sendNode(node, request);
+    expect(sent.failure).toBeUndefined();
+    expect(capture.calls).toHaveLength(1);
+    expect(new URL(capture.calls[0]!.url).pathname).toBe(`/v1/${taskKind}`);
+    expect(sent.body["body.ratio"]).toBe(expected);
   });
 
   it.each([

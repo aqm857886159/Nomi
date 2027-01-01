@@ -32,12 +32,30 @@ export type RunwayVideoFamily = "seedance" | "wan" | "hailuo" | "grok" | "veo" |
  * 这不是我们的归一，是官方 union 里就这么分的。归一器与能力面都按这张表走，故两侧天然一致。
  */
 // Wan 图生只接收 auto 档。文生及参考方式还可指定同档的像素尺寸。
-export const RUNWAY_WAN_TIERS = [
+const RUNWAY_WAN_TIERS = [
   { auto: "auto_480p", pixels: ["832:480", "720:544", "624:624", "544:720", "480:832"] },
   { auto: "auto_720p", pixels: ["1280:720", "1104:832", "960:960", "832:1104", "720:1280"] },
   { auto: "auto_1080p", pixels: ["1920:1080", "1648:1248", "1440:1440", "1248:1648", "1080:1920"] },
 ];
 export const RUNWAY_WAN_FRAME_RATIOS = RUNWAY_WAN_TIERS.map((tier) => tier.auto);
+
+// 旧项目的 4:3、1:1、3:4 用短边命名。按同一清晰度档迁移。
+export const RUNWAY_WAN_PIXEL_RATIO_ALIASES: Readonly<Record<string, string>> = {
+  "640:480": "720:544", "480:480": "624:624", "480:640": "544:720",
+  "960:720": "1104:832", "720:720": "960:960", "720:960": "832:1104",
+  "1440:1080": "1648:1248", "1080:1080": "1440:1440", "1080:1440": "1248:1648",
+};
+
+// 首帧控制画幅。新旧像素值都改用同一清晰度的 auto 档。
+export const RUNWAY_WAN_FRAME_RATIO_ALIASES: Readonly<Record<string, string>> = Object.fromEntries(
+  RUNWAY_WAN_TIERS.flatMap(({ auto, pixels }) => {
+    const legacy = Object.entries(RUNWAY_WAN_PIXEL_RATIO_ALIASES)
+      .filter(([, current]) => pixels.includes(current))
+      .map(([previous]) => previous);
+    return [...pixels, ...legacy].map((value) => [value, auto] as const);
+  }),
+);
+
 export const RUNWAY_VIDEO_RATIO_ENUMS: Record<RunwayVideoFamily, readonly string[]> = {
   seedance: ["992:432", "864:496", "752:560", "640:640", "560:752", "496:864", "1470:630", "1280:720", "1112:834", "960:960", "834:1112", "720:1280", "2206:946", "1920:1080", "1664:1248", "1440:1440", "1248:1664", "1080:1920", "3840:1646", "3840:2160", "3840:2880", "3840:3840", "2880:3840", "2160:3840"],
   wan: [...RUNWAY_WAN_TIERS.flatMap((tier) => tier.pixels), ...RUNWAY_WAN_FRAME_RATIOS],

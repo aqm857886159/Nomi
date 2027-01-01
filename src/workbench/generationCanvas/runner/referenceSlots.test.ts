@@ -469,6 +469,50 @@ describe('参考类的图不自动当尾帧：角色 / 场景卡只在没有别�
     expect(now()).toEqual(['image_ref:https://x/prev.png'])
   })
 
+  it('旧模型编号的图占住首帧，再拖一张不能挤掉它', () => {
+    const a = node('a', 'image', { url: 'https://x/a.png' })
+    const b = node('b', 'image', { url: 'https://x/b.png' })
+    const tgt = target('video', 'kling-3.0-turbo', 'i2v', { vendor: 'apimart', modelKey: 'kling-3.0-turbo' })
+    const edges: GenerationCanvasEdge[] = [{ id: 'linked', source: a.id, target: tgt.id, mode: 'character_ref', order: 0 }]
+    expect(sent(tgt, [a, b, tgt], edges)).toHaveLength(1)
+    expect(canFitReferenceEdge(b, tgt, [a, b, tgt], edges, 'first_frame')).toBe(false)
+  })
+
+  it('同一图连了两种用途，删除显示的那一项按存档用途断边', () => {
+    const a = node('a', 'image', { url: 'https://x/a.png' })
+    const tgt = target('video', 'seedance-2', 'omni')
+    const edges: GenerationCanvasEdge[] = [
+      { id: 'plain', source: a.id, target: tgt.id, mode: 'reference', order: 1 },
+      { id: 'indexed', source: a.id, target: tgt.id, mode: 'character_ref', order: 0 },
+    ]
+    expect(decideArrayReferenceRemoval(tgt, [a, tgt], edges, 'referenceImageUrls', 0))
+      .toMatchObject({ kind: 'disconnect-edge', edgeId: 'indexed' })
+  })
+
+  it.each([
+    ['character', {}], ['scene', {}], ['asset', {}], ['image', { anchorKind: 'prop' }], ['image', { referenceSheet: true }],
+  ] as const)('旧图和 %s %j 在一起，定妆参考不补尾帧', (kind, meta) => {
+    const a = node('a', 'image', { url: 'https://x/a.png' })
+    const card = node('card', kind, { url: 'https://x/b.png', meta })
+    // 能多图融合的模型可以把两图都作为参考。这里选只有首尾帧的渠道来验证不会借用尾帧。
+    const tgt = target('video', 'veo-3.1', 'frame', { vendor: 'runway', modelVendor: 'runway', modelKey: 'veo3.1' })
+    const edges: GenerationCanvasEdge[] = [a, card].map((source, order) => ({
+      id: 'e' + order, source: source.id, target: tgt.id, mode: 'character_ref', order,
+    }))
+    expect(sent(tgt, [a, card, tgt], edges)).toEqual(['first_frame:https://x/a.png'])
+  })
+
+  it('普通图和通用边上的角色卡一起切到能融合的模型，选两张都能发的方式', () => {
+    const a = node('a', 'image', { url: 'https://x/a.png' })
+    const card = node('card', 'character', { url: 'https://x/b.png' })
+    const tgt = target('video', 'pixverse-v6', 'firstlast', { vendor: 'apimart', modelKey: 'pixverse-v6' })
+    const edges: GenerationCanvasEdge[] = [
+      { id: 'a', source: a.id, target: tgt.id, mode: 'character_ref', order: 0 },
+      { id: 'b', source: card.id, target: tgt.id, mode: 'reference', order: 1 },
+    ]
+    expect(sent(tgt, [a, card, tgt], edges)).toEqual(['image_ref:https://x/a.png', 'image_ref:https://x/b.png'])
+  })
+
   it('明说了尾帧的角色卡照发尾帧', () => {
     const card = node('card', 'character', { url: 'https://x/linwei.png' })
     const prev = node('prev', 'image', { url: 'https://x/prev.png' })

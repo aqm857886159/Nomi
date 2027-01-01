@@ -6,11 +6,11 @@
 //
 // 纯函数、同步、不认供应商名：主进程和渲染层都问它（渲染层只经 archetypeMeta.effectiveArchetypeMode 一个包装）。
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from './types'
-import { SLOT_ACCEPTS, type ReferenceAssetKind } from './anchorPolicy'
+import { SLOT_ACCEPTS, takesFramesOnly, type ReferenceAssetKind } from './anchorPolicy'
 import { modeTransportFor } from '../videoCapabilities/modeTransport'
 
 /** 一件输入：它愿意落的槽种类（按偏好排序，画布边的角色 / 上传图都折成这个）× 素材种类。 */
-export type ModeInput = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind; imageList?: true }
+export type ModeInput = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind; imageList?: true; card?: true }
 
 /** 节点上存着的方式：人手在方式菜单里选的（human），或来历不明的（老项目 / 机器写的，unknown）。两种在这里同一个规则：放得下全部输入才用。 */
 export type ModePreference = { modeId: string; chosenBy: 'human' | 'unknown' }
@@ -74,6 +74,8 @@ export type ModeForInputsResult = {
    * inputsNotAccepted：放了输入，但这个档案没有任何方式收得下（mode 是文字方式，输入不会被发出去）。
    */
   status: 'ok' | 'needsInput' | 'inputsNotAccepted'
+  /** The saved Split layers task is unavailable on the current connection. */
+  blockReason?: 'layerSplitUnavailable'
   /** mode 收下了几件输入；少于输入数 = 模型自己放不下，多出的淡显「不会发」。 */
   taken: number
 }
@@ -120,7 +122,12 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
   let relayed = 0
   const filledKinds = new Set<ArchetypeReferenceSlotKind>()
   const landed: Fit['landed'] = inputs.map(() => undefined)
-  const ordered = inputs.map((input, index) => ({ input, index })).sort((a, b) => a.input.slots.length - b.input.slots.length || a.index - b.index)
+  // 和实际落位一致：只有画面格时先排普通画面，定妆图只能补空首帧。
+  const framesOnly = takesFramesOnly(mode.slots)
+  const ordered = inputs.map((input, index) => ({ input, index })).sort((a, b) => {
+    if (framesOnly && a.input.card !== b.input.card) return a.input.card ? 1 : -1
+    return a.input.slots.length - b.input.slots.length || a.index - b.index
+  })
   for (const { input, index } of ordered) {
     if (budget <= 0) break
     for (const kind of inputPlacementKinds(input, mode)) {
@@ -130,6 +137,7 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
       if (kind === 'first_frame' && keepFirstEmpty && input.slots[0] !== 'first_frame') continue
       const slotIndex = mode.slots.findIndex((slot, index) => slot.kind === kind && filled[index]! < slotCapacity(slot))
       if (slotIndex < 0) continue
+      if (input.card && mode.slots[slotIndex]!.framesByPosition && filled[slotIndex]! > 0) continue
       filled[slotIndex]! += 1
       filledKinds.add(kind)
       landed[index] = kind
@@ -252,7 +260,7 @@ export function modeForInputs(
 
   // 同一档案换到没有拆层接口的连接，仍保留人选的任务。未换回支持的连接前，不把已放的图交给普通改图。
   if (layerSplitUnavailable(archetype, preference)) {
-    return { mode: fallback, status: 'needsInput', taken: 0 }
+    return { mode: fallback, status: 'needsInput', taken: 0, blockReason: 'layerSplitUnavailable' }
   }
 
   // 声音：方式是人选的任务（不是图怎么摆），照旧用存着的方式（声音方式栏不在这一刀）。

@@ -103,6 +103,9 @@ export function unrunnableNodeErrorMessage(
       return i18n.t('generationCommon.composer.modelUnavailable')
     }
   }
+  if (executionKind === 'image' && resolveGenerationReferences(node, context).archetypeMode?.blockReason === 'layerSplitUnavailable') {
+    return i18n.t('generationCommon.composer.layerSplitUnavailable')
+  }
   if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
   if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
   return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })

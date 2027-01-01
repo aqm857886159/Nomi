@@ -35,6 +35,8 @@ export type ModelParameterControl = {
   sharedSlotBudget?: { slot: ArchetypeReferenceSlotKind; max: number };
   /** Keep the saved selection visible for the user to resolve. Send-time validation still applies. */
   retainUnavailableValue?: true;
+  /** Retired select values and their replacements when reading existing node settings. */
+  storedValueAliases?: Readonly<Record<string, string>>;
   defaultValue?: string | number | boolean;
   min?: number;
   max?: number;

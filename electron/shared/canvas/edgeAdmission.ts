@@ -10,6 +10,7 @@ import { everyBuiltInArchetype, resolveModelArchetype, variantRecordedInMeta, ty
 import { isComfyuiDeclaredOnlyMeta, parameterReferenceModelIdentity, readParameterReferenceSlotsContract } from '../contracts/parameterReferenceContract'
 import { GENERIC_REFERENCE_SLOTS, SLOT_ACCEPTS, type ReferenceAssetKind } from '../modelArchetypes/anchorPolicy'
 import type { ModeInput } from '../modelArchetypes/modeForInputs'
+import { staysOffTail } from '../visualAnchorKind'
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from './nodeExecutionKinds'
 
 export type EdgeAdmissionMode = 'reference' | 'first_frame' | 'last_frame' | 'style_ref' | 'character_ref' | 'composition_ref'
@@ -118,9 +119,16 @@ export const EDGE_MODE_SLOTS: Record<EdgeAdmissionMode, readonly ArchetypeRefere
 /** 一条「挂在节点身上的参考需求」：它想落的槽种类集合 × 源资产类型（`modeForInputs` 的一件输入就是它）。 */
 export type ReferenceDemand = ModeInput
 
+const REFERENCE_OR_FIRST = ['image_ref', 'first_frame'] as const
+
 export function referenceDemandForEdge(source: EdgeEndpoint | undefined, mode: string = 'reference'): ReferenceDemand | undefined {
   const asset = source && referenceAssetKindForNode(source)
-  if (!asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
+  if (!source || !asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
+  if (asset === 'image') {
+    const meta = source.meta as Record<string, unknown> | undefined
+    if (staysOffTail({ kind: source.kind, meta }, mode)) return { slots: REFERENCE_OR_FIRST, asset, card: true }
+    if (mode === 'character_ref') return { slots: EDGE_MODE_SLOTS.reference, asset }
+  }
   return { slots: EDGE_MODE_SLOTS[mode as EdgeAdmissionMode], asset }
 }
 

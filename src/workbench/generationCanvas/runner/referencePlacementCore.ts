@@ -44,8 +44,8 @@ export type ReferenceConnection = {
   /** 源此刻的产物地址；还没出图为空串。 */
   url: string
   sourceNodeId: string
-  /** 源是角色 / 场景 / 道具卡（`staysOffTail`）。 */
-  card?: true
+  /** 有源节点时给出实际让位规则。没有源节点时，按连接本身的用途保守判断。 */
+  card?: boolean
   /** 源是故事板哪一套、哪一镜、哪一帧的画面（排画面顺序用）。只带身份，不带整份节点数据（点头比对会读这一项）。 */
   frame?: { designId: unknown; shotId: unknown; frameId: string | null }
 }
@@ -176,7 +176,7 @@ function framesFirst(connections: readonly ReferenceConnection[], slots: readonl
 /** 这条线是不是参考类图（不自动当尾帧）。 */
 const isCardConnection = (connection: ReferenceConnection): boolean =>
   connection.edgeMode !== 'first_frame' && connection.edgeMode !== 'last_frame'
-  && (Boolean(connection.card) || staysOffTail(undefined, connection.edgeMode))
+  && (connection.card ?? staysOffTail(undefined, connection.edgeMode))
 
 /** 把连接项和节点自己的上传落进这个摆法的每一格。卡上画的、发出去的、@ 编号读的都是这一份结果。 */
 export function arrangeReferences(

@@ -95,7 +95,8 @@ export function referenceConnections(
       asset,
       url: findNodeResultUrl(nodesById, edge.source),
       sourceNodeId: edge.source,
-      ...(staysOffTail(source) ? { card: true as const } : {}),
+      // 原边用途留给删除和编号。是否让位只按源卡和用途共同决定。
+      ...(edge.mode === 'character_ref' ? { card: staysOffTail(source, edge.mode) } : staysOffTail(source) ? { card: true } : {}),
       ...storyboardFrameOf(source.meta),
     }]
   })

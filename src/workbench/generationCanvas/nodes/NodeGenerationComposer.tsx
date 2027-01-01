@@ -203,6 +203,11 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     [node, graph, modelOptionsState],
   )
   const modelUnavailable = modelAttempt === 'unavailable'
+  const layerSplitUnavailable = React.useMemo(() => {
+    if (!isImageLikeGenerationNodeKind(node.kind)) return false
+    const archetype = archetypeForNode(node)
+    return Boolean(archetype && effectiveArchetypeMode(archetype, node, graph).blockReason === 'layerSplitUnavailable')
+  }, [node, graph])
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。
   // 文案仍留到渲染时用 t() 格式化，保证切语言能实时重渲。
@@ -220,8 +225,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const sendCost = useSendCost(node, graph, { idle: !isGenerating && !hasPendingRefs })
   const sendCostLowBalance = useSendCostLowBalance(sendCost.vendorKey, sendCost.quote, { idle: !isGenerating && !hasPendingRefs })
   // 视频缺参考本会禁用「生成」；但若缺的是「连了线、只是还没生成」的上游 → 仍可点（去备齐），不禁用。
-  // 模型不在可用清单时，即使上游有待生成参考也不能直接点，先换模型。
-  const canGenerateNow = !modelUnavailable && (canGenerate || hasPendingRefs)
+  // 模型或已存的拆层方式不可用时，即使有待生成参考也先换模型。
+  const canGenerateNow = !modelUnavailable && !layerSplitUnavailable && (canGenerate || hasPendingRefs)
   const productionBinding = productionMetaOf(node)
   const productionRun = useProductionRunStore((state) => state.run?.runId === productionBinding?.runId ? state.run : null)
   const productionClaim = productionRun && productionBinding
@@ -392,6 +397,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       : 'generationCommon.observability.error.shotClaimed.generic.reason')
     : modelUnavailable
     ? t('generationCommon.composer.modelUnavailable')
+    : layerSplitUnavailable
+    ? t('generationCommon.composer.layerSplitUnavailable')
     : unmetDependency
     ? t('generationCommon.composer.referenceCompanionRequired', {
         slot: unmetDependency.slotLabel,
@@ -601,7 +608,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               lowBalance: sendCostLowBalance,
               attrs: sendCost.source ? { 'data-price-source': sendCost.source } : undefined,
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
-              disabledTarget: modelUnavailable ? 'model' : undefined,
+              disabledTarget: modelUnavailable || layerSplitUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
               queue: { nodeId: node.id, shot: Boolean(node.meta?.shotId) },
             },

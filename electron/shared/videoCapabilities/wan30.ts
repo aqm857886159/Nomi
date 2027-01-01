@@ -1,6 +1,9 @@
 import type { ModelParameterControl } from "./types";
 import type { ModelArchetype } from "./types";
-import { RUNWAY_GENERATE_AUDIO_CONTROL, RUNWAY_WAN_FRAME_RATIOS, runwayRatioControl } from "./runwayWireFacts";
+import {
+  RUNWAY_GENERATE_AUDIO_CONTROL, RUNWAY_WAN_FRAME_RATIO_ALIASES, RUNWAY_WAN_FRAME_RATIOS,
+  RUNWAY_WAN_PIXEL_RATIO_ALIASES, runwayRatioControl,
+} from "./runwayWireFacts";
 
 // ---------------------------------------------------------------------------
 // Wan 3.0 视频档案（kie.ai）。契约来自官方文档实查（2026-08-27，R5）：
@@ -72,7 +75,7 @@ const FRAME_PARAMS: ModelParameterControl[] = BASE_PARAMS.filter((p) => p.key !=
 // resolution / seed / audio 三个键在 Runway 上全部发不出去（audio 是键名不同，另两个是压根没有）。
 // 比例枚举同样是 Runway 自己的像素式一套，从 shared 的同一张表 derive。
 const RUNWAY_PARAMS: ModelParameterControl[] = [
-  runwayRatioControl("wan"),
+  { ...runwayRatioControl("wan"), storedValueAliases: RUNWAY_WAN_PIXEL_RATIO_ALIASES },
   DURATION,
   RUNWAY_GENERATE_AUDIO_CONTROL,
 ];
@@ -81,6 +84,7 @@ const RUNWAY_PARAMS: ModelParameterControl[] = [
 // 有首帧时方向由原图决定。沿用协议的 ratio 字段，只能选跟随首图的清晰度。
 const RUNWAY_FRAME_PARAMS: ModelParameterControl[] = [
   { key: "aspect_ratio", label: "清晰度", type: "select", defaultValue: "auto_720p",
+    storedValueAliases: RUNWAY_WAN_FRAME_RATIO_ALIASES,
     options: RUNWAY_WAN_FRAME_RATIOS.map((value) => ({ value, label: value.slice(5) })) },
   DURATION,
   RUNWAY_GENERATE_AUDIO_CONTROL,

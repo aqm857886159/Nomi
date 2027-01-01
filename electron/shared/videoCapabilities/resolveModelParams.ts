@@ -56,10 +56,13 @@ export function resolveModelParams({ controls, intent, previousParams, policy }:
     for (const control of controls) {
       if (!('type' in control) || control.type !== 'select' || !control.options?.length || !(control.key in params)) continue
       const stored = params[control.key]
+      const aliases = control.storedValueAliases
+      const alias = typeof stored === 'string' && aliases && Object.hasOwn(aliases, stored) ? aliases[stored] : undefined
       // 值先过门：存的是 "8"、档位是 8 → 同一档，按内部类型 8 发（不是「不在选项里」被换成默认）。
-      const value = admitParamValue(control, stored)
+      const value = admitParamValue(control, alias ?? stored)
       if (isScalar(value) && isParamValueAllowed(control, value)) {
         if (!Object.is(value, stored)) params = { ...params, [control.key]: value }
+        if (alias !== undefined) change(control.key, stored, value, 'param.value')
         continue
       }
       params = { ...params }
