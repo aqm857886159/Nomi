@@ -5,6 +5,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconChevronUp, IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
+import { WorkbenchButton } from '../../../../design/actions'
 import { NomiImage } from '../../../../design/media'
 import { ICON_TIERS } from '../../../../design/iconTiers'
 import { DeferredNodeVideo } from '../../../generationCanvas/nodes/DeferredNodeMedia'
@@ -232,15 +233,16 @@ export default function StoryboardShotFrame({
       exec.status,
       <div className="relative" style={mediaStyle} data-storyboard-frame-media={aspect || 'default'} data-storyboard-visual-box="true">
         {indexBadge(true)}
-        <button
-          type="button"
-          className="flex h-full w-full items-center justify-center gap-1 rounded-nomi border border-dashed border-nomi-ink-20 bg-nomi-ink-05 px-3 text-caption text-nomi-ink-80 hover:border-nomi-ink-40 hover:text-nomi-accent"
+        <WorkbenchButton
+          size="sm"
+          iconTier="corner"
+          className="h-full w-full gap-1 whitespace-normal rounded-nomi border-dashed border-nomi-ink-20 bg-nomi-ink-05 font-normal text-nomi-ink-80 hover:border-nomi-ink-40 hover:text-nomi-accent"
           title={label}
           onClick={() => onRevealAnchor?.(id)}
         >
-          <span className="line-clamp-3 break-words">{label}</span>
-          <IconChevronUp size={14} stroke={1.8} className="shrink-0" aria-hidden />
-        </button>
+          <span className="min-w-0 line-clamp-3 break-words">{label}</span>
+          <IconChevronUp className="shrink-0" aria-hidden />
+        </WorkbenchButton>
       </div>,
     )
   }
