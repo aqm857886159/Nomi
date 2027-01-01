@@ -23,6 +23,7 @@
 // 派出去之前，这件事现在有几处、谁正在改同样的文件，自动写进任务书末尾；只摆不拦，也不要人写，见 brief-work.mjs。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -531,13 +532,27 @@ const report = (file, problems) => `派工书检查：${problems.length} 项缺�
  * 只读不产出的子代理类型不问。 */
 const LOOKUP_AGENTS = /^(?:claude-code-guide|explore|web-fetch|plan)$/i
 const GEMINI_REASONS = /最后(?:一眼|看|把关)|签字|签收|由我签|两(?:轮|次)(?:都)?没(?:过|通过)|第[三3] ?轮|录音|本人(?:的)?(?:口播|声音)|只差|收尾|[做写]到?了?一半/
+/** 写「额度用完」的当场去量，不听人说：这周剩得不到 5% 才认，量不出来不认。没写额度的不量（一次约 7 秒）。 */
+const GEMINI_LOW_PERCENT = 5
+export const geminiLeft = (usage) => {
+  const left = /^Gemini Models\s+Weekly Limit Remaining\s+(\d+)%/m.exec(usage)?.[1]
+  return left === undefined ? null : Number(left)
+}
+const readGeminiUsage = () => {
+  try { return execFileSync('agy', ['usage'], { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] }) } catch { return '' }
+}
 const answerTo = (label, text) => new RegExp(`^[ \\t>*-]*${label}\\**[ \\t]*[：:](.*)$`, 'm').exec(text)?.[1].trim() ?? ''
 
-export function dispatchAnswerProblems(text) {
+export function dispatchAnswerProblems(text, readUsage = readGeminiUsage) {
   const problems = []
   const why = answerTo('为什么不给 ?Gemini', text)
-  if (!why || /更快|更放心|习惯/.test(why) || !GEMINI_REASONS.test(why)) {
-    problems.push(`${why ? '「为什么不给 Gemini：」这条理由不算' : '缺「为什么不给 Gemini：」一行'}。照这个样子写一行「为什么不给 Gemini：<事实>」，认的事实：合之前最后看一眼 / 要签字；Gemini 或 Codex 两轮没过；要用本人的录音；手上这件只差收尾。都不是就派给 Gemini`)
+  const left = /额度/.test(why) ? geminiLeft(readUsage()) : null
+  if (left !== null && left < GEMINI_LOW_PERCENT) {
+    // 真用完了：这份活今天给不了它。
+  } else if (/额度/.test(why)) {
+    problems.push(left === null ? '「为什么不给 Gemini：」写了额度，可是量不出来（agy usage 没读到），先跑通它' : `「为什么不给 Gemini：」写了额度，量出来这周还剩 ${left}%，够用，派给 Gemini`)
+  } else if (!why || /更快|更放心|习惯/.test(why) || !GEMINI_REASONS.test(why)) {
+    problems.push(`${why ? '「为什么不给 Gemini：」这条理由不算' : '缺「为什么不给 Gemini：」一行'}。照这个样子写一行「为什么不给 Gemini：<事实>」，认的事实：合之前最后看一眼 / 要签字；Gemini 或 Codex 两轮没过；要用本人的录音；手上这件只差收尾；额度用完（当场量，这周剩不到 ${GEMINI_LOW_PERCENT}% 才认）。都不是就派给 Gemini`)
   }
   const whom = answerTo('照谁做', text)
   if (!/照谁做\.md/.test(whom) && !/^不适用[，,：:；;]\s*\S{2,}/.test(whom)) {
