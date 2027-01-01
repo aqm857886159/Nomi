@@ -77,7 +77,7 @@ const searchIndexRoute = (locale) => localizedPath(locale, `${libraryPaths.skill
 /** 正文搜索用的索引：`{ 技能页链接: 正文 }`。网址和标记符号去掉，只留人读得到的字。日文页不放正文，没有这份。 */
 export function skillSearchIndexOutputs(data) {
   const items = skillStages(data).flatMap((group) => group.items)
-  const plain = (markdown) => findText(markdown.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, ' ').replace(/[#*`>|\[\]_-]+/g, ' ').replace(/\s+/g, ' '))
+  const plain = (markdown) => findText(markdown.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, ' ').replace(/[#*`>|[\]_-]+/g, ' ').replace(/\s+/g, ' '))
   return [['zh-CN', 'marketing/skills/search-index.json'], ['en', 'marketing/en/skills/search-index.json']].map(([locale, relativePath]) => ({
     relativePath,
     contents: `${JSON.stringify(Object.fromEntries(items.map((item) => [localizedPath(locale, libraryPaths.skill(item.name)), plain(locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body)])))}\n`,
