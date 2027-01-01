@@ -31,9 +31,13 @@ export function providerRejectedRequest(failure: Error): boolean {
   return category === 'input' && (httpStatus === 400 || httpStatus === 422) && !NOT_ABOUT_PICTURES.has(upstreamCode ?? '');
 }
 
-const carriesPictures = (context: TranscriptContext) => context.messages.some((message) =>
+const carriesPictures = (messages: TranscriptContext['messages']) => messages.some((message) =>
   (message.role === 'user' || message.role === 'toolResult')
   && typeof message.content !== 'string' && message.content.some((part) => part.type === 'image'));
+
+/** 这一句自己带来的（上一次回答之后的用户消息与工具结果），不算历史里的。 */
+const sinceLastAnswer = (messages: TranscriptContext['messages']) =>
+  messages.slice(messages.map((message) => message.role).lastIndexOf('assistant') + 1);
 
 export interface PictureAttempt {
   readonly stream: AssistantMessageEventStream;
@@ -53,8 +57,12 @@ export function sendRetryingRefusedPictures(
   markRefused: (message: AssistantMessage) => AssistantMessage,
 ): AssistantMessageEventStream {
   const asIs = (message: AssistantMessage) => message;
-  const first = attempt(laneModelInput(config), asIs);
-  if (config.imageInput !== 'unknown' || refusedThisRun.has(keyOf(config)) || !carriesPictures(context)) return first.stream;
+  const unseen = (message: AssistantMessage) =>
+    message.stopReason === 'error' || message.stopReason === 'aborted' ? message : markRefused(message);
+  const known = config.imageInput === 'unknown' && refusedThisRun.has(keyOf(config));
+  // 已经认定不收图的型号：这一句新带的图照样没被看到，回答上也要写明。
+  const first = attempt(laneModelInput(config), known && carriesPictures(sinceLastAnswer(context.messages)) ? unseen : asIs);
+  if (config.imageInput !== 'unknown' || known || !carriesPictures(context.messages)) return first.stream;
   const output = createAssistantMessageEventStream();
   void (async () => {
     const events = first.stream[Symbol.asyncIterator]();
@@ -67,7 +75,7 @@ export function sendRetryingRefusedPictures(
         const second = attempt(['text'], (message) => {
           if (message.stopReason === 'error' || message.stopReason === 'aborted') return message;
           refusedThisRun.add(keyOf(config));
-          return markRefused(message);
+          return unseen(message);
         });
         source = second.stream[Symbol.asyncIterator]();
         next = await source.next();

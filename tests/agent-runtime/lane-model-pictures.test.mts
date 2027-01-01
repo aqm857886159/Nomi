@@ -15,7 +15,7 @@ async function chat(t: TestContext, replies: FixtureReply[], modelId: string, im
   const fixture = await createLaneFixture(t, replies);
   const input: NonNullable<OpenLaneOptions['input']> = {
     capture: () => ({ approvalPolicy: { mode: 'request' } }), activate: () => undefined, rewritePayload: (payload) => payload,
-    providerContent: async (message) => [{ type: 'text', text: message.content }, ...(picture ? [{ type: 'image' as const, data: PICTURE, mimeType: 'image/png' }] : [])],
+    providerContent: async (message) => [{ type: 'text', text: message.content }, ...(picture && message.content.includes('图') ? [{ type: 'image' as const, data: PICTURE, mimeType: 'image/png' }] : [])],
   };
   const open = (model: Partial<NomiModelConfig> = {}) => fixture.openLane({ ...fixture.options, input,
     model: { ...fixture.options.model, modelId, imageInput, ...model } });
@@ -28,13 +28,16 @@ async function chat(t: TestContext, replies: FixtureReply[], modelId: string, im
 }
 
 test('说不准的型号退了带图的请求：不带图重发一次，那句回答记下没看图，之后直接不带图', async (t) => {
-  const { open, sentPictures, unseen } = await chat(t, [REFUSED, OK, OK], 'refuses-pictures', 'unknown');
+  const { open, sentPictures, unseen } = await chat(t, [REFUSED, OK, OK, OK], 'refuses-pictures', 'unknown');
   const lane = await open();
   await lane.execute({ kind: 'prompt', text: '看看这张图' });
   assert.deepEqual(sentPictures(), [true, false]);
   assert.deepEqual(await unseen(), [true]);
-  await lane.execute({ kind: 'prompt', text: '接着说' });
+  await lane.execute({ kind: 'prompt', text: '再看这张图' });
   assert.deepEqual(sentPictures(), [true, false, false], '记住了，不再带图碰一次壁');
+  assert.deepEqual(await unseen(), [true, true], '又带了图，这句照样写明没看');
+  await lane.execute({ kind: 'prompt', text: '接着说' });
+  assert.deepEqual(await unseen(), [true, true, false], '这一句没带图，不写');
 });
 
 test('不带图重发也被退回：问题不在图上，照原样报错，下一句仍然带图', async (t) => {
@@ -70,7 +73,7 @@ test('没带图的请求被退回、或目录说得准看得见的型号：都�
 test('聊到一半换成看不见的型号：历史里的图变占位字照常发，换回来图还在', async (t) => {
   const { open, sentPictures, fixture } = await chat(t, [OK, OK, OK], 'sees', 'supported');
   let lane = await open();
-  await lane.execute({ kind: 'prompt', text: '第一句' });
+  await lane.execute({ kind: 'prompt', text: '第一张图' });
   await lane.close();
   lane = await open({ modelId: 'blind', imageInput: 'unsupported' });
   await lane.execute({ kind: 'prompt', text: '第二句' });

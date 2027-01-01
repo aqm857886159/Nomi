@@ -708,3 +708,14 @@ test('read 读图：当前型号看不了图时照实记下，换回看得见的
   current = { id: 'seeing-model', input: ['text', 'image'] };
   assert.equal((await read('product.png')).details, undefined);
 });
+
+test('read 读图走同一道路径权限：项目外的图、指到项目外的链接都读不到', async (t) => {
+  const dir = await projectDir(t);
+  const outside = await mkdtemp(path.join(tmpdir(), 'nomi-outside-'));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, 'private.png'), REAL_PNG);
+  await symlink(path.join(outside, 'private.png'), path.join(dir, 'link.png'));
+  const read = await readWith(t, dir);
+  await assert.rejects(() => read(path.join(outside, 'private.png')), /outside this project/);
+  await assert.rejects(() => read('link.png'), /outside this project/);
+});
