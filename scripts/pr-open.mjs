@@ -88,7 +88,8 @@ async function open(argv) {
   if (check('push') !== 0) throw new Error('本地判据未通过，未调用 gh。请改完草稿重试。')
   // 没开请求时第一次推只查缩减版；这一开云端就按正式的全跑，所以先在本机跑整套（2026-12-30 起云端 Contracts 红的 41 轮里 27 轮红在这一版）。
   if (localHeadSha !== null) {
-    const full = spawnSync(process.execPath, [path.resolve('scripts/pre-push-contracts.mjs')], { env, stdio: ['ignore', 'inherit', 'inherit'] })
+    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+    const full = spawnSync(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] })
     if (full.error) throw full.error
     if (full.status !== 0) throw new Error('本机整套检查没过，没开请求。照上面点名的改完、推上去，再开。')
   }
