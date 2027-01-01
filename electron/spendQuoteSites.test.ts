@@ -75,12 +75,12 @@ const SITES: Record<string, Row[]> = {
   ],
   'deconstruct-vision': [
     { label: 'APIMart gemini-3.8-flash 填了价', vendorKey: 'apimart', modelKey: 'gemini-3.8-flash', request: req('image_to_prompt', vision), parameters: vision, base: 2, unit: 'usd' },
-    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { ...vision, modelKey: 'claude-haiku-5-5' }), parameters: { ...vision, modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.0027912, unit: 'usd' },
+    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { ...vision, modelKey: 'claude-haiku-5-5' }), parameters: { ...vision, modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.00331455, unit: 'usd' },
   ],
   // electron/browser/prompt/browserPromptExtractionRun.ts：extras 多带一个 nodeId（改前 parameters 不带）。
   'browser-prompt-extraction': [
     { label: 'APIMart gemini-3.8-flash 填了价', vendorKey: 'apimart', modelKey: 'gemini-3.8-flash', request: req('image_to_prompt', { modelKey: 'gemini-3.8-flash', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'gemini-3.8-flash' }, base: 2, unit: 'usd' },
-    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { modelKey: 'claude-haiku-5-5', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.0027912, unit: 'usd' },
+    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { modelKey: 'claude-haiku-5-5', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.00331455, unit: 'usd' },
   ],
   // electron/catalog/customCallDispatch.ts：交 request（改前 parameters = request.extras）。
   customCallDispatch: [

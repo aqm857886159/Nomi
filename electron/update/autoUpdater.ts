@@ -12,22 +12,20 @@ import type { TelemetryResult } from "../shared/contracts/telemetry";
 import { AUTO_CHECK_FIRST_DELAY_MS, classifyUpdateError, createAutoCheckScheduler, createVersionNotifyGate, describeUpdateFailure } from "./autoCheck";
 import { hasInFlightProductionWork } from "../backgroundLaunch";
 import type { WorkspaceRelocation } from "../workspace/workspaceSyncBaseline";
-import { markMainWindowQuitting } from "../mainWindowPresence";
-import { createInstallGate, type UpdaterInstaller } from "./installGate";
-import { createInstallOnQuit } from "./installOnQuit";
+import { createInstallOnQuit, type UpdaterInstaller } from "./installOnQuit";
 import { isUpdateHeld, onPausedChange } from "./pausedFeatures";
 import { createUpdateBusyGate } from "./updateBusyGate";
 import { digestReleaseNotesHtml } from "../shared/releaseNotesDigest";
 import { currentUpdaterState, publishUpdateEvent } from "./updateHub";
 import { openUpdateReminderStore, type UpdateReminderStore } from "./updateReminderStore";
-import { quitStartProbeResult, registerQuitDrain, registerQuitStartProbe } from "../quitTeardown";
+import { isQuitRequested, quitStartProbeResult, registerQuitStartProbe, requestQuit, setQuitFinalStep } from "../quitTeardown";
 import type { UpdateInfo } from "electron-updater";
 import type { UpdateSources } from "./updateSources";
 import { buildReleaseNotesUrl, EMPTY_UPDATE_MEMORY, withReleaseShowcase, type UpdaterErrorStage, type UpdateSnapshot, type VersionNotes } from "../shared/updateReminder";
 // 版本号 + 检查更新 + 一键更新（功能需求 1/2/3）。
 // 去哪儿查、从哪儿下在 updateSources.ts：先我们自己的域名，不通就 GitHub。
-// 下载与安装都由用户显式触发（P2 用户掌控）：点「下载更新」= 同意更新，下好后下次退出时自动装
-// （installOnQuit.ts，走退出唯一 owner 的排空项）；autoInstallOnAppQuit 保持关，库自己不订阅 quit。
+// 下载与安装都由用户显式触发（P2 用户掌控）：点「下载更新」= 同意更新，下好后下次退出时自动装；
+// 点「重启以更新」= 现在就退出，装完再打开。装只有 installOnQuit.ts 一处；autoInstallOnAppQuit 保持关，库自己不订阅 quit。
 
 type AppInfo = {
   version: string;
@@ -70,7 +68,8 @@ function describeError(error: unknown): string {
 // 当前正在做的是哪一步：错误事件带上它，界面的「重试」才能直接重做失败的那一步（一次点击生效）。
 let stage: UpdaterErrorStage = "check";
 let downloadInFlight = false;
-let installRequested = false;
+// 点了「重启以更新」、正在核对安装包：连点只算一次。
+let installPreparing = false;
 // 正在下的那一版被停住了：不再报进度、不报错、下完也不装。
 let downloadWithdrawn = false;
 let loadedUpdater: Awaited<ReturnType<typeof loadAutoUpdater>> | null = null;
@@ -112,21 +111,11 @@ export const isWorkspacePickerBusy = (move?: WorkspaceRelocation): boolean =>
   move ? busyGate.hasRendererWork() || hasInFlightProductionWork(move) : isProductionWorkBusy();
 
 const installOnQuit = createInstallOnQuit({
-  registerDrain: registerQuitDrain,
-  install: () => installGate.installIfIdleNow("quit"),
-});
-
-/** 全仓唯一的安装入口：判忙和调用库在同一个同步块里（见 installGate.ts）。 */
-const installGate = createInstallGate({
+  setFinalStep: setQuitFinalStep,
   getUpdater: () => loadedUpdater as unknown as UpdaterInstaller | null,
-  isBusy: (mode, senderId) => mode === "restart"
-    ? busyGate.isBusyForInstall(senderId ?? -1)
-    // 退出时：读退出开始那一刻的快照（owner 在任何排空项之前读的）+ 现在的读数；别的排空项 abort 导出之后也不会读到 0。
-    : (quitStartProbeResult(UPDATE_BUSY_PROBE) ?? false) || busyGate.isBusyAtQuit(),
-  // 调安装之前进入「退出中」：安装器先关窗、后发 before-quit，这期间来的叫回不建窗、不重开。
-  markStarted: () => { markMainWindowQuitting("update-install"); installOnQuit.markInstallStarted(); },
-  markFailed: () => installOnQuit.markInstallFailed(),
-  onAttempt: (_mode, outcome) => { if (outcome !== "busy") trackUpdate("install", outcome === "started" ? "success" : "failure", Date.now()); },
+  // 读退出开始那一刻的快照（owner 在任何排空项之前读的）+ 现在的读数；别的排空项 abort 导出之后也不会读到 0。
+  isBusy: () => (quitStartProbeResult(UPDATE_BUSY_PROBE) ?? false) || busyGate.isBusyAtQuit(),
+  onAttempt: (started) => trackUpdate("install", started ? "success" : "failure", Date.now()),
 });
 
 let eventsWired = false;
@@ -162,7 +151,6 @@ function wireUpdaterEvents(autoUpdater: typeof import("electron-updater")["autoU
   autoUpdater.on("error", (error) => {
     // 下载失败由等着它的那一步来报：从我们的域名下不动时还要换 GitHub 再下，那时还不算失败。
     if (silentCheck || stage === "download") return;
-    if (stage === "install") { installRequested = false; installOnQuit.markInstallFailed(); }
     publishError(error);
   });
 }
@@ -275,7 +263,7 @@ function restorePendingInstall(): void {
  */
 function withdrawHeldUpdate(): void {
   const versions = [currentUpdaterState().latestVersion, reminderStore?.pendingInstall()?.version];
-  if (installRequested || !versions.some((version) => version && isUpdateHeld(version))) return;
+  if (!versions.some((version) => version && isUpdateHeld(version))) return;
   installOnQuit.revoke();
   reminderStore?.clearPendingInstall();
   downloadStarted = false;
@@ -422,17 +410,15 @@ export function registerUpdaterIpc(): void {
   });
 
   ipcMain.handle("nomi:update:install", async (event) => {
-    // 装更新会立刻重启整个应用，是最强的一条控制权。
+    // 装更新会关掉整个应用再打开，是最强的一条控制权。
     assertTrustedSender(event);
     // 连点「重启以更新」只触发一次；还没下好不装；安装失败后（phase=error、stage=install）允许再点一次重试。
     const state = currentUpdaterState();
     const restored = !installOnQuit.isDownloaded() ? reminderStore?.pendingInstall() ?? null : null;
     const retryingInstall = state.phase === "error" && state.errorStage === "install" && (installOnQuit.isDownloaded() || restored !== null);
-    if (installRequested || (state.phase !== "downloaded" && !retryingInstall)) return { ok: false };
-    installRequested = true;
-    let started = false;
+    if (installPreparing || isQuitRequested() || (state.phase !== "downloaded" && !retryingInstall)) return { ok: false };
+    installPreparing = true;
     try {
-      // ── 异步准备：全部在安装入口前面做完 ──
       // 上个进程留下的「没装上」：这个进程还没核对过缓存包，先核对（命中缓存不重下）。
       if (restored) {
         const prepared = await prepareCachedInstall(restored.version);
@@ -442,19 +428,12 @@ export function registerUpdaterIpc(): void {
           return { ok: false };
         }
       }
-      await loadAutoUpdater();
-      // ── 唯一安装入口：从这里开始到调用库之间没有 await；判忙在里面同步做（任务可能在上面的 await 期间开始）──
-      stage = "install";
-      const outcome = installGate.installIfIdleNow("restart", event.sender.id);
-      if (outcome === "busy") return { ok: false, reason: "busy" };
-      if (outcome === "failed") {
-        publishError(new Error("update installer did not start"), "install");
-        return { ok: false };
-      }
-      started = true;
+      // 核对那一会儿里可能有活开始了，所以核对完才判忙；判完当场退出，中间不许再等。
+      if (busyGate.isBusyForInstall(event.sender.id)) return { ok: false, reason: "busy" };
+      requestQuit({ reopen: true });
       return { ok: true };
     } finally {
-      if (!started) installRequested = false;
+      installPreparing = false;
     }
   });
 }

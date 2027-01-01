@@ -289,7 +289,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       else delete node.resultStackSide
     })
   },
-  setNodeMainResult: (nodeId, identity, meta) => {
+  setNodeMainResult: (nodeId, identity, meta, dimensions) => {
     const existing = get().nodes.find((node) => node.id === nodeId)
     if (!existing || (existing.result && resultIdentity(existing.result) === identity)) return
     const lifecycle = setNodeMainResultPatch(existing, identity)
@@ -304,8 +304,8 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       Object.assign(state, getHistoryFlags())
     })
     emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
+    if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected, ...(dimensions ? { media: { dimensions } } : {}) })
     sealUndoStep(selected)
-    if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected })
   },
   ...createBodyActions(set, get, store),
   setNodeText: (nodeId, text, mode = 'replace') => {

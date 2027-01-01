@@ -11,12 +11,12 @@ import { assertReferenceCapacity as checkCapacity } from "../shared/generationDe
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { desktopT } from "../desktopStrings";
 import {
-  referenceKeyDeclarationFor,
   referenceKeyCapacityDeclarationFor,
   type ReferenceFamily as DeclaredReferenceFamily,
   type ReferenceModelContext,
 } from "../shared/modelArchetypes/referenceKeys";
 import { DEFAULT_LOWERING_INPUT_KEY } from "../shared/generationLowering/slotInputKeys";
+import { isReferenceUrl } from "./taskParamsReferences";
 // 渲染层的变体轴收窄也要「这条 create op 引用了哪些参数键」（body ∪ 进程 args）。它的单一实现在
 // paramTranslate；从本模块转出一次，是因为 src→electron 的越界是棘轮门岗，渲染层已放行的入口只有
 // 本文件这一条（archetypeMeta 那条基线）。让渲染层再直连 paramTranslate 会被判成新增违规。
@@ -116,16 +116,6 @@ export type BodyReferenceSupport = {
 export type ReferenceFamily = DeclaredReferenceFamily;
 export type ModelModeBody = { taskKind: string; body: unknown; selection?: ReferenceModelContext };
 
-/** 一个参考载体键的族 + 是否多值（数组/多角色键）。null = 不是参考载体。 */
-/**
- * 一个 param 键（或参考输入键）属于哪个参考族——image / video / audio / null（不是参考载体）。
- * **单一分类真相源**：body 承载力（bodyReferenceSupport）与「本次携带了哪些族」（拒发建议用）都用它，不各写一份。
- * 未声明的键（包括名字像参考的控制键）直接返回 null。
- */
-export function classifyReferenceKey(key: string): ReferenceFamily | null {
-  return referenceKeyDeclarationFor(key)?.family ?? null;
-}
-
 /**
  * 一条 create body 能承载哪些参考类别（纯函数）。**判据 derive 自 body 引用的 `{{request.params.X}}`**，
  * 与第三闸 / modeSlotReach 同源，不 hardcode 任何 vendor：把 body 引用键逐个按共享声明归入 image/video/audio 族，
@@ -146,7 +136,6 @@ export function bodyReferenceSupport(
   return support;
 }
 
-const REFERENCE_URL_RE = /^(https?:\/\/|nomi-local:\/\/|data:|blob:|\/)/i;
 const CAPACITY_MESSAGE_KEY: Record<ReferenceFamily, "modelConstraints.imageReferenceCapacity" | "modelConstraints.videoReferenceCapacity" | "modelConstraints.audioReferenceCapacity"> = {
   image: "modelConstraints.imageReferenceCapacity",
   video: "modelConstraints.videoReferenceCapacity",
@@ -155,7 +144,7 @@ const CAPACITY_MESSAGE_KEY: Record<ReferenceFamily, "modelConstraints.imageRefer
 
 /** Count URL-shaped references in an already selected body key. */
 export function referenceUrlCount(value: unknown): number {
-  if (typeof value === "string") return REFERENCE_URL_RE.test(value.trim()) ? 1 : 0;
+  if (typeof value === "string") return isReferenceUrl(value) ? 1 : 0;
   if (Array.isArray(value)) return value.reduce((count, item) => count + referenceUrlCount(item), 0);
   if (value && typeof value === "object") return Object.values(value).reduce((count, item) => count + referenceUrlCount(item), 0);
   return 0;

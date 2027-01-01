@@ -154,7 +154,8 @@ it('窄栏从更多打开历史，Esc 只关历史，随后仍能用键盘再开
     await page.keyboard.press('Escape')
     await threads.waitFor({ state: 'detached' })
     expect(await more.isVisible()).toBe(true)
-    expect(await more.evaluate(button => document.activeElement === button)).toBe(true)
+    // 下拉收起后焦点晚一小拍才回到「更多」：等它回来，回不来照样红。
+    await expect.poll(() => more.evaluate(button => document.activeElement === button), { timeout: 3000 }).toBe(true)
   }
   await closeHistory()
   await page.keyboard.press('Enter')

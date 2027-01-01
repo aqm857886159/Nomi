@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { spentOf } from '../../../../electron/shared/contracts/vendorCharge'
 import { receiptLine } from '../../ai/pointer/generationReceiptFacts'
 import { encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
@@ -53,6 +54,17 @@ describe('nodeRunOutcomePatch intrinsic media dimensions', () => {
     const patch = nodeRunOutcomePatch(withHistory, { kind: 'result', result: second })
     expect(patch.history).toHaveLength(1)
     expect(patch.history?.[0].versionNo).toBe(1)
+  })
+
+  it('真扣费记下了，同一版后来只带着点头时的价再投一次，写不回去；先记了价、后来才有真扣费的，换成真扣费', () => {
+    const agreed = { provenance: { timestamp: 1, provider: 'apimart', cost: { amount: 0.3, currency: 'usd', unit: 'estimate' as const } } }
+    const land = (current: GenerationCanvasNode, extra: Partial<GenerationNodeResult>) =>
+      ({ ...current, ...nodeRunOutcomePatch(current, { kind: 'result', result: { ...imageResult, ...extra } }) }) as GenerationCanvasNode
+    const paid = (landed: GenerationCanvasNode) => [landed.result, ...landed.history!].map((take) => spentOf('apimart', take!))
+    const charged = land(node(), { settledUsd: 0.21 })
+    for (const landed of [land(charged, agreed), land(land(node(), agreed), { settledUsd: 0.21 })]) {
+      expect(paid(landed)).toMatchObject([{ actual: true, price: { usd: 0.21 } }, { actual: true, price: { usd: 0.21 } }])
+    }
   })
 
   it('keeps version numbers monotonic across deletion', () => {

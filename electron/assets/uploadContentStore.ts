@@ -12,7 +12,7 @@ import { storedAssetFileParts, uniqueAssetPath, type ProjectAssetSource } from '
 import { broadcastAssetsUpdated } from './assetEvents'
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext'
 import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgress'
-import { renameSyncOnce, renameWithRetry } from '../jsonFile'
+import { isAtomicTempFilePath, writeJsonFileAtomic, writeJsonFileAtomicAsync } from '../jsonFile'
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, type VerifyStagedFile } from './scratchCleanup'
 import { publishStagedFile, safeUnlink } from './publishStagedFile'
 import { finalizeAssetMeta, reconcileReuse } from './assetSourceEvidence'
@@ -122,7 +122,7 @@ async function findStoredUpload(context: AssetWriteContext, size: number, hash: 
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
     for (const entry of entries) {
       context.signal?.throwIfAborted()
-      if (entry.name.endsWith('.meta')) continue
+      if (entry.name.endsWith('.meta') || isAtomicTempFilePath(entry.name)) continue
       // 只用散列目录缩小候选范围。同桶仍核内容和来源，旧日期目录仍按原规则找。
       if (directory === hashDirectory && entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name) && entry.name !== hash) continue
       const absolutePath = path.join(directory, entry.name)
@@ -143,14 +143,14 @@ async function findStoredUpload(context: AssetWriteContext, size: number, hash: 
       if (afterHash.size !== stat.size || afterHash.mtimeMs !== stat.mtimeMs || afterHash.ctimeMs !== stat.ctimeMs) continue
       if (!cached) {
         context.assertCurrent()
-        const temporaryMeta = `${absolutePath}.${crypto.randomUUID()}.meta`
         try {
-          fs.writeFileSync(temporaryMeta, JSON.stringify({ ...meta, contentHash: candidateHash, contentHashSize: stat.size, contentHashMtime: stat.mtimeMs, contentHashCtime: stat.ctimeMs }))
-          renameSyncOnce(temporaryMeta, `${absolutePath}.meta`)
+          writeJsonFileAtomic(`${absolutePath}.meta`, {
+            ...meta, contentHash: candidateHash, contentHashSize: stat.size, contentHashMtime: stat.mtimeMs, contentHashCtime: stat.ctimeMs,
+          })
         } catch {
           // A hash cache is optional; a read-only/low-space sidecar must not
           // reject valid media. Identity/cancellation checks stay outside.
-        } finally { try { fs.rmSync(temporaryMeta, { force: true }) } catch { /* optional cache cleanup */ } }
+        }
       }
       // 同字节但来源对不上的那条不复用（reconcileReuse）：接着找，找不到就另起一条。
       if (candidateHash === hash && reconcileReuse(meta, incoming).reuse) return absolutePath
@@ -179,15 +179,13 @@ async function reuseStoredUpload(context: AssetWriteContext, { size, hash, conte
 /** 老记录缺来源、这次带来源导入同一份字节：只补 sourceEvidence，其余字段原样（原子替换，写不进去就照旧复用）。 */
 async function fillSource(absolutePath: string, meta: JsonRecord, sourceEvidence: JsonRecord): Promise<JsonRecord> {
   const next = { ...meta, sourceEvidence }
-  const temporaryMeta = `${absolutePath}.${crypto.randomUUID()}.meta`
   try {
-    await fs.promises.writeFile(temporaryMeta, JSON.stringify(next))
-    await renameWithRetry(temporaryMeta, `${absolutePath}.meta`)
+    await writeJsonFileAtomicAsync(`${absolutePath}.meta`, next)
     return next
   } catch {
     // 补来源是附加事实：只读 / 空间不足时不能因此拒掉一次合法导入，旧记录照旧复用。
     return meta
-  } finally { await fs.promises.rm(temporaryMeta, { force: true }).catch(() => undefined) }
+  }
 }
 
 type StoredAsset = ReturnType<typeof storedAssetRecord>

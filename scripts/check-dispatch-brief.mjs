@@ -23,6 +23,7 @@
 // 派出去之前，这件事现在有几处、谁正在改同样的文件，自动写进任务书末尾；只摆不拦，也不要人写，见 brief-work.mjs。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -527,25 +528,64 @@ function checkFile(file) {
 
 const report = (file, problems) => `派工书检查：${problems.length} 项缺失（${path.basename(file)}）\n${problems.map((p) => `  · ${p}`).join('\n')}`
 
+/** 经派工钩子派给 Claude 子代理的每一份都要答两行，写在派工词或它点到的任务书里都算。不猜这份活该不该问：没得照就写「不适用」。
+ * 只读不产出的子代理类型不问。 */
+const LOOKUP_AGENTS = /^(?:claude-code-guide|explore|web-fetch|plan)$/i
+const GEMINI_REASONS = /最后(?:一眼|看|把关)|签字|签收|由我签|两(?:轮|次)(?:都)?没(?:过|通过)|第[三3] ?轮|录音|本人(?:的)?(?:口播|声音)|只差|收尾|[做写]到?了?一半/
+/** 写「额度用完」的当场去量，不听人说：这周剩得不到 5% 才认，量不出来不认。没写额度的不量（一次约 7 秒）。 */
+const GEMINI_LOW_PERCENT = 5
+export const geminiLeft = (usage) => {
+  const left = /^Gemini Models\s+Weekly Limit Remaining\s+(\d+)%/m.exec(usage)?.[1]
+  return left === undefined ? null : Number(left)
+}
+const readGeminiUsage = () => {
+  try { return execFileSync('agy', ['usage'], { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] }) } catch { return '' }
+}
+const answerTo = (label, text) => new RegExp(`^[ \\t>*-]*${label}\\**[ \\t]*[：:](.*)$`, 'm').exec(text)?.[1].trim() ?? ''
+
+export function dispatchAnswerProblems(text, readUsage = readGeminiUsage) {
+  const problems = []
+  const why = answerTo('为什么不给 ?Gemini', text)
+  const left = /额度/.test(why) ? geminiLeft(readUsage()) : null
+  if (left !== null && left < GEMINI_LOW_PERCENT) {
+    // 真用完了：这份活今天给不了它。
+  } else if (/额度/.test(why)) {
+    problems.push(left === null ? '「为什么不给 Gemini：」写了额度，可是量不出来（agy usage 没读到），先跑通它' : `「为什么不给 Gemini：」写了额度，量出来这周还剩 ${left}%，够用，派给 Gemini`)
+  } else if (!why || /更快|更放心|习惯/.test(why) || !GEMINI_REASONS.test(why)) {
+    problems.push(`${why ? '「为什么不给 Gemini：」这条理由不算' : '缺「为什么不给 Gemini：」一行'}。照这个样子写一行「为什么不给 Gemini：<事实>」，认的事实：合之前最后看一眼 / 要签字；Gemini 或 Codex 两轮没过；要用本人的录音；手上这件只差收尾；额度用完（当场量，这周剩不到 ${GEMINI_LOW_PERCENT}% 才认）。都不是就派给 Gemini`)
+  }
+  const whom = answerTo('照谁做', text)
+  if (!/照谁做\.md/.test(whom) && !/^不适用[，,：:；;]\s*\S{2,}/.test(whom)) {
+    problems.push('缺「照谁做：」一行。照这个样子写一行「照谁做：<某处>/照谁做.md」，没得照就写「照谁做：不适用，<为什么>」（例如「不适用，修毛病」）')
+  }
+  return problems
+}
+
 /** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。读不出来就抛，钩子按没过算。 */
 async function checkPrompt() {
-  const prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt
+  const input = JSON.parse(fs.readFileSync(0, 'utf8'))
+  const prompt = input?.tool_input?.prompt
   let blocked = false
   const block = (file, problems, warnings = []) => {
     if (!problems.length) return
     blocked = true
     console.error([...warnings, report(file, problems)].join('\n'))
   }
+  const isFile = (file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile()
   const checked = dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))
   for (const file of checked) {
     const { warnings, problems } = checkFile(file)
     block(file, problems, warnings)
   }
   // 不在 briefs/ 下的任务书只查 ⑯ 这一条。
-  for (const file of briefsToTell(prompt).filter((candidate) => !checked.includes(candidate))) {
-    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue
+  const named = briefsToTell(prompt).filter((candidate) => !checked.includes(candidate) && isFile(candidate))
+  for (const file of named) {
     const text = ownText(fs.readFileSync(file, 'utf8'))
     block(file, secondCheckProblems(text, { name: file, acceptance: isAcceptanceBrief(text, file) }))
+  }
+  if (!LOOKUP_AGENTS.test(input?.tool_input?.subagent_type ?? '')) {
+    const said = [String(prompt ?? ''), ...[...checked, ...named].map((file) => ownText(fs.readFileSync(file, 'utf8')))].join('\n')
+    block('派工词', dispatchAnswerProblems(said))
   }
   if (!blocked) for (const file of briefsToTell(prompt)) if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) await addWhatIsThere(file, REPO_ROOT)
   return blocked ? 2 : 0

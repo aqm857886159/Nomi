@@ -1,8 +1,6 @@
 import { createRequire } from 'node:module'
 import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { readCatalog } from '../../catalog/catalogStore'
-import priceSnapshotJson from '../../catalog/priceSnapshot.json'
-import { parsePriceSnapshot } from '../../catalog/priceSnapshotShape'
 import { streamProjectEvents } from '../../events/eventLogRepository'
 import type { NomiEvent } from '../../events/types'
 import { isJsonRecord } from '../../jsonUtils'
@@ -11,6 +9,7 @@ import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 import type {
   ModelChatUsagePeriods, ModelUnitPrice, ModelUsagePeriod, ModelUsagePeriods, ModelUsageRow, ProjectChatUsagePeriods,
 } from '../../shared/contracts/modelSettingsAccount'
+import { creditsPerUsdOf, spentOf } from '../../shared/contracts/vendorCharge'
 import type { SnapshotPricePreview, VendorPriceQuery } from '../../shared/contracts/vendorPricePreview'
 import { connectionWireModel } from '../../shared/modelArchetypes/wireModelIdentity'
 import { listRegisteredProjectIds } from '../../workspace/workspaceRegistry'
@@ -19,30 +18,20 @@ import { resolveWorkspaceProjectDir } from '../../workspace/workspaceRepository'
 const CALL_TYPES = new Set(['vendor.call.requested', 'vendor.call.completed'])
 const DAY = 86_400_000
 const PERIODS: readonly ModelUsagePeriod[] = ['today', 7, 30]
-const snapshotFile = parsePriceSnapshot(priceSnapshotJson)
 /** Board M1-usage reference rows. Each key must be a built-in APIMart catalog row (modelSettingsUsage.test.ts). */
 export const UNIT_PRICE_MODEL_KEYS = ['gpt-image-2.6-flare', 'gpt-image-2', 'gemini-nano-banana-2.1', 'doubao-seedance-2.5'] as const
 
 type UsageAcc = { modelKey: string; runs: number; credits: number | null; unknownRuns: number; failedChargedRuns: number }
 
-function creditsPerUsdRate(vendor: string): number | null {
-  const builtinKey = builtinVendorKeyOfKey(vendor)
-  const rate = builtinKey ? snapshotFile.vendors[builtinKey]?.creditsPerUsd?.rate : undefined
-  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : null
-}
-
-function actualCreditsOf(cost: unknown, vendor: string): number | null {
-  if (!isJsonRecord(cost) || typeof cost.amount !== 'number' || !Number.isFinite(cost.amount) || cost.amount < 0) return null
-  if (cost.unit === 'credits') return cost.amount
-  if (cost.unit === 'usd') {
-    const rate = creditsPerUsdRate(vendor)
-    return rate !== null ? cost.amount * rate : null
-  }
-  return null
+/** 事件里记的那一笔真扣费，折成这一家的积分；没有换算的家只回美元时折不出来。 */
+function chargedCredits(cost: unknown, vendor: string): number | null {
+  if (!isJsonRecord(cost) || typeof cost.amount !== 'number' || typeof cost.unit !== 'string') return null
+  const spent = spentOf(vendor, { provenance: { cost: { amount: cost.amount, currency: cost.unit, unit: 'actual' } } })
+  return spent?.actual ? spent.price.credits ?? null : null
 }
 
 export function summarizeModelChatUsage(vendor: string, items: Iterable<ProjectChatUsagePeriods>): ModelChatUsagePeriods {
-  const rate = creditsPerUsdRate(vendor)
+  const rate = creditsPerUsdOf(vendor)?.rate ?? null
   const unit: 'credits' | 'usd' = rate !== null ? 'credits' : 'usd'
   const list = Array.isArray(items) ? items : [...items]
   const out: ModelChatUsagePeriods = {}
@@ -100,7 +89,7 @@ export async function summarizeModelUsage(
         pending.delete(id)
         const age = now - Date.parse(ts)
         if (!modelKey || !Number.isFinite(age) || age < 0 || age > 30 * DAY) continue
-        const credits = actualCreditsOf(payload.cost, vendor)
+        const credits = chargedCredits(payload.cost, vendor)
         const failedCharged = payload.status === 'failed' && credits !== null && credits > 0
         if (payload.status !== 'succeeded' && !failedCharged) continue
         for (const period of PERIODS) {

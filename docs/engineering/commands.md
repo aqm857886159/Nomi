@@ -36,6 +36,7 @@
 | `node scripts/goal-red-on-base.mjs -- <目标测试文件…>` / `--changed` | 目标测试在修前代码上红不红：生产文件退回合并基点、测试留分支版本，在临时副本里跑，逐条归「断言红 / 崩溃红 / 加载红 / 绿」；有加载红或全绿判不合格。实现线交回前跑，输出贴进交回报告 |
 | `pnpm run measure:host-config-commit-window -- [--n 300] [--size-kb 80] [--host-interval-s 5] [--out <收据.json>]` | 手动测量（不进门岗）：宿主配置写盘提交时「挂链接 → 换名」那段窗口有多长、按宿主写入频率撞上的概率，直接调生产的 `hostConfigWrite.atomicWrite` |
 | `pnpm run release:real-media-checklist` | [真素材演练发版门](../release-process.md#真素材演练发版门)的清单（默认 Markdown；`-- --json` 导出，`-- --check` 核对移交、入口和引用），不执行演练。与[全功能走查](full-walk.md)配合核对当次证据 |
+| `gh workflow run release-please.yml` | 发版第一步 |
 | `pnpm run check:real-media-fixture` | 画布性能、导入、导出、走查各至少一条真素材测试，合成夹具只减不增；缺素材硬红，不许 skip；同时校验发版清单 |
 | `pnpm run check:rule-aliases` | 规矩自检：编号解析得到、执行点和写到的文件命令真的在、`rules.md` 和 CLAUDE.md 常驻段与正本一致、拿旧案重放每条都还有规则拦、字节只减不增 |
 | `node scripts/fix-churn.mjs <路径>` / `--staged` | 方向检查计数器：文件 / 目录 / concept-owners 概念 的 fix 与 revert-fix 数，命中就改派类根因复盘（几天几次算命中见规则 RW「反复修先停下看类根因」） |

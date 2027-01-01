@@ -1,4 +1,4 @@
-import { canFitReferenceEdge, resolveReferencePlacement } from '../runner/referenceSlots'
+import { canFitReferenceEdge, resolveReferencePlacement, tailModeWhenFirstHoldsUpload } from '../runner/referenceSlots'
 import type { ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes'
 import { effectiveArchetypeModeWithUpload } from '../nodes/controls/archetypeMeta'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
@@ -24,12 +24,24 @@ export function resolveCanvasReferenceConnection(
     return { ok: true, mode: requestedMode ?? slot.group, targetParamKey: slot.key }
   }
   if (requestedKey) return { ok: false, reason: 'unsupported_reference' }
-  const mode = requestedMode ?? selectConnectionEdgeMode(source, target, nodes, edges)
+  const mode = requestedMode ?? tailModeWhenFirstHoldsUpload(source, target, nodes, edges) ?? selectConnectionEdgeMode(source, target, nodes, edges)
   const verdict = validateReferenceEdge(source, target, mode)
   if (!verdict.ok) return verdict
   const existing = edges.some((edge) => edge.source === source.id && edge.target === target.id && edge.mode === mode)
   if (!existing && !isTextPromptEdge(source, target, mode) && !canFitReferenceEdge(source, target, nodes, edges, mode)) return { ok: false, reason: 'unsupported_reference' }
   return { ok: true, mode }
+}
+
+/** 直接建线（「+」选卡、助手）没指定是哪一帧时记什么。和拖线读同一个判断。 */
+export function resolvePlainEdgeMode(
+  source: GenerationCanvasNode | undefined,
+  target: GenerationCanvasNode | undefined,
+  nodes: readonly GenerationCanvasNode[],
+  edges: readonly GenerationCanvasEdge[],
+  requestedMode?: GenerationCanvasEdgeMode,
+): GenerationCanvasEdgeMode {
+  const mode = requestedMode ?? 'reference'
+  return mode === 'reference' && source && target ? tailModeWhenFirstHoldsUpload(source, target, nodes, edges) ?? mode : mode
 }
 
 export type MentionMediaKind = 'image' | 'video' | 'audio'

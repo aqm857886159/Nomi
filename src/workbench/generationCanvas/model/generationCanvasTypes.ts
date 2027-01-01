@@ -6,6 +6,7 @@ import type { GenerationNodeStatus as SharedGenerationNodeStatus } from '../../.
 import type { CanvasPluginNodeState } from '../plugins/canvasPluginTypes'
 import type { CanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
 import type { CanvasPreviewState } from '../../../../electron/shared/canvas/canvasMediaPreview'
+import type { RecordedCost } from '../../../../electron/shared/contracts/vendorCharge'
 
 export type { GenerationNodeKind } from './generationNodeKinds'
 
@@ -66,7 +67,8 @@ export type GenerationProvenance = {
   seed?: number
   params?: Record<string, unknown>
   vendorRequestId?: string
-  cost?: { amount: number; currency: string; unit: 'estimate' | 'actual' }
+  /** 花了多少只问 `spentOf`，别自己读这一格。 */
+  cost?: RecordedCost
   timestamp: number
   agentRunId?: string
 }
@@ -95,6 +97,8 @@ export type GenerationNodeResult = {
   assetRefId?: string
   settledCredits?: number
   settledUsd?: number
+  /** 来历里那个点头价是「至少」这么多。 */
+  priceAtLeast?: true
   remoteExpiresAt?: number
   /** 要了「返回尾帧」的视频才有：`url: null` = 这次没给；`cardId` = 已经落成哪张图片卡。 */
   lastFrame?: { url: string | null; cardId?: string }

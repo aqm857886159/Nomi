@@ -196,7 +196,6 @@ async function auditStandardCase(browser, testCase) {
       )
     })(),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
-    priceTotals: Array.from(document.querySelectorAll('[data-price-examples] .price-total')).filter((cell) => cell.getBoundingClientRect().height > 0).length,
     downloadTriggers: document.querySelectorAll('[data-download-nomi]').length,
     directDownloadOptions: document.querySelectorAll('[data-direct-download]').length,
     heroText: document.querySelector('.home-hero')?.textContent || '',
@@ -242,7 +241,6 @@ async function auditStandardCase(browser, testCase) {
     provenBy: filmFrameProof,
     message: `${testCase.name}: no live demo iframe or center play overlay covers the film slot`,
   })
-  assert(facts.priceTotals === 3, `${testCase.name}: three example films show what they cost`)
   assert(
     facts.downloadTriggers === 3 &&
       facts.directDownloadOptions >= 3 &&

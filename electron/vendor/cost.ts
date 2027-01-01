@@ -15,6 +15,7 @@ import { findIllegalHeader, isJsonRecord } from "../jsonUtils";
 import { ignoreExpectedError } from "../shared/expectedError";
 import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
 import type { TaskTerminalStatus } from "../shared/contracts/taskStatus";
+import { CREDITS_PER_USD } from "../shared/contracts/vendorCharge";
 import { codeDeclaredFallbackOrigins, fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { authorizeSubmitDestination } from "./vendorOutboundGuard";
 
@@ -89,7 +90,7 @@ export async function readApimartRequestLogSettlement(input: {
     let hasUsd = false;
     for (const row of billable) {
       const usd = isFiniteNonNegative(row.cost_usd) ? row.cost_usd : undefined;
-      const credits = isFiniteNonNegative(row.cost_credits) ? row.cost_credits : usd !== undefined ? usd * 10 : 0;
+      const credits = isFiniteNonNegative(row.cost_credits) ? row.cost_credits : usd !== undefined ? usd * CREDITS_PER_USD.apimart.rate : 0;
       settledCredits += credits;
       if (usd !== undefined) {
         settledUsd += usd;

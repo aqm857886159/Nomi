@@ -6,12 +6,11 @@ import { filmFrame } from './filmFrameColors'
 // 守的是一件事：画到片子上的颜色只从 filmFrame 来，不手写、不跟编辑器主题走。用几次、先后怎样不管。
 // film = 整个文件只管画片子，任何地方都不许有颜色字面量；ui = 界面组件，外壳照常用主题色，只查上色的那几处。
 const sites = [
-  ['src/workbench/preview/TimelinePreview.tsx', 'ui'],
+  // 大预览、生成页小窗、画布剪辑节点共用的放映画面。
+  ['src/workbench/preview/PreviewScreeningStage.tsx', 'ui'],
   ['src/workbench/preview/PlayheadNotice.tsx', 'ui'],
   ['src/workbench/preview/PreviewVideoStage.tsx', 'ui'],
   ['src/workbench/preview/TimelineTransitionLayer.tsx', 'ui'],
-  ['src/workbench/generationCanvas/nodes/ClipNodePreview.tsx', 'ui'],
-  ['src/workbench/timeline/TimelineMiniPreview.tsx', 'ui'],
   ['src/workbench/timeline/textLayout.ts', 'film'],
   ['src/workbench/timeline/textOverlayCanvas.ts', 'film'],
   ['electron/export/ffmpegFiltergraph.ts', 'film'],

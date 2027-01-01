@@ -6,7 +6,7 @@ import { require as load } from 'tsx/cjs/api'
 import { laneMessageText, readLaneTranscripts } from '../../tests/ux/agent-lane-observer.mjs'
 import { allowedReads, classifyPaidRequest } from './chat.mjs'
 import { normalizeUsage } from './budget.mjs'
-import { defaultModel, digest, photoPrompts, photoSample, prompts, transportOf } from './short-film-metrics.mjs'
+import { meteredModel, digest, photoPrompts, photoSample, prompts, transportOf } from './short-film-metrics.mjs'
 
 const { APIMART_VENDOR_SEED } = load('../../electron/catalog/apimartVendor.ts', import.meta.url)
 const { parseNomiLocalAssetUrl } = load('../../src/media/nomiLocalAssetUrl.ts', import.meta.url)
@@ -50,7 +50,7 @@ export function joinReceipts(entries, bodies) {
 
 export function recordedBodies(entries) {
   return entries.filter(entry => entry.kind === 'allowed-request' &&
-    classifyPaidRequest(new URL(entry.url).pathname, entry.method, { modelKey: defaultModel })).map(entry => {
+    classifyPaidRequest(new URL(entry.url).pathname, entry.method, { modelKey: meteredModel })).map(entry => {
     if (entry.body?.truncated || !entry.body?.text) throw Error('Missing or truncated request body, use the full in-memory wire capture')
     try { return JSON.parse(entry.body.text) } catch { throw Error('Invalid request body') }
   })
@@ -104,20 +104,20 @@ function guardRows(entries, times) {
     const url = new URL(entry.url)
     if (entry.method === 'GET' && allowedReads.includes(url.pathname)) continue
     if (entry.kind !== 'allowed-request') throw Error('Unexpected response or failed request in guard log')
-    const route = classifyPaidRequest(url.pathname, entry.method, { modelKey: defaultModel })
+    const route = classifyPaidRequest(url.pathname, entry.method, { modelKey: meteredModel })
     if (!route || url.origin !== APIMART_VENDOR_SEED.baseUrl) throw Error('Unexpected provider or model POST')
     const startedAt = typeof entry.at === 'string' ? Date.parse(entry.at) : NaN
     const turn = times.findIndex(t => t.sentAt <= startedAt && startedAt <= t.savedAt)
     if (turn < 0 || startedAt < result.at(-1)?.startedAt) throw Error('Guard POST outside turn or out of order')
     result.push({ ...entry, turn: turn + 1, index: indexes[turn]++, startedAt, protocol: route.protocol,
-      model: defaultModel, provider: 'apimart' })
+      model: meteredModel, provider: 'apimart' })
   }
   return result
 }
 
 function pair(entries, wires, times, guard) {
   const bodies = wires.map((wire, index) => {
-    if (wire.index !== index || wire.model !== defaultModel || wire.provider !== 'apimart') throw Error('Unexpected model or request order')
+    if (wire.index !== index || wire.model !== meteredModel || wire.provider !== 'apimart') throw Error('Unexpected model or request order')
     if (wire.truncated) throw Error('Truncated request body')
     if (wire.kind === 'allowed-request') return recordedBodies([wire])[0]
     try { return JSON.parse(wire.requestBody) } catch { throw Error('Missing full POST body') }
@@ -143,8 +143,8 @@ function pair(entries, wires, times, guard) {
     if (i === first && times.firstVisibleAt !== null && wire.startedAt > times.firstVisibleAt) throw Error('First visible text predates dialogue')
     if (!request.summary && endedAt > times.endedAt) throw Error('Dialogue ended after idle')
     if ((native && !Array.isArray(request.body.contents)) ||
-        (!native && (wire.protocol !== 'openai' || request.body.model !== defaultModel || !Array.isArray(request.body.messages ?? request.body.input))) ||
-        (wire.responseModel !== undefined && wire.responseModel !== defaultModel)) throw Error('Wrong protocol or response model')
+        (!native && (wire.protocol !== 'openai' || request.body.model !== meteredModel || !Array.isArray(request.body.messages ?? request.body.input))) ||
+        (wire.responseModel !== undefined && wire.responseModel !== meteredModel)) throw Error('Wrong protocol or response model')
     request.protocol = wire.protocol
     request.startedAt = wire.startedAt
     request.endedAt = endedAt

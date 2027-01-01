@@ -60,7 +60,7 @@ test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_R
   assert.equal(dates.get('v0.25.0'), '2026-12-11')
   assert.ok(dates.size >= 69)
   const officialReleaseCount = fs.readdirSync(path.join(root, 'docs/release-notes'))
-    .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name)).length
+    .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name) && isReleasedForSite(name.replace(/\.md$/, ''), release.releasedVersion)).length
   assert.ok(officialReleaseCount >= 37)
   const entries = loadReleaseEntries()
   assert.equal(entries.length, officialReleaseCount)
@@ -94,7 +94,7 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   fs.mkdirSync(path.dirname(dataFile), { recursive: true })
   fs.writeFileSync(dataFile, JSON.stringify({ schemaVersion: 1, models: [] }))
   // 独立工作目录 + 新进程，真实读取各自的 package.json、标签和已提交数据，避免模块缓存掩盖主干变更。
-  for (const file of ['marketing/content/prices', 'scripts/marketing', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'scripts/_test-temp.mjs', 'marketing-docs/package.json', 'src/i18n/locales/agentPanelV4.ts', 'electron/catalog/priceSnapshot.json']) {
+  for (const file of ['marketing/content/prices', 'scripts/marketing', 'scripts/lib/siteStyleRules.mjs', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'scripts/_test-temp.mjs', 'marketing-docs/package.json', 'src/i18n/locales/agentPanelV4.ts', 'electron/catalog/priceSnapshot.json']) {
     fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true })
   }
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(cwd, 'node_modules'), 'junction') // Inter、Fraunces 的版本号
