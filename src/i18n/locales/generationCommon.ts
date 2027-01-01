@@ -1,4 +1,5 @@
 import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
+import { LAYER_SPLIT_WIRE_MISSING, LAYER_SPLIT_WIRE_MISSING_HINT } from '../../../electron/shared/nomiErrorCodes'
 
 export const zhGenerationCommon = {
   // 节点/素材的默认标题:用户没给名字时显示的那几个词(建节点、拖素材、粘贴网页图都用这一份)。
@@ -1254,6 +1255,8 @@ export const zhGenerationCommon = {
     companionOr: '或',
     videoFirstFrameRequired: '需要先连接一个图片节点作为首帧',
     modelUnavailable: '这个模型现在用不了，换一个',
+    layerSplitUnavailable: LAYER_SPLIT_WIRE_MISSING['zh-CN'],
+    layerSplitUnavailableHint: LAYER_SPLIT_WIRE_MISSING_HINT['zh-CN'],
     imageReferenceRequired: '图生图需要参考图（拖入 / 连线 / 点 +），或切回「文生图」',
     imageConnectionRequired: '图生图需要参考图：请连接图片节点或添加参考，或切回「文生图」',
     model3dReferenceRequired: '图生 3D 需要一张参考图：连接图片节点或在参考槽添加，或切回「文生 3D」',
@@ -3482,6 +3485,8 @@ export const enGenerationCommon = {
     companionOr: ' or ',
     videoFirstFrameRequired: 'Connect an image node as the first frame',
     modelUnavailable: 'This model is unavailable right now — pick another',
+    layerSplitUnavailable: LAYER_SPLIT_WIRE_MISSING.en,
+    layerSplitUnavailableHint: LAYER_SPLIT_WIRE_MISSING_HINT.en,
     imageReferenceRequired:
       'Image-to-image requires a reference image (drag, connect, or click +), or switch back to text-to-image',
     imageConnectionRequired:

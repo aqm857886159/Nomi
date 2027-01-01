@@ -2,7 +2,8 @@
 // 夹具一律用**真实 body**（NEWAPI_VIDEO_CREATE_OP / apimart / 火山），不自造——本轮栽过「编错 fixture
 // 把自己骗过去」（ComfyUI 视频通道整条不存在却测试全绿）。
 import { describe, expect, it } from "vitest";
-import { modeSlotReach, bodyReferenceSupport, DEFAULT_SLOT_INPUT_KEY, referenceUrlCount, type ReachSlot } from "./referenceReachability";
+import { modeSlotReach, bodyReferenceSupport, DEFAULT_SLOT_INPUT_KEY, type ReachSlot } from "./referenceReachability";
+import { referenceUrlCount } from "./taskParamsReferences";
 import { referenceKeyDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
 import { NEWAPI_VIDEO_CREATE_OP } from "./newapiTransport";
 import { VOLCENGINE_VIDEO_MODELS } from "./volcengineVideos";

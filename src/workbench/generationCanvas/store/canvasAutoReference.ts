@@ -153,7 +153,7 @@ export function canvasCallSheet(nodes: readonly Node[], edges: readonly Edge[], 
         if (image.linked) return true
         const next = resolveMentionReference(target, near, projected, 'image')
         if (!next.ok) return false
-        const connected = connectNodes(projected, image.key, targetId, next.edgeMode)
+        const connected = connectNodes(projected, image.key, target, next.edgeMode)
         if (!landed(currentReferenceMedia(target, near, connected), image.url)) return false
         projected = connected
         return true

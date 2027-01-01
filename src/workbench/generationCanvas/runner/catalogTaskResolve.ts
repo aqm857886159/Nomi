@@ -153,8 +153,13 @@ function catalogKindForNode(node: GenerationCanvasNode): BillingModelKind {
   return getGenerationNodeCatalogKind(node.kind)
 }
 
-function projectCatalogExecutionMeta(meta: Record<string, unknown>, catalogMeta: ModelCatalogModelDto['meta']) {
-  return projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, catalogMeta), catalogMeta)
+function projectCatalogExecutionMeta(meta: Record<string, unknown>, model: ModelCatalogModelDto) {
+  const projected = projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, model.meta), model.meta)
+  if (isComfyuiDeclaredOnlyMeta(projected) || resolveTaskArchetype(projected)) return projected
+
+  // 批量生成可以在老卡还没打开生成框时启动。只给运行副本补目录里的档案身份，方式和档位仍按卡上的选择和输入解析。
+  const archetype = resolveModelArchetype(model, { variant: variantRecordedInMeta(projected, model.modelKey) })
+  return archetype ? { ...projected, archetypeId: archetype.id } : projected
 }
 
 /** 选着的模型被名单停住：和主进程那道门同一个码，说「换一个」，不说「没连上」。 */
@@ -226,7 +231,7 @@ export async function resolveExecutableNodeFromCatalog(
       const { rows, matching, registered, usable, kindMismatch } = pinnedCatalogSelection(
         await listCatalogModels({ vendorKey: vendor }), pinnedVendor, modelKey, catalogKindForNode(node),
       )
-      if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable.meta) }
+      if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable) }
       refusePausedRow(matching)
 
       // 与 findExecutableModel 同序：当前 kind 没有启用候选时，以同名登记行诊断。
@@ -295,7 +300,7 @@ export async function resolveExecutableNodeFromCatalog(
       ...(isVideoLikeGenerationNodeKind(node.kind)
         ? { videoModel: asTrimmedString(match.modelKey) || modelKey, videoModelVendor: resolvedVendor }
         : { imageModel: asTrimmedString(match.modelKey) || modelKey, imageModelVendor: resolvedVendor }),
-    }, match.meta),
+    }, match),
   }
 }
 

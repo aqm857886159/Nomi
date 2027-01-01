@@ -158,7 +158,6 @@ function normalizeRunwayVideoContract(body: unknown, _context?: RequestTransform
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error(desktopT("runway.videoBody"));
   const input = body as Record<string, unknown>;
   const model = String(input.model || "");
-  const hasPromptImage = Object.prototype.hasOwnProperty.call(input, "promptImage");
 
   // The shared archetype ratio defaults (friendly strings, or high-res pixel values not in every
   // variant's enum) are collapsed to each model's official discriminator enum via the single
@@ -176,13 +175,13 @@ function normalizeRunwayVideoContract(body: unknown, _context?: RequestTransform
   const family = runwayVideoFamilyForModel(model);
   // 画布按顺序合入 image_urls，外部调用也可显式指定帧。旧单图入口会把仅有的尾帧
   // 映射到 image_url，故有帧资料时必须先核对角色，不能拿单图兜底补缺失的首帧。
-  if (family === "veo" && (input.image_urls !== undefined || input.first_frame_url || input.last_frame_url)) {
+  if (input.image_urls !== undefined || input.first_frame_url || input.last_frame_url) {
     const { image_urls: combined, first_frame_url: first, last_frame_url: last } = input;
     const ordered = combined ?? (last ? [first, last] : [first]);
     const frames = runwayUriArray(ordered);
     if (!Array.isArray(ordered) || frames.length !== ordered.length || frames.length < 1 || frames.length > 2
       || (first && first !== frames[0]) || (last && last !== frames[1]) || (input.promptImage && input.promptImage !== frames[0])) {
-      throw new Error(desktopT("runway.veoFrames"));
+      throw new Error(desktopT("runway.frames"));
     }
     delete input.image_urls;
     delete input.first_frame_url;
@@ -192,8 +191,9 @@ function normalizeRunwayVideoContract(body: unknown, _context?: RequestTransform
       { uri: frames[1], position: "last" },
     ];
   }
-  if (family && ratio) {
-    const mapped = normalizeRunwayVideoRatio(model, ratio);
+  const hasPromptImage = Boolean(input.promptImage);
+  if (family && (ratio || (family === "wan" && hasPromptImage))) {
+    const mapped = normalizeRunwayVideoRatio(model, ratio, hasPromptImage);
     if (mapped) input.ratio = mapped;
     else delete input.ratio;
   }
@@ -488,7 +488,7 @@ const SEEDANCE25_OMNI = seedance25Create("/v1/text_to_video");
  *  - `image`    → POST /v1/image_to_video with the single-image `promptImage` aggregate slot.
  *  - `refs`     → POST /v1/image_to_video with the multi-reference `reference_image_urls` body.
  */
-type RunwayVideoWireRole = "t2v" | "image" | "refs";
+type RunwayVideoWireRole = "t2v" | "image" | "frames" | "refs";
 
 type RunwayVideoSpec = {
   modelKey: string;
@@ -519,10 +519,10 @@ type RunwayVideoSpec = {
 // not offer are simply absent — grok/veo/happyhorse/gemini have no reference field.
 /** @internal 只给测试用 */
 export const RUNWAY_VIDEO_MAPPING_IDS = [
-  "seed-runway-seedance2-t2v", "seed-runway-seedance2-image", "seed-runway-seedance2-refs",
-  "seed-runway-seedance2_fast-t2v", "seed-runway-seedance2_fast-image", "seed-runway-seedance2_fast-refs",
-  "seed-runway-seedance2_mini-t2v", "seed-runway-seedance2_mini-image", "seed-runway-seedance2_mini-refs",
-  "seed-runway-wan3-t2v", "seed-runway-wan3-image", "seed-runway-wan3-refs",
+  "seed-runway-seedance2-t2v", "seed-runway-seedance2-image", "seed-runway-seedance2-frames", "seed-runway-seedance2-refs",
+  "seed-runway-seedance2_fast-t2v", "seed-runway-seedance2_fast-image", "seed-runway-seedance2_fast-frames", "seed-runway-seedance2_fast-refs",
+  "seed-runway-seedance2_mini-t2v", "seed-runway-seedance2_mini-image", "seed-runway-seedance2_mini-frames", "seed-runway-seedance2_mini-refs",
+  "seed-runway-wan3-t2v", "seed-runway-wan3-image", "seed-runway-wan3-frames", "seed-runway-wan3-refs",
   "seed-runway-grok_imagine_1_5-t2v", "seed-runway-grok_imagine_1_5-image",
   "seed-runway-hailuo3-t2v", "seed-runway-hailuo3-image", "seed-runway-hailuo3-refs",
   "seed-runway-veo3-1-t2v", "seed-runway-veo3-1-image",
@@ -555,10 +555,10 @@ export const RUNWAY_IMAGE_MAPPING_IDS = [
  * multi-reference mode to models whose official unions have neither.
  */
 const RUNWAY_VIDEO_SPECS: RunwayVideoSpec[] = [
-  { modelKey: "seedance2", labelZh: "Runway Seedance 2", archetypeId: "seedance-2", fields: "seedance", modes: { t2v: "t2v", image: "first", refs: "omni" } },
-  { modelKey: "seedance2_fast", labelZh: "Runway Seedance 2 Fast", archetypeId: "seedance-2", fields: "seedance", modes: { t2v: "t2v", image: "first", refs: "omni" } },
-  { modelKey: "seedance2_mini", labelZh: "Runway Seedance 2 Mini", archetypeId: "seedance-2", fields: "seedance", modes: { t2v: "t2v", image: "first", refs: "omni" } },
-  { modelKey: "wan3", labelZh: "Runway Wan 3", archetypeId: "wan-3.0", fields: "wan", modes: { t2v: "t2v", image: "first", refs: "ref" } },
+  { modelKey: "seedance2", labelZh: "Runway Seedance 2", archetypeId: "seedance-2", fields: "seedance", modes: { t2v: "t2v", image: "first", frames: "firstlast", refs: "omni" } },
+  { modelKey: "seedance2_fast", labelZh: "Runway Seedance 2 Fast", archetypeId: "seedance-2", fields: "seedance", modes: { t2v: "t2v", image: "first", frames: "firstlast", refs: "omni" } },
+  { modelKey: "seedance2_mini", labelZh: "Runway Seedance 2 Mini", archetypeId: "seedance-2", fields: "seedance", modes: { t2v: "t2v", image: "first", frames: "firstlast", refs: "omni" } },
+  { modelKey: "wan3", labelZh: "Runway Wan 3", archetypeId: "wan-3.0", fields: "wan", modes: { t2v: "t2v", image: "first", frames: "firstlast", refs: "ref" } },
   // grok-imagine-1.5-video declares only t2v + i2v — no reference mode exists to point at.
   { modelKey: "grok_imagine_1_5", labelZh: "Runway Grok Imagine 1.5", archetypeId: "grok-imagine-1.5-video", fields: "grok", modes: { t2v: "t2v", image: "i2v" } },
   { modelKey: "hailuo3", labelZh: "Runway Hailuo 3", archetypeId: "minimax-h3", fields: "hailuo", modes: { t2v: "t2v", image: "i2v", refs: "ref" } },
@@ -576,15 +576,19 @@ const RUNWAY_VIDEO_SPECS: RunwayVideoSpec[] = [
  * 故 `withImage` 与 `withReferences` 互斥，端点由前者决定。
  */
 function runwayVideoCreate(spec: RunwayVideoSpec, role: RunwayVideoWireRole): HttpOperation {
-  const withImage = role === "image";
+  const withImage = role === "image" || role === "frames";
   const withReferences = role === "refs";
   const body: Record<string, unknown> = {
     promptText: "{{request.prompt}}",
     ...(withImage ? { promptImage: "{{request.params.image_url}}" } : {}),
-    ...(withImage && spec.fields === "veo" ? {
+    ...(role === "frames" || (withImage && spec.fields === "veo") ? {
       image_urls: "{{request.params.image_urls}}",
       first_frame_url: "{{request.params.first_frame_url}}",
       last_frame_url: "{{request.params.last_frame_url}}",
+    } : {}),
+    ...(withImage && spec.fields === "hailuo" ? {
+      first_frame_url: "{{request.params.image_url}}",
+      last_frame_url: "{{request.params.end_image_url}}",
     } : {}),
     model: spec.modelKey,
   };
@@ -593,7 +597,7 @@ function runwayVideoCreate(spec: RunwayVideoSpec, role: RunwayVideoWireRole): Ht
   if (spec.fields === "hailuo") Object.assign(body, { duration: "{{request.params.duration}}", resolution: "{{request.params.resolution}}", ratio: "{{request.params.aspect_ratio}}" });
   if (spec.fields === "grok") Object.assign(body, { duration: "{{request.params.duration}}", resolution: "{{request.params.resolution}}", ...(!withImage ? { ratio: "{{request.params.aspect_ratio}}" } : {}) });
   if (spec.fields === "veo") Object.assign(body, { audio: "{{request.params.generate_audio}}", duration: "{{request.params.duration}}", ratio: "{{request.params.aspect_ratio}}" });
-  if (spec.fields === "happyhorse") Object.assign(body, { duration: "{{request.params.duration}}", ...(withImage ? {} : { ratio: "{{request.params.aspect_ratio}}" }) });
+  if (spec.fields === "happyhorse") Object.assign(body, { duration: "{{request.params.duration}}", ...(withImage ? { resolution: "{{request.params.resolution}}" } : { ratio: "{{request.params.aspect_ratio}}" }) });
   if (spec.fields === "gemini") Object.assign(body, { ratio: "{{request.params.aspect_ratio}}", duration: "{{request.params.duration}}" });
   if (withReferences && RUNWAY_FAMILIES_WITH_IMAGE_REFS.includes(spec.fields)) {
     Object.assign(body, {
@@ -621,10 +625,11 @@ function runwayVideoCreate(spec: RunwayVideoSpec, role: RunwayVideoWireRole): Ht
   };
 }
 
-const RUNWAY_VIDEO_ROLE_ORDER: RunwayVideoWireRole[] = ["t2v", "image", "refs"];
+const RUNWAY_VIDEO_ROLE_ORDER: RunwayVideoWireRole[] = ["t2v", "image", "frames", "refs"];
 const RUNWAY_VIDEO_ROLE_LABEL: Record<RunwayVideoWireRole, string> = {
   t2v: "文生视频",
   image: "图生视频",
+  frames: "首尾帧",
   refs: "多图参考",
 };
 
@@ -645,8 +650,8 @@ function runwayVideoModel(spec: RunwayVideoSpec): RunwayModel {
     mappings: RUNWAY_VIDEO_ROLE_ORDER.flatMap((role) => {
       const modeId = spec.modes[role];
       if (!modeId) return [];
-      const taskKind: ProfileKind = role === "image" ? "image_to_video" : "text_to_video";
       const op = runwayVideoCreate(spec, role);
+      const taskKind: ProfileKind = op.path === "/v1/image_to_video" ? "image_to_video" : "text_to_video";
       return [runwayMapping(
         `seed-runway-${spec.modelKey.replace(/\./g, "-")}-${role}`,
         modeId,

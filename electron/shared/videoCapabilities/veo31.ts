@@ -67,7 +67,7 @@ export const VEO_3_1_ARCHETYPE: ModelArchetype = {
       id: "reference", intent: "single", vendorTerm: "参考图", hint: "参考图驱动（最多 3 张）", promptRequired: true,
       transportTaskKind: "image_to_video",
       slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 3, inputKey: "image_urls" }],
-      params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS },
+      params: PARAMS, vendorMode: { runway: false },
       fixedParams: { generation_type: "reference" },
     },
     {

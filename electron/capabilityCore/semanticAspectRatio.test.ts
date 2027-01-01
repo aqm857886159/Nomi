@@ -171,9 +171,9 @@ describe("像素档（Runway 那一层：选项是 1280:720 这种像素串）�
     expect(translate("runway", "seedance2_fast", "text_to_video", { aspectRatio: "21:9" })).toEqual({ aspect_ratio: "1470:630" });
   });
 
-  it("按短边分档、带「自动 + 分辨率档」（Wan 3.0）：16:9 → 1280:720，1:1 → 720:720，auto → auto_720p", () => {
+  it("Runway Wan 3.0 文生：16:9 和 1:1 落在各自的 720p 像素档，auto 随图选 720p", () => {
     expect(translate("runway", "wan/3-0-video", "text_to_video", { aspectRatio: "16:9" })).toEqual({ aspect_ratio: "1280:720" });
-    expect(translate("runway", "wan/3-0-video", "text_to_video", { aspectRatio: "1:1" })).toEqual({ aspect_ratio: "720:720" });
+    expect(translate("runway", "wan/3-0-video", "text_to_video", { aspectRatio: "1:1" })).toEqual({ aspect_ratio: "960:960" });
     expect(translate("runway", "wan/3-0-video", "text_to_video", { aspectRatio: "auto" })).toEqual({ aspect_ratio: "auto_720p" });
   });
 

@@ -71,18 +71,18 @@ describe('completeNodeConnection — 捷径 B（地基收口：数组参考也�
     expect(edgesTo(created.id)).toHaveLength(1)
     expect(notify).not.toHaveBeenCalled()
   })
-  it('image source(有结果) → omni target：建有序 character_ref 边(order 0)，不写 meta-only，不弹 toast', () => {
+  it('image source(有结果) → omni target：建有序 reference 边(order 0)，不写 meta-only，不弹 toast', () => {
     seed([imageNode('src', 'https://cdn/x.png'), omniVideoNode('dst')])
     useGenerationCanvasStore.getState().startConnection('src')
     completeNodeConnection('dst')
     const edges = edgesTo('dst')
     expect(edges).toHaveLength(1)
-    expect(edges[0]).toMatchObject({ source: 'src', target: 'dst', mode: 'character_ref', order: 0 })
+    expect(edges[0]).toMatchObject({ source: 'src', target: 'dst', mode: 'reference', order: 0 })
     expect(refImages('dst')).toBeUndefined() // 不再写 meta-only
     expect(useGenerationCanvasStore.getState().pendingConnectionSourceId).toBe('')
   })
 
-  it('N 张图连 omni target → N 条 character_ref 边、order 递增(0,1,2)保 character1..N', () => {
+  it('N 张图连 omni target → N 条 reference 边、order 递增(0,1,2)保 character1..N', () => {
     seed([
       imageNode('a', 'https://cdn/a.png'),
       imageNode('b', 'https://cdn/b.png'),
@@ -93,16 +93,16 @@ describe('completeNodeConnection — 捷径 B（地基收口：数组参考也�
     for (const src of ['a', 'b', 'c']) { store.startConnection(src); completeNodeConnection('dst') }
     const edges = edgesTo('dst')
     expect(edges.map((e) => [e.source, e.order])).toEqual([['a', 0], ['b', 1], ['c', 2]])
-    expect(edges.every((e) => e.mode === 'character_ref')).toBe(true)
+    expect(edges.every((e) => e.mode === 'reference')).toBe(true)
   })
 
-  it('普通 video target(无档案) → 回退首帧边（单帧 i2v 行为不变）', () => {
+  it('普通 video target(无档案) → 建 reference 边', () => {
     seed([imageNode('src', 'https://cdn/x.png'), plainVideoNode('dst')])
     useGenerationCanvasStore.getState().startConnection('src')
     completeNodeConnection('dst')
     const edges = edgesTo('dst')
     expect(edges).toHaveLength(1)
-    expect(edges[0]).toMatchObject({ source: 'src', target: 'dst', mode: 'first_frame', order: 0 })
+    expect(edges[0]).toMatchObject({ source: 'src', target: 'dst', mode: 'reference', order: 0 })
     expect(refImages('dst')).toBeUndefined()
   })
 
@@ -112,7 +112,7 @@ describe('completeNodeConnection — 捷径 B（地基收口：数组参考也�
     seed([imageNode('src'), omniVideoNode('dst')])
     useGenerationCanvasStore.getState().startConnection('src')
     completeNodeConnection('dst')
-    expect(edgesTo('dst')).toMatchObject([{ source: 'src', target: 'dst', mode: 'character_ref' }])
+    expect(edgesTo('dst')).toMatchObject([{ source: 'src', target: 'dst', mode: 'reference' }])
     expect(refImages('dst')).toBeUndefined()
     expect(useGenerationCanvasStore.getState().pendingConnectionSourceId).toBe('')
   })

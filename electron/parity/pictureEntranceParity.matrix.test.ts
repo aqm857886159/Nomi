@@ -9,7 +9,7 @@
  * 每一格比四样东西（全走真函数，只看拼好的请求，不发、不花钱）：
  *   放进去的 = 界面写在用的 ∪ 界面明说这次不发的（一张都不许悄悄没了）；
  *   界面写在用的 = 报价那份请求里的 = 真要发的那份请求里的，方式也同一个。
- * 界面拦住不让生成的（必填没齐）不比报价和请求，只比第一条。
+ * 界面拦住不让生成的（必填没齐）比第一条。正式组包前拒发的旧输入还要核对界面原因、无报价和未提交。
  *
  * 模型从真目录全量取，不写名单：新接一个自动进来；没有目录行的档案补一行占位目录。
  * 每一行目录都量自动和它的每一种方式，不抽样：几百行 × 几种方式，整份几十秒。
@@ -46,6 +46,7 @@ vi.mock("../../src/workbench/project/workbenchProjectSession", async (importOrig
 }));
 
 import { buildWorld } from "../../tests/world";
+import i18n from "../../src/i18n";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
 import { admitPlanCandidate, type PlanCandidate } from "../capabilityCore/executionContract";
@@ -65,6 +66,8 @@ import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "..
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
+import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { PARKED_KEY } from "../shared/canvas/canvasReferenceList";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { writeVerbs } from "../shared/agentCapabilities/verbs/writeVerbs";
@@ -89,12 +92,13 @@ import { duplicateShotAt, editShot, type EditStoryboardPlan } from "../../src/wo
 import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { applyHumanModeChoice, effectiveArchetypeMode } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { addAssetUrlToNode } from "../../src/workbench/generationCanvas/nodes/nodeAssetWrite";
-import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { buildCatalogTaskRequest, runCatalogGenerationTask } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
 import { priceCandidateOf } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
 import { normalizePayload } from "../../src/workbench/project/projectNormalize";
 import { createDefaultWorkbenchProjectPayload } from "../../src/workbench/project/projectRecordSchema";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
@@ -177,11 +181,12 @@ const names = (prefix: string, count: number) => Array.from({ length: count }, (
 type Request = { kind: string; extras?: Record<string, unknown> } | null | undefined;
 /** `lists`：请求里每个数组各装了哪几张（先后要紧）；`asFrame`：当首帧 / 尾帧发的。 */
 type Sent = { mode: string | undefined; media: string[]; lists: string[][]; asFrame: string[] };
+type SendAttempt = { sent: Sent | null; error?: Error; run?: (submit: NonNullable<Parameters<typeof runCatalogGenerationTask>[1]["runTask"]>) => ReturnType<typeof runCatalogGenerationTask> };
 /**
  * `frames`：只有这几张许当首帧 / 尾帧发（分镜行：参考图是给模型看的样子，不是片子的头尾）。
  * `toDraw`：行上写发、又还没出图的画面有几张；`drawn`：每一处真要替他先出几张（出一张花一张的钱）。
  */
-type Measured = { frames?: string[]; toDraw?: number; drawn?: Record<string, number>; given: string[]; using: string[]; notSent: string[]; mode: string | undefined; blocked: boolean; requests: Record<string, Sent | null> };
+type Measured = { frames?: string[]; toDraw?: number; drawn?: Record<string, number>; given: string[]; using: string[]; notSent: string[]; mode: string | undefined; blocked: boolean; requests: Record<string, Sent | null>; attempts?: Record<string, SendAttempt> };
 
 const nameIn = (url: string) => url.split("/").at(-1)!.replace(/\.[a-z0-9]+$/, "");
 const FRAME_KEY = /first|last|^end_/i;
@@ -219,13 +224,14 @@ function clearCanvas() {
   canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] });
 }
 type Graph = { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] };
-/** 画布节点真要发的那一份（执行器和批量点头都从 `catalogTaskOf` 拿）。发不出去 = null。 */
-function requestOf(node: GenerationCanvasNode, graph: Graph): Request {
-  const task = catalogTaskOf(node, graph as Parameters<typeof catalogTaskOf>[1]);
+/** 画布节点真要发的那一份（执行器和批量点头都从 `catalogTaskOf` 拿）。把拒绝原因带回对拍。 */
+function requestOf(node: GenerationCanvasNode, graph: Graph): SendAttempt {
+  const task = catalogTaskOf(node, { ...graph, projectTarget: BINDING });
   try {
-    return buildCatalogTaskRequest(task.node, task.options).request;
-  } catch {
-    return null;
+    return { sent: sentIn(buildCatalogTaskRequest(task.node, task.options).request) };
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    return { sent: null, error, run: (runTask) => runCatalogGenerationTask(task.node, { ...task.options, runTask }) };
   }
 }
 /** 画布上一张卡：参考行写在用的、淡显「不会发」的，和它的报价、请求。 */
@@ -234,12 +240,14 @@ function measureCard(subject: Subject, node: GenerationCanvasNode, graph: Graph,
   const mode = effectiveArchetypeMode(subject.archetype, node, graph);
   const linked = graph.edges.filter((edge) => edge.target === node.id).flatMap((edge) => graph.nodes.find((source) => source.id === edge.source)?.result?.url ?? []);
   const inUse = new Set(shown.slots.flatMap((slot) => slot.fills.map((fill) => fill.url)));
+  const send = requestOf(node, graph);
   return {
     given, mode: mode.mode.id, blocked: mode.status === "needsInput",
     using: shown.slots.flatMap((slot) => slot.fills.flatMap((fill) => (fill.url ? [nameIn(fill.url)] : []))),
     // 参考行把连着、但没落进格的图也淡显「不会发」（referenceRowModel.unusedUrls），这里同一口径。
     notSent: [...shown.unused, ...linked.filter((url) => !inUse.has(url))].map(nameIn),
-    requests: { 报价: sentIn(priceCandidateOf(node, graph).request?.request as Request), 真发: sentIn(requestOf(node, graph)) },
+    requests: { 报价: sentIn(priceCandidateOf(node, graph).request?.request as Request), 真发: send.sent },
+    attempts: { 真发: send },
   };
 }
 
@@ -299,7 +307,7 @@ async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, ref
     frames: frameNames, given: [...frameNames.map(pictureOf), ...refNames], mode: row.mode?.id, blocked: row.exec.status === "missing-required",
     using: [...display.items.filter((item) => item.included).map((item) => pictureOf(item.frame.id)), ...refNames.filter((name) => !ignored.has(name))],
     notSent: [...display.items.filter((item) => !item.included).map((item) => pictureOf(item.frame.id)), ...refNames.filter((name) => ignored.has(name))],
-    requests: {}, toDraw: display.items.filter((item) => item.included && item.frame.source.kind === "generate").length, drawn: {},
+    requests: {}, attempts: {}, toDraw: display.items.filter((item) => item.included && item.frame.source.kind === "generate").length, drawn: {},
   };
   if (measured.blocked) return measured;
   const quoted = (await storyboardRowRequests(context, { shots: [{ shot, mode: row.mode }], cards: [] })).get(shotPriceKey(shot)) ?? [];
@@ -309,19 +317,21 @@ async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, ref
   if (!measured.toDraw) measured.drawn!["整片「先出首帧」"] = rowsNeedingOpeningFrame({ designId: "design" }, [row]).length;
 
   // 待生成的画面都出好以后，视频卡自己会拼出什么。
-  const landed = (videoNode: (nodes: readonly GenerationCanvasNode[]) => GenerationCanvasNode | undefined): Request => {
+  const landed = (where: string, videoNode: (nodes: readonly GenerationCanvasNode[]) => GenerationCanvasNode | undefined) => {
     const { edges } = canvas();
     const nodes = canvas().nodes.map((node): GenerationCanvasNode => typeof node.meta?.storyboardFrameId === "string"
       ? { ...node, status: "success", result: { id: `r-${node.id}`, type: "image", url: assetUrl(node.meta.storyboardFrameId), createdAt: 1 } } : node);
     const node = videoNode(nodes);
-    return node && requestOf(node, { nodes, edges });
+    const attempt = node ? requestOf(node, { nodes, edges }) : { sent: null };
+    measured.attempts![where] = attempt;
+    measured.requests[where] = attempt.sent;
   };
   const { shotNodeId } = await materializeShotRow(context, shot, row.mode);
-  measured.requests.真发 = sentIn(landed((nodes) => nodes.find((node) => node.id === shotNodeId)));
+  landed("真发", (nodes) => nodes.find((node) => node.id === shotNodeId));
   measured.drawn!.真发 = stills();
   clearCanvas();
   await handleCapabilityApply("production.materialize-storyboard", { projectId: PROJECT_ID, plan });
-  measured.requests.整份方案落画布 = sentIn(landed((nodes) => nodes.find((node) => node.meta?.shotId === shot.shotId && typeof node.meta?.storyboardFrameId !== "string")));
+  landed("整份方案落画布", (nodes) => nodes.find((node) => node.meta?.shotId === shot.shotId && typeof node.meta?.storyboardFrameId !== "string"));
   measured.drawn!.整份方案落画布 = stills();
   return measured;
 }
@@ -430,15 +440,15 @@ async function assistantWritesRow(subject: Subject, modeId: string | undefined, 
  * 方式：报价和真发永远同一个。界面上的方式只在真有图要发时比——手选了「全能参考」却一张都发不出去时，
  * 行上写着他选的方式、每张都标「这次不发」，请求按文生走；没有图在里面丢，也没有哪一份另算。
  */
-function problemsOf({ frames, given, using, notSent, mode, blocked, requests, toDraw = 0, drawn = {} }: Measured): string[] {
+function problemsOf({ frames, given, using, notSent, mode, blocked, requests, attempts, toDraw = 0, drawn = {} }: Measured, refused = false): string[] {
   const lost = given.filter((name) => !using.includes(name) && !notSent.includes(name));
   const entries = Object.entries(requests);
   const quoted = entries[0]?.[1];
   return [
     ...(lost.length ? [`悄悄没了 ${lost.join("、")}`] : []),
     ...Object.entries(drawn).filter(([, count]) => count !== toDraw).map(([where, count]) => `行上写要先出 ${toDraw} 张画面，${where}要出 ${count} 张`),
-    ...(blocked ? [] : entries.flatMap(([where, sent]) => {
-      if (!sent) return [`${where}拼不出请求`];
+    ...(blocked || refused ? [] : entries.flatMap(([where, sent]) => {
+      if (!sent) return [`${where}拼不出请求${attempts?.[where]?.error ? `：${attempts[where].error.message}` : ""}`];
       const shown = [...using].sort();
       const swapped = sent.lists.filter((list) => list.some((name, index) => index > 0 && using.indexOf(list[index - 1]!) > using.indexOf(name)));
       return [
@@ -457,6 +467,33 @@ const ENTRANCES = {
   分镜行: onStoryboardRow,
   助手工具: viaAssistant,
 } as const;
+
+type ExpectedRefusal = { refusalCode: "reference-unsendable" | "reference-limit-exceeded"; refusalParams: Record<string, string>; hint: string };
+
+function expectedRefusal(entrance: keyof typeof ENTRANCES, subject: Subject, modeId: string | undefined, given: Given): ExpectedRefusal | undefined {
+  // 画布旧连线保留了明确的尾帧用途。这个接入只收首帧，换成文生也不能吞掉旧连线。
+  if (entrance === "画布卡" && subject.label === "runway/gemini_omni_flash" && given.placement === "只有尾帧") {
+    const refusalParams = { subject: i18n.t("generationCommon.parameters.lastFrame") };
+    return { refusalCode: "reference-unsendable", refusalParams, hint: i18n.t("generationCommon.observability.error.referenceUnsendable.hint", refusalParams) };
+  }
+  // 助手的落地输入会保留全部活跃参考。画布上传会当场拦住加不进去的图，分镜投影也只带该行明写在用的那张。
+  const count = given.pictures + given.references;
+  const single = subject.archetype.modes.find((mode) => mode.id === "i2v");
+  if (entrance === "助手工具" && subject.label === "runway/grok_imagine_1_5" && (!modeId || modeId === "i2v") && single?.maxTotalReferences === 1 && count > 1) {
+    const refusalParams = { context: "image", max: "1", count: String(count) };
+    return { refusalCode: "reference-limit-exceeded", refusalParams, hint: i18n.t("generationCommon.observability.error.referenceLimitExceeded.hint", { max: refusalParams.max, count }) };
+  }
+}
+
+async function checkRefusal(measured: Measured, expected: ExpectedRefusal, label: string) {
+  const send = measured.attempts?.真发;
+  expect(measured.requests, label).toEqual({ 报价: null, 真发: null });
+  expect(explainedRefusalOf(send?.error), label).toMatchObject({ refusalCode: expected.refusalCode, refusalParams: expected.refusalParams });
+  expect(classifyGenerationError(send!.error!.message), label).toMatchObject({ kind: expected.refusalCode, hint: expected.hint, vendorSide: false });
+  const submit = vi.fn(async () => { throw new Error("拒发的生成不应提交"); });
+  await expect(send!.run!(submit), label).rejects.toMatchObject({ refusalCode: expected.refusalCode, refusalParams: expected.refusalParams });
+  expect(submit, label).not.toHaveBeenCalled();
+}
 
 function placementsFor(subject: Subject, modeId: string | undefined, entrance: keyof typeof ENTRANCES): Given[] {
   const over = picturesOver(subject.archetype);
@@ -496,14 +533,20 @@ describe.each(Object.keys(ENTRANCES) as Array<keyof typeof ENTRANCES>)("%s：界
           cells += 1;
           const label = `${subject.label} ${modeId ? `手动 ${modeId}` : "自动"} · ${given.placement} ${given.pictures}${given.references ? `+${given.references}` : ""}${given.pending ? `（${given.pending === "mixed" ? "素材和待生成混着" : "待生成"}）` : ""}${given.unchosen ? "（没选模型）" : ""}${given.repeated ? "（同一张图）" : ""}`;
           const measured = await ENTRANCES[entrance](subject, modeId, given);
+          const refusal = expectedRefusal(entrance, subject, modeId, given);
           // 光放一张图就能跑：没选方式、或手选了这样的方式，这一张都必须发出去。拦下、退回、标「这次不发」都不算。
-          const mustSend = given.placement === "只放画面" && given.pictures === 1 && subject.archetype.modes.some((mode) => (!modeId || mode.id === modeId) && takesOnePicture(mode));
+          const legalGrokPicture = subject.label === "runway/grok_imagine_1_5" && (!modeId || modeId === "i2v") && given.placement !== "只有尾帧" && !refusal;
+          const mustSend = legalGrokPicture || (given.placement === "只放画面" && given.pictures === 1 && subject.archetype.modes.some((mode) => (!modeId || mode.id === modeId) && takesOnePicture(mode)));
           if ("refused" in measured) {
             refusals.push(`${label}：${measured.refused}`);
-            if (mustSend) problems.push(`${label}：收得了图却被退回 ${measured.refused}`);
+            if (mustSend || refusal) problems.push(`${label}：未走到报价和组包 ${measured.refused}`);
             continue;
           }
-          problems.push(...problemsOf(measured).map((problem) => `${label}：${problem}`));
+          if (refusal) {
+            await checkRefusal(measured, refusal, label);
+            if (refusal.refusalCode === "reference-unsendable") expect(measured, label).toMatchObject({ using: [], notSent: ["frame-1"] });
+          }
+          problems.push(...problemsOf(measured, Boolean(refusal)).map((problem) => `${label}：${problem}`));
           if (mustSend && (measured.blocked || measured.using.length !== 1)) problems.push(`${label}：收得了图却${measured.blocked ? "被拦下" : "一张没发"}`);
         }
       }
@@ -511,6 +554,18 @@ describe.each(Object.keys(ENTRANCES) as Array<keyof typeof ENTRANCES>)("%s：界
     expect(cells).toBeGreaterThan(0);
     expect(problems).toEqual([]);
   }, 120_000);
+});
+
+it("Runway Grok 旧卡把多余图先放一边后，只报价和发首帧，多余图仍标为这次不发", () => {
+  const subject = subjects.find(({ label }) => label === "runway/grok_imagine_1_5")!;
+  const node: GenerationCanvasNode = {
+    id: "card", kind: "video", title: "", prompt: "推门", position: { x: 0, y: 0 },
+    meta: { modelKey: subject.modelKey, modelVendor: subject.vendorKey, referenceImageUrls: [assetUrl("frame-1"), assetUrl("frame-2")],
+      [PARKED_KEY]: [assetUrl("frame-2")], archetype: { id: subject.archetype.id, modeId: "i2v", modeChosenBy: "human" } },
+  };
+  const measured = measureCard(subject, node, { nodes: [node], edges: [] }, ["frame-1", "frame-2"]);
+  expect(measured).toMatchObject({ blocked: false, using: ["frame-1"], notSent: ["frame-2"], requests: { 报价: { media: ["frame-1"] }, 真发: { media: ["frame-1"] } } });
+  expect(problemsOf(measured)).toEqual([]);
 });
 
 /** 实测漏过图、或被误拦的八个：点出名字，分镜行放一张画面、什么方式都不选。 */

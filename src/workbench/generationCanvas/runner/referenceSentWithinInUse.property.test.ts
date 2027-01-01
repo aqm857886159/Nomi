@@ -241,7 +241,6 @@ function seededTransport(modelKey: string, vendorKey: string, archetypeId: strin
 const UNDECLARED_SCALAR_BODY_KEYS: Readonly<Record<string, string>> = {
   end_user_id: 'fal Seedance 2.5 的终端用户标识（供应商侧风控用的 id，不是素材）',
   model_parameters: '秘塔 HappyWan 的嵌套非参考参数对象（generate_audio / seed / output_format）',
-  prompt_expansion_mode: 'fal MiniMax H3-Max 的提示词扩写档位（枚举）',
 }
 
 /** 声明过的非参考参数键（来源见上）。 */
@@ -734,7 +733,14 @@ describe('场景 5：首帧接上一镜的视频，自己再放一张尾帧（�
       if (!archetype || !mode) continue
       const { node } = graphOn(archetype, model.modelKey, model.vendorKey, mode.id, {})
       const nodes = [node, step('prev', 'video', awaitedMediaToken('prev', 'video')), step('tail', 'image', TAIL)]
-      const edges = [{ id: 'e1', source: 'tail', target: 'n', mode: 'last_frame', order: 0 }, { id: 'e2', source: 'prev', target: 'n', mode: 'first_frame', order: 1 }] as GenerationCanvasEdge[]
+      let edges = [{ id: 'e1', source: 'tail', target: 'n', mode: 'last_frame', order: 0 }, { id: 'e2', source: 'prev', target: 'n', mode: 'first_frame', order: 1 }] as GenerationCanvasEdge[]
+      // 只接一张首帧的渠道，旧工程还连着尾帧时必须明确拒发。断开那条线后仍要验证接力的真实请求。
+      if (mode.maxTotalReferences === 1 && !archetype.modes.some((item) => has(item, 'last_frame'))) {
+        const extra = resolveGenerationReferences(node, { nodes, edges })
+        await applyRelayFirstFrame(extra, 'project-ref')
+        expect(() => buildCatalogTaskRequest(node, { references: extra }), model.modelKey).toThrow(/NOMI_ERR::reference-unsendable/)
+        edges = edges.filter((edge) => edge.mode !== 'last_frame')
+      }
       const slots = resolveReferenceSlots(node, nodes, edges)
       if (!slots.some((slot) => slot.slotKind === 'first_frame' && slot.fills.some((fill) => fill.status === 'pending-extraction'))) continue
       const tailShown = slots.some((slot) => slot.slotKind === 'last_frame' && slot.fills.some((fill) => fill.url === TAIL))

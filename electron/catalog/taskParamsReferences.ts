@@ -7,7 +7,10 @@ import type { ArchetypeMode, ArchetypeReferenceSlotKind } from "../shared/modelA
 import { referenceInputParams } from "./archetypeInput";
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { hasMentions, numberPromptReferences, projectPromptForSend } from "../shared/storyboard/promptMentions";
-import { referenceKeyDeclarationFor, type ReferenceFamily } from "../shared/modelArchetypes/referenceKeys";
+import { referenceKeyCapacityDeclarationFor, referenceKeyDeclarationFor, type ReferenceFamily } from "../shared/modelArchetypes/referenceKeys";
+import { assertReferenceCapacity } from "./referenceReachability";
+import { lowerHeadlessReferences } from "../shared/generationLowering/headlessReferences";
+import type { LoweredGeneration } from "../shared/generationLowering/lowerGenerationIntent";
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import type { TaskParamsInput } from "./taskParams";
 
@@ -111,6 +114,14 @@ const REF_URL_RE = /^(mm_file:\/\/[a-z0-9_-]+$|https?:\/\/|nomi-local:\/\/|data:
 
 export function isReferenceUrl(value: unknown): value is string {
   return typeof value === "string" && REF_URL_RE.test(value.trim());
+}
+
+/** Count URL-shaped references in an already selected body key. */
+export function referenceUrlCount(value: unknown): number {
+  if (typeof value === "string") return isReferenceUrl(value) ? 1 : 0;
+  if (Array.isArray(value)) return value.reduce((count, item) => count + referenceUrlCount(item), 0);
+  if (value && typeof value === "object") return Object.values(value).reduce((count, item) => count + referenceUrlCount(item), 0);
+  return 0;
 }
 
 function containsRefUrl(value: unknown): boolean {
@@ -299,4 +310,61 @@ export function carriedReferenceUrlsByFamily(extras: JsonRecord,
 export function projectOutboundPrompt(prompt: string, extras: Record<string, unknown> | undefined): string {
   if (!hasMentions(prompt)) return prompt;
   return projectPromptForSend(prompt, numberPromptReferences(carriedPromptReferences(extras || {})));
+}
+
+/** headless 参考的解析产物（`headlessReferenceOverlay` 的读法 + 唯一的降级函数）；超量在这里出网前拒。 */
+export function headlessReferenceLowering(
+  extras: Record<string, unknown> | undefined,
+  createBody: unknown,
+  selected?: ParameterReferenceSelection,
+): { source: JsonRecord | undefined; projected: LoweredGeneration } {
+  let src = extras || {};
+  const bodyKeys = bodyReferencedParamKeys(createBody);
+  let archetypeInput = isJsonRecord(src.archetypeInput) ? src.archetypeInput : {};
+  const hasNonEmpty = (value: unknown): boolean =>
+    value !== null && typeof value !== "undefined" && (
+      (typeof value === "string" && value.trim() !== "") ||
+      (Array.isArray(value) && value.length > 0) ||
+      (typeof value !== "string" && !Array.isArray(value))
+    );
+  const carried = carriedReferenceUrlsByFamily(src, selected);
+  for (const key of bodyKeys) {
+    const detail = referenceKeyCapacityDeclarationFor(key, selected);
+    if (!detail || detail.max === undefined) continue;
+    assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(src[key]));
+    if (detail.asArray && detail.max === 1) {
+      // 旧稿或直接调用也能填嵌套槽。单槽自身按元素核量，跨层同一张图只计一次。
+      assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(archetypeInput[key]));
+      const direct = referenceUrlsByFamily({ [key]: src[key] });
+      assertReferenceCapacity(detail.family, detail.max, new Set([...carried[detail.family], ...direct[detail.family]]).size);
+      // 已放进槽的值不经过后面的补位。两层都要守住单元素数组，嵌套空值不能盖掉有效来源。
+      if (typeof src[key] === "string" && hasNonEmpty(src[key])) src = { ...src, [key]: [src[key]] };
+      if (Object.hasOwn(archetypeInput, key) && (!hasNonEmpty(archetypeInput[key]) || typeof archetypeInput[key] === "string")) {
+        const value = archetypeInput[key];
+        archetypeInput = { ...archetypeInput };
+        if (hasNonEmpty(value)) archetypeInput[key] = [value];
+        else delete archetypeInput[key];
+        src = { ...src, archetypeInput };
+      }
+    }
+  }
+
+  const normalized = referenceInputParams(src, selected);
+  const frameUrl = (key: string): string | undefined =>
+    typeof normalized[key] === "string" && (normalized[key] as string).trim() ? (normalized[key] as string).trim() : undefined;
+  const firstFrame = frameUrl("first_frame_url");
+  const lastFrame = frameUrl("last_frame_url");
+  const lowered = lowerHeadlessReferences(createBody, {
+    carried,
+    placed: referenceUrlsByFamily({
+      ...Object.fromEntries(bodyKeys.map(key => [key, src[key]])),
+      ...archetypeInput,
+    }),
+    frames: { ...(firstFrame ? { first_frame: firstFrame } : {}), ...(lastFrame ? { last_frame: lastFrame } : {}) },
+    occupied: (key) => hasNonEmpty(src[key]) || hasNonEmpty(archetypeInput[key]),
+    standardAggregateCarried: Array.isArray(src.referenceImages),
+  }, selected);
+  const problem = lowered.problems[0];
+  if (problem) assertReferenceCapacity(problem.family, problem.max, problem.count);
+  return { source: extras ? src : undefined, projected: lowered.lowered };
 }

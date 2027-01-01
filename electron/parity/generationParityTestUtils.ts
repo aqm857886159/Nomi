@@ -12,6 +12,23 @@ import type { CatalogState } from "../catalog/types";
 import { redactAuthorization, type OutboundRecord } from "./outboundRecord";
 import { definiteSendRefusalOf } from "../shared/generationDefiniteSendRefusal";
 
+import type { ArchetypeMode } from "../shared/modelArchetypes";
+
+/** 这个方式非给不可的素材：必填的参考槽；H3 再生成要的是一条成片的任务号。 */
+export function requiredCanvasInputs(
+  mode: ArchetypeMode,
+  storageFor: (slot: ArchetypeMode["slots"][number]) => { metaKey: string; isArray: boolean } | null,
+  assetUrl: (slot: number, index: number) => string,
+): Record<string, unknown> {
+  const sourceTask = mode.params.some(({ key }) => key === "source_task_id") ? { source_task_id: "task-1" } : {};
+  return Object.assign(sourceTask, Object.fromEntries(mode.slots.flatMap((slot, at) => {
+    const storage = slot.min > 0 ? storageFor(slot) : null;
+    if (!storage) return [];
+    const urls = Array.from({ length: slot.min }, (_, index) => assetUrl(at, index));
+    return [[storage.metaKey, storage.isArray ? urls : urls[0]]];
+  })));
+}
+
 export type CapturedCall = {
   url: string;
   method: string;

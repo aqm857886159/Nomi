@@ -23,11 +23,12 @@ import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { NodeWriteAccessProvider, useNodeWriteAccess } from './nodeWriteAccess'
-import { canRunGenerationNode, unmetReferenceDependencyForNode } from '../runner/generationRunController'
+import { unmetReferenceDependencyForNode } from '../runner/generationRunController'
+import { generationNodeRunStatus } from '../runner/generationNodeReadiness'
 import { startGenerationFromComposer } from './composerRun'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from './director/model/directorPreviewState'
 import { requestDirectorPreviewRender } from './director/agent/directorPreviewCapture'
-import type { UnmetReferenceDependency } from './controls/referenceDependency'
+import { referenceInputBlockHint } from './controls/referenceDependency'
 import { collectUngeneratedReferenceAncestors } from '../runner/generationScopeFacts'
 import NodeParameterControls from './NodeParameterControls'
 import { TextModelAvailability } from '../../library/useHasTextModel'
@@ -194,17 +195,20 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 导入工作流是否接收提示词由保存下来的 binding 决定。明确不接收时，整组移除无效输入和动作；
   // null 表示非 ComfyUI 或目录尚未就绪，维持普通模型原有体验。
   const acceptsPrompt = comfyWorkflowTakesPrompt(selectedModelOption?.meta) !== false
-  // 「这一镜归制作流程生成」也是 canRunGenerationNode 的一个判据：它读的是制作落地 store，所以单独订它的 runs。
+  // 生成准备检查也会读制作落地 store 的归属，所以单独订它的 runs。
   const productionLandingRuns = useProductionCanvasLandingStore((state) => state.runs)
-  const canGenerate = React.useMemo(
-    () => { void productionLandingRuns; void modelOptionsState; return canRunGenerationNode(node, graph) },
+  const runStatus = React.useMemo(
+    () => { void productionLandingRuns; void modelOptionsState; return generationNodeRunStatus(node, graph) },
     [node, graph, productionLandingRuns, modelOptionsState],
   )
+  const unsupportedLastFrame = runStatus === 'unsupported-last-frame'
   const modelAttempt = React.useMemo(
     () => { void modelOptionsState; return generationNodeModelAttempt(node, graph) },
     [node, graph, modelOptionsState],
   )
   const modelUnavailable = modelAttempt === 'unavailable'
+  // 图层分离（板 2026-11-26-layer-split）：占位、效果小胶囊、没放图的禁用原因、底栏上方那一句都问这一份。
+  const { layerSplit, layerSplitUnavailable } = React.useMemo(() => layerSplitComposerState(node, graph), [node, graph])
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。
   // 文案仍留到渲染时用 t() 格式化，保证切语言能实时重渲。
@@ -213,7 +217,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const directorPreviewBlock = directorBlock ? directorPreviewSpendBlockMessageKey(directorBlock) : null
   // 过期 / 可重试的失败：给一键重渲（与「出成片」、导演节点卡「重试」同一个写口）；超长的失败要改短，不给
   const rerenderDirectorNodeId = directorBlock && (directorBlock.reason === 'stale' || (directorBlock.reason === 'failed' && directorBlock.failure !== 'too_long')) ? directorBlock.directorNodeId : null
-  const unmetDependency = React.useMemo<UnmetReferenceDependency | null>(() => unmetReferenceDependencyForNode(node, graph), [node, graph])
+  const unmetDependency = React.useMemo(() => unmetReferenceDependencyForNode(node, graph), [node, graph])
   // 自动备齐参考（对话 2026-06-14）：本节点经参考边、尚未出图的上游 id。
   // 有则「生成」不裸跑，转而排依赖波次（参考先生成→本节点后生成）走批量确认条。
   const pendingRefKey = React.useMemo(() => collectUngeneratedReferenceAncestors(node.id, graph).join(','), [node.id, graph])
@@ -222,8 +226,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const sendCost = useSendCost(node, graph, { idle: !isGenerating && !hasPendingRefs })
   const sendCostLowBalance = useSendCostLowBalance(sendCost.vendorKey, sendCost.quote, { idle: !isGenerating && !hasPendingRefs })
   // 视频缺参考本会禁用「生成」；但若缺的是「连了线、只是还没生成」的上游 → 仍可点（去备齐），不禁用。
-  // 模型不在可用清单时，即使上游有待生成参考也不能直接点，先换模型。
-  const canGenerateNow = !modelUnavailable && (canGenerate || hasPendingRefs)
+  // 模型或已存的拆层方式不可用时，即使有待生成参考也先换模型。
+  const canGenerateNow = !modelUnavailable && !layerSplitUnavailable && !unsupportedLastFrame && (runStatus === 'ready' || hasPendingRefs)
   const productionBinding = productionMetaOf(node)
   const productionRun = useProductionRunStore((state) => state.run?.runId === productionBinding?.runId ? state.run : null)
   const productionClaim = productionRun && productionBinding
@@ -240,8 +244,6 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     return archetype ? effectiveArchetypeMode(archetype, node, { nodes: [node], edges: [] }).mode : null
   }, [isAudioKind, node])
   const audioIsTranscribe = audioMode?.transportTaskKind === 'transcribe'
-  // 图层分离（板 2026-11-26-layer-split）：占位、效果小胶囊、没放图的禁用原因、底栏上方那一句都问这一份。
-  const layerSplit = React.useMemo(() => (isImageLikeGenerationNodeKind(node.kind) ? layerSplitComposerState(node, graph) : null), [node, graph])
   const hasPromptPickerButton = Boolean(nodeExecutionKind) && acceptsPrompt && !audioIsTranscribe
   const hasReferenceControls =
     isImageLikeGenerationNodeKind(node.kind) ||
@@ -384,6 +386,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     getDraft: promptOwner.getSnapshot, onPrompt: attachPromptReferences,
   }) : undefined
 
+  const referenceHint = referenceInputBlockHint(unsupportedLastFrame, unmetDependency)
   // 卡宽恒定（NODE_COMPOSER_WIDTH）；推荐项让位，输入内滚、底栏固定。
   // 「走」钮点不了时说清为什么（§1.6 C1/C4）；点得了时说点了会怎样。
   const disabledReason = directorPreviewBlock
@@ -394,11 +397,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       : 'generationCommon.observability.error.shotClaimed.generic.reason')
     : modelUnavailable
     ? t('generationCommon.composer.modelUnavailable')
-    : unmetDependency
-    ? t('generationCommon.composer.referenceCompanionRequired', {
-        slot: unmetDependency.slotLabel,
-        companions: unmetDependency.companionLabels.join(t('generationCommon.composer.companionOr')),
-      })
+    : layerSplitUnavailable
+    ? t('generationCommon.composer.layerSplitUnavailableHint')
+    : referenceHint
+    ? referenceHint
     : !canGenerateNow && !isGenerating
     ? layerSplit && layerSplit.inputCount === 0
       ? t('generationCommon.layerSplitComposer.needImage')
@@ -603,7 +605,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               lowBalance: sendCostLowBalance,
               attrs: sendCost.source ? { 'data-price-source': sendCost.source } : undefined,
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
-              disabledTarget: modelUnavailable ? 'model' : undefined,
+              disabledTarget: modelUnavailable || layerSplitUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
               queue: { nodeId: node.id, shot: Boolean(node.meta?.shotId) },
             },

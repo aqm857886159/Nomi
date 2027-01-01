@@ -67,7 +67,8 @@ const REFERENCE_ONLY_EDGE_MODES: ReadonlySet<string> = new Set(['character_ref',
  */
 export function staysOffTail(source: VisualAnchorNodeLike | undefined, edgeMode?: string): boolean {
   if (edgeMode === 'first_frame' || edgeMode === 'last_frame') return false
-  return visualAnchorKindOf(source) !== null || REFERENCE_ONLY_EDGE_MODES.has(edgeMode ?? '')
+  if (visualAnchorKindOf(source) !== null || source?.meta?.referenceSheet === true) return true
+  return REFERENCE_ONLY_EDGE_MODES.has(edgeMode ?? '')
 }
 
 /**

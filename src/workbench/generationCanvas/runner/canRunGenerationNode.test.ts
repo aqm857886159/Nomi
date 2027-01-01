@@ -1,6 +1,12 @@
 import { afterEach, describe, it, expect } from 'vitest'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { canRunGenerationNode } from './generationRunController'
+import { generationNodePrecheck } from './generationNodeReadiness'
+import { buildCatalogTaskRequest } from './catalogTaskActions'
+import { applyPickedNodeModel } from '../nodes/buildNodeModelChangePatch'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { encodeMention } from '../../assets/promptMentions'
+import i18n from '../../../i18n'
 import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import type { ModelOption } from '../../../config/models'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
@@ -92,6 +98,80 @@ describe('canRunGenerationNode — 视频节点参考判定', () => {
       meta: { modelKey: 'some-custom-t2v', modelVendor: 'my-relay', vendor: 'my-relay' },
     } as GenerationCanvasNode
     expect(canRunGenerationNode(node, { nodes: [node], edges: [] })).toBe(true)
+  })
+})
+
+describe('canRunGenerationNode — Runway Gemini 尾帧', () => {
+  const runwayGemini: ModelOption = { value: 'gemini_omni_flash', vendor: 'runway', label: 'Gemini Omni', kind: 'video' }
+  const kieGemini: ModelOption = { value: 'google/gemini-omni-flash-1-1', vendor: 'kie', label: 'Gemini Omni', kind: 'video' }
+  const store = () => useGenerationCanvasStore.getState()
+  const shot = () => store().nodes.find(node => node.id === 'v1')!
+  const source = (id: string, kind: 'image' | 'character' = 'image'): GenerationCanvasNode => ({
+    id, kind, title: id, position: { x: 0, y: 0 }, prompt: '',
+    result: { id, type: 'image', url: `https://example.invalid/${id}.png`, createdAt: 0 },
+  })
+  function open(model: ModelOption, modeId?: string, savedTail?: 'image' | 'character') {
+    const node = {
+      ...videoNode('firstlast'), prompt: '向前走',
+      meta: {
+        modelVendor: model.vendor, modelKey: model.value,
+        ...(modeId ? { archetype: { id: 'gemini-omni-1.1', modeId, modeChosenBy: 'human' } } : {}),
+      },
+    }
+    store().restoreSnapshot({
+      nodes: [node, source('start'), source('end', savedTail), source('actor', 'character')],
+      edges: savedTail ? [{ id: 'tail', source: 'end', target: 'v1', mode: 'last_frame', order: 0 }] : [],
+      groups: [],
+    })
+  }
+  const request = () => buildCatalogTaskRequest(shot(), { references: resolveGenerationReferences(shot(), store()), referenceContext: store() }).request
+  const refused = expect.objectContaining({ refusalCode: 'reference-unsendable' })
+
+  it.each([undefined, 'firstlast', 'reference', 't2v'])('只连尾帧时，按钮与组包一致拒收（原方式 %s）', (modeId) => {
+    open(runwayGemini, modeId, 'image')
+    expect(store().edges).toContainEqual(expect.objectContaining({ source: 'end', mode: 'last_frame' }))
+    expect(request).toThrow(refused)
+    expect(canRunGenerationNode(shot(), store())).toBe(false)
+  })
+
+  it('人物卡明说用作尾帧，组包和预检指向同一个原因', () => {
+    open(runwayGemini, undefined, 'character')
+    expect(request).toThrow(refused)
+    expect(generationNodePrecheck(store(), 'v1')).toMatchObject({
+      ok: false, message: expect.stringContaining(i18n.t('generationCommon.parameters.lastFrame')),
+    })
+  })
+
+  it('通过模型选择器换到 Runway 后，保留的尾帧拒收；换回并连首帧后可发送', () => {
+    open(kieGemini, 'firstlast')
+    store().connectNodes('end', 'v1', 'last_frame')
+    const pick = (option: ModelOption) => applyPickedNodeModel({
+      node: shot(), nodes: store().nodes, edges: store().edges,
+      modelOptions: [kieGemini, runwayGemini], value: option.value, vendor: option.vendor,
+    }, store().updateNode)
+    pick(runwayGemini)
+    expect(store().edges).toContainEqual(expect.objectContaining({ source: 'end', mode: 'last_frame' }))
+    expect(request).toThrow(refused)
+    expect.soft(canRunGenerationNode(shot(), store())).toBe(false)
+    pick(kieGemini)
+    store().connectNodes('start', 'v1', 'first_frame')
+    expect(request().extras?.archetypeInput).toMatchObject({
+      first_frame_url: 'https://example.invalid/start.png', last_frame_url: 'https://example.invalid/end.png',
+    })
+    expect(canRunGenerationNode(shot(), store())).toBe(true)
+  })
+
+  it('支持参考的渠道保留角色图、尾图和提示词中的 @', () => {
+    open(kieGemini, 'reference')
+    store().connectNodes('actor', 'v1', 'character_ref')
+    store().connectNodes('end', 'v1', 'last_frame')
+    store().updateNode('v1', { prompt: 'Animate ' + encodeMention('https://example.invalid/actor.png') })
+    const built = request()
+    expect(built.extras?.archetypeInput).toMatchObject({
+      image_urls: ['https://example.invalid/actor.png', 'https://example.invalid/end.png'],
+    })
+    expect(built.prompt).toBe('Animate @image1')
+    expect(canRunGenerationNode(shot(), store())).toBe(true)
   })
 })
 

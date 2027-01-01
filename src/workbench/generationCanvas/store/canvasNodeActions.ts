@@ -1,5 +1,5 @@
 import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboardOverrides'
-import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
+import { createEdgeId, createGenerationNode, reconcileEdgeUploadOrder, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveAspectUpdates, resolveInsertionPosition } from './resolveInsertionPosition'
 import { makeRoomForGrownResult } from './makeRoomForGrownResult'
@@ -205,6 +205,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
       const declarationChanged = 'meta' in patch && node.meta?.parameterReferenceSlots !== patch.meta?.parameterReferenceSlots
+      if ('meta' in patch) state.edges = reconcileEdgeUploadOrder(state.edges, nodeId, node.meta, patch.meta)
       Object.assign(node, patch)
       if (identityChanged) state.nodes = backfillShotIndexes(state.nodes).nodes
       if (declarationChanged) state.edges = normalizeParameterEdges(state.nodes, state.edges)
@@ -240,7 +241,10 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       let declarationChanged = false
       for (const { nodeId, patch } of applicable) {
         const node = nodesById.get(nodeId)!
-        if ('meta' in patch && node.meta?.parameterReferenceSlots !== patch.meta?.parameterReferenceSlots) declarationChanged = true
+        if ('meta' in patch) {
+          if (node.meta?.parameterReferenceSlots !== patch.meta?.parameterReferenceSlots) declarationChanged = true
+          state.edges = reconcileEdgeUploadOrder(state.edges, nodeId, node.meta, patch.meta)
+        }
         Object.assign(node, patch)
       }
       if (identityChanged) state.nodes = backfillShotIndexes(state.nodes).nodes

@@ -14,7 +14,7 @@ import type { AgentModelEntry } from "../shared/agentCapabilities/availableModel
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { ASPECT_RATIO_META_KEYS, aspectRatioParameter, isAutoOptionValue, sameAspectRatio } from "../shared/aspectRatioValue";
-import { referenceDemandForEdge, type EdgeEndpoint, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
+import { plannedCanvasEdgeMode, referenceDemandForEdge, type EdgeEndpoint, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { plannedInputFromCandidate } from "../shared/canvas/materializeShotCandidate";
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from "../shared/canvas/nodeExecutionKinds";
 import { buildModelEntryIndex, entryArchetype, plannedNodeMetaOf } from "../shared/canvas/plannedNodeMeta";
@@ -77,7 +77,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
     /** 这个节点连进来的参考（文字是提示词，不算）。方式由它们定，和画布上点开这张卡时同一个算法。 */
     const demandsOf = (clientId: string): ReferenceDemand[] => edges.flatMap((edge) => {
       const source = edge.targetClientId === clientId ? endpoints.get(edge.sourceClientId) : undefined;
-      return referenceDemandForEdge(source, edge.mode) ?? [];
+      return referenceDemandForEdge(source, plannedCanvasEdgeMode(source, edge.mode)) ?? [];
     });
 
     const settle = (node: PlannedCanvasNode): Settled & Readonly<{ mode?: string; model?: string; modelId?: string }> => {

@@ -57,9 +57,7 @@ export function groupMemberNodes(
 /**
  * 一条组入参要给这批成员建哪些边。
  *
- * **每个成员各自算 mode**（`selectConnectionEdgeMode`，和手动拖把柄同一把尺）：一组里混着图片镜头和
- * 视频镜头时，同一张定妆图对前者该落 character_ref、对后者该填首帧位——写死一个 mode 会把一半连错。
- * 组入参不记 mode（`link.mode` 留空），每次物化按目标当时的模式重算，与手动连线**同一真相源**。
+ * 组入参省略 mode 时，普通连线记作 `reference`，每个成员按自己的声明接收。
  *
  * 能力校验（`validateReferenceEdge`）在这里逐条过——展开出来的每条边和手动连线走**同一把闸**，
  * 组里混了不吃这类参考的模型时进 `skipped`，由调用方一条 toast 说清「哪几个跳过了、为什么」。

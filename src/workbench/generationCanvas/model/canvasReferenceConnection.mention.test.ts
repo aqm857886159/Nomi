@@ -46,9 +46,9 @@ describe('resolveMentionReference', () => {
     expect(resolveMentionReference(target, [target, frame], edges, 'video')).toEqual({ ok: false, reason: 'blocked_by_frame_edges' })
   })
 
-  it('a reference preference gets the same plain reference edge', () => {
+  it.each(['video', 'audio'] as const)('@ %s in reference mode gets a plain reference edge', (mediaKind) => {
     const target = videoNode('t', videoRefMode.id)
-    const route = resolveMentionReference(target, [target], [], 'video')
+    const route = resolveMentionReference(target, [target], [], mediaKind)
     expect(route).toEqual({ ok: true, edgeMode: 'reference' })
   })
 
@@ -61,8 +61,13 @@ describe('resolveMentionReference', () => {
     expect(resolveMentionReference(target, [target, ...sources], edges, 'video')).toEqual({ ok: false, reason: 'full', max })
   })
 
-  it('a node without a model archetype gets a plain reference edge', () => {
+  it('a node without a model archetype records an explicit image reference', () => {
     const target = { ...videoNode('t'), meta: {} } as GenerationCanvasNode
-    expect(resolveMentionReference(target, [target], [], 'image')).toEqual({ ok: true, edgeMode: 'reference' })
+    expect(resolveMentionReference(target, [target], [], 'image')).toEqual({ ok: true, edgeMode: 'character_ref' })
+  })
+
+  it('an image model with an unnumbered reference slot also records an explicit image reference', () => {
+    const target: GenerationCanvasNode = { ...videoNode('t'), kind: 'image', meta: { archetype: { id: 'nano-banana', modeId: 'edit' } } }
+    expect(resolveMentionReference(target, [target], [], 'image')).toEqual({ ok: true, edgeMode: 'character_ref' })
   })
 })

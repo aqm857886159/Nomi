@@ -35,6 +35,8 @@ export type ModelParameterControl = {
   sharedSlotBudget?: { slot: ArchetypeReferenceSlotKind; max: number };
   /** Keep the saved selection visible for the user to resolve. Send-time validation still applies. */
   retainUnavailableValue?: true;
+  /** Retired select values and their replacements when reading existing node settings. */
+  storedValueAliases?: Readonly<Record<string, string>>;
   defaultValue?: string | number | boolean;
   min?: number;
   max?: number;
@@ -124,6 +126,10 @@ export type ArchetypeMode = {
   hint: string;
   /** Vendor-specialized hint copy when a provider's slot ceiling or mode behavior differs from the base archetype. */
   vendorHints?: Record<string, string>;
+  /** 共享档案的方式只有部分渠道支持。false 表示这家没有这个方式，既不展示也不建议。 */
+  vendorMode?: Record<string, false | Partial<Pick<ArchetypeMode,
+    "intent" | "vendorTerm" | "slots" | "maxTotalReferences" | "minReferences" | "maxPromptCharacters" | "validateParameters"
+  >>>;
   slots: ArchetypeReferenceSlot[];
   /** Combined file count across this mode's reference slots. */
   maxTotalReferences?: number;

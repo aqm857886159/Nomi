@@ -173,3 +173,18 @@ export const MAY_STILL_BE_BILLED = {
   "zh-CN": "请求如果已经发出，服务商可能照常计费。",
   en: "If the request was already sent, the provider may still charge for it.",
 } as const
+
+const LAYER_SPLIT_WIRE_MISSING_DETAIL = {
+  'zh-CN': '当前接入的这一家拆不了图层，发出去只会是一次普通改图。请换成能拆图层的模型（如 APIMart 的 Seedream 5.5）。',
+  en: "provider you are using can't split layers, so it would only run a normal edit. Switch to a model that can split layers (such as Seedream 5.5 on APIMart).",
+} as const
+
+export const LAYER_SPLIT_WIRE_MISSING_HINT = {
+  'zh-CN': LAYER_SPLIT_WIRE_MISSING_DETAIL['zh-CN'],
+  en: `The ${LAYER_SPLIT_WIRE_MISSING_DETAIL.en}`,
+} as const
+
+export const LAYER_SPLIT_WIRE_MISSING = {
+  'zh-CN': `这次没有发出：${LAYER_SPLIT_WIRE_MISSING_DETAIL['zh-CN']}`,
+  en: `This request was not sent: the ${LAYER_SPLIT_WIRE_MISSING_DETAIL.en}`,
+} as const

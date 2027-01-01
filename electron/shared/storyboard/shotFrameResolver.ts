@@ -1,8 +1,9 @@
 import { builtInArchetypesWithMode, resolveModelArchetype } from '../modelArchetypes'
-import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy'
+import { isOrderedKeyframeSlot, SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy'
 import { modeForInputs, statedMode, type ModeInput } from '../modelArchetypes/modeForInputs'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '../modelArchetypes/types'
 import { migrateSavedShotKeyframeInput, type ShotFrame, type ShotFrameFields } from './shotFrames'
+export { isOrderedKeyframeSlot } from '../modelArchetypes/anchorPolicy'
 
 /**
  * 分镜多画面的只读解析层（单一规则主人，按模型档案实时推导，不硬编码供应商或模型名）。
@@ -63,14 +64,6 @@ export type ResolvedShotFrameDisplay = {
   supportsTransitions: boolean
   includedIds: ReadonlySet<string>
   transitionPairs: readonly ResolvedTransitionPair[]
-}
-
-const ORDERED_KEYFRAME_INPUT_KEYS = new Set(['mf_images', 'keyframe_images'])
-
-export function isOrderedKeyframeSlot(slot: ArchetypeMode['slots'][number]): boolean {
-  if (slot.kind !== 'image_ref') return false
-  if (slot.inputKey && ORDERED_KEYFRAME_INPUT_KEYS.has(slot.inputKey)) return true
-  return slot.inputKey === 'image_urls' && slot.label === '关键帧'
 }
 
 const hasSlot = (mode: ArchetypeMode, kind: ArchetypeReferenceSlotKind) => mode.slots.some((slot) => slot.kind === kind)

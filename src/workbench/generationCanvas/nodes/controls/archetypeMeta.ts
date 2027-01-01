@@ -31,7 +31,7 @@ import type { ImageUrlSlot } from '../../model/parameterReferenceSlots'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { normalizeReferenceListMeta } from './referenceList'
 import { readModePreference, withHumanModePreference } from './modePreference'
-import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
+import { isLayerSplitMode, layerSplitModeOf, layerSplitUnavailable, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
 import { taskSourceFor, validateModeConstraints } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { EDGE_MODE_SLOTS, referenceDemandForRole } from '../../../../../electron/shared/canvas/edgeAdmission'
@@ -163,6 +163,8 @@ export function sendArchetypeMode(
   references?: SuppliedReferences,
 ): ArchetypeMode {
   const resolved = references?.archetypeMode?.mode
+  // 换连接前算出的拆层任务仍要交给发送口核验，不能按 edit 意图匹配到普通改图。
+  if (resolved && isLayerSplitMode(resolved)) return layerSplitModeOf(archetype) ?? resolved
   // 跨档案迁移（同一模型换到另一家的档案）时方式 id 可能不同：按同一种意图对上。
   const matched = archetype.modes.find((mode) => mode.id === resolved?.id)
     ?? (resolved ? archetype.modes.find((mode) => mode.intent === resolved.intent) : undefined)
@@ -299,9 +301,15 @@ export type EdgeReferenceLists = {
 export type ResolvedReferenceValues = EdgeReferenceLists & {
   /** 画布上连进来的东西（经画布解析时带着）；发送拿它走和卡上同一个落槽函数。 */
   connections?: readonly ReferenceConnection[]
+  mentions?: readonly string[]
   firstFrameUrl?: string | null
   lastFrameUrl?: string | null
   relayFromVideoUrl?: string | null
+}
+
+function arrangedForSending(meta: Record<string, unknown> | undefined, mode: ArchetypeMode, refs?: ResolvedReferenceValues) {
+  const connections = refs?.connections ?? suppliedReferenceConnections(mode, refs)
+  return arrangeReferences(meta || {}, mode, connections, refs?.mentions ? { mentions: refs.mentions } : {})
 }
 
 /**
@@ -313,7 +321,7 @@ export function sentReferenceSlots(
   mode: ArchetypeMode,
   references: ResolvedReferenceValues | undefined,
 ): Omit<ReferenceArrangement, 'slots'> & { slots: string[][] } {
-  const card = arrangeReferences(meta || {}, mode, references?.connections ?? suppliedReferenceConnections(mode, references))
+  const card = arrangedForSending(meta, mode, references)
   const relayed = references?.firstFrameUrl?.trim() || ''
   return {
     unused: card.unused,
@@ -354,7 +362,7 @@ export function hasAnyArchetypeReference(
   mode: ArchetypeMode,
   references?: ResolvedReferenceValues,
 ): boolean {
-  return arrangeReferences(meta || {}, mode, references?.connections ?? suppliedReferenceConnections(mode, references))
+  return arrangedForSending(meta, mode, references)
     .slots.some((slot) => slot.fills.some((fill) => fill.status === 'pending-extraction' || Boolean(fill.url?.trim())))
 }
 
@@ -525,6 +533,9 @@ export function ensureArchetypeNodeMeta(
 ): Record<string, unknown> | null {
   const stored = readArchetypeNodeMeta(meta)
   if (stored && archetype.legacyIds?.includes(stored.id)) {
+    if (layerSplitUnavailable(archetype, readModePreference(archetype, meta))) {
+      return { ...meta, archetype: { ...storedArchetypeRecord(meta), id: archetype.id } }
+    }
     const mode = storedPreferenceMode(archetype, meta)
     const chosenBy = storedArchetypeRecord(meta).modeChosenBy
     return rewriteArchetypeRecord(preserveLegacyPixelRatio(meta, mode), archetype, mode.id, 'reconcile', chosenBy === undefined ? {} : { modeChosenBy: chosenBy })

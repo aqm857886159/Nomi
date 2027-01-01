@@ -5,7 +5,7 @@ import { useProductionCanvasLandingStore } from '../../production/productionCanv
 import { isNodeGenerationOwnedByProduction, type ProductionRunsById } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
 import { hasAnyArchetypeReference, sendArchetypeMode, sourceTaskInputsReady } from '../nodes/controls/archetypeMeta'
-import { filledReferenceKinds, nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
+import { filledReferenceKinds, isLastFrameUnsupported, nodeUnmetReferenceDependency, unsupportedLastFrameRefusal, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
 import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import {
@@ -25,6 +25,8 @@ export type GenerationRunContext = {
   nodes?: GenerationCanvasNode[]
   edges?: GenerationCanvasEdge[]
 }
+
+type GenerationNodeInputStatus = 'ready' | 'blocked' | 'unsupported-last-frame'
 
 export type GenerationRunInputOptions = {
   /** 'run' = 单镜 Run 路：这一次运行的批准、派发、记账都在主进程的单镜 Run 里（generationNodeLedger 定）。缺省 = 文本路。 */
@@ -103,6 +105,12 @@ export function unrunnableNodeErrorMessage(
       return i18n.t('generationCommon.composer.modelUnavailable')
     }
   }
+  if (executionKind === 'image' && resolveGenerationReferences(node, context).archetypeMode?.blockReason === 'layerSplitUnavailable') {
+    return i18n.t('generationCommon.composer.layerSplitUnavailable')
+  }
+  if (executionKind === 'video' && generationNodeInputStatus(node, context) === 'unsupported-last-frame') {
+    return unsupportedLastFrameRefusal().hint
+  }
   if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
   if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
   return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })
@@ -169,10 +177,17 @@ export function canRunGenerationNode(
   node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
   context: GenerationRunContext = {},
 ): boolean {
-  if (!node) return false
+  return generationNodeRunStatus(node, context) === 'ready'
+}
+
+export function generationNodeRunStatus(
+  node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
+  context: GenerationRunContext = {},
+): GenerationNodeInputStatus {
+  if (!node) return 'blocked'
   // 这一镜归制作流程生成（报价卡等确认 / 排队 / 生成中）：画布再发一次就是重复生成、重复扣费。
-  if ('id' in node && node.id && isNodeGenerationOwnedByProduction(node, useProductionCanvasLandingStore.getState().runs)) return false
-  return generationNodeInputsReady(node, context)
+  if ('id' in node && node.id && isNodeGenerationOwnedByProduction(node, useProductionCanvasLandingStore.getState().runs)) return 'blocked'
+  return generationNodeInputStatus(node, context)
 }
 
 /**
@@ -184,33 +199,42 @@ export function generationNodeInputsReady(
   node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
   context: GenerationRunContext = {},
 ): boolean {
-  if (!node) return false
+  return generationNodeInputStatus(node, context) === 'ready'
+}
+
+function generationNodeInputStatus(
+  node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
+  context: GenerationRunContext,
+): GenerationNodeInputStatus {
+  if (!node) return 'blocked'
   // 这一镜的 3D-BOX 参考预演还没好（渲染中 / 失败）或已过期（挂上之后又被改过）：花钱就是按错的参考出片。判据只住 directorPreviewState。
-  if ('id' in node && node.id && directorPreviewSpendBlock(node.id, context.nodes ?? useGenerationCanvasStore.getState().nodes)) return false
+  if ('id' in node && node.id && directorPreviewSpendBlock(node.id, context.nodes ?? useGenerationCanvasStore.getState().nodes)) return 'blocked'
   const executionKind = getGenerationNodeExecutionKind(node.kind)
-  if (executionKind === 'text') return true
-  if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return false
-  if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio'
-  if (!canAttemptModelForGenerationNode(node, context)) return false
+  if (executionKind === 'text') return 'ready'
+  if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return 'blocked'
+  if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio' ? 'ready' : 'blocked'
+  if (!canAttemptModelForGenerationNode(node, context)) return 'blocked'
 
   const meta = node.meta || {}
   const archetype = resolveTaskArchetype(meta)
   // 没有档案时由运行时按实际工作流校验，不能给纯文生工作流猜出一个必填首帧。
-  if (!archetype) return true
+  if (!archetype) return 'ready'
   const references = resolveGenerationReferences(node, context)
   const mode = sendArchetypeMode(archetype, node, references)
+  if (isLastFrameUnsupported(archetype, mode, meta, references)) return 'unsupported-last-frame'
   // 编辑/续写先选任务再给来源。只读本方式公开的输入框，避免旧请求里的任务号顶替当前视频。
   const sourceKey = mode.slots.find(slot => slot.sourceTaskIdParam)?.sourceTaskIdParam
-  if (sourceKey) return sourceTaskInputsReady(mode, meta[sourceKey], filledReferenceKinds(meta, mode, references))
+  if (sourceKey) return sourceTaskInputsReady(mode, meta[sourceKey], filledReferenceKinds(meta, mode, references)) ? 'ready' : 'blocked'
   // 只有上面的显式源任务号能替代必填素材。其他方式缺件时仍允许继续添加，但不能提交。
-  if (references.archetypeMode?.status === 'needsInput') return false
-  if (!mode.slots.length) return true
-  if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
-  if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true
+  if (references.archetypeMode?.status === 'needsInput') return 'blocked'
+  if (!mode.slots.length) return 'ready'
+  if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return 'ready'
+  if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return 'ready'
   // 念白「可带」参考音频，不是「必须带」：一件没放、也没有必填格，只写台词就能发。连了还没出好的上游（taken > 0）照旧往下查。
-  if (executionKind === 'audio' && !references.archetypeMode?.taken && modeTakesAllInputs(mode, [])) return true
+  if (executionKind === 'audio' && !references.archetypeMode?.taken && modeTakesAllInputs(mode, [])) return 'ready'
   // 连线和上传都算，已占位的待生成边仍需备齐。跨槽依赖与生成按钮的提示共用判据。
   return hasAnyArchetypeReference(meta, mode, references) && !nodeUnmetReferenceDependency(meta, mode, references)
+    ? 'ready' : 'blocked'
 }
 
 /**

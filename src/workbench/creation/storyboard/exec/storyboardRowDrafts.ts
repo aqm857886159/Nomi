@@ -32,7 +32,7 @@ import {
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { completeNodeModelRecord, preloadNodeModelRecords } from '../../../generationCanvas/nodes/nodeModelRecord'
-import { resolveCanvasReferenceConnection, resolvePlainEdgeMode } from '../../../generationCanvas/model/canvasReferenceConnection'
+import { resolveCanvasReferenceConnection } from '../../../generationCanvas/model/canvasReferenceConnection'
 import { connectNodes } from '../../../generationCanvas/model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../generationCanvas/model/parameterReferenceSlots'
 import { isAspectInputEdgeMode } from '../../../generationCanvas/nodes/aspectRatio'
@@ -356,7 +356,7 @@ function connectPlanned(graph: ComposerGraph, edge: PlanCreateNodesArgs['edges']
   if (!source || !target || !validateReferenceEdge(source, target, edge.mode).ok) return graph
   const slot = readParameterReferenceSlots(target.meta).length
     ? resolveCanvasReferenceConnection(source, target, graph.nodes, graph.edges, edge.mode)
-    : { ok: true as const, mode: resolvePlainEdgeMode(source, target, graph.nodes, graph.edges, edge.mode), targetParamKey: undefined }
+    : { ok: true as const, mode: edge.mode ?? 'reference', targetParamKey: undefined }
   if (!slot.ok) return graph
   const connected = connectNodes(graph.edges, source.id, target.id, slot.mode, slot.targetParamKey, edge.order)
   if (connected === graph.edges) return graph

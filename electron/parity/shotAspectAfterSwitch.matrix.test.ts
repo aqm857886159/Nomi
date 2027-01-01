@@ -31,15 +31,15 @@ import type { ModelOption } from "../../src/config/models";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
-import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
+import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { editShot, shotKindPatch } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import { previewStoryboardPatchShots } from "../../src/workbench/generationCanvas/agent/storyboardPatchShots";
 import { buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import { composerEntryIndex, storyboardModelPick } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
-import { driveEngineA, installFetchCapture } from "./generationParityTestUtils";
+import { driveEngineA, installFetchCapture, requiredCanvasInputs } from "./generationParityTestUtils";
 
 const capture = installFetchCapture();
 const now = "2026-12-27T00:00:00.000Z";
@@ -92,16 +92,7 @@ const SWITCHES: Record<string, (plan: StoryboardPlan, row: Row) => StoryboardPla
   } as Parameters<typeof previewStoryboardPatchShots>[1]).nextPlan,
 };
 
-/** 这个方式非给不可的素材：必填的参考槽；H3 再生成要的是一条成片的任务号。 */
-function requiredInputs(mode: ArchetypeMode): Record<string, unknown> {
-  const sourceTask = mode.params.some(({ key }) => key === "source_task_id") ? { source_task_id: "task-1" } : {};
-  return Object.assign(sourceTask, Object.fromEntries(mode.slots.flatMap((slot, at) => {
-    const storage = slot.min > 0 ? referenceSlotStorage(slot) : null;
-    if (!storage) return [];
-    const urls = Array.from({ length: slot.min }, (_, index) => `https://assets.example.com/shot-aspect/${at}-${index}.png`);
-    return [[storage.metaKey, storage.isArray ? urls : urls[0]]];
-  })));
-}
+const requiredInputs = (mode: ArchetypeMode) => requiredCanvasInputs(mode, referenceSlotStorage, (slot, index) => `https://assets.example.com/shot-aspect/${slot}-${index}.png`);
 const plannedMeta = (plan: StoryboardPlan, target: PlanShot, row: Row) =>
   buildPlannedNodeMeta(storyboardShotToCreateNodesArgs(plan, target).nodes.find((node) => node.kind === row.kind)!, composerEntryIndex(row.option))!;
 /** 一镜落成节点的几条路。图片模型还会当「图片+视频」镜的首帧图，它要和那条视频同一个画幅。 */

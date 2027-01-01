@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PARKED_KEY } from '../../../../electron/shared/canvas/canvasReferenceList'
 import { connectNodes, nextEdgeOrderForTarget, sortEdgesByOrder } from './graphOps'
 import type { GenerationCanvasEdge } from './generationCanvasTypes'
 
@@ -24,6 +25,20 @@ describe('connectNodes — 去重按 (source,target,mode)（治「同两点连�
 })
 
 describe('connectNodes — order 字段（数组参考 character1..N 的真相源，audit §1d）', () => {
+  it('records all earlier uploads on a new plain reference only', () => {
+    const target = { id: 'dst', meta: {
+      referenceImageUrls: ['https://cdn.test/upload.jpg', 'https://cdn.test/parked.jpg'],
+      [PARKED_KEY]: ['https://cdn.test/parked.jpg'],
+    } }
+    const edges = connectNodes([], 'early', 'dst')
+    expect(connectNodes(edges, 'early', target)).toBe(edges)
+    expect(connectNodes(edges, 'linked', target)[1]).toEqual({
+      id: 'edge-linked::dst::1', source: 'linked', target: 'dst', mode: 'reference', order: 1, uploadsBefore: 2,
+    })
+    expect(connectNodes(edges, 'linked', target, 'reference', 'image_url')[1]).not.toHaveProperty('uploadsBefore')
+    expect(connectNodes(edges, 'linked', target, 'last_frame')[1]).not.toHaveProperty('uploadsBefore')
+  })
+
   it('多个不同源 → 同 target：order 按放入顺序递增 0,1,2', () => {
     let edges: GenerationCanvasEdge[] = []
     edges = connectNodes(edges, 'a', 'dst', 'character_ref')

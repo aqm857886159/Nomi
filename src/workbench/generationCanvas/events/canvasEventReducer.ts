@@ -3,7 +3,7 @@ import { backfillShotIndexes } from '../model/shotNumbering'
 // 这就是"账本算余额"的那只手——S5-a 当 CI 安全网(replay≡snapshot 属性测试),
 // S5-b 翻正后用于磁盘 hydrate。复用 graphOps 纯算子保证与 store 同语义。
 // 未知事件类型原样跳过(前向兼容:老版本重放新日志不崩,§4.1 演进策略)。
-import { connectNodes, disconnectEdge, removeNodes, upsertNode } from '../model/graphOps'
+import { connectNodes, disconnectEdge, reconcileEdgeUploadOrder, removeNodes, upsertNode } from '../model/graphOps'
 import { disambiguateSnapshotEdges } from '../../../../electron/shared/canvas/canvasEdgeIds'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
@@ -71,7 +71,11 @@ export function applyCanvasEvent(projection: CanvasProjection, event: Replayable
         }
         return next as GenerationCanvasNode
       })
-      return { ...projection, nodes, edges: 'meta' in patch ? normalizeParameterEdges(nodes, projection.edges) : projection.edges }
+      if (!('meta' in patch)) return { ...projection, nodes }
+      const beforeMeta = projection.nodes.find((node) => node.id === nodeId)?.meta
+      const afterMeta = nodes.find((node) => node.id === nodeId)?.meta
+      const edges = reconcileEdgeUploadOrder(projection.edges, nodeId, beforeMeta, afterMeta)
+      return { ...projection, nodes, edges: normalizeParameterEdges(nodes, edges) }
     }
     case 'canvas.node.ungrouped': {
       const nodeId = String(payload.nodeId || '')
@@ -149,7 +153,9 @@ export function applyCanvasEvent(projection: CanvasProjection, event: Replayable
       // run 域终态收敛(S5-a3):后态整节点替换——内部时间戳/runs 合并逻辑无需镜像
       const node = payload.node as GenerationCanvasNode | undefined
       if (!node?.id) return projection
-      return { ...projection, nodes: projection.nodes.map((candidate) => (candidate.id === node.id ? node : candidate)) }
+      const previous = projection.nodes.find((candidate) => candidate.id === node.id)
+      const edges = reconcileEdgeUploadOrder(projection.edges, node.id, previous?.meta, node.meta)
+      return { ...projection, nodes: projection.nodes.map((candidate) => (candidate.id === node.id ? node : candidate)), edges }
     }
     case 'canvas.edge.added': {
       // 整边对象(paste 等克隆路径:边 id 已定,不能走 connectNodes 重铸 id)

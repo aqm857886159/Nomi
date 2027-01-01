@@ -44,7 +44,8 @@ export function referenceModeContext(
 export function modelLimitNotice(modelOptions: readonly ModelOption[], option: ModelOption | null, tally: ReferenceSendTally, skipImages = false, mode?: ReferenceModeContext): ModelLimitNotice | null {
   // skipImages：图层分离放多了图那一半归底栏上方那句；放进来的视频 / 音频照样在这里说。
   const notSent = skipImages ? { ...tally.notSent, image: 0 } : tally.notSent
-  return tally.heldCards?.length || Object.values(notSent).some((count) => count > 0) ? { model: modelOptionDisplayLabel(modelOptions, option), mode, sent: tally.sent, notSent, heldCards: tally.heldCards } : null
+  if (!tally.lastFrameAsReference && !tally.heldCards?.length && !tally.unsentImages?.length && !Object.values(notSent).some((count) => count > 0)) return null
+  return { ...tally, model: modelOptionDisplayLabel(modelOptions, option), mode, notSent }
 }
 
 /** 三类各自的几句话；键写全，不拼。 */
@@ -59,26 +60,28 @@ const NOT_SENT_KEYS = {
  * 两个数都来自落槽结果（referenceSendTally）。
  * 主语：换个生成方式就能多收这一样 → 写方式名（用不上的是这个方式，不是这个模型）；哪种方式都不行 → 写模型名。
  */
-export function notSentText(t: (key: string, values?: Record<string, unknown>) => string, { model, mode, sent, notSent, heldCards }: ModelLimitNotice, skipImages = false): string {
+export function notSentText(t: (key: string, values?: Record<string, unknown>) => string, { model, mode, sent, notSent, heldCards, unsentImages = [] }: ModelLimitNotice, skipImages = false): string {
   // 和分镜表行上同一句：点名哪几张不发、哪种方式收得下。
-  const names = (heldCards ?? []).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
+  const separator = t('storyboardEditor.anchorPolicy.nameSeparator')
+  const names = (heldCards ?? []).join(separator)
   const held = !names ? [] : [mode?.takesCards
     ? t('storyboardEditor.anchorPolicy.rowIgnored', { names, mode: mode.name, other: mode.takesCards })
     : t('storyboardEditor.anchorPolicy.rowIgnoredNoAlt', { names, mode: mode?.name ?? model })]
-  return held.concat((['image', 'video', 'audio'] as const)
-    .filter((kind) => notSent[kind] > 0 && !(skipImages && kind === 'image'))
-    .map((kind) => {
+  const named = unsentImages.length ? [t('assetLibrary.refRow.notSentNamed', { names: unsentImages.join(separator) })] : []
+  const counts = (['image', 'video', 'audio'] as const)
+    .flatMap((kind) => {
       const keys = NOT_SENT_KEYS[kind]
       const max = sent[kind]
-      const rest = notSent[kind]
+      const rest = kind === 'image' ? notSent.image - unsentImages.length : notSent[kind]
+      if (rest <= 0 || (skipImages && kind === 'image')) return []
       const subject = mode && mode.elsewhere[kind] > max ? mode.name : model
-      if (!max) return t(rest === 1 ? keys.unused : keys.unusedMany, { subject, count: rest })
+      if (!max) return [t(rest === 1 ? keys.unused : keys.unusedMany, { subject, count: rest })]
       // count = 收几件：句子里的名词跟着它分单复数。
-      return rest === 1 ? t(keys.one, { subject, max, count: max, from: max + 1 }) : t(keys.rest, { subject, max, count: max, rest })
-    }))
-    .join(t('assetLibrary.refRow.sentenceJoin'))
+      return [rest === 1 ? t(keys.one, { subject, max, count: max, from: max + 1 }) : t(keys.rest, { subject, max, count: max, rest })]
+    })
     // 主语是中文方式名时，模板里给型号名留的那个空格去掉（「首尾帧用不上视频」）。
-    .replace(/(\p{Script=Han}) (?=\p{Script=Han})/gu, '$1')
+    .map((text) => text.replace(/(\p{Script=Han}) (?=\p{Script=Han})/gu, '$1'))
+  return [...held, ...named, ...counts].join(t('assetLibrary.refRow.sentenceJoin'))
 }
 
 /**
@@ -127,14 +130,16 @@ export default function referenceRowTail(t: (key: string, values?: Record<string
   const unusedNote = unusedListReason && unusedCount > 0 ? <span>{count(unusedCount)} · {t(UNUSED_LIST_NOTE[unusedListReason])}</span> : null
   // 整个模型不收参考图时图那半句已经说了（unusedNote），视频 / 音频照样要说。
   const notSent = modelLimit ? notSentText(t, modelLimit, Boolean(unusedNote)) : ''
-  const notSentNode = notSent ? <span data-reference-tail-kind="model-limit" className="min-w-0 whitespace-normal text-right">{notSent}</span> : null
-  if (unusedListReason === 'model' || unusedNote) return unusedNote || notSentNode ? <>{unusedNote}{notSentNode}</> : undefined
+  const lastFrame = modelLimit?.lastFrameAsReference ? t('assetLibrary.refRow.lastFrameAsReference') : ''
+  const sendNotice = [notSent, lastFrame].filter(Boolean).join(t('assetLibrary.refRow.sentenceJoin'))
+  const sendNoticeNode = sendNotice ? <span data-reference-tail-kind={notSent ? 'model-limit' : 'last-frame-as-reference'} className="min-w-0 whitespace-normal text-right">{sendNotice}</span> : null
+  if (unusedListReason === 'model' || unusedNote) return unusedNote || sendNoticeNode ? <>{unusedNote}{sendNoticeNode}</> : undefined
   const counted = marked && Object.values(counts).filter(Boolean).length <= 1
   const countLabel = counted ? '' : referenceCountText(t, counts, full)
   const countNode = countLabel ? <span>{countLabel}</span> : null
   // 有东西发不出时先说它（会花钱的后果），指路提示跟在后面。
-  if (guidanceNote) return <>{notSentNode ?? countNode}{guidanceNote}</>
-  if (notSentNode) return notSentNode
+  if (guidanceNote) return <>{sendNoticeNode ?? countNode}{guidanceNote}</>
+  if (sendNoticeNode) return sendNoticeNode
   if (switchNotice) {
     return (
       <span data-reference-tail-kind="mode-switched">

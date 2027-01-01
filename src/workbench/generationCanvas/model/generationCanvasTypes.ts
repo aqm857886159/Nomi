@@ -341,6 +341,8 @@ export type GenerationCanvasEdge = {
    * 旧快照无此字段：排序退化为保持原数组序（与历史行为一致），故 optional、向后兼容。
    */
   order?: number
+  /** 普通参考边建线时已经在目标列表里的上传图数（含先放一边的图）；省略视为 0。 */
+  uploadsBefore?: number
   /**
    * 溯源：这条边是由哪个组的输入或输出声明物化出来的（见 model/groupInputLinks.ts）。
    * 只用于**撤边时不误伤手工边**——成员移出组时只撤 viaGroupId 命中的那些。

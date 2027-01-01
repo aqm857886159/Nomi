@@ -65,7 +65,7 @@ export const SEEDREAM_5_PRO_ARCHETYPE: ModelArchetype = {
     url: "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md", checkedAt: "2026-11-26", vendorKey: "apimart",
     covers:
       "图层分离：layer_decomposition 布尔，一张底图 + 最多 16 张透明图层（共 17 张），层数不能选、不识别文字；结果形状同 5.5（url[] 与 layers[] 平行）。" +
-      "只 APIMart 这条线缆读 layer_decomposition（别家没有，layerSplitWireReady 判，入口与发送口都拒）。未经真付费核过（只核 5.5）。",
+      "APIMart 改图接口读 layer_decomposition。fal 和 Runway 的拆层各走独立接口。未经真付费核过（只核 5.5）。",
   }],
   // `seedream5_pro` 是 Runway 侧的判别串（同一个产品的第二家接入，P4：档案 = 模型身份，供应商无关）。
   identifierPatterns: ["doubao-seedream-5-0-pro", "seedream-5-0-pro", "seedream-5.0-pro", "seedream5_pro"],
@@ -97,12 +97,14 @@ export const SEEDREAM_5_PRO_ARCHETYPE: ModelArchetype = {
     {
       // 5.0 Pro 的图层分离没有选项：层数写死（底图 + 最多 16 层），不识别文字，清晰度走上游默认。
       id: LAYER_SPLIT_MODE_ID,
+      // fal 的 /layerize 和 Runway 的 seedream5_pro_layers 都不是这里的普通改图接口。
+      vendorMode: { fal: false, runway: false },
       intent: "edit",
       vendorTerm: "图层分离",
       hint: "把一张图拆成底图 + 最多 16 张透明图层",
       promptRequired: false,
       transportTaskKind: "image_edit",
-      slots: [{ kind: "image_ref", label: "要拆的图", min: 1, max: 1, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "要拆的图", min: 1, max: 1, asArray: true, inputKey: "image_urls" }],
       params: [],
       fixedParams: { [LAYER_SPLIT_WIRE_KEY]: "true" },
       layerSplit: { maxLayers: 17 },

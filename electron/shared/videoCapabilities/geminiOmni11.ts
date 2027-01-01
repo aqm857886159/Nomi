@@ -29,7 +29,9 @@ export const GEMINI_OMNI_11_ARCHETYPE: ModelArchetype = {
   headlessReferenceKeys: ["audio_ids", "video_list", "character_ids"],
   modes: [
     { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS, fal: FAL_PARAMS } },
-    { id: "firstlast", intent: "firstlast", vendorTerm: "首尾帧", hint: "首帧必填，尾帧可选", promptRequired: true, transportTaskKind: "image_to_video", slots: [{ kind: "first_frame", label: "首帧", min: 1, max: 1, inputKey: "first_frame_url" }, { kind: "last_frame", label: "尾帧", min: 0, max: 1, inputKey: "last_frame_url" }], params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS, fal: FAL_PARAMS } },
-    { id: "reference", intent: "character", vendorTerm: "参考图", hint: "最多 7 张角色、场景或风格参考图", promptRequired: true, transportTaskKind: "image_to_video", slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 7, inputKey: "image_urls" }], params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS, fal: FAL_PARAMS } },
+    { id: "firstlast", intent: "firstlast",
+      vendorMode: { runway: { intent: "single", vendorTerm: "首帧", maxTotalReferences: 1, slots: [{ kind: "first_frame", label: "首帧", min: 1, max: 1, inputKey: "first_frame_url" }] } },
+      vendorHints: { runway: "用一张首帧图生成视频" }, vendorTerm: "首尾帧", hint: "首帧必填，尾帧可选", promptRequired: true, transportTaskKind: "image_to_video", slots: [{ kind: "first_frame", label: "首帧", min: 1, max: 1, inputKey: "first_frame_url" }, { kind: "last_frame", label: "尾帧", min: 0, max: 1, inputKey: "last_frame_url" }], params: PARAMS, vendorParams: { runway: RUNWAY_PARAMS, fal: FAL_PARAMS } },
+    { id: "reference", vendorMode: { runway: false }, intent: "character", vendorTerm: "参考图", hint: "最多 7 张角色、场景或风格参考图", promptRequired: true, transportTaskKind: "image_to_video", slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 7, inputKey: "image_urls" }], params: PARAMS, vendorParams: { fal: FAL_PARAMS } },
   ],
 };

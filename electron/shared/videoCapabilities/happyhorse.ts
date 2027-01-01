@@ -26,12 +26,9 @@ const SEED: ModelParameterControl =
 const AUDIO_SETTING: ModelParameterControl =
   { key: "audio_setting", label: "音频", type: "select", options: [{ value: "auto", label: "自动" }, { value: "origin", label: "保留原声" }], defaultValue: "auto" };
 
-// Runway 转售的 happyhorse_1_0：Runway union 的 happyhorse 变体只有 ratio / duration——
-// **没有 resolution，也没有 seed**；比例是像素式枚举（1280:720…）。
-// 且它的 **image_to_video 变体连 ratio 属性都没有**（比例由参考图决定，见
-// RUNWAY_FAMILIES_WITHOUT_IMAGE_RATIO——传输层归一器读的是同一条事实），故图生模式不出比例控件。
+// Runway 的文生选比例，图生跟随输入比例、只选清晰度。
 const RUNWAY_T2V_PARAMS: ModelParameterControl[] = [runwayRatioControl("happyhorse"), DURATION];
-const RUNWAY_I2V_PARAMS: ModelParameterControl[] = [DURATION];
+const RUNWAY_I2V_PARAMS: ModelParameterControl[] = [RES("720p"), DURATION];
 
 export const HAPPYHORSE_ARCHETYPE: ModelArchetype = {
   // Runway 的 happyhorse_1_0 行原挂平台档案 runway-video（已删）；存量节点靠 legacyIds 迁到这里。
@@ -80,6 +77,7 @@ export const HAPPYHORSE_ARCHETYPE: ModelArchetype = {
     },
     {
       id: "ref",
+      vendorMode: { runway: false },
       intent: "character",
       vendorTerm: "角色参考",
       hint: "1–9 张角色图 → prompt 里按顺序写 @image1…@image9",
@@ -90,6 +88,7 @@ export const HAPPYHORSE_ARCHETYPE: ModelArchetype = {
     },
     {
       id: "edit",
+      vendorMode: { runway: false },
       intent: "edit",
       vendorTerm: "视频编辑",
       hint: "源视频 + 0–5 张参考图（无比例、无时长）",

@@ -23,7 +23,7 @@ import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 // Veo 3.1 Fast 官方通道：图连进来按「参考」边收（比例规则只看首帧 / 尾帧 / 参考三种输入，角色参考不算——2026-07-17 规则原样）。
 // 2026-11-15 起 APIMart 的 Kling 3.0 图生不再有比例档（官方图生不收 aspect_ratio，画面跟图走），会数比例的这一半换成图生仍有比例档的 Veo 官方通道。
 const VEO_OFFICIAL = 'veo3.1-fast-official'
-// Seedance 2.5：比例控件叫 size、档案默认 adaptive；图连进来走全能参考的角色槽（character_ref 边）。
+// Seedance 2.5：比例控件叫 size、档案默认 adaptive。
 const SEEDANCE = 'doubao-seedance-2.5'
 // 只发布「图生视频」的两个模型（目录种子里只有一条 image_to_video 映射，下面「前提」那条测试从种子本身核）。
 const VIDU = 'viduq3'
@@ -235,7 +235,7 @@ describe('连线时查模型目录：按节点当前生成方式（只发布「�
 
 // P2「入口全写成测试」：derive 的每一个调用点各有一条，删掉任何一个调用都红。
 describe('每一扇连线入口都经同一个派生口', () => {
-  it('进程内 Agent 连线 / 3D 站位 / @提及 / 自动引用（store.connectNodes，不带 mode）：竖图连进视频节点 → 9:16', () => {
+  it('进程内不带 mode 的连线（store.connectNodes）：竖图连进视频节点 → 9:16', () => {
     state().restoreSnapshot({ nodes: [image('tall', '9:16'), video('v')], edges: [], groups: [] })
     state().connectNodes('tall', 'v')
     expect(state().edges).toHaveLength(1)
@@ -275,7 +275,7 @@ describe('只有新边属于比例规则会数的输入才重算比例', () => {
   it('没写比例的 Seedance 2.5（档案默认 adaptive）连一条角色参考边 → 仍是 adaptive，meta 里不冒出 aspect_ratio', () => {
     state().restoreSnapshot({ nodes: [image('tall', '9:16'), video('s', {}, SEEDANCE)], edges: [], groups: [] })
     expect(metaOf('s').size).toBe('adaptive')
-    connect('tall', 's')
+    connect('tall', 's', 'character_ref')
     expect(state().edges.map((edge) => edge.mode)).toEqual(['character_ref'])
     expect(metaOf('s').size).toBe('adaptive')
     expect(metaOf('s').aspect_ratio).toBeUndefined()

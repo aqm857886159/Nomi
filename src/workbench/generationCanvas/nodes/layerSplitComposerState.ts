@@ -3,6 +3,7 @@
 // 方式只由 effectiveArchetypeMode 现算（唯一 owner）；这里不另判方式，只把结论收成生成框要用的几件。
 import { archetypeForNode } from '../../../../electron/shared/canvas/edgeAdmission'
 import { isLayerSplitMode, LAYER_COUNT_KEY } from '../../../../electron/shared/modelArchetypes/modeForInputs'
+import { isImageLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { collectModeInputs, effectiveArchetypeMode, type ModeGraph } from './controls/archetypeMeta'
 
@@ -15,15 +16,25 @@ export type LayerSplitComposerState = {
   maxLayers: number
 }
 
-export function layerSplitComposerState(node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>, graph: ModeGraph): LayerSplitComposerState | null {
+const NO_SPLIT = { layerSplit: null, layerSplitUnavailable: false } as const
+
+export function layerSplitComposerState(node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>, graph: ModeGraph): {
+  layerSplit: LayerSplitComposerState | null
+  layerSplitUnavailable: boolean
+} {
+  if (!isImageLikeGenerationNodeKind(node.kind)) return NO_SPLIT
   const archetype = archetypeForNode(node)
-  if (!archetype || archetype.kind !== 'image') return null
-  const { mode } = effectiveArchetypeMode(archetype, node, graph)
-  if (!isLayerSplitMode(mode) || !mode.layerSplit) return null
+  if (!archetype || archetype.kind !== 'image') return NO_SPLIT
+  const { mode, blockReason } = effectiveArchetypeMode(archetype, node, graph)
+  if (blockReason === 'layerSplitUnavailable') return { layerSplit: null, layerSplitUnavailable: true }
+  if (!isLayerSplitMode(mode) || !mode.layerSplit) return NO_SPLIT
   return {
-    inputCount: collectModeInputs(node, graph).inputs.length,
-    fixed: !mode.params.some((control) => control.key === LAYER_COUNT_KEY),
-    maxLayers: mode.layerSplit.maxLayers,
+    layerSplitUnavailable: false,
+    layerSplit: {
+      inputCount: collectModeInputs(node, graph).inputs.length,
+      fixed: !mode.params.some((control) => control.key === LAYER_COUNT_KEY),
+      maxLayers: mode.layerSplit.maxLayers,
+    },
   }
 }
 

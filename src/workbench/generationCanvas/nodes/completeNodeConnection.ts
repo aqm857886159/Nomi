@@ -41,7 +41,7 @@ function isAlreadyConnected(source: GenerationCanvasNode, target: GenerationCanv
   if (!connected) return false
   const connection = resolveCanvasReferenceConnection(source, target, nodes, edges)
   if (!connection.ok) return true
-  const next = connectNodes(edges, source.id, target.id, connection.mode, connection.targetParamKey)
+  const next = connectNodes(edges, source.id, target, connection.mode, connection.targetParamKey)
   return next === edges || edgeFillCount(target, nodes, next) <= edgeFillCount(target, nodes, edges)
 }
 

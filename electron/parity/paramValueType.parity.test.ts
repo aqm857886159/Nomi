@@ -27,13 +27,15 @@ vi.mock("electron", async () => {
 // 即梦 CLI 这类发送会启动本机装的程序、用创作者自己的账号；这个文件里一律启动不了。
 vi.mock("../catalog/processOperation", async (original) => ({
   ...await original<typeof import("../catalog/processOperation")>(),
-  executeProcessOperation: async () => { throw new Error("对拍不启动本机程序"); },
+  executeProcessOperation: vi.fn(async () => { throw new Error("对拍不启动本机程序"); }),
 }));
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
 }));
 
+import { executeProcessOperation } from "../catalog/processOperation";
+import { selectTaskMapping } from "../catalog/types";
 import { OUTPUT_COUNT_KEYS } from "../shared/contracts/vendorPricePreview";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
@@ -50,14 +52,18 @@ import { normalizeAuthoredCandidate, videoCompileOptions } from "../capabilityCo
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import type { ModelOption } from "../../src/config/models";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
-import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import { resolveCanvasReferenceConnection } from "../../src/workbench/generationCanvas/model/canvasReferenceConnection";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
+import { buildNodeModelChangePatch } from "../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch";
+import { referenceSendTally } from "../../src/workbench/generationCanvas/nodes/controls/referenceRowModel";
+import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
 import { parameterChipOptions, parameterChipValue } from "../../src/workbench/generationCanvas/nodes/primaryParameterChips";
 import { composerHeadlineParts } from "../../src/workbench/generationCanvas/nodes/composerHeadlineSummary";
 import { ensureArchetypeNodeMeta } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
-import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
 import { readModeChannelBody, vendorMappingsReader } from "../../src/workbench/generationCanvas/nodes/controls/useChannelCreateBody";
 import { archetypeModeChoices, archetypeModeSlotReachByKey } from "../../src/workbench/generationCanvas/nodes/controls/channelModeReach";
 import { isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
@@ -73,7 +79,7 @@ import {
   storyboardComposerControls,
   storyboardComposerMeta,
 } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
-import { driveEngineA, installFetchCapture, seedParityCatalog, seedUserRelayConnection, type CapturedCall } from "./generationParityTestUtils";
+import { driveEngineA, installFetchCapture, requiredCanvasInputs, seedParityCatalog, seedUserRelayConnection, type CapturedCall } from "./generationParityTestUtils";
 
 const PROMPT = "雨夜的街口，一个人撑着伞慢慢走过";
 const PROJECT_ID = "proj-param-value-type";
@@ -142,33 +148,12 @@ const VENDOR_EXIT_STRINGIFIES: Readonly<Record<string, string>> = {
   "kie/google/gemini-omni-flash-1-1": "electron/catalog/kieGeminiOmni11.ts：KIE 的 Omni 时长收字符串，档案按数字声明",
 };
 
-/**
- * 放上必填参考图后，画布这条在参数之外就被拦下的方式（默认参数一样拦，和时长怎么存无关）：参数对拍够不着它们。
- * 这些是共享档案里的方式，Runway 菜单不提供。旧节点硬指定时仍由 taskParamsGuard 拦住。只许减——
- * 哪天能发了，「名单是实的」那一格会红，届时删掉这一行、让它进对拍。键 = `供应商/模型/方式`。
- */
-const BLOCKED_BEFORE_PARAMS: ReadonlySet<string> = new Set([
-  "runway/veo3.1/reference",
-  "runway/veo3.1_fast/reference",
-  "runway/gemini_omni_flash/reference",
-]);
-const blockedKey = (row: Row, modeId: string) => `${row.vendor}/${row.modelKey}/${modeId}`;
 
 // ── 三条读法：显示、约价、发出 ──
 
 const REFERENCE_URL = (index: number) => `https://assets.example.com/param-value-type/ref-${index}.png`;
 
-/** 方式必填的参考槽各按下限放上地址（槽 → meta 存储键只问 referenceSlotStorage）：放大、图生视频这类不放就发不出去。 */
-function requiredSlotMeta(mode: ArchetypeMode): Record<string, unknown> {
-  const meta: Record<string, unknown> = {};
-  mode.slots.forEach((slot, slotIndex) => {
-    const storage = slot.min > 0 ? referenceSlotStorage(slot) : null;
-    if (!storage) return;
-    const urls = Array.from({ length: slot.min }, (_, index) => REFERENCE_URL(slotIndex * 10 + index));
-    meta[storage.metaKey] = storage.isArray ? urls : urls[0];
-  });
-  return meta;
-}
+const requiredSlotMeta = (mode: ArchetypeMode) => requiredCanvasInputs(mode, referenceSlotStorage, (slot, index) => REFERENCE_URL(slot * 10 + index));
 
 function canvasNode(row: Row, modeId: string, params: Record<string, unknown>): GenerationCanvasNode {
   return {
@@ -228,11 +213,10 @@ function bodyOf(call: CapturedCall | undefined): Record<string, unknown> {
 
 /** 画布那条：节点 → 请求 → 引擎 A（画布单镜、批量确认、Run 共用的那一处出口）。引擎只看请求：请求一样，报文就一样。 */
 const requestOf = (node: GenerationCanvasNode) => buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
-async function sendNode(node: GenerationCanvasNode): Promise<Sent> {
-  const request = requestOf(node);
+async function sendNode(node: GenerationCanvasNode, request = requestOf(node), idempotencyKey?: string): Promise<Sent> {
   const sent = await driveEngineA(capture, {
     vendorKey: String(metaOf(node).vendor), kind: request.kind, prompt: request.prompt,
-    extras: { ...(request.extras as Record<string, unknown>), projectId: PROJECT_ID },
+    extras: { ...(request.extras as Record<string, unknown>), projectId: PROJECT_ID, ...(idempotencyKey ? { idempotencyKey } : {}) },
   });
   return sent.failure ? { body: {}, failure: `${sent.failure.code}: ${sent.failure.message.slice(0, 160)}` } : { body: bodyOf(capture.calls[0]) };
 }
@@ -276,9 +260,6 @@ const numericControls: NumericControl[] = rows.flatMap((row) => row.archetype.mo
 const wireFor = (entry: NumericControl, raw: string | number): string | number =>
   VENDOR_EXIT_STRINGIFIES[`${entry.row.vendor}/${entry.row.modelKey}`] ? String(raw) : raw;
 const durationControls = numericControls.filter((entry) => entry.control.key === "duration" && entry.row.kind === "video");
-const isBlocked = (entry: NumericControl) => BLOCKED_BEFORE_PARAMS.has(blockedKey(entry.row, entry.mode.id));
-const sendableNumeric = numericControls.filter((entry) => !isBlocked(entry));
-const sendableDurations = durationControls.filter((entry) => !isBlocked(entry));
 
 describe("出站", () => {
   it("全部被本机抓取接走（不连任何供应商）", async () => {
@@ -288,10 +269,123 @@ describe("出站", () => {
   });
 });
 
-describe("Runway Veo 画布方式与实际发出的图片", () => {
+// 原 27 个数字时长下拉里，这三项属于供应商不接的普通参考方式。旧稿必须拒发，仍逐个验证。
+const retiredReferenceDurations = ["veo3.1", "veo3.1_fast", "gemini_omni_flash"];
+
+describe("画布生成方式与实际请求", () => {
   const read = vendorMappingsReader(catalog.mappings);
   const channel = (row: Row) => (mode: ArchetypeMode) =>
     readModeChannelBody(row.vendor, row.modelKey, modeTransportFor(mode, row.archetype, row.vendor), mode.id, read);
+
+  it("画布可选的每种生成方式都能组包，桌面命令停在进程入口", async () => {
+    let http = 0, local = 0;
+    const processBoundary = vi.mocked(executeProcessOperation);
+    for (const row of rows) {
+      if (row.kind !== "image" && row.kind !== "video") continue;
+      const choices = archetypeModeChoices(row.archetype, channel(row));
+      // 从档案出发，不先筛掉没有 mapping 的格子。有效方式既要在画布上可达，也要走到发送边界。
+      for (const mode of row.archetype.modes) {
+        const at = [row.vendor, row.modelKey, mode.id].join("/");
+        expect(choices.some(item => item.id === mode.id), at).toBe(true);
+        const node = canvasNode(row, mode.id, {});
+        // 多模态没有参考图时实际使用文生通道。以画布请求为准。
+        const request = requestOf(node);
+        const taskKind = request.kind;
+        const create = selectTaskMapping(catalog.mappings, row.vendor, taskKind, row.modelKey, mode.id)?.create;
+        processBoundary.mockClear();
+        const result = await sendNode(node, request, create?.idempotency ? "parity-" + at : undefined);
+        if (create?.process) {
+          // 真实的宿主已完成方式选择、参数准备和准入。禁止在对拍中运行创作者的本机程序。
+          expect(processBoundary, at).toHaveBeenCalledTimes(1);
+          const [input] = processBoundary.mock.calls[0]!;
+          expect(input.identity, at).toEqual({ vendorKey: row.vendor, modelKey: row.modelKey, taskKind });
+          expect(input.process.bin, at).toBeTruthy();
+          expect(input.context.request, at).toMatchObject({ prompt: expect.stringMatching(/\S/) });
+          expect(capture.calls, at).toHaveLength(0);
+          local++;
+        } else {
+          expect.soft(result.failure, at).toBeUndefined();
+          expect.soft(capture.calls, at).toHaveLength(1);
+          http++;
+        }
+      }
+    }
+    expect(http).toBeGreaterThan(300);
+    expect(local).toBeGreaterThan(0);
+    console.info(`[全目录] HTTP ${http} 个方式，本机进程 ${local} 个方式`);
+  }, 240_000);
+
+  it.each([
+    ["runway", "veo3.1", 2],
+    ["runway", "veo3.1_fast", 2],
+    ["runway", "gemini_omni_flash", 1],
+    ["runway", "happyhorse_1_0", 1],
+    ["apimart", "kling-3.0-turbo", 1],
+  ] as const)("连线后换到 %s %s：卡上用到的图和出站一致，溢出的在卡上说明", async (vendor, modelKey, capacity) => {
+    const prior = rowOf("runway", "seedance2");
+    const next = rowOf(vendor, modelKey);
+    const node = canvasNode(prior, "omni", { referenceImageUrls: [] });
+    for (const count of [1, 2]) {
+      const images = Array.from({ length: count }, (_, i): GenerationCanvasNode => ({
+        ...createGenerationNode({ id: "s" + i, kind: "image" }),
+        result: { id: "r" + i, type: "image", url: REFERENCE_URL(i), createdAt: 0 },
+      }));
+      const edges: GenerationCanvasEdge[] = []
+      for (const source of images) {
+        const result = resolveCanvasReferenceConnection(source, node, [...images, node], edges)
+        if (!result.ok) throw new Error(result.reason)
+        expect(result.mode).toBe("reference")
+        edges.push({ id: "e" + edges.length, source: source.id, target: node.id, order: edges.length, mode: result.mode })
+      }
+      const target = { ...node, ...buildNodeModelChangePatch({
+        node, nodes: [...images, node], edges, modelOptions: [prior.option, next.option], value: next.option.value, vendor,
+      }) };
+      const graph = { nodes: [...images, target], edges };
+      const card = resolveReferencePlacement(target, graph.nodes, edges);
+      const refs = resolveGenerationReferences(target, graph);
+      const { request } = buildCatalogTaskRequest(target, { references: refs, referenceContext: graph });
+      const tally = referenceSendTally(target, card, refs.connections ?? []);
+      const urls = images.map((_, i) => REFERENCE_URL(i));
+      const used = urls.slice(0, capacity);
+      expect(card.slots.flatMap(slot => slot.fills.map(fill => fill.url))).toEqual(used);
+      expect(tally.sent.image).toBe(used.length);
+      expect(tally.notSent.image + (tally.heldCards?.length ?? 0)).toBe(count - used.length);
+      const sent = await sendNode(target, request);
+      expect(sent.failure).toBeUndefined();
+      expect(capture.calls).toHaveLength(1);
+      const call = capture.calls[0]!;
+      if (vendor === "runway") expect(new URL(call.url).pathname).toBe("/v1/image_to_video");
+      const wire = JSON.stringify(call.body);
+      for (const url of used) expect(wire).toContain(url);
+      for (const url of urls.slice(capacity)) expect(wire).not.toContain(url);
+      if (used.length === 2) expect(call.body).toMatchObject({ promptImage: [
+        { uri: used[0], position: "first" }, { uri: used[1], position: "last" },
+      ] });
+    }
+  });
+
+  it.each(["veo3.1", "gen4.5"] as const)("%s 上传和明确人物图共存，保留上传并指出没用的图", async (modelKey) => {
+    const first = REFERENCE_URL(0)
+    const role = REFERENCE_URL(1)
+    const row = rowOf("runway", modelKey)
+    const node = { ...createGenerationNode({ id: "n", kind: "video", prompt: PROMPT }),
+      meta: { modelKey, modelVendor: row.vendor, vendor: row.vendor, referenceImageUrls: [first] } }
+    const person: GenerationCanvasNode = { ...createGenerationNode({ id: "p", kind: "image" }),
+      result: { id: "r", type: "image", url: role, createdAt: 0 } }
+    const graph = { nodes: [person, node], edges: [{ id: "e", source: person.id, target: node.id, mode: "character_ref" as const }] }
+    const refs = resolveGenerationReferences(node, graph)
+    const card = resolveReferencePlacement(node, graph.nodes, graph.edges)
+    const tally = referenceSendTally(node, card, refs.connections ?? [], () => "林薇")
+    expect(tally.heldCards).toEqual(["林薇"])
+    expect(card.unused).toEqual([])
+    const { request } = buildCatalogTaskRequest(node, { references: refs, referenceContext: graph })
+    const sent = await sendNode(node, request)
+    expect(sent.failure).toBeUndefined()
+    expect(capture.calls).toHaveLength(1)
+    const body = JSON.stringify(capture.calls[0]!.body)
+    expect(body).toContain(first)
+    expect(body).not.toContain(role)
+  })
 
   it.each(["veo3.1", "veo3.1_fast"])("%s 有首尾帧，不把参考图当首帧", async (key) => {
     const row = rowOf("runway", key);
@@ -322,6 +416,108 @@ describe("Runway Veo 画布方式与实际发出的图片", () => {
       });
       expect(sent.failure).toBeDefined();
       expect(capture.calls).toHaveLength(0);
+    }
+  });
+
+  it.each([
+    ["seedance2", "firstlast"], ["seedance2_fast", "firstlast"], ["seedance2_mini", "firstlast"],
+    ["wan3", "firstlast"], ["hailuo3", "i2v"],
+  ])("%s 只有一个关键帧请求，两张图按角色到达", async (model, modeId) => {
+    const row = rowOf("runway", model);
+    const mode = modeOf(row, modeId);
+    expect(archetypeModeChoices(row.archetype, channel(row)).map((item) => item.id)).toContain(modeId);
+    expect(archetypeModeSlotReachByKey(mode, channel(row)(mode)?.body)).toMatchObject({ firstFrameUrl: "full", lastFrameUrl: "full" });
+    const sent = await sendNode(canvasNode(row, modeId, { lastFrameUrl: REFERENCE_URL(10) }));
+    expect(sent.failure).toBeUndefined();
+    expect(capture.calls).toHaveLength(1);
+    const call = capture.calls[0]!;
+    expect(new URL(call.url).pathname).toBe("/v1/image_to_video");
+    expect(call.body).toMatchObject({ model, promptImage: [
+      { uri: REFERENCE_URL(0), position: "first" },
+      { uri: REFERENCE_URL(10), position: "last" },
+    ] });
+    if (model === "wan3") expect(call.body).toMatchObject({ ratio: "auto_720p" });
+    for (const key of ["image_urls", "first_frame_url", "last_frame_url"]) expect(call.body).not.toHaveProperty(key);
+  });
+
+  it.each([
+    ["t2v", "720:960", "832:1104", "text_to_video"],
+    ["t2v", "960:720", "1104:832", "text_to_video"],
+    ["t2v", "720:720", "960:960", "text_to_video"],
+    ["first", "480:640", "auto_480p", "image_to_video"],
+    ["first", "1080:1440", "auto_1080p", "image_to_video"],
+  ])("Runway Wan 3 旧卡 %s 的 %s 在卡片和请求中迁移成 %s", async (modeId, stored, expected, taskKind) => {
+    const row = rowOf("runway", "wan3");
+    // 旧版文生和首帧都把像素档存到节点的 aspect_ratio。
+    const node = canvasNode(row, modeId, { aspect_ratio: stored });
+    const request = requestOf(node);
+    expect.soft(shownOnNode(row, node, "aspect_ratio")?.value).toBe(expected);
+    expect.soft(request.extras?.aspect_ratio).toBe(expected);
+    expect(request.kind).toBe(taskKind);
+    const sent = await sendNode(node, request);
+    expect(sent.failure).toBeUndefined();
+    expect(capture.calls).toHaveLength(1);
+    expect(new URL(capture.calls[0]!.url).pathname).toBe(`/v1/${taskKind}`);
+    expect(sent.body["body.ratio"]).toBe(expected);
+  });
+
+  it.each([
+    ...retiredReferenceDurations.map((key) => [key, "reference"]),
+    ["happyhorse_1_0", "ref"], ["happyhorse_1_0", "edit"],
+  ])("%s 不把旧的 %s 方式当作单帧发送", async (model, rejected) => {
+    const row = rowOf("runway", model);
+    expect(row.archetype.modes.map((mode) => mode.id)).not.toContain(rejected);
+    const old = await driveEngineA(capture, {
+      vendorKey: row.vendor, kind: "image_to_video", prompt: PROMPT,
+      extras: { projectId: PROJECT_ID, modelKey: model, archetype: { id: row.archetype.id, modeId: rejected },
+        ...(rejected === "edit" ? { referenceVideoUrls: ["https://assets.example.com/source.mp4"] }
+          : { referenceImages: [REFERENCE_URL(0), REFERENCE_URL(1)] }) },
+    });
+    expect(old.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+
+  it("Gemini Omni 只允许首帧，已存的尾帧不能悄悄丢失", async () => {
+    const row = rowOf("runway", "gemini_omni_flash");
+    const mode = modeOf(row, "firstlast");
+    expect(mode.slots.map((slot) => slot.kind)).toEqual(["first_frame"]);
+    const sent = await sendNode(canvasNode(row, mode.id, {}));
+    expect(sent.failure).toBeUndefined();
+    expect(capture.calls[0]?.body).toMatchObject({ promptImage: REFERENCE_URL(0) });
+    const old = await driveEngineA(capture, {
+      vendorKey: row.vendor, kind: "image_to_video", prompt: PROMPT,
+      extras: { projectId: PROJECT_ID, modelKey: row.modelKey, archetype: { id: row.archetype.id, modeId: mode.id },
+        firstFrameUrl: REFERENCE_URL(0), lastFrameUrl: REFERENCE_URL(10) },
+    });
+    expect(old.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+
+  it.each(["gemini_omni_flash", "veo3.1", "happyhorse_1_0", "wan3"])("%s 的副连接沿用原渠道方式、参数和素材上限", (modelKey) => {
+    const primary = rowOf("runway", modelKey);
+    const secondary = resolveModelArchetype({ modelKey, vendorKey: "runway--studio", modelNameSource: "row" }, { variant: EVERY_VARIANT });
+    expect(secondary?.modes).toEqual(primary.archetype.modes);
+  });
+
+  it.each([
+    ["480:480", "624:624", "auto_480p"],
+    ["960:720", "1104:832", "auto_720p"],
+    ["1080:1080", "1440:1440", "auto_1080p"],
+    ["1080:1440", "1248:1648", "auto_1080p"],
+  ])("Wan 旧节点 %s 保留清晰度，首尾帧让素材决定比例", async (aspect_ratio, pixels, auto) => {
+    const row = rowOf("runway", "wan3");
+    const first = REFERENCE_URL(0), last = REFERENCE_URL(10);
+    for (const frames of [false, true]) {
+      const sent = await driveEngineA(capture, {
+        vendorKey: row.vendor, kind: frames ? "image_to_video" : "text_to_video", prompt: PROMPT,
+        extras: { projectId: PROJECT_ID, modelKey: row.modelKey, aspect_ratio,
+          archetype: { id: row.archetype.id, modeId: frames ? "firstlast" : "t2v" },
+          ...(frames ? { first_frame_url: first, last_frame_url: last } : {}) },
+      });
+      expect(sent.failure).toBeUndefined();
+      expect(capture.calls).toHaveLength(1);
+      expect(capture.calls[0]?.body).toMatchObject({ ratio: frames ? auto : pixels,
+        ...(frames ? { promptImage: [{ uri: first, position: "first" }, { uri: last, position: "last" }] } : {}) });
     }
   });
 
@@ -366,16 +562,20 @@ describe("钉死四例：发出值 = 行上显示 = 约价（协调 2026-11-17 �
 });
 
 describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字或字符串", () => {
-  it("覆盖设计卡点名的范围（字符串时长档 ≥ 20、数字时长档 ≥ 27、放大倍数）", () => {
+  it("覆盖设计卡点名的范围（字符串时长档 ≥ 20、数字时长档与旧稿拒发共 ≥ 27、放大倍数）", () => {
     const count = (as: "string" | "number") => durationControls.filter((entry) => entry.declaredAs === as).length;
     expect(count("string")).toBeGreaterThanOrEqual(20);
-    expect(count("number")).toBeGreaterThanOrEqual(27);
+    expect(count("number") + retiredReferenceDurations.length).toBeGreaterThanOrEqual(27);
+    for (const key of retiredReferenceDurations) {
+      const active = durationControls.filter((d) => d.row === rowOf("runway", key) && d.declaredAs === "number");
+      expect(active.map((d) => d.mode.id)).toEqual(expect.arrayContaining(["t2v", key === "gemini_omni_flash" ? "firstlast" : "frame"]));
+    }
     expect(numericControls.some((entry) => entry.control.key === "upscale_factor")).toBe(true);
   });
 
   it("两种写法发出同一份报文，报文里是档案原文声明的那个值；节点显示这一档；约价按这一档", async () => {
     const mismatches: unknown[] = [];
-    for (const entry of sendableNumeric) {
+    for (const entry of numericControls) {
       const pricing = pricingFor(entry.control.key, entry.declared);
       const wires = new Set<string>();
       for (const declaredOption of entry.declared.options) {
@@ -419,18 +619,10 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
     }
   });
 
-  it("参数之外就发不出的名单是实的（默认参数照样被同一个守卫拦；能发了就删那一行）", async () => {
-    const blocked = numericControls.filter(isBlocked);
-    expect(blocked.map((entry) => blockedKey(entry.row, entry.mode.id)).sort()).toEqual([...BLOCKED_BEFORE_PARAMS].sort());
-    for (const entry of blocked) {
-      expect((await sendNode(canvasNode(entry.row, entry.mode.id, {}))).failure, blockedKey(entry.row, entry.mode.id)).toMatch(/没有「图生视频」通道/);
-    }
-  });
-
   it("外部助手（真宿主编译口）：每个时长档送数字、送规范数字串都过准入，报文是声明写法", async () => {
     const mismatches: unknown[] = [];
     const covered = new Set<string>();
-    for (const entry of sendableDurations) {
+    for (const entry of durationControls) {
       if (entry.mode.slots.length > 0) continue; // 带素材的方式在外部助手那条要素材库，这里只核纯文字方式的参数
       if (!bootstrap.providers.some((provider) => provider.providerId === entry.row.vendor)) continue;
       covered.add(`${entry.declaredAs}:${entry.row.vendor}/${entry.row.modelKey}`);
@@ -493,7 +685,7 @@ function writtenBackNode(row: Row, plan: StoryboardPlan, shot: PlanShot): Genera
 describe("分镜行改时长 → 行上显示 → 新建节点 / 写回节点 → 发出（预测一）", () => {
   it("每个视频时长档：点一个非默认档，行上就是它，两条路发出去都是它（声明写法）", async () => {
     const mismatches: unknown[] = [];
-    for (const entry of sendableDurations) {
+    for (const entry of durationControls) {
       const raw = (entry.declared.options.find((option) => option.value !== entry.declared.defaultValue) ?? entry.declared.options[0])!.value as string | number;
       const seconds = admitNumber(raw)!;
       const where = { vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, declaredAs: entry.declaredAs, picked: raw };
@@ -592,7 +784,7 @@ describe("行上的秒数新模型收不下：行上写的 = 节点存的 = 约�
     for (const row of rows.filter((candidate) => candidate.kind === "video")) {
       for (const mode of row.archetype.modes) {
         const declared = rawDeclaration(row, mode.id, "duration");
-        if (!declared || BLOCKED_BEFORE_PARAMS.has(blockedKey(row, mode.id)) || !modeTransportFor(mode, row.archetype, row.vendor)) continue;
+        if (!declared || !modeTransportFor(mode, row.archetype, row.vendor)) continue;
         for (let seconds = 1; seconds <= 20; seconds += 1) {
           cells += 1;
           wrong.push(...await expectSameSeconds(row, rowShot(row, mode.id, seconds), expectedSeconds(declared, seconds)));
@@ -717,7 +909,7 @@ describe("旧节点、中转草稿、不设时长、推荐器", () => {
     const mismatches: unknown[] = [];
     let covered = 0;
     for (const row of rows) {
-      for (const mode of row.archetype.modes.filter((candidate) => candidate.slots.every((slot) => slot.min === 0) && !BLOCKED_BEFORE_PARAMS.has(blockedKey(row, candidate.id)))) {
+      for (const mode of row.archetype.modes.filter((candidate) => candidate.slots.every((slot) => slot.min === 0))) {
         for (const text of mode.params.filter((control) => control.type === "text" && rawDeclaration(row, mode.id, control.key)?.type === "text")) {
           const sent = await sendNode(canvasNode(row, mode.id, { [text.key]: "4217" }));
           if (sent.failure) continue; // 默认参数在夹具里就发不出的方式（如 Suno 音乐）不归这一格

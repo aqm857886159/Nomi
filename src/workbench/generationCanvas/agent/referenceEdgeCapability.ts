@@ -14,12 +14,10 @@
 // 跨「所有模式」union 校验(非当前模式):拒的是「这个模型根本不吃这类参考」的硬错(用户两例),
 // 不拒「模型支持但当前选错模式」的软错(那个由 availableModels 喂能力给 agent + 用户在计划卡
 // 改模式兜)——避免误伤可恢复的模式选择问题。目标未声明档案时按节点种类判断。
-import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
-import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefinition } from '../model/generationNodeKinds'
 import { nodeReferenceArm } from '../runner/nodeReferenceLayout'
-import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
-import { effectiveArchetypeMode, effectiveArchetypeModeWithUpload } from '../nodes/controls/archetypeMeta'
+import type { ModelArchetype } from '../../../../electron/shared/modelArchetypes'
 import { type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 // 「这条边合不合法」的规则只有 electron/shared/canvas/edgeAdmission 一份（主进程 headless 写图也要过它）；这里只 re-export 给渲染层调用方。
 import { archetypeForNode, edgeModeForReferenceRole, genericAcceptedReferenceAssets, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
@@ -122,59 +120,6 @@ export function connectionCreateVerdictsForTarget<K extends GenerationNodeKind>(
       ? { kind, ok: true }
       : { kind, ok: false, reason: input === 'models' ? 'no_model_accepts' : 'not_accepted', asset }
   })
-}
-
-/**
- * 手动连线时按**目标此刻的摆法（layout）**挑边语义（mode）的单一真相源。地基收口（audit 2026-06-16 §1d）：
- * 数组参考槽（image_ref，characterIndexed，如 Seedance omni 的「角色参考」最多 9 张）现在也建有序边，
- * 故落它的边要用 `character_ref` 语义（按序对应 character1..N），而非首/尾帧——后者会污染 firstFrameUrl、
- * 触发尾帧接力误判，且在 omni 模式被 M2 互斥丢掉。
- *
- * 规则（image 源 → video 目标）：
- * - 目标当前模式有 characterIndexed 的 image_ref 数组槽 → `character_ref`（数组参考，有序）。
- * - 否则（单帧 i2v：Hailuo/Seedance first/firstlast）→ 沿用首/尾帧填空：无首帧边→first_frame，
- *   已有首帧→last_frame（与历史 connectToNode 行为一致）。
- * 其余源/目标组合 → `reference`（通用，由 resolveReferenceSlots 按源资产挑槽）。
- */
-export function selectConnectionEdgeMode(
-  source: GenerationCanvasNode,
-  target: GenerationCanvasNode,
-  nodes: readonly GenerationCanvasNode[],
-  edges: readonly GenerationCanvasEdge[],
-): GenerationCanvasEdgeMode {
-  if (referenceAssetKindForNode(source) !== 'image' || target.kind !== 'video') return 'reference'
-  const mode = preferredIncomingImageEdgeMode(target, nodes, edges)
-  // 角色 / 场景 / 道具卡连线不记成首帧或尾帧：记了首帧，后接的上一镜画面就排不到前面；记了尾帧，片子收在定妆图上。
-  return staysOffTail(source) && archetypeForNode(target) && (mode === 'first_frame' || mode === 'last_frame') ? 'reference' : mode
-}
-
-function edgeModeForArchetypeMode(mode: ArchetypeMode, existingEdgesToTarget: readonly GenerationCanvasEdge[]): GenerationCanvasEdgeMode {
-  if (mode.slots.some((slot) => slot.kind === 'image_ref' && Boolean(slot.characterIndexed))) return 'character_ref'
-  if (mode.slots.some((slot) => slot.kind === 'first_frame')) {
-    if (!existingEdgesToTarget.some((edge) => edge.mode === 'first_frame')) return 'first_frame'
-    if (mode.slots.some((slot) => slot.kind === 'last_frame') && !existingEdgesToTarget.some((edge) => edge.mode === 'last_frame')) return 'last_frame'
-  }
-  return mode.slots.some((slot) => slot.kind === 'image_ref') ? 'reference' : 'first_frame'
-}
-
-const acceptsIncomingImage = (mode: ArchetypeMode): boolean => mode.slots.some((slot) => slot.kind === 'image_ref' || slot.kind === 'first_frame')
-
-/**
- * 一张图连进视频节点、边还没建时，这条边叫什么（首帧 / 尾帧 / 角色参考 / 参考）：按目标此刻的摆法（layout）；
- * 此刻的摆法收不了图（文字生成），就按「连上之后」现算的摆法——方式不写进节点，发送时按输入现算。
- */
-function preferredIncomingImageEdgeMode(
-  target: GenerationCanvasNode,
-  nodes: readonly GenerationCanvasNode[],
-  edges: readonly GenerationCanvasEdge[],
-): GenerationCanvasEdgeMode {
-  const archetype = archetypeForNode(target)
-  if (!archetype) return 'first_frame'
-  const existingEdgesToTarget = edges.filter((edge) => edge.target === target.id)
-  const layout = effectiveArchetypeMode(archetype, target, { nodes, edges }).mode
-  if (acceptsIncomingImage(layout)) return edgeModeForArchetypeMode(layout, existingEdgesToTarget)
-  const after = effectiveArchetypeModeWithUpload(archetype, target, { nodes, edges }, 'image').mode
-  return acceptsIncomingImage(after) ? edgeModeForArchetypeMode(after, existingEdgesToTarget) : 'reference'
 }
 
 export { edgeModeForReferenceRole, referenceDemandForRole }

@@ -67,9 +67,10 @@ function replayFrom(base: CanvasProjection, events: readonly CanvasShadowEvent[]
 
 describe('planGroupLinkEdges — 纯函数', () => {
   it('给每个成员各排一条边，跳过源节点自己', () => {
-    const nodes = [imageNode('src', 'https://x/a.png'), imageNode('m1'), imageNode('m2')]
+    const video: GenerationCanvasNode = { ...imageNode('m2'), kind: 'video' }
+    const nodes = [imageNode('src', 'https://x/a.png'), imageNode('m1'), video]
     const plan = planGroupLinkEdges({ link: { sourceNodeId: 'src' }, targets: nodes, nodes, edges: [] })
-    expect(plan.connect.map((item) => item.targetNodeId)).toEqual(['m1', 'm2'])
+    expect(plan.connect.map(({ targetNodeId, mode }) => [targetNodeId, mode])).toEqual([['m1', 'reference'], ['m2', 'reference']])
     expect(plan.skipped).toEqual([])
   })
 

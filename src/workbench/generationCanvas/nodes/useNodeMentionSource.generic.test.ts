@@ -46,7 +46,7 @@ describe('@ 落进没档案的节点', () => {
     const { index, feedback } = mention('canvas:a')
     expect(index).toBe(1)
     expect(feedback).toEqual([])
-    expect(store().edges.map((edge) => [edge.source, edge.target, edge.mode])).toEqual([['a', 'shot', 'reference']])
+    expect(store().edges.map((edge) => [edge.source, edge.target, edge.mode])).toEqual([['a', 'shot', 'character_ref']])
     expect(currentReferenceMedia(target(), store().nodes, store().edges).map((item) => item.url)).toEqual([A])
   })
 

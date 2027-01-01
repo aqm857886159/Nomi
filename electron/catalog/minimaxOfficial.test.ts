@@ -14,11 +14,14 @@ describe("MiniMax 官方合同", () => {
     expect(MINIMAX_VENDOR_SEED.authHeader).toBe("Authorization");
   });
 
-  it("points H3-Max at the current official video guide", () => {
-    expect(MINIMAX_H3_MAX_ARCHETYPE.sources?.[0]).toMatchObject({
-      url: "https://platform.minimaxi.com/docs/guides/video-generation",
-      checkedAt: "2026-09-02",
-    });
+  it("pins H3-Max API evidence to each provider's contract", () => {
+    const sources = MINIMAX_H3_MAX_ARCHETYPE.sources;
+    expect(sources?.filter((source) => source.vendorKey === "minimax")).toMatchObject([
+      { url: "https://platform.minimax.io/docs/api-reference/video-generation-v2-create", checkedAt: "2027-01-01" },
+    ]);
+    expect(sources?.filter((source) => source.vendorKey === "fal")).toMatchObject([
+      { url: "https://fal.ai/models/minimax/h3-max/reference-to-video/api", checkedAt: "2027-01-01" },
+    ]);
   });
 
   it("serializes H3 multimodal content and rejects mixed frame/reference inputs", () => {

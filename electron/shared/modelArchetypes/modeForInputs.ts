@@ -6,11 +6,11 @@
 //
 // 纯函数、同步、不认供应商名：主进程和渲染层都问它（渲染层只经 archetypeMeta.effectiveArchetypeMode 一个包装）。
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from './types'
-import { SLOT_ACCEPTS, type ReferenceAssetKind } from './anchorPolicy'
+import { isOrderedKeyframeSlot, isReferenceImageSlot, missingSlotCompanions, SLOT_ACCEPTS, takesFramesOnly, type ReferenceAssetKind } from './anchorPolicy'
 import { modeTransportFor } from '../videoCapabilities/modeTransport'
 
 /** 一件输入：它愿意落的槽种类（按偏好排序，画布边的角色 / 上传图都折成这个）× 素材种类。 */
-export type ModeInput = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind; imageList?: true }
+export type ModeInput = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind; imageList?: true; card?: true }
 
 /** 节点上存着的方式：人手在方式菜单里选的（human），或来历不明的（老项目 / 机器写的，unknown）。两种在这里同一个规则：放得下全部输入才用。 */
 export type ModePreference = { modeId: string; chosenBy: 'human' | 'unknown' }
@@ -74,6 +74,8 @@ export type ModeForInputsResult = {
    * inputsNotAccepted：放了输入，但这个档案没有任何方式收得下（mode 是文字方式，输入不会被发出去）。
    */
   status: 'ok' | 'needsInput' | 'inputsNotAccepted'
+  /** The saved Split layers task is unavailable on the current connection. */
+  blockReason?: 'layerSplitUnavailable'
   /** mode 收下了几件输入；少于输入数 = 模型自己放不下，多出的淡显「不会发」。 */
   taken: number
 }
@@ -82,7 +84,7 @@ const ARRAY_SLOT_KINDS: ReadonlySet<ArchetypeReferenceSlotKind> = new Set(['imag
 const REFERENCE_WORKFLOW_INTENTS = new Set(['reference', 'character', 'multimodal'])
 
 /** relayed：没明说是首帧、却被拿去当接力首帧的视频件数（视频进首帧格 = 取它的尾帧当本镜首帧，是一种转换，不是「放下了」）。 */
-type Fit = { taken: number; required: boolean; rankSum: number; relayed: number; filledKinds: Set<ArchetypeReferenceSlotKind>; filled: number[]; /** 每件输入落进的格；放不下没有。 */ landed: Array<ArchetypeReferenceSlotKind | undefined> }
+type Fit = { taken: number; keptFrames: number; required: boolean; needsCompanion: boolean; rankSum: number; relayed: number; filledKinds: Set<ArchetypeReferenceSlotKind>; filled: number[]; /** 每件输入落进的格；放不下没有。 */ landed: Array<ArchetypeReferenceSlotKind | undefined> }
 
 /** 一格收几件：写了上限照写的；没写的，数组格不设上限，单值格就是一件。 */
 export function slotCapacity(slot: Pick<ArchetypeMode['slots'][number], 'kind' | 'max'>): number {
@@ -117,24 +119,51 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
   let imagesLeft = mode.attachmentLimits?.maxImages ?? Number.POSITIVE_INFINITY
   let taken = 0
   let rankSum = 0
+  const keptFrames = new Set<ArchetypeReferenceSlotKind>()
   let relayed = 0
   const filledKinds = new Set<ArchetypeReferenceSlotKind>()
   const landed: Fit['landed'] = inputs.map(() => undefined)
-  const ordered = inputs.map((input, index) => ({ input, index })).sort((a, b) => a.input.slots.length - b.input.slots.length || a.index - b.index)
+  // 和实际落位一致：只有画面格时先排普通画面，定妆图只能补空首帧。
+  const framesOnly = takesFramesOnly(mode.slots)
+  const positional = mode.slots.some((slot) => slot.framesByPosition)
+  // 有定妆参考时，整张参考列表也能接住明说的尾图。它在那一格只作参考，
+  // 和发出时按位置放入 image_ref 的规则一致。单图位、按位置解释成首尾帧的格不算。
+  const canKeepAsReference = !framesOnly && !positional && !hasSlot(mode, 'last_frame')
+    && inputs.some((input) => input.card) && !inputs.some((input) => input.slots[0] === 'first_frame')
+    && mode.slots.some(isReferenceImageSlot)
+  const ordered = inputs.map((input, index) => ({ input, index })).sort((a, b) => {
+    if (framesOnly && a.input.card !== b.input.card) return a.input.card ? 1 : -1
+    return a.input.slots.length - b.input.slots.length || a.index - b.index
+  })
   for (const { input, index } of ordered) {
     if (budget <= 0) break
-    for (const kind of inputPlacementKinds(input, mode)) {
+    const requested = input.slots[0]
+    // 落位器按 image_ref[0/1] 发首尾帧；只有真正的参考数组能把卡片和尾图同时作为参考。
+    const frame = requested === 'first_frame' || requested === 'last_frame'
+    const byPosition = positional && frame && input.asset === 'image'
+    if (byPosition && keptFrames.has(requested)) continue
+    const asReference = canKeepAsReference && requested === 'last_frame'
+    const kinds = byPosition || asReference ? ['image_ref'] as const : inputPlacementKinds(input, mode)
+    for (const kind of kinds) {
+      if (input.card && !framesOnly && kind !== 'image_ref') continue
       if (!SLOT_ACCEPTS[kind].includes(input.asset)) continue
       const isImageSlot = SLOT_ACCEPTS[kind][0] === 'image'
       if (isImageSlot && imagesLeft <= 0) continue
       if (kind === 'first_frame' && keepFirstEmpty && input.slots[0] !== 'first_frame') continue
       const slotIndex = mode.slots.findIndex((slot, index) => slot.kind === kind && filled[index]! < slotCapacity(slot))
       if (slotIndex < 0) continue
+      const slot = mode.slots[slotIndex]!
+      if (input.card && (slot.framesByPosition || isOrderedKeyframeSlot(slot))) {
+        // 参考卡只能补空首位。已明确占第二格的尾帧不妨碍它补首位。
+        const occupiedTail = slot.framesByPosition && keptFrames.has('last_frame') ? 1 : 0
+        if (filled[slotIndex]! > occupiedTail) continue
+      }
       filled[slotIndex]! += 1
       filledKinds.add(kind)
       landed[index] = kind
+      if (frame && (kind === requested || byPosition)) keptFrames.add(requested)
       taken += 1
-      rankSum += input.slots.indexOf(kind) // 实际落格变了，方式间比较仍按输入原本的偏好。
+      rankSum += byPosition || asReference ? 0 : input.slots.indexOf(kind)
       if (kind === 'first_frame' && input.asset === 'video' && input.slots[0] !== 'first_frame') relayed += 1
       if (isImageSlot) imagesLeft -= 1
       budget -= 1
@@ -142,8 +171,13 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
     }
   }
   // 显式选择时可先选方式再填源任务号。自动推断仍要求真实素材，避免单张图片落到改片。
-  const required = mode.slots.every((slot, index) => filled[index]! >= slot.min || (allowTaskId && Boolean(slot.sourceTaskIdParam)))
-  return { taken, required, rankSum, relayed, filledKinds, filled, landed }
+  const hasInput = (kind: ArchetypeReferenceSlotKind) => filledKinds.has(kind)
+  const needsCompanion = mode.slots.some((slot) => missingSlotCompanions(slot, hasInput))
+  const required = !needsCompanion && mode.slots.every((slot, index) =>
+    (filled[index]! >= slot.min || (allowTaskId && Boolean(slot.sourceTaskIdParam)))
+    // 位置数组只有一张图时就是首帧，不能把单独点名的尾帧当作已满足。
+    && !(slot.framesByPosition && keptFrames.has('last_frame') && filled[index]! < 2))
+  return { taken, required, needsCompanion, keptFrames: keptFrames.size, rankSum, relayed, filledKinds, filled, landed }
 }
 
 /** 参考类优先，其次图参考，最后首帧类（与原先连线挑方式的排法同一个）。 */
@@ -250,6 +284,11 @@ export function modeForInputs(
   const preferred = preference ? archetype.modes.find((mode) => mode.id === preference.modeId) : undefined
   const fallback = defaultModeOf(archetype)
 
+  // 同一档案换到没有拆层接口的连接，仍保留人选的任务。未换回支持的连接前，不把已放的图交给普通改图。
+  if (layerSplitUnavailable(archetype, preference)) {
+    return { mode: fallback, status: 'needsInput', taken: 0, blockReason: 'layerSplitUnavailable' }
+  }
+
   // 声音：方式是人选的任务（不是图怎么摆），照旧用存着的方式（声音方式栏不在这一刀）。
   if (modesAreTaskChoices(archetype)) {
     const mode = preferred ?? fallback
@@ -293,6 +332,12 @@ export function modeForInputs(
   // 首帧偏好的节点连进 / @ 一段参考视频，是要它当参考视频，不是悄悄只取尾帧。要接力就连明说首帧的边（照旧接力）。
   // 人手选的和来历不明的同一个规则；菜单那一行灰掉、报「用不上」（modeRelayedCount）。
   const preferredFit = preferred ? fits.get(preferred.id)! : undefined
+  // 多帧方式因角色让位而少了画面时等用户补齐。仅一张普通图片时仍可自动选单图方式。
+  if (preferred && preferredFit?.taken && !preferredFit.required
+    && inputs.some((input, index) => input.card && preferredFit.landed[index] === undefined)
+    && preferred.slots.some((slot, index) => isOrderedKeyframeSlot(slot) && preferredFit.filled[index]! < slot.min)) {
+    return { mode: preferred, status: 'needsInput', taken: preferredFit.taken }
+  }
   const relayOnly = Boolean(preferredFit?.relayed) && [...fits.values()].some((fit) => takesAll(fit) && fit.relayed === 0)
   if (preferred && preferredFit && takesAll(preferredFit) && !relayOnly) return { mode: preferred, status: 'ok', taken: inputs.length }
 
@@ -309,8 +354,12 @@ export function modeForInputs(
     }
     if (!best) { best = { mode, fit }; continue }
     const order = [
+      // 能保住点名的首尾就不能仅因另一个方式能多塞参考图而换掉片头或结尾。
+      Number(fit.keptFrames >= 2) - Number(best.fit.keptFrames >= 2),
       Number(takesAll(fit)) - Number(takesAll(best.fit)),
       fit.taken - best.fit.taken,
+      // 都只能收下一部分且数量相同，先保留明说的帧。能全收时不改变「角色 + 尾图」同作参考的选择。
+      fit.taken < inputs.length ? fit.keptFrames - best.fit.keptFrames : 0,
       Number(!mode.fallbackAutoSelect) - Number(!best.mode.fallbackAutoSelect),
       best.fit.rankSum - fit.rankSum,
       workflowClass(best.mode) - workflowClass(mode),
@@ -320,6 +369,8 @@ export function modeForInputs(
   }
   if (best) return { mode: best.mode, status: 'ok', taken: best.fit.taken }
 
+  // 只差配套素材时保留已识别的输入，让用户补齐；退成文生会把已有的音频或明确尾图丢掉。
+  if (partialBest?.fit.needsCompanion) return { mode: partialBest.mode, status: 'needsInput', taken: partialBest.fit.taken }
   // 有文字生成就按文字发；否则保留已入格的件数，让多件必填的方式能逐件补齐。
   const textMode = textModeOf(archetype, preferred)
   if (textMode) return { mode: textMode, status: 'inputsNotAccepted', taken: 0 }
@@ -354,6 +405,11 @@ export function isLayerSplitMode(mode: Pick<ArchetypeMode, 'layerSplit'> | null 
 /** 档案里的图层分离方式；没有 → undefined。 */
 export function layerSplitModeOf(archetype: Pick<ModelArchetype, 'modes'> | null | undefined): ArchetypeMode | undefined {
   return archetype?.modes.find((mode) => isLayerSplitMode(mode))
+}
+
+/** 换连接和迁移旧档案都保留拆层任务，不能把当前连接缺少接口当作没有选择。 */
+export function layerSplitUnavailable(archetype: Pick<ModelArchetype, 'modes'>, preference: ModePreference | null): boolean {
+  return preference?.modeId === LAYER_SPLIT_MODE_ID && !layerSplitModeOf(archetype)
 }
 
 /** 这条线缆（create op 读到的参数键）发不发得出图层分离。 */

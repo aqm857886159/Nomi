@@ -14,7 +14,8 @@ import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/ca
 import { collectModeInputs } from '../nodes/controls/archetypeMeta'
 import { taskTemplateParams } from '../../../../electron/catalog/taskParams'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
-import { renderFinalPriceRequest } from '../../../../electron/ai/onboarding/vendorPriceRequest'
+import { compileProfileOperationSync, profileBodySnapshot } from '../../../../electron/catalog/profileHttpRequest'
+import { renderFinalPriceRequest, selectPriceRequest } from '../../../../electron/ai/onboarding/vendorPriceRequest'
 import i18n from '../../../i18n'
 import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { currentReferenceMedia } from '../nodes/mentionCandidates'
@@ -26,14 +27,18 @@ const frame = (id: string): GenerationCanvasNode => ({
   id, kind: 'image', title: id, prompt: '', position: { x: 0, y: 0 },
   result: { id, type: 'image', url: `nomi-local://${id}.png`, createdAt: 1 },
 })
-function open(frames: readonly GenerationCanvasEdge[]) {
+function open(frames: readonly GenerationCanvasEdge[], modeId = 'firstlast') {
   const shot: GenerationCanvasNode = { id: 'shot', kind: 'video', title: 'Shot', prompt: '', position: { x: 0, y: 0 },
-    meta: { modelKey: 'bytedance/seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'firstlast' } } }
+    meta: { modelKey: 'bytedance/seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId } } }
   store().restoreSnapshot({ nodes: [shot, frame('a'), frame('b'), frame('c')], edges: frames, groups: [] })
 }
 const edges: GenerationCanvasEdge[] = [
   { id: 'end', source: 'b', target: 'shot', mode: 'last_frame', order: 2 },
   { id: 'start', source: 'a', target: 'shot', mode: 'first_frame', order: 5 },
+]
+const legacyReferences: GenerationCanvasEdge[] = [
+  { id: 'second', source: 'b', target: 'shot', mode: 'character_ref', order: 5 },
+  { id: 'first', source: 'a', target: 'shot', mode: 'character_ref', order: 2 },
 ]
 function choose(modeId: string) {
   const node = target()
@@ -42,6 +47,75 @@ function choose(modeId: string) {
 function mode() {
   return effectiveArchetypeMode(archetypeForNode(target())!, target(), store()).mode.id
 }
+function modeRow(id: string) {
+  const node = target()
+  const archetype = archetypeForNode(node)!
+  return buildModeMenu({ nodeKind: 'video', archetype, visible: archetypeModeChoices(archetype),
+    ...collectModeInputs(node, store()), resolvedModeId: mode(), transition: option => frameReferenceMode(node, archetype, option, store()) })
+    ?.rows.find(row => row.id === id)
+}
+describe('explicit reference to first and last frame mode switch', () => {
+  it('assigns two legacy image wires to frames in visible order after the user selects the mode', () => {
+    open(legacyReferences, 'omni')
+    store().updateNode('shot', { prompt: 'Animate the shot.' })
+    const a = 'nomi-local://a.png', b = 'nomi-local://b.png'
+    const base = store().readDocumentSnapshot()
+    expect(mode()).toBe('omni')
+    expect(currentReferenceMedia(target(), store().nodes, store().edges).map(item => item.url)).toEqual([a, b])
+    expect(resolveGenerationReferences(target(), store()).lastFrameUrl).toBeFalsy()
+    expect.soft(modeRow('firstlast')?.disabled).toBe(false)
+    expect(store().readDocumentSnapshot()).toEqual(base)
+
+    const events: CanvasShadowEvent[] = []
+    setCanvasEventSinkForTests(batch => events.push(...batch))
+    try {
+      expect(choose('firstlast')).toBe(true)
+    } finally {
+      setCanvasEventSinkForTests(null)
+    }
+    const assertFrames = () => {
+      expect(mode()).toBe('firstlast')
+      expect(store().edges.map(edge => [edge.source, edge.mode])).toEqual([['b', 'last_frame'], ['a', 'first_frame']])
+      expect(resolveGenerationReferences(target(), store())).toMatchObject({ firstFrameUrl: a, lastFrameUrl: b })
+    }
+    assertFrames()
+    const { vendor, request } = buildCatalogTaskRequest(target(), { references: resolveGenerationReferences(target(), store()) })
+    const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, 'seed').state
+    // 这个渠道没有入仓价目，直接核发送时编译的模板，不经报价快照。
+    const selection = selectPriceRequest({ vendorKey: vendor, request }, catalog)
+    expect(selection?.filled).toBe(true)
+    const body = profileBodySnapshot(compileProfileOperationSync(selection!).body)
+    expect(body).toMatchObject({ input: { first_frame_url: a, last_frame_url: b } })
+    expect(body).not.toHaveProperty('input.reference_image_urls')
+    store().undo()
+    expect(store().readDocumentSnapshot()).toEqual(base)
+    store().redo()
+    assertFrames()
+    const saved = JSON.parse(JSON.stringify(store().readDocumentSnapshot()))
+    store().restoreSnapshot(saved)
+    assertFrames()
+    store().restoreSnapshot(base)
+    store().applyEventTail(throughDisk(events))
+    assertFrames()
+  })
+
+  it.each([
+    { prompt: 'Use ' + encodeMention('nomi-local://b.png') },
+    { source: { kind: 'character' } },
+    { source: { kind: 'scene' } },
+    { source: { meta: { anchorKind: 'prop' } } },
+    { source: { meta: { referenceSheet: true } } },
+  ] satisfies { prompt?: string; source?: Partial<GenerationCanvasNode> }[])('keeps protected references in place (%j)', ({ prompt, source }) => {
+    open(legacyReferences, 'omni')
+    if (prompt) store().updateNode('shot', { prompt })
+    if (source) store().updateNode('b', source)
+    const base = store().readDocumentSnapshot()
+    expect(modeRow('firstlast')?.disabled).toBe(true)
+    expect(choose('firstlast')).toBe(false)
+    expect(store().readDocumentSnapshot()).toEqual(base)
+  })
+})
+
 describe('explicit frame to reference mode switch', () => {
   it('keeps a mentioned source video once when switching from edit to extend, but never turns an image mention into a frame', () => {
     const clip = 'nomi-local://asset/project/source.mp4'
@@ -93,15 +167,14 @@ describe('explicit frame to reference mode switch', () => {
     const request = () => buildCatalogTaskRequest(target(), { references: resolveGenerationReferences(target(), store()) }).request
     expect(mode()).toBe('reference')
     expect(request().prompt).toBe('Follow @image1')
-    const node = target()
-    const archetype = archetypeForNode(node)!
-    const menu = buildModeMenu({ nodeKind: 'video', archetype, visible: archetypeModeChoices(archetype),
-      ...collectModeInputs(node, store()), resolvedModeId: mode(), transition: option => frameReferenceMode(node, archetype, option, store()) })
-    const original = store().readDocumentSnapshot()
-    expect.soft(menu?.rows.find(row => row.id === 'first_last')?.disabled).toBe(true)
-    expect(choose('first_last')).toBe(false)
-    expect(store().readDocumentSnapshot()).toEqual(original)
+    expect(modeRow('first_last')?.disabled).toBe(false)
+    expect(choose('first_last')).toBe(true)
+    expect(mode()).toBe('first_last')
+    const withFirstImageMention = request()
+    expect(withFirstImageMention.prompt).toBe('Follow @image1')
+    expect(taskTemplateParams(withFirstImageMention)).toMatchObject({ first_frame_image: b, last_frame_image: c, image_urls: [a] })
 
+    expect(choose('reference')).toBe(true)
     store().updateNode('shot', { prompt: 'Follow ' + encodeMention(c) })
     expect(request().prompt).toBe('Follow @image3')
     expect(choose('first_last')).toBe(true)

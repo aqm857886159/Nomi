@@ -1,6 +1,9 @@
 import type { ModelParameterControl } from "./types";
 import type { ModelArchetype } from "./types";
-import { RUNWAY_GENERATE_AUDIO_CONTROL, runwayRatioControl } from "./runwayWireFacts";
+import {
+  RUNWAY_GENERATE_AUDIO_CONTROL, RUNWAY_WAN_FRAME_RATIO_ALIASES, RUNWAY_WAN_FRAME_RATIOS,
+  RUNWAY_WAN_PIXEL_RATIO_ALIASES, runwayRatioControl,
+} from "./runwayWireFacts";
 
 // ---------------------------------------------------------------------------
 // Wan 3.0 视频档案（kie.ai）。契约来自官方文档实查（2026-08-27，R5）：
@@ -72,14 +75,20 @@ const FRAME_PARAMS: ModelParameterControl[] = BASE_PARAMS.filter((p) => p.key !=
 // resolution / seed / audio 三个键在 Runway 上全部发不出去（audio 是键名不同，另两个是压根没有）。
 // 比例枚举同样是 Runway 自己的像素式一套，从 shared 的同一张表 derive。
 const RUNWAY_PARAMS: ModelParameterControl[] = [
-  runwayRatioControl("wan"),
+  { ...runwayRatioControl("wan"), storedValueAliases: RUNWAY_WAN_PIXEL_RATIO_ALIASES },
   DURATION,
   RUNWAY_GENERATE_AUDIO_CONTROL,
 ];
 
 // 首/尾帧模式：Runway 的 image_to_video 仍收 ratio（与 happyhorse 不同），故沿用同一组。
-const RUNWAY_FRAME_PARAMS: ModelParameterControl[] = RUNWAY_PARAMS;
-
+// 有首帧时方向由原图决定。沿用协议的 ratio 字段，只能选跟随首图的清晰度。
+const RUNWAY_FRAME_PARAMS: ModelParameterControl[] = [
+  { key: "aspect_ratio", label: "清晰度", type: "select", defaultValue: "auto_720p",
+    storedValueAliases: RUNWAY_WAN_FRAME_RATIO_ALIASES,
+    options: RUNWAY_WAN_FRAME_RATIOS.map((value) => ({ value, label: value.slice(5) })) },
+  DURATION,
+  RUNWAY_GENERATE_AUDIO_CONTROL,
+];
 const KIE_SOURCE_COVERS =
   "POST /api/v1/jobs/createTask，参数全部嵌在 input 下；first_frame_url / last_frame_url 为裸字符串 URL；" +
   "reference_image_urls 最多 10、reference_video_urls 最多 5（每段 1-15s、合计 ≤15s）、reference_audio_urls 最多 5；" +

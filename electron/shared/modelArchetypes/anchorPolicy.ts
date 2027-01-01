@@ -38,9 +38,29 @@ export function anchorsConsumedBy(mode: ModeSlots): AnchorConsumption[] {
   return consumed.size ? [...consumed] : ['none']
 }
 
-type FrameSlot = Pick<ArchetypeReferenceSlot, 'kind' | 'max' | 'framesByPosition'>
-/** 真参考图格：多出来的图在这里不当首尾帧用（按位置读图的格和单图位不算）。 */
-export const isReferenceImageSlot = (slot: FrameSlot): boolean => slot.kind === 'image_ref' && !slot.framesByPosition && slot.max !== 1
+/** 自动选方式和发送前用同一个条件判断：这一格有素材时，还缺哪一组配套输入。 */
+export function missingSlotCompanions(
+  slot: Pick<ArchetypeReferenceSlot, 'kind' | 'requiresAnyOf'>,
+  filled: (kind: ArchetypeReferenceSlotKind) => boolean,
+) {
+  const companions = slot.requiresAnyOf
+  return companions?.length && filled(slot.kind) && !companions.some(filled) ? companions : undefined
+}
+
+const ORDERED_KEYFRAME_INPUT_KEYS = new Set(['mf_images', 'keyframe_images'])
+type KeyframeSlot = Pick<ArchetypeReferenceSlot, 'kind' | 'inputKey' | 'label'>
+
+/** 分镜和画布都把这样的图片列表读成镜内有序画面。 */
+export function isOrderedKeyframeSlot(slot: KeyframeSlot): boolean {
+  if (slot.kind !== 'image_ref') return false
+  if (slot.inputKey && ORDERED_KEYFRAME_INPUT_KEYS.has(slot.inputKey)) return true
+  return slot.inputKey === 'image_urls' && slot.label === '关键帧'
+}
+
+type FrameSlot = KeyframeSlot & Pick<ArchetypeReferenceSlot, 'max' | 'framesByPosition'>
+/** 真参考图格不会把放进去的多张图解释成镜内画面。 */
+export const isReferenceImageSlot = (slot: FrameSlot): boolean =>
+  slot.kind === 'image_ref' && !slot.framesByPosition && slot.max !== 1 && !isOrderedKeyframeSlot(slot)
 /** 收图、却只有画面格的方式（首帧 / 首尾帧 / 按位置读图 / 单图位）：放进去的图就是片子的画面。 */
 export const takesFramesOnly = (slots: readonly FrameSlot[]): boolean =>
   slots.some((slot) => SLOT_ACCEPTS[slot.kind].includes('image')) && !slots.some(isReferenceImageSlot)

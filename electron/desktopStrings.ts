@@ -11,7 +11,7 @@
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
 import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE } from "./shared/contracts/pausedFeatures";
-import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
+import { LAYER_SPLIT_WIRE_MISSING, MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {
@@ -671,7 +671,7 @@ export const desktopTranslations = {
     "h3.edit": "改图至少需要一张参考图。",
     "h3.json": "需要 JSON 请求体。",
     "h3.callback": "不支持 callback_url。",
-    "modeInput.layerSplitWireMissing": "这次没有发出：当前接入的这一家拆不了图层，发出去只会是一次普通改图。请换成能拆图层的模型（如 APIMart 的 Seedream 5.5）。",
+    "modeInput.layerSplitWireMissing": LAYER_SPLIT_WIRE_MISSING["zh-CN"],
     "modeInput.layerSplitCustomScriptUnsupported": "这次没有发出：自定义请求脚本带不回图层坐标与顺序，拆不了图层。请移除该脚本，或换一个能拆图层的模型。",
     "modeInput.or": "或",
     "modeInput.comma": "、",
@@ -705,7 +705,7 @@ export const desktopTranslations = {
     "runway.seedanceMaxAudios": "Runway Seedance 2.5 最多 {{count}} 个参考音频",
     "runway.seedanceEmptyImage": "Runway Seedance 2.5 参考图不能为空",
     "runway.seedanceKeyframes": "Runway Seedance 2.5 首尾帧必须同时提供",
-    "runway.veoFrames": "请为 Runway Veo 提供一张首帧，另可加一张尾帧。",
+    "runway.frames": "请提供一张首帧，另可加一张尾帧。",
     "runway.videoBody": "Runway 视频请求体必须是 JSON 对象",
     "runway.imageBody": "Runway 图像请求体必须是 JSON 对象",
     "runway.gen4ReferenceRequired": "Runway Gen-4 Image Turbo 必须提供至少一张参考图",
@@ -1440,7 +1440,7 @@ export const desktopTranslations = {
     "h3.edit": "Provide at least one reference image for editing.",
     "h3.json": "Provide a JSON request body.",
     "h3.callback": "This operation does not support callback_url.",
-    "modeInput.layerSplitWireMissing": "This request was not sent: the provider you are using can't split layers, so it would only run a normal edit. Switch to a model that can split layers (such as Seedream 5.5 on APIMart).",
+    "modeInput.layerSplitWireMissing": LAYER_SPLIT_WIRE_MISSING.en,
     "modeInput.layerSplitCustomScriptUnsupported": "Not sent: request scripts can't return layer bounds or order. Remove the script or switch models.",
     "modeInput.or": " or ",
     "modeInput.comma": ", ",
@@ -1474,7 +1474,7 @@ export const desktopTranslations = {
     "runway.seedanceMaxAudios": "Runway Seedance 2.5 allows at most {{count}} reference audio files",
     "runway.seedanceEmptyImage": "Runway Seedance 2.5 requires a reference image",
     "runway.seedanceKeyframes": "Runway Seedance 2.5 requires both first and last frames",
-    "runway.veoFrames": "Give Runway Veo a first frame and an optional last frame.",
+    "runway.frames": "Provide a first frame and an optional last frame.",
     "runway.videoBody": "The Runway video request body must be a JSON object",
     "runway.imageBody": "The Runway image request body must be a JSON object",
     "runway.gen4ReferenceRequired": "Runway Gen-4 Image Turbo requires at least one reference image",

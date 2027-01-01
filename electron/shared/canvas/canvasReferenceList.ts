@@ -219,7 +219,13 @@ export function placeUploadedImages(
   mode: Pick<ArchetypeMode, 'slots' | 'attachmentLimits' | 'maxTotalReferences'>,
   uploads: readonly string[],
   occupancy: EdgeOccupancy = { countBySlot: [], urls: new Set() },
-  options: { totalBudget?: number; capOf?: (slotIndex: number) => number | undefined; firstFrameEmpty?: boolean; parked?: ReadonlySet<string> } = {},
+  options: {
+    totalBudget?: number
+    capOf?: (slotIndex: number) => number | undefined
+    firstFrameEmpty?: boolean
+    parked?: ReadonlySet<string>
+    canPlace?: (url: string, slotIndex: number, added: number) => boolean
+  } = {},
 ): UploadPlacement {
   const bySlot: string[][] = mode.slots.map(() => [])
   // 「首帧特意空着」只在首尾帧方式里有意义（见 FIRST_FRAME_EMPTY_KEY）：只有首帧的方式里它不挡首帧。
@@ -247,7 +253,8 @@ export function placeUploadedImages(
       parked.push(url)
       continue
     }
-    const slotIndex = budget > 0 ? remaining.findIndex((left) => left > 0) : -1
+    const slotIndex = budget > 0 ? remaining.findIndex((left, i) =>
+      left > 0 && (!options.canPlace || options.canPlace(url, i, bySlot[i]!.length))) : -1
     if (slotIndex < 0) {
       unused.push(url)
       continue

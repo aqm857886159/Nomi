@@ -1,9 +1,9 @@
-import { canFitReferenceEdge, resolveReferencePlacement, tailModeWhenFirstHoldsUpload } from '../runner/referenceSlots'
+import { canFitReferenceEdge, resolveReferencePlacement } from '../runner/referenceSlots'
 import type { ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes'
 import { effectiveArchetypeModeWithUpload } from '../nodes/controls/archetypeMeta'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
 import { acceptsParameterReferenceSource, nextParameterReferenceKey, readParameterReferenceSlots } from './parameterReferenceSlots'
-import { isTextPromptEdge, selectConnectionEdgeMode, validateReferenceEdge, type EdgeSkipReason } from '../agent/referenceEdgeCapability'
+import { isTextPromptEdge, validateReferenceEdge, type EdgeSkipReason } from '../agent/referenceEdgeCapability'
 import { genericReferenceLayout, nodeReferenceArm } from '../runner/nodeReferenceLayout'
 
 /** Manual, group and explicit-slot connections share declaration-based capacity and media validation. */
@@ -24,24 +24,12 @@ export function resolveCanvasReferenceConnection(
     return { ok: true, mode: requestedMode ?? slot.group, targetParamKey: slot.key }
   }
   if (requestedKey) return { ok: false, reason: 'unsupported_reference' }
-  const mode = requestedMode ?? tailModeWhenFirstHoldsUpload(source, target, nodes, edges) ?? selectConnectionEdgeMode(source, target, nodes, edges)
+  const mode = requestedMode ?? 'reference'
   const verdict = validateReferenceEdge(source, target, mode)
   if (!verdict.ok) return verdict
   const existing = edges.some((edge) => edge.source === source.id && edge.target === target.id && edge.mode === mode)
   if (!existing && !isTextPromptEdge(source, target, mode) && !canFitReferenceEdge(source, target, nodes, edges, mode)) return { ok: false, reason: 'unsupported_reference' }
   return { ok: true, mode }
-}
-
-/** 直接建线（「+」选卡、助手）没指定是哪一帧时记什么。和拖线读同一个判断。 */
-export function resolvePlainEdgeMode(
-  source: GenerationCanvasNode | undefined,
-  target: GenerationCanvasNode | undefined,
-  nodes: readonly GenerationCanvasNode[],
-  edges: readonly GenerationCanvasEdge[],
-  requestedMode?: GenerationCanvasEdgeMode,
-): GenerationCanvasEdgeMode {
-  const mode = requestedMode ?? 'reference'
-  return mode === 'reference' && source && target ? tailModeWhenFirstHoldsUpload(source, target, nodes, edges) ?? mode : mode
 }
 
 export type MentionMediaKind = 'image' | 'video' | 'audio'
@@ -61,10 +49,7 @@ export type MentionReferencePlan =
 /**
  * 在提示词里 @ 一个素材，它该落在哪——@ 的唯一规则（2026-09-25 用户：「用 @ 的时候应该是参考图模式，不是首尾帧的逻辑」）。
  *
- * @ 的意思是「参考这个」（「以 @图片1 的人物走向 @图片2」），所以只落参考槽，**永远不建首帧 / 尾帧边**。
- * 673e6c5f4（2026-08-28，给 @ 加视频 / 音频时）把 @ 接到了拖线的 selectConnectionEdgeMode 上，
- * 于是图生视频里第 1、2 张 @ 成了首帧 / 尾帧边，@ 视频进了「待抽帧」的首帧槽、编号为空、chip 不出、边还留着。
- * 拖线（把手连线）的首尾帧规则不走这里、不变。
+ * @ 的意思是「参考这个」（「以 @图片1 的人物走向 @图片2」），所以只落参考槽。图片 @ 按明确的参考图用途写入。
  *
  * - 落哪一格按「@ 进来之后的输入」现算摆法（不写方式进节点，方式在发送时按输入现算）；
  * - 节点连着首帧 / 尾帧边、@ 进来之后的摆法却没有首帧格（首帧要被挪去当参考）→ 明说被首尾帧挡着，不悄悄改掉人连的首帧；
@@ -94,7 +79,5 @@ export function resolveMentionReference(
     .find((candidate) => candidate.slotKind === slotKind)
   if (!slot) return { ok: false, reason: 'unsupported' }
   if (slot.max !== undefined && slot.fills.length >= slot.max) return { ok: false, reason: 'full', max: slot.max }
-  const characterIndexed = mediaKind === 'image'
-    && layout.slots.some((candidate) => candidate.kind === 'image_ref' && Boolean(candidate.characterIndexed))
-  return { ok: true, edgeMode: characterIndexed ? 'character_ref' : 'reference' }
+  return { ok: true, edgeMode: mediaKind === 'image' ? 'character_ref' : 'reference' }
 }

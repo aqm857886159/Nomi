@@ -30,8 +30,9 @@ import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeS
 import { attachmentTaskInput } from '../nodes/controls/archetypeModePresentation'
 import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
+import { isLastFrameUnsupported, unsupportedLastFrameRefusal } from '../nodes/controls/referenceDependency'
 import { declaredReferenceArrays } from '../../../../electron/shared/capabilityModeManifest'
-import { assertReferenceCapacity } from '../../../../electron/shared/generationDefiniteSendRefusal'
+import { assertReferenceCapacity, PreSendError } from '../../../../electron/shared/generationDefiniteSendRefusal'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type CatalogTaskActionOptions,
@@ -159,19 +160,21 @@ function buildReferenceExtras(
       firstFrameUrl: asTrimmedString(references.firstFrameUrl) || null,
       lastFrameUrl: asTrimmedString(references.lastFrameUrl) || null,
       connections: references.connections,
+      mentions: references.mentions,
       relayFromVideoUrl: references.relayFromVideoUrl,
       referenceImages: uniqueStrings(references.referenceImages || []),
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
-    // 档案写槽时会截到上限。上传列表里放不下的图界面会标「不会发」，不算超限；连线的图和视频、声音超了界面标不出来，严格校验的方式在截取前拒发。
+    // 档案写槽时会截到上限。严格校验的方式在截取前核对连线、视频和声音。
+    // 只收一份素材的严格方式和自定义方式，还要防止旧稿多图悄悄只发第一张。已搁置的图继续留在画布。
     const card = sentReferenceSlots(meta, mode, edgeReferences)
     const custom = sendMode.archetype.family === 'custom-capability'
     if (custom || mode.validateParameters) {
       const inImageSlot = card.slots[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
       const overflow = card.unused.filter((url) => !card.parked.includes(url))
       const refs = {
-        image: [...edgeReferences.referenceImages, ...inImageSlot, ...(custom ? overflow : [])],
+        image: [...edgeReferences.referenceImages, ...inImageSlot, ...(custom || mode.maxTotalReferences === 1 ? overflow : [])],
         video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
         audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
       }
@@ -361,6 +364,10 @@ export function buildCatalogTaskRequest(
   const sendMode = sendArchetype
     ? { archetype: sendArchetype, mode: sendArchetypeMode(sendArchetype, node, references) }
     : null
+  if (sendMode && isLastFrameUnsupported(sendMode.archetype, sendMode.mode, rawMeta, references)) {
+    const { code, hint, params } = unsupportedLastFrameRefusal()
+    throw new PreSendError(code, tagNomiError(code, hint, params), params)
+  }
   // 旧节点的「先放一边」按节点**记着的**方式判（readParkedReferences 读 archetype.modeId）。下面要把这次真发的方式写进
   // archetype.modeId，所以先把参考落成规范形（先放一边的记进列表），再换 modeId——否则旧首尾帧节点按全能参考发时，
   // 旧界面看不见的残留参考图被发出去、看得见的首帧反而不发（2026-11-12 方式现算后，参考行和请求两边对不上）。

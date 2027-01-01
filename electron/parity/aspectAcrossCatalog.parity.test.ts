@@ -139,15 +139,6 @@ const UNSENDABLE: Record<string, string> = {
   "dreamina · dreamina-seedance-2.0 · multimodal": "即梦 CLI",
   "dreamina · dreamina-image · t2i": "即梦 CLI",
   "dreamina · dreamina-image · i2i": "即梦 CLI",
-  // 档案声明了带参考图的方式，这家接入没有对应的发送通道。
-  "runway · seedance2 · firstlast": "没有「图生视频」通道",
-  "runway · seedance2_fast · firstlast": "没有「图生视频」通道",
-  "runway · seedance2_mini · firstlast": "没有「图生视频」通道",
-  "runway · wan3 · firstlast": "没有「图生视频」通道",
-  "runway · veo3.1 · reference": "没有「图生视频」通道",
-  "runway · veo3.1_fast · reference": "没有「图生视频」通道",
-  "runway · gemini_omni_flash · reference": "没有「图生视频」通道",
-  "runway · happyhorse_1_0 · ref": "发不出：角色参考图",
 };
 
 describe("画幅：目录里每个有画幅的模型都列得出、写得出、发得出", () => {

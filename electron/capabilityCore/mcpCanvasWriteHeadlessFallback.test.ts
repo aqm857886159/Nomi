@@ -15,6 +15,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CANVAS_WRITE_OPERATIONS } from '../shared/agentCapabilities/canvasWrite'
+import type { CanvasSnapshot } from './canvasGraph'
 import { dispatch } from './dispatcher'
 import type { McpConnectionContext } from './mcpConnectionContext'
 import { createProjectLeaseAuthority } from './projectLease'
@@ -85,6 +86,42 @@ async function leasedContext() {
 }
 
 describe('canvas.write headless fallback', () => {
+  it('keeps explicit image references distinct from frame and default links in both write operations', async () => {
+    const { ctx, leaseHandle } = await leasedContext()
+    let snapshot: CanvasSnapshot = { nodes: [], edges: [] }
+    ctx.makeGateway.mockReturnValue({
+      readDoc: async () => snapshot,
+      apply: async (next: CanvasSnapshot) => { snapshot = next },
+      confirmPlan: async () => true,
+    })
+    const binding = { projectId: 'project-1', leaseHandle }
+    const created = await dispatch('canvas.write', {
+      ...binding,
+      operation: 'create_canvas_nodes',
+      summary: 'Create two shots and an image reference',
+      nodes: [
+        { clientId: 'picture', kind: 'image', title: 'Reference', prompt: '' },
+        { clientId: 'shot', kind: 'video', title: 'Shot', prompt: '' },
+        { clientId: 'other', kind: 'video', title: 'Other shot', prompt: '' },
+      ],
+      edges: [{ sourceClientId: 'picture', targetClientId: 'shot', mode: 'reference' }],
+    }, ctx as never) as { clientIdToNodeId: Record<string, string> }
+    const { picture, shot, other } = created.clientIdToNodeId
+    expect.soft(snapshot.edges.map(edge => edge.mode)).toEqual(['character_ref'])
+
+    await dispatch('canvas.write', {
+      ...binding,
+      operation: 'connect_canvas_edges',
+      edges: [
+        { sourceClientId: picture, targetClientId: shot },
+        { sourceClientId: picture, targetClientId: shot, mode: 'first_frame' },
+        { sourceClientId: picture, targetClientId: shot, mode: 'last_frame' },
+        { sourceClientId: picture, targetClientId: other, mode: 'reference' },
+      ],
+    }, ctx as never)
+    expect(snapshot.edges.map(edge => edge.mode)).toEqual(['character_ref', 'reference', 'first_frame', 'last_frame', 'character_ref'])
+  })
+
   it('rejects an unknown operation by listing every legal one, not by inventing a generation plan', async () => {
     const { ctx, leaseHandle, generationPlanning } = await leasedContext()
     const failure = await failureOf(dispatch('canvas.write', {

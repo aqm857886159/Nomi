@@ -96,12 +96,12 @@ describe("2026-08 flagship media contracts", () => {
   // 17 → 20：Seedance 2.5 的 first/firstlast/omni 与 Gemini Omni 1.1 的 firstlast 从「借用
   // 兄弟模式的线缆」改为各自持有 mapping（+4），同时删掉被借用的那条 seedance `i2v`（-1）。
   // 端点仍只有两个（image-to-video / reference-to-video），多出来的是**模式绑定**不是新端点。
-  it("seeds fal's 10 logical models and 20 create/status/result endpoint mappings", () => {
+  it("seeds fal's 10 logical models and 21 create/status/result endpoint mappings", () => {
     const state = applyBuiltinSeeds(emptyCatalog(), "2026-08-30T00:00:00.000Z").state;
     const falModels = state.models.filter((item) => item.vendorKey === "fal");
     const falMappings = state.mappings.filter((item) => item.vendorKey === "fal");
     expect(falModels).toHaveLength(10);
-    expect(FAL_OFFICIAL_MODELS.flatMap((item) => item.mappings)).toHaveLength(20);
+    expect(FAL_OFFICIAL_MODELS.flatMap((item) => item.mappings)).toHaveLength(21);
     for (const mapping of falMappings) {
       expect(mapping.create.method).toBe("POST");
       expect(mapping.query?.path).toContain("/requests/{{providerMeta.task_id}}/status");

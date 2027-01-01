@@ -10,6 +10,7 @@ import { everyBuiltInArchetype, resolveModelArchetype, variantRecordedInMeta, ty
 import { isComfyuiDeclaredOnlyMeta, parameterReferenceModelIdentity, readParameterReferenceSlotsContract } from '../contracts/parameterReferenceContract'
 import { GENERIC_REFERENCE_SLOTS, SLOT_ACCEPTS, type ReferenceAssetKind } from '../modelArchetypes/anchorPolicy'
 import type { ModeInput } from '../modelArchetypes/modeForInputs'
+import { staysOffTail } from '../visualAnchorKind'
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from './nodeExecutionKinds'
 
 export type EdgeAdmissionMode = 'reference' | 'first_frame' | 'last_frame' | 'style_ref' | 'character_ref' | 'composition_ref'
@@ -118,10 +119,26 @@ export const EDGE_MODE_SLOTS: Record<EdgeAdmissionMode, readonly ArchetypeRefere
 /** 一条「挂在节点身上的参考需求」：它想落的槽种类集合 × 源资产类型（`modeForInputs` 的一件输入就是它）。 */
 export type ReferenceDemand = ModeInput
 
+const REFERENCE_OR_FIRST = ['image_ref', 'first_frame'] as const
+
+export function imageReferenceDemand(): ReferenceDemand {
+  return { slots: REFERENCE_OR_FIRST, asset: 'image', card: true }
+}
+
 export function referenceDemandForEdge(source: EdgeEndpoint | undefined, mode: string = 'reference'): ReferenceDemand | undefined {
   const asset = source && referenceAssetKindForNode(source)
-  if (!asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
+  if (!source || !asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
+  if (asset === 'image') {
+    const meta = source.meta as Record<string, unknown> | undefined
+    if (staysOffTail({ kind: source.kind, meta }, mode)) return imageReferenceDemand()
+  }
   return { slots: EDGE_MODE_SLOTS[mode as EdgeAdmissionMode], asset }
+}
+
+/** 助手明写普通图片只作参考时，复用参考卡的边语义；省略 mode 仍按通用连线处理。 */
+export function plannedCanvasEdgeMode<Mode extends string | undefined>(source: EdgeEndpoint | undefined, mode: Mode): Mode | 'character_ref' {
+  const demand = mode === 'reference' ? referenceDemandForEdge(source, mode) : undefined
+  return demand?.asset === 'image' && !demand.card ? 'character_ref' : mode
 }
 
 /** 参考的用途 → 对应的连线语义（首 / 尾帧照名；角色、通用、音频都按通用参考，落哪一格由目标的槽位解析定）。 */

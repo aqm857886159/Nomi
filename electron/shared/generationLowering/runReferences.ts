@@ -10,6 +10,7 @@
  * 键归哪一族、什么形状、是不是首尾帧，只读 shared 的键声明表（`referenceKeys.ts`），不认供应商。
  */
 import { bodyReferencedParamKeys } from "../../catalog/paramTranslate";
+import { isJsonRecord } from "../../jsonUtils";
 import {
   referenceFrameKindFor,
   referenceKeyDeclarationFor,
@@ -115,6 +116,38 @@ function slotKindForContractReference(reference: { kind?: string; role?: string 
 
 type ApprovedRunReference = Readonly<{ url: string; kind?: string; role?: string }>;
 
+/** 档案声明且模板实际读取的原生槽。路径和批准顺序只供回读，不能混进供应商参数。 */
+export type RunReferenceSlot = Readonly<{
+  kind: "image_ref" | "source_video";
+  key: string;
+  path: string[];
+  urls: readonly string[];
+}>;
+
+/** 沿模板对象找到参数所在的字段。数组是一个整体（模板渲染会在这里展开内容项）。 */
+function referenceFieldPath(body: unknown, key: string): string[] | undefined {
+  const path: string[] = [];
+  while (isJsonRecord(body)) {
+    const entry = Object.entries(body).find(([, value]) => bodyReferencedParamKeys(value).includes(key));
+    if (!entry) return;
+    path.push(entry[0]);
+    body = entry[1];
+  }
+  return path.length ? path : undefined;
+}
+
+function declaredReferenceSlots(bindings: readonly ReferenceBinding[], body: unknown) {
+  return bindings.flatMap<Omit<RunReferenceSlot, "urls"> & { index: number }>(({ kind, target, encoding, max }, index) => {
+    if (target.select !== "declared" || runReferenceGroupOf(target.key)) return [];
+    const single = encoding.shape === "url" && max === 1;
+    if (kind === "image_ref") {
+      if (!single && encoding.shape !== "url-list" && encoding.shape !== "content-items") return [];
+    } else if (kind !== "source_video" || !single || bindings.some(slot => slot.kind === "video_ref")) return [];
+    const path = referenceFieldPath(body, target.key);
+    return path ? [{ index, kind, key: target.key, path }] : [];
+  });
+}
+
 const FAMILY_SLOT_KIND: Readonly<Record<ReferenceFamily, ArchetypeReferenceSlotKind>> = {
   image: "image_ref",
   video: "video_ref",
@@ -165,23 +198,26 @@ export function placeApprovedRunReferences(
   references: readonly ApprovedRunReference[],
   createBody: unknown,
   mode: ArchetypeMode | null,
-): { parameters: Record<string, unknown>; placedKeys: readonly string[]; carried: Record<string, unknown> } {
+): { parameters: Record<string, unknown>; placedKeys: readonly string[]; carried: Record<string, unknown>; nativeSlots: readonly RunReferenceSlot[] } {
   const bodyKeys = bodyReferencedParamKeys(createBody);
   const combine = mode ? combineForMode(mode, createBody) : null;
   // 张数仍由 Run 的 assertResolvedReferences 按族核；这里不增加单槽超量拒发或模式固定参数。
   const modeBindings = mode ? declarationForMode(mode, createBody).bindings : [];
+  const native = combine ? [] : declaredReferenceSlots(modeBindings, createBody);
   const bindings = [...modeBindings, ...LEGACY_APPROVED_BINDINGS];
   const legacy = (index: number): number => modeBindings.length + index;
+  const image = native.find(slot => slot.kind === "image_ref")?.index ?? legacy(LEGACY_IMAGE);
+  const video = native.find(slot => slot.kind === "source_video")?.index ?? legacy(LEGACY_VIDEO);
   const intent: IntentReference[] = references.flatMap((reference): IntentReference[] => {
     const kind = slotKindForContractReference(reference);
     const combined = modeBindings.findIndex((binding) => binding.kind === kind && binding.target.select === "combined");
     if (combined >= 0) return [{ binding: combined, value: reference.url }];
-    if (reference.kind === "video") return [{ binding: legacy(LEGACY_VIDEO), value: reference.url }];
+    if (reference.kind === "video") return [{ binding: video, value: reference.url }];
     if (reference.kind === "audio") return [{ binding: legacy(LEGACY_AUDIO), value: reference.url }];
     // 这一档合并里没有收这种参考的槽：明着拒，不带着合同角色词错发。
     if (combine) throw new RunReferenceError("not-in-use", "not-in-use", { role: reference.role ?? "reference", kind: reference.kind ?? "image" });
     const frame = reference.role === "first_frame" || reference.role === "last_frame" ? reference.role : null;
-    if (!frame) return [{ binding: legacy(LEGACY_IMAGE), value: reference.url }];
+    if (!frame) return [{ binding: image, value: reference.url }];
     // 这一帧的格：帧格；首帧没有帧格时是方式里的单图位（`image_url`，例如只叫「首帧」的单张参考格）。
     const frameSlot = modeBindings.findIndex((binding) => binding.kind === frame && binding.target.select === "declared");
     const slot = frameSlot >= 0 || frame === "last_frame" ? frameSlot
@@ -215,7 +251,13 @@ export function placeApprovedRunReferences(
     carried[key] = placed[key];
     delete placed[key];
   }
-  return { parameters: placed, placedKeys: lowered.placedKeys.filter((key) => !(key in carried)), carried };
+  const nativeSlots = native.flatMap(({ index, ...slot }) => {
+    const urls = intent.flatMap(({ binding, value }) => binding === index && typeof value === "string" ? [value] : []);
+    return urls.length ? [{ ...slot, urls }] : [];
+  });
+  return {
+    parameters: placed, placedKeys: lowered.placedKeys.filter((key) => !(key in carried)), carried, nativeSlots,
+  };
 }
 
 /**

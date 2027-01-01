@@ -439,26 +439,27 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
  * 无 vendorKey、或没有为该供应商声明参数/容量覆盖 → 原样返回（绝大多数情况，零开销）。
  */
 export function specializeArchetypeForVendor(archetype: ModelArchetype, vendorKey: string | null | undefined): ModelArchetype {
-  const key = typeof vendorKey === "string" ? vendorKey.trim() : "";
-  if (!key) return archetype;
+  const connection = typeof vendorKey === "string" ? vendorKey.trim() : "";
+  if (!connection) return archetype;
   const scope = resolvedScope.get(archetype);
   if (scope) {
-    if (scope.model.vendorKey === key) return archetype;
-    return narrowToVariant(scopedArchetype(scope.base, { ...scope.model, vendorKey: key }), scope.variant);
+    if (scope.model.vendorKey === connection) return archetype;
+    return narrowToVariant(scopedArchetype(scope.base, { ...scope.model, vendorKey: connection }), scope.variant);
   }
-  if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.vendorHints?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
-  return {
-    ...archetype,
-    modes: archetype.modes.map((m) => {
-      const vp = m.vendorParams?.[key];
-      const vh = m.vendorHints?.[key];
-      const slots = m.slots.map((slot) => {
-        const max = slot.vendorMax?.[key];
-        return max === undefined ? slot : { ...slot, max };
-      });
-      return { ...m, ...(vh !== undefined ? { hint: vh } : {}), slots, params: vp ?? m.params };
-    }),
-  };
+  const key = builtinVendorKeyOfKey(connection);
+  if (!archetype.modes.some((mode) => mode.vendorMode?.[key] !== undefined || mode.vendorParams?.[key] || mode.vendorHints?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
+  const modes = archetype.modes.flatMap((mode) => {
+    const override = mode.vendorMode?.[key];
+    if (override === false) return [];
+    const hint = mode.vendorHints?.[key] ?? mode.hint;
+    const params = mode.vendorParams?.[key] ?? mode.params;
+    const slots = (override?.slots ?? mode.slots).map((slot) => {
+      const max = slot.vendorMax?.[key];
+      return max === undefined ? slot : { ...slot, max };
+    });
+    return [{ ...mode, ...override, hint, params, slots }];
+  });
+  return { ...archetype, modes };
 }
 
 /**

@@ -8,7 +8,10 @@
 // 判定必须同时看**连线**与**上传**两个来源：用户连了一个图片节点进来，伴随要求就该算满足，
 // 只读 meta（hasArchetypeArrayReferences 的口径）会把连线来的图当不存在 → 误拦。
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
-import { readArchetypeArray } from './archetypeMeta'
+import { readArchetypeArray, type ModelArchetype } from './archetypeMeta'
+import { listPlacementInputs } from './referenceList'
+import type { ResolvedGenerationReferences } from '../../runner/generationReferenceResolver'
+import { narrateFailureText } from '../../../observability/narrate'
 import { referenceSlotStorage } from '../../runner/referencePlacementCore'
 import i18n from '../../../../i18n'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
@@ -109,4 +112,40 @@ export function nodeUnmetReferenceDependency(
 ): UnmetReferenceDependency | null {
   if (!mode) return null
   return unmetReferenceDependency(mode, filledReferenceKinds(meta, mode, fromEdges))
+}
+
+// 按整个渠道判：只接首帧的渠道遇到单独的尾帧，现算方式可能已经是文生。
+// 旧稿保留着首尾用途，首尾是同一张图时也不能按去重后的数量判断。
+export function isLastFrameUnsupported(
+  archetype: ModelArchetype,
+  mode: ArchetypeMode,
+  meta: Record<string, unknown>,
+  references: Partial<ResolvedGenerationReferences>,
+): boolean {
+  if (!archetype.modes.some(m => m.maxTotalReferences === 1 && m.slots.some(slot => slot.kind === 'first_frame'))
+    || archetype.modes.some(m => m.slots.some(slot => slot.kind === 'last_frame'))) return false
+  const { list, firstFrameEmpty, parked } = listPlacementInputs(meta, mode)
+  const active = (value: unknown) => {
+    const url = typeof value === 'string' ? value.trim() : ''
+    return Boolean(url && !parked.has(url))
+  }
+  return Boolean(references.connections?.some(input => input.edgeMode === 'last_frame'))
+    || active(references.lastFrameUrl) || active(meta.lastFrameUrl)
+    || (firstFrameEmpty && list.some(active))
+}
+
+export function unsupportedLastFrameRefusal() {
+  const code = 'reference-unsendable' as const
+  const params = { subject: i18n.t('generationCommon.parameters.lastFrame') }
+  const hint = narrateFailureText({ key: 'generationCommon.observability.error.referenceUnsendable.hint', params })
+  return { code, params, hint }
+}
+
+export function referenceInputBlockHint(unsupportedLastFrame: boolean, unmet: UnmetReferenceDependency | null): string | undefined {
+  if (unsupportedLastFrame) return unsupportedLastFrameRefusal().hint
+  if (!unmet) return undefined
+  return i18n.t('generationCommon.composer.referenceCompanionRequired', {
+    slot: unmet.slotLabel,
+    companions: unmet.companionLabels.join(i18n.t('generationCommon.composer.companionOr')),
+  })
 }
