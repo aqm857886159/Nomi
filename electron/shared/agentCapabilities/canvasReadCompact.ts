@@ -106,6 +106,8 @@ export type AgentPricedShot = Readonly<{
   aspect?: string;
   model?: string;
   cost?: string;
+  /** 这一行自己存着的格子（`fieldsOf`）。上面的 `aspect` / `model` 是印给助手的写法，记「看过」要记存着的那个。 */
+  stored?: Readonly<Record<string, unknown>>;
 }>;
 export type AgentPricedStoryboard = Readonly<{
   designId: string;
@@ -121,12 +123,41 @@ export type AgentPricedStoryboard = Readonly<{
 export type AgentPricedOverview = Readonly<{
   storyboards: readonly AgentPricedStoryboard[];
   canvasCosts?: Readonly<Record<string, string>>;
+  /** 哪张画布卡是哪一镜的主卡（首帧图、变体、同一镜的复制卡不在内），和那一行此刻的词。 */
+  canvasShots?: Readonly<Record<string, Readonly<{ documentId: string; designId: string; shotId: string; rowPrompt: string }>>>;
 }>;
 
 const EMPTY_SELECTION: CanvasSelectionAccount = Object.freeze({ total: 0, listed: 0, omitted: 0 });
 
 export function canvasBody(id: string, text: string, partial = false): Evidence {
   return { target: ['canvas', id], field: 'body', stamp: stamp(text || undefined), coverage: partial ? 'partial' : 'full' }
+}
+
+const shotCell = (documentId: string, designId: string, shotId: string, field: string, value: unknown): Evidence =>
+  ({ target: ['shot', documentId, designId, shotId], field, stamp: stamp(value), coverage: 'full' })
+
+/**
+ * 画布卡上的词记在它那一镜名下（改稿核的就是这一格）。只有整句印出来的地方调它；
+ * 卡上的词和那一行不一样时不算看过这一格，写之前照旧先给它看那一行。
+ */
+function cardWords(node: CanvasCard, priced?: AgentPricedOverview | null): Evidence[] {
+  const at = priced?.canvasShots?.[node.id]
+  return at && node.prompt === at.rowPrompt ? [shotCell(at.documentId, at.designId, at.shotId, 'prompt', node.prompt)] : []
+}
+
+/** 方案清单的一行印给了它哪几格。词印短了的那一格不算。 */
+function listedCells({ documentId, designId }: AgentPricedStoryboard, shot: AgentPricedShot, wholePrompt: boolean): Evidence[] {
+  const stored = shot.stored ?? {}
+  const cells: [string, unknown][] = [
+    ['prompt', wholePrompt ? shot.prompt : undefined],
+    ['durationSec', shot.durationSec],
+    // 行上没写画幅时印的是整片默认，那不是这一行的格子。
+    ['params.aspect_ratio', shot.aspect && stored['params.aspect_ratio'] === shot.aspect ? shot.aspect : undefined],
+    ['modelKey', shot.model ? stored.modelKey : undefined],
+    ['modelVendor', shot.model ? stored.modelVendor : undefined],
+  ]
+  return cells.filter(([, value]) => value !== undefined)
+    .map(([field, value]) => shotCell(documentId, designId, shot.shotId, field, value))
 }
 
 export function selectedBodiesForAgent(result: CanvasReadResult, ids: ReadonlySet<string>) {
@@ -223,7 +254,7 @@ function promptHeads(nodes: readonly CanvasCard[]): (node: CanvasCard) => string
 }
 
 /** 点了名的那几张：身份行，加整句提示词、正文、分镜表。放不下的和画布上没有的都把编号说出来。 */
-function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versions?: ReadonlyMap<string, CanvasResultSubject["canvasResult"]>, canvasCosts?: Readonly<Record<string, string>>): CanvasAgentProjection {
+function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versions?: ReadonlyMap<string, CanvasResultSubject["canvasResult"]>, priced?: AgentPricedOverview | null): CanvasAgentProjection {
   const byId = new Map(result.nodes.map((node) => [node.id, node]));
   const selectedIds = new Set(result.selectedNodeIds ?? []);
   const wanted = [...new Set(nodeIds)];
@@ -237,7 +268,7 @@ function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versio
     const node = byId.get(id);
     if (!node) continue;
     const card = [
-      cardLine(node, selectedIds.has(id), "", versions?.get(id), canvasCosts?.[id]),
+      cardLine(node, selectedIds.has(id), "", versions?.get(id), priced?.canvasCosts?.[id]),
       // 创作者问「这张用什么档」要答得出：档位只在点名读时说，总表的行不加长。
       node.variantId ? `模型: ${node.model} | 档: ${node.variantId}${node.variantByDefault ? "（默认档，卡上没点过）" : ""}` : "",
       node.prompt ? `完整提示词:\n${node.prompt}` : "",
@@ -250,6 +281,7 @@ function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versio
     else if (!writer.appendLine(`\n${card}`)) { left.push(id); continue; }
     if (selectedIds.has(id)) shownSelected += 1;
     if (node.text) fields.push(canvasBody(id, node.text, cut || node.textTruncated));
+    if (!cut) fields.push(...cardWords(node, priced));
   }
   const ids = (list: readonly string[]) => boundedJoin(list, 400, ", ", (id) => compactHead(id, 120)).text;
   return {
@@ -263,8 +295,10 @@ function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versio
   };
 }
 
-function formatStoryboardsForAgent(storyboards: readonly AgentPricedStoryboard[], maxCharacters: number): string {
+function formatStoryboardsForAgent(storyboards: readonly AgentPricedStoryboard[], maxCharacters: number): { text: string; fields: Evidence[] } {
   const writer = createPromptWriter(maxCharacters);
+  const fields: Evidence[] = [];
+  const done = () => ({ text: writer.text(), fields });
   for (const sb of storyboards) {
     const partialUnknown = sb.unknownCount && sb.totalCost && !sb.allUnknown
       ? `, 另有 ${sb.unknownCount} 镜价未知未计入` : "";
@@ -276,7 +310,7 @@ function formatStoryboardsForAgent(storyboards: readonly AgentPricedStoryboard[]
     if (!writer.appendLine(`- 方案「${compactHead(sb.title, 80)}」(${meta})`)) break;
     for (const anchor of sb.anchors) {
       const line = `  - 参考卡「${compactHead(anchor.name, 60)}」(shotId=${anchor.id}, kind=${anchor.kind}${anchor.cost ? `, cost=${anchor.cost}` : ""})`;
-      if (!writer.appendLine(line)) return writer.text();
+      if (!writer.appendLine(line)) return done();
     }
     for (const shot of sb.shots) {
       const attrs = [
@@ -287,11 +321,12 @@ function formatStoryboardsForAgent(storyboards: readonly AgentPricedStoryboard[]
         shot.cost ? `cost=${shot.cost}` : "",
       ].filter(Boolean).join(", ");
       const title = shot.title ? `「${compactHead(shot.title, 40)}」` : "";
-      const line = `  - 镜 ${shot.index}${title} (${attrs}): ${compactHead(shot.prompt, 80)}`;
-      if (!writer.appendLine(line)) return writer.text();
+      const words = compactHead(shot.prompt, 80);
+      if (!writer.appendLine(`  - 镜 ${shot.index}${title} (${attrs}): ${words}`)) return done();
+      fields.push(...listedCells(sb, shot, words === shot.prompt));
     }
   }
-  return writer.text();
+  return done();
 }
 
 /** Compact Pi presentation of the canonical, already-safe canvas.read result. */
@@ -312,13 +347,15 @@ export function projectCanvasForAgent(
   if (result.nodes.length === 0) {
     const storyboards = priced?.storyboards ?? [];
     if (storyboards.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION };
+    const listed = formatStoryboardsForAgent(storyboards, MAX_CANVAS_PROMPT_CHARACTERS - 80);
     return {
-      text: `画布当前为空。\n\n当前项目分镜方案（约价与生成按钮一致）：\n${formatStoryboardsForAgent(storyboards, MAX_CANVAS_PROMPT_CHARACTERS - 80)}`,
+      text: `画布当前为空。\n\n当前项目分镜方案（约价与生成按钮一致）：\n${listed.text}`,
       selection: EMPTY_SELECTION,
+      observed: { fields: listed.fields },
     };
   }
   const versions = subjects?.length ? new Map(subjects.map(item => [item.targetId, item.canvasResult])) : undefined;
-  if (nodeIds.length) return namedCards(result, nodeIds, versions, priced?.canvasCosts);
+  if (nodeIds.length) return namedCards(result, nodeIds, versions, priced);
 
   const selectedAll = result.selectedNodeIds ?? [];
   const selectedIds = new Set(selectedAll);
@@ -329,8 +366,10 @@ export function projectCanvasForAgent(
 
   const titleById = new Map(result.nodes.map((node) => [node.id, compactHead(node.title, 80)]));
   const promptHeadOf = promptHeads(orderedNodes);
+  const wholeWords = new Set<string>();
   const nodes = boundedJoin(orderedNodes, NODE_SUMMARY_BUDGET, "\n", (node) => {
     const promptHead = promptHeadOf(node);
+    if (promptHead === node.prompt) wholeWords.add(node.id);
     return cardLine(
       node,
       selectedIds.has(node.id),
@@ -339,6 +378,8 @@ export function projectCanvasForAgent(
       priced?.canvasCosts?.[node.id],
     );
   });
+  // 放不下的那一行也过了一遍排版，但没印出去。
+  for (const node of orderedNodes.slice(nodes.listed)) wholeWords.delete(node.id)
   const shown = orderedNodes.slice(0, nodes.listed).filter(node => node.text)
   const fullBodies = new Set(shown.filter(node => node.text === compactHead(node.text!, 60)).map(node => node.id))
   const listedSelected = orderedNodes.slice(0, nodes.listed).filter((node) => selectedIds.has(node.id)).length;
@@ -381,15 +422,27 @@ export function projectCanvasForAgent(
       truncated = writer.appendRemaining(value, coreTruncated ? 2 : 0)
       if (truncated) break
       if (field === 'text') fullBodies.add(node.id)
+      else wholeWords.add(node.id)
     }
     if (truncated) break
   }
+  let listedFields: Evidence[] = [];
   if (priced?.storyboards.length && writer.remaining() > 160) {
     writer.appendLine("");
     writer.appendLine("分镜方案（约价与生成按钮一致）：");
-    writer.appendLine(formatStoryboardsForAgent(priced.storyboards, writer.remaining()));
+    const listed = formatStoryboardsForAgent(priced.storyboards, writer.remaining());
+    if (writer.appendLine(listed.text)) listedFields = listed.fields;
   }
   if ((coreTruncated || omitted) && !truncated) writer.appendLine("…");
-  const fields = shown.map(node => canvasBody(node.id, node.text!, !fullBodies.has(node.id) || node.textTruncated))
+  // 卡上的词和那一行不一样时，方案清单印全了那一行也不算看过这一格：写之前照旧先给它看那一行。
+  const differs = new Set(result.nodes.flatMap(node => {
+    const at = priced?.canvasShots?.[node.id]
+    return at && node.prompt !== at.rowPrompt ? [JSON.stringify(['shot', at.documentId, at.designId, at.shotId])] : []
+  }))
+  const fields = [
+    ...shown.map(node => canvasBody(node.id, node.text!, !fullBodies.has(node.id) || node.textTruncated)),
+    ...orderedNodes.filter(node => wholeWords.has(node.id)).flatMap(node => cardWords(node, priced)),
+    ...listedFields.filter(({ field, target }) => field !== 'prompt' || !differs.has(JSON.stringify(target))),
+  ]
   return { text: writer.text(), selection, observed: { fields } };
 }
