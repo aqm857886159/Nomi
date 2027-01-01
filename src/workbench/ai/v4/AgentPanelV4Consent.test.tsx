@@ -109,7 +109,7 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = env.bridge
   }
 
-  const mount = async (props: { force?: 'cn' | 'opt-in' | 'scope' | 'us' | 'first' } = {}) => {
+  const mount = async (props: { force?: 'cn' | 'opt-in' | 'scope' | 'us' | 'first'; wholeOnly?: boolean } = {}) => {
     await act(async () => {
       root.render(
         <MantineProvider env="test">
@@ -166,7 +166,7 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     })
     vi.stubGlobal('innerHeight', 277)
     markChecklistStep('generated')
-    await mount()
+    await mount({ wholeOnly: true })
 
     await act(async () => { report(60); await flushMicrotasks() })
     expect(consentNode()?.className).toContain('invisible')

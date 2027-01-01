@@ -45,10 +45,12 @@ describe('下一步卡 · 直接生成档', () => {
   })
 
   it('钮上带价，连点两下只发一次', async () => {
-    useGenerationCanvasStore.setState({ nodes: [shot('a', 'idle'), shot('b', 'idle')] })
+    // 第一镜拍过了：钮上是「还差的」，镜数和价都只算剩下两镜。
+    const done = { ...shot('a', 'success'), result: { id: 'r', type: 'video' as const, url: 'nomi-local://a.mp4', createdAt: 0 } }
+    useGenerationCanvasStore.setState({ nodes: [done, shot('b', 'idle'), shot('c', 'idle')] })
     const send = vi.fn(async () => true)
     const card = mount(send)
-    expect(card()?.primary.label).toMatch(/7 积分/)
+    expect(card()?.primary.label).toMatch(/把还差的 2 镜拍完 · .*7 积分/)
     const click = card()!.primary.onClick
     click()
     click()

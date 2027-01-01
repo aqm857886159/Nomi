@@ -34,8 +34,11 @@ function openTelemetrySettings(): void {
 export function V4ConsentCard({
   /** 实验室用：跳过主进程判断，强制渲染指定形态。生产路径不传。 */
   force,
+  /** 输入框上方有下一步卡、对话区被压矮时才要求露全；开场页什么都没放时照旧。 */
+  wholeOnly = false,
 }: {
   force?: ForceConsentMode
+  wholeOnly?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
   const { viewState } = useTelemetryStore({ enabled: !force })
@@ -43,12 +46,13 @@ export function V4ConsentCard({
   const [includeConversations, setIncludeConversations] = React.useState(false)
   const [dismissed, setDismissed] = React.useState(false)
   const disclosedRef = React.useRef(false)
-  // 要么整张露出来，要么整块不露（开场页下面放着下一步卡时，只剩一截边框）。没露全就还不算告知过。
+  // 下面放着下一步卡时：要么整张露出来，要么整块不露（否则只剩一截边框）。没露全就还不算告知过。
   // 小窗口里卡比对话区还高、怎么滚都露不全时，占满对话区就算露全，否则这张告知永远看不到。
   const [card, setCard] = React.useState<HTMLDivElement | null>(null)
-  const [whole, setWhole] = React.useState(() => Boolean(force) || typeof IntersectionObserver === 'undefined')
+  const [seenWhole, setWhole] = React.useState(() => typeof IntersectionObserver === 'undefined')
+  const whole = !wholeOnly || Boolean(force) || seenWhole
   React.useEffect(() => {
-    if (!card || force || typeof IntersectionObserver === 'undefined') return undefined
+    if (!card || !wholeOnly || force || typeof IntersectionObserver === 'undefined') return undefined
     const watcher = new IntersectionObserver(
       (entries) => {
         const seen = entries.at(-1)
@@ -65,7 +69,7 @@ export function V4ConsentCard({
     )
     watcher.observe(card)
     return () => watcher.disconnect()
-  }, [card, force])
+  }, [card, force, wholeOnly])
 
   React.useEffect(() => {
     if (force) return undefined

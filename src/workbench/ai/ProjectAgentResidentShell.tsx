@@ -527,7 +527,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
           return laneClient.projection().history?.before
         } : undefined}
         flowTail={flow.length > 0 ? <>{shotVerifyFeedback}{awaitingModel.tail}</> : shotVerifyFeedback}
-        empty={collapsed ? null : replaceEmptyWithAwaiting ? awaitingModel.tail : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
+        empty={collapsed ? null : replaceEmptyWithAwaiting ? awaitingModel.tail : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height} wholeConsent={Boolean(nextCard)}
           connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
         {...(projectName ? { filmName: projectName } : {})}
         card={card}

@@ -31,9 +31,11 @@ type EmptyProps = {
   /** 面板多宽多高：窄的字小一号，矮的画面先让。 */
   width: number
   height: number
+  /** 输入框上方有下一步卡：告知卡要露全才显示。 */
+  wholeConsent?: boolean
 }
 
-export function V4EmptyState({ surface, onStarter, connect, width, height }: EmptyProps): JSX.Element {
+export function V4EmptyState({ surface, onStarter, connect, width, height, wholeConsent }: EmptyProps): JSX.Element {
   const canvasTeaches = useGenerationCanvasStore((state) => state.nodes.length === 0) && surface === 'generation'
   const { glance } = useProjectStep({ images: 0, script: false })
   const tight = width < 330 || height < 640
@@ -41,7 +43,7 @@ export function V4EmptyState({ surface, onStarter, connect, width, height }: Emp
     <div className="my-auto flex w-full flex-col gap-4 text-nomi-ink" data-v4-block="empty" data-v4-empty-surface={surface}>
       {canvasTeaches || glance.shots.length > 0 ? connect
         : <FirstTime tight={tight} short={height < 640} connect={connect} onStarter={onStarter} />}
-      <V4ConsentCard />
+      <V4ConsentCard wholeOnly={wholeConsent} />
     </div>
   )
 }
