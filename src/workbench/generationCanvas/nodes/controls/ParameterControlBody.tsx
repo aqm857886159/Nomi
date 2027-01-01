@@ -23,6 +23,7 @@ import {
   controlInitialValue,
   controlValueToString,
   dropdownFallbackChange,
+  missingOriginalAudio,
   isAutoTierValue,
   isParameterControl,
   optionLabel,
@@ -536,7 +537,9 @@ export function ParameterPanelGroup({
   const label = translateModelDisplayText(control.label)
   const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
   const effectiveNotice: ParameterNotice | undefined = fallback && !notice?.adjustment
-    ? { text: t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) }) }
+    ? { text: missingOriginalAudio(control, meta)
+      ? t('generationCommon.parameters.originalNeedsVideo')
+      : t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) }) }
     : notice
   // boolean → Switch 行（label 左、开关右，2026-07-17 用户拍板）；组标题即行标题，不再另起。说明小字在标题下面。
   if (isParameterControl(control) && control.type === 'boolean') {

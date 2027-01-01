@@ -9,6 +9,7 @@ import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
+import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { referenceDurationIssue, type ReferenceCounts } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import {
   type TaskKind,
@@ -330,6 +331,8 @@ function requestParameters(
   const effective = effectiveModeParams({ ...selection, stored }).params
   const { params, invalid, unavailable } = projectModeParameters(selection, effective, counts)
   if (unavailable) throw new Error(i18n.t('generationCommon.parameters.chooseBeforeSend'))
+  // 自动时长不是负一秒。保留该信号给计价方核对，只有声明了自动档才允许按上限估价。
+  if (purpose === 'price' && admitNumber(effective.duration) === -1) return { ...params, duration: -1 }
   if (purpose === 'submit' && invalid && stored[invalid.key] != null) {
     if (invalid.to === undefined) throw new Error(i18n.t('generationCommon.parameters.chooseBeforeSend'))
     throw new Error(i18n.t('generationCommon.parameters.adjustBeforeSend', { from: String(invalid.from), to: String(invalid.to) }))

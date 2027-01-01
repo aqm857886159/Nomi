@@ -486,7 +486,8 @@ export default function InlineParameterBar({
     )
     return (
       <div className={cn('flex w-full min-w-0 shrink-0 flex-col', footer.className)} {...footer.attrs}>
-        {change && !inPanel ? <div className="mb-1">{change.notice}</div> : null}
+        {/* 已经生成、锁定或只需取回的行保留状态。想重做而打开参数时，仍在控件旁说明旧数。 */}
+        {change && !inPanel && sendConfig ? <div className="mb-1">{change.notice}</div> : null}
         {yielding ? (
           <div ref={footerRowRef} data-node-composer-footer data-node-composer-footer-wrapped={yieldStep.wrapped ? 'true' : undefined} className={cn('flex w-full min-w-0 items-center', hudLockedSingleLine ? 'flex-nowrap gap-1' : 'flex-wrap gap-1.5')}>
             <div data-bar-segment="model-params" data-model-pointed={highlightModel ? 'true' : undefined} className="flex min-w-0 max-w-full items-center">{params}</div>

@@ -79,7 +79,9 @@ export function forgetUnfitModeChoices(previous: Graph, next: Graph, write: Writ
     const wasResolved = modeForInputs(archetype, before.inputs, readModePreference(archetype, (old.meta || {}) as Record<string, unknown>), { firstFrameEmpty: before.firstFrameEmpty }).mode
     // 只响应真实输入手势。打开旧卡时保留原值，不靠挂载面板触发隐形写入。
     const counts = nodeReferenceCounts(node, [...next.nodes], [...next.edges])
-    let nextMeta = resolveParameterBounds(resolved.params, meta, counts, 'numeric').params
+    const scope = resolved.params.some(control => control.optionConstraints?.some(rule => 'slotEmpty' in rule.when))
+      ? { previousCounts: nodeReferenceCounts(old, [...previous.nodes], [...previous.edges]) } : 'numeric'
+    let nextMeta = resolveParameterBounds(resolved.params, meta, counts, scope).params
     if (preference && preference.modeId !== resolved.id) nextMeta = forgetModePreference(nextMeta, archetype)
     const grew = after.inputs.length > before.inputs.length
     const switched = grew && before.inputs.length > 0 && wasResolved.id !== resolved.id && !isTextMode(archetype, resolved.id)

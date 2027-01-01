@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { hasNumericBounds, numericRangeOf } from '../../../../../electron/shared/videoCapabilities/paramConstraints'
 import { admitNumber } from '../../../../../electron/shared/videoCapabilities/paramValue'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { dropdownFallbackChange, isParameterControl, type DynamicModelControl } from './parameterControlModel'
+import { dropdownFallbackChange, isParameterControl, missingOriginalAudio, type DynamicModelControl } from './parameterControlModel'
 
 type Values = Record<string, unknown>
 
@@ -38,13 +38,21 @@ export function useParameterAdjustment(
       if (admitNumber(meta[key]) !== recent.to || stillApplies?.control.key !== key || stillApplies.to !== recent.to) setRecent(undefined)
     }
   }, [controls, meta, recent])
+  // 旧卡打开时不会触发断线手势。没有参考视频时不能拿尚未选过的自动档生成。
+  for (const control of controls) {
+    if (!missingOriginalAudio(control, meta)) continue
+    const text = t('generationCommon.parameters.originalNeedsVideo')
+    const notice = <span role="status" className="text-caption text-nomi-warning">{text}</span>
+    return { control, text, notice, pending: true }
+  }
   const pending = adjustment(controls, meta)
   const current = pending ?? recent
   if (!current) return null
   const { control, from, to } = current
   const seconds = control.key === 'duration'
   const value = seconds ? t('generationCommon.parameters.secondsValue', { value: to }) : String(to)
-  const detail = { from, to, label: translateModelDisplayText(control.label), resolution: String(meta.resolution ?? '') }
+  const original = seconds && from === -1 ? t('generationCommon.composerBarV1.autoSeconds') : from
+  const detail = { from: original, to, label: translateModelDisplayText(control.label), resolution: String(meta.resolution ?? '') }
   const limited = seconds && from > to && to === numericRangeOf(control)?.max && control.optionConstraints?.some(
     rule => 'key' in rule.when && rule.when.key === 'resolution' && rule.when.value === meta.resolution,
   )

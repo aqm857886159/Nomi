@@ -7,15 +7,19 @@ import { SpokenWords } from '../ai/v4/AgentPanelV4Message'
 import { shotLabel } from '../../../electron/shared/generationShotEnvelope'
 import { promptFirstLine } from '../../../electron/productionRun/productionRunDraftSummary'
 import { shotPresentation } from '../creation/storyboard/shotPresentation'
+import { deriveStoryboardRowRuntimes } from '../creation/storyboard/exec/storyboardRowStatus'
 import { buildStoryboardBatchPlanRows } from '../creation/storyboard/exec/storyboardFrameActions'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
 
 // 镜头没起名、提示词里 @ 了一张图时，拿提示词当名字的那些地方不许露内部写法。
 it('拿提示词当一行字显示的地方，不露 @[', async () => {
   const prompt = `小满${encodeMention('nomi-local://asset/p/assets/generated/a.jpg')}在便利店门口收伞`
+  const plan = { title: '雨天', anchors: [], shots: [{ shotId: 's2', index: 2, prompt, shotKind: 'video' as const, durationSec: 5, anchorIds: [] }] }
+  const ctx = { plan, initiator: 'user' as const, documentId: 'doc', designId: 'design' }
+  const runtime = deriveStoryboardRowRuntimes({ ...ctx, imageModelOptions: [], videoModelOptions: [], nodes: [] })
   const rows = await buildStoryboardBatchPlanRows(
-    { plan: { anchors: [], shots: [] }, rows: [] } as never,
-    { rows: [{ shot: { shotId: 's2', index: 2, prompt, shotKind: 'video', anchorIds: [] } } as never], anchors: [], linked: [] },
+    ctx,
+    { rows: runtime, anchors: [], linked: [] },
     new Map(),
     null,
   )

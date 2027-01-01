@@ -108,11 +108,18 @@ export function constrainParameterControls(
 /** 编辑、报价和提交复查都以这次真正可选的档位计算。 */
 export function resolveParameterBounds(
   controls: readonly ModelParameterControl[], values: Values, counts?: ReferenceCounts,
-  scope: 'all' | 'numeric' | 'dependent' | 'request' = 'all', allowed?: ParameterOptionFilter,
+  scope: 'all' | 'numeric' | 'dependent' | 'request' | { previousCounts: ReferenceCounts } = 'all', allowed?: ParameterOptionFilter,
 ) {
   // 上游档位也可能被调整。每轮用新条件重算，但取最近档时始终和原值比较，防止经过窄档后再也回不去。
-  const relevant = (control: ModelParameterControl) => scope === 'numeric' ? hasNumericBounds(control)
-    : scope !== 'dependent' || control.optionConstraints?.length || control.sharedSlotBudget;
+  const relevant = (control: ModelParameterControl) => {
+    if (typeof scope === 'object') {
+      // 只有这次手势刚清空的槽才改变相关语义选择。旧稿已缺视频，增删一张图片不能把原声改掉。
+      return hasNumericBounds(control) || control.optionConstraints?.some(({ when }) =>
+        'slotEmpty' in when && (scope.previousCounts[when.slotEmpty] ?? 0) > 0 && counts !== undefined && (counts[when.slotEmpty] ?? 0) === 0);
+    }
+    return scope === 'numeric' ? hasNumericBounds(control)
+      : scope !== 'dependent' || control.optionConstraints?.length || control.sharedSlotBudget;
+  };
   const triggers = new Set(controls.flatMap(control => control.optionConstraints?.flatMap(
     ({ when }) => 'key' in when ? [when.key] : [],
   ) ?? []));
