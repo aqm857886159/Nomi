@@ -49,7 +49,7 @@ async function assertVersion(app) {
   return version
 }
 
-async function verifyProject({ executablePath, projectName, outputDir }) {
+async function verifyProject({ executablePath, projectName, projectId, outputDir }) {
   // The installer has already reopened the application normally. This second
   // launch attaches Playwright to the same default profile for UI evidence.
   const launched = await launchNomiApp({
@@ -63,15 +63,21 @@ async function verifyProject({ executablePath, projectName, outputDir }) {
   const { app, win } = launched
   try {
     const version = await assertVersion(app)
-    const card = win.locator('[data-project-card="true"]').filter({
-      has: win.getByText(projectName, { exact: true }),
-    })
+    // The first installed-version startup leaves the showcase pending until the
+    // user acknowledges it. Do not click through its backdrop or skip updates.
+    const showcase = win.getByTestId('whats-new-dialog')
+    await expect(showcase, 'the installed update presents its release notes').toBeVisible(STEP)
+    const showcaseScreenshot = await capture(win, outputDir, 'reopened-whats-new')
+    await clickOrFail(showcase.getByRole('button', { name: /^(开始创作|Start creating)$/i }),
+      'dismiss the release notes before opening the old project', STEP)
+    await expect(showcase).toBeHidden(STEP)
+    const card = win.locator('[data-project-card="true"][data-project-id="' + projectId + '"]')
     const title = win.locator('[data-shell-project-name]')
     const library = win.locator('[data-project-card="true"]').first()
     await expect(library.or(title).first(), 'the app has restored its library or project workspace').toBeVisible(STEP)
     if (await isInProject(win)) await leaveProjectIfOpen(win, 'return to upgraded project library')
     await assertInLibrary(win)
-    await expect(card, 'the pre-upgrade project is visible by its exact name').toBeVisible(STEP)
+    await expect(card.getByText(projectName, { exact: true }), 'the original project id still has its exact name').toBeVisible(STEP)
     const id = await card.getAttribute('data-project-id')
     assert.ok(id, 'the visible library card has a project id')
     const libraryScreenshot = await capture(win, outputDir, 'reopened-project-library')
@@ -84,7 +90,7 @@ async function verifyProject({ executablePath, projectName, outputDir }) {
     return {
       status: 'verified', version, name: await title.innerText(), id,
       workspace: await workspace.getAttribute('data-mode'),
-      libraryScreenshot, workspaceScreenshot,
+      showcaseScreenshot, libraryScreenshot, workspaceScreenshot,
     }
   } catch (error) {
     await capture(win, outputDir, 'reopened-project-failed').catch(() => {})
@@ -221,18 +227,19 @@ async function verifyImagePrice({ executablePath, outputDir }) {
   }
 }
 
-export async function verifyReopened({ executablePath, projectName, outputDir }) {
+export async function verifyReopened({ executablePath, projectName, projectId, outputDir }) {
   assert.equal(process.platform, 'win32')
   assert.equal(process.env.GITHUB_ACTIONS, 'true', 'requires the disposable GitHub Actions runner')
   assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted', 'requires a GitHub-hosted runner')
   assert.ok(path.isAbsolute(executablePath) && path.isAbsolute(outputDir))
+  assert.match(projectId, /^[\w-]+$/)
   assert.ok(typeof projectName === 'string' && projectName.trim())
   await mkdir(outputDir, { recursive: true })
   const foreground = process.env.NOMI_WALK_FOREGROUND_OK
   process.env.NOMI_WALK_FOREGROUND_OK = '1'
   let project
   try {
-    project = await verifyProject({ executablePath, projectName, outputDir })
+    project = await verifyProject({ executablePath, projectName, projectId, outputDir })
   } finally {
     if (foreground === undefined) delete process.env.NOMI_WALK_FOREGROUND_OK
     else process.env.NOMI_WALK_FOREGROUND_OK = foreground
