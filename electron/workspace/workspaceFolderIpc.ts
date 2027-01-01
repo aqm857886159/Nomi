@@ -60,7 +60,8 @@ export function registerWorkspaceFolderIpc(): void {
     if (!projectId) throw new Error("projectId is required");
     const rootPath = await resolveExistingProjectFolderAsync(projectId);
     if (!rootPath) throw new Error("Project folder is unavailable");
-    void shell.openPath(rootPath);
+    const opened = await shell.openPath(rootPath).then((error) => error === "", () => false);
+    if (!opened) throw new Error("Unable to open project folder");
     return { ok: true };
   });
 }

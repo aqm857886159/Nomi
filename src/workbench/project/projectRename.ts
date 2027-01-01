@@ -89,7 +89,7 @@ export async function renamePreview(
   const current = summarize(raw)
   if (!raw || typeof raw !== 'object' || !current) return null
   if (!sameProjectInstance(target, current)) throw new Error('project_binding_stale')
-  if (current.name !== command.expectedName) throw new ProjectNameConflictError(current.name)
+  if (current.name !== command.expectedName.trim()) throw new ProjectNameConflictError(current.name)
   const { undoOf, operationId, nextName: name } = command
   if (undoOf) {
     const prior = lastPreviewRename

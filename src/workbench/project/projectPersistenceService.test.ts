@@ -60,6 +60,46 @@ describe('v0.24.1 project persistence', () => {
     expect(bytes() === originalBytes).toBe(true)
   })
 
+  it('preserves numbering assigned before an old imported image becomes an asset', async () => {
+    const { bytes, originalBytes, readDisk, save } = await open('A', undefined, record => {
+      record.payload.generationCanvas = { edges: [], groups: [], nodes: [
+        { id: 'known', kind: 'image', title: 'Known', categoryId: 'shots', position: { x: 0, y: 0 }, shotIndex: 7 },
+        { id: 'crop', kind: 'image', title: 'Crop', categoryId: 'shots', position: { x: 0, y: 100 }, meta: { source: 'image-crop' } },
+        { id: 'shot', kind: 'image', title: 'Shot', categoryId: 'shots', position: { x: 0, y: 200 } },
+      ] }
+    })
+    expect(canvas().nodes.map(({ id, kind, shotIndex }) => [id, kind, shotIndex])).toEqual([
+      ['known', 'image', 7],
+      ['crop', 'asset', undefined],
+      ['shot', 'image', 9],
+    ])
+    expect(save).not.toHaveBeenCalled()
+    expect(bytes()).toBe(originalBytes)
+
+    canvas().updateNodePrompt('shot', 'First edit')
+    await persistActiveWorkbenchProjectNow()
+    expect(save).toHaveBeenCalledOnce()
+    expect(readDisk().payload.generationCanvas.nodes.find(node => node.id === 'shot')).toMatchObject({
+      prompt: 'First edit',
+      shotIndex: 9,
+    })
+  })
+
+  it('repairs duplicate historical numbers before trimming the IDs used to order them', async () => {
+    const { bytes, originalBytes, save } = await open('A', undefined, record => {
+      record.payload.generationCanvas = { edges: [], groups: [], nodes: ['keep', ' z', 'a'].map(id => ({
+        id, title: id, kind: 'image', renderKind: 'shot-frame', categoryId: 'shots', position: { x: 0, y: 0 }, shotIndex: 7,
+      })) }
+    })
+    expect(canvas().nodes.map(({ id, shotIndex }) => [id, shotIndex])).toEqual([
+      ['keep', 7],
+      ['z', 8],
+      ['a', 9],
+    ])
+    expect(save).not.toHaveBeenCalled()
+    expect(bytes()).toBe(originalBytes)
+  })
+
   it.each([false, true])('an unopened summary cannot take over the active project (fresh service: %s)', async fresh => {
     const { service, hydrated, projects, save, readDisk } = await open('A')
     const other = projects.find(project => project.name.startsWith('项目C'))!

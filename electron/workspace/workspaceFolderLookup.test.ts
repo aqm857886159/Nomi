@@ -8,6 +8,7 @@ import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: IpcMainInvokeEvent, payload?: unknown) => Promise<unknown>>(),
   openedPaths: [] as string[],
+  openFolderFailure: null as string | Error | null,
   shownItems: [] as string[],
   trashed: [] as string[],
   issuedWindowProject: null as null | { binding: { projectId: string }; assertCurrent: () => void },
@@ -20,9 +21,14 @@ vi.mock("electron", () => ({
     },
   },
   shell: {
-    openPath: async (target: string) => {
+    openPath: (target: string) => {
       mocks.openedPaths.push(target);
-      return "";
+      if (mocks.openFolderFailure instanceof Error) {
+        const failed = Promise.reject(mocks.openFolderFailure);
+        void failed.catch(() => undefined);
+        return failed;
+      }
+      return Promise.resolve(mocks.openFolderFailure ?? "");
     },
     showItemInFolder: (target: string) => {
       mocks.shownItems.push(target);
@@ -90,6 +96,7 @@ function setupEnv(): { base: string; settingsRoot: string; defaultProjectsRoot: 
 beforeEach(() => {
   mocks.handlers.clear();
   mocks.openedPaths.length = 0;
+  mocks.openFolderFailure = null;
   mocks.shownItems.length = 0;
   mocks.trashed.length = 0;
   mocks.issuedWindowProject = null;
@@ -123,6 +130,23 @@ describe("存 2：坏项目、未登记老项目与缺失目录的目录定位",
     const inspection = await syncInspect(event, { projectId: created.id, adopt: true });
     expect(inspection).toMatchObject({ status: "corrupt-manifest", manifestExists: true });
     expect(fingerprintTree(rootPath)).toEqual(before);
+  });
+
+  it.each(["resolved error", "rejected promise"])("propagates shell failure for a registered project folder (%s)", async (failure) => {
+    const { settingsRoot, defaultProjectsRoot } = setupEnv();
+    const rootPath = path.join(defaultProjectsRoot, "broken-film");
+    const created = createWorkspaceProject(
+      { rootPath, origin: { source: "native", nativeRootPath: defaultProjectsRoot }, record: { name: "Broken film", payload: {} } },
+      { settingsRoot, defaultProjectsRoot },
+    );
+    await withWorkspaceManifestStagedTransaction(rootPath, (tx) => tx.writeFile(tx.manifestPath, Buffer.from("{ broken json")));
+    const systemError = `Unable to open ${rootPath}`;
+    mocks.openFolderFailure = failure === "resolved error" ? systemError : new Error(systemError);
+    registerWorkspaceFolderIpc();
+
+    const revealFolder = mocks.handlers.get("nomi:workspace:reveal-project-folder")!;
+    await expect(revealFolder(event, { projectId: created.id })).rejects.toThrow(/^Unable to open project folder$/);
+    expect(mocks.openedPaths).toEqual([path.resolve(rootPath)]);
   });
 
   it("没登记的老项目（根目录只有旧 project.json）：列文件、定位文件、打开目录、读设置与删素材都能用，只读操作不改一字节", async () => {

@@ -464,7 +464,7 @@ export async function renameLocalProject(
 ): Promise<ProjectRenameReceipt | null> {
   const { id } = target
   const nextName = name.trim()
-  if (!id.trim() || !nextName || nextName === target.name) return null
+  if (!id.trim() || !nextName || nextName === target.name.trim()) return null
   const desktop = getDesktopBridge()
   const command = renameCommand(target, nextName, undoOf, !!desktop)
   if (desktop) {

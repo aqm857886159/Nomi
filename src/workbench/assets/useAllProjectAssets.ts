@@ -225,7 +225,9 @@ async function scanAllProjectAssets(isCurrent: () => boolean): Promise<{ assets:
   let partial = false
   let projectRecords: unknown
   try {
-    projectRecords = await desktop.projects.listAsync()
+    // The repository invalidates this cache when deleting a project. Load its list here to avoid a static cycle.
+    const { listLocalProjects } = await import('../project/projectRepository')
+    projectRecords = await listLocalProjects()
   } catch {
     projectRecords = []
     partial = true

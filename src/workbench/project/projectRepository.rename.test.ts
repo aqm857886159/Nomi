@@ -49,6 +49,30 @@ describe('renameLocalProject', () => {
     expect(saved.payload).toEqual(before)
   })
 
+  it('renames a legacy preview name with surrounding spaces and preserves the undo receipt', async () => {
+    const { project, read } = preview(fixtureRecord('  Old / Cut: 01  '))
+    await expect(renameLocalProject({ ...project, name: '  old / Cut: 01  ' }, 'New / Cut: 02')).rejects.toMatchObject({
+      reason: { kind: 'name-conflict', currentName: 'Old / Cut: 01' },
+    })
+    expect(read()).toEqual(project)
+
+    const receipt = await renameLocalProject(project, '  New / Cut: 02  ')
+    expect(receipt).toMatchObject({ previousName: 'Old / Cut: 01', name: 'New / Cut: 02', parentRevision: 3, revision: 4 })
+    if (!receipt) throw new Error('Missing rename receipt')
+    expect(read()).toEqual({ ...project, name: 'New / Cut: 02', savedAt: receipt.savedAt, updatedAt: receipt.updatedAt, revision: 4 })
+
+    const { operationId, revision, fingerprint, previousName } = receipt
+    await expect(renameLocalProject(read(), previousName, { operationId, revision, fingerprint })).resolves.toMatchObject({
+      name: 'Old / Cut: 01', parentRevision: 4, revision: 5,
+    })
+  })
+
+  it('leaves a legacy preview record unchanged when the requested display name is already its name', async () => {
+    const { project, read } = preview(fixtureRecord('  Old / Cut: 01  '))
+    await expect(renameLocalProject(project, 'Old / Cut: 01')).resolves.toBeNull()
+    expect(read()).toEqual(project)
+  })
+
   it('桌面空名或同名不写，已登记的旧目录只发原实例和改名意图', async () => {
     const target = { ...fixtureRecord('旧名'), rootPath: '/fixture', nativeDirectoryInstance: '1'.repeat(64) }
     const read = vi.fn(), save = vi.fn().mockResolvedValueOnce({ ok: true, value: null })

@@ -7,32 +7,33 @@ import type { DesktopAssetDto } from '../../desktop/bridge'
 // 触发一次，于是「全部素材」一直停在删除前的清单上（删掉的两张还在，一张显示加载失败）。
 const disk = vi.hoisted(() => ({
   files: [] as string[],
+  projects: [] as Array<{ id: string; name: string; updatedAt: number }>,
   listeners: new Set<() => void>(),
   /** 置 true 时 assets.list 的应答先扣着（模拟主进程扫盘还没回来）；请求那一刻的盘面照实记下。 */
   hold: false,
   held: [] as Array<() => void>,
-  scans: 0,
+  scans: [] as string[],
 }))
 
-function dto(relativePath: string): DesktopAssetDto {
+function dto(relativePath: string, projectId: string): DesktopAssetDto {
   return {
-    id: `p1:${relativePath}`,
+    id: `${projectId}:${relativePath}`,
     name: relativePath.split('/').pop() ?? relativePath,
     userId: 'local',
-    projectId: 'p1',
+    projectId,
     createdAt: '2026-10-24T00:00:00.000Z',
     updatedAt: '2026-10-24T00:00:00.000Z',
-    data: { relativePath, contentType: 'image/png', url: `nomi-local://asset/p1/${relativePath}` },
+    data: { relativePath, contentType: 'image/png', url: `nomi-local://asset/${projectId}/${relativePath}` },
   }
 }
 
 vi.mock('../../desktop/bridge', () => ({
   getDesktopBridge: () => ({
-    projects: { listAsync: async () => [{ id: 'p1', name: 'One' }] },
+    projects: { listAsync: async () => [...disk.projects] },
     assets: {
-      list: () => {
-        disk.scans += 1
-        const snapshot = { items: disk.files.map(dto), cursor: null }
+      list: ({ projectId }: { projectId: string }) => {
+        disk.scans.push(projectId)
+        const snapshot = { items: disk.files.map(file => dto(file, projectId)), cursor: null }
         if (!disk.hold) return Promise.resolve(snapshot)
         return new Promise((resolve) => { disk.held.push(() => resolve(snapshot)) })
       },
@@ -56,10 +57,24 @@ const names = (): string[] | undefined => peekAllProjectAssets()?.map((asset) =>
 beforeEach(() => {
   resetAllProjectAssetsForTest()
   disk.files = ['assets/a.png', 'assets/b.png', 'assets/c.png']
+  disk.projects = [{ id: 'p1', name: 'One', updatedAt: 1 }]
   disk.listeners.clear()
   disk.hold = false
   disk.held = []
-  disk.scans = 0
+  disk.scans = []
+})
+
+it('scans projects in project repository order and keeps their names on the assets', async () => {
+  disk.projects.push({ id: 'p2', name: 'Two', updatedAt: 2 })
+  disk.files = ['assets/a.png']
+
+  const assets = await loadAllProjectAssets()
+
+  expect(disk.scans).toEqual(['p2', 'p1'])
+  expect(assets.map(asset => [asset.id, asset.sourceProjectName])).toEqual([
+    ['p1:assets/a.png', 'One'],
+    ['p2:assets/a.png', 'Two'],
+  ])
 })
 
 describe('所有项目的素材：作废时正在路上的那一趟重载', () => {
@@ -97,19 +112,19 @@ describe('所有项目的素材：作废时正在路上的那一趟重载', () =
   it('没有新的作废：一趟重载照常交结果，只扫一次；同时来的几个调用方共用这一趟', async () => {
     await loadAllProjectAssets()
     trash('assets/a.png')
-    const scansBefore = disk.scans
+    const scansBefore = disk.scans.length
     const [first, second] = await Promise.all([loadAllProjectAssets(), loadAllProjectAssets()])
     expect(first.map((asset) => asset.name).sort()).toEqual(['b.png', 'c.png'])
     expect(second).toBe(first)
     expect(names()).toEqual(['b.png', 'c.png'])
-    expect(disk.scans - scansBefore).toBe(1)
+    expect(disk.scans.length - scansBefore).toBe(1)
   })
 
   it('测试重置后，上一个用例还在路上的扫盘落定时不再重启新一轮载入', async () => {
     disk.hold = true
     const abandoned = loadAllProjectAssets()
     await vi.waitFor(() => expect(disk.held).toHaveLength(1))
-    const scansBeforeReset = disk.scans
+    const scansBeforeReset = disk.scans.length
 
     resetAllProjectAssetsForTest()
     disk.hold = false
@@ -118,7 +133,7 @@ describe('所有项目的素材：作废时正在路上的那一趟重载', () =
     await new Promise((resolve) => setTimeout(resolve, 10))
 
     // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再扫一遍
-    expect(disk.scans).toBe(scansBeforeReset)
+    expect(disk.scans).toHaveLength(scansBeforeReset)
     expect(peekAllProjectAssets()).toBeNull()
   })
 })
