@@ -373,7 +373,7 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  *   6. 新引进了库，须写一行「新依赖 名字：」列它和另外两家各多少人用；
  *   7. 机器产出文件体积（checkGeneratedWeight）。
  */
-export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [], newUiShortWords = [] }) {
+export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [], newUiShortWords = [], missingPictures = undefined }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -423,6 +423,7 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
     selfWrittenGrowth,
     newDependencyNames,
     newUiShortWords,
+    missingPictures,
     stage,
     paidStrict: effectivePaidStrict,
     headSha: inputs.headSha ?? null,

@@ -31,6 +31,27 @@ export function readGitReleaseTagLines(cwd = REPO_ROOT) {
   }
 }
 
+/**
+ * 每个模型从哪个正式版起在内置目录里：按版本从旧到新读各标签自带的 site-data.json。
+ * 最早那份清单里就有的模型记 null（能用，但说不出确切起始版本，页面不许编一个）。
+ */
+function firstReleaseByModel(cwd, tags) {
+  const since = {}
+  let isOldest = true
+  for (const { tag } of tags) {
+    let listed
+    try {
+      listed = JSON.parse(execFileSync('git', ['show', `refs/tags/${tag}:marketing/data/site-data.json`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 })).models
+    } catch {
+      continue
+    }
+    if (!Array.isArray(listed)) continue
+    for (const { slug } of listed) if (!(slug in since)) since[slug] = isOldest ? null : tag.slice(1)
+    isOldest = false
+  }
+  return Object.fromEntries(Object.entries(since).sort(([a], [b]) => a.localeCompare(b)))
+}
+
 export function refreshSiteReleases({
   cwd = REPO_ROOT,
   releasedVersion,
@@ -73,13 +94,14 @@ export function refreshSiteReleases({
   if (manifest.version !== resolvedVersion) throw new Error(`${tag} 与其 package.json 版本 ${manifest.version} 不符`)
   const release = readSiteRelease({ releasedVersion: manifest.version, releasedElectronVersion: manifest.devDependencies?.electron })
   const dates = Object.fromEntries(entries.map((entry) => [entry.tag, entry.date]))
+  const modelSince = firstReleaseByModel(cwd, [...entries].reverse())
   const priorSiteData = JSON.parse(fs.readFileSync(siteDataFile, 'utf8'))
   const nextSiteData = { ...priorSiteData, ...release }
 
   fs.mkdirSync(path.dirname(siteDataFile), { recursive: true })
   fs.mkdirSync(path.dirname(releaseDatesFile), { recursive: true })
   writeFileAtomicSync(siteDataFile, `${JSON.stringify(nextSiteData, null, 2)}\n`, { fsync: false })
-  writeFileAtomicSync(releaseDatesFile, `${JSON.stringify({ schemaVersion: 1, dates }, null, 2)}\n`, { fsync: false })
+  writeFileAtomicSync(releaseDatesFile, `${JSON.stringify({ schemaVersion: 1, dates, modelSince }, null, 2)}\n`, { fsync: false })
 
   return { ...release, tagCount: entries.length, dates }
 }

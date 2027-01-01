@@ -1,4 +1,4 @@
-// check:site 构建后只读本次实际产物。源码测试不依赖上一次构建，也无需为每份单测重建一遍全站。
+// ci:site 构建后只读本次实际产物。源码测试不依赖上一次构建，也无需为每份单测重建一遍全站。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
@@ -95,7 +95,8 @@ test('the model list keeps all published models, one comparison link and the dow
     assert.deepEqual(anchors.at(-1), ['#download-options', contentByLocale[locale].hero.download], locale)
     for (const model of models) {
       assert.ok(links.includes(route(libraryPaths.model(model.slug))), model.slug)
-      assert.ok(links.includes('#' + model.kind), model.kind)
+      // 模型页的面包屑链到 /models#<类别>，列表页那颗同名的分类钮接得住。
+      assert.ok(tagAttributes(main, 'button').some((button) => button.id === model.kind), model.kind)
     }
     assert.equal(links.at(-1), '#download-options')
     const headline = contentByLocale[locale].hero.titleLines.join(locale === 'en' ? ' ' : '')

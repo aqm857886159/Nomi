@@ -150,12 +150,12 @@ describe("公开资源标识字段（wrangler 绑定 id）—— 认得出，但
   const hex = fixtureHex("wrangler", 32);
 
   it("放行：wrangler 配置里绑定块的 id（JSON 带引号 / TOML 不带，两种都认）", () => {
-    expect(scanContent("infra/feedback-worker/wrangler.jsonc", `  "id": "${hex}"\n`).code).toBe(0);
+    expect(scanContent("infra/feedback-worker/wrangler.json", `  "id": "${hex}"\n`).code).toBe(0);
     expect(scanContent("infra/x/wrangler.toml", `id = "${hex}"\n`).code).toBe(0);
   });
 
   it("照样报：同一份 wrangler 配置里**别的**字段上的 32 位 hex", () => {
-    expect(scanContent("infra/feedback-worker/wrangler.jsonc", `  "vars": { "TOKEN": "${hex}" }\n`).code).not.toBe(0);
+    expect(scanContent("infra/feedback-worker/wrangler.json", `  "vars": { "TOKEN": "${hex}" }\n`).code).not.toBe(0);
   });
 
   it("照样报：别的文件里的 id 字段（判据要文件与字段名两条同时成立）", () => {
