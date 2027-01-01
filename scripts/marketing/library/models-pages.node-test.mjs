@@ -4,7 +4,7 @@ import vm from 'node:vm'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../_test-temp.mjs'
-import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
+import { MODEL_PRICING_BY_SLUG, renderAllPricesTable } from '../prices.mjs'
 import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
@@ -69,7 +69,21 @@ test('Seedance 两种语言各保留一个正式网址，六个静音片段和�
     assert.match(html, /\/clips\/film-seedance-2-0-mini-foam\.mp4/)
     const how = /<ol class="cg-steps">([\s\S]+?)<\/ol>/.exec(html)[1]
     assert.equal([...how.matchAll(/<img /g)].length, 3)
-    assert.equal([...html.matchAll(/<span data-guide-rate="/g)].length, 5)
+    const prices = [...html.matchAll(/<span data-guide-rate="[^"]+" data-rate-row="([^"]+)" data-checked="[^"]+">([^<]+)<\/span>/g)]
+    assert.deepEqual(Object.fromEntries(prices.map(([, id, value]) => [id, value])), {
+      'seedance-2-0-720p': '$0.142',
+      'seedance-2-0-fast-720p': '$0.0856',
+      'seedance-2-0-mini-720p': '$0.039',
+      'seedance-2-5-720p': '$0.216',
+      'kling-3-720p-audio': '$0.1008',
+    })
+    assert.equal(prices.length, 5)
+    const pricingHtml = renderAllPricesTable(locale, slug => `/${slug}`)
+    const pricingRows = [...pricingHtml.matchAll(/<tr>[^\n]*?<\/tr>/g)].map(([row]) => row)
+    for (const [, id, value] of prices.filter(([, id]) => !id.includes('-fast-') && !id.includes('-mini-'))) {
+      const slug = id === 'kling-3-720p-audio' ? 'kling-3-0' : id.replace('-720p', '')
+      assert.ok(pricingRows.some(row => row.includes(`href="/${slug}"`) && row.includes(`<td class="price-apimart">${value}<`)), `${locale} ${id}`)
+    }
     assert.doesNotMatch(html, /Seedance 1\.5 Pro/)
     assert.doesNotMatch(html, /href="(?:\/en)?\/models\/seedance-2-0-(?:fast|mini)"/)
     for (const url of [...clips.map((m) => m[2]), ...guide.reviews.map((r) => r.url)]) {

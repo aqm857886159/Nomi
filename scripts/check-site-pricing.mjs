@@ -71,7 +71,7 @@ const AT_LEAST_TWO_DECIMALS_AMOUNT = /^[$¥￥€£]\d+\.\d{2,}$/
 // 新上架页：首屏与常见问题两节带 data-price-launch。日期跟价目表里这个模型自己的取价日，金额只认它自己的每秒单价（不替人加成一条的总价）。
 const LAUNCH_PRICE_BLOCK = /<section\b[^>]*\bdata-price-launch\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 
-// 跨型号比较只放行一格金额。型号、档位、日期和完整精度逐格核对，周围文字仍走普通检查。
+// 跨型号比较只放行一格金额。型号、档位、日期和官网展示金额逐格核对，周围文字仍走普通检查。
 const GUIDE_RATE = /<span data-guide-rate="([a-z0-9-]+)" data-rate-row="([a-z0-9-]+)" data-checked="([\d-]+)">([^<]+)<\/span>/g
 
 function launchAmounts(slug, pricingMap) {

@@ -241,13 +241,17 @@ test('比较表按软件的 APIMart 版本取 720p 单价和核对日，不能�
   const { asOf, models } = snapshot.vendors.apimart
   assert.equal(PRICE_CHECKED, asOf)
   const slug = 'seedance-2-0'
-  for (const suffix of ['', '-fast', '-mini']) {
+  const displays = { '': '$0.142', '-fast': '$0.0856', '-mini': '$0.039' }
+  for (const [suffix, display] of Object.entries(displays)) {
     const cell = unitRate(slug, `${slug}${suffix}-720p`)
     const rate = models[`seedance-2.0${suffix}`].unitRates['720p']
-    assert.equal(Number(cell.split('>$')[1].split('<')[0]), rate)
+    assert.equal(cell.split('>')[1].split('<')[0], display)
+    if (suffix === '-mini') assert.equal(rate, 0.0390344, '原始快照保留完整精度')
+    else assert.equal(Number(display.slice(1)), rate)
     const checked = `${cell}<p>${asOf}</p>`
     assert.deepEqual(launchBlockProblems(checked), [])
-    for (const wrong of [cell, checked.replace(String(rate), '0.01'), checked.replace(asOf, '2000-01-01')]) {
+    if (suffix === '-mini') assert.ok(launchBlockProblems(checked.replace(display, `$${rate}`)).length > 0)
+    for (const wrong of [cell, checked.replace(display, '$0.01'), checked.replace(asOf, '2000-01-01')]) {
       assert.ok(launchBlockProblems(wrong).length > 0)
     }
     assert.deepEqual(rules(pageText(checked)), [])

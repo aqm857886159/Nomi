@@ -37,13 +37,19 @@ export const PRICE_CHECKED = apimart.asOf
 /** 官方价、和价目快照里没有的那几行的核对日期。 */
 export const OFFICIAL_PRICE_CHECKED = '2026-12-12'
 
-/** 单价保留有效小数位，最少两位。 */
+// 价格页和跨型号比较统一按美元显示单价，保留 2–4 位小数。原始快照仍供软件按完整精度取价。
+const snapshotRateDisplay = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+  useGrouping: false,
+})
+
+/** 从快照取价并按官网展示精度格式化。 */
 function snapshotRate([modelId, tier]) {
   const entry = apimart.models[modelId]
   const rate = entry?.unitRates?.[tier] ?? entry?.roughEstimate?.unitRates?.[tier]
   if (!Number.isFinite(rate) || rate <= 0) throw new Error(`priceSnapshot.json 找不到 ${modelId} 的档位 ${tier}`)
-  const [whole, digits = ''] = String(rate).split('.')
-  return `$${whole}.${digits.padEnd(2, '0')}`
+  return `$${snapshotRateDisplay.format(rate)}`
 }
 
 /** `snapshot` = 快照里的 [模型, 档位]；快照里没有的行才手写 `apimart`，日期是手核那天。 */
