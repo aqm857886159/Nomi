@@ -4,7 +4,7 @@
  * 同一样东西在不同档案里叫 `aspect_ratio` / `aspectRatio` / `ratio` / `size`。谁在界面里自己列一张名单，漏一个
  * 名字就少一批模型，而且不报错。这里不认名字：哪个控件定画面形状只问 `shapeControlKey`，然后真走四步——
  * ① 整片画幅的下拉列得出 ② 卡片底栏那句写得出 ③ 花钱确认卡「拿什么做」写得出 ④ 整片选一个竖的，发给供应商的请求体里是竖的。
- * 出网只截在 fetch（假应答，不花钱）。
+ * HTTP 走 fetch 假回执，即梦命令走本地离线夹具。
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,8 @@ vi.mock("electron", async () => {
   const { electronStub } = await import("./parityElectronMock");
   return electronStub(rootDir);
 });
-vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock")).dreaminaCliStub());
+vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock"))
+  .dreaminaCliStub(["text2video", "multimodal2video", "text2image", "image2image"]));
 vi.mock("../hardenedFetch", async () => (await import("./parityElectronMock")).parityImageFetchStub("https://assets.example.com/aspect/"));
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
@@ -40,6 +41,7 @@ import { buildWorld } from "../../tests/world";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
 import { BUILTIN_VENDOR_SEEDS } from "../catalog/builtinVendorSeeds";
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { runDreaminaCli } from "../catalog/dreaminaCli";
 import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { EVERY_VARIANT, rescopeArchetypeVariant, resolveArchetypeVariant, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
@@ -153,6 +155,12 @@ const UNSENDABLE: Record<string, string> = {
   "runway · gemini_omni_flash · reference": "没有「图生视频」通道",
   "runway · happyhorse_1_0 · ref": "发不出：角色参考图",
 };
+
+it("dreamina offline fixture refuses commands outside this matrix", async () => {
+  for (const args of [["login", "--headless"], ["query_result"], ["user_credit", "--extra"]]) {
+    await expect(runDreaminaCli(args)).rejects.toThrow("Unexpected Dreamina CLI operation in offline tests");
+  }
+});
 
 describe("画幅：目录里每个有画幅的模型都列得出、写得出、发得出", () => {
   let session: ProjectSessionTestHarness;
