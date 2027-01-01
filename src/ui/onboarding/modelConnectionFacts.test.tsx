@@ -42,10 +42,13 @@ function projectFeatured(connected: readonly ('apimart' | 'metaso')[]) {
   }))
   const result = projectOnboardingConnections({
     vendorMeta, openPage: vi.fn(), dreaminaStatus: null,
-    models: connected.map(vendorKey => ({
-      vendorKey, modelKey: 'demo', labelZh: 'Demo', kind: vendorKey === 'metaso' ? 'video' as const : 'text' as const,
-      enabled: true, availability: { usable: true },
-    })),
+    // 真目录里秘塔也有一条 text：提示词增强专用（promptRefineOnly），不能和人对话。
+    models: connected.flatMap((vendorKey): ChipModel[] => {
+      const base = { vendorKey, labelZh: 'Demo', enabled: true, availability: { usable: true as const } }
+      return vendorKey === 'metaso'
+        ? [{ ...base, modelKey: 'video', kind: 'video' as const }, { ...base, modelKey: 'refine', kind: 'text' as const, meta: { promptRefineOnly: true } }]
+        : [{ ...base, modelKey: 'demo', kind: 'text' as const }]
+    }),
     localNames: { dreamina: 'Account', codex: 'Local', antigravity: 'CLI' },
   })
   const html = renderToStaticMarkup(<MantineProvider env="test">
@@ -75,6 +78,7 @@ describe('featured platforms on the settings home', () => {
     expect(doc.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.accountConnected', { name: '秘塔 AI' }))
     expect(doc.querySelector('[data-model-account="metaso"] [data-model-account-no-text]')?.textContent)
       .toBe(i18n.t('settings.modelsHome.noTextModel'))
+    expect(doc.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.counts', { image: 0, video: 1, audio: 0, text: 0 }))
     expect(projectFeatured(['apimart', 'metaso']).doc.querySelector('[data-model-account-no-text]')).toBeNull()
   })
 })

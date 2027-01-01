@@ -23,7 +23,7 @@ export type AssistantCatalogModelLike = {
   meta?: unknown;
 };
 
-function isPromptRefineOnly(meta: unknown): boolean {
+export function isPromptRefineOnly(meta: unknown): boolean {
   return Boolean(
     meta &&
       typeof meta === 'object' &&

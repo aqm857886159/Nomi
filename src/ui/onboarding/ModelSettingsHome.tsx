@@ -14,6 +14,7 @@ import { ModelStatusMark } from './ModelStatusMark'
 import { connectionHomeStatus } from './modelSettingsHomeState'
 import type { VendorMaintenance } from '../../config/knownVendors'
 import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
+import { isPromptRefineOnly } from '../../workbench/ai/assistantModelIdentity'
 import type { ConnectionGroups, FeaturedPlatform } from './onboardingDrawerConnections'
 import { VendorMaintenanceBadge } from './VendorMaintenanceBadge'
 
@@ -154,7 +155,9 @@ export function ModelSettingsHome({
   const visibleSections = sections.map(section => ({
     ...section, rows: section.rows.filter(matchesConnection),
   })).filter(section => section.rows.length > 0)
-  const hasUsableText = all.flatMap(c => c.models).some(m => m.kind === 'text' && m.availability?.usable)
+  // 「能不能写字」只认能对话的文字模型：提示词增强专用那类（promptRefineOnly，秘塔有一条）不算。
+  const writes = (m: ChipModel) => m.kind === 'text' && !isPromptRefineOnly(m.meta)
+  const hasUsableText = all.flatMap(c => c.models).some(m => writes(m) && m.availability?.usable)
   // 首屏按清单顺序逐家摆：接上的画账户卡，没接的画连接行；挨着的连接行并进同一组。
   const featuredBlocks: FeaturedBlock[] = []
   for (const platform of featured) {
@@ -170,7 +173,7 @@ export function ModelSettingsHome({
 
   const models = accounts.filter(c => connectionHomeStatus(c).state === 'ready')
     .flatMap(c => c.models).filter(m => m.availability?.usable)
-  const counts = Object.fromEntries(['image', 'video', 'audio', 'text'].map(kind => [kind, models.filter(m => m.kind === kind).length]))
+  const counts = Object.fromEntries(['image', 'video', 'audio', 'text'].map(kind => [kind, models.filter(m => m.kind === kind && !isPromptRefineOnly(m.meta)).length]))
   const subtitle = [
     groups.legacyBuiltin.length ? t('settings.modelsHome.legacyCount', { count: groups.legacyBuiltin.length }) : '',
     !accounts.length
@@ -202,7 +205,7 @@ export function ModelSettingsHome({
                 key={block.connection.vendorKey}
                 vendor={block.connection.vendorKey}
                 platform={block.platform.account}
-                needsTextModel={!hasUsableText && !block.connection.models.some(m => m.kind === 'text')}
+                needsTextModel={!hasUsableText && !block.connection.models.some(writes)}
                 status={connectionHomeStatus(block.connection)}
                 name={block.connection.name}
                 logo={block.connection.logo}
