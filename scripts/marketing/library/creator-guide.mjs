@@ -140,9 +140,7 @@ function tutorial({ editorial, guide, locale }, items) {
     </article>`)
   }
   const steps = guide.steps.map((step, i) => {
-    const shot = step.shot === 'canvas-refs'
-      ? { src: `/assets/ad-guides-2026-12-29/05-canvas-refs-and-cost-${zh ? 'zh' : 'en'}.webp`, width: 1280, height: 800 }
-      : homeShot(step.shot, locale)
+    const shot = homeShot(step.shot, locale)
     return `<li class="reading"><div><span aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
       <h3>${escapeText(step.title[locale])}</h3><p>${escapeText(step.text[locale])}</p></div>
       <figure><a href="${escapeAttr(shot.src)}" target="_blank" rel="noopener" aria-label="${escapeAttr((zh ? '放大查看' : 'Enlarge ') + step.alt[locale])}">
