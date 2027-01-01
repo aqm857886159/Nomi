@@ -16,6 +16,14 @@ const card = (over: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode =>
 const apply = (node: GenerationCanvasNode, outcome: Parameters<typeof nodeRunOutcomePatch>[1]): GenerationCanvasNode => ({ ...node, ...nodeRunOutcomePatch(node, outcome) })
 
 describe('改好的那一版', () => {
+  it('旧任务可找回时，只用仍在排队的改图记录显示进度', () => {
+    const node = card({ status: 'queued', runs: [
+      { ...RUN, id: 'recover', status: 'recoverable', startedAt: 20 },
+      { ...RUN, status: 'queued' },
+    ] })
+    expect(regionEditView(node, 5, DRAFT)).toEqual({ kind: 'running', startedAt: RUN.startedAt })
+  })
+
   it('原位多一版，旧版还在，能和改之前对比', () => {
     const done = apply(card(), { kind: 'result', result: v2, runId: 'edit' })
     expect(done.result?.id).toBe('v2')

@@ -1,13 +1,13 @@
 // Real-transport journey for the ONE step where an external MCP host has to obtain a secret:
-// `nomi_model_setup action=open_credentials`.
+// `nomi_model_setup action=connect_provider`.
 //
 // MCP spec 2025-11-25 (client/elicitation) forbids asking for an API key in form mode — "Servers MUST
 // NOT use form mode elicitation to request sensitive information such as passwords, API keys" — and
 // mandates URL mode instead, so the key never reaches the MCP client or the model context. This
-// journey plays both hosts against the real headless stdio server, with zero provider quota:
+// journey plays both hosts against the real stdio forwarder and its isolated GUI owner:
 //
 //   A. Claude-Code-shaped client (capabilities.elicitation = { form, url }):
-//      begin → open_credentials → server sends elicitation/create (mode: "url") → we act as the user
+//      connect_provider → server sends elicitation/create (mode: "url") → we act as the user
 //      in the browser: GET the page, POST /test, POST /save → the blocked tool call returns a session
 //      whose credential is ready → notifications/elicitation/complete arrives.
 //   B. Form-only client (capabilities.elicitation = {}): no URL is ever handed over; the result names
@@ -17,9 +17,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createServer } from 'node:http'
+import { require as tsxRequire } from 'tsx/cjs/api'
+import { expect, expectVisible } from './_assert.mjs'
+import { launchNomiApp } from './_launchApp.mjs'
+import { settingsDialog } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import {
   assertBuilt,
-  makeIsolatedDirs,
   parseToolResult,
   spawnMcpStdioClient,
 } from './_mcpJourney.mjs'
@@ -78,6 +82,7 @@ async function urlModeArm(dirs, provider, evidence) {
   })
   try {
     await mcp.initialize(20_000)
+    mcp.notify('notifications/initialized')
     // 2026-09-18（#754）：贴 key 页不再是单独一跳。`connect_provider` 本身就是那一跳——
     // 它开会话、打开安全页、铸一次性 URL 票，然后**阻塞等这一页被完成**（「一页一按」）。
     // 所以这里只有一个 pending 调用，而不是「begin 再 open_credentials」两个。
@@ -94,12 +99,18 @@ async function urlModeArm(dirs, provider, evidence) {
     check(typeof elicit.message === 'string' && elicit.message.length > 0, 'A2 带人读 message 说明为什么要这个')
     check(!('requestedSchema' in elicit), 'A2 URL 模式不带 requestedSchema —— 客户端没有可填密钥的表单')
     const url = new URL(String(elicit.url))
-    check(url.protocol === 'http:' && url.hostname === '127.0.0.1', 'A3 URL 指向本机回环页面，不是任何远端')
-    check(/^[a-f0-9]{64}$/.test(url.searchParams.get('t') || ''), 'A3 URL 只带一个不可猜的一次性 token')
-    check(!url.href.includes('integration-'), 'A3 URL 不泄露会话身份等任何可识别信息')
+    const local = url.protocol === 'http:' && url.hostname === '127.0.0.1'
+    const token = url.searchParams.get('t')
+    const validToken = /^[a-f0-9]{64}$/.test(token || '')
+    const pageUrl = `${url.origin}/integration-credential`
+    const exact = elicit.url === `${pageUrl}?t=${token}`
+    check(local, 'A3 URL 指向本机回环页面，不是任何远端')
+    check(validToken, 'A3 URL 带一次性 token')
+    check(exact, 'A3 固定凭据页只带一枚票，不带用户信息、会话身份、额外参数或片段')
+    if (!local || !validToken || !exact) throw new Error('拒绝打开不符合约定的凭据页')
 
     // ── 用户在浏览器里的那一段 ───────────────────────────────────────────
-    const page = await fetch(url.href)
+    const page = await fetch(url.href, { redirect: 'error' })
     const html = await page.text()
     evidence.pageStatus = page.status
     check(page.status === 200, 'A4 一次性页面打得开')
@@ -108,18 +119,18 @@ async function urlModeArm(dirs, provider, evidence) {
     check(!/src="https?:/.test(html), 'A4 页面自包含，不拉任何外部脚本/样式')
     check(String(page.headers.get('content-security-policy') || '').includes("default-src 'none'"), 'A4 页面带收紧的 CSP')
 
-    const postJson = (route, body) => fetch(`${url.origin}/integration-credential${route}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    const postJson = (route, body) => fetch(`${pageUrl}${route}`, {
+      method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     })
-    const tested = await (await postJson('/test', { t: url.searchParams.get('t'), apiKey: FAKE_KEY })).json()
+    const tested = await (await postJson('/test', { t: token, apiKey: FAKE_KEY })).json()
     check(tested.ok === true && tested.count === 2, 'A5 「测试连接」用刚输入的 key 真连了一次供应商')
     check(provider.hits.some((hit) => hit.auth), 'A5 测试请求确实带上了鉴权头（key 用在了该用的地方）')
 
-    const saveResponse = await postJson('/save', { t: url.searchParams.get('t'), apiKey: FAKE_KEY })
+    const saveResponse = await postJson('/save', { t: token, apiKey: FAKE_KEY })
     const saveBody = await saveResponse.text()
     check(saveResponse.status === 200 && JSON.parse(saveBody).ok === true, 'A6 保存成功')
     check(!saveBody.includes(FAKE_KEY), 'A6 保存响应体里没有 key')
-    const replayed = await postJson('/save', { t: url.searchParams.get('t'), apiKey: FAKE_KEY })
+    const replayed = await postJson('/save', { t: token, apiKey: FAKE_KEY })
     check(replayed.status === 400, 'A6 同一个 token 不能再用第二次（一次性）')
 
     // ── 回到 MCP：阻塞的那次调用应当拿到「已配置」 ───────────────────────
@@ -158,6 +169,7 @@ async function formOnlyArm(dirs, provider) {
   })
   try {
     await mcp.initialize(20_000)
+    mcp.notify('notifications/initialized')
     // 2026-09-18（#754）：`connect_provider` 一跳就是「开会话 + 给出贴 key 的路」，
     // 所以这里只有一次调用——B 臂验的是「这条路对只声明 form 的宿主长什么样」。
     const opened = parseToolResult(await mcp.callTool('nomi_model_setup', {
@@ -168,9 +180,12 @@ async function formOnlyArm(dirs, provider) {
     check(!opened.isError, 'B1 form-only 宿主也能建接入会话')
     check(mcp.urlElicitations().length === 0, 'B2 没向只声明 form 的宿主发 mode="url"（规范禁止）')
     check(mcp.elicitationCount() === 0, 'B2 也没退化成 form 模式问密钥')
-    check(opened.json?.credentialEntry?.mode === 'manual', 'B3 给出明确的手动路径而不是一个它打不开的链接')
-    check(/设置|Settings/.test(String(opened.json?.credentialEntry?.instructions || '')), 'B3 手动路径写明「Nomi → 设置 → 模型」')
-    check(/Nomi 没在运行|Nomi is not running/.test(String(opened.json?.credentialEntry?.instructions || '')), 'B3 Nomi 未运行时明确提示先启动 Nomi')
+    const entry = opened.json?.state?.credentialEntry
+    check(entry?.mode === 'manual', 'B3 给出明确的手动路径而不是一个它打不开的链接')
+    check(/窗口已经打开|window is open/.test(entry?.instructions) && entry.instructions.includes('Form-only relay'), 'B3 说明 Nomi 已打开对应供应商的凭据页')
+    const wizard = settingsDialog(dirs.win).locator('[data-model-settings-page="add"]')
+    await expectVisible(wizard, 'B3 对应的添加模型页确实已打开')
+    await expect(wizard.getByPlaceholder(uiText('zh-CN', 'modelSetup.vendorNamePlaceholder'))).toHaveValue('Form-only relay')
     // baseUrl 在本走查里本就是回环的 mock 供应商，所以判据是「凭据页那条 URL」而不是「127.0.0.1」。
     check(!JSON.stringify(opened.json || {}).includes('/integration-credential'), 'B3 不把一次性凭据页 URL 交给拿不住它的宿主')
     check(!JSON.stringify(mcp.messages()).includes(FAKE_KEY), 'B4 这条通道同样没有 key')
@@ -179,14 +194,41 @@ async function formOnlyArm(dirs, provider) {
   }
 }
 
+// stdio 现在只转发，不再替未运行的 Nomi 持有会话。单独验证界面没接到请求时的原手动指引。
+async function closedWindowInstructions() {
+  const { runIntegrationCredentialElicitation } = tsxRequire('../../electron/capabilityCore/mcpCredentialElicitation.ts', import.meta.url)
+  const { result } = await runIntegrationCredentialElicitation({
+    method: 'model.onboarding.setup', built: { action: 'connect_provider', name: 'Form-only relay' },
+    invoke: async () => ({ state: { credentialUiOpened: false, config: { name: 'Form-only relay' } } }),
+  })
+  const entry = result.state.credentialEntry
+  check(entry.mode === 'manual', 'C1 窗口未开时仍给出手动路径')
+  check(/设置|Settings/.test(entry.instructions), 'C2 手动路径写明「Nomi → 设置 → 模型」')
+  check(/Nomi 没在运行|Nomi is not running/.test(entry.instructions), 'C3 Nomi 未运行时明确提示先启动 Nomi')
+}
+
 async function main() {
   assertBuilt()
   fs.mkdirSync(EVIDENCE, { recursive: true })
   const provider = await startProvider()
   const evidence = {}
   try {
-    await urlModeArm(makeIsolatedDirs('nomi-mcp-credential-url-'), provider, evidence)
-    await formOnlyArm(makeIsolatedDirs('nomi-mcp-credential-form-'), provider)
+    for (const [name, run] of [['credential-url', urlModeArm], ['credential-form', formOnlyArm]]) {
+      const gui = await launchNomiApp({
+        name, syntheticCredentialStorage: true,
+        initialLocalStorage: { 'nomi:locale:v1': 'zh-CN' },
+        env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: provider.baseUrl },
+      })
+      try {
+        await expect.poll(() => fs.existsSync(path.join(gui.capabilityDir, 'mcp-http.json')), {
+          message: '隔离 Nomi 的 MCP 端口已就绪',
+        }).toBe(true)
+        await run(gui, provider, evidence)
+      } finally {
+        await gui.close()
+      }
+    }
+    await closedWindowInstructions()
   } finally {
     await provider.close()
   }

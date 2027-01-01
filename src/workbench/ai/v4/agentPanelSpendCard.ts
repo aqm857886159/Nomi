@@ -13,13 +13,13 @@
 //   · 其余 → 等人决定：「生成」/「生成 N 段」/「生成剩下 N 段」。
 // 钱：这一下一共多少写在主按钮上（`spendCardConfirm`：「生成 3 段 · 约 9 积分」），只写这一处；逐镜价不同、或混有算不出的，再由折叠明细逐镜说。
 // 带两格的卡（没定过默认视频模型的新装的人，`starter`）没有折叠明细：两格各写整批多少钱给他比，按钮左边写从谁的账户扣、还剩多少。
-// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印「约」，未知印 —，底行经 `priceTotalsForDisplay` + `priceTotalsText` 印仅含已知项的小计，混有未知项时仍写「约」（只有已知项本身是下限口径才写「至少」）并接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
+// 明细里的小计包含可展示的粗估。真未知另列，只有小计本身含下限时才说「至少」。
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import { priceTotalsText, printableCost, sendCostText } from '../../generationCanvas/spend/sendCostFormat'
 import type { InterventionData } from './agentPanelV4Types'
 import {
-  spendCardAccount, spendCardConfirm, spendCardTierChoice, spendCardTierNote, spendCardTierSummary, spendCardTotals,
+  spendCardConfirm, spendCardTierChoice, spendCardTierNote, spendCardTierSummary,
   type SpendCardMoneyOptions, type SpendCardMoneyShot, type SpendCardTierChoice,
 } from './spendCardMoney'
 import { formatSeconds } from '../../generation/list/generationListMediaFacts'
@@ -382,12 +382,6 @@ export function projectSpendCard(
     }
   }
 
-  const funding = (items: readonly SpendCardShotFacts[]) => {
-    const account = spendCardAccount(items, money, t)
-    const topUp = account?.short && options.payee?.topUpUrl ? { vendorKey: options.payee.vendorKey, url: options.payee.topUpUrl } : undefined
-    return { account, topUp }
-  }
-
   const showFailure = (failed: Entry): SpendCardModel => {
     const shown = attentionView(failed, entries, t)
     const dismissLabel = t('agentPanelV4.spendCard.decline')
@@ -395,8 +389,8 @@ export function projectSpendCard(
     // 重试时参数可能已改，按这次会交的镜头重新报。等新价时不把暂留的旧数当成新价。
     const next = shown.retryFacts
     const waiting = Boolean(next && view.repricing)
-    const { account, topUp } = funding(next && !waiting ? next : [])
-    const confirm = next && !waiting ? spendCardConfirm(shown.confirmLabel, next, false, money, t).label : shown.confirmLabel
+    const confirm = next && !waiting ? spendCardConfirm(shown.confirmLabel, next, undefined, money, t) : undefined
+    const { account, topUp } = confirm ?? {}
     // 失败行要留给原因；几镜档位不同，就把各自的档位留在这条摘要里。
     const summary = next && join([
       spendCardCommonParams(next, t),
@@ -411,7 +405,7 @@ export function projectSpendCard(
         failed: true as const,
         dismissLabel,
         ...(account ? { account } : {}),
-        confirmLabel: topUp ? t('generationCommon.composer.sendCostLowBalance.topUp') : confirm,
+        confirmLabel: topUp ? t('generationCommon.composer.sendCostLowBalance.topUp') : confirm?.label ?? shown.confirmLabel,
         ...(topUp ? { confirmIcon: 'external' as const } : {}),
         ...(shown.primary.kind === 'locate' ? { confirmIcon: 'locate' as const } : {}),
         ...(view.busy || retryEmpty || waiting ? { actionsDisabled: true as const } : {}),
@@ -434,18 +428,14 @@ export function projectSpendCard(
   const film = view.film ?? undefined
   const action = (film && filmConfirmLabel(film, sendable.map((entry) => entry.shot.nodeId!), t))
     ?? confirmAction({ count, single, remaining, video: saysVideo, tiered: Boolean(tier) }, t)
-  const { account, topUp } = funding(asking)
-  const confirm = spendCardConfirm(action, asking, Boolean(tier), money, t)
-  // 钱（统一部分报价规则，与批量条 / 确认卡共用 `priceTotalsForDisplay` + `priceTotalsText`）：
-  // 已知镜价不同、或混有算不出价的镜时折叠明细印每镜价 + 仅含已知项的小计（不写成总价）；全未知（无已知价）整块不印。
-  // 每镜已知那一格就是这一镜发送键上印的那一格（同一个出口 `sendCostText`，逐字相同）；「同价」按印出来的字比。
-  // 本机跑（`kind: 'local'`）已知不要钱，原样交给合计跳过（不计入 `unknownCount` 也不算成 0）。
-  const printed = sendable.map((entry) => {
-    const price = printableCost(entry.facts.price)
-    return price ? sendCostText(price, options.locale, options.unit, t) : null
+  const confirm = spendCardConfirm(action, asking, tier, money, t)
+  const { account, topUp, totals } = confirm
+  // 逐镜沿用发送键的印法，按印出来的字和单位判断是否同价。
+  const printed = tier ? [] : asking.map(({ price }) => {
+    const cost = printableCost(price)
+    return cost ? sendCostText(cost, options.locale, options.unit, t) : null
   })
   const known = printed.filter((item): item is NonNullable<typeof item> => item !== null)
-  const totals = spendCardTotals(asking)
   const uniformKnown = known.length > 0 && known.every((item) => item.text === known[0]!.text && item.unit === known[0]!.unit)
   const showPerItem = !tier && totals.subtotals.length >= 1 && (totals.unknownCount > 0 || !uniformKnown)
   const subtotalPrinted = showPerItem

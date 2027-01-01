@@ -1,4 +1,4 @@
-// 助手看过画布，改那一镜一次就写进去（nomi-collab #634）。
+// 助手看过画布，改那一镜一次就写进去。
 // 看和改走同一本「看过」账：`look_at_canvas` 真工具 → 模型真收到那段字（modelInput）→ `update_shots` 真工具落进文稿。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

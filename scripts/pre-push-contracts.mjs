@@ -26,6 +26,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
+import { prMergeBase } from './check-fresh-base.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
@@ -241,13 +243,15 @@ function git(args, cwd = repoRoot) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
-/** origin/main...HEAD 的改动路径（-z，非 ASCII 路径不被转义）；取不到 = null。 */
-export function changedFiles() {
+/** 分流时才知道真正的目标，按同一个起点挑门、查画板、判正文。 */
+export function pushComparison(cwd, head, target) {
   try {
-    const base = git(['merge-base', 'HEAD', 'origin/main']).trim()
-    return git(['diff', '-z', '--name-only', '--no-renames', base, 'HEAD']).split('\0').filter(Boolean)
-  } catch {
-    return null
+    const base = prMergeBase(cwd, head, target)
+    const files = gitPaths(['diff', '--name-only', '--no-renames', base, head], { cwd })
+    return { base, files }
+  } catch (error) {
+    if (target) throw error
+    return { base: null, files: null }
   }
 }
 
@@ -477,8 +481,14 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     try { stdinText = fs.readFileSync(0, 'utf8') } catch { stdinText = '' }
   }
   const inMain = (sha) => { try { git(['merge-base', '--is-ancestor', sha, 'origin/main']); return true } catch { return false } }
-  const files = changedFiles()
-  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot, changedFiles: files })
+  const comparisons = new Map()
+  const compare = (target) => {
+    if (!comparisons.has(target)) comparisons.set(target, pushComparison(repoRoot, headSha, target))
+    return comparisons.get(target)
+  }
+  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, {
+    remoteUrl: argv[1], cwd: repoRoot, changedFiles: (target) => compare(target).files,
+  })
   if (!decision.check) {
     console.error(`[pre-push] 跳过：${decision.reason}`)
     return 0
@@ -489,7 +499,18 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 1
   }
 
-  if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
+  const pr = decision.draft ? null : resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
+  // 手动提供的正文不能替换这次实际推往的远端分支目标。
+  const target = decision.pullRequest?.baseRefOid ?? decision.baseRefOid ?? pr?.baseRefOid
+    ?? (hooked ? undefined : process.env.PR_JUDGEMENT_BASE_REF || undefined)
+  let comparison
+  try { comparison = compare(target) } catch (error) {
+    console.error(`[pre-push] BLOCKED：${error.message}`)
+    blockContext.gates = ['pre-push:push-refs']
+    return 1
+  }
+  const { base, files } = comparison
+  if (files === null) console.error('[pre-push] 算不出与目标分支的差异（本地没有 origin/main？）——全部门岗都跑')
   const draft = decision.draft ? draftPlan(files) : null
   const selected = new Set(draft?.selected ?? [...selectGates(files), ...BODY_GATES])
   if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、体积、框架、自写登记、测试文案与类型、应用导入、分层、控件与助手工具；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
@@ -510,6 +531,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
           const gateEnv = gate.name === 'check:filesize' && files !== null
             ? { NOMI_FILESIZE_PATHS: JSON.stringify(changed) }
             : {}
+          if (gate.name === 'check:board-parity' && base && !commandArgv.includes('--test')) commandArgv.push('--base', base)
           const partial = decision.draft && gate.name === 'check:test-waits' && !commandArgv.includes('--test') && useChangedWaits(files)
           last = await runNode(partial ? [...commandArgv, '--changed'] : commandArgv, gateEnv, { name: gate.name })
           if (last.status !== 0) break
@@ -540,7 +562,6 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   // 优先复用分流时查到的正式请求，显式给的正文、文件或编号仍优先。推送档只提醒独立验收的报告链接。
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
   if (bodyGates.length) {
-    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
     if (!pr.available && (pr.required || !hooked)) {
       // 指定了来源却读不了 / gh 超时，或手动重跑却拿不到正文：明确报错退出，不能当「查过了」
       console.error(`[pre-push] BLOCKED：取不到 PR 正文：${pr.reason}。手动跑请给 NOMI_PR_BODY 或 NOMI_PR_BODY_FILE，或先写好 .tmp-pr-body.md`)
@@ -548,7 +569,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       return 1
     }
     const args = [path.join(repoRoot, 'scripts/check-pr-judgement.mjs')]
-    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push' }
+    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push', PR_JUDGEMENT_HEAD_REF: headSha, PR_JUDGEMENT_BASE_REF: base ?? '' }
     if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       args.push('--pr')

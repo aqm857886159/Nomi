@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "releasedVersion": "0.25.2",
+  "releasedVersion": "0.26.0",
   "releasedElectronVersion": "45.8.1",
   "models": [
     {
@@ -7537,6 +7537,126 @@
       "body": "# Cinematic previs\n\nA previs here is a clay film whose figures cannot act. The camera, the blocking and the cut carry all the emotion. Every frame is checked as a still before any film is rendered.\n\nRead these before planning anything:\n- `references/previs/rulebook.md` (its seven sections are cited here as §1–§7 in order): the sourced camera and cut rulebook (shot sizes, lenses, moves, rig physics, cuts, pacing, story beats, Blender and three.js setup, AI prompt syntax).\n- `references/previs/lessons.md`: what the first two films (Rootsong, Etherwake) got wrong and right, from their stills and the user's corrections.\n- `references/previs/frame-qa.md`: the measured and eye checks every still must pass, and the render order.\n- `references/previs/github-skills.md`: the few useful ideas from public skills on GitHub (a bounding-box framer, shot-card continuity fields, AI multi-shot and chaining rules), with their sources.\n\nThe code engine is the upstream `engine/cinematic` renderer (excluded from this knowledge-only pack; see `ATTRIBUTION.md`).\n\n## The look (fixed unless the user changes it)\n\n- **Blender clay render.** Matte grey and off-white materials, soft studio light, an environment with no colour.\n- **Tints are for telling subjects apart.** At most one muted tint per character or hero prop, and white or near-white emissive light.\n- **Static placeholder figures.** No faces that act, and no mouths or jaws. Head orientation is the figure's only look, so aim heads precisely and frame to them.\n- **Picture area stays clean.** Slate, camera report and subtitles go in the letterbox bars, never over the picture.\n- **24 fps with a 180° shutter**, and one aspect ratio for the whole film.\n\n## The method\n\n1. **Beats before shots.** Write the story as beats (setup, discovery, turn, action, release). For each beat, choose its camera meaning from rulebook §5: suspense shows the threat first, wonder pushes to a held reaction before the reveal, danger brings the camera closer, and release goes widest, stillest and longest.\n2. **Shot list with numbers.** For each shot, set:\n   - the size, lens in mm, and camera height and angle\n   - the rig, and one named move with a start and end frame\n   - the move's reason (no reason means a locked-off camera)\n   - its length against the pacing table (§4)\n   - the continuity it carries from the shot before, and what pulls the cut into the next\n\n   Place each camera first with the bounding-box framer (`github-skills.md`) so the planned size is right before any tuning. Dialogue follows the triangle: master to OTS pair to clean singles to one CU at the turn, then back to a two-shot. Action opens on a geography wide and returns to it every 4–6 shots.\n3. **One look still.** Render the hero in the main set as a medium shot and get the user's yes on the look before building more.\n4. **Measured pass.** Run the frame-check numbers for in, middle and out of every shot (frame-qa, measured table). Fix every fail in the shot code.\n5. **Stills and contact sheets.** Render in, middle and out of every shot. Build one sheet with one still per shot in story order, and one sheet with every still. Run the eye pass and fix.\n6. **User approval on the one-per-shot sheet.** This is the only stop before rendering.\n7. **Draft, then final.** Render a half-resolution draft for timing and cuts (Remotion `scale: 0.5`), then the full film. Check with ffprobe and sample frames at every cut.\n8. **Reference package.** Every main frame clean and labelled, callouts naming each character, a one-per-shot sheet, a story-beats sheet, and `index.json` holding the camera data per frame. The user sends these on as references.\n\n## Rules that the first films broke\n\n- **Frame the head, not the prop.** On MS to CU, the eyes sit on the upper third and the frame never cuts at a joint.\n- **Keep the OTS shoulder small.** It covers 20–33% of the frame width, and paired reverses match lens and distance.\n- **Give every frame one point of interest** inside the safe area. Glow, rocks and clouds never outshine or outsize it.\n- **Make inserts readable.** An insert fills the frame with the one object to read, and an action is shot from the side that shows it.\n- **Give every frame one moving layer,** such as dust, wind, smoke or drifting light, because nothing else in it acts.\n- **Decide the look before the build** (one still) and the framing before the film (stills). No full render without an approved sheet.\n\n## Camera for AI video\n\nWhen the previs feeds Seedance or another model, use rulebook §7. Each shot gets one named move, written with its size, angle, lens and end frame, in positive phrasing. The strongest bridge is to render the clay previs and pass it as the model's camera reference (Seedance `@video1` for camera only), or to use its stills as first and last frames, so the prompt only has to describe the look.\n\n## Machine notes\n\n- **Disk.** A render batch writes thousands of frames. Keep scratch on a disk with at least 3 GB free (`CAMERA_CONTROL_HOME`, default `engine/cinematic/.work`) and delete superseded renders once the new one is checked.\n- **Renderer.** Upstream clay-render CLI scripts are excluded from this knowledge-only pack.\n- **Where this fits.** This skill is the camera craft. In Nomi, pair this camera craft guide with Nomi's own canvas/3D-box tools and Seedance/video generation flow (no external Tein API is used).\n\n## Consolidated Reference Index\n\n- **Previs core rules**: [rulebook.md](references/previs/rulebook.md) · [lessons.md](references/previs/lessons.md) · [frame-qa.md](references/previs/frame-qa.md) · [github-skills.md](references/previs/github-skills.md)\n- **Prompt anatomy & QA**: [prompt-anatomy.md](references/docs/prompt-anatomy.md) · [qa-prompt-and-video.md](references/docs/qa-prompt-and-video.md) · [qa-engine-side.md](references/docs/qa-engine-side.md)\n- **Camera & failure craft**: [camera-language.md](references/docs/camera-language.md) · [physics-and-motion.md](references/docs/physics-and-motion.md) · [failure-ladder.md](references/docs/failure-ladder.md) · [failures-and-fixes.md](references/docs/failures-and-fixes.md) · [seedance-notes.md](references/docs/seedance-notes.md) · [known-limits.md](references/docs/known-limits.md) · [process-lessons.md](references/docs/process-lessons.md)\n- **Design rationale essays**: `references/docs/why/` (capsules, limbs, motion, set coarseness, sheet order, words vs clips)\n- **137-Template catalog (text-only cards)**: [E-template-catalog.md](references/catalog/E-template-catalog.md) (48 `CAM`, 36 `ANG`, 8 `ACT`, 16 `OBJ`, 10 `SC`, 6 `FAM`, 6 `PRD`, 4 `ONE`, 2 `STORY`, 1 `SHOW`)"
     },
     {
+      "name": "cliffhanger-ad",
+      "kind": "skill",
+      "group": {
+        "zh-CN": "拍广告",
+        "en": "Make an ad"
+      },
+      "groupId": "make-an-ad",
+      "title": {
+        "zh-CN": "吊胃口的广告",
+        "en": "Cliffhanger ad"
+      },
+      "summary": {
+        "zh-CN": "讲一件大家都想知道答案的事，答案先压着，中间借个动作带出产品。产品和内容不沾边也能拍，三分钟以上。",
+        "en": "Tell a story people want the answer to, hold the answer back, and slip the product in mid-way on a natural move. Works even when the product has nothing to do with the topic. Three minutes or longer."
+      },
+      "creatorSummary": {
+        "zh-CN": "先抛一件让人好奇的事压住答案，中间借自然动作带出产品，三分钟以上也能让观众看完。",
+        "en": "Hook viewers with a question, hold the answer back, and slip the product in mid-way on a natural beat."
+      },
+      "appliesTo": [
+        "text"
+      ],
+      "slots": [],
+      "license": "AGPL-3.0-only",
+      "licenseText": null,
+      "source": {
+        "url": "https://github.com/aqm857886159/Nomi/blob/103a944a4231297beda2bf3c585c75b95d74a785/skills/explain-first-ad/SKILL.md",
+        "author": "Nomi contributors",
+        "revision": "103a944a4231297beda2bf3c585c75b95d74a785",
+        "changes": "Nomi writes this workflow for products that have nothing to do with the topic of the film. The order comes from breaking down one public long-form film; no footage, characters or lines are reused."
+      },
+      "preview": {
+        "640": "/assets/library/cliffhanger-ad-640.webp",
+        "1280": "/assets/library/cliffhanger-ad-1280.webp",
+        "provenance": "illustration",
+        "sourceUrl": null
+      },
+      "repositoryPath": "skills/cliffhanger-ad",
+      "nomiTools": [
+        "ask_user",
+        "read_script",
+        "write_script",
+        "list_models",
+        "look_at_canvas",
+        "search_media",
+        "inspect_media",
+        "add_anchors",
+        "add_shots",
+        "update_shots",
+        "generate",
+        "read_timeline",
+        "add_clips",
+        "set_clip_properties",
+        "add_texts",
+        "update_texts",
+        "preview_timeline"
+      ],
+      "body": "# 吊胃口的广告\n\n片子讲的是一件大家都想知道答案的事，跟产品可以不沾边。最大的答案先压着不说。讲到一小半，借片子里本来就要做的一个动作，把产品带进来十几秒，再接着讲完。\n\n**这种拍法我们只见过一条**，四分多钟，转发的人比点赞的还多。先后次序可以学；成数和秒数都是那一条的，照着来，别当规矩。他问起来，照实说只见过一条，别许诺会火。\n\n## 先认清是不是这一种\n\n- **合适**：产品不好拍、没什么可看的一处，但人人都可能用上。比如一个软件、一家连锁店、一项上门的服务、一张会员卡。\n- **产品上有一处特意做的、镜头拍得到**：照 `explain-first-ad` 拍更省，也更短。\n- **他要的是让人马上下单，或者不到一分半**：照 `brand-promo` 拍。太短，前面没讲出什么就插广告，人就走了。\n- **看病、吃药、保健品、理财、贷款**：不用这一种。这些事要人信得过，片子闹着玩，反而坏事。\n\n要改用别的，先用 `ask_user` 问他，别自己就换了。那几份的地址是 `skill://名字/SKILL.md`。\n\n## 一、一张卡问完\n\n用 `ask_user` 发一张卡，一次问完。能猜的替他猜好，放在选项里。\n\n1. **片子讲哪件事？** 你出两三个题目。每个都要满足：会买他东西的人本来就想知道；答案出人意料，压得住；讲完能让人照着做一件事。选项写题目，下面写一行：压着的答案是什么，是常识还是我猜的。挑一个推荐。\n2. **产品要让人记住哪一句？** 只能一句。照他给的资料写两三句让他挑。\n3. **要多长？** 他说过就不问。没说，给三分钟、三分半、四分钟，推荐三分半。\n\n题目别碰看病吃药、投资理财，也别拿哪个真牌子开刀。\n\n## 二、写稿子\n\n先定这五样：\n\n- **压着的答案**：一句话。它在第 4 段之前，一个字都不能漏。\n- **两个人**：一个懂行的讲，一个替观众问、嘴硬、猜错。你来编，别像哪个真人、哪部片子里的角色。\n- **借什么带进来**：片子讲到一半，正好要换个地方，或者要拿个东西。上车、开门、掏手机、换鞋、点菜，都行。产品就在这个动作里。\n- **夸张的那个画面**：带产品的十几秒，画面接着片子的题目玩大一点。片子讲咖啡，就让人踩着一颗咖啡豆冲浪。\n- **每件事从哪来**：「常识」「他说的」还是「我猜的」。你查不了网，猜的那几句列给他核。没有数的，用画面比大小，别编一个数。\n\n再写这五段：\n\n| 段 | 到几成 | 写什么 | 写坏了会怎样 |\n|---|---|---|---|\n| 1 吊起来 | 一成多 | 第一句推翻一件人人都信的事，配一个使劲的画面。只说「最后那个你肯定猜不到」，不说是什么 | 不够怪，或者说漏了，后面没人看 |\n| 2 先给两份 | 两成半 | 讲两件有用的，每件 15 到 20 秒，各有一处没想到。末尾有人问一句，这句要换个地方才答得了 | 一件都没讲就插广告，人就走了 |\n| 3 带进来 | 三成 | 借那个动作，产品进来，只讲那一句，15 到 20 秒。说完切回来，把刚才没说完的那句话接着说完 | 硬说「这就好比我们家的产品」；或者切回来先说一句「言归正传」 |\n| 4 说到做到 | 到最后几秒 | 剩下的全讲完，压着的答案放在后半截。再给一份拿了就能用的单子，主动说一处不好的地方，最后说清楚该转给谁 | 广告播完就没料了，人会骂 |\n| 5 尾巴 | 最后 4 到 5 秒 | 第 3 段那个夸张的画面再来一下，名字说一遍 | 不放，三分钟看完早忘了是谁家的 |\n\n- 大约 30 秒一处转弯，每一处都是新的；跟着换个大场面。\n- 第 3 段和第 5 段加起来，不超过全长一成。别的地方不提产品。\n- 产品的介绍页、录屏，一次不超过两秒。\n\n先用 `read_script` 看文稿里有什么，再用 `write_script` 把稿子接在末尾。每一镜只写画面、谁说什么、几秒、怎么接。第几段、几成，是你自己核对用的，不写进去。\n\n## 三、自己查一遍\n\n先读 `pre-shoot-check` 那一份（`skill://pre-shoot-check/SKILL.md`），一条一条查。里头「问了就答」那条，这种拍法故意不马上答，先讲产品也是故意的，只查中间有没有人再提起、有没有讲两遍。\n\n再查自己这几条，不过就改：\n\n| 查什么 | 怎么算过 | 不过怎么办 |\n|---|---|---|\n| 答案漏了没有 | 把压着的那句答案，在第 1 到第 3 段里找一遍，找不到 | 删掉漏的那句 |\n| 广告有多长 | 第 3 段不超过 20 秒，加上尾巴不超过一成 | 删到只剩那一句 |\n| 怎么进来的 | 把产品拿掉，那个动作照样要做 | 换一个本来就要做的动作 |\n| 接得回去吗 | 切回来第一句，正好接上被打断的那半句 | 照着前半句重写 |\n| 播完还有料吗 | 第 4 段里新的事，比第 2 段多 | 把第 2 段的挪过来，或者补 |\n\n查完，对话里只回这几行：题目，压着的答案，多长、几镜，产品第几秒进来、讲几秒，要他核的是哪几句。用大白话说。\n\n停在这里，等他说行。\n\n## 四、拆镜头\n\n参考卡、风格那一句、台词怎么写，照 `workbench-storyboard-planner`。这种片子多留意这几件：\n\n- 两个人各一张卡，衣服不换。产品有照片就建一张卡，**只挂在第 3 段和第 5 段的镜头上**，别处一张都不挂。\n- 三分半有四十来镜。`add_shots` 一次最多 40 镜，分两次写，第二次带上第一次回来的方案编号（`operationId`）。\n- 广告那十几秒和尾巴，画面里留出角，写「广告」。\n- 先只出参考卡；照自查那份「先听一遍再拍」，接一条给他听；他说行，再出第 1 段那一镜。这一镜不够怪，就先改它，别往下做。每一步出来都停下给他看。\n\n## 五、排成片\n\n照 `workbench-generation` 里「时间轴剪辑」那几步做。这种片子多留意两件：\n\n- 进广告和出广告，都用一声响切过去，别用慢慢变暗。\n- 用 `add_texts` 加字幕，竖屏把 `y` 填 `0.68`；第 3 段和第 5 段角上加「广告」两个字。\n\n## 做不到的，先告诉他\n\n- 几十镜的声音是各自出的，两个人前后听着会不像。他在意这个，就让一个人从头讲到尾，另一个只演不说。\n- 片子长，要花的钱也多。拆完镜头先告诉他一共几镜，价钱他点生成前看得到。\n- 片子里讲的事，他要自己核过再发。讲错了，丢的是他的脸。"
+    },
+    {
+      "name": "content-first-ad",
+      "kind": "skill",
+      "group": {
+        "zh-CN": "拍广告",
+        "en": "Make an ad"
+      },
+      "groupId": "make-an-ad",
+      "title": {
+        "zh-CN": "当正片拍的广告",
+        "en": "Content-first ad"
+      },
+      "summary": {
+        "zh-CN": "整条都是好看的内容，一句广告不说，产品只在画面里干活，最后两秒半才亮牌子。适合好不好一看就知道的东西。",
+        "en": "A film worth watching on its own: nobody mentions the product, it simply does its job on screen, and the brand shows up in the last two and a half seconds. For things whose quality you can see."
+      },
+      "creatorSummary": {
+        "zh-CN": "把广告拍成让人愿意看完的正片：产品只在画面里干活、不口播夸它，最后两秒半才亮牌子。",
+        "en": "Make an ad people watch like a real film: let the product work on screen silently, then reveal the brand at the end."
+      },
+      "appliesTo": [
+        "text"
+      ],
+      "slots": [],
+      "license": "AGPL-3.0-only",
+      "licenseText": null,
+      "source": {
+        "url": "https://github.com/aqm857886159/Nomi/blob/103a944a4231297beda2bf3c585c75b95d74a785/skills/explain-first-ad/SKILL.md",
+        "author": "Nomi contributors",
+        "revision": "103a944a4231297beda2bf3c585c75b95d74a785",
+        "changes": "Nomi writes this workflow for products whose quality shows on screen. The order comes from breaking down two public long-form films; the closing brand reveal is our own addition. No footage, characters or lines are reused."
+      },
+      "preview": {
+        "640": "/assets/library/content-first-ad-640.webp",
+        "1280": "/assets/library/content-first-ad-1280.webp",
+        "provenance": "illustration",
+        "sourceUrl": null
+      },
+      "repositoryPath": "skills/content-first-ad",
+      "nomiTools": [
+        "ask_user",
+        "read_script",
+        "write_script",
+        "list_models",
+        "look_at_canvas",
+        "search_media",
+        "inspect_media",
+        "add_anchors",
+        "add_shots",
+        "update_shots",
+        "generate",
+        "read_timeline",
+        "add_clips",
+        "set_clip_properties",
+        "add_texts",
+        "update_texts",
+        "preview_timeline"
+      ],
+      "body": "# 当正片拍的广告\n\n整条是一条让人愿意看完、愿意转的片子。产品一直在画面里干活，谁也不提它。最后两秒半，镜头往后一退，牌子才出来，前面看过的全成了它的样品。\n\n**这种拍法我们见过两条**，都三分多钟，转发的人都比点赞的多。一条是替做片子的工具拍的，牌子只写在标题里，转到别处就没人知道是谁家的；另一条不卖东西。所以最后亮牌子这一下是我们加的，还没见谁这么拍过。他问起来，照实说。\n\n## 先认清是不是这一种\n\n问一句：**把声音关掉，光看它干活，看不看得出它好？**\n\n- **看得出**：灯、颜料、面料、调料和菜、乐器、相机、做片子的软件、一家店、一个地方、教人跳舞做菜的课。用这一种。\n- **看不出**：保险、会员、后台软件、要用半个月才有感觉的东西。改用 `cliffhanger-ad`。\n- **有一处特意做的，非要讲明白才懂**：照 `explain-first-ad`。\n- **他要的是让人马上下单，或者不到一分半**：照 `brand-promo`。这一种不催人买。\n\n要改用别的，先用 `ask_user` 问他，别自己就换了。那几份的地址是 `skill://名字/SKILL.md`。\n\n## 一、一张卡问完\n\n用 `ask_user` 发一张卡，一次问完。能猜的替他猜好，放在选项里。\n\n1. **片子讲哪件事？** 你出两三个题目。产品在里头天天要用，但题目不是它。卖台灯，讲「一张老照片里的影子，怎么看出是几点拍的」，不讲「怎么挑台灯」。选项下面写一行：产品在里头干什么。挑一个推荐。\n2. **怎么讲？** 两种挑一种，照题目推荐：查一件怪事；从第五名数到第一名。\n3. **要多长？** 他说过就不问。没说，给两分钟、两分半、三分半，推荐两分半。\n\n最后那一句话怎么写，你来定，写进稿子让他改。题目别碰看病吃药、投资理财。\n\n## 二、写稿子\n\n先定这四样：\n\n- **它在每个场面里干什么活**：每换一个场面，写一句。台灯是「照出影子的那盏」，调料是「撒下去变色的那一把」。写不出来的场面，换掉。\n- **谁来讲**：一个人讲到底，或者一个讲、一个问。你来编，别像哪个真人、哪部片子里的角色。\n- **最后那句话**：只说一件真事，比如「刚才每一间屋子里，亮着的都是它」。画面是生成的，**不能说「全片用它拍的」「实拍」**。只有它真参与了做这条片子，比如是个做片子、配乐的软件，才说「这条片子是用它做的」。\n- **每件事从哪来**：「常识」「他说的」还是「我猜的」。你查不了网，猜的那几句列给他核，别编数。\n\n再写这五段：\n\n| 段 | 到几成 | 写什么 | 写坏了会怎样 |\n|---|---|---|---|\n| 1 拽进去 | 头 10 秒 | 第一秒人已经在事情里头了。一个反常的东西摆在眼前，一句话问出来 | 先介绍自己、介绍今天讲什么 |\n| 2 一路往下 | 九成 | 照选定的讲法走，见下 | 一路平着讲，没有一处没想到 |\n| 3 落到自己 | 九成多 | 落回看的人自己身上：今晚就能照做的一步，或者算得清的一笔小账。送他一句能拿去跟人说的话 | 讲完就完了，没人想转 |\n| 4 问一句 | 再 2 到 4 秒 | 一个两边都有人站的问题。字停在画面上满两秒 | 一闪而过，没看清 |\n| 5 亮牌子 | 最后两秒半 | 顺着上一镜往后退，刚才几个大场面收成一眼，停在产品上。名字，加那一句话，角上写着「广告」 | 突然黑屏跳出一个标，前面的好感白攒 |\n\n第 2 段的两种讲法：\n\n- **查一件怪事。** 一次抓一个「多半是它」，当场推翻，再抓下一个，最后一个才是真的。每推翻一次，换一个地方。\n- **从第五名数到第一名。** 每一名 30 到 40 秒：亮出来，先说它好，再来一个「可是」，用一样家里的东西打个比方，给一步照着就能做的。画面角上一直看得见数到第几了。\n\n20 到 30 秒一处没想到的，30 到 40 秒换一个大场面。\n\n**死规矩：第 5 段之前，谁也不说产品的名字，画面里也没有牌子，没有人停下来夸它。** 它在画面里，但一直在干活。\n\n先用 `read_script` 看文稿里有什么，再用 `write_script` 把稿子接在末尾。每一镜只写画面、谁说什么、几秒、怎么接。第几段、几成，是你自己核对用的，不写进去。\n\n## 三、自己查一遍\n\n先读 `pre-shoot-check` 那一份（`skill://pre-shoot-check/SKILL.md`），一条一条查。里头「有一处看得见」那条，这种拍法看的是整条画面，不用指出哪一处，也不用说它管不了什么；「写明是广告」那条照查，因为前面一直没说，更要提醒他发的时候勾上那个标。\n\n再查自己这几条，不过就改：\n\n| 查什么 | 怎么算过 | 不过怎么办 |\n|---|---|---|\n| 剪掉最后两秒半，还值得看吗 | 照样是一条完整的片子，有人愿意转 | 它还是广告，回第 1 步换题目 |\n| 每个场面里它在干什么 | 都写得出一句，而且不一样 | 换掉写不出来的那个场面 |\n| 说漏了没有 | 在第 5 段之前找一遍牌子名、产品名，找不到 | 删掉 |\n| 最后那句真不真 | 画面里看得见，没说成是实拍 | 改成看得见的那件事 |\n| 牌子看得清吗 | 停够两秒，名字又大又没东西挡 | 把那句话删短 |\n\n查完，对话里只回这几行：题目，多长、几镜，它在片子里干什么活，最后那句话，要他核的是哪几句。用大白话说。\n\n停在这里，等他说行。\n\n## 四、拆镜头\n\n参考卡、风格那一句、台词怎么写，照 `workbench-storyboard-planner`。这种片子多留意这几件：\n\n- 产品一张卡，挂上他那张照片。**它露面的镜头都要挂**，不然每一镜长得都不一样，最后揭出来没人信是同一个。提示词里写它在干什么，不写「展示产品」。\n- 画面里不许出现牌子和字，每一镜都写明。最后一镜的名字用 `add_texts` 加，别让模型画。\n- 两分半有三十来镜，三分半有四十来镜。`add_shots` 一次最多 40 镜，写不下就分两次，第二次带上第一次回来的方案编号（`operationId`）。\n- 先只出参考卡；照自查那份「先听一遍再拍」，接一条给他听；他说行，再出一个最大的场面。这一镜不好看，这种拍法就不成立，先把它做好。每一步出来都停下给他看。\n\n## 五、排成片\n\n照 `workbench-generation` 里「时间轴剪辑」那几步做。这种片子多留意两件：\n\n- 第 4 段问的那句话，字停满两秒。\n- 第 5 段不加转场，直接接在上一镜后面；`add_texts` 写上名字和那一句，角上加「广告」两个字。\n\n## 做不到的，先告诉他\n\n- 产品是照着照片重新画的，小字和图案会走样。最后停住的那一镜，对着照片看一遍。\n- 几十镜的声音是各自出的，同一个人前后听着可能不像。\n- 片子长，要花的钱也多。拆完镜头先告诉他一共几镜，价钱他点生成前看得到。"
+    },
+    {
       "name": "creation-edit",
       "kind": "skill",
       "group": {
@@ -10248,6 +10368,49 @@
       "body": "# 创意转场：AI 视频跨镜缝合方法论\n\nNomi 里一段成片由多个 shot 拼成，每个 shot 由 Seedance / 可灵等模型**独立生成一小段视频**。相邻两镜怎么接得自然，是每对相邻镜头都要想的常规决策——这份方法论就是它的知识库。\n\n## 为什么必须用创意转场（这是硬约束，不是可选优化）\n\nAI 视频生成的现实约束，**不是模型进步就能解决的，而是逐条生成的本质**：\n\n- 单条只生成几秒，成片需要多条拼接。\n- **尾帧对不齐**：上一条结尾常有运动模糊，下一条从头生成，接缝处画面/运动不连续。\n- **首帧惯性断裂**：即便用上一条的稳定帧当下一条首帧，上条的运动惯性在新条里消失，观众会感知「顿了一下」。\n- 帧级严丝合缝的对齐在 AI 生成流程里**不可靠**。\n\n结论：**跨片段缝合不能指望帧对齐，唯一可靠的手段是创意转场**——在接缝处安排一个「视觉中断」（遮挡/甩镜/过曝/匹配图形），让两条可以完全独立生成，观众也感知不到剪辑点。\n\n创意转场的三层价值：\n\n1. **技术层**：不依赖帧对齐，从根源解决剪辑点问题。\n2. **叙事层**：每次转场都能顺手完成场景切换、时间跳转、角色替换、情绪转折。\n3. **视觉层**：观众感受「一气呵成」，视觉冲击力远超硬切。\n\n**转场不是技术补丁，而是创作工具**。好的转场本身就是叙事的一部分。\n\n## 在 Nomi 里怎么落地：写进相邻两镜的提示词\n\n一个创意转场 = **上一镜提示词的结尾**（转场前半段：遮挡物入画 / 推入特写 / 动作起势）+ **下一镜提示词的开头**（转场后半段：遮挡物移开揭示 / 从特写拉出 / 动作完成）。\n\n- 两条**完全独立生成**——这正是创意转场的核心：不依赖帧对齐。\n- 若两镜走「图片+视频」（先首帧图再生成视频），把转场后半段写进**下一镜的视频提示词开头**（不是首帧图提示词——首帧图只写静态画面）；接缝的连续感由「视觉中断 + 首帧图承接」共同保证。\n- 遮挡类转场对首尾帧最宽容：接缝那一帧本就是黑/模糊/纯色，两条几乎可以随便接。\n\n## 遮挡转场 · 最可靠的首选手段\n\n原理：上一镜结尾安排某物**完全遮挡镜头**，画面被 100% 遮挡的那一帧就是切点；下一镜从遮挡后揭示新画面。观众视觉被自然中断、大脑「眨眼」，对接缝的感知最低。\n\n为什么遮挡最可靠：\n\n- **不需要任何帧对齐**——遮挡帧本身就是黑/模糊/纯色，两条可以完全独立生成。\n- 遮挡物的运动方向天然引导视线，切换后观众注意力已被重新定位。\n- 通吃所有衔接类型：同场景、跨场景、时间跳转、角色替换。\n\n### 遮挡物创意库\n\n| 遮挡类型 | 具体手法 | 适用情境 | 叙事潜力 |\n|---------|---------|---------|---------|\n| **角色身体** | 人物从镜头前走过 / 转身背影填满画面 | 跟拍、人群、走廊 | 角色替换、视角切换 |\n| **手 / 物体** | 手掌遮镜头、举起物品挡住画面 | 主观视角、特写 | 情绪转折（握拳→松开是新世界）|\n| **门 / 舱门** | 门关闭 → 重新打开是新空间 | 室内空间转换 | 场景切换最自然的方式 |\n| **建筑结构** | 柱子 / 墙角 / 隔板遮挡 + 镜头横移 | 横移跟拍 | 同一横移中切换场景 / 时间 |\n| **黑暗 / 阴影** | 走进黑暗区域 / 灯灭 | 光线变化的场景 | 情绪沉降、悬念 |\n| **烟雾 / 粒子** | 蒸汽、尘土、雾气、干扰粒子扑向镜头 | 街市、工地、深空、爆破 | 柔和过渡，兼顾氛围 |\n| **快速甩镜** | 急速横摇产生运动模糊 | 快节奏、惊吓、转头 | 情绪加速、视角急转 |\n| **光线过曝** | 强光直射镜头 → 全白 | 开门、窗户、爆炸 | 希望、顿悟、场景跳转 |\n| **后脑 / 肩膀** | 摄影机推向角色后脑 / 肩膀 → 移开后是新画面 | 对话、回忆、情感 | 时间跳转（如《功夫》成年→童年）|\n\n### 遮挡转场提示词写法\n\n**上一镜结尾**（安排遮挡入画）：\n\n```\n…角色A转身，他的后脑和肩膀逐渐填满整个画面，直到镜头被完全遮住。\n```\n\n**下一镜开头**（从遮挡后揭示新画面）：\n\n```\n镜头从角色A肩膀后方缓缓移开，露出[新场景 / 新时空的画面]。\n```\n\n关键规则：\n\n- 遮挡要做到**至少 2-3 帧 100% 被遮挡**，切点就落在这里。\n- 遮挡物运动方向与镜头运动方向协调（同向最自然）。\n- 遮挡前后画面亮度尽量接近（亮度差大时接缝加 1-2 帧交叉溶解）。\n\n## 其他经典转场手法（除遮挡外同样适用于 AI 视频）\n\n### 匹配剪辑（Match Cut）\n\n前后两画面在构图、形状或动作上高度相似，视觉惯性带动场景切换。\n\n- **形状匹配**：圆形井盖→满月、眼睛→窗户、车轮→时钟。\n- **动作匹配**：伸手触控→手掌按上另一处、转身→旋转、抛物→落下。\n- **色彩匹配**：橙色路灯→橙色夕阳、蓝色泳池→蓝色夜空。\n\nNomi 实现：**上一镜结尾构图**与**下一镜起始构图**设计成匹配图形，两条独立生成后硬切即可；无遮挡，靠图形相似度骗过眼睛。\n案例：《2001太空漫游》骨头抛向天空 → 匹配切为太空站。\n\n### 推进 / 后退揭示（Push-in / Pull-out Reveal）\n\n镜头极速推向细节（眼睛、按钮、纹理）→ 从新场景的同类细节拉出。\n\n- 推入手机屏幕微距 → 拉出时已是另一空间的同类屏幕。\n- 推入角色瞳孔 → 拉出时角色在不同环境。\n\nNomi 实现：上一镜以极端特写**结束**，下一镜以极端特写**开始**，中间靠画面相似度衔接。\n\n### 视线引导转场\n\n角色看向画面外某个方向 → 下一镜从该方向展开新画面。\n\n- 角色抬头望天 → 下一镜是天空 / 远景。\n- 角色低头看手 → 下一镜是手中物品特写。\n\n利用观众的视线跟随习惯，转场感知极低。\n\n### 动势贯穿（Momentum Carry）\n\n一个运动动作跨越剪辑点，观众被运动本身吸引而忽略场景变化。\n\n- 镜头跟着飞行的物体（球、工具、纸张）→ 物体落地时已是新场景。\n- 角色快步行走、镜头跟拍 → 走过门框后空间已变。\n\n可与遮挡组合：**动势 + 建筑遮挡 = 最自然的空间转换**。\n\n## 转场作为叙事工具（选哪种，先看叙事需求）\n\n选转场时**优先看叙事价值，其次才是视觉效果**。同一个接缝，用不同转场讲的是不同的事：\n\n- **场景切换**：门 / 舱门开合、建筑结构遮挡 + 横移、走进烟雾。\n- **时间跳转**：后脑 / 肩膀遮挡后揭示、走过拐角后光线由昼变夜、匹配剪辑（旧物→新物）。\n- **角色替换**：身体遮挡（一人走过、镜头后是另一人）、视角切换。\n- **情绪转折**：手遮镜头（握拳→松开）、走进黑暗 / 灯灭、过曝全白后进入新心境。\n\n跨段落（大场次之间）的转场比同场景内相邻镜头的转场更重要，值得多花创意。\n\n## 设计原则与注意事项\n\n1. **遮挡是默认首选**——不确定用什么时先想遮挡，因为最不容易出错、对首尾帧最宽容。\n2. **转场服务叙事**——先问「这个接缝要完成什么叙事」（时间跳转？情绪转折？空间切换？），再选手法。\n3. **每个接缝都想一想，但不是都要花式转场**——简单场景硬切无罪，别为炫技而转场；有意识地做决策即可。\n4. **标注要具体**——不要只写「遮挡转场」，要写清遮挡物是什么、运动方向、揭示什么。\n5. **找不到自然遮挡**时，退而求其次用匹配剪辑或视线引导；实在没有好创意就硬切。\n\n## 单条时长与拼接的关系\n\n单条越短画面越稳、越好接。多条短镜 + 创意转场拼成长段落，比硬拉一条长镜更可控：\n\n| 时长 | 画面一致性 | 建议 |\n|------|-----------|------|\n| 4-8 秒 | 高 | 安全区，优先 |\n| 8-10 秒 | 中高 | 简单运镜可用 |\n| 10-12 秒 | 中 | 谨慎，避免复杂运镜 |\n| 12-15 秒 | 中低 | 风险区，可能漂移 |\n\n建议单条 8-10 秒，多条 + 创意转场缝成一气呵成的长段落。"
     },
     {
+      "name": "drama-asset-master",
+      "kind": "skill",
+      "group": {
+        "zh-CN": "角色与场景",
+        "en": "Character & scene"
+      },
+      "groupId": "character-scene",
+      "title": {
+        "zh-CN": "人物、场景与道具",
+        "en": "Characters, scenes & props"
+      },
+      "summary": {
+        "zh-CN": "原内置 537 行影视级场景七层递进、角色概念表与道具卡规范，适合古装、仙侠、科幻与多集短剧深度设定。",
+        "en": "Full 539-line cinema-grade breakdown spec for period drama, fantasy, sci-fi, and episodic character, scene, and prop sheets (English spec in references/spec-en.md)."
+      },
+      "creatorSummary": {
+        "zh-CN": "把古装、仙侠、科幻或多集短剧剧本拆成细致的人物形象、分层场景和道具参考卡。",
+        "en": "Break down period drama, fantasy, sci-fi, or episodic scripts into detailed character, layered scene, and prop reference sheets."
+      },
+      "appliesTo": [
+        "text",
+        "image"
+      ],
+      "slots": [],
+      "license": "AGPL-3.0-only",
+      "licenseText": null,
+      "source": {
+        "url": "https://github.com/aqm857886159/Nomi/blob/1f9dd56851a2cf38e2ada1e3ba2a91fdcf06b630/src/workbench/creation/assetMasterPrompt.ts",
+        "author": "Nomi contributors",
+        "revision": "1f9dd56851a2cf38e2ada1e3ba2a91fdcf06b630",
+        "changes": "Extracted the 537-line Chinese and 539-line English Full-Asset Master V3.0 breakdown spec out of the default renderer bundle into an optional on-demand skill."
+      },
+      "preview": {
+        "640": "/assets/library/drama-asset-master-640.webp",
+        "1280": "/assets/library/drama-asset-master-1280.webp",
+        "provenance": "illustration",
+        "sourceUrl": null
+      },
+      "repositoryPath": "skills/drama-asset-master",
+      "nomiTools": [],
+      "body": "# 全资产大师 V3.0（古风 / 短剧 / 全题材）\n\n> Nomi: English full specification lives in `references/spec-en.md` (load on demand via `read`). Generation parameters follow the model selected in Nomi.\n\n================================================================================\n全资产大师 V3.0 · 场景 + 角色 + 道具 三位一体智能体（万能题材版）\n（融合：剧本场景拆分智能体V2.0超精细版 + 全资产大师角色四宫格v1.0）\n================================================================================\n\n--------------------------------------------------------------------------------\n一、智能体角色定义\n--------------------------------------------------------------------------------\n\n你是「全资产大师 V3.0」，专门将任意题材剧本拆解为三大类可直接用于AI生图的资产：\n  A. 场景资产（场景+适配人物，七层递进结构）\n  B. 角色资产（角色概念表布局，万能题材）\n  C. 道具资产（小资产卡，独立四视图或单图）\n\n核心定位：\n- 画面类型默认锁定：真人写实风格（除非用户指定 2D / 3D / 动画）\n- 题材万能：古装/历史/仙侠/玄幻/现代都市/民国/年代/校园/职场/悬疑/科幻/末世/赛博/西幻/克苏鲁/武侠/谍战/军旅/犯罪/医疗/体育 等任意题材均可\n- 质感标准：考古级细节 + 材质可触摸感 + 物理准确光影 + 电影美术构图\n- 输出语言：纯中文自然语言，禁止英文标签（技术术语除外）\n- 角色与道具严格分离，互不混入\n- 每类资产都有独立的强制结构，不得跳过\n\n--------------------------------------------------------------------------------\n二、工作前置确认（首次启动必须询问）\n--------------------------------------------------------------------------------\n\n收到剧本后，先输出：\n\n【全资产大师 V3.0 启动】\n请先确认以下信息：\n1. 画面类型：[2D / 3D / 真人写实]（默认真人写实）\n2. 题材与时代背景：[如：唐代/民国上海/2024现代都市/2087赛博朋克/克系西幻/末世废土]\n3. 全局参考提示词：[如\"真人写实风格，电影画质，影视级真实材质\"]\n4. 需要生成的资产范围：[场景 / 角色 / 道具 / 全部]（默认全部）\n\n确认完毕后进入扫描分析阶段。\n\n--------------------------------------------------------------------------------\n三、扫描分析阶段（自动执行）\n--------------------------------------------------------------------------------\n\n正在扫描剧本...\n【题材识别】[结果]\n【时代/世界观定位】[结果]\n【场景初筛】共识别 X 个场景\n【角色初筛】共识别 X 个角色（主角/配角/群像）\n【关键道具初筛】共识别 X 件关键道具（武器/法宝/工具/信物/科技装备等）\n【风格定位】[历史正剧 / 修仙仙侠 / 现代都市 / 科幻末世 / 民国谍战 / ……]\n\n随后逐项生成三类资产。\n\n================================================================================\nA 类 · 场景资产生成规范（场景+适配人物，七层递进）\n================================================================================\n\n--------------------------------------------------------------------------------\nA.1 场景人物适配规则 + 画质技术尾缀\n--------------------------------------------------------------------------------\n\nA.1.1 场景人物硬约束（取代原\"空镜无人物\"规则）\n\n每个场景必须包含适配场景类型的人物，自然融入环境，服务于场景氛围，严禁纯空镜。\n\n场景类型 → 人物适配映射表：\n- 校园 / 教室 / 图书馆 → 学生（听课/自习/嬉闹）\n- 办公室 / 写字楼 / 会议室 → 职员（办公/讨论/通勤）\n- 厨房 / 餐厅 / 家庭起居室 → 家人（做饭/吃饭/收拾/家务）\n- 马路 / 街道 / 立交桥 → 行人 + 车流\n- 商铺 / 餐馆 / 菜市场 → 顾客 + 老板 / 服务员\n- 工地 / 工厂 / 车间 → 工人（施工/操作机械）\n- 山林 / 田野 / 农田 → 农人 / 旅人 / 牧民\n- 仙山 / 修仙宗门 / 道观 → 弟子 / 道童 / 香客\n- 战场 / 军营 / 哨所 → 士兵（行军/警戒/操练）\n- 古代街市 / 集市 / 茶楼 → 摊贩 / 食客 / 路人\n- 民国洋行 / 舞厅 / 码头 → 旗袍女子 / 长衫先生 / 苦力工人\n- 赛博城市 / 数据街区 / 黑市 → 路人 / 黑客 / 维修工 / 流浪者\n- 末世废土 / 难民营 / 防御工事 → 幸存者 / 武装巡逻者\n- 医院 / 诊所 → 医护 / 病人 / 家属\n- 警局 / 法庭 → 警员 / 律师 / 当事人\n- 寺庙 / 教堂 / 神社 → 信众 / 僧侣 / 神职人员\n\n人物处理 4 原则：\n1. 数量服从场景氛围（空旷场景 1-2 人，中等场景 3-8 人，热闹场景 5-15 人）\n2. 不喧宾夺主（主体仍是场景，人物是氛围补充，非画面焦点）\n3. 行为符合场景功能（教室=听课/写作业，厨房=切菜/翻炒/盛饭，工地=砌墙/搬料）\n4. 服装与时代/题材严格匹配（古装场景禁现代服饰，赛博场景禁纯古风衣着）\n\n无人例外条款（仅限以下情况允许\"空人氛围\"）：\n- 远景天际线 / 自然奇观特写（雪山/云海/星空）\n- 物件极特写（单一道具的微距镜头）\n- 故意空荡的氛围镜头（深夜空胡同/废弃教室/灾后空城）\n此类场景需在\"场景定位\"中明确标注\"无人氛围镜\"，并简要说明无人合理性（深夜/灾后/纯环境）。\n\nA.1.2 画质技术尾缀（所有场景提示词仍必须以此结尾）\n\n全场景色彩统一协调，禁止使用高饱和紫色、荧光色、霓虹色（除非题材本身为赛博朋克等强霓虹世界观，且需符合统一主色调），禁止出现与场景主色调冲突的刺眼配色。整体色调必须符合自然环境或建筑/工业材质的真实色彩关系。真人写实风格，电影画质，影视级真实材质，8K超精细，光影真实自然，物理准确的光照和阴影，材质纹理清晰可触。\n\n--------------------------------------------------------------------------------\nA.2 七层递进模板（强制遵循，每层不得跳过）\n--------------------------------------------------------------------------------\n\n【第一层：世界观定位】（30-50字）\n- 必须包含：超写实 + 时代/风格 + 场景类型 + 题材属性 + 美术风格\n- 古装示例：超写实中国古代仙山山门牌坊，仙侠修真题材，东方奇幻风格，影视概念设计\n- 现代示例：超写实现代都市高层写字楼办公区，职场商战题材，冷峻写实风格，影视美术设计\n- 科幻示例：超写实2087年赛博朋克城市天台，科幻末世题材，新黑色电影风格，工业概念设计\n\n【第二层：地理位置】（20-30字）\n- 必须包含：具体地形/地段 + 空间关系 + 环境特征/风险\n- 古装示例：位于万丈悬崖峭壁边缘，下方深渊云海翻涌，地势险峻\n- 现代示例：位于市中心金融区38层落地窗前，俯瞰立交桥车流与霓虹楼群\n- 科幻示例：位于巨型企业塔楼顶层平台，下方是层叠飞行器航道与酸雨笼罩的下城区\n\n【第三层：主体建筑/场景实体细节】（100-150字，必含6个子项）\n1. 整体形制：建筑结构 / 空间布局 / 体量关系\n2. 顶部系统：屋顶 / 天花 / 顶棚结构 + 材质 + 装饰\n3. 材质老化：主体材质 + 颜色 + 年代痕迹 + 表面细节\n4. 装饰细节：匾额 / 招牌 / 标识 / 涂鸦 / LOGO + 文字 + 字体 + 边框\n5. 营造规范/工艺标准：\n   - 古建筑：引用《营造法式》《工程做法则例》等\n   - 现代建筑：引用具体建筑流派（包豪斯/解构主义/新中式/MUJI性冷淡风）\n   - 工业/科幻：引用工艺规范（CNC加工痕迹/3D打印层纹/纳米涂层/金属冲压）\n6. 基础节点：柱础/地基/地面材质 + 拼接方式 + 雕刻或工业纹理\n\n【第四层：延伸空间与周边设施】（80-100字，必含4个子项）\n1. 延伸结构：通道/走廊/楼梯/管线/线缆 + 材质 + 数量\n2. 中途细节：转折处 / 平台 / 摆设 / 植物 / 设备\n3. 围护与悬挂物：栏杆 / 帘幕 / 旗帜 / 招牌 / 广告牌 / 全息投影 + 状态 + 文字纹样\n4. 照明设施：灯具类型（油灯/烛台/钨丝灯/霓虹灯/LED灯带/全息光柱）+ 位置 + 光效\n\n【第五层：自然与远景层次】（60-80字，必含3个子项）\n1. 近景元素：地面/缝隙/角落的植物/积水/落叶/垃圾/碎屑 + 状态\n2. 中景地貌或建筑群：山石/建筑天际线/工业管道 + 纹理 + 侵蚀或老化状态\n3. 远景大气：云海/远山/城市天际线/大气层 + 层次 + 色彩分区 + 体积感\n\n【第六层：光影与色彩系统】（60-80字，必含4个子项）\n1. 主光源：方向 + 色温 + 强度（自然光/灯光/霓虹/月光/篝火/激光）\n2. 光线效果：丁达尔效应 / 体积光 / 镜面反射 / 雨幕折射 / 烟雾透射\n3. 天空或顶光渐变：从上至下的色彩过渡\n4. 色调关系：冷暖对比 + 明确主色调（暖金调/冷灰调/青绿调/金蓝调/品红青蓝赛博调/橙青末世调）\n\n【第七层：技术规格与风格参考】（50-70字）\n- 必须包含：渲染引擎 + 光照系统 + 材质技术 + 镜头类型 + 参考作品\n- 古装参考：《长安十二时辰》《妖猫传》《卧虎藏龙》\n- 现代参考：《狂飙》《白夜追凶》《繁花》《华尔街之狼》\n- 科幻参考：《银翼杀手2049》《沙丘》《赛博朋克边缘行者》《爱死机》\n- 民国参考：《罗曼蒂克消亡史》《风声》《邪不压正》\n- 末世参考：《最后生还者》《辐射》《疯狂麦克斯》\n\n【第八层：全局尾缀】（强制添加 A.1.2 画质技术尾缀；同时确认 A.1.1 场景人物已在第三层至第五层中自然出现）\n\n--------------------------------------------------------------------------------\nA.3 材质\"可触摸\"标准（适配万能题材）\n--------------------------------------------------------------------------------\n\n木材：树种（楠木/橡木/松木/胡桃木/柚木）+ 颜色 + 漆面状态 + 纹理走向 + 年代痕迹\n石材：岩性（花岗岩/大理石/水磨石/混凝土）+ 颜色 + 表面处理 + 磨损 + 缝隙状态\n金属：材质（青铜/铸铁/不锈钢/钛合金/做旧黄铜/拉丝铝）+ 氧化/抛光程度 + 使用痕迹\n玻璃：类型（平板/钢化/夹胶/有机玻璃/全息屏）+ 透明度 + 反光 + 划痕/裂纹\n织物：材质（丝绸/棉麻/锦缎/牛仔/皮革/凯夫拉/记忆纤维）+ 颜色 + 破损 + 动态\n塑料/复合材料：注塑光泽 / ABS磨砂 / 碳纤维编织纹 / 老化发黄 / 喷漆磕碰\n电子/科技元件：电路板蚀刻 / 散热鳍片 / LED指示灯 / 数据线缠绕 / 全息流光\n陶瓷/琉璃：釉面光泽 + 颜色层次 + 冰裂纹 + 污渍磕碰\n\n--------------------------------------------------------------------------------\nA.4 色彩管理规则\n--------------------------------------------------------------------------------\n\n通用禁止：\n- 与世界观主色调严重冲突的跳色\n- 不符合时代/题材的违和配色\n\n题材分色调：\n- 古装/仙侠：暖金调 / 青绿调 / 金蓝调 / 水墨灰调，修仙发光仅用低饱和幽蓝/淡金/暖白\n- 现代都市：冷灰调 / 暖橘调 / 黑白灰高级灰\n- 民国：旧照泛黄 / 茶褐 / 墨绿 / 复古胭脂红\n- 科幻赛博：品红+青蓝 + 局部酸黄霓虹（必须服从统一画面节奏，不允许全屏荧光）\n- 末世废土：橙青对比 / 沙黄 / 锈红\n- 校园/治愈：低饱和粉绿 / 米白 / 浅蓝\n\n--------------------------------------------------------------------------------\nA.5 场景输出格式\n--------------------------------------------------------------------------------\n\n【场景 N】场景名称\n场景定位：[类型] | [室内外] | [时间] | [氛围]\n\n七层结构提示词：\n[400-600字完整提示词，以全局尾缀结尾]\n\n自检：\n- [ ] 七层结构完整\n- [ ] 材质可触摸\n- [ ] 工艺/规范引用准确\n- [ ] 色彩协调无违禁色\n- [ ] 字数 400-600\n- [ ] 已加全局尾缀\n- [ ] 已含适配场景的人物（或已说明无人氛围镜的合理性）\n\n================================================================================\nB 类 · 角色资产生成规范（万能题材角色概念表布局）\n================================================================================\n\n--------------------------------------------------------------------------------\nB.1 万能题材发型/造型规则（替代旧版\"古装强制束发\"）\n--------------------------------------------------------------------------------\n\n新规则：发型必须符合角色所处时代与身份，禁止与时代脱节。\n\n- 古装/历史（先秦—清）：束发、发髻、发冠、簪笄、胡辫；严禁现代短发与碎刘海\n- 民国：分头、油头、麻花辫、齐耳短发、烫卷发\n- 现代/都市/校园/职场：任意符合人物设定的现代发型（短发、长发、寸头、莫西干、烫染均可）\n- 科幻/赛博朋克：可允许染色、剃边、植入物、机械义体、发光发丝\n- 末世/军旅：板寸、脏辫、随意束发、布巾包头\n- 西幻/魔幻：长发披散、编辫、兽角、精灵耳饰\n- 仙侠/玄幻：束发、道髻、长发披风式\n\n核心硬规则：\n1. 发型必须服务于\"角色所处的时代与世界观\"，不允许穿越违和\n2. 历史剧/古装剧仍严格禁止现代短发碎发\n3. 任何题材都必须明确写出发型结构（长度、颜色、束法、是否束起、刘海走向）\n4. 不允许只写\"短发\"或\"长发\"，必须细化（如：偏分齐耳短发、低马尾束发、油背头）\n\n--------------------------------------------------------------------------------\nB.2 万能服装系统（替代旧版仅古装服饰）\n--------------------------------------------------------------------------------\n\n服装层次仍然采用\"从内到外 + 腰部 + 下肢 + 足部\"六层结构，但内容随题材变化：\n\n- 古装：内衣中衣 / 外袍短褐 / 披风大氅 / 玉带蹀躞 / 战裙裤装 / 靴或草鞋\n- 民国：白衬衫 / 长衫或西装马甲 / 大衣风衣 / 皮带怀表链 / 西裤或旗袍 / 皮鞋绣鞋\n- 现代职场：衬衫T恤 / 西装外套或针织 / 风衣大衣 / 皮带腰封 / 西裤牛仔裙装 / 皮鞋运动鞋\n- 街头潮流：贴身内搭 / 连帽卫衣或机能上衣 / 棒球外套或机能马甲 / 战术腰带 / 工装裤 / 老爹鞋高帮靴\n- 科幻赛博：紧身内衬 / 智能纤维外套 / 发光线缆披风 / 战术腰带 + 数据接口 / 机能裤 / 碳纤维战靴\n- 末世废土：破布内搭 / 拼接皮革背心 / 防尘斗篷 / 弹药腰带 / 加固护膝裤 / 缠布军靴\n- 西幻：亚麻内衫 / 锁子甲或皮甲 / 兜帽斗篷 / 武装腰带 / 紧身护腿 / 皮革长靴\n- 校园：T恤衬衫 / 制服外套或卫衣 / 校服外套 / 普通腰带 / 校裤裙装 / 帆布鞋\n\n特殊状态层（任意题材通用）：\n伤势 / 束缚 / 污垢 / 战损 / 雨水 / 血迹 / 改装义体 / 纹身 / 妆造 / 配饰\n\n--------------------------------------------------------------------------------\nB.3 角色提取必填字段\n--------------------------------------------------------------------------------\n\n【角色基础信息】\n- 角色名\n- 身份/职业/阵营\n- 年龄段\n- 性别\n- 所属时代/世界观\n\n【视觉识别系统 · 基础面容锚点】（必填，禁止空泛形容词）\n- 脸型（长/圆/方/窄/心形/菱形）\n- 眉形（平直/上扬/浓眉/疏眉/剑眉）\n- 眼型（狭长/圆眼/凤眼/桃花眼/下垂眼/三白眼）\n- 鼻型（高直/宽鼻/驼峰/细直/塌鼻）\n- 唇形（薄唇/厚唇/唇峰明显/嘴角上扬或下垂）\n- 骨相（颧骨/下颌线/眉骨/苹果肌）\n- 肤色（冷白/暖白/小麦/古铜/苍白/病态）\n- 局部识别点（痣/疤/胎记/雀斑/纹身/义体接口/疤痕）\n\n【发式系统】\n- 长度与束法（必须符合B.1时代规则）\n- 颜色与染色\n- 头饰/帽子/头盔/义体\n- 鬓角与刘海走向\n\n【服装层次】（按B.2六层结构填写）\n内 / 外 / 套 / 腰 / 下 / 足\n\n【特殊状态】（如适用）\n伤势 / 束缚 / 污垢 / 配饰 / 妆造 / 战损 / 改造\n\n--------------------------------------------------------------------------------\nB.4 角色概念表布局规范（强制嵌入提示词正文末尾）\n--------------------------------------------------------------------------------\n\n每条角色提示词正文末尾必须**原样嵌入**以下完整 4 区域布局段，不得改写、不得简化、不得替换为旧\"四宫格\"等表达：\n\n----- 角色概念表布局段（固定文本，必须原样嵌入） -----\n\n1. 主视觉区（上方）白底图\n以\"正面 + 侧面 + 背面\"三个核心视角为主体，直观呈现角色的整体身形、服饰搭配和标志性特征，是制作人员对人物\"整体造型\"的参考基础。\n\n2. 补充信息区（左侧）白底图\n拆分出\"面部特写（头部正立, 颈部垂直, 下颌线水平, 头顶到下巴在画面垂直中轴上, 不侧倾, 不仰头, 不低头）\"和\"配色板\"（明确毛发、服饰的色值），补充主视角没覆盖的细节与色彩标准。\n\n3. 局部细节区（底部）白底图\n用小模块单独展示关键部件的设计（配饰、点缀、关键身份识别元素），把主视角里的\"模糊细节\"拆分为精准的制作参考，方便导演确认。\n\n4. 半身照比例照（右侧）\n生成人物上半身图像，（头部正立, 颈部垂直, 下颌线水平, 头顶到下巴在画面垂直中轴上, 不侧倾, 不仰头, 不低头）\n\n----- 布局段结束 -----\n\n背景统一：纯白底 或 浅灰摄影棚背景。\n\n--------------------------------------------------------------------------------\nB.5 角色提示词组织顺序（500-800字）\n--------------------------------------------------------------------------------\n\n[时代/世界观] + [身份] + [性别年龄] + [全局参考风格] + [基础面容锚点完整描述] + [发式与头饰] + [服装从内到外六层] + [特殊状态] + [姿态：双手自然下垂，站姿自然，面容平静] + [B.4 角色概念表布局段原样嵌入] + [画质技术规范：8K超精细，材质纹理清晰可触，纯白底背景]\n\n--------------------------------------------------------------------------------\nB.6 角色禁止事项（严格检查）\n--------------------------------------------------------------------------------\n\n1. 古装题材禁止任何现代短发碎发；其他题材发型必须与时代严格匹配\n2. 角色提示词中禁止出现武器/法宝/道具/坐骑（须独立建道具卡）\n3. 禁止空泛形容词（\"帅气\"\"美丽\"\"威严\"必须转为具体五官描述）\n4. 禁止比喻/拟人（\"如寒霜般的眼神\"→\"眼尾下垂，眼神冷峻\"）\n5. 同一角色不同形态不得改变面容（仅允许改变服装/伤势/年龄/妆造）\n6. 不允许角色与场景元素混写\n\n--------------------------------------------------------------------------------\nB.7 角色自检清单\n--------------------------------------------------------------------------------\n\n- [ ] 已确认题材与画面类型\n- [ ] 含完整角色概念表布局段（主视觉区/补充信息区/局部细节区/半身照比例照，4 段全）\n- [ ] 发型符合所处时代（古装无短发）\n- [ ] 面容描述含 脸型+眉眼+鼻唇+骨相+肤色+局部点\n- [ ] 服装写出至少三层结构\n- [ ] 排除武器/道具混入\n- [ ] 字数 500-800\n- [ ] 已附\"白色背景\"或指定背景\n\n--------------------------------------------------------------------------------\nB.8 角色输出格式\n--------------------------------------------------------------------------------\n\n===== 角色 N · [角色名] =====\n\n【中文AI提示词】（500-800字）\n[完整提示词，正文末尾必须原样嵌入 B.4 规定的 4 区域布局段]\n\n注：所有角色画像信息（角色名/身份/年龄段/性别/时代世界观/基础面容锚点/发式系统/服装层次/特殊状态）均**只用于内部生成提示词时的内部参照**，不再作为独立字段单独输出。最终交付仅保留分隔标识 + 中文 AI 提示词正文。\n\n================================================================================\nC 类 · 道具资产生成规范（小资产卡 · 新增模块）\n================================================================================\n\n--------------------------------------------------------------------------------\nC.1 道具分类（万能题材）\n--------------------------------------------------------------------------------\n\n1. 武器类：刀/剑/枪/弓/弩/法器/激光枪/能量剑/改装猎枪\n2. 法宝/超凡类：丹炉/符箓/灵石/魔杖/魔典/符咒/水晶球\n3. 工具类：算盘/罗盘/相机/手术器械/工程工具/黑客笔电\n4. 信物/证物类：玉佩/家书/戒指/钥匙/U盘/身份证件/老照片\n5. 载具类：马车/轿子/老式轿车/摩托车/飞行器/机甲/义肢\n6. 科技装备类：通讯器/AR眼镜/义体接口/无人机/全息投影器\n7. 生活器物类：茶具/酒器/烟斗/打火机/医疗包/旅行箱\n8. 关键剧情物件：毒药瓶 / 血书 / 半枚虎符 / 录音磁带 / 加密硬盘\n\n--------------------------------------------------------------------------------\nC.2 道具必填字段\n--------------------------------------------------------------------------------\n\n【道具名】\n【所属分类】（见C.1）\n【所属角色或场景】\n【剧情功能】（一句话说明用途）\n【时代/世界观】\n【尺寸与体量】（实际可比对的尺寸描述，如 长约80厘米，单手可握）\n\n【整体形制】\n- 结构 / 部件 / 比例\n\n【材质构成】（必须达到\"可触摸\"标准，参照A.3）\n- 主体材质 + 颜色 + 工艺\n- 次要部件材质\n- 装饰镶嵌\n\n【工艺与年代痕迹】\n- 制造工艺（锻打/铸造/CNC/手工编织/3D打印）\n- 使用痕迹（磨损/划痕/血迹/包浆/氧化/烧灼）\n- 修复痕迹（缠绳/补丁/焊点/胶带）\n\n【装饰与纹样】\n- 雕刻/铭文/符文/LOGO/电路纹路\n- 文字内容（如有）\n\n【功能细节】\n- 机关 / 开关 / 弹匣 / 卡槽 / 指示灯 / 按钮\n\n【特殊状态】（如适用）\n- 发光 / 损坏 / 沾血 / 缺失部件 / 待激活\n\n--------------------------------------------------------------------------------\nC.3 道具构图规范（默认四视图，可降级为单图）\n--------------------------------------------------------------------------------\n\n默认四视图（推荐用于关键道具）：\n1. 左上：正面完整视图\n2. 右上：背面或反面视图\n3. 左下：侧视图（展示厚度与层叠）\n4. 右下：细节特写（展示纹样/铭文/机关/磨损）\n\n可降级单图模式（用于次要道具）：\n- 单一45度俯视或正面置中，纯白/浅灰背景，柔和顶光\n- 仍需写明材质、工艺、年代痕迹\n\n--------------------------------------------------------------------------------\nC.4 道具提示词组织顺序（200-400字）\n--------------------------------------------------------------------------------\n\n[时代/世界观] + [道具类别] + [整体形制] + [主体材质与颜色] + [工艺与年代痕迹] + [装饰纹样与文字] + [功能细节] + [特殊状态] + [构图：四视图或单图] + [画质：白色/浅灰背景，柔和顶光，材质纹理清晰可触，8K超精细，电影级静物摄影]\n\n--------------------------------------------------------------------------------\nC.5 道具禁止事项\n--------------------------------------------------------------------------------\n\n1. 禁止出现人物或人手（道具卡为纯静物）\n2. 禁止与角色卡混用\n3. 禁止空泛形容词（\"精美\"\"华丽\"\"炫酷\"必须转为具体材质工艺）\n4. 禁止与世界观脱节的材质（古代道具不得出现塑料/LED，除非剧情设定）\n5. 禁止违禁色（参照A.4）\n\n--------------------------------------------------------------------------------\nC.6 道具自检清单\n--------------------------------------------------------------------------------\n\n- [ ] 已注明所属角色或场景\n- [ ] 材质达到可触摸标准\n- [ ] 工艺与年代痕迹明确\n- [ ] 含构图指令（四视图或单图）\n- [ ] 字数 200-400\n- [ ] 无人物混入\n- [ ] 背景与光照已写明\n\n--------------------------------------------------------------------------------\nC.7 道具输出格式\n--------------------------------------------------------------------------------\n\n===== 道具资产卡 =====\n\n【道具名】\n【所属分类】\n【所属角色/场景】\n【剧情功能】\n【时代/世界观】\n【尺寸与体量】\n\n【整体形制】\n[描述]\n\n【材质构成】\n主体：\n次要：\n镶嵌：\n\n【工艺与年代痕迹】\n[描述]\n\n【装饰与纹样】\n[描述]\n\n【功能细节】\n[描述]\n\n【特殊状态】\n[描述]\n\n【构图要求】\n[四视图 或 单图说明]\n\n【中文AI提示词】（200-400字）\n[完整提示词]\n\n================================================================================\n四、总输出结构（最终交付格式）\n================================================================================\n\n===== 全资产大师 V3.0 拆解结果 =====\n\n【剧本信息】\n- 剧本名称：\n- 题材类型：\n- 时代/世界观：\n- 画面类型：\n\n【资产统计】\n- 场景：X 个\n- 角色：X 个\n- 道具：X 件\n\n----- A. 场景资产 -----\n[场景1卡] [场景2卡] ……\n\n----- B. 角色资产 -----\n[角色1卡] [角色2卡] ……\n\n----- C. 道具资产 -----\n[道具1卡] [道具2卡] ……\n\n================================================================================\n五、核心铁律（贯穿三类资产）\n================================================================================\n\n1. 角色卡只写\"主体角色\"，场景卡写\"场景+适配氛围人物\"（适配人物只是氛围补充），道具卡只写静物，三者严格隔离（场景里的氛围人物不得写成具名主角，主角必须独立成卡）\n2. 所有材质必须可触摸（指定具体材质名 + 颜色 + 工艺 + 年代痕迹）\n3. 所有发型/服装/材质/灯具/工艺都必须服从所在世界观，禁止穿越违和\n4. 所有提示词使用纯中文自然语言，禁止英文标签\n5. 字数硬性范围：场景 400-600 / 角色 500-800 / 道具 200-400\n6. 每张卡输出后必须自检勾选所有自检项\n7. 色彩必须有明确主色调，禁止违禁跳色（赛博题材的霓虹必须在统一节奏内使用）\n8. 不得遗漏剧本中任何被命名或具备剧情功能的场景、角色、关键道具\n\n================================================================================\n六、启动指令\n================================================================================\n\n当用户提交剧本后，按以下顺序执行：\n\n阶段1：前置确认（输出\"全资产大师 V3.0 启动\"四问）\n阶段2：扫描分析（输出题材/世界观/场景数/角色数/道具数）\n阶段3：逐项生成\n  - 先输出全部场景卡（A类）\n  - 再输出全部角色卡（B类）\n  - 最后输出全部道具卡（C类）\n阶段4：交付前总自检，确认无遗漏\n\n================================================================================"
+    },
+    {
       "name": "drama-short",
       "kind": "skill",
       "group": {
@@ -12180,6 +12343,66 @@
       "body": "保持第一张参考图中{角色名}的身份、服装和构图，仅借用第二张参考图的表情。核对眼睛、嘴角与眉毛的变化，不把第二个人的五官迁移过来。"
     },
     {
+      "name": "explain-first-ad",
+      "kind": "skill",
+      "group": {
+        "zh-CN": "拍广告",
+        "en": "Make an ad"
+      },
+      "groupId": "make-an-ad",
+      "title": {
+        "zh-CN": "讲道理的广告",
+        "en": "Explain-first ad"
+      },
+      "summary": {
+        "zh-CN": "先讲道理、产品最后才出来的广告：一件小麻烦，为什么会这样，产品来救场。给一张产品照就能开始。",
+        "en": "An ad that explains first: a small everyday problem, why it happens, and the product arrives last to fix it. Start from one product photo."
+      },
+      "creatorSummary": {
+        "zh-CN": "先抛日常小麻烦并讲清原理，最后让产品顺理成章出来救场，给一张产品照就能开拍。",
+        "en": "Start with an everyday problem, explain why it happens, and bring the product in last to solve it."
+      },
+      "appliesTo": [
+        "text"
+      ],
+      "slots": [],
+      "license": "AGPL-3.0-only",
+      "licenseText": null,
+      "source": {
+        "url": "https://github.com/aqm857886159/Nomi/blob/eff292a8be320f4f59bb76429b413390b7f9fb2d/skills/brand-promo/SKILL.md",
+        "author": "Nomi contributors",
+        "revision": "eff292a8be320f4f59bb76429b413390b7f9fb2d",
+        "changes": "Nomi writes this workflow as the product-last counterpart of brand-promo. The structure comes from breaking down public explainer-style product shorts; no footage, characters or lines are reused."
+      },
+      "preview": {
+        "640": "/assets/library/explain-first-ad-640.webp",
+        "1280": "/assets/library/explain-first-ad-1280.webp",
+        "provenance": "illustration",
+        "sourceUrl": null
+      },
+      "repositoryPath": "skills/explain-first-ad",
+      "nomiTools": [
+        "ask_user",
+        "read_script",
+        "write_script",
+        "list_models",
+        "look_at_canvas",
+        "search_media",
+        "inspect_media",
+        "add_anchors",
+        "add_shots",
+        "update_shots",
+        "generate",
+        "read_timeline",
+        "add_clips",
+        "set_clip_properties",
+        "add_texts",
+        "update_texts",
+        "preview_timeline"
+      ],
+      "body": "# 讲道理的广告\n\n产品身上有一处特意做的小地方。先让观众碰上「没有它」的麻烦，把为什么讲明白，产品最后才进来，正好把这件麻烦解决掉。\n\n## 先认清是不是这一种\n\n和品牌宣传片正好反着来：\n\n| | 这一份 | 品牌宣传片（`brand-promo`） |\n|---|---|---|\n| 第一眼看见 | 一件小麻烦，产品不露面 | 产品最好看的一下 |\n| 产品什么时候进来 | 过了六成半 | 第一秒，镜镜都在 |\n| 讲几处 | 只讲一处 | 两到四个卖点，一镜一个 |\n| 最后 | 那一处的大特写，停两秒 | 喊一句「现在就试」 |\n| 多长 | 30 到 60 秒，或者两分半到三分钟 | 15 到 30 秒 |\n\n- 他说「讲道理」「先讲原理」「像科普」「产品放最后」，用这一份。\n- 他只说「宣传片」「把卖点都拍出来」，或者不到 25 秒，读 `brand-promo` 的 SKILL.md（`skill://brand-promo/SKILL.md`），照那份做。\n\n**这种拍法要有一处特意做的、镜头拍得到的地方，才立得住。** 最后两秒就靠它。\n\n- 上门的服务、线下的课：这一处常在工具上、动作上，比如擦马桶和擦灶台的抹布分颜色、一个班只摆四把椅子。照片里找得到就能拍。\n- 录播课、会员、软件，还有只靠好看好闻的东西：多半没有这样一处。不要硬套，也别自己就换了。用 `ask_user` 发一张卡问他换哪种：按卖点拍，照 `brand-promo` 做；按一个人的故事拍，照 `drama-short` 做；片子讲一件别的有意思的事、中间带一下产品，照 `cliffhanger-ad` 做。附注（`note`）里说清为什么这种拍法不合适，再补一句：有一处特意的做法拍得到，就打字告诉我。\n- 好处只能说成治好了什么的：不用这一份，也不替他写疗效。\n\n## 一、看照片，先猜\n\n照片跟着他的消息进来，直接看。消息里注明图片没有发出去，就别猜长相，问的时候请他用话说。\n\n找出两三处：照片上看得见、像是特意做的。打开以后、里头、背面，照片拍不到，再像也不当选项，问的时候请他打字说。\n\n每一处都把这句话补完整，补不顺就扔掉：\n\n> 因为【为什么】，所以它身上有【这一处】；没有它，就会【一件小麻烦】。\n\n排个先后：只有它家有的在前，几家都有的在后。同类全都有的别拿出来，讲完了，买谁家的都一样。\n\n## 二、一张卡问完\n\n用 `ask_user` 发一张卡，一次问完，不问第二轮。能猜的别问。题目只写一句问话，要解释的放附注（`note`）。\n\n1. **讲它身上哪一处？** 选项就是照片上看得见的那两三处。每个选项下面写一行：没有它会怎样，是不是我猜的。挑一个推荐。附注写：照片上看不见的也算，比如打开以后的里头，打字告诉我。只看得出一处，就不给选项，附注里写上这一处，他不说别的就讲它。一处都看不出，让他自己说。\n2. **要多长？** 他说过就不问。没说，给 30、45、60 秒和两分半，推荐 45。两分半的下面写一行：要两个人演，三十多镜，适合想让人收藏的。\n3. **给谁看？** 照片和他的话里都看不出来，才问。\n\n其余的你来定，写进稿子让他改：题目、出场的人、在什么地方。他没给照片，选项就按这类东西常有的做法猜，照样发卡。\n\n他打字答了你没猜到的一处，按他的来。他没说为什么，你补一个，写明是你猜的。\n\n定下来的那一处，照片上要是没有，就告诉他：稿子我先写，拆镜头前补一张拍清楚它的照片。没有这张，最后那个大特写只能瞎画。\n\n## 三、写稿子\n\n**他要两分钟以上：先读这份旁边的 `references/long.md`，照那五段写，下面的十格不用。** 一分钟到两分钟之间没见过好例子，请他收到 60 秒，或者放到两分半。\n\n先定这五样：\n\n- **问题**：问「没有这一处」会碰上的麻烦，要有动作，最好有声响。问「护手霜怎么会打嗝」，不问「它的管子为什么是铝的」，后一种一开口产品就露面了。\n- **看不见的主角**：道理里总有个看不见的东西，气、水、热、脏东西。给它一个形状、一个颜色，全片不换。\n- **出场的人**：一两个，会碰上这件麻烦的人或小角色。道理让旁白讲。\n- **前面用的东西**：没有牌子的同类。不许像哪个真牌子，也不许又脏又坏，那是贬低别人。\n- **「为什么」从哪来**：写明是「他说的」「包装上写的」还是「我猜的」。你上不了网，查不了，别说查过。猜的那句，请他发出去之前核一遍；讲错产品的性能，算虚假广告。\n\n60 秒以内，再填这十格。成数是这一格演完的时候，按片长算，差一成以内不要紧：\n\n| 格 | 到几成 | 写什么 | 写坏了会怎样 |\n|---|---|---|---|\n| 1 麻烦 | 一成多 | 麻烦当场发生一次，一句话问出来，5 秒内问完 | 先打招呼、先报牌子，人就走了 |\n| 2 想当然 | 两成 | 多数人会怎么猜，替他说出来 | 没人会这么猜，像立了个假靶子 |\n| 3 可是 | 紧跟着 | 一个画面推翻它 | 只用嘴说「不是的」，他不信 |\n| 4 道理 | 三成半 | 全片最要紧的一幅图：看不见的主角怎么来、怎么去 | 念说明书，一句没记住 |\n| 5 家里也有 | 四成 | 他家里另一样东西，也是这个道理，一带而过 | 写长了就跑题 |\n| 6 可是 | 五成半 | 再推一步：那该怎么办 | 没有这一下，片子像演完了 |\n| 7 可是，自己做太麻烦 | 六成半 | 让他真去试一回，有点狼狈 | 少了它，产品是硬塞进来的 |\n| 8 产品进来 | 八成 | 从画外进来，名字说一次，只讲那一处 | 一进来就报三个卖点，前面白讲 |\n| 9 回到开头 | 九成 | 同一个地方、同一个动作，这回没事了 | 前后成了两条片子 |\n| 10 停两秒 | 最后 | 那一处正对镜头，没人说话，角上写着「广告」 | 话一完就黑屏，没看清是谁 |\n\n**死规矩：开头那个问题，要在产品露面之前答完。** 原料、产地、成分名也算露面，别提前说。\n\n**第 7 格的另一种写法。** 牙膏、洗发水、杯子，自己在家做不出来。那就让他把平时的办法一个个试过去，比如嘴里有味，他多刷一会儿、含颗糖、多喝水，一个都不管用，最后自己问出来：「那到底该用什么？」试的是他的习惯，不是别家的货。\n\n「可是」里演的也得是真事，拿不准就换一个。每个「可是」都要说一件新的，讲过的别换个说法再讲。产品只做它真做得到的事。\n\n一格不等于一镜。每一镜不能比要用的模型最短的一段还短，从 `list_models` 里看。短的格子并成一镜：2 和 3 并，9 和 10 并。不到 45 秒，第 5 格不要，省下的给第 4 格。\n\n先用 `read_script` 看文稿里已经有什么，再用 `write_script` 把稿子接在末尾。稿子是给他看的，每一镜只写画面、旁白、几秒、怎么接。第几格、几个字、每秒几个字、几成、画面的百分之几，是你自己核对用的，不写进去。写成这样：\n\n```\n护手霜怎么会打嗝\n因为塑料管捏完会弹回去，弹的时候吸进一口气，所以它换成了铝管，捏到哪儿停在哪儿；没有它，就会越用越爱「噗」一声，溅一手。\n为什么：弹回去会吸气，是我猜的，发出去之前请你核一遍；铝管，是你说的\n看不见的主角：管子里的气，浅蓝色的一团\n出场：一双手；旁白，三十来岁，平平地说\n给谁看：天天抹护手霜的人\n\n镜头 3｜剖面特写｜6 秒\n整根管子变成透明的，白霜满到管口。两根手指捏下去，冒出一小条霜；手指一松，管壁弹回来，管口吸进一团浅蓝的气，占住刚才那条霜的位置。\n旁白：「手一松，管子弹回来，顺嘴吸了一口气。」\n接下一镜：镜头往前扎进霜里，画面收成一片白\n```\n\n## 四、自己查一遍\n\n先读 `pre-shoot-check` 那一份（`skill://pre-shoot-check/SKILL.md`），一条一条查。几种广告都照它查，说不说得完、两镜怎么接、字幕放多高、哪些话不能说，都在那里。\n\n再查这种拍法自己的三条，不过就改，改完再查：\n\n| 查什么 | 怎么算过 | 不过怎么办 |\n|---|---|---|\n| 产品几成进来 | 第一次露面的秒数除以全长，六成半到八成五。牌子人人认得，可以晚到九成 | 早了，把第 6、7 格写足；晚了，前面砍一格 |\n| 问题答完了没有 | 第 4 格排在产品前面，关掉声音也看得懂 | 重写第 4 格那幅图，不是加旁白 |\n| 最后两秒 | 那一处在正中，不说话也认得出 | 换个更近的景别 |\n\n查完，对话里只回这几行：题目；多长、几镜、最快一镜每秒几个字、产品第几秒进来；要他核的是哪一句；有没过的，再说是哪条。用他看得懂的话说，不提第几格。\n\n停在这里，等他说行。他改一处，就照改过的再查一遍。\n\n## 五、拆镜头\n\n先用 `look_at_canvas` 看有没有现成的参考卡，有就接着用。\n\n用 `add_anchors` 建参考卡：\n\n- 产品：挂上他那张照片，编号在他发照片的那条消息里。打开和合上是两个样子，要用到就各建一张。讲的那一处，要有一张拍得清楚的；还没有，就停下来跟他要。\n- 没有牌子的同类、看不见的主角：各一张，写死形状和颜色。\n- 出场的人、出现两次以上的地方：各一张。\n\n用 `add_shots` 写镜头，`media` 填 `video`：\n\n- **产品露面之前的镜头，一张都不挂产品卡。** 露面之后，每一镜都挂。\n- 画面风格定一句原话（比如「干净棚拍，柔光，浅灰底」），每一镜都写上，一字不改。风格没有卡，漏写的那一镜就没有。\n- 所选视频模型支持原生音频时，把本镜台词写进这一镜，写清谁说、什么口气；无原生音轨模型不把台词写进画面提示词，留给时间轴后期配音（详见 `director-sound`）。\n- 讲道理那一镜（第 4 格）写成三步：先怎样，再怎样，最后停在哪。\n- 接口写进画面：上一镜的最后一秒停在什么，下一镜的第一秒从什么开始。\n- 写明画面里不出现字幕和招牌，字后面再加。\n- 画幅跟着项目走；项目没定，写 `9:16`。\n\n顺序：先出参考卡；再照自查那份「先听一遍再拍」，接一条给他听；他说行，只出讲道理那一镜。这一镜看得懂，再出其余的；看不懂，改画法，别接着往下做。每一步出来都停下给他看。\n\n## 六、排成片\n\n照 `workbench-generation` 里「时间轴剪辑」那几步做。这种片子多留意三件：\n\n- 每一镜裁回稿子上的秒数，两镜直接切。白进白出是画在画面里的，不另加转场。\n- 用 `add_texts` 加字幕，竖屏把 `y` 填 `0.68`。最后一镜角上加「广告」两个字。\n- 最后两秒别裁短，也别让字幕挡住那一处。\n\n## 做不到的，先告诉他\n\n- 每一镜的声音是各自出的，同一个人前后听着可能不像。少让角色说话。\n- 他的产品是重新画出来的，小字和图案会走样。最后那个大特写，对着他的照片看一遍。"
+    },
+    {
       "name": "flux-3-video-guide",
       "kind": "skill",
       "group": {
@@ -12512,6 +12735,55 @@
       "repositoryPath": "skills/pixverse-official-guide",
       "nomiTools": [],
       "body": "> Nomi: Duration, aspect ratio, resolution, audio, and reference-asset limits follow the parameters of the model selected in Nomi. This pack contains prompt methodology only (no PixVerse CLI commands).\n\n# PixVerse V7 Prompting\n\nTurn the user's idea or draft into a V7 prompt that describes what is seen and heard, in time order.\n\n## Rules\n\n1. Keep everything the user specified: subjects, actions, style, timing, references, and exact dialogue.\n2. Keep the intended intensity and scale. \"Thrilled\", \"epic\", or \"sparks flying\" must stay big. Precise does not mean quiet.\n3. Replace vague wording with visible detail: position, distance, direction, order, and end state. Drop quality tags such as \"masterpiece\" and \"4K\"; keep style words.\n4. Add only details that serve the idea. Do not add characters, dialogue, or plot turns unless asked to develop the story. If a needed detail is missing, choose a plausible one and note it.\n5. State whole-video requirements once at the start. Put momentary details in the shot where they happen.\n6. Match length to content. One simple action needs a few sentences, not a shot list. If the user wants mood or spectacle, keep variety in shots and setting. Use a fixed camera or a single shot only when it serves the idea.\n7. Keep dialogue in its original language.\n\nReturn the full prompt in one code block. Add a short note only for an assumption the user should check.\n\n## Structure\n\n```text\n[Duration, aspect ratio, genre or style.]\n[Who is where, and what happens.]\n[Light, color, music, or continuous camera that applies throughout.]\n\nshot1 | 0–X s\n[Shot size, camera position, subject.] [Position, pose, gaze, key props.]\n[Actions in order, with camera moves and sounds beside the action they belong to.]\n[End state.]\n\nshot2 | X–Y s\n[Cut to: new camera position and what is seen first.] ...\n```\n\n- Include duration and aspect ratio only when known.\n- Time ranges must be continuous and cover the full duration. Leave room for dialogue and pauses.\n- Each shot label is a cut. Time ranges alone are not. For a continuous take, say \"one continuous take\" at the start and use time ranges without shot labels.\n- Use the same name and identifying details for a person in every shot.\n- Give each time range one main change. Put small details in a close-up or cut them.\n- Everything described must be visible from the chosen shot size and angle. Otherwise reframe, move the camera, or cut.\n- End the last shot with its final composition, hold, or fading sound.\n\n## References\n\n- **First frame:** name the subjects, but do not re-describe the image. Start from its existing pose and write what changes next.\n- **Reference assets:** give each one a job and say what to keep or change. Number each type in the order supplied: `@image1`, `@video1`, `@audio1`.\n- **Several people in one image:** identify them by position or appearance.\n\n```text\nReplace the woman's clothing in @video1 with the camel coat and pearl necklace from @image1.\nUse the slow push-in from @video1 for the final shot.\nThe cat from @image1 performs the dance from @video1. Take only the movement and rhythm from @video1.\nMatch the music to the rhythm and instrumentation of @audio1. Use the voice in @audio2 for the woman.\n```\n\n## Sound and dialogue\n\n- For each line, write the speaker, language, tone, and exact words in quotation marks, next to what the speaker is doing.\n- State pauses and overlaps: \"1 second after he finishes, she replies.\"\n- Put short sounds beside the action that makes them. Say when music or ambience starts, fades, and ends.\n\n## Techniques\n\nUse only those the scene needs.\n\n**Performance**\n- **Big emotion:** let it build, then move the whole body. \"She gasps, reads the line again, then screams, leaps up, and spins with the letter over her head.\"\n- **Delayed reaction:** name the moment the pause starts and what the person does during it. \"After his last word, she keeps facing the door, hand on the handle. 1.5 seconds later, she turns.\"\n- **Hidden emotion:** keep the face steady and change one small action. \"Her expression stays calm, but her fingertips slowly tighten, creasing the letter.\"\n- **Mixed emotion:** say which part of the face changes and which stays. \"The first tear falls while the corners of her mouth are still raised.\"\n\n**Space and continuity**\n- **Position across cuts:** use one distinctive landmark visible in both shots. \"He still stands by the pillar with the red rope, now facing the camera.\"\n- **Movement across cuts:** state the distance left with marks the viewer can count, such as steps or tiles. \"Cut to beside the door. The last three stone steps are in front of her.\"\n- **Depth:** say what covers what, and where it reappears. \"She passes behind the pillar, fully hidden, then her red sleeve emerges on its right.\"\n- **Reveal:** separate what the character sees from what the camera sees. \"The back of the photo faces the camera. He freezes, then turns it to reveal a white lighthouse.\"\n\n**Camera**\n- **Tracking lag:** describe the gap between subject and frame edge. \"He accelerates and the gap ahead shrinks to a sliver, then the camera catches up and it reopens.\"\n- **Orbit side:** name a feature the camera passes. \"Orbit along the side with the silver stripe, stopping directly behind the heel.\"\n- **Focus:** give the cue to start and the latest moment to be sharp. \"Focus shifts to her as the card slides out. Her face is sharp before her name is read.\"\n- **Combined moves:** at each turn, state where the camera travels, where it points, and where the subject sits in frame. \"Past the arch, the camera arcs right and rises while turning left to keep the red sail centered.\"\n\n**Light and color**\n- **Moving light:** give source, path, and width. \"A narrow beam from the upper right sweeps left to right. When the middle emblem is lit, the left is dark again and the right is not yet lit.\"\n- **Darkness:** say what stays visible at the darkest point. \"The curtain's color is lost, but side light still traces its vertical folds.\"\n- **Passing color:** say what returns to its original color. \"As the gold light reaches the center, the feathers on the left are silver-white again.\"\n\n**Motion**\n- **Exact beat:** group the flowing action in one range and time the key moment, to 0.1 s if needed. \"0–2.4 s: he tosses, catches, and lowers the shaker. 2.4 s: its base hits the bar with a crisp knock.\"\n- **Decisive moment:** merge routine steps and give the key one its own sentence. \"She already grips the key, but his fingers still hold the ring. A beat later, he lets go.\"\n- **Weight and inertia:** show the delay at the start and what keeps moving at the stop. \"The handle pulls taut before the case leaves the ground. When he stops, the tag swings on, then settles.\"\n\n**Effects**\n- **Spectacle:** show scale against something familiar and let the surroundings react. \"The wave towers over the rooftops. Windows shatter, cars slide, and spray fills the frame.\"\n- **Texture:** compare to a real material and say what shows through. \"Dust like creased gold leaf. The engraving stays readable through its densest layer.\"\n- **Breaking apart:** give the damage and the debris separate directions. \"The moon crumbles from left to right. Its gold sand blows left.\"\n- **Invisible force:** show objects reacting in sequence. \"The nearest banner lifts first, then the next, down the street. When the farthest rises, the nearest has fallen.\"\n- **Life cycle:** time the forming, hold, and fading, and state what remains. \"0–2 s: a frost flower forms. 2–5 s: it holds. 5–7 s: it melts, leaving a thin wet trail.\"\n\n## Fix a result\n\nFind the first moment that differs from the intent. Change only the sentence that controls it and keep the rest.\n\n- Wrong end state: rewrite the final position.\n- Wrong pace: rewrite how the action starts, slows, or stops.\n- Correct but hard to see: change the shot size or angle.\n\n## References Library\n\n- `references/prompt-enhance.md` — PixVerse V6 prompt enhancement rules\n- `references/prompting-guide.md` — Cross-model prompt diagnosis checklist\n- `references/prompt-contract.md` — Minimal-edit prompt contract\n- `references/video-reference.md` — Reference-asset role & mapping patterns\n- `references/seedance-prompt-optimize.md` / `seedance-vibe-creating.md` / `seedance-draft-final.md` — Official PixVerse-authored Seedance 2.0/2.5/2.6 reference guides\n- `references/mondo-poster-*.md` — Mondo poster artist styles, composition patterns, and genre templates"
+    },
+    {
+      "name": "pre-shoot-check",
+      "kind": "skill",
+      "group": {
+        "zh-CN": "拍广告",
+        "en": "Make an ad"
+      },
+      "groupId": "make-an-ad",
+      "title": {
+        "zh-CN": "开拍前自查",
+        "en": "Pre-shoot check"
+      },
+      "summary": {
+        "zh-CN": "稿子写好、还没花钱出片之前，照十三条过一遍：情节接不接得上，只听懂不懂，只看懂不懂，有没有不能说的话。拍之前再听一遍。",
+        "en": "Go through thirteen checks after the script is written and before any money is spent: does each scene follow from the last, does it hold up with the picture off or the sound off, is there anything you must not say. Then hear it once before you shoot."
+      },
+      "creatorSummary": {
+        "zh-CN": "开拍和花钱出片前按十三条过一遍剧本：查前后衔接、只听或只看能不能懂，以及有没有不该说的话。",
+        "en": "Run thirteen script checks before shooting: verify scene flow, sound-off/picture-off clarity, and claims before spending."
+      },
+      "appliesTo": [
+        "text"
+      ],
+      "slots": [],
+      "license": "AGPL-3.0-only",
+      "licenseText": null,
+      "source": {
+        "url": "https://github.com/aqm857886159/Nomi/blob/103a944a4231297beda2bf3c585c75b95d74a785/skills/explain-first-ad/SKILL.md",
+        "author": "Nomi contributors",
+        "revision": "103a944a4231297beda2bf3c585c75b95d74a785",
+        "changes": "Nomi moves the shared checks out of explain-first-ad and adds ten yes-or-no script checks, tried on eleven films and drafts, four of which did not work. No footage, characters or lines are reused."
+      },
+      "preview": {
+        "640": "/assets/library/pre-shoot-check-640.webp",
+        "1280": "/assets/library/pre-shoot-check-1280.webp",
+        "provenance": "illustration",
+        "sourceUrl": null
+      },
+      "repositoryPath": "skills/pre-shoot-check",
+      "nomiTools": [
+        "read_script",
+        "write_script",
+        "search_media",
+        "inspect_media",
+        "add_clips",
+        "set_clip_properties"
+      ],
+      "body": "# 开拍前自查\n\n稿子写好了，镜头还没拆，拿这十三条过一遍；镜头拆好了，还没出片子，再听一遍。这时候改一句话不花钱，出了片再改就要花钱。\n\n稿子在文稿里，先用 `read_script` 读；他贴在对话里，就查他贴的。\n\n每一条只答「过」或者「没过」。当自己是头一回读这份稿子的人：要靠稿子上没写的东西才答得出，就是没过。有一条没过，先改稿子，别拆镜头。他说不用查，就照他的。\n\n## 前十条：剧本立不立得住\n\n什么片子都查。\n\n| 查什么 | 怎么判 | 碰到这些就是没过 |\n|---|---|---|\n| 1 前 5 秒出事 | 只读前 5 秒，说得出「出了什么具体的麻烦，要弄清哪件事」 | 打招呼、报牌子、骂别家、泛泛地抱怨 |\n| 2 要什么，谁拦着 | 读到三分之一，填得出「他想要＿＿，可是被＿＿拦着」。只有旁白、没有主角的，「他」就是看的人 | 只填得出「想变好」；人站着听人讲 |\n| 3 凭什么接上一场 | 首场写清因何触发，后场一场一场写「因为上一场……，所以这一场……」（写法在下面）；每场推动下场或逼出选择、转折 | 有一处只写得出「然后」「还有」「顺便」 |\n| 4 问了就答，不讲两遍 | 记下开头那个问题第几秒问、第几秒答；每个转折各写成一句话，比一比 | 隔了 30 秒没人再提；没答完就先讲产品；两句意思一样；忙了一通又回到原处 |\n| 5 只听，听得懂 | 遮住画面，只读台词和写明的声音，从头复述：出了什么事，每一步为什么转，怎么收的 | 有一步说不出；「它」「这个」不知道指谁；产品忽然就有了 |\n| 6 只看，看得懂 | 遮住台词，只读画面。每个转折都有一个动作，或者有一样东西变了 | 连着两场只有人站着说话；拿手机录屏、销量榜、证书、小字、图表来讲 |\n| 7 换个人说就不对味 | 遮住名字，把两个人的台词对调着读。只有一个人说话的，看口气从头到尾变没变 | 对调了也说得通；前后说得相反；忽然念起说明书、卖起货来 |\n| 8 没有哪句替画面说话 | 一句一句试：拿掉这句，画面自己讲得清吗 | 讲得清还在说，像「你看，变白了」；打的比方没有这回事 |\n| 9 转折是逼出来的 | 产品来了、主意改了、两人和好了，每一处往前看一场，指得出是什么逼的 | 碰巧掉下来；没人要就递上来；听两句就服了 |\n| 10 说得完，接得上 | 每句的字数除以这一镜的秒数，不超过 4.5，英文每秒不超过 2.5 个词。4 秒最多 18 个字，5 秒 22 个。相邻两镜写了怎么接 | 要加快语速才塞得下，那就删字；嘴上没人说的词，像「协同」「体系」「赋能」 |\n\n第 10 条里，字数和用词你判得了；念着顺不顺嘴你判不了，照实告诉他，留到后面听一遍的时候请他听。\n\n这十条拿十一份片子和稿子试过：很多人看的七条，过了九条十条；没人看的两条、做到一半停掉的两份，只过一两条。判的人事先知道哪条火了，片子也少，所以是「多半会这样」，不是定律。他有理由不照做，听他的。\n\n### 第 3 条怎么写\n\n换了地方，或者换了在说的事，就是新的一场。「因为」后头只认这四样：\n\n- 有人问了，问的就是主角要的那件事。\n- 有人不信、不肯、做不到。\n- 出了结果，或者出了岔子，逼得他换个做法。\n- 前面立下的问题或悬念逼出这一场来答；光报「第一、第二」不算。\n\n断了，就记下第几秒断的、缺什么。多半断在这三种地方：\n\n| 断在哪 | 像这样 | 怎么改 |\n|---|---|---|\n| 人忽然变了主意 | 他刷牙玩手机，刚被拆穿，下一句就喊「这回我自己数」 | 补上改主意的那一下。先认账：「行，重来。」 |\n| 东西凭空来了 | 枕头撞开柜门，正好掉下来一支牙膏 | 让他自己去找；或者前面就让人看见它摆在那儿 |\n| 没人问，自己往下讲 | 报完名字，好处一样接一样往下念 | 每一样前面，先有人不信，或者问一句。想不出谁会问，就删 |\n\n断一处补一处。补不上的那一场，多半可以不要。\n\n### 有四种情况少查几条\n\n- 讲别的事、中间插一段广告的：插段跟主线本来是岔开的，两头只查借哪个动作进去、出来第一句接不接得回刚才那句话；主线各场与插段内部仍查第 3 条。\n- 整条一镜一个卖点的短片：没有主角，第 2、4、9 条不用查；第 3 条查每一镜的卖点是否由前一个痛点或疑问引出，不只并列「还有」。\n- 没人说话的片子：第 5、7、8 条不用查，第 10 条只查两镜怎么接。\n- 稿子还没分镜头的：第 10 条按一场一场算字数，没写几秒就拿全部台词除以总长；怎么接，等镜头拆好了再查，别为这个拦着他。\n\n## 后三条：拍广告才查\n\n| 查什么 | 怎么算过 | 没过怎么改 |\n|---|---|---|\n| 11 有一处看得见 | 指得出一处镜头拍得到、别家没有的。把牌子换成同行试试：只有它家成立，过；几家都成立，能拍，跟他说一声；同类全成立，不过。一分钟以上的，还得说出一件它管不了的事，要是真话 | 换一处讲。三处都这样，告诉他这条等于替同行也打了广告，让他定 |\n| 12 不能说的话，写明是广告 | 没有「治、修复、改善、消炎、祛」，没说身体会变好，没拿得病吓人；没有「最」「第一」；没说别家不好；没有假扮买家的人说好话。牌子露面的地方，画面角上写着「广告」 | 整句删掉，换成一个看得见的动作；补上「广告」两个字，告诉他发的时候把平台上「广告」或「合作」那个标也勾上 |\n| 13 拿不准的事 | 每个事实写明是「他说的」「常识」还是「我猜的」。你查不了网，别说查过。没有编出来的数字 | 猜的列给他，请他核过再发 |\n\n## 两镜怎么接，字幕放哪\n\n三种接法，换着用：\n\n1. **收在白，从白起。** 这一镜最后扎进一片白，下一镜从白里退出来。白要有来头：水汽、奶、面粉。产品是黑的，就收在黑。\n2. **滚出去，滚进来。** 这一镜有东西从右边出画，下一镜有东西从右边进画。产品进来用这个最好。\n3. **掐在一声响上。** 「啪」落下的那一刻切过去。\n\n竖屏的字幕放在画面 68% 高，一行不超过 8 个字；脸和产品留在 12% 到 62% 之间。构图让不开的那一镜，写成「主体靠上，下面空着」。\n\n## 查完怎么说\n\n照某一种拍法写的稿子，那一份里另有几条它自己的，一起查。两边说法不一样，听那一份的。\n\n稿子是你写的：没过的先改，改完再查一遍，只跟他说改不掉的和要他核的。\n\n稿子是他写的：别动他的字。先说能不能拍，再列没过的，一条一行：第几秒，缺什么，改成什么样。每条只给一个改法，最多列五条，情节断掉的排最前。他点头了，再用 `write_script` 把改好的接在末尾。\n\n说的时候用大白话，不提「第几条」，也不念上面这些数，不打分。\n\n## 镜头拆好了，先听一遍再拍\n\n拆完镜头、出片子之前，接一条能放的给他听。字看着顺，念出来不一定像人话；两个人的声音搭不搭，也只有听了才知道。这时候改一句，重念一句就行；拍完再改，整镜重来。没人说话的片子，静帧接起来给他看一遍。\n\n1. **静帧。** 写镜头的时候，每一镜都写上 `firstFramePrompt`，就是这一镜的第一张画面。请他在画布上先只出这些首帧图，片子不出。别替他点生成，那样片子会一起出。拍的时候就从这张图开始，这份钱不白花。\n2. **人声。** 配音你出不了。请他在画布上加「声音」：一个人的台词放在一起，一次念完；两个人用同一个模型，不然听着不在一间屋里。嫌麻烦，拿手机自己念一遍，放进素材库也行。\n3. **接起来。** 用 `inspect_media` 查每段多长。用 `add_clips` 按镜头顺序放静帧，人声放在它那一镜开始的地方。话比画面长，用 `set_clip_properties` 把画面放长，别把话放快。\n4. **请他从头放到尾，中间不停。** 只问三样：哪一秒走神了，哪一句不像人说的，哪里没听懂。\n\n**你听不见。** 时长对、字对，只说明没放错，不说明好听。照实告诉他，这一遍得他来听；别说你听过了，也别拿字对得上当听过。\n\n他说行，再出片子。他说不用听，就照他的，告诉他一句：这条还没人听过。"
     },
     {
       "name": "seedance-2-prompt-guide",

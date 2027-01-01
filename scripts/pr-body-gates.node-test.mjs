@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
 import test from 'node:test'
 
+import { makeTempDir } from './_test-temp.mjs'
+import { addedBoardFiles, changedBoardFiles } from './lib/boardApprovalSource.mjs'
 import { LOCAL_PR_BODY_DRAFT, ghPullRequestBody, resolvePullRequestBody } from './lib/prBody.mjs'
 
 // 这一组钉死的是 2026-09-18 之前那个坑的反面：正文**现取**，而且「取不到」和「正文是空的」
@@ -20,6 +25,7 @@ test('正文不再来自事件负载：pull_request 事件里也是现取', () =
         createdAt: '2026-09-18T00:00:00Z',
         files: [{ path: 'src/a.ts' }],
         headRefOid: 'abcdef1234567890abcdef1234567890abcdef12',
+        baseRefOid: 'b'.repeat(40),
         comments: [{ id: 'c1', author: { login: 'reviewer' }, authorAssociation: 'OWNER', body: '通过 abcdef1', createdAt: '2026-09-18T00:05:00Z' }],
       })
     },
@@ -29,10 +35,11 @@ test('正文不再来自事件负载：pull_request 事件里也是现取', () =
   assert.equal(result.createdAt, '2026-09-18T00:00:00Z')
   assert.deepEqual(result.files, [{ path: 'src/a.ts', status: 'M' }])
   assert.equal(result.headRefOid, 'abcdef1234567890abcdef1234567890abcdef12')
+  assert.equal(result.baseRefOid, 'b'.repeat(40))
   assert.deepEqual(result.comments, [{ id: 'c1', author: 'reviewer', authorAssociation: 'OWNER', body: '通过 abcdef1', createdAt: '2026-09-18T00:05:00Z' }])
   assert.match(result.body, /现在的正文/)
   assert.doesNotMatch(result.body, /旧快照/, '事件负载里的那份正文不许再被读到')
-  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,comments,url']])
+  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,comments,url']])
 })
 
 test('有 PR 地址或仓名时通过 REST 取回带可信最后编辑时间（updatedAt）的留言，失败则 fail-closed', () => {
@@ -76,7 +83,7 @@ test('有 PR 地址或仓名时通过 REST 取回带可信最后编辑时间（u
   })
   assert.equal(result.available, true)
   assert.deepEqual(calls, [
-    ['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,comments,url'],
+    ['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,comments,url'],
     ['api', '--paginate', '--slurp', 'repos/aqm857886159/Nomi/issues/812/comments?per_page=100'],
   ])
   assert.deepEqual(result.comments, [
@@ -145,7 +152,7 @@ test('本地默认跳过；加 --pr 才查：没有 PR 且没有草稿只是「�
     fetchBody: (args) => { calls.push(args); return '{"title":"feat: 示例","body":"body"}' },
   })
   assert.equal(found.available, true)
-  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,comments,url']])
+  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,comments,url']])
 })
 
 test('空正文是「查过了而且是空的」，不是「没查成」', () => {
@@ -241,4 +248,99 @@ test('对照：gh 明确说「no pull requests found for branch」才走草稿�
   })
   assert.equal(result.available, true)
   assert.equal(result.source, LOCAL_PR_BODY_DRAFT)
+})
+
+function comparisonRepo() {
+  const cwd = makeTempDir('nomi-pr-base-')
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const write = (file, value) => {
+    fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true })
+    fs.writeFileSync(path.join(cwd, file), value)
+  }
+  const commit = (name) => {
+    git('add', '-A')
+    git('commit', '-qm', name)
+    return git('rev-parse', 'HEAD')
+  }
+  git('init', '-q', '-b', 'topic')
+  git('config', 'user.email', 't@t')
+  git('config', 'user.name', 't')
+  git('config', 'commit.gpgsign', 'false')
+  const cli = (head, target) => execFileSync(process.execPath, [path.join(import.meta.dirname, 'lib/baseRevision.mjs'), head, target], { cwd, encoding: 'utf8' }).trim()
+  return { cwd, git, write, commit, cli }
+}
+
+test('发版分支已有存盘改动和自写增长，文档请求不背账，请求自己改存盘仍拦', async () => {
+  const { pushComparison } = await import('./pre-push-contracts.mjs')
+  const { cwd, git, write, commit, cli } = comparisonRepo()
+  const manifest = 'electron/workspace/workspaceManifest.ts'
+  const table = 'docs/engineering/test-routing.json'
+  write(table, fs.readFileSync(path.resolve(import.meta.dirname, '..', table)))
+  write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', JSON.stringify({ entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
+  const main = commit('main')
+  git('update-ref', 'refs/remotes/origin/main', main)
+  write(manifest, 'export const schema = 1\n')
+  write('src/glue.ts', 'export const field = 1\n'.repeat(9))
+  const fork = commit('release saves projects')
+  git('update-ref', 'refs/remotes/origin/release/1', fork)
+  write('docs/notes.md', '# notes\n')
+  const docs = commit('notes only')
+  const run = (base = '', head = '') => spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    cwd, encoding: 'utf8',
+    env: { ...process.env, GITHUB_EVENT_NAME: '', PR_JUDGEMENT_REPO_ROOT: cwd, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_HEAD_REF: head, NOMI_PR_BODY: '1. 做了什么：补说明' },
+  })
+  const local = run()
+  assert.equal(local.status, 0, local.stdout + local.stderr)
+  const wrong = run(main, docs)
+  assert.equal(wrong.status, 1)
+  assert.match(wrong.stdout, /改存盘格式/)
+  assert.match(wrong.stdout, /多了 9 行/)
+  git('switch', '-qc', 'release', fork)
+  write('electron/projects/otherSchema.ts', 'export const other = 1\n')
+  const target = commit('other changes on target')
+  assert.equal(cli(docs, target), fork)
+  assert.deepEqual(pushComparison(cwd, docs, target), { base: fork, files: ['docs/notes.md'] })
+  assert.equal(pushComparison(cwd, docs, main).base, main, '开在主线的请求不应改用更近的发版分支')
+  assert.equal(run(fork, docs).stdout, local.stdout)
+  git('switch', '-q', 'topic')
+  write(manifest, 'export const schema = 2\n')
+  const own = commit('save changes by this PR')
+  git('switch', '-q', 'release')
+  const red = run(cli(own, target), own)
+  assert.equal(red.status, 1, red.stdout + red.stderr)
+  assert.match(red.stdout, /改存盘格式/)
+  assert.doesNotMatch(red.stdout, /多了 9 行/)
+  assert.equal(run(cli(own, main), own).stdout, run(main, own).stdout)
+  for (const invalid of [run('f'.repeat(40), docs), run(fork, 'f'.repeat(40))]) {
+    assert.notEqual(invalid.status, 0)
+    assert.match(invalid.stderr, /读不到比对用的提交/)
+  }
+  assert.throws(() => pushComparison(cwd, docs, 'f'.repeat(40)), /git fetch/)
+})
+
+test('交叉合并有两个最佳共同祖先，画板和签字入口按 git merge-base 同一起点并保留工作树', () => {
+  const { cwd, git, write, commit, cli } = comparisonRepo()
+  const file = (name) => 'docs/design/boards/old/' + name + '.board.json'
+  write(file('old'), '{}')
+  const root = commit('root')
+  write(file('left'), '{}')
+  const left = commit('left')
+  git('switch', '-qc', 'right', root)
+  write(file('right'), '{}')
+  const right = commit('right')
+  git('merge', '-q', '--no-edit', left)
+  const target = git('rev-parse', 'HEAD')
+  git('switch', '-q', 'topic')
+  git('merge', '-q', '--no-edit', right)
+  write(file('own'), '{}')
+  const head = commit('own board')
+  assert.equal(git('merge-base', '--all', head, target).split('\n').length, 2)
+  const first = git('merge-base', head, target)
+  write(file('old'), '{"changed":true}')
+  write(file('new'), '{}')
+  const added = new Set([file(first === left ? 'right' : 'left'), file('own'), file('new')])
+  assert.deepEqual(addedBoardFiles(cwd, target), added)
+  assert.deepEqual(changedBoardFiles(cwd, target), new Set([...added, file('old')]))
+  assert.equal(cli(head, target), first)
 })

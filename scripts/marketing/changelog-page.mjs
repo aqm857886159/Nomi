@@ -273,7 +273,7 @@ export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = re
     .sort(compareSemverDesc)
   return files.map((version, index) => {
     const manifest = releaseManifest(version, notesDir)
-    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? manifest.releasedAt, latest: index === 0 }
+    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? '', latest: index === 0 }
     const raw = fs.readFileSync(path.join(notesDir, `${version}.md`), 'utf8')
     return {
       ...parseReleaseNote(version, raw, tagDates.get(version) ?? ''),

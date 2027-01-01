@@ -242,7 +242,8 @@ function buildAudioGraph(
     const clipDurationFrames = clip.endFrame - clip.startFrame;
     const sourceStartFrames = clip.sourceStartFrame ?? 0;
     const sourceStart = secondsFromFrames(sourceStartFrames, fps);
-    const sourceEnd = secondsFromFrames(sourceStartFrames + clipDurationFrames, fps);
+    // 取两者较小值：声音到素材窗口完为止（老项目里有剪点比窗口长的片段），过大的旧 sourceEndFrame 也漏不出剪点。
+    const sourceEnd = secondsFromFrames(Math.min(clip.sourceEndFrame ?? Infinity, sourceStartFrames + clipDurationFrames), fps);
     const clipAudioFilters = clipAudioProcessingFilters(clip, fps);
     const equalizeDuration = audioSources.length > 1
       ? `,apad,atrim=end_sample=${timelineSamples}`

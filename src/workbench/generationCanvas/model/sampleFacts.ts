@@ -6,6 +6,7 @@ import type { ModelArchetype } from '../../../../electron/shared/modelArchetypes
 import { findArchetypeMode, SAMPLE_FINAL_MODE_ID, sampleFinalResolution, sampleSourceTaskId, validSampleTaskId } from '../../../../electron/shared/videoCapabilities/sampleMode'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord } from './generationCanvasTypes'
+import { isLiveGenerationStatus, isLiveRun } from '../store/runRecordHelpers'
 
 type SampleArchetype = ModelArchetype & { sampleOf: NonNullable<ModelArchetype['sampleOf']> }
 
@@ -132,12 +133,12 @@ export function failedSampleFinalOf(runs: readonly GenerationNodeRunRecord[] | u
 export type SampleFinalRun = { draftTaskId: string; phase: 'active' } | { draftTaskId: string; phase: 'failed'; error: string }
 
 export function sampleFinalRunOf(node: Pick<GenerationCanvasNode, 'status' | 'progress' | 'runs'>): SampleFinalRun | null {
-  if (node.status === 'queued' || node.status === 'running') {
+  if (isLiveGenerationStatus(node.status)) {
     // 占着显示的是进度那个号的那次；没有号才退到在跑的那条记录（别让早先一条挂着的记录把这次普通发送认成出高清）。
     const runId = node.progress?.runId
     const owner = runId
       ? node.runs?.find((run) => run.id === runId)
-      : node.runs?.find((run) => run.status === 'queued' || run.status === 'running')
+      : node.runs?.find(isLiveRun)
     const draftTaskId = (runId ? text(node.progress?.draftTaskId) : '') || text(owner?.attempt?.draftTaskId)
     return draftTaskId ? { draftTaskId, phase: 'active' } : null
   }

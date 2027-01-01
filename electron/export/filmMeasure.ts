@@ -174,7 +174,9 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     const stopped = runs.find((run) => run.stopsAt !== undefined);
     // 画面自己到哪停，不看整个文件多长：声音常常比画面长。没标的，最晚也就到文件末尾。
     const heldFrom = Math.max(clip.startFrame, frameAt(probe.pictureSeconds ?? probe.durationSeconds ?? Infinity));
-    const heldTooLong = clip.endFrame - heldFrom >= Math.min(MISSING_PICTURE_SECONDS * fps, (clip.endFrame - clip.startFrame) * MOSTLY);
+    // 片段本来就排得比素材窗口长（重拍变短、停在最后一格）不算素材坏了，只量窗口以内。
+    const windowEnd = Math.min(clip.endFrame, clip.startFrame + (clip.sourceEndFrame ?? Infinity) - (clip.sourceStartFrame ?? 0));
+    const heldTooLong = windowEnd - heldFrom >= Math.min(MISSING_PICTURE_SECONDS * fps, (windowEnd - clip.startFrame) * MOSTLY);
     facts.set(clip.id, {
       ...rest,
       // 手机竖拍常是横着存、带一个旋转标记：画面比例按转正以后的算。

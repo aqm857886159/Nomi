@@ -1350,9 +1350,15 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   const [job] = jobs
   assert.equal(job.name, PR_BODY_CHECK_NAME, '检查名改了合并前扫描就找不到它（会一直拒合并）：两边都从 scripts/lib/prBodyCheck.mjs 取')
   const cmds = runCommands(job)
-  assert.equal(cmds.length, 1)
-  assert.match(cmds[0], /git worktree add --detach "\$CRITERIA_DIR" "origin\/\$\{\{ github\.event\.pull_request\.base\.ref \}\}"/)
-  assert.match(cmds[0], /PR_JUDGEMENT_REPO_ROOT="\$GITHUB_WORKSPACE" node "\$CRITERIA_DIR\/scripts\/check-pr-judgement\.mjs" --stage=merge/)
+  assert.equal(cmds.length, 2)
+  assert.equal(job.env.PR_JUDGEMENT_HEAD_REF, '${{ github.event.pull_request.head.sha }}')
+  assert.equal(job.env.PR_TARGET_BRANCH, '${{ github.event.pull_request.base.ref }}')
+  assert.equal(job.env.PR_TARGET_SHA, undefined)
+  assert.doesNotMatch(cmds.join('\n'), /\$\{\{/, 'PR 字段不能插进 shell 命令')
+  assert.match(job.steps[1].run, /git check-ref-format "refs\/heads\/\$PR_TARGET_BRANCH"/)
+  assert.equal(job.steps[2].uses, './.github/actions/setup-env', '必须先切到目标版本才能执行仓内脚本')
+  assert.match(cmds[1], /PR_JUDGEMENT_BASE_REF="\$\(node scripts\/lib\/baseRevision\.mjs "\$PR_JUDGEMENT_HEAD_REF" "\$PR_TARGET_SHA"\)"/)
+  assert.match(cmds[1], /export PR_JUDGEMENT_BASE_REF\s+node scripts\/check-pr-judgement\.mjs --stage=merge/)
   assert.equal(job.env.GH_TOKEN, '${{ github.token }}')
   assert.equal(job.env.GH_REPO, '${{ github.repository }}')
   assert.equal(job.env.NOMI_PR_NUMBER, '${{ github.event.pull_request.number }}')
@@ -1365,9 +1371,49 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   // 不装依赖（判据的 import 闭包只有 node 内置模块，见下一条）：几秒出结论，不排 pnpm install 的队。
   const uses = job.steps.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : []))
   assert.deepEqual(uses, ['actions/checkout@v7', './.github/actions/setup-env'])
-  assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, '改动范围按 merge-base(HEAD, origin/main) 算，要完整历史')
+  assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, 'PR 头与目标的共同祖先需要完整历史')
   assert.ok(!job.steps.some((step) => /\b(?:pnpm|npm|yarn|npx)\b/.test(`${step.run ?? ''} ${step.uses ?? ''}`)), '不许有装依赖 / 包管理器的步骤')
   assert.deepEqual(job.steps.find((step) => step.uses === './.github/actions/setup-env').with, { pnpm: 'false' }, '只用 Node：不装 pnpm、不要包管理器缓存')
+})
+
+test('PR Body applies a newer target rule to an old PR on body edit, keeping the original fork as the diff base', (t) => {
+  const cwd = makeTempDir('pr-body-latest-')
+  t.after(() => fs.rmSync(cwd, { force: true, recursive: true }))
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const commit = (message) => {
+    git('add', '.')
+    git('-c', 'user.name=PR Test', '-c', 'user.email=pr@example.invalid', 'commit', '-qm', message)
+    return git('rev-parse', 'HEAD')
+  }
+  const target = 'release/test'
+  git('init', '-q', '-b', target)
+  fs.mkdirSync(path.join(cwd, 'scripts/lib'), { recursive: true })
+  // 旧分支上这个模块还没有命令行入口。旧判据与 PR 自带的判据都会放过这份正文。
+  fs.writeFileSync(path.join(cwd, 'scripts/lib/baseRevision.mjs'), 'export {}\n')
+  const check = path.join(cwd, 'scripts/check-pr-judgement.mjs')
+  fs.writeFileSync(check, 'console.log("old rule")\n')
+  const fork = commit('PR opened')
+  git('checkout', '-qb', 'topic')
+  fs.writeFileSync(check, 'console.log("PR rule")\n')
+  const head = commit('PR changes its own check')
+  git('checkout', '-q', target)
+  fs.writeFileSync(check, 'console.log("missing evidence", process.env.PR_JUDGEMENT_BASE_REF); process.exitCode = 1\n')
+  const latest = commit('target now requires evidence')
+  git('update-ref', 'refs/remotes/origin/' + target, latest)
+  git('checkout', '-q', '--detach', head)
+
+  const [select, judge] = runCommands(readPrBodyWorkflow().definition.jobs['pr-body'])
+  const run = (command, branch = target) => spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', command], {
+    cwd, encoding: 'utf8',
+    env: { ...process.env, PR_TARGET_BRANCH: branch, PR_TARGET_SHA: fork, PR_JUDGEMENT_HEAD_REF: head },
+  })
+  const selected = run(select)
+  assert.equal(selected.status, 0, selected.stderr)
+  assert.equal(git('rev-parse', 'HEAD'), latest, '仓内工具必须来自目标分支最新的提交')
+  const checked = run(judge)
+  assert.equal(checked.status, 1, checked.stderr)
+  assert.equal(checked.stdout.trim(), 'missing evidence ' + fork)
+  assert.notEqual(run(select, 'missing').status, 0, '找不到目标分支就停，不能回退到旧版')
 })
 
 test('PR Veto preserves pending verdicts when another comment arrives', () => {

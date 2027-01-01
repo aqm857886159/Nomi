@@ -101,6 +101,10 @@
       "reason": "画布节点自己存下的模型显示名：节点上的模型身份，Nomi 独有"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/initialNodeModelMeta.ts",
+      "reason": "从画布自动选型中提取的首个型号及其节点参数投影。由 Nomi 参考槽、分辨率、渠道偏好与卡片元数据决定，接通前预览和接通后落卡共用"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/nodeModelRecord.ts",
       "reason": "画布卡上记的模型事实：落卡、换模型、付费前比对读同一份记录，记什么由花钱确认语义决定，Nomi 独有"
     },
@@ -6294,6 +6298,10 @@
     {
       "path": "src/ui/onboarding/antigravity*",
       "reason": "产品引导页面：首次使用的旅程与示例"
+    },
+    {
+      "path": "src/ui/onboarding/apimartCanvasConnectShot.ts",
+      "reason": "从原画布卡读出接通 APIMart 后会采用的型号、固定时长和首镜报价请求。复用画布的自动选型和询价，不实现价格计算或账户连接"
     },
     {
       "path": "src/ui/onboarding/apimartConnectRoute.ts",

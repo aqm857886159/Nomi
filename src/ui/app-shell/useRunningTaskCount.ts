@@ -1,5 +1,6 @@
 import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../workbench/generationCanvas/runner/generationQueueStore'
 import { useGenerationCanvasStore } from '../../workbench/generationCanvas/store/generationCanvasStore'
+import { isLiveGenerationStatus } from '../../workbench/generationCanvas/store/runRecordHelpers'
 import { useProductionRunStore } from '../../workbench/production/productionRunStore'
 
 /**
@@ -7,7 +8,7 @@ import { useProductionRunStore } from '../../workbench/production/productionRunS
  * 更新弹窗据此决定能不能给「重启以更新」——有任务在跑时只说明「退出时自动装」，不让重启打断。
  */
 export function useRunningTaskCount(): number {
-  const cardIds = useGenerationCanvasStore((state) => state.nodes.filter((node) => node.status === 'running' || node.status === 'queued').map((node) => node.id).join('\n'))
+  const cardIds = useGenerationCanvasStore((state) => state.nodes.filter((node) => isLiveGenerationStatus(node.status)).map((node) => node.id).join('\n'))
   // 排队和整批暂停着等「继续」的镜头只记在队列里（别的项目的也在），同一张卡只数一次。
   const queueIds = useGenerationQueueStore((state) => state.entries.filter(isUnsettledQueueEntry).map((entry) => entry.nodeId).join('\n'))
   const productionActive = useProductionRunStore((state) => {

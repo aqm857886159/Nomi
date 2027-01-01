@@ -3,7 +3,7 @@
 // 判据全在 scripts/pr-body-criteria.mjs（与 scripts/lib/prBodyBlockers.mjs / scripts/pr-judgement-lib.mjs），
 // 推送档与云端 PR Body 合并档调同一份；这里只负责从本地 git 取数（支持 PR_JUDGEMENT_HEAD_REF 以运行主干版判据审 PR 头）：
 //   · PR 正文：scripts/lib/prBody.mjs 的唯一取法（pull_request 事件里必查、取不到 = 红；本地没有 PR 就跳过）；
-//   · 改动文件 / 状态 / package.json 被删行 / 逃逸账本被删条目（条目文件被删）：对 merge-base(HEAD, origin/main) 做 git diff
+//   · 改动文件 / 状态 / package.json 被删行 / 逃逸账本被删条目（条目文件被删）：对 PR 头与目标分支的共同祖先做 git diff
 //     （scripts/lib/prChanges.mjs，输出格式钉死，本机的 color.ui / diff.noprefix 等配置改不了）；
 //   · 标题（判 feat / fix）和创建时间与正文一次取回。草稿可用 NOMI_PR_TITLE 指定拟用标题，取不到创建时间按已生效处理。
 //
@@ -19,6 +19,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath } from './escape-ledger-lib.mjs'
+import { prMergeBase } from './check-fresh-base.mjs'
+import { baseRevision } from './lib/baseRevision.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
@@ -38,17 +40,16 @@ const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8
 function resolveHead() {
   const explicit = process.env.PR_JUDGEMENT_HEAD_REF?.trim()
   if (explicit && !/^0+$/.test(explicit)) {
-    try { return git(['rev-parse', '--verify', `${explicit}^{commit}`]).trim() } catch { /* 往下找 */ }
+    return baseRevision(repoRoot, explicit)
   }
   return 'HEAD'
 }
 
-function resolveBase(headRef = 'HEAD') {
+function resolveBase(headRef, target) {
   const explicit = process.env.PR_JUDGEMENT_BASE_REF?.trim()
-  if (explicit && !/^0+$/.test(explicit)) {
-    try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
-  }
-  try { return git(['merge-base', headRef, 'origin/main']).trim() } catch { return null }
+  if (explicit && !/^0+$/.test(explicit)) return baseRevision(repoRoot, explicit)
+  if (target) return prMergeBase(repoRoot, headRef, target)
+  try { return prMergeBase(repoRoot, headRef) } catch { return null }
 }
 
 function main() {
@@ -91,7 +92,7 @@ function main() {
     console.log(`⏭️ PR 正文判据跳过（${pr.reason}）`)
     return 0
   }
-  const base = resolveBase(headRef)
+  const base = resolveBase(headRef, pr.baseRefOid)
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
   const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
@@ -118,7 +119,9 @@ function main() {
     }
   } else {
     // 新增行按文件取（AbortController 只在非测试文件里认，#1038）；文件表 / 新增行 / package.json 被删行共用 prChanges
-    // 政策表（路由表）取 base 版本：PR 不能放宽自己的路由要求（G-perfreg 分工：政策取 main，可扩充数据取 PR 头）
+    // 证据读取和正文判定使用同一个已解析的提交，不再各算一次。
+    process.env.PR_JUDGEMENT_BASE_REF = base
+    // 政策表（路由表）取 base 版本：PR 不能放宽自己的路由要求（G-perfreg 分工：政策取基线，可扩充数据取 PR 头）
     const policyTable = JSON.parse(show(base, ROUTING_FILE) ?? 'null')
     if (!policyTable) {
       console.error(`✖ 拿不到 base 上的路由政策表（${ROUTING_FILE}），无法判——不拿 PR 头上的版本顶替`)

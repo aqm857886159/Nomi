@@ -160,6 +160,22 @@ test('pr:open create --draft & edit invoke gh once; create failure propagates ex
   assert.deepEqual(run(FIVE_LINE_BODY, ['edit', '2134', '--body', 'other']).calls, [])
 })
 
+test('pr:open 明确给出目标时优先按该分支判断，缺目标不调用 gh', () => {
+  const run = fixture('electron/workspace/workspaceManifest.ts', 'export const schema = 1\n')
+  run.git('update-ref', 'refs/remotes/origin/release/1', 'HEAD')
+  const main = run(FIVE_LINE_BODY, ['create', '--base', 'main'])
+  assert.match(main.output, /底线命中 = 改存盘格式/)
+  assert.deepEqual(main.calls, [])
+  const release = run(FIVE_LINE_BODY, ['create', '--base', 'release/1'])
+  assert.equal(release.status, 0, release.output)
+  assert.match(release.output, /底线命中 = （无）/)
+  for (const invalid of ['missing', 'release/1~1']) {
+    const bad = run(FIVE_LINE_BODY, ['create', '--base', invalid])
+    assert.notEqual(bad.status, 0)
+    assert.deepEqual(bad.calls, [])
+  }
+})
+
 test('pr:open Ready PR 只开请求、不挂自动合并，告诉接下来用 merge:pr', () => {
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
   const branch = 'fix/keep-original-version-size'
