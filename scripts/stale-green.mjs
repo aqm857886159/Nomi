@@ -136,7 +136,7 @@ export function trialMerge({ head, base, main, cwd = process.cwd(), log = consol
 }
 
 /** green 最新一轮绿没绿；base 那一轮对着的主线；main 此刻的主线；stale 那一轮不算数的原因（算数是空字串）。读不到就抛。 */
-export function judgeGreen({ head, cwd = process.cwd(), read = (args) => execGhReadSync(args, { cwd, maxBuffer: 64 * 1024 * 1024 }) }) {
+export function judgeGreen({ head, cwd = process.cwd(), read = (args) => execGhReadSync(args, { cwd }) }) {
   const { green, base } = latestRound(head, read)
   git(cwd, 'fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main', head, ...(base ? [base] : []))
   const main = git(cwd, 'rev-parse', 'origin/main').trim()

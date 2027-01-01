@@ -27,7 +27,7 @@ export function sinceMs(value, now) {
 export function collectRuns({ since, now, read = execGhReadSync }) {
   function pages(endpoint, key) {
     const args = ['api', `repos/{owner}/{repo}/actions/runs${endpoint}&per_page=100`, '--paginate', '--slurp']
-    const data = JSON.parse(read(args, { timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }))
+    const data = JSON.parse(read(args, { timeout: 120_000 }))
     if (key === 'workflow_runs' && data[0]?.total_count > 1000) throw new Error('GitHub 单次检索上限 1000 条运行，请缩短 --since 时间范围')
     const rows = data.flatMap(page => {
       if (!Array.isArray(page[key])) throw new Error('gh api 未返回 ' + key)

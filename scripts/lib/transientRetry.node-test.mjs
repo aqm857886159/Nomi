@@ -273,3 +273,9 @@ test('fetchWithRetry：TimeoutError（AbortSignal.timeout）重试；用户主�
   }), /aborted/)
   assert.equal(aborted, 1)
 })
+
+test('execGhReadSync：2 MB 的输出读得全，调用点不用自己给上限', () => {
+  const size = 2 * 1024 * 1024
+  const out = execGhReadSync(['-e', `process.stdout.write('x'.repeat(${size}))`], { bin: process.execPath })
+  assert.equal(out.length, size)
+})
