@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeShotTableMeta, readShotTable, shotTableDialogueLines } from './shotTable'
+import { normalizeShotTableMeta, readShotTable, readShotTableFilm, shotTableDialogueLines } from './shotTable'
 import { readCaseShotTable } from './shotTableCase'
 
 function example() {
@@ -28,7 +28,7 @@ describe('portable case shot table', () => {
   it('keeps old packages absent and round trips custom analysis through the canvas cells', () => {
     expect(readCaseShotTable(undefined)).toBeUndefined()
     const original = example()
-    const table = readCaseShotTable(original)!
+    const table = readCaseShotTable({ shotTable: original })!.shotTable
     const meta = normalizeShotTableMeta(JSON.parse(JSON.stringify({ shotTable: table })))
     const restored = readShotTable(meta)!
     expect(restored.columns).toEqual(original.columns)
@@ -42,15 +42,18 @@ describe('portable case shot table', () => {
     const original = example()
     const part = { firstRowId: 'fact-1', lastRowId: 'fact-2', title: '先看空杯，再看猫爪', how: '切到桌下',
       link: '开头', purpose: '先给结果再揭开原因', without: '失去悬念' }
-    const film = { hook: '猫为什么藏在桌下？', parts: [part],
+    const film = { cuts: [1.3, 3], hook: '猫为什么藏在桌下？', parts: [part],
       skill: { hook: '先见异常，再揭示原因', needs: ['反常细节'], turnRowIds: ['fact-2'], suitable: [], unsuitable: [], unknowns: [] } }
     const columns = [...original.columns,
-      { columnId: 'purpose', kind: 'builtin', labelKey: 'purpose', order: 3, visible: true }]
+      { columnId: 'purpose', kind: 'custom', labelKey: '这一镜的作用', order: 3, visible: true }]
     const [first, second] = original.rows
-    const withFields = { ...original, film, columns, rows: [first,
+    const withFields = { ...original, columns, rows: [first,
       { ...second, cells: { ...second.cells, dialogue: '又是你。\n喵。', speakers: '店主\n猫', purpose: '揭晓原因' } }] }
-    const facts = readCaseShotTable(withFields)!
-    expect(readShotTable(normalizeShotTableMeta({ shotTable: facts }))?.film).toEqual(film)
+    const { shotTable: facts, shotTableFilm } = readCaseShotTable({ shotTable: withFields, shotTableFilm: film })!
+    const meta = normalizeShotTableMeta(JSON.parse(JSON.stringify({ shotTable: facts, shotTableFilm })))
+    expect(readShotTableFilm(meta, readShotTable(meta)!)).toEqual(film)
+    // 表里一个新键都不许多：已发出去的版本整张表严格校验。
+    expect(() => readCaseShotTable({ shotTable: { ...withFields, film } })).toThrow()
     expect(shotTableDialogueLines(facts.rows[1].cells)).toEqual([
       { speaker: '店主', text: '又是你。' }, { speaker: '猫', text: '喵。' },
     ])
@@ -63,10 +66,10 @@ describe('portable case shot table', () => {
       { ...film.skill, turnRowIds: ['missing'] },
       { ...film.skill, turnRowIds: ['fact-1', 'fact-1'] },
     ]) {
-      expect(() => readCaseShotTable({ ...withFields, film: { ...film, skill: badSkill } })).toThrow()
+      expect(() => readCaseShotTable({ shotTable: withFields, shotTableFilm: { ...film, skill: badSkill } })).toThrow()
     }
     for (const badPart of [{ ...part, lastRowId: 'missing' }, { ...part, firstRowId: 'fact-2' }]) {
-      expect(() => readCaseShotTable({ ...withFields, film: { ...film, parts: [badPart] } })).toThrow()
+      expect(() => readCaseShotTable({ shotTable: withFields, shotTableFilm: { ...film, parts: [badPart] } })).toThrow()
     }
   })
 
@@ -77,18 +80,18 @@ describe('portable case shot table', () => {
       { ...table, source: { ...table.source, status: 'running' } },
       { ...table, source: { ...table.source, sourceAssetRef: 'nomi-local://old/film.mp4' } },
       { ...table, rows: [{ ...table.rows[0], keyframeRef: 'nomi-local://old/still.png' }, table.rows[1]] },
-    ]) expect(() => readCaseShotTable(value)).toThrow()
+    ]) expect(() => readCaseShotTable({ shotTable: value })).toThrow()
   })
 
   it('does not accept a gap, overlapping shots or a hidden second copy of the analysis', () => {
     const table = example()
     const [first, second] = table.rows
-    expect(() => readCaseShotTable({ ...table, rows: [] })).toThrow()
+    expect(() => readCaseShotTable({ shotTable: { ...table, rows: [] } })).toThrow()
     // 1.339、1.34、1.341 都会落在 1.3，不能用显示精度掩盖原始错位。
-    expect(() => readCaseShotTable({ ...table, source: { ...table.source, durationSeconds: 3.031 } })).toThrow()
+    expect(() => readCaseShotTable({ shotTable: { ...table, source: { ...table.source, durationSeconds: 3.031 } } })).toThrow()
     for (const startSeconds of [1.1, 1.339, 1.341, 1.8]) {
-      expect(() => readCaseShotTable({ ...table, rows: [first, { ...second, startSeconds }] })).toThrow()
+      expect(() => readCaseShotTable({ shotTable: { ...table, rows: [first, { ...second, startSeconds }] } })).toThrow()
     }
-    expect(() => readCaseShotTable({ ...table, columns: table.columns.slice(0, 2) })).toThrow()
+    expect(() => readCaseShotTable({ shotTable: { ...table, columns: table.columns.slice(0, 2) } })).toThrow()
   })
 })

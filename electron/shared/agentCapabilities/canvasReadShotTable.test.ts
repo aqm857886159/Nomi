@@ -61,18 +61,19 @@ describe("canvas.read · 单片拆解", () => {
   function analysis(visible = true) {
     const base = tableMeta({
       columns: ["visual", "dialogue", "purpose"].map((columnId, order) => ({
-        columnId, order, kind: "builtin", labelKey: columnId, visible: visible || columnId !== "purpose",
+        columnId, order, kind: columnId === "purpose" ? "custom" : "builtin", labelKey: columnId, visible: visible || columnId !== "purpose",
       })),
       rows: [1, 2, 3, 4, 5].map(n => fact(n, {
         rowId: `cut-${9 - n}`, cells: { visual: "空屋", dialogue: "谁呀？", speakers: "访客", purpose: `用意${n}` },
       })),
     });
-    return { shotTable: { ...(base.shotTable as Row), film: {
+    return { shotTable: base.shotTable, shotTableFilm: {
+      cuts: (base.shotTable as { rows: { endSeconds: number }[] }).rows.map(row => row.endSeconds),
       hook: "门自己开了", parts: [
         { firstRowId: "cut-8", lastRowId: "cut-5", title: "没有人", how: "反复切空镜" },
         { firstRowId: "cut-4", lastRowId: "cut-4", title: "找到原因", how: "给出门底特写", purpose: "换题材的办法" },
       ],
-    } } };
+    } };
   }
 
   it("整片和每镜都来自画布同一张表，按实际行找镜号，不读隐藏的人名和技能假设", () => {
@@ -102,7 +103,7 @@ describe("canvas.read · 单片拆解", () => {
     const brief = formatShotTableForAgent({ id: "t", title: "片", table: tableOf(canvasWith(meta))! }, 1400);
     expect(brief.length).toBeLessThanOrEqual(1400);
     expect(brief).toMatch(/镜 5 \(cut-4\)[^\n]*用意5/);
-    meta.shotTable.film.hook = "问".repeat(900);
+    meta.shotTableFilm.hook = "问".repeat(900);
     const table = canvasReadShotTableSchema.parse(tableOf(canvasWith(meta)));
     expect(table.truncated).toBe(true);
     expect(table).toMatchObject({ film: { hook: "问".repeat(SHOT_TABLE_READ_LIMITS.fieldCharacters - 1) + "…" } });

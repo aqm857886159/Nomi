@@ -10,7 +10,8 @@ import { loadCanvas, saveCanvas } from "../../src/workbench/generationCanvas/sto
 import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
 import { renameSyncOnce } from "../jsonFile";
 import { projectShotTableForAgent } from "../shared/agentCapabilities/canvasReadShotTable";
-import { readShotTable, type DeconstructionShotTableDocument } from "../shared/canvas/shotTable";
+import { readShotTable, readShotTableFilm } from "../shared/canvas/shotTable";
+import type { CaseTableMeta } from "../shared/canvas/shotTableCase";
 import { initializeFreshWorkspaceAsync, initializeWorkspace, readWorkspaceManifest, readWorkspaceManifestSnapshotAsync, writeWorkspaceManifest } from "../workspace/workspaceManifest";
 import { discoverLegacyProjects } from "../workspace/legacyProjectMigration";
 import { workspaceProjectFile } from "../workspace/workspacePaths";
@@ -111,8 +112,10 @@ function blocked(f: Fixture, target = destination()) {
   expect(JSON.stringify(result)).not.toMatch(/nomi-local|project-original|assets\/|private-marker/);
 }
 
-function filmTable(): DeconstructionShotTableDocument {
-  return {
+function filmMeta(): CaseTableMeta {
+  return { shotTableFilm: { cuts: [1], hook: "先听人声，再看见空屋。",
+      parts: [{ firstRowId: "fact-1", lastRowId: "fact-1", title: "留疑问", how: "空镜里有人说话" }] },
+    shotTable: {
     schemaVersion: 1, columnSetId: "facts", view: { selectedRowIds: [], density: "auto" },
     revision: 0, updatedAt: "2026-12-27T00:00:00.000Z",
     // 同号是刻意的。单镜 v 不是案例的成片。
@@ -120,13 +123,11 @@ function filmTable(): DeconstructionShotTableDocument {
     columns: [
       { columnId: "visual", kind: "builtin", labelKey: "visual", order: 0, visible: true },
       { columnId: "dialogue", kind: "builtin", labelKey: "dialogue", order: 1, visible: true },
-      { columnId: "purpose", kind: "builtin", labelKey: "purpose", order: 2, visible: true },
+      { columnId: "purpose", kind: "custom", labelKey: "这一镜的作用", order: 2, visible: true },
     ],
-    film: { hook: "先听人声，再看见空屋。",
-      parts: [{ firstRowId: "fact-1", lastRowId: "fact-1", title: "留疑问", how: "空镜里有人说话" }] },
     rows: [{ rowId: "fact-1", order: 1, startSeconds: 0, endSeconds: 1, durationSeconds: 1, carriedOver: false,
       cells: { visual: "门自己开了", dialogue: "谁呀？", speakers: "客人", purpose: "留疑问" } }],
-  };
+  } };
 }
 
 function reopen(root: string) {
@@ -146,7 +147,7 @@ function caseRelease() {
   const bytes = (file: string) => file.endsWith(".mp4") ? video : jpeg;
   const assets = f.assets.map(file => ({ ...file, size: bytes(file.relativePath).length,
     sha256: createHash("sha256").update(bytes(file.relativePath)).digest("hex") }));
-  const source = { key: "case", version: "cut-1", name: "Copy", record: f.source, assets, shotTable: filmTable() };
+  const source = { key: "case", version: "cut-1", name: "Copy", record: f.source, assets, shotTable: filmMeta() };
   let incomplete = false;
   return {
     source, bytes,
@@ -222,7 +223,7 @@ describe("case shot table persistence", () => {
       const b = await read(second.id);
       expect(a.binding.immutableProjectUuid).not.toBe(b.binding.immutableProjectUuid);
       expect(a.record.lastKnownRootPath).not.toBe(b.record.lastKnownRootPath);
-      expect(b.table.rows).toEqual(original.shotTable.rows);
+      expect(b.table.rows).toEqual(original.shotTable.shotTable.rows);
       for (const { record, rootPath } of [a, b]) {
         const contentHash = createHash("sha256").update(readFileSync(workspaceProjectFile(rootPath))).digest("hex");
         expect(await readWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, rootPath))
@@ -334,7 +335,7 @@ describe("case shot table persistence", () => {
 
   it("adds just one native table, leaves old cases intact and reopens the edited cells", () => {
     const f = example();
-    const original = filmTable();
+    const original = filmMeta();
     const old = success(f, "A");
     const copy = caseProjectContent(f.source, f.assets, destination("A"), original);
     if (!copy.ok) throw Error(copy.reason + " " + copy.location);
@@ -353,7 +354,8 @@ describe("case shot table persistence", () => {
       const table = readShotTable(card.meta)!;
       const sourceNodeId = table.source.sourceNodeId;
       expect([f.v.id, ...snapshot.nodes.map(n => n.id)]).not.toContain(sourceNodeId);
-      expect(table).toEqual({ ...original, source: { ...original.source, sourceNodeId } });
+      expect(table).toEqual({ ...original.shotTable, source: { ...original.shotTable.source, sourceNodeId } });
+      expect(readShotTableFilm(card.meta, table)).toEqual(original.shotTableFilm);
       const graph = payload.generationCanvas as { nodes: { id: string }[] };
       expect({ ...payload, generationCanvas: { ...graph, nodes: graph.nodes.filter(n => n.id !== card.id) } })
         .toEqual(old.payload);
@@ -370,11 +372,11 @@ describe("case shot table persistence", () => {
       const projected = projectShotTableForAgent(saved?.meta);
       expect(projected?.rows[0].cells).toMatchObject({ purpose: "换成门锁声。" });
       expect(projected).toMatchObject({ film: {
-        hook: original.film!.hook,
+        hook: original.shotTableFilm!.hook,
         parts: [{ firstShot: 1, lastShot: 1, title: "留疑问", how: "空镜里有人说话" }],
       } });
       expect(projected?.rows[0].cells).not.toHaveProperty("speakers");
-      expect(original).toEqual(filmTable());
+      expect(original).toEqual(filmMeta());
     } finally {
       cleanupTestTemp(root);
     }
@@ -382,17 +384,17 @@ describe("case shot table persistence", () => {
 
   it("rejects an embedded still even when it is a verified asset in this very case", () => {
     const f = example();
-    const table = filmTable();
-    table.rows[0].keyframeRef = f.v.result.thumbnailUrl;
-    expect(caseProjectContent(f.source, f.assets, destination(), table))
+    const meta = filmMeta();
+    meta.shotTable.rows[0].keyframeRef = f.v.result.thumbnailUrl;
+    expect(caseProjectContent(f.source, f.assets, destination(), meta))
       .toEqual({ ok: false, reason: "shape", location: "shotTable" });
   });
 
   it("reserves the old film id before remapping even the first ordinary card", () => {
     const f = example();
-    const table = filmTable();
-    table.source.sourceNodeId = destination("A").newId("node");
-    expect(caseProjectContent(f.source, f.assets, destination("A"), table))
+    const meta = filmMeta();
+    meta.shotTable.source.sourceNodeId = destination("A").newId("node");
+    expect(caseProjectContent(f.source, f.assets, destination("A"), meta))
       .toEqual({ ok: false, reason: "identity", location: "nodes[0]" });
   });
 });

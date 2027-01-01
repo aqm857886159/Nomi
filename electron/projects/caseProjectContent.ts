@@ -272,7 +272,7 @@ function graphIndex(canvas: Row, categories: Set<string>, source: string, target
 }
 
 // 成片与单镜分开。沿用删除源片后仍可编辑的原生拆解表，不造视频卡或来源边。
-function filmTableNode(table: NonNullable<ReturnType<typeof readCaseShotTable>>, index: ReturnType<typeof graphIndex>) {
+function filmTableNode({ shotTable: table, ...notes }: NonNullable<ReturnType<typeof readCaseShotTable>>, index: ReturnType<typeof graphIndex>) {
   const entries = [...index.nodes.values()];
   const lead = entries.find(entry => entry.original.kind === "video") ?? entries[0];
   const categoryId = lead.original.categoryId;
@@ -293,7 +293,7 @@ function filmTableNode(table: NonNullable<ReturnType<typeof readCaseShotTable>>,
   return {
     id: index.fresh("node", "shotTable.id"), kind: "shot_table", title: source.title, categoryId,
     position: { x: right + 80, y: row(lead.original.position, lead.at).y },
-    meta: { shotTable: { ...table, source } },
+    meta: { shotTable: { ...table, source }, ...notes },
   };
 }
 
@@ -419,7 +419,7 @@ export function caseProjectContent(record: unknown, assets: readonly VerifiedAss
     const media = mediaIndex(source, target.id, assets);
     const canvas = fields(p.generationCanvas, "generationCanvas", "", "nodes groups edges selectedNodeIds workflowTemplates");
     check(!list(canvas.workflowTemplates, "workflowTemplates").length, "workflowTemplates", "unsupported");
-    const index = graphIndex(canvas, categories, source, target, table?.source.sourceNodeId);
+    const index = graphIndex(canvas, categories, source, target, table?.shotTable.source.sourceNodeId);
     const nodes = [...index.nodes.values()].map(owner => {
       const { original, at } = owner;
       const meta = metadata(original.meta, owner, at + ".meta", source, target.id, plans, media, false);

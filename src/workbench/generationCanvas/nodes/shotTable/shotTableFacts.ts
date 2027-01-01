@@ -1,5 +1,5 @@
 import {
-  shotTableDocumentSchema,
+  deconstructionShotTableSchema,
   type DeconstructionShotTableDocument,
   type ShotTableColumn,
 } from '../../../../../electron/shared/canvas/shotTable'
@@ -12,7 +12,7 @@ function defaultFactColumns(): ShotTableColumn[] {
 }
 
 export function createDeconstructionShotTable(sourceNodeId: string, title: string): DeconstructionShotTableDocument {
-  return shotTableDocumentSchema.parse({
+  return deconstructionShotTableSchema.parse({
     schemaVersion: 1, source: { kind: 'deconstruction', sourceNodeId, title, status: 'idle' },
     columnSetId: 'facts', columns: defaultFactColumns(), rows: [],
     view: { selectedRowIds: [], density: 'auto' }, revision: 0, updatedAt: new Date().toISOString(),
@@ -26,11 +26,8 @@ export function deconstructionResultToShotTable(
   table: DeconstructionShotTableDocument,
   result: StoredDeconstructionResult,
 ): DeconstructionShotTableDocument {
-  // 整拆会再次分配 fact-1 等行号，不能把上一次的判断套到同号的新镜头。
-  const { film, ...base } = table
-  return shotTableDocumentSchema.parse({
-    ...base,
-    columns: film ? base.columns.filter(c => c.kind !== 'builtin' || c.columnId !== 'purpose') : base.columns,
+  return deconstructionShotTableSchema.parse({
+    ...table,
     // 拆完了但有话要说（如「对白没取到」）→ 顶上一行留着那句原因。没有话说才清空。
     // `cutCoverage` 跟着结果一起落进表：表存起来、重开项目再读回来时，「这张表是不是整条片子」
     // 仍然答得出来——否则重启一次就又变回一张看不出缺口的表。

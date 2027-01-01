@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  normalizeShotTableMeta, readShotTable, shotTableDialogueLines, shotTableDocumentSchema,
+  normalizeShotTableMeta, readShotTable, readShotTableFilm, shotTableDialogueLines, shotTableDocumentSchema,
 } from '../../../../../electron/shared/canvas/shotTable'
 import { loadCanvas, saveCanvas } from '../../store/canvasSavedForm'
 import { normalizeStoreSnapshot } from '../../store/canvasSnapshotNormalizer'
@@ -18,6 +18,7 @@ const result = {
   })),
 }
 const film = {
+  cuts: [2, 4, 6],
   hook: '门外的人说了屋里的话',
   parts: [
     { firstRowId: 'fact-1', lastRowId: 'fact-1', title: '敲门', how: '只听见声音', link: '开头', purpose: '提出疑问', without: '缺少悬念' },
@@ -31,13 +32,14 @@ const film = {
 }
 const note = { rowId: 'fact-1', purpose: '留下疑问', dialogue: '谁呀？\n是我。', speakers: '甲\n乙' }
 const table = () => deconstructionResultToShotTable(createDeconstructionShotTable('source', '片子'), result)
-const snapshot = (shotTable: unknown) => ({
-  nodes: [{ id: 'table', kind: 'shot_table', title: '片子', position: { x: 0, y: 0 }, meta: { shotTable } }],
+const snapshot = (shotTable: unknown, shotTableFilm?: unknown) => ({
+  nodes: [{ id: 'table', kind: 'shot_table', title: '片子', position: { x: 0, y: 0 },
+    meta: { shotTable, ...(shotTableFilm ? { shotTableFilm } : {}) } }],
   edges: [], groups: [], selectedNodeIds: [],
 })
 
 describe('one film on the existing fact table', () => {
-  it('round trips old and enriched tables and refuses broken references or unknown keys', () => {
+  it('round trips old tables and side notes, ignores notes that no longer fit, refuses unknown table keys', () => {
     const old = {
       schemaVersion: 1, revision: 3, updatedAt: '2025-08-01T00:00:00.000Z',
       source: { kind: 'deconstruction', sourceNodeId: 'source', title: '旧表', status: 'ready' },
@@ -51,39 +53,46 @@ describe('one film on the existing fact table', () => {
     expect(old).not.toHaveProperty('film')
     expect(old.rows[0].cells).not.toHaveProperty('speakers')
     expect(old.rows[0].cells).not.toHaveProperty('purpose')
-    for (const value of [old, { ...old, film }]) {
-      const loaded = loadCanvas(snapshot(value))
+    const notes = { ...film, cuts: [1, 2, 3] }
+    for (const filmNotes of [undefined, notes]) {
+      const loaded = loadCanvas(snapshot(old, filmNotes))
       const saved = JSON.parse(JSON.stringify(saveCanvas(loaded.snapshot, loaded.unread)))
       const reopened = normalizeStoreSnapshot(saved)
-      expect(readShotTable(reopened.nodes[0].meta)).toEqual(value)
+      const { meta } = reopened.nodes[0]
+      expect(readShotTable(meta)).toEqual(old)
+      expect(readShotTableFilm(meta, readShotTable(meta)!)).toEqual(filmNotes)
     }
     const many = Array.from({ length: 121 }, (_, i) => ({ ...old.rows[0], rowId: 'stable-' + i, order: i + 1,
       startSeconds: i, endSeconds: i + 1 }))
-    const full = { ...old, rows: many, film: { hook: '一段', parts: [
+    const long = { cuts: many.map(row => row.endSeconds), hook: '一段', parts: [
       { firstRowId: 'stable-0', lastRowId: 'stable-120', title: '全片', how: '连续动作' },
-    ] } }
-    expect(readShotTable({ shotTable: full })).toEqual(full)
-    const [first, last] = film.parts
+    ] }
+    const table = shotTableDocumentSchema.parse({ ...old, rows: many })
+    expect(readShotTableFilm({ shotTableFilm: long }, table)).toEqual(long)
+    const [first, last] = notes.parts
+    const short = shotTableDocumentSchema.parse(old)
     for (const bad of [
-      { ...film, extra: true }, { ...film, parts: [] }, { ...film, parts: [first] },
-      { ...film, parts: [first, { ...last, firstRowId: 'fact-1' }] },
-      { ...film, parts: [first, { ...last, firstRowId: 'fact-3' }] },
-      { ...film, parts: [last, first] }, { ...film, parts: [first, { ...last, lastRowId: 'gone' }] },
-      { ...film, skill: { ...film.skill, turnRowIds: ['fact-2', 'fact-2'] } },
-      { ...film, skill: { ...film.skill, product: { firstShownRowId: 'gone' } } },
+      { ...notes, extra: true }, { ...notes, parts: [] }, { ...notes, parts: [first] },
+      { ...notes, cuts: [1, 2] }, { ...notes, cuts: [1, 2.5, 3] },
+      { ...notes, parts: [first, { ...last, firstRowId: 'fact-1' }] },
+      { ...notes, parts: [first, { ...last, firstRowId: 'fact-3' }] },
+      { ...notes, parts: [last, first] }, { ...notes, parts: [first, { ...last, lastRowId: 'gone' }] },
+      { ...notes, skill: { ...notes.skill, turnRowIds: ['fact-2', 'fact-2'] } },
+      { ...notes, skill: { ...notes.skill, product: { firstShownRowId: 'gone' } } },
     ]) {
-      const meta = { shotTable: { ...old, film: bad } }
-      expect(readShotTable(meta)).toBeUndefined()
-      expect(() => normalizeShotTableMeta(meta)).toThrow()
+      // 对不上的整片判断只是不认，表和项目照常打开。
+      expect(readShotTableFilm({ shotTableFilm: bad }, short)).toBeUndefined()
+      expect(() => normalizeShotTableMeta({ shotTable: old, shotTableFilm: bad })).not.toThrow()
     }
-    expect(shotTableDocumentSchema.safeParse({ ...old, future: true }).success).toBe(false)
+    // 已发出去的版本整张表严格校验：表里一个新键都不许多。
+    expect(shotTableDocumentSchema.safeParse({ ...old, film: notes }).success).toBe(false)
   })
 
-  it('drops stale speakers after a same-line-count edit and forgets the old analysis on a full rebuild', () => {
+  it('drops stale speakers after a same-line-count edit and forgets the old analysis once the cuts change', () => {
     const base = table()
     const enriched = shotTableDocumentSchema.parse({
-      ...base, film,
-      columns: [...base.columns, { columnId: 'purpose', kind: 'builtin', labelKey: 'purpose', order: 6, visible: true }],
+      ...base,
+      columns: [...base.columns, { columnId: 'purpose', kind: 'custom', labelKey: '这一镜的作用', order: 6, visible: true }],
       rows: base.rows.map(row => row.rowId === note.rowId ? {
         ...row, cells: { ...row.cells, purpose: note.purpose, dialogue: note.dialogue, speakers: note.speakers },
       } : row),
@@ -92,20 +101,22 @@ describe('one film on the existing fact table', () => {
     const store = useGenerationCanvasStore.getState()
     const previous = store.readDocumentSnapshot()
     try {
-      store.restoreSnapshot(snapshot(enriched))
+      store.restoreSnapshot(snapshot(enriched, film))
       editShotTableFacts('table', current => ({
         ...current, rows: current.rows.map(row => row.rowId === note.rowId
           ? { ...row, cells: { ...row.cells, dialogue: '谁呀？\n是你。' } } : row),
       }))
-      const edited = readShotTable(useGenerationCanvasStore.getState().nodes.find(n => n.id === 'table')?.meta)!
+      const { meta } = useGenerationCanvasStore.getState().nodes.find(n => n.id === 'table')!
+      const edited = readShotTable(meta)!
       expect(edited.rows[0].cells).not.toHaveProperty('speakers')
       expect(edited.rows[0].cells.purpose).toBe(note.purpose)
-      expect(edited.film).toEqual(film)
+      expect(readShotTableFilm(meta, edited)).toEqual(film)
       const rebuilt = deconstructionResultToShotTable(edited, result)
-      expect(rebuilt).not.toHaveProperty('film')
-      expect(rebuilt.columns.some(c => c.columnId === 'purpose')).toBe(false)
-      expect(rebuilt.rows[0].cells).not.toHaveProperty('purpose')
+      expect(rebuilt.rows[0].cells.purpose).toBe('')
       expect(rebuilt.rows[0].cells.dialogue).toBe(result.shots[0].dialogue)
+      const recut = deconstructionResultToShotTable(edited, { ...result, shots: result.shots.map(shot =>
+        shot.index === 1 ? { ...shot, endSeconds: 1.5 } : shot.index === 2 ? { ...shot, startSeconds: 1.5 } : shot) })
+      expect(readShotTableFilm(meta, recut)).toBeUndefined()
     } finally {
       store.restoreSnapshot(previous)
     }

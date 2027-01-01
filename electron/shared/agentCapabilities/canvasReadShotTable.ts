@@ -11,7 +11,7 @@
 import { z } from "zod";
 import { filmRhythm } from "../canvas/filmRhythm";
 import { isDroppedShot, shotLearnedFrom, type RemadeNodeFacts } from "../canvas/remake";
-import { deconstructionShotTableSchema, readShotTable, type ShotTableDocument } from "../canvas/shotTable";
+import { deconstructionShotTableSchema, readShotTable, readShotTableFilm, type ShotTableDocument } from "../canvas/shotTable";
 import { stripNomiErrorCode } from "../nomiErrorCodes";
 
 /**
@@ -182,7 +182,7 @@ export function projectShotTableForAgent(meta: unknown, tableNodeId = "", canvas
 
   // 整张带着提示词放不下：没勾选的镜先不带（见 SHOT_TABLE_READ_LIMITS 的 textCharacters）。
   const whole = table.rows.slice(0, limits.rows).reduce((sum, row) => sum + projectRow(row, columns, isSelected(row), true, { cut: false }).cost, 0);
-  const notes = table.film;
+  const notes = readShotTableFilm(meta, table);
   const hook = notes && capText(notes.hook, limits.fieldCharacters, flag);
   const partCost = notes?.parts.reduce((sum, part) => sum + part.title.length + part.how.length, 0) ?? 0;
   const lean = whole + (hook?.length ?? 0) + partCost > limits.textCharacters;

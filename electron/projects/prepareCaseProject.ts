@@ -20,6 +20,7 @@ type CaseSource = Readonly<{
   version: string;
   name: string;
   record: unknown;
+  /** 表节点要写下的 meta：`{ shotTable, shotTableFilm? }`。 */
   shotTable?: unknown;
   assets: readonly VerifiedAsset[];
   readAsset: (relativePath: string) => Promise<Uint8Array>;

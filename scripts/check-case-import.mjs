@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { text } from 'node:stream/consumers'
 import { registerHooks } from 'node:module'
-import { readShotTable } from '../electron/shared/canvas/shotTable.ts'
+import { readShotTable, readShotTableFilm } from '../electron/shared/canvas/shotTable.ts'
 import { resolveWorkspaceRelativePath } from '../electron/workspace/workspacePaths.ts'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 
@@ -61,8 +61,9 @@ async function check(input, directory) {
     const original = readCaseShotTable(shotTable)
     if (cards.length !== (original ? 1 : 0) ||
       (original && (!table || nodes.some(node => node.id === table.source.sourceNodeId) ||
-        table.source.sourceNodeId === original.source.sourceNodeId ||
-        !isDeepStrictEqual(table, { ...original, source: { ...original.source, sourceNodeId: table.source.sourceNodeId } })))) {
+        table.source.sourceNodeId === original.shotTable.source.sourceNodeId ||
+        !isDeepStrictEqual(table, { ...original.shotTable, source: { ...original.shotTable.source, sourceNodeId: table.source.sourceNodeId } }) ||
+        !isDeepStrictEqual(readShotTableFilm(cards[0].meta, table), original.shotTableFilm)))) {
       return { ok: false, reason: 'table' }
     }
     return { ok: true, assets: assets.length, nodes: nodes.length, tables: cards.length, rows: table?.rows.length ?? 0 }

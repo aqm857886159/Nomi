@@ -10,7 +10,7 @@ export function editShotTableFacts(nodeId: string, edit: (table: DeconstructionS
   if (!node || !table) return
   const next = { ...edit(table) }
   // 手改台词即使行数没变也不能沿用旧人名。整体换入新分析时由它自己配对。
-  if (table.film && next.film === table.film && next.rows !== table.rows) {
+  if (next.rows !== table.rows) {
     const before = new Map(table.rows.map(row => [row.rowId, row.cells.dialogue]))
     next.rows = next.rows.map(row => {
       if (!row.cells.speakers || before.get(row.rowId) === row.cells.dialogue) return row

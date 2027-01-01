@@ -80,35 +80,6 @@ export const shotTableFactRowSchema = z.strictObject({
   return { ...row, startSeconds, endSeconds, durationSeconds: quantizeShotSeconds(endSeconds - startSeconds) }
 })
 
-// 只记录这条片子独有的判断。时长、节奏和段的起止秒数仍从实测行读。
-const shotTableFilmSchema = z.strictObject({
-  hook: identitySchema,
-  parts: z.array(z.strictObject({
-    firstRowId: identitySchema,
-    lastRowId: identitySchema,
-    title: identitySchema,
-    how: identitySchema,
-    link: identitySchema.optional(),
-    purpose: identitySchema.optional(),
-    without: identitySchema.optional(),
-  })).min(1),
-  skill: z.strictObject({
-    // 换产品也说得通的搭法，与原片的 hook 分开。
-    hook: identitySchema,
-    product: z.strictObject({
-      firstShownRowId: identitySchema.optional(),
-      firstNamedRowId: identitySchema.optional(),
-      entry: identitySchema.optional(),
-      share: z.number().finite().min(0).max(1).optional(),
-    }).optional(),
-    turnRowIds: z.array(identitySchema),
-    suitable: z.array(identitySchema),
-    unsuitable: z.array(identitySchema),
-    needs: z.array(identitySchema),
-    unknowns: z.array(identitySchema),
-  }).optional(),
-})
-
 export const deconstructionShotTableSchema = z.strictObject({
   ...commonShape,
   source: z.strictObject({
@@ -161,44 +132,77 @@ export const deconstructionShotTableSchema = z.strictObject({
     cutCoverage: shotCutCoverageSchema.optional(),
   }),
   columnSetId: z.literal('facts'),
-  film: shotTableFilmSchema.optional(),
   columns: z.array(shotTableColumnSchema).refine((columns) => new Set(columns.map((column) => column.columnId)).size === columns.length),
   rows: z.array(shotTableFactRowSchema).refine((rows) => new Set(rows.map((row) => row.rowId)).size === rows.length),
 })
 
 /** Cross-process persistence owner. 现在只剩拆解（参考片）这一种表：分镜表 / Agent 分镜表在 0.24 退役（镜头只在画布节点里，列表是它的视图）。 */
-export const shotTableDocumentSchema = deconstructionShotTableSchema.superRefine(({ film, rows }, ctx) => {
-  if (!film) return
-  const positions = new Map(rows.map((row, index) => [row.rowId, index]))
-  let next = 0
-  for (const [i, part] of film.parts.entries()) {
-    const end = positions.get(part.lastRowId)
-    if (positions.get(part.firstRowId) !== next || end === undefined || end < next) {
-      ctx.addIssue({ code: 'custom', path: ['film', 'parts', i], message: 'Expected consecutive shot ranges' })
-      return
-    }
-    next = end + 1
-  }
-  if (next !== rows.length) ctx.addIssue({ code: 'custom', path: ['film', 'parts'], message: 'Missing final shots' })
-  const product = film.skill?.product
-  for (const key of ['firstShownRowId', 'firstNamedRowId'] as const) {
-    const id = product?.[key]
-    if (id && !positions.has(id)) ctx.addIssue({ code: 'custom', path: ['film', 'skill', 'product', key], message: 'Unknown shot' })
-  }
-  let previous = -1
-  for (const [i, id] of (film.skill?.turnRowIds ?? []).entries()) {
-    const position = positions.get(id)
-    if (position === undefined || position <= previous) {
-      ctx.addIssue({ code: 'custom', path: ['film', 'skill', 'turnRowIds', i], message: 'Expected distinct shots in film order' })
-      return
-    }
-    previous = position
-  }
-})
+export const shotTableDocumentSchema = deconstructionShotTableSchema
 export type DeconstructionShotTableDocument = z.infer<typeof deconstructionShotTableSchema>
 export type ShotTableDocument = DeconstructionShotTableDocument
 export type ShotTableColumn = z.infer<typeof shotTableColumnSchema>
 export type ShotTableFactRow = z.infer<typeof shotTableFactRowSchema>
+
+/**
+ * 整片判断（开头靠什么抓人、分几段）住在节点 meta 里，挨着 `shotTable`，不放进表里：
+ * 已发出去的版本整张表是严格校验的，表里多一个键，旧版就整个项目打不开。旧版原样带过 meta 的其它键。
+ */
+export const SHOT_TABLE_FILM_META_KEY = 'shotTableFilm'
+
+// 只记录这条片子独有的判断。时长、节奏和段的起止秒数仍从实测行读。
+export const shotTableFilmSchema = z.strictObject({
+  /** 写这份判断时每一镜的结束秒。整拆会把行号重新发一遍，切点对不上就不再认这份判断。 */
+  cuts: z.array(z.number().nonnegative().transform(quantizeShotSeconds)),
+  hook: identitySchema,
+  parts: z.array(z.strictObject({
+    firstRowId: identitySchema,
+    lastRowId: identitySchema,
+    title: identitySchema,
+    how: identitySchema,
+    link: identitySchema.optional(),
+    purpose: identitySchema.optional(),
+    without: identitySchema.optional(),
+  })).min(1),
+  skill: z.strictObject({
+    // 换产品也说得通的搭法，与原片的 hook 分开。
+    hook: identitySchema,
+    product: z.strictObject({
+      firstShownRowId: identitySchema.optional(),
+      firstNamedRowId: identitySchema.optional(),
+      entry: identitySchema.optional(),
+      share: z.number().finite().min(0).max(1).optional(),
+    }).optional(),
+    turnRowIds: z.array(identitySchema),
+    suitable: z.array(identitySchema),
+    unsuitable: z.array(identitySchema),
+    needs: z.array(identitySchema),
+    unknowns: z.array(identitySchema),
+  }).optional(),
+})
+export type ShotTableFilm = z.infer<typeof shotTableFilmSchema>
+
+/** 这份整片判断是不是还对得上这张表：切点一致、段首尾相接盖满全片、点名的镜都在。 */
+export function shotTableFilmFits(film: ShotTableFilm, rows: readonly ShotTableFactRow[]): boolean {
+  if (film.cuts.length !== rows.length || film.cuts.some((cut, index) => cut !== rows[index].endSeconds)) return false
+  const positions = new Map(rows.map((row, index) => [row.rowId, index]))
+  let next = 0
+  for (const part of film.parts) {
+    const end = positions.get(part.lastRowId)
+    if (positions.get(part.firstRowId) !== next || end === undefined || end < next) return false
+    next = end + 1
+  }
+  if (next !== rows.length) return false
+  const product = film.skill?.product
+  if ([product?.firstShownRowId, product?.firstNamedRowId].some((id) => id && !positions.has(id))) return false
+  const turns = (film.skill?.turnRowIds ?? []).map((id) => positions.get(id))
+  return turns.every((position, index) => position !== undefined && (index === 0 || position > (turns[index - 1] as number)))
+}
+
+export function readShotTableFilm(meta: unknown, table: ShotTableDocument): ShotTableFilm | undefined {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return undefined
+  const parsed = shotTableFilmSchema.safeParse((meta as Record<string, unknown>)[SHOT_TABLE_FILM_META_KEY])
+  return parsed.success && shotTableFilmFits(parsed.data, table.rows) ? parsed.data : undefined
+}
 
 const splitLines = (value: string) => value.split(/\r\n?|\n/u)
 
