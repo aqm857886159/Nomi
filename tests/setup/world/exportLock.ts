@@ -1,5 +1,5 @@
 // 换导出锁（D-test-world-owner-only 表 C'）：`vi.mock` / `vi.doMock` 换掉主人模块，在登记那一刻抛。
-// 两条路都经 vitest 的 `__vitest_mocker__.queueMock`（vitest 4.1.8：dist/chunks/test.DNmyFkvJ.js 的 mock / doMock）。
+// 两条路都经 vitest 的 `__vitest_mocker__.queueMock`（vitest 5.1.2：vi.mock / vi.doMock 内部调 _mocker().queueMock）。
 // 升 vitest 时由 tests/world/world.locks.structure.test.mjs 里的元测试兜底：门换了，固定夹具就不红。
 // 目标是否主人：按 importer 解析成文件，在名单里，或源码 `export … from` 转手名单里的主人，都算。
 // `vi.spyOn` 和直接改命名空间不在这里：主人命名空间已由 tests/world/ownerFreezePlugin.ts 冻结，做不出来。

@@ -369,9 +369,10 @@ describe('批量抑制的判据（lint:changed / 云端 PR Body 棘轮）', () =
     expect(reduced.blocked).toBe(false)
   })
 
-  it('存量变少却没收紧 → 给出收紧命令（不拦）；超出冻结数时只报错误、不重复提示', () => {
+  it('存量变少却没收紧 → 拦下并给出收紧命令；超出冻结数时只报错误、不重复提示', () => {
     expect(judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 2 } }], frozen)).toEqual([])
     const [stale] = judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 1 } }], frozen)
+    expect(stale).toContain('✖')
     expect(stale).toContain('冻结 2，实际 1')
     expect(stale).toContain('pnpm exec eslint --prune-suppressions')
     const over = [{ ruleId: 'no-unused-vars', severity: 2, line: 1, column: 1, message: 'x' }]
