@@ -197,6 +197,7 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
 /**
  * 发出去的那一句：「用这个嗓子念这句台词」。只给一个嗓子、没有别的参考的请求用（调用方判）。
  * 说明用哪种语言写跟着台词走；空台词不写；台词里自己写了 @ 就是创作者在写说明，原样发。
+ * 英文那句照官方示例一字不差（不带音色名字）：带名字的写法被内容审核误拒过。外层用弯引号，台词里的引号不动。
  */
 export function spokenLinePrompt(line: string, presetVoice: unknown): string {
   const spoken = line.trim();
@@ -204,7 +205,7 @@ export function spokenLinePrompt(line: string, presetVoice: unknown): string {
   const voice = Object.values(BUILTIN_VOICE_SUCCESSORS).find((item) => item.presetVoice === presetVoice);
   return CJK.test(spoken)
     ? `用 @音频1${voice ? `（${voice.zh}）` : ""}的音色朗读：“${spoken}”`
-    : `Use the voice in @音频1${voice ? ` (${voice.en})` : ""} to say “${spoken}”`;
+    : `Use the voice in @音频1 to say “${spoken}”`;
 }
 
 /** 台词里自己标了时间（官方写法 `[2.7s:5.7s]`）：念多久由它说了算，不按字数猜。 */
