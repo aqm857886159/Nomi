@@ -1,3 +1,4 @@
+import type { MediaImportRejection } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import pLimit from 'p-limit'
 import i18n from '../../../i18n'
 
@@ -287,7 +288,7 @@ async function uploadAndApplyAssetToNode(
   deps: AssetUploadDeps,
   context: ProjectExecutionContext,
   undoTxn?: string,
-): Promise<boolean | 'decode-failed' | 'unreadable-photo'> {
+): Promise<boolean | Extract<MediaImportRejection, { reason: 'decode-failed' | 'unreadable-photo' | 'no-disk-space' }>> {
   context.assertCurrent()
   const store = useGenerationCanvasStore.getState()
   ensureAssetImportProgressBridge()
@@ -314,7 +315,16 @@ async function uploadAndApplyAssetToNode(
           if (unreadable && deps.target === 'placeholder') store.deleteNode(nodeId)
           else store.updateNode(nodeId, failedLocalImport(node.meta))
         })
-        return unreadable ? 'unreadable-photo' : 'decode-failed'
+        return { reason: unreadable ? 'unreadable-photo' : 'decode-failed' }
+      }
+      if (error instanceof AssetImportError && error.reason === 'no-disk-space') {
+        const node = live()
+        if (!node) return false
+        const rejection = { reason: 'no-disk-space' as const, waitingForImports: error.waitingForImports, ...error.diskSpace } as Extract<MediaImportRejection, { reason: 'no-disk-space' }>
+        const [message] = mediaImportRejectionMessages([{ fileName: file.name, rejection }])
+        pendingRetryImports.set(nodeId, { file, attempt: importAttemptId, context })
+        inUndoTxn(undoTxn, () => store.updateNode(nodeId, { ...failedLocalImport(node.meta), error: message }))
+        return rejection
       }
       if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
       const claim = claimOf(initial)
@@ -398,9 +408,9 @@ export async function retryLocalAssetImport(nodeId: string, replacement?: Replac
       const outcome = await uploadAndApplyAssetToNode(nodeId, file, kind, {
         target: 'existing', uploadFile: replacement?.uploadFile ?? importWorkbenchLocalAssetFile, probeVideoDuration: readVideoDurationSeconds,
       }, context, txn)
-      if (typeof outcome === 'string') {
+      if (typeof outcome === 'object') {
         // 换文件时原卡是用户的，只报错，保留原位置和连线。
-        for (const message of mediaImportRejectionMessages([{ fileName: file.name, rejection: { reason: outcome } }])) {
+        for (const message of mediaImportRejectionMessages([{ fileName: file.name, rejection: outcome }])) {
           replacement?.reportFeedback?.(message)
         }
       }
@@ -552,14 +562,17 @@ async function importFilesInProject(
     const rejected = [...admission.rejected]
     const failures = new Map<string, string>()
     uploaded.forEach((outcome, index) => {
-      if (typeof outcome !== 'string') return
+      if (typeof outcome !== 'object') return
       const { node, file } = created[index]!
-      rejected.push({ fileName: file.name, rejection: { reason: outcome } })
+      rejected.push({ fileName: file.name, rejection: outcome })
       const attempt = node.meta?.importAttemptId
-      if (outcome === 'decode-failed' && typeof attempt === 'string') failures.set(node.id, attempt)
+      if (outcome.reason === 'decode-failed' && typeof attempt === 'string') failures.set(node.id, attempt)
     })
     return {
-      ...admission, rejected, created: created.filter((_, index) => typeof uploaded[index] !== 'string'),
+      ...admission, rejected, created: created.filter((_, index) => {
+        const outcome = uploaded[index]
+        return typeof outcome !== 'object' || outcome.reason === 'no-disk-space'
+      }),
       succeededNodeIds, failedCount: uploaded.filter((outcome) => outcome === false).length,
       ...(failures.size ? { decodeNotice: decodeNotice(context.signal, failures) } : {}),
     }

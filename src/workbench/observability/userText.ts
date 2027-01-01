@@ -1,3 +1,5 @@
+import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
+import { mediaImportDiskSpaceMessage } from '../assets/mediaImportMessage'
 import { toolUserActionHint } from '../../../electron/shared/generationFailureCopy'
 import i18n from '../../i18n'
 import type { zhCN } from '../../i18n/resources'
@@ -29,6 +31,10 @@ function ownText(value: unknown, name: string): string | undefined {
 }
 
 function shortFailure(error: unknown): string[] {
+  if (error instanceof AssetImportError && error.reason === 'no-disk-space') {
+    if (error.waitingForImports) return [mediaImportDiskSpaceMessage({ waitingForImports: true })]
+    return [fixedText('assetLibrary.importNoRoom'), mediaImportDiskSpaceMessage(error.diskSpace)]
+  }
   const message = typeof error === 'string' ? error : ownText(error, 'message') ?? ''
   const code = ownText(error, 'laneCode') ?? ownText(error, 'code')
   const action = toolUserActionHint(code ?? message)

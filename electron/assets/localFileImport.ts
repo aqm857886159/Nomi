@@ -28,6 +28,7 @@ import { createAssetImportProgressReporter, type AssetCopyProgress, type NativeI
 import type { CanvasPreviewFields } from "../shared/canvas/canvasMediaPreview";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
+import { withLocalImportCapacity, type LocalImportCapacity } from "./storageCapacity";
 import { checkedUserAssetKind, type CheckedUserAssetKind, type NotGeneratedKind } from "./generatedAssetStaging";
 
 /** 本机导入（画布 / 素材库 / 分镜上传 / 助手附件 / 访达复制粘贴 / 外部助手导入）交的来源事实。 */
@@ -39,6 +40,8 @@ function bytesFromPayload(value: unknown): Buffer {
   if (Array.isArray(value)) return Buffer.from(value);
   throw new Error("bytes must be an ArrayBuffer");
 }
+
+type LocalWriteContext = AssetWriteContext & { importCapacity: LocalImportCapacity };
 
 type ImportLocalFileOptions = {
   allowSourcePath?: boolean;
@@ -161,14 +164,14 @@ async function importNativeSourcePath(
   projectId: string,
   fileName: string,
   hintedContentType: string,
-  context: AssetWriteContext & { nativeSource: NonNullable<AssetWriteContext["nativeSource"]> },
+  context: LocalWriteContext & { nativeSource: NonNullable<AssetWriteContext["nativeSource"]> },
   requestProgress?: NativeImportProgress,
 ): Promise<unknown> {
   const { stat, header } = context.nativeSource;
   const contentType = effectiveContentType(fileName, hintedContentType, header);
   const sizeBytes = Number(stat.size) || 0;
-  await assertNativeImportAdmitted({ projectId, projectRoot: context.root, sourcePath, fileName, contentType, sizeBytes,
-    surface: surfaceFromPayload(raw), header, signal: context.signal });
+  await assertNativeImportAdmitted({ projectRoot: context.root, fileName, contentType, sizeBytes,
+    surface: surfaceFromPayload(raw), header, signal: context.signal, sourceDev: stat.dev, capacity: context.importCapacity });
   // 扩展名必须补回来再往下走：调用方传进来的常常是**节点标签**（画布导入用的就是去掉扩展名的
   // 文件名）。而「要不要转码」第一步就看容器扩展名——名字里没有 `.mov`，`videoNeedsPlayabilityTranscode`
   // 只能判 `container:unknown` 一律转码，本机能不能原生播就白探了（实测：同一段 10s HEVC，
@@ -193,18 +196,19 @@ async function importNativeSourcePath(
 /** 手机拍的 HEIC 先换成 JPG，再走和别的照片同一条路；打不开就点名挡下这一张。 */
 async function importPhonePhoto<K extends string>(
   payload: LocalFileImportPayload<K>, photo: { path: string; stat: fs.BigIntStats } | Buffer,
-  context: AssetWriteContext, options: ImportLocalFileOptions,
+  context: LocalWriteContext, options: ImportLocalFileOptions,
 ): Promise<unknown> {
   const name = String(payload.fileName || (Buffer.isBuffer(photo) ? "photo.heic" : path.basename(photo.path)));
   const sizeBytes = Buffer.isBuffer(photo) ? photo.length : Number(photo.stat.size);
-  const checkSize = context.checkUpload?.bind(null, name, "image/heic")
-    ?? ((bytes: number) => assertAdmitted(context.projectId, name, "image/heic", bytes, surfaceFromPayload(payload)));
+  const checkSize = (bytes: number) => assertAdmitted(context.projectId, name, "image/heic", bytes, surfaceFromPayload(payload),
+    undefined, { capacity: context.importCapacity, writeBytes: bytes, part: "photo-staging" });
   checkSize(sizeBytes);
   const { signal } = options;
   signal?.throwIfAborted();
   if (!sizeBytes) throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
   context.assertCurrent();
   const directory = await createUploadStagingDir(context.root);
+  context.importCapacity.track("photo-staging", path.join(directory, "photo.heic"));
   try {
     // 只读已准入的区间，避免追着仍在追加的文件读。开读或读完发现大小变化时按实际容量拒绝。
     const { file: source } = await writePhotoScratch(directory, "photo.heic", (_, handle) =>
@@ -218,10 +222,9 @@ async function importPhonePhoto<K extends string>(
       logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
       throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
     });
-    return await importLocalFile(
-      { ...payload, bytes: undefined, sourcePath: jpeg, fileName: canonicalAssetFileName(name, "image/jpeg"), contentType: "image/jpeg" },
-      { ...options, allowSourcePath: true },
-    );
+    const converted = { ...payload, bytes: undefined, sourcePath: jpeg, fileName: canonicalAssetFileName(name, "image/jpeg"), contentType: "image/jpeg" };
+    return await importToCapturedProject(converted, { ...options, allowSourcePath: true }, context,
+      checkedUserAssetKind(payload.kind, "upload", "local_file_import_refuses_generated_output"));
   } finally {
     await removeScratchAfterUse(directory);
   }
@@ -233,8 +236,20 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   if (!projectId) throw new Error("projectId is required");
   // 渲染层载荷不过类型系统：kind 在这里解析一次，是生成产物就当场拒；往下只用解析出来的值。
   const kind = checkedUserAssetKind(raw.kind, "upload", "local_file_import_refuses_generated_output");
-  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal,
-    surfaceFromPayload(raw) === "agent-composer" ? captureAgentAdmission(projectId) : undefined);
+  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal);
+  return withLocalImportCapacity(context.root, importCapacity => {
+    context.assertCurrent();
+    context.signal?.throwIfAborted();
+    const destination = { ...context, importCapacity,
+      ...(surfaceFromPayload(raw) === "agent-composer" ? { checkUpload: captureAgentAdmission(null) } : {}) };
+    return importToCapturedProject(payload, options, destination, kind);
+  });
+}
+
+async function importToCapturedProject<K extends string>(payload: LocalFileImportPayload<K>, options: ImportLocalFileOptions,
+  context: LocalWriteContext, kind: CheckedUserAssetKind): Promise<unknown> {
+  const raw = payload as JsonRecord;
+  const { projectId } = context;
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
   const { signal } = options;
@@ -253,7 +268,8 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   const contentType = effectiveContentType(rawFileName, hintedContentType, bytes);
   const ext = extensionFromMime(contentType, "bin");
   const fileName = rawFileName || `asset-${Date.now()}.${ext}`;
-  assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw), bytes);
+  assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw), bytes,
+    { capacity: context.importCapacity, writeBytes: bytes.length });
   const nodeId = String(raw.ownerNodeId || "").trim();
   const reporter = contentType.startsWith("video/") && nodeId
     ? createAssetImportProgressReporter({ projectId, nodeId, totalBytes: bytes.length })

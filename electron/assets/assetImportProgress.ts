@@ -140,11 +140,11 @@ async function cloneAsset(
 /** 目标是调用方私有暂存目录中的新文件。失败也只由目录的主人收尾。 */
 export async function copyFileWithProgress(
   sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, signal?: AbortSignal,
-  checkSize?: (bytes: number) => void, expected?: fs.BigIntStats,
+  checkSize?: (bytes: number) => void, expected?: fs.BigIntStats, beforeFullCopy?: (bytes: number) => void,
 ): Promise<void> {
   const completed = await withAssetSource(sourcePath, signal, expected, async (file, stat) => {
     const total = Number(stat.size);
-    if (!expected && !onProgress && !signal && !checkSize) {
+    if (!expected && !onProgress && !signal && !checkSize && !beforeFullCopy) {
       if (await cloneAsset(sourcePath, destinationPath, file.fd, stat, signal, expected)) return total;
       const { COPYFILE_EXCL, COPYFILE_FICLONE } = fs.constants;
       await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE);
@@ -159,6 +159,7 @@ export async function copyFileWithProgress(
     if (!checkSize && await cloneAsset(sourcePath, destinationPath, file.fd, stat, signal, expected)) return total;
 
     signal?.throwIfAborted();
+    beforeFullCopy?.(total);
     const target = fs.createWriteStream(destinationPath, { flags: "wx", mode: 0o600 });
     if (onProgress) target.on("drain", () => {
       const written = target.bytesWritten;

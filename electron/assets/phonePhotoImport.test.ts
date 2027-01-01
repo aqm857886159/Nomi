@@ -13,7 +13,6 @@ import { probeMediaMetadata, runBoundedProcess } from '../export/mediaProbe'
 import { projectDirById } from '../projects/repository'
 import { IMPORT_DISK_RESERVE_BYTES, MEDIA_IMPORT_SURFACES } from '../shared/contracts/mediaImportPolicy'
 import { buildWorld, type World } from '../../tests/world'
-import * as capacity from './storageCapacity'
 import * as bytes from './assetBytes'
 import { importLocalFilePaths } from './localFileCopy'
 import { importLocalFile } from './localFileImport'
@@ -72,8 +71,9 @@ describe('手机照片进项目', () => {
     const initial = fs.statSync(source).size
     const beforeCopy = reason === 'over-hard-cap'
     const grown = beforeCopy ? MEDIA_IMPORT_SURFACES['agent-composer'].hardCapBytes! + 1 : initial + 128 * 1024
-    const disk = vi.spyOn(capacity, 'readStorageCapacity').mockReturnValue({
-      freeBytes: IMPORT_DISK_RESERVE_BYTES + (beforeCopy ? grown : initial),
+    const freeBytes = IMPORT_DISK_RESERVE_BYTES + (beforeCopy ? grown : initial)
+    const disk = vi.spyOn(fs, 'statfsSync').mockReturnValue({
+      type: 0, bsize: 1, blocks: freeBytes, bfree: freeBytes, bavail: freeBytes, files: 0, ffree: 0,
     })
     const read = bytes.readAssetSource
     const header = vi.spyOn(bytes, 'readAssetSource').mockImplementationOnce(async (file, signal) => {

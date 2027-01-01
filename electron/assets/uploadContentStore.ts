@@ -5,6 +5,7 @@ import { assertInsideWorkspace } from '../workspace/workspacePaths'
 import { isJsonRecord, type JsonRecord } from '../jsonUtils'
 import { boundedPngBytes, isStoredAssetPreviewPath, readBoundedPngSize } from './assetPreview'
 import { contentHashForFile, hashSnapshot, needsPngFrameCheck, readAssetHeader } from './assetBytes'
+import { assertAdmitted } from './assetImportAdmission'
 import { MediaImportRejectedError } from '../shared/contracts/mediaImportPolicy'
 import { projectDirById } from '../projects/repository'
 import { assetBucketFromMeta, localAssetUrl, stableAssetId } from './assetPaths'
@@ -20,6 +21,7 @@ import { isGeneratedAssetMeta, type VerifiedStagedAsset } from './generatedAsset
 import { inspectMediaDecode, type DecodeVerdict } from './generatedMediaDecode'
 import { inspectVideoForImport, normalizeToPlayableMp4, playableMp4FileName, withVideoImportScratchDir } from './videoImportNormalize'
 import { logWarn } from '../logging/logger'
+import { providerMediaSaveFailure } from './providerMediaFetch'
 import { BoundedProcessError } from '../export/mediaProbe'
 import { desktopT } from '../desktopStrings'
 
@@ -93,7 +95,10 @@ async function publish(context: AssetWriteContext, upload: PreparedUpload | Prep
   }
   async function writeFiles(target: string, files: PublicationFiles) {
     writeNewFile(`${target}.meta`, JSON.stringify(files.meta))
-    if ('bytes' in files) return writeNewFile(target, files.bytes)
+    if ('bytes' in files) {
+      context.importCapacity?.track('original', target)
+      return writeNewFile(target, files.bytes)
+    }
     const owned = await publishStagedFile(files.stagedPath, target, {
       keepStaged: files.keepStaged,
       beforePublish: () => {
@@ -263,7 +268,11 @@ export async function persistUploadBytes(projectId: string, bytes: Buffer, fileN
 
 // 助手的文件可能仍在录制。流中检查不反复查容量，私有快照与转码副本各自在发布前按真实字节准入。
 function stageSource(context: AssetWriteContext, source: string, snapshot: string, fileName: string, contentType: string, onProgress?: AssetCopyProgress) {
-  return copyFileWithProgress(source, snapshot, onProgress, context.signal, context.checkUpload?.bind(null, fileName, contentType), context.nativeSource?.stat)
+  const capacity = context.importCapacity
+  capacity?.track('original', snapshot)
+  return copyFileWithProgress(source, snapshot, onProgress, context.signal, context.checkUpload?.bind(null, fileName, contentType),
+    context.nativeSource?.stat, capacity ? (size) => assertAdmitted(context.projectId, fileName, contentType, size, "project-storage",
+      undefined, { capacity, writeBytes: size }) : undefined)
 }
 
 async function prepareSnapshot(
@@ -315,7 +324,10 @@ async function importVideo(
     }
     // 拷贝和封面回传期间的中止保留调用方的 signal.reason，不翻译成转码进程失败。
     if (typeof source === 'string') await stageSource(scoped, source, snapshot, fileName, contentType, onCopyProgress)
-    else await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal })
+    else {
+      scoped.importCapacity?.track('original', snapshot)
+      await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal })
+    }
     scoped.assertCurrent()
     try {
       const original = await inspectVideoForImport(snapshot, fileName, signal)
@@ -323,9 +335,18 @@ async function importVideo(
       let keepSource = false
       if (original.verdict === 'decodable') {
         try {
-          playback = await normalizeToPlayableMp4(original, fileName, directory, { signal, onProgress: options.onProgress })
+          const capacity = scoped.importCapacity
+          playback = await normalizeToPlayableMp4(original, fileName, directory, {
+            signal, onProgress: options.onProgress,
+            ...(capacity && { beforeWrite: (size: number, output: string) => {
+              assertAdmitted(context.projectId, fileName, contentType, size, "project-storage",
+                undefined, { capacity, writeBytes: size, part: "derivative" })
+              capacity.track('derivative', output)
+            } }),
+          })
         } catch (error) {
           scoped.assertCurrent()
+          if (scoped.importCapacity && (error instanceof MediaImportRejectedError || providerMediaSaveFailure(error) === "no-disk-space")) throw error
           // FFmpeg may still have to reopen the input. Publish the original without retiring its scratch name.
           keepSource = error instanceof BoundedProcessError && error.code === 'process_cleanup_failed'
           logWarn('assets', 'video-normalize-failed-import-original', undefined, error)
@@ -400,7 +421,10 @@ async function persistUploadSnapshot(
   const snapshot = path.join(staging, 'content')
   try {
     if (typeof source === 'string') await stageSource(context, source, snapshot, fileName, contentType, onCopyProgress)
-    else await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal: context.signal })
+    else {
+      context.importCapacity?.track('original', snapshot)
+      await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal: context.signal })
+    }
     const { receipt } = await commitUpload(context, await prepareSnapshot(snapshot, fileName, contentType, meta, context, { emptyPng }))
     return await uploadReceipt(receipt, context)
   } finally {

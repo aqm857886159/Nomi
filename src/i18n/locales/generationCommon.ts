@@ -213,7 +213,7 @@ export const zhGenerationCommon = {
       join: { title: '接成一条片', detail: '把做好的镜头排好，直接播' },
       sample: '插入样片', import: '导入文件',
       media: { timer: '计时器', egg: '碎鸡蛋', foam: '牙刷上的泡沫', person: '男孩参考照', film: '刷了几秒' },
-      unavailable: '没能放入样片。请确认项目可写后再试。',
+      unavailable: '没能放入样片。',
     },
     empty: {
       categories: {
@@ -887,7 +887,7 @@ export const zhGenerationCommon = {
       unsupported: '不支持的文件类型',
       defaultName: '拖入素材',
       missingUrl: '服务器没有返回素材 URL',
-      uploadFailed: '上传失败',
+      uploadFailed: '素材导入失败',
     },
   },
   spend: {
@@ -2494,7 +2494,7 @@ export const enGenerationCommon = {
       join: { title: 'Join the shots', detail: 'Line them up and play' },
       sample: 'Try samples', import: 'Import files',
       media: { timer: 'Timer', egg: 'Cracked egg', foam: 'Toothbrush foam', person: 'Boy portrait', film: 'How long did you brush' },
-      unavailable: 'Could not add the sample. Check that the project is writable and try again.',
+      unavailable: 'Could not add the sample.',
     },
     empty: {
       categories: {
@@ -3148,7 +3148,7 @@ export const enGenerationCommon = {
       unsupported: 'Unsupported file type',
       defaultName: 'Dropped asset',
       missingUrl: 'The server did not return an asset URL',
-      uploadFailed: 'Upload failed',
+      uploadFailed: 'Could not import the media',
     },
   },
   spend: {

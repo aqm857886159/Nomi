@@ -7,7 +7,7 @@
 import fs from "node:fs";
 
 import { projectDirById } from "../projects/repository";
-import type { StorageCapacity } from "../shared/contracts/mediaImportPolicy";
+import { IMPORT_DISK_LOW_SPACE_BYTES, type StorageCapacity } from "../shared/contracts/mediaImportPolicy";
 
 /** 量到的余量缓存这么久——磁盘余量变化远慢于一次导入批次，每个文件都 statfs 是白花 syscall。 */
 const CAPACITY_TTL_MS = 5_000;
@@ -28,19 +28,79 @@ function statfsFreeBytes(dirPath: string): number | null {
 }
 
 /** 项目所在盘还剩多少。项目不存在或量不到 → null（未知，不当拒绝理由）。 */
-export function readStorageCapacity(projectId: string): StorageCapacity | null {
+export function readStorageCapacity(projectId: string, refresh = false): StorageCapacity | null {
   const id = String(projectId || "").trim();
   if (!id) return null;
   const cached = cache.get(id);
-  if (cached && Date.now() - cached.at < CAPACITY_TTL_MS) return cached.capacity;
+  if (!refresh && cached && Date.now() - cached.at < CAPACITY_TTL_MS) return cached.capacity;
   let capacity: StorageCapacity | null = null;
-  const projectDir = projectDirById(id);
+  let projectDir: string | null;
+  try { projectDir = projectDirById(id); }
+  catch { return null; }
   if (projectDir) {
     const freeBytes = statfsFreeBytes(projectDir);
     capacity = freeBytes === null ? null : { freeBytes };
   }
   cache.set(id, { at: Date.now(), capacity });
   return capacity;
+}
+
+type ImportPart = "original" | "derivative" | "photo-staging";
+type ImportClaim = { bytes: number; stagedPath?: string };
+const volumeClaims = new Map<bigint, { active: number; claims: Set<ImportClaim> }>();
+const warnedProjects = new Set<string>();
+
+export type LocalImportCapacity = {
+  /** 准入和占用在同一同步调用完成；写盘和转码不持有锁。 */
+  reserve(bytes: number, admit: (capacity: StorageCapacity | null, extraBytes: number) => void, part?: ImportPart): void;
+  track(part: ImportPart, file: string): void;
+};
+
+function unwrittenBytes(claim: ImportClaim): number {
+  if (!claim.stagedPath) return claim.bytes;
+  try {
+    const staged = fs.lstatSync(claim.stagedPath, { throwIfNoEntry: false });
+    const written = staged?.isFile() ? staged.size : 0;
+    return Math.max(0, claim.bytes - written);
+  } catch { return claim.bytes; }
+}
+
+export async function withLocalImportCapacity<T>(root: string, work: (capacity: LocalImportCapacity) => Promise<T>): Promise<T> {
+  const device = fs.statSync(root, { bigint: true, throwIfNoEntry: false })?.dev ?? 0n;
+  const volume = volumeClaims.get(device) ?? { active: 0, claims: new Set<ImportClaim>() };
+  volumeClaims.set(device, volume);
+  volume.active++;
+  const claims: Record<ImportPart, ImportClaim> = { original: { bytes: 0 }, derivative: { bytes: 0 }, "photo-staging": { bytes: 0 } };
+  try {
+    return await work({
+      reserve(bytes, admit, part = "original") {
+        const claim = claims[part];
+        const extra = Math.max(0, bytes - claim.bytes);
+        if (!extra) { admit(null, 0); return; }
+        // 先数尚未写入的预占，再问当前真实盘。已经写的字节由磁盘自己扣。
+        let reservedBytes = 0;
+        for (const pending of volume.claims) reservedBytes += unwrittenBytes(pending);
+        const freeBytes = statfsFreeBytes(root);
+        admit(freeBytes === null ? null : { freeBytes, reservedBytes }, extra);
+        claim.bytes += extra;
+        volume.claims.add(claim);
+      },
+      track(part, file) { claims[part].stagedPath = file; },
+    });
+  } finally {
+    for (const claim of Object.values(claims)) volume.claims.delete(claim);
+    if (--volume.active === 0) volumeClaims.delete(device);
+    cache.clear();
+  }
+}
+
+/** 只在已发出成功回执的项目判断提醒，和失败提示各用自己的出口。 */
+export function takeLowImportStorageNotice(projectId: string): number | undefined {
+  if (warnedProjects.has(projectId)) return undefined;
+  const capacity = readStorageCapacity(projectId);
+  if (!capacity || capacity.freeBytes >= IMPORT_DISK_LOW_SPACE_BYTES) return undefined;
+  warnedProjects.add(projectId);
+  return capacity.freeBytes;
 }
 
 /** 测试用：清掉缓存，免得上一条用例量到的余量泄进下一条。 @internal 只给测试用 */

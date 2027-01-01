@@ -13,6 +13,7 @@ import {
   MediaImportRejectedError,
   importLocalFile,
 } from "./localFileImport";
+import { providerMediaSaveFailure } from "./providerMediaFetch";
 import { resolveContentType } from "./mediaTypes";
 import type { MediaImportRejection, MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
 
@@ -40,7 +41,9 @@ export async function importLocalFilePaths(
     } catch (error) {
       if (options.signal?.aborted) throw error;
       if (error instanceof MediaImportRejectedError) result.rejected.push({ fileName, rejection: error.rejection });
-      else result.failedCount += 1;
+      else if (providerMediaSaveFailure(error) === "no-disk-space") {
+        result.rejected.push({ fileName, rejection: { reason: "no-disk-space" } });
+      } else result.failedCount += 1;
     }
   }
   return result;

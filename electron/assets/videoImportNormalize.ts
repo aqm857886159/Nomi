@@ -144,6 +144,7 @@ export function playableMp4FileName(fileName: string): string {
 
 type VideoNormalizeOptions = {
   signal?: AbortSignal;
+  beforeWrite?: (sourceBytes: number, outputPath: string) => void;
   /**
    * 转换进度（0..1）。一开始报一次 0（= 开始转换）；之后只有探到片长才报比例、跑完报 1。
    * 片长未知时只有开头那个 0——不编一个比例，界面据此显示不带百分比的「转换格式」。
@@ -275,6 +276,7 @@ export async function normalizeToPlayableMp4(
   if (!reason) return null;
 
   const outputPath = path.join(outputDir, VIDEO_OUTPUT);
+  if (options.beforeWrite) options.beforeWrite((await fs.promises.stat(inputPath)).size, outputPath);
   const plan = playableMp4Plan(reason, probe, playableCodecs);
   const args = plan.video === "encode"
     ? transcodeArgsForPlayableMp4(inputPath, outputPath)
@@ -315,7 +317,11 @@ export async function normalizeToPlayableMp4(
     if (result.code !== 0) {
       // -n can refuse a name claimed after our preflight. A refusal cannot confer ownership.
       if (!/already exists|not overwriting|file exists/i.test(result.stderr)) await releasePartial();
-      throw new Error(ffmpegFailureMessage(result.stderr, result.code));
+      const failure = new Error(ffmpegFailureMessage(result.stderr, result.code));
+      if (options.beforeWrite && /no space left on device|disk quota exceeded/i.test(result.stderr)) {
+        throw Object.assign(failure, { code: "ENOSPC" });
+      }
+      throw failure;
     }
     const stat = await output.closed();
     if (signal.aborted) throw new BoundedProcessError("cancelled");

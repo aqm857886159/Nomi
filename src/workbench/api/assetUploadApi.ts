@@ -6,10 +6,19 @@ import type { TaskKind } from './taskApi'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
+import { formatMediaBytes } from '../../../electron/shared/contracts/mediaImportPolicy'
+import i18n from '../../i18n'
 import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewFields } from '../../../electron/shared/canvas/canvasMediaPreview'
 
 export type WorkbenchAssetDto = DesktopAssetDto
+
+export function presentLowImportStorageNotice(projectId: string, freeBytes?: number): void {
+  if (freeBytes === undefined || !Number.isSafeInteger(freeBytes) || freeBytes < 0) return
+  reportCanvasFeedback(i18n.t('assetLibrary.importLowStorage', { free: formatMediaBytes(freeBytes) }), 'warning', {
+    projectId, identity: 'import-low-storage', reason: 'low-storage',
+  })
+}
 
 /** 从落盘资产 DTO 取可持久化 URL（nomi-local://）；无则空串。单一实现，别在各 adapter 各抄一份（P1）。 */
 export function hostedAssetUrl(asset: WorkbenchAssetDto | null | undefined): string {
@@ -139,6 +148,7 @@ export async function importWorkbenchLocalAssetFile(
     meta.assertCurrent()
   }
   const asset = unwrapAssetImportResult(imported)
+  if (imported.ok) presentLowImportStorageNotice(request.projectId, imported.lowStorageFreeBytes)
   if (asset.warning) reportCanvasFeedback(asset.warning, 'warning', {
     projectId: request.projectId, identity: `asset-import:${asset.id}`, reason: 'video-playback',
     ...(request.ownerNodeId ? { nodeIds: [request.ownerNodeId] } : {}),

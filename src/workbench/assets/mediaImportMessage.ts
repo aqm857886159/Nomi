@@ -8,6 +8,7 @@ import i18n from '../../i18n'
 import type { TranslationKey } from '../../i18n/translationKey'
 import {
   formatMediaBytes,
+  type ImportDiskSpace,
   type MediaImportRejection,
   type MediaKind,
 } from '../../../electron/shared/contracts/mediaImportPolicy'
@@ -38,6 +39,19 @@ function acceptedKindsText(accepted: readonly MediaKind[]): string {
   return accepted.map((kind) => i18n.t(KIND_LABEL_KEY[kind])).join(i18n.t('assetLibrary.listSeparator'))
 }
 
+export function mediaImportDiskSpaceMessage(space?: Partial<ImportDiskSpace> & { waitingForImports?: true }, fileName?: string): string {
+  const { fileBytes, freeBytes, neededBytes } = space ?? {}
+  const subject = fileName ? i18n.t('assetLibrary.importDiskFileSubject', { name: fileName }) : ''
+  if (space?.waitingForImports) return subject + i18n.t('assetLibrary.importWaitForOtherWrites')
+  if (fileBytes === undefined || freeBytes === undefined || neededBytes === undefined || neededBytes <= freeBytes) {
+    return subject + i18n.t('assetLibrary.importFreeProjectDiskThenRetry')
+  }
+  return i18n.t('assetLibrary.rejectedNoDiskSpace', {
+    subject, size: formatMediaBytes(fileBytes), free: formatMediaBytes(freeBytes),
+    shortage: formatMediaBytes(neededBytes - freeBytes),
+  })
+}
+
 export function mediaImportRejectionMessage(fileName: string, rejection: MediaImportRejection): string {
   const name = fileName || i18n.t('assetLibrary.unnamedFile')
   switch (rejection.reason) {
@@ -49,11 +63,7 @@ export function mediaImportRejectionMessage(fileName: string, rejection: MediaIm
         ? i18n.t('assetLibrary.rejectedUnsupportedKind', { name, accepted: acceptedKindsText(rejection.accepted) })
         : i18n.t('assetLibrary.rejectedUnsupportedUnknown', { name })
     case 'no-disk-space':
-      return i18n.t('assetLibrary.rejectedNoDiskSpace', {
-        name,
-        size: formatMediaBytes(rejection.fileBytes),
-        free: formatMediaBytes(rejection.freeBytes),
-      })
+      return mediaImportDiskSpaceMessage(rejection, name)
     case 'decode-failed':
       return i18n.t('assetLibrary.rejectedDecode', { name })
     case 'over-hard-cap':
