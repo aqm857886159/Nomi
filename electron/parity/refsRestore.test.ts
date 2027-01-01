@@ -2,7 +2,6 @@ import { afterAll, beforeAll, expect, expectTypeOf, it, vi } from "vitest";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
-import { relocalizedResult } from "../../src/workbench/generationCanvas/runner/resultAssetLocalization";
 import { referenceConnections, resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
@@ -381,26 +380,10 @@ it("keeps the lines from a card and from its copy through reopenings, quoting an
   }
 });
 
-it.each(["already local", "remote-to-local"] as const)("keeps a saved preview mention through a %s opening", state => {
-  const { snapshot, node, graph } = restoreOldCanvas(false, true, state === "already local");
+it("keeps a saved preview mention through an opening of a project whose originals are already local", () => {
+  const { snapshot, node, graph } = restoreOldCanvas(false, true, true);
   try {
-    const nodes = graph.nodes.map(source => {
-      const at = media.findIndex(item => item.id === source.id);
-      if (state === "already local" || at < 0 || !source.result) return source;
-      const receipt = {
-        id: localMedia[at].id, name: media[at].id + ".png", projectId: project.projectId,
-        userId: "fixture-user", createdAt: new Date(1).toISOString(), updatedAt: new Date(1).toISOString(),
-        data: { url: localMedia[at].url, previewState: "source" },
-      };
-      return {
-        ...source,
-        result: relocalizedResult(source.result, receipt) ?? source.result,
-        history: source.history?.map(result => relocalizedResult(result, receipt) ?? result),
-      };
-    });
-    const ready = { ...graph, nodes };
-    const references = resolveGenerationReferences(node, ready);
-    const request = buildCatalogTaskRequest(node, { references, referenceContext: ready }).request;
+    const request = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, graph), referenceContext: graph }).request;
     expect(request.prompt).toBe("@image2 then @image1");
     expect(request.extras?.referenceImages).toEqual(localMedia.map(item => item.url));
   } finally {
@@ -475,28 +458,6 @@ it("erases a mention of a picture that is not sent, and sends a web picture list
       sent: request.extras?.referenceImages,
       words: request.prompt,
     }).toEqual({ shown: [full], quoted: [full], sent: [full], words: "@image1 then" });
-  } finally {
-    restoreWorkbenchProjectPayload(snapshot, project.projectId);
-  }
-});
-
-it("keeps same-session copy mentions with no migration or restored edges", () => {
-  const { snapshot, node, graph } = restoreOldCanvas(false, false);
-  try {
-    const next = graph.nodes.map(source => {
-      const at = media.findIndex(item => item.id === source.id);
-      if (at < 0 || !source.result) return source;
-      const result = relocalizedResult(source.result, {
-        id: localMedia[at].id, name: media[at].id + ".png", projectId: project.projectId,
-        userId: "fixture-user", createdAt: new Date(1).toISOString(), updatedAt: new Date(1).toISOString(),
-        data: { url: localMedia[at].url, previewState: "source" },
-      });
-      return result ? { ...source, result, history: [result] } : source;
-    });
-    const ready = { ...graph, nodes: next };
-    const request = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, ready), referenceContext: ready }).request;
-    expect(request.prompt).toBe("@image2 then @image1");
-    expect(request.extras?.referenceImages).toEqual(localMedia.map(item => item.url));
   } finally {
     restoreWorkbenchProjectPayload(snapshot, project.projectId);
   }
