@@ -27,6 +27,7 @@ import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
 import { logError } from '../logging/logger'
 import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from '../shared/vendorSubmitTimeout'
 import { ExportFailedError } from '../shared/contracts/exportTypes'
+import { isProductionArtifactReady } from '../shared/productionShotPhase'
 import { artifactIdentifierForOutput } from './productionArtifactIdentity'
 import { reconciledMediaFields, type ReconciledAsset } from './productionRunArtifactHelpers'
 
@@ -87,7 +88,7 @@ export function semanticGenerationReadiness(run: Pick<ProductionRun, 'jobs' | 'a
     const artifact = run.artifacts.find((candidate) =>
       candidate.stageId === 'generate'
       && candidate.jobId === job.jobId
-      && (candidate.status === 'ready' || candidate.status === 'adopted')
+      && isProductionArtifactReady(candidate.status)
       && typeof candidate.projectRelativePath === 'string'
       && candidate.projectRelativePath.trim().length > 0,
     )
