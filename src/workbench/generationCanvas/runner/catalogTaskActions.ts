@@ -11,6 +11,7 @@ import i18n from '../../../i18n'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { referenceDurationIssue, type ReferenceCounts } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { measureDuration } from '../../../media/measuredReferenceDurations'
 import {
   type TaskKind,
   type TaskRequestDto,
@@ -394,6 +395,8 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
     nodeId: node.id,
     name: (address: string) => referenceBarName(node, graph?.nodes ?? [node], graph?.edges ?? [], referencePictureRef(address)) ?? undefined,
   })
+  // 约价是同步的：这里先开量，量到了约价自己重算；提交那条路在造请求前等它量完。
+  selection.disputed.forEach(item => void measureDuration(item))
   const listMeta = selection.meta
   const modeSelection = sendMode
     ? { archetype: sendMode.archetype, variantId: currentArchetypeVariant(sendMode.archetype, listMeta)?.id, modeId: sendMode.mode.id }
@@ -596,6 +599,11 @@ export async function prepareCatalogTaskRequest(
         references.parameterReferenceAssetIds = ids
       }
     }
+  }
+  // 时长记录对不上的那几段先量一遍，下面造请求读量到的数。
+  if (references) {
+    const assets = referenceAssetsForRequest(executableNode, references, options.referenceContext)
+    await within(Promise.all(catalogReferenceSelection(assets, executableNode.meta ?? {}, references).disputed.map(measureDuration)))
   }
   const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
   return { executableNode, vendor, request }

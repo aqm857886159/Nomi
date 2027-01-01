@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { buildCatalogTaskRequest } from './catalogTaskActions'
+import { measureDuration } from '../../../media/measuredReferenceDurations'
+
+// 单测环境里 <video> 读不出时长：探针换成固定的数，量的是哪个地址、量到之后发什么照真的走。
+vi.mock('../../../media/videoDurationProbe', () => ({ readVideoDurationSeconds: async () => 6 }))
 
 const kling = 'kling-v4'
 const position = { x: 0, y: 0 }
@@ -57,6 +61,14 @@ describe('measured media on the exact inputs sent by the canvas', () => {
     expect(prepare(kling, 'reference', [video, conflict])).toThrow(/时长记录不一致/)
     expect(prepare(kling, 'reference', [conflict, video])).toThrow(/时长记录不一致/)
     expect(prepare(kling, 'reference', [media('near', 29.95, 'video', 'same'), media('limit', 30, 'video', 'same')])).not.toThrow()
+  })
+
+  it('measures the original when two records disagree and sends with the measured seconds', async () => {
+    const request = prepare(kling, 'reference', [media('two', 5, 'video', 'disputed'), media('other', 8, 'video', 'disputed')])
+    const address = media('two', 5, 'video', 'disputed').result!.url!
+    expect(request).toThrow(/时长记录不一致/)
+    await measureDuration({ address, kind: 'video_ref' })
+    expect(request()).toMatchObject({ referenceVideoSeconds: { [address]: 6 } })
   })
 
   it('keeps the edit minimum separate from extension and the provider’s trimming rule', () => {

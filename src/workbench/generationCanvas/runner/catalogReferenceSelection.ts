@@ -3,6 +3,7 @@ import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchety
 import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { referenceFailure } from '../../../../electron/shared/referenceFailure'
 import { mergeReferenceDurations, type ReferenceDurationEvidence } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { measuredDuration, type DisputedDuration } from '../../../media/measuredReferenceDurations'
 import i18n from '../../../i18n'
 import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { PARKED_KEY } from '../nodes/controls/referenceList'
@@ -17,6 +18,8 @@ export type CatalogReferenceSelection = {
   /** 提示词里的 @ 换成和参考格同一套内部键；这次没带的那张由投影抹掉。 */
   bindMention: (address: string) => string
   resolve: (bound: string) => string
+  /** 时长记录对不上、还没量过的那几段。 */
+  disputed: readonly DisputedDuration[]
 }
 
 type BoundReference =
@@ -112,12 +115,22 @@ export function catalogReferenceSelection(
     measure(bind(address), duration)
   }
   for (const [id, measurement] of raw.referenceAssetDurations ?? []) measure(bind(measurement.address, id), measurement.duration)
+  const disputed: DisputedDuration[] = []
+  for (const [key, item] of durations) {
+    if (item.kind !== 'conflict') continue
+    const address = resolve(key)
+    const kind = (raw.referenceAudios ?? []).some(url => bind(url) === key) ? 'audio_ref' : 'video_ref'
+    const seconds = measuredDuration(address)
+    if (seconds) durations.set(key, { kind, seconds })
+    else disputed.push({ address, kind })
+  }
 
   return {
     [REFERENCE_SELECTION]: true,
     meta: boundMeta,
     bindMention: address => bind(address),
     resolve,
+    disputed,
     references: {
       ...raw,
       referenceImages: list(raw.referenceImages, 'image'),
