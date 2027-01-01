@@ -114,7 +114,7 @@ function diagnosisMarkdown(d) {
   const e = d.lastExit
   const exitRows = e.byVersion.map((row) => `| ${row.version} | ${row.starts} | ${row.known} | ${row.abnormal} | ${share(row.abnormalRate)} |`).join('\n')
   const lastExit = e.starts
-    ? `带「上次怎么结束」的启动 ${e.starts} 次，知道结局的 ${e.known} 次，其中没正常结束 ${e.abnormal} 次（${share(e.abnormalRate)}；unknown = 首启 / 遥测刚开，不进分母）。\n\n- 分布：${tallyText(e.byValue)}\n\n| 补丁版 | 启动 | 知道结局 | 没正常结束 | 占比 |\n|---|---|---|---|---|\n${exitRows}`
+    ? `带「上次怎么结束」的启动 ${e.starts} 次，知道结局的 ${e.known} 次，其中没正常结束 ${e.abnormal} 次（${share(e.abnormalRate)}；unknown = 首启 / 遥测刚开，不进分母）。\n\n- 分布：${tallyText(e.byValue)}\n- 没正常结束时走到哪一步：${tallyText(e.byStage)}\n\n| 补丁版 | 启动 | 知道结局 | 没正常结束 | 占比 |\n|---|---|---|---|---|\n${exitRows}`
     : '（本轮缓存里没有带 lastExit 的启动事件）'
   const m = d.mainStall
   const stall = m.sessions

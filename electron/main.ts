@@ -98,6 +98,7 @@ import { createProjectInteractionCapture } from "./assets/projectInteractionCapt
 import { issueChildWindowProject } from "./assets/windowProjectCapture";
 import { installWindowNavigation } from "./windowNavigation";
 import { isQuitRequested, registerQuitDrain } from "./quitTeardown";
+import { beginAppSessionExitTracking, recordAppStartupFailure } from "./telemetry/sessionExit";
 import { installMainQuitOwner } from "./quitOwnerMain";
 import { backgroundWindowOptions, disposeBackgroundLifecycle, installBackgroundLifecycle, installBackgroundWindowBehavior, isBackgroundLaunch, touchBackgroundActivity } from "./backgroundLaunch";
 // profile 重定向必须排在 installMainProcessLifecycle **之前**：崩溃处理与日志一装上就会写盘，
@@ -128,6 +129,8 @@ const startupGate = runDesktopLaunchGate({
 });
 const isUnexpectedHelperMain = startupGate.kind === "exited-unexpected-helper";
 const { hasSingleInstanceLock, ensureArtifactPreviewSecret, flushPendingProductionDeepLink } = startupGate;
+// 越早越好：标记写下之前死掉的启动，下次启动看不见。第二个实例没有锁，不许盖掉正在跑那个的标记。
+if (hasSingleInstanceLock) beginAppSessionExitTracking({ app });
 if (!isUnexpectedHelperMain)
   protocol.registerSchemesAsPrivileged([
     {
@@ -606,6 +609,7 @@ if (hasSingleInstanceLock)
     })
     .catch((error) => {
       logError("main", "start-failed", error);
+      recordAppStartupFailure();
       app.quit();
     });
 if (!isUnexpectedHelperMain) {

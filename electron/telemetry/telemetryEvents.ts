@@ -6,11 +6,11 @@ import {
   AGENT_RETRY_COUNTS, AGENT_TOOL_CALLS_BUCKETS,
   GENERATION_FAILURE_STAGES, GENERATION_MODES, GENERATION_STAGE_DURATIONS, GENERATION_UPSTREAM_STATUSES,
   INSTALL_AGE_BUCKETS, LAST_EXIT_VALUES, MAIN_STALL_COUNT_VALUES, MAIN_STALL_MAX_VALUES, MODEL_CLASS_VALUES,
-  ONBOARDING_STEPS, TELEMETRY_IDENTIFIER_PATTERN, TELEMETRY_RESULT_VALUES, TIMELINE_ADOPTED_SOURCES,
+  ONBOARDING_STEPS, STARTUP_STAGES, TELEMETRY_IDENTIFIER_PATTERN, TELEMETRY_RESULT_VALUES, TIMELINE_ADOPTED_SOURCES,
   type AgentRetryCount, type AgentToolCallsBucket, type CapabilitySlot, type DurationBucket,
   type GenerationFailureStage, type GenerationMode, type GenerationStageDuration,
   type GenerationUpstreamStatus, type InstallAgeBucket, type LastExit, type MainStallCount, type MainStallMax, type ModelClass,
-  type OnboardingStep, type TelemetrySettingsView, type TelemetryResult, type TimelineAdoptedSource,
+  type OnboardingStep, type StartupStage, type TelemetrySettingsView, type TelemetryResult, type TimelineAdoptedSource,
 } from '../shared/contracts/telemetry'
 import { isGenerationProblemCode, type GenerationProblemCode } from '../shared/generationProblem'
 
@@ -23,6 +23,7 @@ export type { DurationBucket, ModelClass };
 const TELEMETRY_SCHEMA_VERSION = 1 as const
 export const TELEMETRY_EVENT_NAMES = [
   'app.started',
+  'app.previous_exit',
   'onboarding.step',
   'generation.completed',
   'timeline.adopted',
@@ -50,6 +51,7 @@ export type TelemetryScopeVersion = TelemetrySettingsView['scopeVersion']
 /** 每个事件至少要用户同意过哪一版告知范围才能入队。Record 是穷举的：新增事件名不标版本就编译不过。 */
 export const TELEMETRY_EVENT_MIN_SCOPE: Record<TelemetryEventName, TelemetryScopeVersion> = {
   'app.started': 1,
+  'app.previous_exit': 1,
   'onboarding.step': 1,
   'generation.completed': 1,
   'timeline.adopted': 1,
@@ -120,6 +122,8 @@ type PerfSessionSummaryProps = PerfSummaryProps & { mainStallMax: MainStallMax; 
 
 export type TelemetryProps =
   | { eventName: 'app.started'; props: { appMajor: number; appMinor: number; osFamily: 'macos' | 'windows' | 'linux' | 'other'; locale: 'zh-CN' | 'en'; /** 上一次启动是怎么结束的（本机退出标记，下次启动才知道）。 */ lastExit: LastExit; /** 安装至今粗账龄分档（兼容旧队列可选）。 */ installAgeBucket?: InstallAgeBucket } }
+  // 上一次没好好结束时最远走到哪一步。收件口和日报已认得；客户端发送要等设置里的清单补上这半句。
+  | { eventName: 'app.previous_exit'; props: { stage: StartupStage } }
   | { eventName: 'onboarding.step'; props: OnboardingStepProps }
   | { eventName: 'generation.completed'; props: GenerationCompletedProps }
   | { eventName: 'timeline.adopted'; props: TimelineAdoptedProps }
@@ -151,6 +155,7 @@ const STAGE_DURATION_SET = new Set<string>(GENERATION_STAGE_DURATIONS)
 const UPSTREAM_SET = new Set<string>(GENERATION_UPSTREAM_STATUSES)
 const FAILURE_STAGE_SET = new Set<string>(GENERATION_FAILURE_STAGES)
 const LAST_EXIT_SET = new Set<string>(LAST_EXIT_VALUES)
+const STARTUP_STAGE_SET = new Set<string>(STARTUP_STAGES)
 const INSTALL_AGE_SET = new Set<string>(INSTALL_AGE_BUCKETS)
 const ONBOARDING_STEP_SET = new Set<string>(ONBOARDING_STEPS)
 const AGENT_TOOL_CALLS_SET = new Set<string>(AGENT_TOOL_CALLS_BUCKETS)
@@ -273,6 +278,7 @@ export function isTelemetryProps(value: unknown, eventName: TelemetryEventName):
   if (eventName === 'generation.completed') return isGenerationProps(props)
   if (eventName === 'timeline.adopted') return hasExactKeys(props, ['capability', 'source']) && CAPABILITY_SET.has(props.capability as CapabilitySlot) && inSet(TIMELINE_ADOPTED_SOURCE_SET, props.source)
   if (eventName === 'export.completed') return isExportCompletedProps(props)
+  if (eventName === 'app.previous_exit') return hasExactKeys(props, ['stage']) && inSet(STARTUP_STAGE_SET, props.stage)
   if (eventName === 'update.action') return acceptsOutcome(props, ['action', 'result'], props.result === 'failure') && UPDATE_SET.has(props.action as UpdateAction) && RESULT_SET.has(props.result as TelemetryResult)
   if (eventName === 'agent.tool.failed') return hasAgentToolFailedKeys(props)
     && typeof props.toolName === 'string' && TELEMETRY_IDENTIFIER_PATTERN.test(props.toolName)

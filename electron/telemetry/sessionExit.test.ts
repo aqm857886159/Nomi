@@ -6,21 +6,23 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 const quitDrains = vi.hoisted(() => [] as Array<{ name: string; drain: () => void; options: { critical?: boolean } }>)
 vi.mock('../quitTeardown', () => ({ registerQuitDrain: (name: string, drain: () => void, options: { critical?: boolean } = {}) => { quitDrains.push({ name, drain, options }); return () => undefined } }))
-import { lastExitOfRendererGone, resetSessionExitTrackingForTests, startAppSessionExitTracking, startSessionExitTracking } from './sessionExit'
+import { beginAppSessionExitTracking, lastExitOfRendererGone, resetSessionExitTrackingForTests, settleAppSessionExit, startSessionExitTracking } from './sessionExit'
 import { LAST_EXIT_VALUES } from '../shared/contracts/telemetry'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }) })
 
-function session(markerPath: string, enabled = true, existingWindows: EventEmitter[] = []) {
+function session(markerPath: string, enabled = true) {
   const app = new EventEmitter()
   const proc = new EventEmitter()
   // 退出流程登记的 finish（生产里是 quitTeardown 的 drain）；quit() = 正常退出走到了这一步。
   const finishers: Array<() => void> = []
-  const lastExit = startSessionExitTracking({ enabled, markerPath, app, process: proc, existingWindows, onQuit: (finish) => { finishers.push(finish) } })
+  const tracking = startSessionExitTracking({ markerPath, app, process: proc, onQuit: (finish) => { finishers.push(finish) } })
+  const { lastExit, stage } = tracking.settle(enabled)
+  const window = () => { const win = new EventEmitter(); app.emit('browser-window-created', {}, win); return win }
   const marker = () => (fs.existsSync(markerPath) ? JSON.parse(fs.readFileSync(markerPath, 'utf8')) : null)
   const quit = () => { for (const finish of finishers) finish() }
-  return { app, proc, lastExit, marker, quit, finishers }
+  return { app, proc, lastExit, stage, marker, quit, window, tracking }
 }
 function markerFile(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-session-exit-'))
@@ -33,7 +35,7 @@ describe('上一次是怎么结束的', () => {
     const file = markerFile()
     const first = session(file)
     expect(first.lastExit).toBe('unknown')
-    expect(first.marker()).toEqual({ schemaVersion: 1, state: 'running' })
+    expect(first.marker()).toEqual({ schemaVersion: 1, state: 'running', stage: 'before-window' })
     first.quit()
     expect(session(file).lastExit).toBe('clean')
   })
@@ -57,15 +59,13 @@ describe('上一次是怎么结束的', () => {
     const s = session(file)
     s.proc.emit('uncaughtExceptionMonitor', new Error('boom /Users/me/secret'), 'uncaughtException')
     s.app.emit('render-process-gone', {}, {}, { reason: 'crashed' })
-    expect(s.marker()).toEqual({ schemaVersion: 1, state: 'main-exception' })
+    expect(s.marker()).toEqual({ schemaVersion: 1, state: 'main-exception', stage: 'before-window' })
     expect(JSON.stringify(s.marker())).not.toContain('secret')
   })
 
   it('窗口无响应时被强退 → unresponsive-killed；恢复响应后正常退出 → clean', () => {
     const file = markerFile()
-    const early = new EventEmitter()
-    const s = session(file, true, [early])
-    early.emit('unresponsive')
+    session(file).window().emit('unresponsive')
     expect(session(file).lastExit).toBe('unresponsive-killed')
 
     const file2 = markerFile()
@@ -76,7 +76,6 @@ describe('上一次是怎么结束的', () => {
     win.emit('responsive')
     s2.quit()
     expect(session(file2).lastExit).toBe('clean')
-    void s
   })
 
   it('无响应中途正常退出（用户等它缓过来后点了退出）→ clean', () => {
@@ -106,28 +105,80 @@ describe('上一次是怎么结束的', () => {
     expect(session(file).lastExit).toBe('unknown')
   })
 
-  it('遥测关着：删掉旧标记、不挂监听、返回 unknown', () => {
+  it('三种死法，下次启动各说得出走到哪一步', () => {
     const file = markerFile()
-    session(file).app.emit('render-process-gone', {}, {}, { reason: 'crashed' })
-    const off = session(file, false)
-    expect(off.lastExit).toBe('unknown')
-    expect(fs.existsSync(file)).toBe(false)
-    expect(off.finishers).toHaveLength(0)
-    expect(off.proc.listenerCount('uncaughtExceptionMonitor')).toBe(0)
+    session(file)
+    const blank = session(file)
+    expect([blank.lastExit, blank.stage]).toEqual(['abnormal', 'before-window'])
+    blank.window()
+    const painted = session(file)
+    expect([painted.lastExit, painted.stage]).toEqual(['abnormal', 'window-blank'])
+    painted.window().emit('ready-to-show')
+    const after = session(file)
+    expect([after.lastExit, after.stage]).toEqual(['abnormal', 'first-frame'])
   })
 
-  it('生产接线：正常退出与系统关机（critical）两条都经退出流程登记，跑哪条都记 clean', () => {
+  it('步子只进不退：后开的窗口、恢复响应、出过事之后，走到过的那一步都留着', () => {
+    const file = markerFile()
+    const s = session(file)
+    const main = s.window()
+    main.emit('unresponsive')
+    main.emit('ready-to-show')
+    main.emit('responsive')
+    s.window()
+    expect(s.marker()).toEqual({ schemaVersion: 1, state: 'running', stage: 'first-frame' })
+    const crashedEarly = session(file)
+    crashedEarly.window()
+    crashedEarly.app.emit('render-process-gone', {}, {}, { reason: 'crashed' })
+    expect(crashedEarly.marker()).toEqual({ schemaVersion: 1, state: 'renderer-crashed', stage: 'window-blank' })
+  })
+
+  it('老版本写的标记（没有步子）照读：结局不变，步子是不知道', () => {
+    const file = markerFile()
+    fs.writeFileSync(file, JSON.stringify({ schemaVersion: 1, state: 'running' }))
+    const next = session(file)
+    expect([next.lastExit, next.stage]).toEqual(['abnormal', null])
+  })
+
+  it('启动流程自己抛错后正常退出 → 下次不是 clean', () => {
+    const file = markerFile()
+    const s = session(file)
+    s.tracking.startupFailed()
+    s.quit()
+    const next = session(file)
+    expect([next.lastExit, next.stage]).toEqual(['main-exception', 'before-window'])
+  })
+
+  it('遥测关着：删掉标记、之后什么都不写、返回 unknown', () => {
+    const file = markerFile()
+    session(file)
+    const off = session(file, false)
+    expect([off.lastExit, off.stage]).toEqual(['unknown', null])
+    off.window().emit('ready-to-show')
+    off.app.emit('render-process-gone', {}, {}, { reason: 'crashed' })
+    off.quit()
+    expect(fs.existsSync(file)).toBe(false)
+  })
+
+  it('生产接线：ready 之前就写下标记（这时死掉下次看得见）；正常退出与系统关机两条都经退出流程登记', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-session-exit-'))
     roots.push(root)
+    const marker = () => JSON.parse(fs.readFileSync(path.join(root, 'telemetry-session-state.json'), 'utf8'))
     quitDrains.length = 0
     resetSessionExitTrackingForTests()
     vi.stubEnv('NOMI_SETTINGS_DIR', root)
     vi.stubEnv('NOMI_MCP_STDIO', '')
     try {
-      expect(startAppSessionExitTracking({ enabled: true, app: new EventEmitter() })).toBe('unknown')
+      beginAppSessionExitTracking({ app: new EventEmitter() })
+      expect(marker()).toEqual({ schemaVersion: 1, state: 'running', stage: 'before-window' })
+      // 没走到 recordAppStarted 就死了：下一个进程读得到。
+      resetSessionExitTrackingForTests()
+      quitDrains.length = 0
+      beginAppSessionExitTracking({ app: new EventEmitter() })
+      expect(settleAppSessionExit(true)).toEqual({ lastExit: 'abnormal', stage: 'before-window' })
       expect(quitDrains.map((d) => [d.name, Boolean(d.options.critical)])).toEqual([['telemetry-session-exit', false], ['telemetry-session-exit-critical', true]])
       quitDrains[1].drain()
-      expect(JSON.parse(fs.readFileSync(path.join(root, 'telemetry-session-state.json'), 'utf8'))).toEqual({ schemaVersion: 1, state: 'clean' })
+      expect(marker()).toEqual({ schemaVersion: 1, state: 'clean', stage: 'before-window' })
     } finally {
       vi.unstubAllEnvs()
       resetSessionExitTrackingForTests()
@@ -154,7 +205,8 @@ describe('上一次是怎么结束的', () => {
       ]) {
         quitDrains.length = 0
         resetSessionExitTrackingForTests()
-        expect(startAppSessionExitTracking({ enabled: true, app: new EventEmitter(), ...launch })).toBe('unknown')
+        beginAppSessionExitTracking({ app: new EventEmitter(), ...launch })
+        expect(settleAppSessionExit(true)).toEqual({ lastExit: 'unknown', stage: null })
         expect(quitDrains).toHaveLength(0)
         expect(fs.existsSync(path.join(root, 'telemetry-session-state.json'))).toBe(false)
       }
