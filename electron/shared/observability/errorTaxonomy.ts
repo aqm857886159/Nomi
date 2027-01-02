@@ -188,6 +188,14 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       capabilityCoreUnavailable: true,
     }
   }
+  if (transport.code === 'project_unavailable') {
+    return localRefusal(
+      { key: 'generationCommon.production.canvasLanding.actionFailure.projectUnavailable' },
+      { text: '' },
+      raw,
+      actionsOfKind('local-refusal'),
+    )
+  }
   switch (outboundCode) {
     // 守卫自己带着的那一个值（服务商名 / 上限 / 发不出的素材 / 脚本原话首行）只进插值，不从句子里抠。
     case 'api-key-missing':

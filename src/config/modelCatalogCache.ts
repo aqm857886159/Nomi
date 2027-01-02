@@ -120,6 +120,10 @@ export function getCatalogStoreState(): CatalogStoreState {
   return store.state
 }
 
+export function peekCatalogVendors(): readonly ModelCatalogVendorDto[] {
+  return activeSnapshot()?.vendors ?? []
+}
+
 export function getCatalogStoreGeneration(): number {
   return store.generation
 }

@@ -1,5 +1,8 @@
 import type { ModelOption } from './models'
 import { pickImplicitVendorMatch } from '../../electron/shared/contracts/vendorPreference'
+import { isComfyuiVendorKey } from '../../electron/shared/contracts/parameterReferenceContract'
+import { resolveUniqueComfyWorkflowSuccessor, type VendorLineageEntry } from '../../electron/shared/vendorLineage'
+import { peekCatalogVendors } from './modelCatalogCache'
 
 function normalizeModelId(value: string): string {
   if (!value) return ''
@@ -61,6 +64,7 @@ export function findModelOptionByIdentifier(
   value: string | null | undefined,
   vendor?: string | null | undefined,
   orderedVendorKeys: readonly string[] = [],
+  vendors?: readonly (VendorLineageEntry & { enabled?: boolean })[],
 ): ModelOption | null {
   const identifier = trimModelIdentifier(value)
   const normalizedIdentifier = normalizeModelId(identifier)
@@ -68,8 +72,26 @@ export function findModelOptionByIdentifier(
   const matches = findOptionMatchesByIdentifier(options, identifier, normalizedIdentifier)
   if (matches.length === 0) return null
   const requestedVendor = trimVendorIdentifier(vendor)
-  // 记了供应商只认那一家：发送侧对钉住的供应商只会停下、不换家，显示也不能换家。
-  if (requestedVendor) return matches.find((option) => trimVendorIdentifier(option.vendor) === requestedVendor) ?? null
+  // 记了供应商只认那一家：发送侧对钉住的供应商只会停下、不换家，显示也不能换家；
+  // 仅重存过的本地 ComfyUI 工作流在同一家仍连着、来历清楚且只有一个最终接替时跟着走。
+  if (requestedVendor) {
+    const exact = matches.find((option) => trimVendorIdentifier(option.vendor) === requestedVendor)
+    if (exact) return exact
+    if (isComfyuiVendorKey(requestedVendor)) {
+      const successor = resolveUniqueComfyWorkflowSuccessor({
+        vendors: vendors ?? peekCatalogVendors(),
+        sourceVendorKey: requestedVendor,
+        modelIdentifiers: [identifier, normalizedIdentifier],
+        activeCandidates: matches.map((option) => ({
+          vendorKey: trimVendorIdentifier(option.vendor),
+          modelIdentifiers: [option.value, option.modelKey, option.modelAlias ?? ''].map(trimModelIdentifier).filter(Boolean),
+          option,
+        })),
+      })
+      return successor?.option ?? null
+    }
+    return null
+  }
   // 没记供应商（旧数据）：不再是「数组首条 = 最新接入那家」，
   // 而是与执行侧同一把尺（pickImplicitVendorMatch：用户顺序 > 官方 > 内置中转 > 自接 > 目录序）。
   return pickImplicitVendorMatch(matches, (option) => option.vendor, orderedVendorKeys) ?? null

@@ -524,6 +524,81 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
     expect(runTask).not.toHaveBeenCalled()
   })
 
+  it('重存的本地 ComfyUI 工作流：同一家还连着、来历清楚、唯一最终接替时自动跟过去；分叉/未连时不跟', async () => {
+    const calls: Array<{ vendor: string; request: TaskRequestDto }> = []
+    const root = vendorDto('comfyui-local', false, {})
+    const rev1Key = 'comfyui-local--candidate-rev1'
+    const rev2Key = 'comfyui-local--candidate-rev2'
+    const rev3Key = 'comfyui-local--candidate-rev3'
+    const rev1Vendor = vendorDto(rev1Key, false, {
+      adapterCandidateRootVendorKey: 'comfyui-local',
+      adapterCandidateSourceVendorKey: 'comfyui-local',
+    })
+    const rev2Vendor = vendorDto(rev2Key, true, {
+      adapterCandidateRootVendorKey: 'comfyui-local',
+      adapterCandidateSourceVendorKey: rev1Key,
+      adapterCandidatePromotionPredecessors: {
+        'wf-video': { vendorKey: rev1Key, publishedModes: ['text_to_video'] },
+      },
+    })
+    const rev3Vendor = vendorDto(rev3Key, true, {
+      adapterCandidateRootVendorKey: 'comfyui-local',
+      adapterCandidateSourceVendorKey: rev1Key,
+      adapterCandidatePromotionPredecessors: {
+        'wf-video': { vendorKey: rev1Key, publishedModes: ['text_to_video'] },
+      },
+    })
+    const wfOld: ModelCatalogModelDto = {
+      modelKey: 'wf-video',
+      vendorKey: rev1Key,
+      labelZh: 'My Video Flow',
+      kind: 'video',
+      enabled: false,
+      published: false,
+      availability: { usable: false, reason: 'model_disabled' },
+      publishedModes: [],
+      createdAt: '',
+      updatedAt: '',
+    }
+    const wfNew: ModelCatalogModelDto = {
+      ...wfOld,
+      vendorKey: rev2Key,
+      enabled: true,
+      published: true,
+      availability: { usable: true },
+      publishedModes: ['text_to_video'],
+    }
+    const comfyNode: GenerationCanvasNode = {
+      id: 'comfy-resave',
+      kind: 'video',
+      title: 'Comfy Video',
+      position: { x: 0, y: 0 },
+      prompt: 'cat walking',
+      meta: { modelKey: 'wf-video', modelVendor: rev1Key, vendor: rev1Key, videoModel: 'wf-video', videoModelVendor: rev1Key },
+    }
+    await runCatalogGenerationTask(comfyNode, {
+      projectTarget: TEST_TARGET,
+      listCatalogVendors: async () => [root, rev1Vendor, rev2Vendor],
+      listCatalogModels: catalogOf([wfOld, wfNew]),
+      runTask: async (vendor, request) => {
+        calls.push({ vendor, request })
+        return { id: 'comfy-ok', kind: request.kind, status: 'succeeded', assets: [{ type: 'video', url: 'https://x/out.mp4' }], raw: {} }
+      },
+    })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.vendor).toBe(rev2Key)
+
+    // 两个并列最终接替（分叉不唯一）→ 保守拦截，绝不猜
+    const branchCalls = vi.fn()
+    await expect(runCatalogGenerationTask(comfyNode, {
+      projectTarget: TEST_TARGET,
+      listCatalogVendors: async () => [root, rev1Vendor, rev2Vendor, rev3Vendor],
+      listCatalogModels: catalogOf([wfOld, wfNew, { ...wfNew, vendorKey: rev3Key }]),
+      runTask: branchCalls,
+    })).rejects.toThrow(/NOMI_ERR::model-disabled/)
+    expect(branchCalls).not.toHaveBeenCalled()
+  })
+
   it('没有任何已连接供应商提供该款 → 抛清晰可行动错误，而非 cryptic key missing', async () => {
     const { options } = harness()
     await expect(

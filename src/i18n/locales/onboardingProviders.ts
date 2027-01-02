@@ -1112,6 +1112,8 @@ export const zhOnboardingProviders = {
   comfyLocal: {
     unsupportedProbe: '当前版本不支持探测',
     enabledWithoutConnection: '已启用，但没探测到 ComfyUI（确认已在该地址启动）',
+    connectedNeedWorkflow: '已连上「{{name}}」：在下方选一个模板或导入工作流，跑通自检即启用。',
+    notDetectedAtAddress: '未在 {{address}} 探测到 ComfyUI：确认 ComfyUI 已启动（局域网需加 --listen 0.0.0.0）并检查防火墙。',
     enableFailed: '启用失败',
     disableFailed: '停用失败',
     status: {
@@ -2429,6 +2431,8 @@ export const enOnboardingProviders = {
   comfyLocal: {
     unsupportedProbe: 'Connection checks are unavailable in this version',
     enabledWithoutConnection: 'Enabled, but ComfyUI was not detected. Make sure it is running at this address.',
+    connectedNeedWorkflow: 'Connected to “{{name}}”. Choose a template or import a workflow below and pass self-check to enable it.',
+    notDetectedAtAddress: 'ComfyUI was not detected at {{address}}. Confirm ComfyUI is running (use --listen 0.0.0.0 for LAN) and check firewall settings.',
     enableFailed: 'Failed to enable',
     disableFailed: 'Failed to disable',
     status: {
