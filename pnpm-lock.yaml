@@ -106,6 +106,9 @@ importers:
       p-limit:
         specifier: 3.1.0
         version: 3.1.0
+      p-queue:
+        specifier: 10.0.0
+        version: 10.0.0
       p-retry:
         specifier: 4.6.2
         version: 4.6.2
@@ -5397,6 +5400,10 @@ packages:
   p-map@7.1.2:
     resolution: {integrity: sha512-pwkZBFsy3HUZPeQjWLqYeSxW7tZS+3sCitdRIaEgnib19IJOsZIlNfsKr7yHr9pYpJQTbTkzboRLvngjgjv7ag==}
     engines: {node: '>=18'}
+
+  p-queue@10.0.0:
+    resolution: {integrity: sha512-P2wrCri3bhGLPo3kX7qYVXbo/5GvaVATU0DpO24CbeT53Y4z35t8JUWku04ERpXHUYB5rPMi3TkWE3fmJgx5rA==}
+    engines: {node: '>=22'}
 
   p-retry@4.6.2:
     resolution: {integrity: sha512-312Id396EbJdvRONlngUx0NydfrIQ5lsYu0znKVUzVvArzEIt08V1qhtyESbGVd1FGX7UKtiFp5uwKZdM8wIuQ==}
@@ -12648,6 +12655,8 @@ snapshots:
       p-limit: 3.1.0
 
   p-map@7.1.2: {}
+
+  p-queue@10.0.0: {}
 
   p-retry@4.6.2:
     dependencies:

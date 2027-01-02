@@ -14,10 +14,15 @@ import { isLocalTaskJobId } from "../shared/contracts/localTaskJobId";
 import { registerQuitDrain } from "../quitTeardown";
 
 type RuntimeLoader = () => Promise<typeof import("../runtime")>;
-type CanvasShotCore = Pick<typeof import("../capabilityCore/appIntegration"), "canvasOpenRuns" | "decideCanvasResend" | "consentCanvasShots" | "submitCanvasShot" | "pollCanvasShot" | "releaseCanvasShot" | "withdrawCanvasShots" | "releaseCanvasShotSender">;
+type CanvasShotCore = Pick<typeof import("../capabilityCore/appIntegration"), "canvasOpenRuns" | "canvasGenerationQueue" | "decideCanvasResend" | "consentCanvasShots" | "submitCanvasShot" | "pollCanvasShot" | "releaseCanvasShot" | "withdrawCanvasShots" | "releaseCanvasShotSender">;
 type CoreLoader = () => Promise<CanvasShotCore>;
 
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+const canvasGesture = (event: Electron.IpcMainInvokeEvent) => ({
+  webContentsId: event.sender.id,
+  frameId: event.senderFrame?.routingId ?? 0,
+  origin: event.senderFrame?.origin ?? "",
+});
 
 /** Register the renderer task boundary, with canvas approvals owned by single-shot Runs. */
 export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCore: CoreLoader): void {
@@ -81,7 +86,8 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
       || (shot.production && (!shot.production.runId || !shot.production.shotId)))) {
       throw new Error("canvas generation consent is invalid");
     }
-    return (await loadCore()).consentCanvasShots({ projectId, shots, senderId: event.sender.id });
+    const gesture = canvasGesture(event);
+    return (await loadCore()).consentCanvasShots({ projectId, shots, senderId: gesture.webContentsId, gesture });
   });
   // 排队的那一镜被去掉 / 整批 ×：还没交的收回出价，再也交不出去。
   ipcMain.handle("nomi:tasks:canvas-withdraw", async (event, payload) => {
@@ -109,7 +115,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     if (!projectId || !nodeId || !runRecordId) throw new Error("canvas generation request is invalid");
     const origin = {
       projectId, nodeId, runRecordId, senderId: event.sender.id,
-      gesture: { webContentsId: event.sender.id, frameId: event.senderFrame?.routingId ?? 0, origin: event.senderFrame?.origin ?? "" },
+      gesture: canvasGesture(event),
       ...(scopeSnapshot ? { scopeSnapshot } : {}),
       ...(scopeStamp.data ? { scopeStamp: scopeStamp.data } : {}),
     };
@@ -149,6 +155,12 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     const nodeId = str(raw.nodeId);
     if (!projectId) throw new Error("canvas open run query is invalid");
     return runTaskIpcGuard(payload, async () => (await loadCore()).canvasOpenRuns({ projectId, ...(nodeId ? { nodeId } : {}) }));
+  });
+  ipcMain.handle("nomi:tasks:canvas-queue", async (event, payload) => {
+    assertTrustedSender(event);
+    const projectId = str(payload?.projectId);
+    if (!projectId) throw new Error("canvas queue query is invalid");
+    return runTaskIpcGuard({ projectId }, async () => (await loadCore()).canvasGenerationQueue({ projectId }));
   });
   // 「我想再发一次」：渲染层只报意图和身份（节点 / 绑着的制作 Run / 任务中心点名的那一笔），要不要问、放行哪几笔由主进程定。
   ipcMain.handle("nomi:tasks:canvas-resend-decide", async (event, payload) => {

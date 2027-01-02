@@ -229,6 +229,7 @@
     "minisearch": "^7.3.0",
     "onnxruntime-web": "1.21.0",
     "p-limit": "3.1.0",
+    "p-queue": "10.0.0",
     "p-retry": "4.6.2",
     "parse5": "7.3.0",
     "qrcode": "1.5.4",

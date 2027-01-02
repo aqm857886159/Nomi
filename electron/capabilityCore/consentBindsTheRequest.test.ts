@@ -130,14 +130,16 @@ describe("批量镜头沿用选中模板的批准价", () => {
 
   it.each([true, false])("确认时已知价=%s，封存第二份 7 点，同一意图只发一次", async (known) => {
     let priced = known;
+    const shown = { amount: 7, currency: "credits" as const };
     const h = setup({ quote: ({ request }) => request.prompt === first.prompt ? { known: true, amount: 19 }
-      : priced ? { known: true, amount: 7 } : { known: false } });
+      : priced ? { known: true, amount: 7, shown } : { known: false } });
     approve(h);
     priced = true;
     await expect(take(h)).resolves.toMatchObject({ status: "succeeded" });
     await expect(take(h)).resolves.toMatchObject({ status: "succeeded" });
     expect(sent(h.vendor)).toEqual([second]);
     expect(h.repository.read(PROJECT, runId)?.budget).toMatchObject({ authorized: 7, reserved: 7, actual: 0 });
+    expect(h.repository.read(PROJECT, runId)?.gates.at(-1)?.shownPrice).toEqual(known ? shown : undefined);
     expect(h.repository.readApprovals(PROJECT, runId)).toHaveLength(1);
     expect(reservations(h)).toEqual(["reserved"]);
   });

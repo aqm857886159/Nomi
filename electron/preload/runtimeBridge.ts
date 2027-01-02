@@ -10,6 +10,7 @@ import { invokeSync, taskEventSubscription } from "./ipcCall";
 import type { CapabilityApplyOutcome } from "../shared/capabilityApplyReply";
 import type { LegacyUploadReceipt } from "../shared/canvas/canvasLegacyUpload";
 import type { CanvasRecoveryEvent } from "../shared/canvas/canvasRecoveryEvent";
+import type { CanvasGenerationQueueSnapshot } from "../shared/canvas/canvasGenerationQueue";
 import type { ProductionRunListChange } from "../shared/contracts/productionRunTypes";
 import type { ComfyuiCancelResult } from "../shared/contracts/comfyuiCancelResult";
 import { LANE_IPC_CHANNELS, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts';
@@ -85,6 +86,7 @@ export const runtimeBridge = {
     canvasSubmit: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-submit", payload),
     canvasPoll: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-poll", payload),
     canvasOpenRuns: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-open-runs", payload),
+    canvasGenerationQueue: (payload: { projectId: string }) => ipcRenderer.invoke("nomi:tasks:canvas-queue", payload) as Promise<CanvasGenerationQueueSnapshot>,
     canvasResendDecide: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-resend-decide", payload),
     canvasRelease: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-release", payload),
     canvasQuote: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-quote", payload),

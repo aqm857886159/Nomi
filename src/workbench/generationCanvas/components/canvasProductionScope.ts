@@ -4,7 +4,8 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isNodeGenerating } from '../store/runRecordHelpers'
 
 /** 调度器默认并发。用户不再选：批量只走组的「生成整组」，并发交给调度器。 */
-export const DEFAULT_CANVAS_BATCH_CONCURRENCY = 6
+import { DEFAULT_CANVAS_BATCH_CONCURRENCY } from '../../../../electron/shared/canvas/canvasGenerationQueue'
+export { DEFAULT_CANVAS_BATCH_CONCURRENCY }
 
 let e2eConcurrency: number | null = null
 

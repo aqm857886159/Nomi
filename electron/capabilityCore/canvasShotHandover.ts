@@ -3,21 +3,19 @@ import { matchNomiErrorCode, nomiErrorParams, PRE_SEND_REASON_CODES } from "../s
 import crypto from "node:crypto";
 import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
 import { queuedForProvider, resumeProviderQueue } from "../productionRun/providerSubmissionQueue";
-import { markProviderRejected } from "../productionRun/submissionOutbox";
+import { markProviderRejected, SubmissionNotDispatchedError } from "../productionRun/submissionOutbox";
 import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import { blockingReason, latestJob } from "./canvasShotResult";
 import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
 import { canvasCandidate, canvasPolicy, consentedDraft } from "./canvasShotRunApi";
 import { consentTerms, modelKeyOf, requestOfRun } from "./canvasShotApproval";
-import { assertCanvasPrice, type CanvasConsent } from "./canvasApprovedSubmit";
+import { assertCanvasPrice, type CanvasPrice } from "./canvasApprovedSubmit";
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
 import type { TaskRequest } from "../taskTypes";
 import { canvasRunIdFor, markCanvasRunOpen } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import { markInterruptedSingleShotUnknown } from "../productionRun/singleShotRunLifecycle";
-import type { ShotPrice } from "../shared/contracts/shotPricingRule";
-import type { AgreedPrice } from "../shared/contracts/vendorCharge";
 import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { productionJobPhase } from "../shared/productionShotPhase";
 
@@ -41,7 +39,8 @@ import type {
 import { currentShotAttempt, hasUnresolvedShotSubmission, jobEndedAfterProviderAnswer, jobEndedBeforeAcceptance, latestJobForShot } from "../shared/productionShotJobs";
 import { canvasShotClaimCommandId } from "../shared/productionRunCommandId";
 import { decideShotClaim } from "../shared/decideShotClaim";
-import { stableAuthorizationJson } from "../productionRun/productionGenerationAuthorization";
+import { approvalRow, dispatchScopeHash, linkCandidateSnapshot, linkedDigest, type CanvasApprovalRow, type CanvasApprovalStore } from "./canvasBatchApproval";
+import type { readCanvasProjectIdentity } from "./canvasShotRunApi";
 import { readCanvasNodeScopeFromRecord, readCanvasScopeStampFromRecord, type CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import type { CanvasConsentShot } from "./appIntegrationCanvasShot";
@@ -274,15 +273,6 @@ export function decisionFor(input: {
   return { kind: "policy", policyMode: "project", policySurface: IN_APP_AGENT_POLICY_SURFACE };
 }
 
-function linkCandidateSnapshot(run: ProductionRun | null | undefined, shotId: string | undefined): string | null {
-  if (!run || !shotId) return null;
-  const shot = run.generationPlan?.shots?.find((candidate) => candidate.shotId === shotId);
-  if (!shot?.candidate) return null;
-  // Sibling presentation can unseal every shot. Only the seal belongs to that lifecycle.
-  const { sealedContractHash: _seal, ...candidate } = shot.candidate;
-  return stableAuthorizationJson(candidate);
-}
-
 /**
  * Snapshot semantic node/handover state before upload so beforeSend aborts only on real scope drift.
  * Disk may still hold the original state, match dispatch, or have flushed an intermediate save.
@@ -345,7 +335,7 @@ export function createCanvasScopeGuard(input: {
 
 /** Run `work` with the canvas/Run reference-scope guard bound to `beforeSend`. */
 export function withCanvasScopeGuard<T>(
-  input: Parameters<typeof createCanvasScopeGuard>[0] & { run: ProductionRun; quote: (input: SpendQuoteInput) => ShotPrice },
+  input: Parameters<typeof createCanvasScopeGuard>[0] & { run: ProductionRun; quote: (input: SpendQuoteInput) => CanvasPrice },
   work: () => Promise<T>,
 ): Promise<T> {
   // 首发和排队恢复都从这份作业自己的批准信封取价，绝不按恢复时的新价补批。
@@ -357,14 +347,11 @@ export function withCanvasScopeGuard<T>(
   return withCanvasBeforeSend((charge) => {
     // 付费闸给的是实际选中的目录行；上传完再检查原合同和画布。无已知价仍沿用原授权规则。
     if (!charge) scope();
-    if (maximum == null) return;
+    const approved = run.generationPlan?.contract?.parameters.dispatchQuote as CanvasPrice | undefined;
+    if (!approved && maximum == null) return;
     const actual = charge ?? (wire && { vendorKey: wire.vendor, modelKey: modelKeyOf(wire.request), request: wire.request as TaskRequest });
-    if (actual) assertCanvasPrice({ known: true, amount: maximum }, quote(actual), Boolean(currentPresentation(run.generationPlan)));
+    if (actual) assertCanvasPrice(approved ?? { known: true, amount: maximum! }, quote(actual), Boolean(currentPresentation(run.generationPlan)));
   }, work);
-}
-
-export function dispatchScopeHash(snapshot: string): string {
-  return crypto.createHash("sha256").update(snapshot).digest("hex");
 }
 
 export function closeExpiredProviderQueue(
@@ -376,7 +363,9 @@ export function closeExpiredProviderQueue(
 ): ProductionRun | null {
   const run = repository.read(projectId, runId);
   const job = run && latestJob(run);
-  if (error instanceof DispatchConsentLapsedError && run && job && job.jobId === error.jobId && queuedForProvider(job)) {
+  if (!run || !job || !queuedForProvider(job)) return run;
+  // 批次在封收据之前就已记作排队。确定没发出去时要关掉这一笔，重启才不会替用户再发。
+  if (error instanceof SubmissionNotDispatchedError || (error instanceof DispatchConsentLapsedError && job.jobId === error.jobId)) {
     return markProviderRejected(repository, run, job, error.message, now());
   }
   return run;
@@ -387,7 +376,8 @@ export function createCanvasProviderQueueResumer<Project extends { record: Works
   repository: () => ProductionRunRepository;
   identity: (projectId: string) => Project;
   submissionFor: (project: Project) => ProductionGenerationSubmission;
-  quote: (input: SpendQuoteInput) => ShotPrice;
+  approvals: CanvasApprovalStore;
+  quote: (input: SpendQuoteInput) => CanvasPrice;
   readProject: (projectId: string) => WorkspaceProjectRecordV2 | null;
   nodesInFlight: Map<string, Set<string>>;
   executeOn: ExecuteOn;
@@ -410,7 +400,12 @@ export function createCanvasProviderQueueResumer<Project extends { record: Works
       projectId, link, canvasRunId: runId, error, readRun: deps.repository().read,
       writeBack: (wb) => writeBackHandOver({ ...wb, executeOn: deps.executeOn }), now: deps.now,
     });
-    if (scope.status === "missing" || (expected && (scope.status !== "present" || dispatchScopeHash(scope.snapshot) !== expected))) {
+    const batchId = run.origin.canvasBatchId;
+    const card = batchId ? deps.approvals.read(projectId, batchId) : undefined;
+    const row = card?.rows.find(item => item.runId === runId);
+    const lapsed = batchId && (!row || row.nodeId !== nodeId || card?.cancelRequested || !expected
+      || row.linkedDigest !== linkedDigest(row, deps.repository().read, projectId));
+    if (lapsed || scope.status === "missing" || (expected && (scope.status !== "present" || dispatchScopeHash(scope.snapshot) !== expected))) {
       const job = latestJob(run);
       const error = coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
       if (job) markProviderRejected(deps.repository(), run, job, error.message, deps.now());
@@ -437,18 +432,19 @@ export function createCanvasProviderQueueResumer<Project extends { record: Works
 
 /** Batch-card consent creation and withdrawal for canvas shots (single owner with handover bindings). */
 export function createCanvasConsentLifecycle(deps: {
-  consents: Map<string, CanvasConsent>;
-  identity: (projectId: string) => { projectRoot: string };
+  owners: Map<string, { projectId: string; senderId: number }>;
+  approvals: CanvasApprovalStore;
+  identity: (projectId: string) => ReturnType<typeof readCanvasProjectIdentity>;
   resolveProjectRoot: (projectId: string) => string | null;
   repository: () => ProductionRunRepository;
   service: Pick<ProductionRunService, "createGenerationDraft">;
-  quote: (input: SpendQuoteInput) => AgreedPrice;
+  quote: (input: SpendQuoteInput) => CanvasPrice;
   executeOn: ExecuteOn;
   onConsentFailed: (projectId: string, runId: string) => void;
   now: () => string;
 }) {
   function withdrawConsent(projectId: string, runId: string, end: ConsentEnd): boolean {
-    deps.consents.delete(runId);
+    deps.owners.delete(runId);
     const by = end.outcome === "withdrawn" ? end.by : "stopped";
     let withdrawn: ProductionRun | undefined;
     try {
@@ -494,9 +490,14 @@ export function createCanvasConsentLifecycle(deps: {
    * 批量卡上点了确认：卡上列出的每一镜各建一个单镜 Run，点头的那一份请求和价就写在里面，出价开着 = 用户同意了这一份。
    * 什么都还没交、没批、没花钱；轮到它时 `submit` 批、交的就是这一份。返回每一镜的 Run 号（与运行记录号一一对应）。
    */
-  function consent(input: { projectId: string; shots: readonly CanvasConsentShot[]; senderId: number }): { runIds: string[] } {
-    const { projectRoot } = deps.identity(input.projectId);
+  function consent(input: { projectId: string; shots: readonly CanvasConsentShot[]; senderId: number; gesture?: CanvasShotGesture }): { runIds: string[] } {
+    const { projectRoot, record, lease } = deps.identity(input.projectId);
+    if (!input.shots.length) throw coded("canvas_consent_invalid", "canvas_consent_invalid", "invalid");
+    const id = canvasRunIdFor(input.shots[0]!.runRecordId);
+    const rows: CanvasApprovalRow[] = [];
+    const waves = new Map<string, number>();
     const batch = new Map(input.shots.map((shot) => [shot.nodeId, canvasRunIdFor(shot.runRecordId)]));
+    if (batch.size !== input.shots.length) throw coded("canvas_consent_duplicate", "canvas_consent_duplicate", "duplicate");
     // 一镜站不住就整批不开（什么都还没写）：不会开出一半同意。
     const terms = input.shots.map((shot) => consentTerms({ projectId: input.projectId, shot, batch, quote: deps.quote }));
     const runIds: string[] = [];
@@ -507,11 +508,11 @@ export function createCanvasConsentLifecycle(deps: {
         if (deps.repository().read(input.projectId, runId))
           throw coded(`canvas_consent_duplicate: ${runId}`, "canvas_consent_duplicate", "duplicate");
         markCanvasRunOpen(projectRoot, runId, shot.nodeId);
-        deps.service.createGenerationDraft({
+        const draft = deps.service.createGenerationDraft({
           operationId: runId,
           projectId: input.projectId,
           origin: {
-            host: "canvas",
+            host: "canvas", canvasBatchId: id,
             nodeId: shot.nodeId,
             ...(shot.production
               ? { handOverOf: { runId: text(shot.production.runId), shotId: text(shot.production.shotId) } }
@@ -520,10 +521,15 @@ export function createCanvasConsentLifecycle(deps: {
           candidate: canvasCandidate(runId, shot.vendor, modelKey, shot.approved.requests[0], 1),
           policy: canvasPolicy(canvasProviderId(shot.vendor), modelKey),
         });
-        deps.consents.set(runId, { projectId: input.projectId, senderId: input.senderId, vendor: shot.vendor, approved: shot.approved, prices, shownPrice: shot.shownPrice, batch });
         runIds.push(runId);
+        rows.push(approvalRow(shot, draft, prices, record, deps.repository().read, waves));
       }
       recordHandOverBindings({ projectId: input.projectId, shots: input.shots, runIds, executeOn: deps.executeOn, now: deps.now });
+      deps.approvals.save({
+        schemaVersion: 1, id, lease, createdAt: Date.parse(deps.now()), rows, consecutiveFailures: 0,
+        senderId: input.senderId, gesture: input.gesture,
+      });
+      for (const runId of runIds) deps.owners.set(runId, { projectId: input.projectId, senderId: input.senderId });
     } catch (error) {
       // 一镜没开成 / 交接绑不上（出价在两步之间关了）：这一次开的同意全部收回，一镜都不交。
       for (const runId of runIds) deps.onConsentFailed(input.projectId, runId);
@@ -562,7 +568,7 @@ export function createCanvasRunHandoff<Project>(deps: {
   repository: () => ProductionRunRepository;
   identity: (projectId: string) => Project;
   submissionFor: (project: Project) => ProductionGenerationSubmission;
-  consents: Map<string, CanvasConsent>;
+  owners: ReadonlyMap<string, unknown>;
   submitting: Map<string, Promise<CanvasTaskResult>>;
   withdrawConsent: (projectId: string, runId: string, end: ConsentEnd) => boolean;
   resumeQueuedCanvas: (run: ProductionRun) => void;
@@ -575,7 +581,7 @@ export function createCanvasRunHandoff<Project>(deps: {
       const projectRoot = deps.resolveProjectRoot(projectId);
       const run = deps.repository().read(projectId, runId);
       if (!projectRoot) return;
-      if (consentedDraft(run) && !deps.consents.has(runId)) {
+      if (consentedDraft(run) && !deps.owners.has(runId)) {
         deps.withdrawConsent(projectId, runId, { outcome: "not_sent" });
         return;
       }

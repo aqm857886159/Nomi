@@ -6,8 +6,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { checkpointPaidResponse } from "../productionRun/paidSubmissionReceipt";
 import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
-import { CANVAS_TEST_PROJECT as PROJECT, setupCanvasShots } from "./canvasShotTestUtils";
+import { waitForProduction } from "../productionRun/productionRunTestHelpers";
+import { CANVAS_TEST_PROJECT as PROJECT, canvasTestRequest, setupCanvasShots } from "./canvasShotTestUtils";
 import type { CanvasTransport } from "./canvasTransportProvider";
+import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -63,6 +65,33 @@ const isReceipt = (file: string) => /jobs[\\/][^\\/]+[\\/][^\\/]*\.json$/.test(f
 const ledger = (name: string) => (file: string) => file.endsWith(name);
 
 describe("文件被别的程序占着", () => {
+  it("批量卡交之前收据被占，已告知没发出去的那一镜重启后不再自动交", async () => {
+    const vendor = paidVendor();
+    const nodeId = "node-batch", runRecordId = "click-batch";
+    const request = canvasTestRequest(nodeId);
+    const readProject = () => ({
+      id: PROJECT, immutableProjectUuid: "uuid-1", projectGeneration: 1, revision: 3,
+      payload: { generationCanvas: { nodes: [{ id: nodeId, kind: "image", prompt: request.prompt }], edges: [] } },
+    }) as unknown as WorkspaceProjectRecordV2;
+    const options = { transport: vendor.transport, readProject };
+    const h = setupCanvasShots(options);
+    roots.push(h.root);
+    const { runIds } = h.runs.consent({ projectId: PROJECT, senderId: h.senderId, gesture: h.gesture,
+      shots: [{ nodeId, runRecordId, vendor: "acme", approved: { requests: [request], awaits: [] } }] });
+    const hits = occupy(isReceipt, () => true);
+    await expect(h.take(nodeId, runRecordId)).rejects.toMatchObject({ code: "submission_not_sent" });
+    vi.restoreAllMocks();
+    expect(hits.count).toBeGreaterThan(0);
+    const restarted = setupCanvasShots({ ...options, root: h.root });
+    restarted.runs.recoverOrphans(PROJECT);
+    const job = () => restarted.repository.read(PROJECT, runIds[0]!)?.jobs[0];
+    await waitForProduction(() => job()?.status === "needs_attention" || Boolean(job()?.providerTaskId));
+    expect(vendor.sent).toHaveLength(0);
+    expect(job()).toMatchObject({
+      status: "needs_attention", errorCode: "provider_not_reached",
+    });
+  });
+
   it("收据被占 5 秒：放开后单号落盘、图取得回来，供应商只收到一次", async () => {
     let locked = false;
     let replied!: () => void;

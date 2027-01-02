@@ -9,6 +9,7 @@
     "target": "ES2022",
     "module": "CommonJS",
     "moduleResolution": "Node",
+    "paths": { "p-queue": ["../node_modules/p-queue/dist/index.d.ts"] },
     "outDir": "../dist-electron",
     "rootDir": ".",
     "types": ["node", "electron"],
