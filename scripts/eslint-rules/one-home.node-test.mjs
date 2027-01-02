@@ -13,14 +13,14 @@ async function oneHome(relFile, code) {
 }
 
 test('主人之外又写一份就红，红字说清归哪个文件管', async () => {
-  const [found, ...rest] = await oneHome('src/workbench/probeMoney.ts', 'export const quote = publicEstimateUsd({ unit: "usd", usd: 1 }, "en")\n')
-  assert.equal(found?.ruleId, 'one-home/own-money-format')
+  const [found, ...rest] = await oneHome('src/workbench/probeSlots.ts', 'export const slots = ["first_frame", "last_frame"]\n')
+  assert.equal(found?.ruleId, 'one-home/slot-kind-list')
   assert.equal(rest.length, 0)
-  assert.match(found.message, /归 src\/workbench\/generationCanvas\/spend\/sendCostFormat\.ts 管，改成调它/)
+  assert.match(found.message, /归 electron\/shared\/modelArchetypes\/anchorPolicy\.ts 管，改成调它/)
 })
 
 test('主人自己怎么写都行', async () => {
-  assert.deepEqual(await oneHome('src/workbench/generationCanvas/spend/sendCostFormat.ts', 'export const quote = publicEstimateUsd({ unit: "usd", usd: 1 }, "en")\n'), [])
+  assert.deepEqual(await oneHome('electron/shared/modelArchetypes/anchorPolicy.ts', 'export const slots = ["first_frame", "last_frame"]\n'), [])
 })
 
 test('认报错原话和认错误代码分得开', async () => {
