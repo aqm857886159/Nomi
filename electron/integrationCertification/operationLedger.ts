@@ -1,10 +1,15 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isComfyuiVendor } from "../catalog/types";
+import type { ComfyHistoryEvidence } from "../catalog/comfyuiLocal";
 import { ProductionRunLockBusyError, createProductionRunLock, type ProductionRunLock } from "../productionRun/productionRunLock";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
 import {
   CERTIFICATION_LEDGER_VERSION,
+  COMFY_COMPLETED_OUTPUT_TO_SAVE,
+  COMFY_OBSERVED_OUTPUT_TO_RETRIEVE,
+  isComfyOutputAction,
   CERTIFICATION_SUBMISSION_STATES,
   type CertificationArchiveRef,
   type CertificationModeIndex,
@@ -21,7 +26,7 @@ import {
   TERMINAL_CERTIFICATION_CHECKPOINTS,
   compactOperationLedgerState,
 } from "./operationLedgerArchive";
-import { CERTIFICATION_MAX_FILE_BYTES, CertificationPersistenceError, cleanupStaleTemps, writeCertificationJsonAtomic } from "./certificationPersistence";
+import { assertSubmissionSemantics, CERTIFICATION_MAX_FILE_BYTES, CertificationPersistenceError, UnresolvedCertificationSubmissionError, certificationRemoteTaskId as opaqueRemoteTaskId, certificationToken as safeToken, certificationDigest as digest, certificationTimestamp as iso, cleanupStaleTemps, writeCertificationJsonAtomic } from "./certificationPersistence";
 import { migrateV2Operation } from "./operationLedgerMigration";
 const MAX_OPERATIONS = 1_000;
 const MAX_EVIDENCE = 32;
@@ -38,6 +43,7 @@ export type OperationLedgerBeginResult = {
   canonicalRunId: string;
   operation?: CertificationOperationRecord;
 };
+
 const EVIDENCE_KEYS = new Set(["kind", "contentType", "byteLength", "sha256", "metadata"]);
 const EVIDENCE_METADATA_NUMBERS = new Set([
   "width", "height", "durationSeconds", "fps", "sampleRate", "channels", "streamCount",
@@ -63,28 +69,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hash(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
-function safeToken(value: unknown, name: string, max = 256): string {
-  if (typeof value !== "string" || !value || value.length > max || value.split("").some((character) => character.charCodeAt(0) <= 31 || character.charCodeAt(0) === 127) || /:\/\//.test(value)) {
-    throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
-  }
-  return value;
-}
-function opaqueRemoteTaskId(value: unknown): string {
-  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) {
-    throw new CertificationPersistenceError("invalid_state", "Invalid remote task id");
-  }
-  return value;
-}
-function digest(value: unknown, name: string): string {
-  const normalized = safeToken(value, name, 64);
-  if (!/^[a-f0-9]{64}$/.test(normalized)) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
-  return normalized;
-}
+export const submissionRevision = ({ runId, revision }: CertificationOperationRecord) => ({ runId, revision });
 
-function iso(value: unknown, name: string): string {
-  const normalized = safeToken(value, name, 64);
-  if (!Number.isFinite(Date.parse(normalized))) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
-  return normalized;
+function unresolvedAtRoot(state: CertificationOperationLedgerState, root: string) {
+  return state.operations.filter((item) => item.lineageRootVendorKey === root
+    && !TERMINAL_CERTIFICATION_CHECKPOINTS.has(item.checkpoint)
+    && (isComfyuiVendor({ key: root }) && item.checkpoint === "settled" && item.settledResult?.ok === true
+      || Object.values(item.modeOperations).some((mode) => ["submitting", "submitted", "unknown"].includes(mode.submissionState))));
 }
 function rejectUnknownKeys(raw: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
   const unknown = Object.keys(raw).find((key) => !allowed.has(key));
@@ -150,37 +141,6 @@ function validateSettledResult(raw: unknown): CertificationSettledResult {
   return result;
 }
 
-function assertSubmissionSemantics(input: {
-  checkpoint: string;
-  submissionState: string;
-  remoteTaskId?: string;
-  artifactEvidence: CertificationMediaEvidence[];
-  settledResult?: CertificationSettledResult;
-  userAction?: string;
-}): void {
-  if (input.checkpoint === "prepared" && input.submissionState !== "idle") throw new CertificationPersistenceError("invalid_state", "Prepared work must be idle");
-  if (input.checkpoint === "submitting" && input.submissionState !== "submitting") throw new CertificationPersistenceError("invalid_state", "Submitting checkpoint mismatch");
-  if (input.checkpoint === "submitted" && input.submissionState !== "submitted") throw new CertificationPersistenceError("invalid_state", "Submitted checkpoint mismatch");
-  if (input.checkpoint === "submission_unknown" && input.submissionState !== "unknown") throw new CertificationPersistenceError("invalid_state", "Unknown checkpoint mismatch");
-  if (input.checkpoint === "settled" && input.submissionState !== "settled") throw new CertificationPersistenceError("invalid_state", "Settled checkpoint mismatch");
-  if ((input.checkpoint === "submitting" || input.checkpoint === "prepared") && input.remoteTaskId) {
-    throw new CertificationPersistenceError("invalid_state", "Pre-submission work cannot have a remote task id");
-  }
-  if (input.checkpoint === "submitted" && !input.remoteTaskId) throw new CertificationPersistenceError("invalid_state", "Submitted work requires a remote task id");
-  if (input.checkpoint === "submission_unknown" && input.userAction !== "reconcile_or_contact_provider") {
-    throw new CertificationPersistenceError("invalid_state", "Unknown work requires a recovery action");
-  }
-  if (input.checkpoint !== "settled" && (input.artifactEvidence.length || input.settledResult)) {
-    throw new CertificationPersistenceError("invalid_state", "Unsettled work cannot contain settled evidence or results");
-  }
-  if (input.checkpoint === "settled" && !input.settledResult) {
-    throw new CertificationPersistenceError("invalid_state", "Settled work requires its exact result");
-  }
-  if (input.settledResult && !input.settledResult.ok && input.artifactEvidence.length) {
-    throw new CertificationPersistenceError("invalid_state", "Failed work cannot contain promoted artifact evidence");
-  }
-}
-
 function validateMode(raw: unknown, allowLegacyOperationKey = false): CertificationModeOperation {
   if (!isRecord(raw)) throw new CertificationPersistenceError("invalid_state", "Invalid mode operation");
   rejectUnknownKeys(raw, new Set(["operationKey", "modelKey", "taskKind", "attempt", "checkpoint", "providerIdempotency", "submissionState", "remoteTaskId", "artifactEvidence", "settledResult", "userAction", "createdAt", "updatedAt"]), "mode operation");
@@ -210,7 +170,7 @@ function validateMode(raw: unknown, allowLegacyOperationKey = false): Certificat
   if (!["supported", "unsupported", "unknown"].includes(mode.providerIdempotency)) throw new CertificationPersistenceError("invalid_state", "Invalid mode idempotency capability");
   if (raw.remoteTaskId !== undefined) mode.remoteTaskId = opaqueRemoteTaskId(raw.remoteTaskId);
   if (raw.settledResult !== undefined) mode.settledResult = validateSettledResult(raw.settledResult);
-  if (raw.userAction === "reconcile_or_contact_provider") mode.userAction = raw.userAction;
+  if (raw.userAction === "reconcile_or_contact_provider" || isComfyOutputAction(raw.userAction)) mode.userAction = raw.userAction;
   assertSubmissionSemantics(mode);
   return mode;
 }
@@ -329,7 +289,7 @@ function validateOperation(raw: unknown): CertificationOperationRecord {
   }
   if (raw.remoteTaskId !== undefined) operation.remoteTaskId = opaqueRemoteTaskId(raw.remoteTaskId);
   if (raw.settledResult !== undefined) operation.settledResult = validateSettledResult(raw.settledResult);
-  if (raw.userAction === "reconcile_or_contact_provider" || raw.userAction === "review_newer_certification") operation.userAction = raw.userAction;
+  if (raw.userAction === "reconcile_or_contact_provider" || raw.userAction === "review_newer_certification" || isComfyOutputAction(raw.userAction)) operation.userAction = raw.userAction;
   for (const key of ["credentialFingerprint", "catalogIdentityFingerprint", "customHeaderIdentityFingerprint"] as const) {
     if (raw[key] !== undefined) operation[key] = digest(raw[key], key);
   }
@@ -348,7 +308,8 @@ function validateOperation(raw: unknown): CertificationOperationRecord {
   if (operation.operationKey && SUBMISSION_CHECKPOINTS.has(operation.checkpoint)) {
     const mode = operation.modeOperations[operation.operationKey];
     if (!mode || mode.checkpoint !== operation.checkpoint || mode.submissionState !== operation.submissionState
-      || mode.remoteTaskId !== operation.remoteTaskId || mode.settledResult?.ok !== operation.settledResult?.ok) {
+      || mode.remoteTaskId !== operation.remoteTaskId || mode.settledResult?.ok !== operation.settledResult?.ok
+      || ((isComfyOutputAction(mode.userAction) || isComfyOutputAction(operation.userAction)) && mode.userAction !== operation.userAction)) {
       throw new CertificationPersistenceError("invalid_state", "Top-level mode projection is contradictory");
     }
   }
@@ -494,6 +455,10 @@ export class OperationLedger {
     return this.archive.find(idempotencyHash, state.archives)?.canonicalRunId;
   }
 
+  unresolvedAtRoot(lineageRoot: string): CertificationOperationRecord[] {
+    return clone(unresolvedAtRoot(this.refresh(), lineageRoot));
+  }
+
   begin(input: {
     runId: string;
     contractDigest: string;
@@ -509,6 +474,7 @@ export class OperationLedger {
     customHeaderIdentityFingerprint?: string;
     sourceVendorKey?: string;
     selectedModels?: CertificationOperationRecord["startTransaction"]["selectedModels"];
+    acknowledgedComfySubmissions?: readonly ReturnType<typeof submissionRevision>[];
     now: string;
   }): OperationLedgerBeginResult {
     return this.mutate((state) => {
@@ -527,10 +493,13 @@ export class OperationLedger {
       if (input.childRunRef.runId !== input.runId || input.childRunRef.revisionDigest !== input.contractDigest) {
         throw new CertificationPersistenceError("invalid_state", "Certification child run reference must match its canonical run and contract digest");
       }
-      const unresolved = state.operations.find((item) => item.lineageRootVendorKey === input.lineageRootVendorKey
-        && Object.values(item.modeOperations).some((mode) => ["submitting", "submitted", "unknown"].includes(mode.submissionState))
-        && !["finalized", "cancelled", "superseded"].includes(item.checkpoint));
-      if (unresolved) throw new Error("This provider already has an unresolved remote submission; reconcile it before starting another certification");
+      const unresolved = unresolvedAtRoot(state, input.lineageRootVendorKey);
+      const approved = input.acknowledgedComfySubmissions;
+      if (approved && !unresolved.length) throw new Error("comfy_retry_offer_changed");
+      if (unresolved.length && (!approved || approved.length !== unresolved.length
+        || unresolved.some((item, index) => item.runId !== approved[index].runId || item.revision !== approved[index].revision))) {
+        throw new UnresolvedCertificationSubmissionError(clone(unresolved));
+      }
       const operation = validateOperation({
         version: 3,
         revision: 1,
@@ -626,6 +595,7 @@ export class OperationLedger {
   markUnknown(runId: string, input: { operationKey?: string; expectedRevision: number; userAction: "reconcile_or_contact_provider"; now: string; remoteTaskId?: string }): CertificationOperationRecord {
     return this.update(runId, input.expectedRevision, (current) => this.updateCurrentMode(current, input.operationKey, (mode) => {
       if (!["submitting", "submitted"].includes(mode.submissionState)) throw new Error("Only in-flight work can become unknown");
+      if (isComfyOutputAction(mode.userAction)) return mode;
       return validateMode({
         ...mode,
         submissionState: "unknown",
@@ -637,10 +607,18 @@ export class OperationLedger {
     }));
   }
 
-  markReconciled(runId: string, input: { operationKey?: string; remoteTaskId: string; expectedRevision: number; now: string }): CertificationOperationRecord {
+  markReconciled(runId: string, input: { operationKey?: string; remoteTaskId: string; expectedRevision: number; now: string; comfyEvidence?: ComfyHistoryEvidence }): CertificationOperationRecord {
     return this.update(runId, input.expectedRevision, (current) => this.updateCurrentMode(current, input.operationKey, (mode) => {
       if (!["unknown", "submitted"].includes(mode.submissionState)) throw new Error("Only submitted or unknown work can reconcile");
-      return validateMode({ ...mode, submissionState: "submitted", checkpoint: "submitted", remoteTaskId: input.remoteTaskId, userAction: undefined, updatedAt: input.now });
+      const userAction = input.comfyEvidence === "completed" || mode.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE
+        ? COMFY_COMPLETED_OUTPUT_TO_SAVE
+        : input.comfyEvidence === "output_seen" || mode.userAction === COMFY_OBSERVED_OUTPUT_TO_RETRIEVE
+          ? COMFY_OBSERVED_OUTPUT_TO_RETRIEVE : undefined;
+      if (userAction && (!isComfyuiVendor({ key: current.lineageRootVendorKey }) || mode.remoteTaskId !== input.remoteTaskId)) {
+        throw new Error("Output evidence must match its ComfyUI receipt");
+      }
+      return validateMode({ ...mode, submissionState: "submitted", checkpoint: "submitted", remoteTaskId: input.remoteTaskId,
+        userAction, updatedAt: input.now });
     }));
   }
 
@@ -652,7 +630,10 @@ export class OperationLedger {
     now: string;
   }): CertificationOperationRecord {
     return this.update(runId, input.expectedRevision, (current) => this.updateCurrentMode(current, input.operationKey, (mode) => {
-      if (!["submitting", "submitted"].includes(mode.submissionState)) throw new Error("Only submitted work can settle");
+      if (!["submitting", "submitted"].includes(mode.submissionState)
+        && !(mode.submissionState === "unknown" && input.result?.ok === false)) {
+        throw new Error("Only submitted work can settle");
+      }
       const result = input.result || { ok: true, taskKind: mode.taskKind };
       return validateMode({
         ...mode,

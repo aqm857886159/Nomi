@@ -6,7 +6,7 @@
   "//landing": "落地例外表（架构③ 先落节点、再发请求）：入口表里 landing.kind=exception 的入口、以及不建节点的试跑调用点，理由只写在这里；门岗只认这里写了理由的。",
   "landingExceptions": {
     "try-model": "配置模型时的「试一下」（nomi_try_model / model.onboarding.try，同一个函数两个口）：可以没有项目、不建画布节点。条件：只从这两个口进；钱照样走唯一的钱闸与现有确认（spendDecisionByPolicy + ProductionRun）；结果与回执按任务号可查（nomi_read target=task → task.read）。协调会话 2026-10-08 裁决。",
-    "electron/integrationCertification/integrationSession.ts::runTask": "接入认证会话的试跑：与 try-model 同一类（配置期验证模型能用、不产出作品、不建节点），同一个执行器与钱闸。协调会话 2026-10-09 裁决按 try-model 例外处理，单独列这一行。"
+    "electron/integrationCertification/integrationSessionRuntimeInstall.ts::runTask": "接入认证会话的试跑：与 try-model 同一类（配置期验证模型能用、不产出作品、不建节点），同一个执行器与钱闸。协调会话 2026-10-09 裁决按 try-model 例外处理，单独列这一行。"
   },
   "sites": [
     {
@@ -91,14 +91,9 @@
       "reason": "能力核装配转发试跑的 Run 准入与幂等键。"
     },
     {
-      "site": "electron/integrationCertification/integrationSession.ts::runTask",
-      "count": 1,
-      "reason": "接入认证会话的试跑，与 try-model 同一条执行器、同一份 mapping 选择；矩阵由 try-model 那一行代表。"
-    },
-    {
       "site": "electron/integrationCertification/integrationSessionRuntimeInstall.ts::runTask",
       "count": 1,
-      "reason": "上面那条的运行时注入点（懒加载 runtime 模块）。"
+      "reason": "接入认证装配持有批准准入，懒加载后通过与 try-model 相同的执行器和 mapping 选择提交。"
     },
     {
       "site": "electron/tasks/comfyCandidateTest.ts::dependencies.runTask",

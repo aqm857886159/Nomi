@@ -67,7 +67,7 @@ it('the caller inventory equals the shared promotion property census and its wra
   const actual = doorsForTargets(['promote']);
   expect(actual.map((d: { path: string }) => d.path).sort()).toEqual(callers.filter(c => c.symbol === 'promote').map(c => c.path).sort());
   for (const caller of callers) expect(fs.readFileSync(path.resolve(caller.path), 'utf8')).toContain(caller.symbol);
-  expect(doorsForTargets(['promoteCertifiedComfyCandidate']).map((d: { path: string }) => d.path).sort()).toEqual(['electron/catalog/comfyuiCandidateLifecycle.ts', 'electron/integrationCertification/integrationSession.ts']);
+  expect(doorsForTargets(['promoteCertifiedComfyCandidate']).map((d: { path: string }) => d.path).sort()).toEqual(['electron/catalog/comfyuiCandidateLifecycle.ts', 'electron/integrationCertification/integrationSessionRuntimeInstall.ts']);
 });
 it('the standard draft producers equal their door census', () => {
   const doorPaths = (symbol: string) => [...new Set(doorsForTargets([symbol]).map((d: { path: string }) => d.path))].sort();

@@ -80,7 +80,8 @@ import { setMainWindow } from "../appWindowRegistry";
 import { buildWorld } from "../../tests/world";
 import { readCatalog } from "../catalog/catalogStore";
 import { acknowledgeIntegrationHandoff, enqueueIntegrationHandoff, listIntegrationHandoffs } from "./handoffQueue";
-import { createRuntimeIntegrationSessionService, IntegrationSessionService } from "./integrationSession";
+import { IntegrationSessionService } from "./integrationSession";
+import { createRuntimeIntegrationSessionService } from "./integrationSessionRuntimeInstall";
 import { registerIntegrationSessionIpc } from "./integrationSessionIpc";
 
 const CREDENTIAL = "nomi:integration-session:credential";

@@ -163,7 +163,7 @@ test('阳性对照⑧：node-first 指向一个不存在的落地 owner → 红'
 
 // #1139 对抗评审 N3：例外按身份写死、条数也对账。以前「是登记表里的调用点」就能进 landingExceptions。
 test('落地例外按身份写死：批准的恰好两条（try-model、接入认证试跑），真仓库的例外表与它逐条相等', () => {
-  assert.deepEqual(Object.keys(APPROVED_LANDING_EXCEPTIONS).sort(), ['electron/integrationCertification/integrationSession.ts::runTask', 'try-model'])
+  assert.deepEqual(Object.keys(APPROVED_LANDING_EXCEPTIONS).sort(), ['electron/integrationCertification/integrationSessionRuntimeInstall.ts::runTask', 'try-model'])
   assert.deepEqual(Object.keys(readLedger(repoRoot).landingExceptions).sort(), Object.keys(APPROVED_LANDING_EXCEPTIONS).sort())
 })
 
@@ -182,7 +182,7 @@ test('阳性对照⑨：把一个普通登记调用点塞进 landingExceptions�
 test('阳性对照⑩：删掉一条批准的例外（少一条）→ 红', () => {
   const root = sandbox()
   const ledger = readLedger(root)
-  delete ledger.landingExceptions['electron/integrationCertification/integrationSession.ts::runTask']
+  delete ledger.landingExceptions['electron/integrationCertification/integrationSessionRuntimeInstall.ts::runTask']
   writeLedger(root, ledger)
   const problems = checkFixture(root)
   assert.ok(problems.some((problem) => problem.includes('批准的是 2 条')), problems.join(' | '))

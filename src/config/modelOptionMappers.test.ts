@@ -80,6 +80,42 @@ describe('findModelOptionByIdentifier — vendor 二次寻址', () => {
   it('vendor 没命中（该家已断开）不换别家：返回空', () => {
     expect(findModelOptionByIdentifier(options, 'gpt-image-2', 'gone-vendor')).toBeNull()
   })
+
+  it('重存的 ComfyUI 工作流：同一家还连着且唯一最终接替时卡片跟着走，分叉或非 ComfyUI 不跟', () => {
+    const rev1 = 'comfyui-local--candidate-rev1'
+    const rev2 = 'comfyui-local--candidate-rev2'
+    const rev3 = 'comfyui-local--candidate-rev3'
+    const vendors = [
+      { key: 'comfyui-local', enabled: false, meta: {} },
+      { key: rev1, enabled: false, meta: { adapterCandidateRootVendorKey: 'comfyui-local', adapterCandidateSourceVendorKey: 'comfyui-local' } },
+      {
+        key: rev2,
+        enabled: true,
+        meta: {
+          adapterCandidateRootVendorKey: 'comfyui-local',
+          adapterCandidateSourceVendorKey: rev1,
+          adapterCandidatePromotionPredecessors: { 'wf-video': { vendorKey: rev1, publishedModes: ['text_to_video'] } },
+        },
+      },
+    ]
+    const active = toCatalogModelOptions([dto('wf-video', rev2)])
+    expect(findModelOptionByIdentifier(active, 'wf-video', rev1, [], vendors)?.vendor).toBe(rev2)
+    // 分叉两个并列接替 → 不猜，返回 null
+    const forkedVendors = [
+      ...vendors,
+      {
+        key: rev3,
+        enabled: true,
+        meta: {
+          adapterCandidateRootVendorKey: 'comfyui-local',
+          adapterCandidateSourceVendorKey: rev1,
+          adapterCandidatePromotionPredecessors: { 'wf-video': { vendorKey: rev1, publishedModes: ['text_to_video'] } },
+        },
+      },
+    ]
+    const forkedOptions = toCatalogModelOptions([dto('wf-video', rev2), dto('wf-video', rev3)])
+    expect(findModelOptionByIdentifier(forkedOptions, 'wf-video', rev1, [], forkedVendors)).toBeNull()
+  })
 })
 
 describe('toCatalogModelPricing — 价目原样搬运，不做第二次归一', () => {

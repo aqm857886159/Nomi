@@ -144,7 +144,7 @@ describe("comfyui-history 响应变换", () => {
       },
       ctx,
     ) as { error?: string; image_url?: string };
-    expect(res.error).toContain("没有返回可下载");
+    expect(res).toEqual({ status: "succeeded" });
     expect(res.image_url).toBeUndefined();
   });
 
@@ -158,16 +158,16 @@ describe("comfyui-history 响应变换", () => {
       },
       ctx,
     ) as { error?: string; image_url?: string };
-    expect(res.error).toContain("没有返回可下载");
+    expect(res).toEqual({ status: "succeeded" });
     expect(res.image_url).toBeUndefined();
   });
 
-  it("SaveImageWebsocket 式：完成但输出节点为空（图走 websocket 未落盘）→ 明确失败、提示补保存节点，不静默轮询到超时", () => {
+  it("SaveImageWebsocket 式：完成但输出节点为空（图走 websocket 未落盘）→ 保留成功回执，交取回层处理", () => {
     const res = comfyuiHistoryTransform(
       { id: { status: { status_str: "success", completed: true }, outputs: { "14": {} } } },
       ctx,
     ) as { error?: string; image_url?: string };
-    expect(res.error).toContain("没有返回可下载");
+    expect(res).toEqual({ status: "succeeded" });
     expect(res.image_url).toBeUndefined();
   });
 
@@ -227,12 +227,12 @@ describe("comfyui-history 响应变换", () => {
     expect(res.video_url).toBeUndefined();
   });
 
-  it("已完成但没有可下载文件 → 明确失败，不再一直轮询", () => {
+  it("已完成但没有可下载文件 → 保留成功回执供取回", () => {
     const res = comfyuiHistoryTransform(
       { id: { status: { status_str: "success", completed: true }, outputs: { "10": { latents: [{ filename: "l.latent" }] } } } },
       ctx,
     ) as { error?: string; image_url?: string };
-    expect(res.error).toContain("没有返回可下载");
+    expect(res).toEqual({ status: "succeeded" });
     expect(res.image_url).toBeUndefined();
   });
 

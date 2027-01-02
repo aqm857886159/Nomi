@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 const ALLOWED_RAW_READERS: Record<string, string> = {
   "catalog/secrets.ts": "defines it; apiKeyDecryptStatus checks credentialRecordCounts first, then reads",
   "providerAdapter/serviceCatalog.ts": "copies key material into an isolated candidate record; nothing is sent",
-  "integrationCertification/integrationSession.ts": "the user's explicit 继续验证 certifies a saved key before it is enabled",
+  "integrationCertification/integrationSessionRuntimeInstall.ts": "the user's explicit 继续验证 certifies a saved key before it is enabled",
 };
 
 const electronDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

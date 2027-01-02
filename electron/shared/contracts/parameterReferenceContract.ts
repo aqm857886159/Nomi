@@ -1,11 +1,9 @@
 import { parseCustomCapabilityContract } from '../customCapabilityContract'
 import { archetypeChoiceInMeta } from '../modelArchetypes/entry'
 import { currentModelAddress } from '../modelRetirement'
+import { isComfyuiVendorKey } from '../vendorLineage'
 
-export function isComfyuiVendorKey(vendorKey: string | null | undefined): boolean {
-  const key = text(vendorKey)
-  return key === 'comfyui-local' || key.startsWith('comfyui-local-')
-}
+export { isComfyuiVendorKey }
 
 function isComfyuiVendor(vendor: { key?: string } | null | undefined): boolean {
   return isComfyuiVendorKey(vendor?.key)

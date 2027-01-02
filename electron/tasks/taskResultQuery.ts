@@ -14,6 +14,7 @@ import { localizeTaskAssets } from "../assets/localizeTaskAsset";
 import { traceVendorCompleted } from "../events/vendorCallTrace";
 import { rememberTaskResult } from "../vendor/fingerprintCache";
 import { resolveComfyCandidateExecution } from "../catalog/comfyuiCandidateLifecycle";
+import { readComfyCertificationHistory, type ComfyHistoryEvidence } from "../catalog/comfyuiLocal";
 import {
   type CachedTask,
   type TaskResult,
@@ -171,6 +172,7 @@ export async function executeTaskQuery(
   taskId: string, cached: CachedTask, signal?: AbortSignal,
   frozenConnection?: Pick<ReturnType<typeof findExecutableModel>, "vendor" | "model" | "apiKey">,
   currentCatalog: () => CatalogView = () => readCatalog("shared"),
+  onComfyHistoryEvidence?: (promptId: string, evidence: ComfyHistoryEvidence) => void,
 ): Promise<{ vendor: string; result: TaskResult }> {
   const queryOperation = cached.mapping?.query;
   if (cached.mapping && queryOperation && cached.model) {
@@ -236,7 +238,15 @@ export async function executeTaskQuery(
         throw retrievalStageError("retrieval-download", error);
       }
     };
-    let normalized = await readResult(executed.response, activeQuery, !mapping.result);
+    const certificationHistory = onComfyHistoryEvidence && activeQuery.response_transform === "comfyui-history"
+      && queryProviderMeta.task_id === taskId
+      ? readComfyCertificationHistory(executed.response, vendor.baseUrlHint || "", taskId)
+      : undefined;
+    // Record the provider fact before certification can fail to download or decode its output.
+    if (certificationHistory?.evidence) onComfyHistoryEvidence?.(taskId, certificationHistory.evidence);
+    let normalized = certificationHistory
+      ? await readResult(certificationHistory.response, { ...activeQuery, response_transform: undefined }, !mapping.result)
+      : await readResult(executed.response, activeQuery, !mapping.result);
     if (normalized.result.status === "succeeded" && mapping.result) {
       // Preserve the accepted receipt before any result download; failure only retries this GET.
       admitTask(taskId, { ...cached, mapping, providerMeta: { ...queryProviderMeta, ...normalized.providerMeta } });
@@ -394,13 +404,13 @@ function assertPollProjectMatchesTask(cached: CachedTask, pollProjectId: string)
   return cached;
 }
 
-export async function fetchTaskResult(payload: unknown, signal?: AbortSignal): Promise<{ vendor: string; result: TaskResult }> {
-  const observation = await queryTaskResult(payload, signal);
+export async function fetchTaskResult(payload: unknown, signal?: AbortSignal, onComfyHistoryEvidence?: (promptId: string, evidence: ComfyHistoryEvidence) => void): Promise<{ vendor: string; result: TaskResult }> {
+  const observation = await queryTaskResult(payload, signal, onComfyHistoryEvidence);
   settleGenerationPoll(observation.result);
   return observation;
 }
 
-async function queryTaskResult(payload: unknown, signal?: AbortSignal): Promise<{ vendor: string; result: TaskResult }> {
+async function queryTaskResult(payload: unknown, signal?: AbortSignal, onComfyHistoryEvidence?: (promptId: string, evidence: ComfyHistoryEvidence) => void): Promise<{ vendor: string; result: TaskResult }> {
   const raw = payload as JsonRecord;
   const taskId = trim(raw.taskId);
   // 唯一出口：从这里抛出去的错误一律带「提交之后」那一族的码（retrievalStageError 按阶段表放行 / 改挂），
@@ -408,9 +418,13 @@ async function queryTaskResult(payload: unknown, signal?: AbortSignal): Promise<
   // 重启后重建和执行属于同一次续查。下一轮重新验盘，不能复用上一次的密钥或已停用的连接。
   let catalog: CatalogView | undefined;
   const currentCatalog = () => (catalog ??= readCatalog("shared"));
-  const query = (task: CachedTask) => executeTaskQuery(taskId, task, signal, undefined, currentCatalog).catch((error: unknown) => { throw retrievalStageError("retrieval-query", error); });
+  const query = (task: CachedTask) => executeTaskQuery(taskId, task, signal, undefined, currentCatalog, onComfyHistoryEvidence).catch((error: unknown) => { throw retrievalStageError("retrieval-query", error); });
   const cached = taskCache.get(taskId);
-  if (cached) return query(assertPollProjectMatchesTask(cached, trim(raw.projectId)));
+  // An opaque prompt id is scoped to its connection and candidate, not the shared cache.
+  if (cached && (!onComfyHistoryEvidence || (cached.vendor === trim(raw.vendor)
+    && cached.request.extras?.comfyCertificationRevisionId === trim(raw.comfyCertificationRevisionId)))) {
+    return query(assertPollProjectMatchesTask(cached, trim(raw.projectId)));
+  }
 
   // 缓存 miss：先试无状态重建（重启/驱逐后仍能续查的治本点）。重建得了就走同一段 query。
   const rebuilt = rebuildCachedTaskFromPayload(taskId, raw, currentCatalog);

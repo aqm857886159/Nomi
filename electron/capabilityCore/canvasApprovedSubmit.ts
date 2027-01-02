@@ -1,4 +1,6 @@
 import { logWarn } from "../logging/logger";
+import { isComfyuiVendor } from "../catalog/types";
+import { confirmComfyCanvasSpend } from "../productionRun/appSpendDecision";
 import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { fillApprovedRequest, type ApprovedRequest, type ApprovedRequestFill } from "../shared/canvas/approvedRequest";
@@ -37,6 +39,18 @@ export function assertCanvasPrice(approved: ShotPrice | undefined, current: Shot
     if (presented && approved?.known) throw new CanvasPriceChanged();
     throw Object.assign(new Error("generation_input_changed"), { code: "generation_input_changed", reason: "not_the_approved_request" });
   }
+}
+
+/** The ↑ gesture alone does not approve a ComfyUI quote that can incur a charge. */
+export function checkComfyCanvasSpend(input: CanvasShotDispatchInput, quote: CanvasShotDeps["quote"], priorApproval?: AgreedPrice) {
+  const { projectId, nodeId, vendor, request } = input;
+  if (!isComfyuiVendor({ key: vendor })) return undefined;
+  const charge = { vendorKey: vendor, modelKey: modelKeyOf(request), request: request as TaskRequest };
+  const price = quote(charge);
+  if (price.known && price.amount === 0 || priorApproval?.known && priorApproval.amount > 0) {
+    return { price, confirmed: true };
+  }
+  return confirmComfyCanvasSpend({ ...charge, projectId, nodeId }).then(confirmed => ({ price, confirmed }));
 }
 
 export function createApprovedSubmit(deps: {

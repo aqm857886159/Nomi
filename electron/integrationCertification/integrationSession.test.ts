@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubEnv("NOMI_CAPABILITY_DIR", capabilityRoot);
 });
 import { IntegrationSessionService } from "./integrationSession";
-import { createRuntimeIntegrationSessionService } from "./integrationSession";
+import { createRuntimeIntegrationSessionService } from "./integrationSessionRuntimeInstall";
 import { enqueueIntegrationHandoff, listIntegrationHandoffs, retireIntegrationHandoffs } from "./handoffQueue";
 
 describe("IntegrationSessionService", () => {
@@ -258,6 +258,7 @@ describe("IntegrationSessionService", () => {
     expect(certifyComfy).toHaveBeenCalledWith(
       expect.objectContaining({ config: expect.objectContaining({ workflow: '{"nodes":{}}' }) }),
       "comfy-key",
+      { signal: expect.any(AbortSignal), previousOutcomeUnknown: false },
     );
   });
 

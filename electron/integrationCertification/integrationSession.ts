@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
 import path from "node:path";
-import { claimAppTask } from "../productionRun/appOrder";
 import { capabilityCoreDir, type CapabilityOriginHost } from "../capabilityCore/security";
-import { writeCertificationJsonAtomic } from "./certificationPersistence";
+import { UnresolvedCertificationSubmissionError, writeCertificationJsonAtomic } from "./certificationPersistence";
 import { logError } from "../logging/logger";
 import { ConnectionCertificationService, getConnectionCertificationService } from "./service";
 import type {
@@ -21,25 +20,19 @@ import {
 import {
   createIntegrationSessionReaper,
   integrationCertifyingDeadlineAt,
-  isTerminalIntegrationStage,
+  isCertifyingIntegrationStage, isTerminalIntegrationStage,
   persistWatchdogTerminalWrite,
 } from "./integrationSessionTerminal";
 import type { TerminalReaper } from "../providerAdapter/terminalGuarantee";
 import { adapterDraftFromProposal, compileRequestFor } from "./integrationAdapterContract";
 import type { HandoffRequest, IntegrationHandoff } from "./handoffQueue";
-import { enqueueIntegrationHandoff, listIntegrationHandoffs, retireIntegrationHandoffs } from "./handoffQueue";
+import { listIntegrationHandoffs } from "./handoffQueue";
 import { mutateCatalog, readCatalog, normalizeProviderKind } from "../catalog/catalogStore";
-import { decryptStoredApiKeyRecord } from "../catalog/secrets";
 import { sessionVendorKey } from "./sessionVendorKey";
-import type { ProfileKind } from "../catalog/types";
-import { runComfyCandidateTest } from "../tasks/comfyCandidateTest";
-import { isLocalQueryBlockedRaw } from "../tasks/taskAdmission";
-import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
 import { ComfyTaskFailedError } from "./comfyuiConnector";
-import { OperationLedger } from "./operationLedger";
-import type { CertificationOperationRecord, ComfyCertificationRuntime } from "./types";
+import type { OperationLedger } from "./operationLedger";
+import type { CertificationModeOperation, CertificationOperationRecord } from "./types";
 import type { WorkflowBinding, WorkflowEnumOption } from "../catalog/comfyuiWorkflowImport";
-export type { ComfyCertificationRuntime } from "./types";
 import {
   proposalCandidates,
   proposalRejected,
@@ -55,13 +48,15 @@ import {
 } from "./integrationSessionRecord";
 import { assertRecord, rejectWorkflowKeys } from "./integrationWorkflowBinding";
 import { id, MAX_WORKFLOW, submittedWorkflow, text, type ComfyWorkflowSubmission } from "./integrationSessionInput";
-import { certificationModeOperationKey } from "./modeIdentity";
 import { discoverAndPersistHttpCandidates } from "./httpModelDiscovery";
-import { comfyHistoryOf } from "./integrationSessionComfyHistory";
-import { candidateRevisionId } from "../catalog/stagedVendorIdentity";
-import { findStagedComfyVendor, planComfySourceVendorKey } from "./comfySourceVendor";
-import { promoteCertifiedComfyCandidate, resolveComfyStagedCandidate } from "../catalog/comfyuiCandidateLifecycle";
-import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
+import {
+  ComfyHistoryRecovery,
+  earlierUnresolvedComfyRunIds,
+  matchesComfyRunId,
+  supersedePriorComfyOperations,
+  type ComfyHistoryObservation,
+} from "./integrationSessionComfyHistory";
+import { planComfySourceVendorKey } from "./comfySourceVendor";
 import { safeHandoffOrigin } from "./integrationHandoffOrigin";
 import {
   assertIntegrationRevision,
@@ -139,20 +134,24 @@ export type IntegrationSession = {
 
 export type PersistedIntegrationState = { version: 1; revision: number; sessions: IntegrationSession[] };
 type PersistedState = PersistedIntegrationState;
-type Dependencies = {
+export type IntegrationSessionDependencies = {
   filePath?: string;
   certification?: ConnectionCertificationService;
   save?: (filePath: string, state: PersistedState) => void;
   certifyComfy?: (
     session: IntegrationSession,
     idempotencyKey: string,
+    options?: { signal: AbortSignal; previousOutcomeUnknown: boolean; locallyConfirmedRetry?: true },
   ) => Promise<{ runId: string; revisionDigest: string; remoteTaskId?: string }>;
   /**
    * The only restart path for a remote ComfyUI submission. The caller gets
    * the durable opaque prompt id, and must reconcile `/history` (and the
    * resulting `/view`/decode/promotion path) without issuing `/prompt`.
    */
-  reconcileComfy?: (session: IntegrationSession, idempotencyKey: string, remoteTaskId: string) => Promise<void>;
+  reconcileComfy?: (session: IntegrationSession, operation: CertificationOperationRecord, remoteTaskId: string) => Promise<void>;
+  cancelComfy?: (session: IntegrationSession, remoteTaskId: string) => Promise<boolean>;
+  comfyBilling?: (session: IntegrationSession) => Promise<"local" | "partner" | "unknown">;
+  comfyAppPromptId?: (session: IntegrationSession, operation: CertificationOperationRecord, mode: CertificationModeOperation) => string | undefined;
   credentialResolver?: (session: IntegrationSession) => string | undefined;
   /** 「Nomi 自己有没有文本模型可以拿来读文档」。默认问真实 catalog；测试注入布尔。 */
   compilerAvailable?: () => boolean;
@@ -165,212 +164,6 @@ type Dependencies = {
   /** 会话看门狗的周期；只给测试注入，生产用共享默认（TERMINAL_REAPER_INTERVAL_MS）。 */
   reaperIntervalMs?: number;
 };
-/** Runtime wiring used by both GUI RPC and packaged stdio. Keeps secrets in main and
- * injects the same certification/handoff boundaries into every transport. */
-export function createRuntimeIntegrationSessionService(
-  input: ComfyCertificationRuntime & {
-    certification?: ConnectionCertificationService;
-    enqueueHandoff?: Dependencies["enqueueHandoff"];
-    save?: Dependencies["save"];
-    filePath?: string;
-    now?: () => string;
-    comfyOperationLedger?: Dependencies["comfyOperationLedger"];
-  },
-): IntegrationSessionService {
-  const certification = input.certification || getConnectionCertificationService();
-  // Construct one ledger instance for both the service and its Comfy callback.
-  // Capturing the raw optional dependency here would silently disable the
-  // submission callback whenever the runtime used the default ledger.
-  const comfyOperationLedger =
-    input.comfyOperationLedger ||
-    new OperationLedger(path.join(capabilityCoreDir(), "integration-comfy-operations.json"));
-  const resolveCredential = (session: IntegrationSession): string | undefined => {
-    if (session.kind !== "http-api-provider" || !session.config.baseUrl) return undefined;
-    const catalog = readCatalog();
-    const vendorKey = sessionVendorKey(session, catalog.vendors);
-    return vendorKey ? decryptStoredApiKeyRecord(catalog.apiKeysByVendor[vendorKey]) || undefined : undefined;
-  };
-  const runTask = input.runTask;
-  const fetchTaskResult = input.fetchTaskResult;
-  const reconcileComfy = async (session: IntegrationSession, _idempotencyKey: string, remoteTaskId: string) => {
-    const modelKey = String(session.config.modelKey || "").trim();
-    if (!modelKey) throw new Error("comfy_recovery_model_missing");
-    const stagedVendor = findStagedComfyVendor(session.config, modelKey);
-    if (!stagedVendor) throw new Error("comfy_staged_candidate_missing");
-    const analyzed = await (input.certification || getConnectionCertificationService()).analyzeComfyWorkflow(
-      session.config.workflow,
-      stagedVendor.key,
-    );
-    if (!analyzed.ok) throw new Error("comfy_workflow_unresolved");
-    const prepared = (input.certification || getConnectionCertificationService()).prepareComfyWorkflow({
-      workflowText: analyzed.convertedText || String(session.config.workflow || ""),
-      binding: session.config.workflowBinding || analyzed.analysis.suggested,
-      vendorKey: stagedVendor.key,
-      modelKey,
-      labelZh: session.config.name,
-      ...(session.config.workflowEnumOptions ? { enumOptions: session.config.workflowEnumOptions } : {}),
-      ...(session.config.uiWorkflow || analyzed.sourceWorkflowText
-        ? { uiWorkflowText: session.config.uiWorkflow || analyzed.sourceWorkflowText }
-        : {}),
-    });
-    const revisionId = candidateRevisionId(stagedVendor.meta);
-    if (!revisionId) throw new Error("comfy_staged_revision_missing");
-    const candidate = resolveComfyStagedCandidate({ revisionId, modelKey, taskKind: prepared.imported.taskKind });
-    await (input.certification || getConnectionCertificationService()).reconcileComfyProduction(
-      prepared,
-      remoteTaskId,
-      {
-        media: {},
-        ...comfyHistoryOf(session.config.baseUrl),
-        expectedKind: prepared.imported.kind,
-        promote: async (evidence) => {
-          promoteCertifiedComfyCandidate(candidate, evidence);
-        },
-      },
-    );
-  };
-  const certifyComfy = async (session: IntegrationSession, idempotencyKey: string) => {
-    const workflow = session.config.workflow;
-    if (!workflow) throw new Error("comfy_workflow_missing");
-    const { sourceVendorKey, baseUrl, needsCreate } = planComfySourceVendorKey(session.config);
-    if (needsCreate) {
-      mutateCatalog((tx) => {
-        tx.upsertVendor({ key: sourceVendorKey, name: session.config.name || "本地 ComfyUI", enabled: false, baseUrlHint: baseUrl, authType: "none" });
-      });
-    }
-    const analyzed = await (input.certification || getConnectionCertificationService()).analyzeComfyWorkflow(
-      workflow,
-      sourceVendorKey,
-    );
-    if (!analyzed.ok) throw new Error("comfy_workflow_unresolved");
-    const apiWorkflow = analyzed.convertedText || workflow;
-    const certification = input.certification || getConnectionCertificationService();
-    const stageInput = {
-      workflowText: apiWorkflow,
-      binding: session.config.workflowBinding || analyzed.analysis.suggested,
-      labelZh: session.config.name,
-      vendorKey: sourceVendorKey,
-      ...(session.config.workflowEnumOptions ? { enumOptions: session.config.workflowEnumOptions } : {}),
-      ...(session.config.uiWorkflow || analyzed.sourceWorkflowText
-        ? { uiWorkflowText: session.config.uiWorkflow || analyzed.sourceWorkflowText }
-        : {}),
-    };
-    const staged = session.config.modelKey
-      ? certification.updateComfyWorkflow({ ...stageInput, modelKey: session.config.modelKey })
-      : certification.stageComfyWorkflow(stageInput);
-    // Certification must exercise the exact production inputs. Build the
-    // normalized binding used by the staged mapping, then inject deterministic
-    // per-slot media; an empty request would incorrectly fail image/video
-    // workflows in imageEditGuard before /prompt is ever reached.
-    const prepared = certification.prepareComfyWorkflow({
-      ...stageInput,
-      modelKey: staged.modelKey,
-    });
-    const certificationMedia = buildComfyCertificationFixtureParams({
-      vendorKey: staged.vendorKey,
-      modelKey: staged.modelKey,
-      slots: (prepared.binding.images || []).map((slot) => ({
-        paramKey: slot.paramKey,
-        label: slot.label,
-        mediaKind: slot.mediaKind,
-      })),
-    });
-    const reserved = comfyOperationLedger.getByIdempotencyKey(`${session.id}:${idempotencyKey}`);
-    if (reserved?.checkpoint !== "prepared") throw new Error("comfy_reservation_unavailable");
-    let operation = reserved;
-    const request = {
-      kind: staged.taskKind, prompt: "Nomi ComfyUI workflow certification",
-      extras: { ...certificationMedia, modelKey: staged.modelKey, modelAlias: staged.modelKey, nodeId: reserved.runId,
-        certifyOutput: true, comfyCertificationRevisionId: staged.revisionId, integrationSessionId: session.id },
-    };
-    const markSubmitting = () => {
-      if (session.stage !== "certifying") throw new Error("comfy_session_closed");
-      const operationKey = certificationModeOperationKey(staged.modelKey, staged.taskKind as ProfileKind, 1);
-      operation = comfyOperationLedger.markSubmitting(operation.runId, {
-        operationKey,
-        modelKey: staged.modelKey,
-        taskKind: staged.taskKind as ProfileKind,
-        attempt: 1,
-        providerIdempotency: "unknown",
-        expectedRevision: operation.revision,
-        now: (input.now || (() => new Date().toISOString()))(),
-      });
-    };
-    const recordSubmitted = async (remoteTaskId: string) => {
-      const current = comfyOperationLedger.getByRunId(operation.runId);
-      if (!current || current.submissionState !== "submitting") return;
-      operation = comfyOperationLedger.markSubmitted(operation.runId, {
-        operationKey: current.operationKey,
-        remoteTaskId,
-        expectedRevision: current.revision,
-        now: (input.now || (() => new Date().toISOString()))(),
-      });
-    };
-    let task: ReturnType<typeof claimAppTask> | undefined;
-    let taskFailed = false;
-    const observe = <T extends import("../runtime").TaskResult>(answer: T): T => {
-      taskFailed = answer.status === "failed" && !isLocalQueryBlockedRaw(answer.raw);
-      return answer;
-    };
-    const result = await runComfyCandidateTest(
-      {
-        vendor: staged.vendorKey,
-        candidate: { revisionId: staged.revisionId, modelKey: staged.modelKey, taskKind: staged.taskKind },
-        request,
-      },
-      {
-        runTask: async (_payload, signal) => {
-          task = claimAppTask(reserved.runId, { source: { kind: "certification" }, vendor: staged.vendorKey, model: staged.modelKey,
-            kind: request.kind, prompt: request.prompt, params: request.extras });
-          return observe(await task.submit((payload, admission, options) => {
-            signal.throwIfAborted();
-            markSubmitting();
-            return runTask(payload, admission, options);
-          }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult);
-        },
-        fetchTaskResult: async (payload) => ({
-          vendor: String((payload as { vendor?: unknown }).vendor || staged.vendorKey),
-          result: observe((await fetchTaskResult(payload as never)).result as unknown as import("../runtime").TaskResult),
-        }),
-        onSubmitted: recordSubmitted,
-      },
-    );
-    // 做成了，或对方亲口说没做成（当场拒收、收下后报失败），这一单才算有了结局。断网、超时、说成功却没给东西都还不知道，照旧挂着，不放新的一单。
-    const ended = result.ok || taskFailed || (!!task && endedBeforeAcceptance(task.receipt()));
-    if (ended && operation.remoteTaskId) await task?.finish(result.ok ? "succeeded" : "failed");
-    const current = comfyOperationLedger.getByRunId(operation.runId);
-    if (ended && current && ["submitted", "submitting"].includes(current.submissionState)) {
-      comfyOperationLedger.markSettled(operation.runId, {
-        operationKey: current.operationKey,
-        expectedRevision: current.revision,
-        result: { ok: result.ok, taskKind: staged.taskKind as ProfileKind },
-        now: (input.now || (() => new Date().toISOString()))(),
-      });
-    }
-    if (!result.ok) throw new Error(result.reasonCode || "comfy_certification_failed");
-    // The operation ledger owns the canonical contract digest. The catalog
-    // revision remains discoverable through the staged candidate, but must not
-    // become a second idempotency identity for the same remote submission.
-    return {
-      runId: staged.revisionId,
-      revisionDigest: integrationContractDigest(session, idempotencyKey),
-      ...(typeof result.remoteTaskId === "string" ? { remoteTaskId: result.remoteTaskId } : {}),
-    };
-  };
-  return new IntegrationSessionService({
-    filePath: input.filePath,
-    certification,
-    enqueueHandoff: input.enqueueHandoff || enqueueIntegrationHandoff,
-    retireHandoff: retireIntegrationHandoffs,
-    save: input.save,
-    now: input.now,
-    credentialResolver: resolveCredential,
-    certifyComfy,
-    comfyOperationLedger,
-    reconcileComfy,
-  });
-}
-/** Install the process-wide runtime instance used by RPC, stdio and trusted UI IPC. */
 export function installRuntimeIntegrationSessionService(service: IntegrationSessionService): IntegrationSessionService {
   singleton = service;
   return service;
@@ -391,7 +184,7 @@ function clone<T>(value: T): T {
 /** Only an explicit return from self-check can replace a pending draft. A URL alone never identifies one. */
 function returnedWorkflow(open: IntegrationSession[], sessionId: string, config: IntegrationSession["config"]): IntegrationSession {
   const previous = open.find((entry) => entry.id === sessionId);
-  if (!previous || previous.stage !== "ready_to_certify" || previous.childRunRef ||
+  if (!previous || previous.stage !== "ready_to_certify" || previous.startIdempotencyKey || previous.childRunRef ||
       !config.modelKey || previous.config.modelKey !== config.modelKey ||
       previous.config.workflowVendorKey !== config.workflowVendorKey || previous.config.baseUrl !== config.baseUrl)
     throw new Error("comfy_return_target_changed");
@@ -414,14 +207,27 @@ export class IntegrationSessionService {
   private readonly save: (filePath: string, state: PersistedState) => void;
   /** 会话层看门狗：过了认证 deadline 还非终态的会话由它强制收掉（见 integrationSessionTerminal.ts）。 */
   private readonly reaper: TerminalReaper;
-  constructor(private readonly deps: Dependencies = {}) {
+  private readonly comfyActive = new Map<string, AbortController>();
+  private readonly comfyHistory = new ComfyHistoryRecovery({
+    findSession: (owner, runId) => this.state.sessions.find((entry) =>
+      entry.kind === "comfyui-workflow" && entry.ownerClientId === owner && entry.startIdempotencyKey && matchesComfyRunId(entry.id, runId)),
+    isActive: (sessionId) => this.comfyActive.has(sessionId),
+    isOperationActive: (runId) => this.state.sessions.some((entry) =>
+      entry.kind === "comfyui-workflow" && this.comfyActive.has(entry.id) && matchesComfyRunId(entry.id, runId)),
+    getOperation: (runId) => this.deps.comfyOperationLedger?.getByRunId(runId),
+    getUnresolved: (root) => this.deps.comfyOperationLedger?.unresolvedAtRoot(root) ?? [],
+    recover: (session, operation) => this.recoverComfyOperation(session, operation),
+    billing: (session) => this.deps.comfyBilling?.(session),
+  });
+  constructor(private readonly deps: IntegrationSessionDependencies = {}) {
     this.filePath = deps.filePath || path.join(capabilityCoreDir(), "integration-sessions.json");
     this.certification = deps.certification || getConnectionCertificationService();
     this.save = deps.save || writeCertificationJsonAtomic;
     this.state = this.read();
     this.reaper = createIntegrationSessionReaper({
-      activeSessions: () => this.state.sessions,
-      forceTimeout: (sessionId) => this.failCertificationAsTimedOut(sessionId),
+      activeSessions: () => this.state.sessions.filter((session) =>
+        !this.comfyActive.has(session.id) || !this.comfySubmissionOf(session)?.remoteTaskId),
+      forceTimeout: (sessionId) => this.finishLocalCertificationWait(sessionId),
       now: () => (this.deps.now || (() => new Date().toISOString()))(),
       ...(deps.reaperIntervalMs ? { intervalMs: deps.reaperIntervalMs } : {}),
     });
@@ -433,9 +239,18 @@ export class IntegrationSessionService {
    * 返回这一轮收掉的会话 id，给调用方留证，而不是静默处理。
    */
   resumeInterrupted(): string[] {
+    const interrupted = this.state.sessions.filter((session) => {
+      if (this.comfyActive.has(session.id) || session.kind !== "comfyui-workflow"
+        || session.stage === "completed" || session.stage === "cancelled") return false;
+      const operation = this.comfySubmissionOf(session);
+      if (operation && this.completeComfyOperation(session, operation, true)) return true;
+      if (!isCertifyingIntegrationStage(session.stage) || !this.pendingComfySubmission(session)) return false;
+      this.finishLocalCertificationWait(session.id);
+      return true;
+    });
     const reaped = this.reaper.sweep();
     this.reaper.start();
-    return reaped;
+    return [...interrupted.map((session) => session.id), ...reaped];
   }
 
   /** 关停时别把定时器留在 event loop 上（测试里会拖住进程）。 */
@@ -448,16 +263,15 @@ export class IntegrationSessionService {
     return this.reaper.sweep(at);
   }
 
-  /**
-   * 「认证超时」这一下。**不吞任何东西**：会话带着明确的 `certification_timed_out`
-   * 出现在投影里，用户和驱动 Agent 都看得见，也还能重新 begin。
-   * 原因码复用 run 层那份映射（`adapterTerminalReasonCode`），不在这里另造一个字面量。
-   */
-  private failCertificationAsTimedOut(sessionId: string): void {
+  /** A local observer can expire while the accepted order is still on ComfyUI. */
+  private finishLocalCertificationWait(sessionId: string): void {
     const session = this.state.sessions.find((entry) => entry.id === sessionId);
     if (!session || isTerminalIntegrationStage(session.stage)) return;
-    session.stage = "failed";
-    session.blockingReason = { code: adapterTerminalReasonCode("timed_out") };
+    const operation = this.comfySubmissionOf(session);
+    if (operation && this.completeComfyOperation(session, operation, true)) return;
+    const pending = this.pendingComfySubmission(session);
+    session.stage = pending ? "ready_to_certify" : "failed";
+    session.blockingReason = { code: pending ? "comfy_certification_recovery_required" : adapterTerminalReasonCode("timed_out") };
     session.revision += 1;
     session.updatedAt = (this.deps.now || (() => new Date().toISOString()))();
     this.state.revision += 1;
@@ -470,6 +284,29 @@ export class IntegrationSessionService {
     persistIntegrationSessionState(next, (state) => this.save(this.filePath, state));
     this.state = next;
   }
+  private comfySubmissionOf(session: IntegrationSession) {
+    return session.kind === "comfyui-workflow" && session.startIdempotencyKey
+      ? this.deps.comfyOperationLedger?.getByIdempotencyKey(`${session.id}:${session.startIdempotencyKey}`)
+      : undefined;
+  }
+
+  private pendingComfySubmission(session: IntegrationSession) {
+    const operation = this.comfySubmissionOf(session);
+    return operation && ["submitting", "submitted", "unknown"].includes(operation.submissionState) ? operation : undefined;
+  }
+
+  private comfyRecoveryProjection(session: IntegrationSession, observed: Omit<ComfyHistoryObservation, "canRetry">): IntegrationSessionProjection {
+    return { ...this.projection(session), ...this.comfyHistory.bind(session, observed) };
+  }
+
+  private adoptComfyResult(session: IntegrationSession, idempotencyKey: string, result: NonNullable<IntegrationSession["childRunRef"]>) {
+    session.childRunRef = result;
+    session.stage = "completed";
+    session.blockingReason = undefined;
+    session.startIdempotencyKey = idempotencyKey;
+    return this.commitAndRetireCredentialHandoffs(session);
+  }
+
   /**
    * A submitted ComfyUI prompt is never safe to create again. When a durable
    * prompt id exists, give the injected production reconciler exactly that id
@@ -477,44 +314,51 @@ export class IntegrationSessionService {
    */
   private async recoverComfyOperation(
     session: IntegrationSession,
-    idempotencyKey: string,
     operation: CertificationOperationRecord | undefined,
   ): Promise<boolean> {
-    if (!operation || !this.deps.comfyOperationLedger || !this.deps.reconcileComfy) return false;
+    if (!operation || !this.deps.comfyOperationLedger) return false;
+    if (this.completeComfyOperation(session, operation)) return true;
+    if (!this.deps.reconcileComfy) return false;
     if (Object.values(operation.modeOperations).some((candidate) => candidate.settledResult?.ok === false)) return this.closeFailedComfyOperation(session, operation);
-    const mode = Object.values(operation.modeOperations).find(
-      (candidate) =>
-        (candidate.submissionState === "submitted" || candidate.submissionState === "unknown") &&
-        Boolean(candidate.remoteTaskId),
-    );
-    if (!mode?.remoteTaskId) return false;
+    const mode = Object.values(operation.modeOperations).find((candidate) =>
+      ["submitting", "submitted", "unknown"].includes(candidate.submissionState));
+    if (!mode) return false;
+    const remoteTaskId = mode.remoteTaskId ?? this.deps.comfyAppPromptId?.(session, operation, mode);
+    if (!remoteTaskId) return false;
 
     // The staged model key is part of the durable operation contract. Restore it
     // into the in-memory session before the runtime reconciler rebuilds the
     // prepared workflow; projections never expose workflow or credential data.
-    if (!session.config.modelKey || session.config.modelKey !== mode.modelKey) {
-      session.config.modelKey = mode.modelKey;
-      session.configDigest = digest(session.config);
-    }
+    const recoverySession = { ...session, config: { ...session.config, modelKey: mode.modelKey } };
     let current = operation;
-    if (mode.submissionState === "unknown") {
-      current = this.deps.comfyOperationLedger.markReconciled(current.runId, {
-        operationKey: mode.operationKey,
-        remoteTaskId: mode.remoteTaskId,
-        expectedRevision: current.revision,
+    const markReconciled = () => {
+      if (current.modeOperations[mode.operationKey]?.submissionState === "unknown") {
+        current = this.deps.comfyOperationLedger!.markReconciled(current.runId, {
+          operationKey: mode.operationKey, remoteTaskId, expectedRevision: current.revision,
+          now: (this.deps.now || (() => new Date().toISOString()))(),
+        });
+      }
+    };
+    if (mode.submissionState === "submitting") {
+      current = this.deps.comfyOperationLedger.markSubmitted(current.runId, {
+        operationKey: mode.operationKey, remoteTaskId, expectedRevision: current.revision,
         now: (this.deps.now || (() => new Date().toISOString()))(),
       });
+    } else if (!mode.remoteTaskId) {
+      markReconciled();
     }
     try {
-      await this.deps.reconcileComfy(session, idempotencyKey, mode.remoteTaskId);
+      await this.deps.reconcileComfy(recoverySession, operation, remoteTaskId);
     } catch (error) {
       if (!(error instanceof ComfyTaskFailedError)) throw error;
+      markReconciled();
       return this.closeFailedComfyOperation(session, this.deps.comfyOperationLedger.markSettled(current.runId, {
         operationKey: mode.operationKey, expectedRevision: current.revision, result: { ok: false, taskKind: mode.taskKind },
         now: (this.deps.now || (() => new Date().toISOString()))(),
       }));
     }
     current = this.deps.comfyOperationLedger.getByRunId(current.runId) || current;
+    markReconciled();
     const settledMode = current.modeOperations[mode.operationKey];
     if (settledMode?.submissionState === "submitted") {
       current = this.deps.comfyOperationLedger.markSettled(current.runId, {
@@ -524,14 +368,25 @@ export class IntegrationSessionService {
         now: (this.deps.now || (() => new Date().toISOString()))(),
       });
     }
-    if (current.checkpoint !== "finalized") {
-      current = this.deps.comfyOperationLedger.markCheckpoint(current.runId, {
-        checkpoint: "finalized",
-        expectedRevision: current.revision,
+    return this.completeComfyOperation(session, current);
+  }
+
+  private completeComfyOperation(session: IntegrationSession, operation: CertificationOperationRecord, watchdog = false): boolean {
+    if (operation.settledResult?.ok !== true || !["settled", "finalized"].includes(operation.checkpoint)) return false;
+    if (watchdog) {
+      persistWatchdogTerminalWrite(() => { this.completeComfyOperation(session, operation); });
+      return true;
+    }
+    const earlierPriorRunIds = earlierUnresolvedComfyRunIds(this.deps.comfyOperationLedger, operation);
+    if (operation.checkpoint === "settled") {
+      this.deps.comfyOperationLedger!.markCheckpoint(operation.runId, {
+        checkpoint: "finalized", expectedRevision: operation.revision,
         now: (this.deps.now || (() => new Date().toISOString()))(),
       });
     }
-    session.childRunRef = current.childRunRef;
+    this.supersedePriorComfyOperations(session, earlierPriorRunIds);
+    if (this.comfySubmissionOf(session)?.runId !== operation.runId || session.childRunRef?.runId === operation.runId) return true;
+    session.childRunRef = operation.childRunRef;
     session.stage = "completed";
     session.blockingReason = undefined;
     session.revision += 1;
@@ -540,12 +395,31 @@ export class IntegrationSessionService {
     this.persist();
     return true;
   }
+  private supersedePriorComfyOperations(completingSession: IntegrationSession, priorRunIds: readonly string[]): void {
+    const retired = supersedePriorComfyOperations({
+      ledger: this.deps.comfyOperationLedger,
+      priorRunIds,
+      completingSessionId: completingSession.id,
+      sessions: this.state.sessions,
+      submissionOf: (entry) => this.comfySubmissionOf(entry),
+      now: (this.deps.now || (() => new Date().toISOString()))(),
+    });
+    if (!retired.length) return;
+    this.state.revision += 1;
+    this.persist();
+    for (const sessionId of retired) {
+      this.deps.retireHandoff?.(sessionId, "verification");
+      this.deps.retireHandoff?.(sessionId, "credential");
+    }
+  }
+
   /** ComfyUI 说这一单跑失败了：两本账都结案，会话按失败收尾；想再试是新的一单。 */
   private closeFailedComfyOperation(session: IntegrationSession, operation: CertificationOperationRecord): boolean {
     const now = (this.deps.now || (() => new Date().toISOString()))();
     if (operation.checkpoint !== "cancelled") {
       this.deps.comfyOperationLedger!.cancel(operation.runId, { expectedRevision: operation.revision, leaseToken: operation.lease.token, now });
     }
+    if (this.comfySubmissionOf(session)?.runId !== operation.runId) return true;
     session.stage = "failed";
     session.blockingReason = { code: "provider_failed" };
     session.revision += 1;
@@ -572,7 +446,7 @@ export class IntegrationSessionService {
     const session = this.getOrThrow(sessionId);
     if (session.ownerClientId !== owner) throw new IntegrationRequestError("integration_owner_mismatch", "Integration session belongs to a different signed client");
     assertIntegrationRevision(expectedRevision, session.revision);
-    if (!WRITE_STAGES.has(session.stage))
+    if (!WRITE_STAGES.has(session.stage) || (session.kind === "comfyui-workflow" && session.startIdempotencyKey))
       throw new IntegrationRequestError(
         "integration_stage_not_allowed",
         `Integration session stage "${session.stage}" does not allow this action`,
@@ -728,8 +602,9 @@ export class IntegrationSessionService {
     const resume = submission && submission.resume;
     const previous = resume ? returnedWorkflow(open, resume.sessionId, config) : undefined;
     if (submission) {
-      const existing = open.find((entry) => (!previous || previous === entry) &&
-        entry.configDigest === configDigest && digest(entry.config) === configDigest);
+      const existing = open.find((entry) => (!previous || previous === entry)
+        && (!entry.startIdempotencyKey || entry.stage !== "ready_to_certify")
+        && entry.configDigest === configDigest && digest(entry.config) === configDigest);
       if (existing) {
         if (existing.stage === "ready_to_certify") this.announceReadyToCertify(existing);
         return this.get(existing.id, owner);
@@ -965,12 +840,16 @@ export class IntegrationSessionService {
     expectedRevision: unknown,
     owner: CapabilityOriginHost,
     idempotencyKey: string,
+    confirmComfyRetry = false,
+    recoverComfyOnly = false,
+    comfyRecoveryToken?: string,
   ) {
     if (owner === "external") throw new Error("Signed client identity is required");
     const session = this.getOrThrow(sessionId);
     if (session.ownerClientId !== owner) throw new IntegrationRequestError("integration_owner_mismatch", "Integration session belongs to a different signed client");
     assertIntegrationRevision(expectedRevision, session.revision);
-    const normalizedIdempotencyKey = text(idempotencyKey, "idempotencyKey", 200);
+    let normalizedIdempotencyKey = text(idempotencyKey, "idempotencyKey", 200);
+    if (this.comfyActive.has(session.id)) return this.projection(session);
     // 同一把 idempotency key 重放：上一次已经把会话推进到跑/落库中但还没拿到 childRunRef，
     // 就接着那一次走，不重开一次远端提交。
     const resumableStart =
@@ -978,36 +857,8 @@ export class IntegrationSessionService {
       (session.stage === "certifying" || session.stage === "committing") &&
       !session.childRunRef;
 
-    if (session.startIdempotencyKey === normalizedIdempotencyKey && session.childRunRef)
-      return this.get(session.id, owner);
-    // A process can die after the durable reservation and before the session
-    // terminal write. Reopen the reservation first. A settled reservation is replayable; an
-    // in-flight one is explicitly surfaced for reconciliation and never
-    // re-enters the remote create path.
-    if (
-      session.kind === "comfyui-workflow" &&
-      (session.stage === "certifying" || session.stage === "committing") &&
-      session.startIdempotencyKey === normalizedIdempotencyKey &&
-      !resumableStart &&
-      this.deps.comfyOperationLedger
-    ) {
-      const operation = this.deps.comfyOperationLedger.getByIdempotencyKey(`${session.id}:${idempotencyKey}`);
-      if (operation && ["finalized", "promotion_committed"].includes(operation.checkpoint)) {
-        session.childRunRef = operation.childRunRef;
-        session.stage = "completed";
-        session.blockingReason = undefined;
-      } else if (await this.recoverComfyOperation(session, normalizedIdempotencyKey, operation)) {
-        return this.projection(session);
-      } else {
-        session.stage = "failed";
-        session.blockingReason = { code: "comfy_certification_recovery_required" };
-      }
-      session.revision += 1;
-      session.updatedAt = (this.deps.now || (() => new Date().toISOString()))();
-      this.state.revision += 1;
-      this.persist();
-      return this.projection(session);
-    }
+    if (session.childRunRef && (session.startIdempotencyKey === normalizedIdempotencyKey
+      || (session.kind === "comfyui-workflow" && session.stage === "completed"))) return this.get(session.id, owner);
     if (!resumableStart && (session.stage === "certifying" || session.stage === "committing"))
       throw new Error("Integration session certification is already in progress");
     if (!resumableStart && session.stage !== "ready_to_certify")
@@ -1016,14 +867,34 @@ export class IntegrationSessionService {
         `Integration session stage "${session.stage}" is not ready to start`,
         { stage: session.stage },
       );
+    if (recoverComfyOnly && comfyRecoveryToken) {
+      const observed = await this.comfyHistory.recoverReceipt(session, comfyRecoveryToken);
+      if (session.revision !== Number(expectedRevision)) return this.projection(session);
+      if (observed.recovered) return this.adoptComfyResult(session, normalizedIdempotencyKey, observed.recovered);
+      return this.comfyRecoveryProjection(session, observed);
+    }
+    const submission = this.comfySubmissionOf(session);
+    if (submission && this.completeComfyOperation(session, submission)) return this.projection(session);
+    const ledger = this.deps.comfyOperationLedger;
+    const previous = this.pendingComfySubmission(session);
+    if (previous && ledger && !confirmComfyRetry) {
+      const observed = await this.comfyHistory.observePrior(session, ledger.unresolvedAtRoot(previous.lineageRootVendorKey));
+      if (session.revision !== Number(expectedRevision)) return this.projection(session);
+      if (observed.recovered) return this.adoptComfyResult(session, normalizedIdempotencyKey, observed.recovered);
+      return this.comfyRecoveryProjection(session, observed);
+    }
+    if (recoverComfyOnly) return this.comfyRecoveryProjection(session, { code: "comfy_recovery_receipt_changed" });
+    const offer = confirmComfyRetry ? this.comfyHistory.takeRetry(session, comfyRecoveryToken) : undefined;
+    if (offer && previous) normalizedIdempotencyKey = `comfy-retry-${digest([normalizedIdempotencyKey, offer.token])}`;
     const canonicalComfyKey =
       session.kind === "comfyui-workflow" ? `${session.id}:${normalizedIdempotencyKey}` : undefined;
     let comfyReservation: ReturnType<OperationLedger["begin"]> | undefined;
+    let previousOutcomeUnknown = false;
     if (session.kind === "comfyui-workflow" && this.deps.comfyOperationLedger) {
       const contractDigest = integrationContractDigest(session, normalizedIdempotencyKey);
       const runId = `integration-${session.id}-${digest(normalizedIdempotencyKey).slice(0, 24)}`;
       const { sourceVendorKey } = planComfySourceVendorKey(session.config);
-      comfyReservation = this.deps.comfyOperationLedger.begin({
+      const reservation = {
         runId,
         contractDigest,
         idempotencyKey: canonicalComfyKey!,
@@ -1034,9 +905,31 @@ export class IntegrationSessionService {
         leaseToken: crypto.randomUUID(),
         attempt: 1,
         childRunRef: { runId, revisionDigest: contractDigest },
-        providerIdempotency: "unknown",
+        providerIdempotency: "unknown" as const,
         now: (this.deps.now || (() => new Date().toISOString()))(),
-      });
+      };
+      try {
+        // A confirmation is for the unresolved order shown in this session.
+        // If it ended after the warning, inspect it before considering any new send.
+        if (confirmComfyRetry) {
+          const previous = this.deps.comfyOperationLedger.unresolvedAtRoot(sourceVendorKey);
+          if (!previous.length) {
+            return { ...this.projection(session), blockingReason: { code: "comfy_previous_finished" } };
+          }
+          throw new UnresolvedCertificationSubmissionError(previous);
+        }
+        comfyReservation = this.deps.comfyOperationLedger.begin(reservation);
+      } catch (error) {
+        if (!(error instanceof UnresolvedCertificationSubmissionError)) throw error;
+        const previous = await this.comfyHistory.observePrior(session, error.operations);
+        if (session.stage !== "ready_to_certify" || session.revision !== Number(expectedRevision)) return this.projection(session);
+        if (previous.recovered) {
+          return this.adoptComfyResult(session, normalizedIdempotencyKey, previous.recovered);
+        }
+        if (!offer || !this.comfyHistory.retryStillMatches(offer, previous)) return this.comfyRecoveryProjection(session, previous);
+        comfyReservation = this.deps.comfyOperationLedger.begin({ ...reservation, acknowledgedComfySubmissions: offer.operations });
+        previousOutcomeUnknown = true;
+      }
       if (comfyReservation.status === "duplicate") {
         const operation =
           comfyReservation.operation || this.deps.comfyOperationLedger.getByRunId(comfyReservation.canonicalRunId);
@@ -1045,9 +938,6 @@ export class IntegrationSessionService {
         // other in-flight records intentionally stop here because a second
         // `/prompt` would be a duplicate paid job.
         if (!operation || !["finalized", "promotion_committed"].includes(operation.checkpoint)) {
-          if (await this.recoverComfyOperation(session, normalizedIdempotencyKey, operation)) {
-            return this.projection(session);
-          }
           session.stage = "failed";
           session.blockingReason = { code: "comfy_certification_recovery_required" };
           session.revision += 1;
@@ -1056,17 +946,7 @@ export class IntegrationSessionService {
           this.persist();
           return this.projection(session);
         }
-        if (session.startIdempotencyKey === normalizedIdempotencyKey && session.childRunRef)
-          return this.projection(session);
-        session.startIdempotencyKey = normalizedIdempotencyKey;
-        session.childRunRef = operation.childRunRef;
-        session.stage = "completed";
-        session.blockingReason = undefined;
-        session.revision += 1;
-        session.updatedAt = (this.deps.now || (() => new Date().toISOString()))();
-        this.state.revision += 1;
-        this.persist();
-        return this.projection(session);
+        return this.adoptComfyResult(session, normalizedIdempotencyKey, operation.childRunRef);
       }
     }
     session.startIdempotencyKey = normalizedIdempotencyKey;
@@ -1125,7 +1005,17 @@ export class IntegrationSessionService {
     try {
       if (session.kind === "comfyui-workflow") {
         if (!this.deps.certifyComfy) throw new Error("comfy_certification_unavailable");
-        const callbackRef = await this.deps.certifyComfy(session, normalizedIdempotencyKey);
+        const controller = new AbortController();
+        this.comfyActive.set(session.id, controller);
+        let callbackRef: Awaited<ReturnType<NonNullable<IntegrationSessionDependencies["certifyComfy"]>>>;
+        try {
+          callbackRef = await this.deps.certifyComfy(session, normalizedIdempotencyKey, {
+            signal: controller.signal, previousOutcomeUnknown,
+            ...(previousOutcomeUnknown && offer?.retryBilling === "local" ? { locallyConfirmedRetry: true } : {}),
+          });
+        } finally {
+          this.comfyActive.delete(session.id);
+        }
         // The durable reservation is the canonical run identity. The callback
         // may return a catalog revision handle, but that handle is not allowed
         // to become a second idempotency/run identity.
@@ -1147,8 +1037,9 @@ export class IntegrationSessionService {
         };
       }
     } catch (error) {
-      const code = safeCertificationFailureCode(error);
-      outcome = { stage: "failed", blockingReason: { code } };
+      const pending = this.pendingComfySubmission(session);
+      const code = pending ? "comfy_certification_recovery_required" : safeCertificationFailureCode(error);
+      outcome = { stage: pending ? "ready_to_certify" : "failed", blockingReason: { code } };
       // blockingReason 只留一个粗码（provider_failed / invalid_input / …），原始错误以前
       // 在这里被彻底丢掉：真机上「明明 /prompt 成功了却报失败」时，盘上和界面上都没有任何
       // 线索可查。日志已做脱敏（redactError），记下来才有得排。
@@ -1177,11 +1068,13 @@ export class IntegrationSessionService {
         // 「远端那次提交成没成」就看 outcome 的阶段，不再另存一个布尔——
         // 同一个事实两处记录，日后只会改到其中一个（ponytail 2026-09-15 指出）。
         if (outcome?.stage === "completed") {
+          const earlierPriorRunIds = earlierUnresolvedComfyRunIds(this.deps.comfyOperationLedger, current);
           this.deps.comfyOperationLedger.markCheckpoint(comfyReservation.operation.runId, {
             checkpoint: "finalized",
             expectedRevision: current.revision,
             now: (this.deps.now || (() => new Date().toISOString()))(),
           });
+          this.supersedePriorComfyOperations(session, earlierPriorRunIds);
         } else if (["submitting", "submitted"].includes(current.submissionState)) {
           this.deps.comfyOperationLedger.markUnknown(comfyReservation.operation.runId, {
             expectedRevision: current.revision,
@@ -1189,7 +1082,7 @@ export class IntegrationSessionService {
             now: (this.deps.now || (() => new Date().toISOString()))(),
             ...(current.remoteTaskId ? { remoteTaskId: current.remoteTaskId } : {}),
           });
-        } else {
+        } else if (current.submissionState !== "unknown") {
           this.deps.comfyOperationLedger.cancel(comfyReservation.operation.runId, {
             expectedRevision: current.revision,
             leaseToken: current.lease.token,
@@ -1213,7 +1106,23 @@ export class IntegrationSessionService {
     if (session.stage === "certifying" || session.stage === "committing")
       session.blockingReason = cancelCertifyingRun(this.certification, session);
     session.stage = "cancelled";
+    this.comfyActive.get(session.id)?.abort();
+    this.comfyHistory.clearRetry(session.id);
     return this.commitAndRetireCredentialHandoffs(session);
+  }
+
+  async stopComfySelfCheck(sessionId: unknown, owner: CapabilityOriginHost): Promise<IntegrationSessionProjection> {
+    const session = this.getOrThrow(sessionId);
+    if (session.kind !== "comfyui-workflow" || session.ownerClientId !== owner) throw new Error("comfy_self_check_unavailable");
+    if (session.stage !== "certifying") return this.projection(session);
+    const operation = this.comfySubmissionOf(session);
+    const stopped = this.cancel(session.id, session.revision, owner);
+    if (operation?.remoteTaskId && this.deps.cancelComfy) {
+      await this.deps.cancelComfy(session, operation.remoteTaskId).catch(() => false);
+    }
+    // ComfyUI acknowledges the interrupt request before execution necessarily ends.
+    // Only history or a proven non-submission can settle the receipt.
+    return stopped;
   }
 }
 let singleton: IntegrationSessionService | null = null;

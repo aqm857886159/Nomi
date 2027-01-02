@@ -1221,11 +1221,6 @@
       "count": 1
     }
   },
-  "src/ui/onboarding/IntegrationSelfCheckPanel.tsx": {
-    "one-home/raw-error-on-screen": {
-      "count": 1
-    }
-  },
   "src/ui/onboarding/KnownVendorKeyConnectPage.tsx": {
     "one-home/raw-error-on-screen": {
       "count": 1

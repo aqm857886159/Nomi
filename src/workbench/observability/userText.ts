@@ -30,27 +30,27 @@ function ownText(value: unknown, name: string): string | undefined {
   return typeof text === 'string' ? text : undefined
 }
 
-function shortFailure(error: unknown): string[] {
+function shortFailure(error: unknown): { lines: string[]; preSendRefusal?: boolean } {
   const importFailure = mediaImportFailureMessage(error)
-  if (importFailure) return [importFailure]
+  if (importFailure) return { lines: [importFailure] }
   const message = typeof error === 'string' ? error : ownText(error, 'message') ?? ''
   const code = ownText(error, 'laneCode') ?? ownText(error, 'code')
   const action = toolUserActionHint(code ?? message)
-  if (action) return [uiFailureLocale() === 'en' ? action.en : action.zh]
+  if (action) return { lines: [uiFailureLocale() === 'en' ? action.en : action.zh] }
   for (const keys of [LANE_ERROR_TEXT_KEY, AGENT_TOOL_FAILURE_TEXT_KEY]) {
     const key = ownText(keys, code ?? message)
-    if (key) return [fixedText(key as NoticeKey)]
+    if (key) return { lines: [fixedText(key as NoticeKey)] }
   }
   let problem
   try {
     problem = decideSurfaceProblem(message, { code })
   } catch {
     // 旧诊断可能含损坏的机器码载荷。不能在处理失败时再抛一次，原诊断仍由调用处记录。
-    return []
+    return { lines: [] }
   }
 
   // 未知原话有时会被选作生成卡标题。短提示保留操作本身，已识别的网页媒体错误仍有独立词条。
-  if (problem.kind === 'unknown' && problem.titleKey === 'generationCommon.observability.error.unknown.reason') return []
+  if (problem.kind === 'unknown' && problem.titleKey === 'generationCommon.observability.error.unknown.reason') return { lines: [] }
 
   // 只用分类指定的词条。原文、脚本回话、供应商参数都不能直接作为 i18next 选项。
   const params = { subject: i18n.t('generationCommon.provenance.model') }
@@ -59,17 +59,20 @@ function shortFailure(error: unknown): string[] {
     ? narrateFailureText({ key: problem.reason.key, params })
     : defaults.reason
   // 旧任务在途或等待对账时，只让用户核对结果。不能把普通拒绝的再次生成建议带到扣费未明的操作。
-  if (problem.primary === 'release-regenerate') return [reason, i18n.t(CHECK_RESULT)]
+  if (problem.primary === 'release-regenerate') return { lines: [reason, i18n.t(CHECK_RESULT)] }
+  const preSendRefusal = problem.kind === 'local-refusal' || problem.kind === 'submission-not-sent'
   const hint = 'key' in problem.hint ? narrateFailureText({ key: problem.hint.key }) : defaults.hint
   // 本机处理的长说明指向技术详情，脚本的建议可能整句都是插值。短提示用同一分类的固定动作。
-  if ('text' in problem.hint && !problem.hint.text && problem.kind !== 'submission-unknown') return [reason]
+  if ('text' in problem.hint && !problem.hint.text && problem.kind !== 'submission-unknown') return { lines: [reason], preSendRefusal }
   const useAction = problem.kind === 'local-processing' || problem.primary === 'view-task' || hint.includes('{{')
   const next = useAction ? narrateErrorActionLabel(problem.primary, 'primary') : hint
-  return [reason, next && !next.includes('{{') ? next : i18n.t(CHECK_RESULT)]
+  return { lines: [reason, next && !next.includes('{{') ? next : i18n.t(CHECK_RESULT)], preSendRefusal }
 }
 
 // 「图读不进画布」这个标题只在真读不进时是原因；写不进、盘满是没存下来，只说回执那一句。
-function titleMisstates(operation: NoticeKey, error: unknown): boolean {
+// 「没有拿到生成结果」同样只在真发过请求时才对；发送前就被本机拦下时直接说为什么没发。
+function titleMisstates(operation: NoticeKey, error: unknown, preSendRefusal?: boolean): boolean {
+  if (operation === 'generationCommon.batchPlan.runFailed' && preSendRefusal) return true
   return operation === 'generationCommon.imageToolbar.editFailed' && error instanceof AssetImportError &&
     (error.reason === 'project-not-writable' || error.reason === 'media-write-failed' || error.reason === 'no-disk-space')
 }
@@ -80,8 +83,8 @@ export function userFailureText(
   error: unknown,
   unknownHint: NoticeKey | null = CHECK_RESULT,
 ): UserText {
-  const title = titleMisstates(operation, error) ? '' : fixedText(operation)
-  const detail = shortFailure(error)
+  const { lines: detail, preSendRefusal } = shortFailure(error)
+  const title = titleMisstates(operation, error, preSendRefusal && detail.length > 0) ? '' : fixedText(operation)
   if (!detail.length && unknownHint) detail.push(fixedText(unknownHint))
   const lines = [title, ...detail].filter(Boolean)
   const english = uiFailureLocale() === 'en'

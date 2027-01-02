@@ -130,12 +130,17 @@ export function ComfyuiLocalCard({
     setFeedback(null)
     setBusy(true)
     try {
+      const normalizedAddr = normalizeComfyuiAddressInput(baseUrl)
       const r = await probe()
       // Probe is advisory only. Keep the instance disabled until a workflow
       // canonical run reaches promotion; this prevents save-then-enable.
-      catalog.upsertVendor({ key, enabled: false, baseUrlHint: normalizeComfyuiAddressInput(baseUrl) })
+      catalog.upsertVendor({ key, enabled: false, baseUrlHint: normalizedAddr })
       onChanged()
-      report('verification-required', r.ok ? t('onboardingProviders.comfyWorkflow.awaitingVerification', { name: instanceName || key }) : t('onboardingProviders.comfyLocal.enabledWithoutConnection'), false)
+      if (r.ok) {
+        report('verification-required', t('onboardingProviders.comfyLocal.connectedNeedWorkflow', { name: instanceName || key }), false)
+      } else {
+        report('not-detected', t('onboardingProviders.comfyLocal.notDetectedAtAddress', { address: normalizedAddr }), true)
+      }
     } catch (e) {
       report('enable-failed', e instanceof Error ? e.message : t('onboardingProviders.comfyLocal.enableFailed'))
     } finally {
@@ -275,6 +280,23 @@ export function ComfyuiLocalCard({
     />
   ) : null
 
+  const connectedBanner = health?.ok ? (
+    <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5">
+      <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 mt-0.5 text-workbench-success" />
+      <div className="min-w-0">
+        <div className="text-body-sm font-semibold text-nomi-ink">{t('onboardingProviders.comfyLocal.connected')}{health.version ? <span className="text-nomi-ink-60 font-normal">{t('onboardingProviders.comfyLocal.version', { version: health.version })}</span> : null}</div>
+        <div className="text-caption text-nomi-ink-60 mt-0.5">{translateModelDisplayText(health.summary)}</div>
+        {health.protocol ? (
+          <div className="text-micro text-nomi-ink-40 mt-0.5">
+            {health.protocol === 'enhanced'
+              ? t('onboardingProviders.comfyLocal.protocolEnhanced')
+              : t('onboardingProviders.comfyLocal.protocolCompatibility')}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  ) : null
+
   return (
     <>
     {workflowPage}
@@ -294,6 +316,13 @@ export function ComfyuiLocalCard({
       {!enabled ? (
         <>
           {addrRow}
+          {connectedBanner}
+          {health?.ok ? (
+            <>
+              <ComfyuiTemplateLibrary vendorKey={key} modelLabels={models.map((m) => m.labelZh)} onImported={onChanged} onVerificationRequested={onVerificationRequested} />
+              <ComfyuiPresetSection vendorKey={key} modelLabels={models.map((m) => m.labelZh)} onImported={onChanged} onVerificationRequested={onVerificationRequested} />
+            </>
+          ) : null}
           <ComfyuiWorkflowImportPanel
             vendorKey={key}
             onImported={onChanged}
@@ -327,22 +356,7 @@ export function ComfyuiLocalCard({
         </>
       ) : (
         <>
-          {health?.ok ? (
-            <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5">
-              <IconCircleCheck size={17} className="shrink-0 mt-0.5 text-workbench-success" />
-              <div className="min-w-0">
-                <div className="text-body-sm font-semibold text-nomi-ink">{t('onboardingProviders.comfyLocal.connected')}{health.version ? <span className="text-nomi-ink-60 font-normal">{t('onboardingProviders.comfyLocal.version', { version: health.version })}</span> : null}</div>
-                <div className="text-caption text-nomi-ink-60 mt-0.5">{translateModelDisplayText(health.summary)}</div>
-                {health.protocol ? (
-                  <div className="text-micro text-nomi-ink-40 mt-0.5">
-                    {health.protocol === 'enhanced'
-                      ? t('onboardingProviders.comfyLocal.protocolEnhanced')
-                      : t('onboardingProviders.comfyLocal.protocolCompatibility')}
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : (
+          {connectedBanner ?? (
             <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5">
               <IconAlertTriangle size={17} className="shrink-0 mt-0.5 text-nomi-accent" />
               <div className="min-w-0">

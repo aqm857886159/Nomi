@@ -1,5 +1,6 @@
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { buildWorld } from "../../tests/world";
+import "../catalog/comfyuiLocal";
 import { __catalogReadStatsForTests as stats } from "../catalog/catalogStore";
 import { upsertRendererCatalogVendor } from "../catalog/rendererCatalogMutation";
 import { desktopT } from "../desktopStrings";
@@ -88,4 +89,27 @@ it("冻结连接的两跳均沿用回执，不取实时目录", async () => {
   expect(recovered.result).toMatchObject({ id, status: "succeeded" });
   expect(requests).toEqual([statusGet, outputGet]);
   expect(stats()).toEqual(before);
+});
+
+it("keeps an accepted ComfyUI result with no matching output on the retrieval path", async () => {
+  const comfyTask: CachedTask = {
+    ...task,
+    mapping: {
+      ...mapping, result: undefined,
+      query: { method: "GET", path: "/history/" + id, response_transform: "comfyui-history",
+        response_mapping: { image_url: "image_url", error_message: "error" } },
+    },
+  };
+  const completed = { status: { status_str: "success", completed: true }, outputs: {} };
+  io.json.mockResolvedValueOnce({ unrelated: completed }).mockResolvedValueOnce({ [id]: completed });
+
+  const poll = () => executeTaskQuery(id, comfyTask, undefined, { vendor, model, apiKey: "" });
+  await expect(poll()).resolves.toMatchObject({ result: { id, status: "queued", assets: [] } });
+  const error = await poll().then(() => undefined, (reason: unknown) => reason);
+  expect(matchNomiErrorCode(String(error))).toBe("retrieval-parse");
+  expect(taskCache.get(id)?.providerMeta?.task_id).toBe(id);
+  expect(io.json.mock.calls.map(([, , method, url]) => [method, url])).toEqual([
+    ["GET", vendor.baseUrlHint + "/history/" + id],
+    ["GET", vendor.baseUrlHint + "/history/" + id],
+  ]);
 });

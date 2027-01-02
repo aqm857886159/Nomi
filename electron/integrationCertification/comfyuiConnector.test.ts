@@ -3,6 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { ComfyUiConnector } from "./comfyuiConnector";
 import { CertificationMediaError } from "../providerAdapter/certificationMedia";
+import { comfyHistoryOf } from "./integrationSessionComfyHistory";
+
+const transport = vi.hoisted(() => ({ fetch: vi.fn() }));
+vi.mock("../hardenedFetch", () => ({ hardenedFetch: transport.fetch }));
 
 const apiWorkflow = JSON.stringify({
   "1": { class_type: "LoadImage", inputs: { image: "first.png" } },
@@ -210,5 +214,27 @@ describe("ComfyUiConnector", () => {
     expect(result.promptId).toBe("remote-accepted-1");
     expect(readHistory).toHaveBeenCalledTimes(1);
     expect(promote).toHaveBeenCalledTimes(1);
+  });
+
+  it("claims the video from mixed ComfyUI history without fetching the preview image", async () => {
+    const connector = new ComfyUiConnector();
+    const prepared = connector.prepareWorkflow({ workflowText: apiWorkflow, binding: { outputNodeId: "4", outputKind: "video" } });
+    const endpoint = "http://127.0.0.1:8188";
+    const video = fs.readFileSync(path.join(__dirname, "../providerAdapter/__fixtures__/certification-media/valid.mp4"));
+    transport.fetch.mockImplementation(async (url: string) => {
+      if (url.includes("/history/")) return { bytes: Buffer.from(JSON.stringify({
+        "job-674": { status: { completed: true, status_str: "success" }, outputs: {
+          "3": { images: [{ filename: "preview.png", type: "output" }] },
+          "4": { videos: [{ filename: "clip.mp4", type: "output" }] },
+        } },
+      })), contentType: "application/json" };
+      expect(url).toContain("filename=clip.mp4");
+      return { bytes: video, contentType: "video/mp4" };
+    });
+    const promote = vi.fn();
+    await expect(connector.reconcileProduction(prepared, "job-674", {
+      media: {}, ...comfyHistoryOf(endpoint), expectedKind: "video", promote,
+    })).resolves.toMatchObject({ promptId: "job-674", evidence: [{ kind: "video" }] });
+    expect(promote).toHaveBeenCalledOnce();
   });
 });

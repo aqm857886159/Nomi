@@ -5,6 +5,7 @@ import { createReactTestRenderer } from '../../workbench/ai/v4/testReactRenderer
 import { useIntegrationHandoffNavigation, useIntegrationHandoffs } from './useOnboardingDrawerCatalog'
 import { createModelSettingsNavigation, currentModelSettingsPage } from './modelSettingsNavigation'
 import { IntegrationSelfCheckPanel } from './IntegrationSelfCheckPanel'
+import { COMFY_RECOVERY_REASONS } from '../../../electron/shared/integrationContract'
 
 // Keep the real page shell and observe the design buttons' public props before Mantine styling.
 vi.mock('../../design', () => ({
@@ -33,11 +34,13 @@ afterEach(() => {
 
 async function mount(load = async () => ready, requests: typeof handoff[] = [handoff]) {
   const ack = vi.fn(async (_id: string) => ({ ok: true }))
-  const start = vi.fn(async (): Promise<unknown> => failed)
+  const start = vi.fn(async (_payload?: Record<string, unknown>): Promise<unknown> => failed)
+  const stop = vi.fn(async (): Promise<unknown> => ({ ...workflow, revision: 4, stage: 'cancelled' }))
   const onBack = vi.fn()
   const onDone = vi.fn()
   const onboarding = {
     integrationSessionGet: load, integrationSessionStartSelfCheck: start, integrationHandoffAck: ack,
+    integrationSessionStopComfySelfCheck: stop,
     integrationHandoffList: async () => requests,
   }
   vi.stubGlobal('window', { nomiDesktop: { onboarding } })
@@ -70,12 +73,16 @@ async function mount(load = async () => ready, requests: typeof handoff[] = [han
     await flush()
   }
   const shows = (text: string) => nodes.some((node) => node.props.children === text)
-  return { ack, start, onBack, onDone, find, click, flush, shows }
+  const hasUsableAction = () => nodes.some(({ props }) => typeof props.onClick === 'function'
+    && props.disabled !== true && [back, startButton, secondaryButton, 'data-self-check-view-previous'].some((attr) => props[attr] === true))
+  const actionButtons = () => nodes.filter(({ props }) => [startButton, secondaryButton].some((attr) => props[attr] === true))
+  return { ack, start, stop, onBack, onDone, find, click, flush, shows, hasUsableAction, actionButtons }
 }
 
 const header = 'data-model-settings-back'
 const back = 'data-self-check-back'
 const startButton = 'data-self-check-start'
+const secondaryButton = 'data-self-check-secondary'
 
 describe('integration self-check exit', () => {
   it('carries the saved connection and only an acknowledged ready revision when returning to edit', async () => {
@@ -139,7 +146,7 @@ describe('integration self-check exit', () => {
       expect(onDone).not.toHaveBeenCalled()
       expect(find(startButton).disabled).toBe(true)
       expect(find(back).disabled).toBe(false)
-      expect(find('role', 'alert').children).toBeTruthy()
+      expect(state === 'cancelled' ? find('role', 'status').children : find('role', 'alert').children).toBeTruthy()
     }
   })
 
@@ -151,6 +158,119 @@ describe('integration self-check exit', () => {
     expect(find(header)).toMatchObject({ disabled: false, 'aria-label': i18n.t('modelSetup.integrationSelfCheckBack') })
     expect(find(back)).toMatchObject({ disabled: false, variant: 'subtle' })
     expect(find(startButton)).toMatchObject({ disabled: false, variant: 'filled' })
+  })
+
+  it.each([
+    ['comfy_certification_recovery_required', 'integrationComfyRetrieve'],
+    ['comfy_previous_import_failed', 'integrationComfySaveAgain'],
+  ])('only requests receipt recovery after a restarted self-check (%s)', async (code, label) => {
+    const token = code === 'comfy_previous_import_failed' ? { comfyRecoveryToken: 'opaque-receipt' } : {}
+    const paused = { ...workflow, revision: 3, blockingReason: { code }, ...token }
+    const { start, click, shows } = await mount(async () => paused)
+    expect(shows(i18n.t(`modelSetup.${label}`))).toBe(true)
+    start.mockResolvedValueOnce(paused)
+    await click(startButton)
+    expect(start).toHaveBeenCalledExactlyOnceWith({
+      sessionId: handoff.sessionId, expectedRevision: 3, recoverComfyOnly: true, ...token,
+    })
+  })
+
+  it.each(COMFY_RECOVERY_REASONS)('offers a continue or retry button for %s except while running', async (code) => {
+    const { actionButtons, click, start } = await mount(async () => ({
+      ...workflow, blockingReason: { code }, previousComfyBaseUrl: 'http://127.0.0.1:8189', comfyRecoveryToken: 'current-offer',
+    }))
+    const buttons = actionButtons()
+    expect(buttons.length).toBeGreaterThanOrEqual(1)
+    expect(buttons.length).toBeLessThanOrEqual(2)
+    if (code === 'comfy_previous_running') {
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0].props.children).toBe(i18n.t('modelSetup.integrationComfyRetrieve'))
+      await click(startButton)
+      expect(start).toHaveBeenCalledExactlyOnceWith({
+        sessionId: handoff.sessionId, expectedRevision: 2, recoverComfyOnly: true, comfyRecoveryToken: 'current-offer',
+      })
+      return
+    }
+    const continueLabels = new Set<string>([
+      String(i18n.t('modelSetup.integrationSelfCheckAction')),
+      String(i18n.t('modelSetup.integrationComfyConfirmLocalRetry')),
+      String(i18n.t('modelSetup.integrationComfyConfirmRetry')),
+    ])
+    const forward = buttons.find(({ props }) => continueLabels.has(String(props.children)))
+    expect(forward, `${code} must expose a continue or retry button`).toBeDefined()
+    expect(forward!.props.disabled).toBe(false)
+    await click(forward!.props[secondaryButton] === true ? secondaryButton : startButton)
+    expect(start).toHaveBeenCalledOnce()
+    expect(start.mock.calls[0][0]).not.toMatchObject({ recoverComfyOnly: true })
+  })
+
+  it('enables Start once the original result is accounted for', async () => {
+    const { find, click, start } = await mount(async () => ({
+      ...workflow, blockingReason: { code: 'comfy_previous_finished' },
+    }))
+    expect(find(startButton).children).toBe(i18n.t('modelSetup.integrationSelfCheckAction'))
+    await click(startButton)
+    expect(start).toHaveBeenCalledExactlyOnceWith({ sessionId: handoff.sessionId, expectedRevision: 2 })
+  })
+
+  it('offers a retry without another charge warning when the workflow is proven local', async () => {
+    const { find, click, start } = await mount(async () => ({
+      ...workflow, blockingReason: { code: 'comfy_previous_not_found_local' }, comfyRecoveryToken: 'current-offer',
+    }))
+    expect(find(startButton).children).toBe(i18n.t('modelSetup.integrationComfyConfirmLocalRetry'))
+    await click(startButton)
+    expect(start).toHaveBeenCalledExactlyOnceWith({
+      sessionId: handoff.sessionId, expectedRevision: 2, confirmComfyRetry: true, comfyRecoveryToken: 'current-offer',
+    })
+  })
+
+  it('opens the original ComfyUI after the connection address changes', async () => {
+    const previousComfyBaseUrl = 'http://127.0.0.1:8189'
+    const { find, shows, start } = await mount(async () => ({
+      ...workflow, revision: 3, blockingReason: { code: 'comfy_previous_connection_changed' }, previousComfyBaseUrl,
+    }))
+    const open = vi.fn()
+    window.open = open
+    expect(shows(i18n.t('modelSetup.integrationComfyPreviousConnectionUnknown'))).toBe(true)
+    expect(shows(i18n.t('modelSetup.integrationComfySaveAgain'))).toBe(false)
+    const view = find('data-self-check-view-previous')
+    const label = i18n.t('modelSetup.integrationComfyOpenResults')
+    expect(view).toMatchObject({ 'aria-label': label, title: label })
+    const openPrevious = view.onClick as () => void
+    openPrevious()
+    expect(open).toHaveBeenCalledExactlyOnceWith(previousComfyBaseUrl, '_blank', 'noopener')
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes a completed unsaved result from a task whose outcome was never seen', async () => {
+    const { find, shows, click, start } = await mount(async () => ({
+      ...workflow, previousResultCompleted: true, comfyRecoveryToken: 'confirmed-miss', comfyRetryBilling: 'local',
+      blockingReason: { code: 'comfy_previous_result_unavailable' },
+    }))
+    expect(shows(i18n.t('modelSetup.integrationComfyCompletedMissing'))).toBe(true)
+    expect(find(startButton).children).toBe(i18n.t('modelSetup.integrationComfySaveAgain'))
+    expect(find(secondaryButton).children).toBe(i18n.t('modelSetup.integrationComfyConfirmLocalRetry'))
+    expect(find('data-self-check-view-previous').onClick).toBeTypeOf('function')
+    await click(secondaryButton)
+    expect(start).toHaveBeenCalledExactlyOnceWith({
+      sessionId: handoff.sessionId, expectedRevision: 2, confirmComfyRetry: true, comfyRecoveryToken: 'confirmed-miss',
+    })
+  })
+
+  it('shows the saved success when reopened after session recovery', async () => {
+    const { shows, start } = await mount(async () => ({ ...workflow, revision: 3, stage: 'completed' }))
+    expect(shows(i18n.t('modelSetup.integrationComfyRecovered'))).toBe(true)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('can stop the original self-check when reopened while it is running', async () => {
+    const { click, stop, start, ack, shows } = await mount(async () => ({ ...workflow, revision: 3, stage: 'certifying' }))
+    expect(shows(i18n.t('modelSetup.integrationWorkflowRunning'))).toBe(true)
+    await click('data-self-check-stop')
+    expect(stop).toHaveBeenCalledExactlyOnceWith(handoff.sessionId)
+    expect(start).not.toHaveBeenCalled()
+    expect(ack).not.toHaveBeenCalled()
+    expect(shows(i18n.t('modelSetup.integrationComfyStopped'))).toBe(true)
   })
 
   it('keeps failure visible, stops stale retries and returns to the workflow only after ack', async () => {

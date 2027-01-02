@@ -116,4 +116,16 @@ describe.each(['zh-CN', 'en'] as const)('操作失败的短提示（%s）', (loc
     expect(refused).not.toContain(i18n.t('generationCommon.error.technicalDetails'))
     expect(refused).not.toMatch(/Idempotency|technical details|http/i)
   })
+
+  it('发送前因项目不可用被拦下时直说项目不可用，不说没拿到生成结果或先核对结果', async () => {
+    await i18n.changeLanguage(locale)
+    const err = new Error(encodeStructuredErrorMessage(
+      { code: 'project_unavailable', reason: 'project_unavailable' },
+      'Project is unavailable: proj-1',
+    ))
+    const text = userFailureText('generationCommon.batchPlan.runFailed', err)
+    expect(text).toContain(i18n.t('generationCommon.production.canvasLanding.actionFailure.projectUnavailable'))
+    expect(text).not.toContain(i18n.t('generationCommon.batchPlan.runFailed'))
+    expect(text).not.toContain(i18n.t(check))
+  })
 })

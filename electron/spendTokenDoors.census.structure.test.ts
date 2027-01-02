@@ -31,7 +31,7 @@ describe("付费口普查", () => {
 
   it("自己发得出付费调用的口都只认 Run，各点名一份测试；渲染层只剩一扇门", () => {
     const paid = [EXTRACTION_RUN, "write|electron/capabilityCore/modelOnboarding/tryModel.ts|runTask",
-      "write|electron/integrationCertification/integrationSession.ts|runTask", "write|electron/video/deconstructSpend.ts|runTask",
+      "write|electron/integrationCertification/integrationSessionRuntimeInstall.ts|runTask", "write|electron/video/deconstructSpend.ts|runTask",
       "write|electron/video/understanding.ts|runTask"];
     for (const id of paid) {
       expect(SPEND_TOKEN_DOORS.find((row) => row.door === id)).toMatchObject({ role: "run-approved", test: expect.any(String) });

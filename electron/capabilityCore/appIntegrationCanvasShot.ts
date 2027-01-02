@@ -23,26 +23,23 @@
  * 设计卡：docs/plan/2026-10-05-engine-convergence-cut1-step12-design-card.md、docs/plan/2026-10-05-engine-convergence-cut1-step34-design-card.md。
  */
 import { cancelledProviderQueue, queuedForProvider } from "../shared/productionShotJobs";
-import { readCanvasNodeScopeFromRecord, type CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
+import type { CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { setImmediate as yieldToMain } from "node:timers/promises";
-import { isDeepStrictEqual } from "node:util";
 import { createCanvasShotSubmitter, type CanvasShotDispatch } from "./canvasDerivedSubmission";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import type { DirectorPreviewSpendBlockReason } from "../shared/director/directorPreviewStatus";
 import { logWarn } from "../logging/logger";
 import type { ApprovalReceiptAuthority } from "./approvalReceipt";
-import { canvasProviderId, canvasResult } from "./canvasTransportProvider";
+import { canvasResult } from "./canvasTransportProvider";
 import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
 import { blockingReason, failedResult, latestJob, readyArtifacts, queuedProviderResult, readImmediatePollResult, readSettledCanvasResult, stoppedInQueueResult, unretrievedJob } from "./canvasShotResult";
 import { createCanvasStop } from "./canvasStop";
 import { createCanvasShotRelease, createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { ApprovedRequest, ApprovedRequestFill } from "../shared/canvas/approvedRequest";
-import { assertCanvasPrice, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
+import { assertCanvasPrice, checkComfyCanvasSpend, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
 import { modelKeyOf } from "./canvasShotApproval";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
-import { freezeCanvasExecutionContract } from "./executionContract";
 import type { GenerationProvider } from "./generationRuntimeAdapter";
-import { mainProcessGateApproval } from "./runOwnedGenerationGateAuthority";
 import {
   canvasRunIdFor,
   attachedCanvasRunId,
@@ -50,7 +47,6 @@ import {
   markCanvasRunSettled,
   openCanvasRuns,
 } from "../productionRun/canvasShotRunIndex";
-import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { notSentIfOccupied, SubmissionReconciliationRequiredError } from "../productionRun/submissionOutbox";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import type { ProductionRunService } from "../productionRun/productionRunService";
@@ -99,8 +95,8 @@ export type CanvasShotDispatchInput = CanvasShotSubmitOrigin & CanvasWireRequest
 export type CanvasShotSubmitInput = CanvasShotDispatchInput | (CanvasShotSubmitOrigin & { fill: ApprovedRequestFill });
 
 /** 交给画布的那一镜来自哪个制作 Run 的哪一镜（Agent 那一次出价：卡上点了「生成」/「直接生成」档的策略）。 */
-import { boundShotOf, claimBoundProductionShot, closeExpiredProviderQueue, createCanvasConsentLifecycle, createCanvasProviderQueueResumer, createCanvasRunHandoff, decisionFor, dispatchScopeHash, executeOnRun, handOverFailureOf, handOverLinkOf, settleFromRun, withCanvasScopeGuard, writeBackHandOver, type CanvasHandOverLink } from "./canvasShotHandover";
-import { canvasCandidate, canvasPolicy, consentedDraft, listRecoverableCanvasRuns, readCanvasProjectIdentity, withdrawQueuedHandOversImpl, withdrawnDraft } from "./canvasShotRunApi";
+import { appendCanvasApproval, boundShotOf, claimBoundProductionShot, closeExpiredProviderQueue, createCanvasConsentLifecycle, createCanvasProviderQueueResumer, createCanvasRunHandoff, executeOnRun, handOverFailureOf, handOverLinkOf, prepareCanvasDispatchDraft, settleFromRun, withCanvasScopeGuard, writeBackHandOver, type CanvasHandOverLink } from "./canvasShotHandover";
+import { consentedDraft, listRecoverableCanvasRuns, readCanvasProjectIdentity, withdrawQueuedHandOversImpl, withdrawnDraft } from "./canvasShotRunApi";
 
 export type { CanvasHandOverLink } from "./canvasShotHandover";
 
@@ -252,11 +248,12 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     onQueued: () => void,
     approvedPrice?: AgreedPrice,
   ): Promise<CanvasTaskResult> {
-    const { projectId, nodeId, vendor, request } = input;
+    const { projectId, nodeId, request } = input;
     // 交给画布的那一镜：这个画布 Run 的来历里记着它替哪个制作 Run 的哪一镜交；节点请求里绑着的那一镜必须就是它。
     const link = handOverLinkOf(consented);
     const nodeKey = `${projectId}\u0000${nodeId}`;
     let ownsNode = false;
+    const isCurrentNodeRun = () => nodesInFlight.get(nodeKey)?.has(runId) === true;
     let returnedQueueHandle = false;
     let wroteBack = false;
     let reachedSubmission = false; // 进了提交出口之前，文件被占着的失败一律是「没发出去」
@@ -274,7 +271,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     // 交给画布的那一镜按「没发出去」写回它那一笔——不会停在「正在发出」，回合也不会白等。
     try {
       const project = identity(projectId);
-      const { lease, record, projectRoot } = project;
+      const { record, projectRoot } = project;
       const bound = boundShotOf(request.extras);
       if (consented?.origin.nodeId && consented.origin.nodeId !== nodeId)
         throw coded(`canvas_consent_node_mismatch: ${runId}`, "canvas_consent_node_mismatch", "node_mismatch");
@@ -287,90 +284,27 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       ownsNode = true;
       const block = await deps.previewBlock(projectId, nodeId);
       if (block) throw coded(`director_preview_blocked: ${block}`, "director_preview_blocked", block);
+      const comfyApproval = await checkComfyCanvasSpend(input, deps.quote, consented ? approvedPrice : undefined);
+      if (comfyApproval && (!comfyApproval.confirmed || !isCurrentNodeRun())) {
+        withdrawConsent(projectId, runId, { outcome: "withdrawn", by: "stopped" });
+        return { id: runId, kind: request.kind, status: "failed", assets: [], raw: {}, error: "cancelled", stoppedInQueue: true };
+      }
       claimBoundProductionShot({ projectId, bound: link ?? bound, canvasRunId: runId, executeOn, now });
-      const providerId = canvasProviderId(vendor);
-      const modelKey = modelKeyOf(request);
       // An acknowledgement during preview has already handed this Run away.
-      if (nodesInFlight.get(nodeKey)?.has(runId)) {
+      if (isCurrentNodeRun()) {
         markCanvasRunOpen(projectRoot, runId, nodeId);
         leases.set(runId, { projectId, senderId: input.senderId, touchedAt: Date.now() });
       }
       consents.delete(runId);
       const issuedAt = now();
-      const commands: Array<Omit<RunCommand, "expectedRevision">> = [];
-      let run: ProductionRun;
-      let candidate = canvasCandidate(runId, vendor, modelKey, request, 1);
-      if (consented) {
-        run = consented;
-        const approved = consented.generationPlan!.candidate;
-        // 草稿里就是点头的那一份；只有占位换成了上一步的产物时才改一版，改完的那一版跟着封。
-        const landed = !isDeepStrictEqual(approved.parameters, candidate.parameters);
-        candidate = { ...candidate, revision: approved.revision + (landed ? 1 : 0) };
-        if (landed) {
-          const { candidateId: _id, revision: _revision, ...patch } = candidate;
-          commands.push({ commandId: `canvas-shot-fill:${runId}`, type: "generation.patch", payload: { patch }, issuedAt });
-        }
-      } else {
-        run = deps.service.createGenerationDraft({
-          operationId: runId,
-          projectId,
-          origin: { host: "canvas", nodeId },
-          candidate,
-          cardHidden: !approvedPrice,
-          policy: canvasPolicy(providerId, modelKey),
-        });
-        // 新单的草稿已耐久，交还一轮主线程，节点仍由这一笔持有。
-        await yieldToMain();
-      }
-      const scope = readCanvasNodeScopeFromRecord(record, nodeId);
-      const snapshot = input.scopeSnapshot || (scope.status === "present" ? scope.snapshot : undefined);
-      if (snapshot) candidate = { ...candidate, parameters: { ...candidate.parameters, dispatchScopeHash: dispatchScopeHash(snapshot) } };
+      const draft = prepareCanvasDispatchDraft(input, runId, consented, deps.service, approvedPrice, issuedAt);
+      let { run } = draft;
+      const { commands } = draft;
+      // 新单的草稿已耐久，交还一轮主线程，节点仍由这一笔持有。
+      if (!consented) await yieldToMain();
       const providers = selectProviders();
-      const contract = freezeCanvasExecutionContract(candidate);
-      const sealed = { ...candidate, sealedContractHash: contract.contractHash };
-      // 就是随后原样交给 runTask 的那一份请求（运行时认它的形状；种类价目主人认不得的，报价是 null = 估不出）。
-      const current = quoteOf(input);
-      // 预演等待过后，不能拿新价替那次点头。未知价仍按既有规则报价。
-      if (consented || approvedPrice) assertCanvasPrice(approvedPrice, current);
-      const price = approvedPrice?.known ? approvedPrice : current;
-      const { shown: shownPrice } = approvedPrice ?? current;
-      // 授权按「冻住之后」的那一份候选算；计划版本、已有的尝试、门数与草稿相同（改候选不动它们）。
-      const authorization = prepareProductionGenerationAuthorization({
-        lease,
-        projectRevision: record.revision,
-        run: { ...run, generationPlan: { ...run.generationPlan!, candidate: sealed } },
-        operation: { operationId: runId, projectId, candidate: sealed, planVersion: run.planVersion },
-        contract,
-        providers,
-        resolveShotPrice: () => price,
-        now: issuedAt,
-      });
-      commands.push({
-        commandId: `generation.seal:${runId}:v${run.planVersion}:${contract.contractHash}`,
-        type: "generation.seal",
-        payload: { contract, authorization, ...(shownPrice ? { shownPrice } : {}) },
-        issuedAt,
-      });
-      // 这一下 IPC 就是批准：主进程按发起它的那个窗口铸手势收据（不弹卡，09-25 拍板）；「直接生成」档交给画布的那一镜按策略铸。
-      // 批的就是信封里冻住的这一份。
-      commands.push(
-        mainProcessGateApproval({
-          receipts: deps.receipts,
-          lease,
-          operationId: runId,
-          authorization,
-          decision: decisionFor({
-            projectId,
-            link,
-            canvasRunId: runId,
-            gesture: input.gesture,
-            readRun: repository().read,
-          }),
-          display: { model: modelKey },
-          commandPrefix: "canvas-shot",
-          issuedAt,
-        }),
-      );
+      appendCanvasApproval(input, draft, { project, providers, receipts: deps.receipts, readRun: repository().read,
+        issuedAt, current: quoteOf(input), approvedPrice, comfyPrice: comfyApproval?.price, consented: Boolean(consented), link });
       // 先落节点、再发请求：画布节点发起的 Run，来源节点就是它的落点（origin.nodeId）——与制作流程同一个准入点。
       // 封、批之前就问：没有来源节点的（升级前留下的同意草稿）什么都不写、不交，画布那头按「没交」收尾。
       const admission = (
@@ -437,7 +371,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         raw: {},
       };
       // 交的那一刻就有结论（同步出图 / 缓存命中）：渲染层不会再来查，这里当场收进 Run。
-      if (returnedQueueHandle && !leases.has(runId) && nodesInFlight.get(nodeKey)?.has(runId)) observe(submission, projectId, runId);
+      if (returnedQueueHandle && !leases.has(runId) && isCurrentNodeRun()) observe(submission, projectId, runId);
       if (!returnedQueueHandle && isTerminalTaskStatus(receipt.status)) return await pollRun(projectId, runId, request.kind);
       return receipt;
     } catch (error) {
@@ -448,7 +382,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       if (!wroteBack) recordSettlement(error);
       throw reachedSubmission ? error : notSentIfOccupied(error);
     } finally {
-      const handedOff = ownsNode && !nodesInFlight.get(nodeKey)?.has(runId);
+      const handedOff = ownsNode && !isCurrentNodeRun();
       // 只放自己占的那一格：同节点在途被拒的那一下没占过它，放了会把正在交的那一笔的占位一起抹掉。
       if (ownsNode) {
         nodesInFlight.get(nodeKey)?.delete(runId);

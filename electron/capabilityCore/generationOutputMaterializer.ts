@@ -360,6 +360,6 @@ export function profileMediaTaskResult(input: {
 /** Normalize the accepted provider identity; the local fallback is never written into provider metadata. */
 export function profileResponseReceipt(input: { response: unknown; operation: HttpOperation; taskIdFallback: string; vendor?: Vendor }): { response: unknown; taskId: string; providerMeta: JsonRecord; responseMapping: JsonRecord | null } {
   const { operation, taskIdFallback: fallback } = input;
-  const response = applyResponseTransform(operation.response_transform, input.response, { baseUrl: String(input.vendor?.baseUrlHint || "") });
+  const response = applyResponseTransform(operation.response_transform, input.response, { baseUrl: String(input.vendor?.baseUrlHint || ""), taskId: fallback });
   return { response, ...profileAcceptanceIdentity(response, operation, fallback) };
 }

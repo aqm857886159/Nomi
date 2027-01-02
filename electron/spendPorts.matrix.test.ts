@@ -10,14 +10,17 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTes
 import { reply, startTextUpstream } from "../tests/fixtures/textTasks/textUpstream";
 import { buildWorld, type WorldSpec } from "../tests/world";
 import { setMainWindow } from "./appWindowRegistry";
+import { quoteSpendLine } from "./ai/onboarding/vendorPricePreview";
 import { registerBrowserPromptExtractionIpc } from "./browser/prompt/browserPromptExtractionRun";
+import { CANVAS_TEST_PROJECT, canvasTestRequest, setupCanvasShots } from "./capabilityCore/canvasShotTestUtils";
+import { lazyCanvasTransport } from "./capabilityCore/canvasTransportProvider";
 import { tryModel } from "./capabilityCore/modelOnboarding/tryModel";
 import { CAPABILITY_APPLY_READY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL, RendererUnavailableError, setRendererTarget } from "./capabilityCore/rendererBridge";
 import { readCatalog } from "./catalog/catalogStore";
 import { COMFYUI_VENDOR_KEY } from "./catalog/types";
 import { candidateLineageMeta, stagedVendorKey } from "./catalog/stagedVendorIdentity";
-import { createRuntimeIntegrationSessionService } from "./integrationCertification/integrationSession";
-import { integrationSessionRuntimeDependencies } from "./integrationCertification/integrationSessionRuntimeInstall";
+import { _resetComfyObjectInfoCacheForTest, fetchComfyuiObjectInfoIndex } from "./comfyuiObjectInfo";
+import { createRuntimeIntegrationSessionService, integrationSessionRuntimeDependencies } from "./integrationCertification/integrationSessionRuntimeInstall";
 import { OperationLedger } from "./integrationCertification/operationLedger";
 import { runtimeBridge } from "./preload/runtimeBridge";
 import { createProductionRunRepository } from "./productionRun/productionRunRepository";
@@ -25,9 +28,15 @@ import { createSubmissionIntent } from "./productionRun/submissionIntent";
 import * as runtime from "./runtime";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "./shared/contracts/browserPromptExtraction";
 import { UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "./shared/contracts/modelTrialSpend";
+import { agreedPriceOf } from "./shared/contracts/vendorCharge";
 import { registerTaskIpcHandlers } from "./tasks/taskIpcHandlers";
 
 type Handler = (event: unknown, payload: unknown) => unknown;
+vi.mock("./logging/logFiles", async (load) => ({
+  ...await load<typeof import("./logging/logFiles")>(),
+  createLogFileSink: () => ({ append() {} }),
+}));
+
 const ipc = vi.hoisted(() => ({
   handles: new Map<string, Handler>(),
   listeners: new Map<string, Handler>(),
@@ -52,13 +61,16 @@ type Answer = "yes" | "no" | "close";
 let answer: Answer;
 let disconnect: boolean;
 let expectedOrigin: string;
+let objectInfo: Record<string, unknown> | undefined;
+let canvasRuns: ReturnType<typeof setupCanvasShots>["runs"] | undefined;
 const cards: string[] = [];
-const frame = { routingId: 1, url: "file:///app/index.html" };
+const frame = { routingId: 1, url: "file:///app/index.html", origin: "app://nomi" };
 const sender = {
   id: 42, mainFrame: frame, getURL: () => frame.url, isDestroyed: () => false,
+  once() {},
   send(channel: string, message: { id: number; op: string; payload: { intent: string } }) {
     expect([channel, message.op]).toEqual(["nomi:capability:apply", "spend.confirm"]);
-    expect(upstream.requests, "确认前已派发").toHaveLength(0);
+    expect(upstream.requests.filter(({ method }) => method === "POST"), "确认前已派发").toHaveLength(0);
     cards.push(message.payload.intent);
     queueMicrotask(() => {
       if (answer === "close") return setRendererTarget(null);
@@ -82,25 +94,28 @@ function configure(catalog?: WorldSpec["catalog"]) {
   return world.settingsDir;
 }
 
-function configureImages(vendorKey: string, baseUrlHint: string) {
+function configureImages(vendorKey: string, baseUrlHint: string, graph?: Record<string, { class_type: string; inputs: Record<string, unknown> }>) {
   const staged = vendorKey === stagedKey;
   const enabled = !staged;
   const vendor = { key: vendorKey, name: vendorKey, baseUrlHint, authType: "none" as const, enabled };
   const root = configure({
     vendors: staged ? [
-      { ...vendor, key: COMFYUI_VENDOR_KEY },
+      { ...vendor, key: COMFYUI_VENDOR_KEY, enabled: Boolean(graph) },
       { ...vendor, meta: candidateLineageMeta({
         vendorKey, isolated: true, revisionId, sourceVendorKey: COMFYUI_VENDOR_KEY, rootVendorKey: COMFYUI_VENDOR_KEY,
         supersededVendorKeys: [], modelPredecessors: {},
       }) },
     ] : [vendor],
     models: [{ vendorKey, modelKey, labelZh: modelKey, kind: "image", enabled,
-      ...(staged ? { meta: { adapter: { state: "testing", runId: revisionId } } } : {}) }],
-    mappings: [{ vendorKey, modelKey, id: "mapping", name: "image", taskKind: "text_to_image", enabled,
-      create: { method: "POST", path: vendorKey === "example" ? "/jobs" : "/prompt", body: { prompt: "{{request.prompt}}" },
+      ...(staged ? { meta: { adapter: { state: "testing", runId: revisionId } } } : {}) },
+      ...(staged && graph ? [{ vendorKey: COMFYUI_VENDOR_KEY, modelKey, labelZh: modelKey, kind: "image" as const, enabled: true }] : [])],
+    mappings: (staged && graph ? [vendorKey, COMFYUI_VENDOR_KEY] : [vendorKey]).map(key => ({
+      vendorKey: key, modelKey, id: `mapping-${key}`, name: "image", taskKind: "text_to_image", enabled: key === vendorKey ? enabled : true,
+      create: { method: "POST", path: vendorKey === "example" ? "/jobs" : "/prompt", body: { prompt: graph || "{{request.prompt}}" },
+        ...(graph ? { request_transform: "comfyui-prompt" } : {}),
         response_mapping: { task_id: "id", status: "status", image_url: "image.url" } },
       query: { method: "GET", path: "/jobs/{{providerMeta.task_id}}" },
-    }],
+    })),
   });
   const configured = readCatalog().vendors.find((vendor) => vendor.key === vendorKey);
   // 目录写入时会把空字符串规范化成 null，实际报价和派发都读这个值。
@@ -111,9 +126,18 @@ function configureImages(vendorKey: string, baseUrlHint: string) {
 
 beforeAll(async () => {
   registerBrowserPromptExtractionIpc(async () => runtime);
-  registerTaskIpcHandlers(async () => runtime, async () => { throw new Error("unexpected canvas call"); });
+  registerTaskIpcHandlers(async () => runtime, async () => {
+    const runs = canvasRuns;
+    if (!runs) throw new Error("unexpected canvas call");
+    return {
+      canvasOpenRuns: runs.canvasOpenRuns, decideCanvasResend: runs.resend.decideResend,
+      consentCanvasShots: runs.consent, submitCanvasShot: runs.submit, pollCanvasShot: runs.poll,
+      releaseCanvasShot: runs.release, withdrawCanvasShots: runs.withdraw, releaseCanvasShotSender: runs.releaseSender,
+    };
+  });
   upstream = await startTextUpstream("openai-compatible", ({ path }, index) => {
     if (path === "/v1/chat/completions") return reply.text("A harbor at dawn");
+    if (path === "/object_info") return reply.http(objectInfo ? 200 : 503, objectInfo || {});
     if (disconnect) return reply.reset();
     if (path === "/prompt") return reply.http(200, { id: `workflow-${index}`, status: "succeeded", image: { url: png } });
     return reply.http(200, { id: `job-${index}`, status: "queued" });
@@ -133,12 +157,16 @@ beforeEach(() => {
   expectedOrigin = upstream.origin;
   answer = "yes";
   disconnect = false;
+  objectInfo = undefined;
+  canvasRuns = undefined;
   cards.length = upstream.requests.length = 0;
 });
 afterEach(() => {
   setRendererTarget(null);
   setMainWindow(null);
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  _resetComfyObjectInfoCacheForTest();
 });
 afterAll(() => upstream?.close());
 
@@ -146,7 +174,7 @@ function check(label: string, intents: string[], posts: string[]) {
   const received = upstream.requests.map(({ method, path }) => `${method} ${path}`);
   console.info(label, JSON.stringify({ cards: cards.length, intents: cards, requests: received.length, received }));
   expect(cards).toEqual(intents);
-  expect(received).toEqual(posts.map((path) => `POST ${path}`));
+  expect(received.filter((request) => request !== "GET /object_info")).toEqual(posts.map((path) => `POST ${path}`));
   cards.length = upstream.requests.length = 0;
 }
 
@@ -184,8 +212,64 @@ describe("付费入口对照", () => {
     const workflow = service.submitWorkflow(session.id, session.revision, host, graph, { outputNodeId: "1", outputKind: "image" });
     const ready = service.resolveInput(session.id, workflow.revision, host, {});
     const result = await service.start(session.id, ready.revision, host, "one-attempt");
-    check(`认证 baseUrlHint=${JSON.stringify(baseUrlHint)}`, [], ["/prompt"]);
     expect(result.stage, JSON.stringify(result)).toBe("completed");
+    check(`认证 baseUrlHint=${JSON.stringify(baseUrlHint)}`, [], ["/prompt"]);
+  });
+
+  it.each([
+    { label: "built-in", base: loopback, node: "SaveImage", definition: { python_module: "nodes" }, paid: false },
+    { label: "custom", base: loopback, node: "CustomSave", definition: { python_module: "custom_nodes.save" }, paid: false },
+    { label: "LAN", base: lan, node: "SaveImage", definition: { python_module: "nodes" }, paid: false },
+    { label: "Partner", base: lan, node: "PartnerImage", definition: { api_node: true }, paid: true },
+  ])("first ComfyUI canvas send and certification read the $label price facts", async ({ label, base, node, definition, paid }) => {
+    const graph = { "1": { class_type: node, inputs: { filename_prefix: "result" } } };
+    const root = configureImages(stagedKey, base, graph);
+    objectInfo = { [node]: definition };
+    const connectedAt = Date.now();
+    await fetchComfyuiObjectInfoIndex(base);
+    canvasRuns = setupCanvasShots({ vendorKey: COMFYUI_VENDOR_KEY, transport: lazyCanvasTransport(),
+      quote: (input) => agreedPriceOf(quoteSpendLine(input, readCatalog("shared")).price) }).runs;
+    const event = { sender, senderFrame: frame };
+    const run = ipc.handles.get("nomi:tasks:canvas-submit")!;
+    let attempt = 0;
+    const canvasSend = async (decision: "yes" | "no") => {
+      answer = decision;
+      const nodeId = `canvas-${++attempt}`;
+      const runRecordId = `click-${attempt}`;
+      const payload = {
+        projectId: CANVAS_TEST_PROJECT, nodeId, runRecordId, vendor: COMFYUI_VENDOR_KEY,
+        request: canvasTestRequest(nodeId, "generate", { modelKey, idempotencyKey: runRecordId }),
+      };
+      const result = await run(event, payload);
+      const declined = paid && decision === "no";
+      check(`${label} canvas ↑ ${decision}`, paid ? ["generation"] : [], declined ? [] : ["/prompt"]);
+      if (declined) expect(result).toMatchObject({ stoppedInQueue: true });
+      else {
+        await run(event, payload);
+        check(`${label} canvas ↑ replay`, [], []);
+      }
+    };
+    await canvasSend(paid ? "no" : "yes");
+    vi.setSystemTime(connectedAt + 120_000);
+    objectInfo = undefined;
+    await canvasSend("yes");
+
+    answer = paid ? "no" : "yes";
+    const service = createRuntimeIntegrationSessionService({
+      ...integrationSessionRuntimeDependencies(),
+      filePath: path.join(root, "sessions.json"), comfyOperationLedger: new OperationLedger(path.join(root, "operations.json")),
+      certification: {
+        analyzeComfyWorkflow: async () => ({ ok: true, analysis: {} }),
+        stageComfyWorkflow: () => ({ vendorKey: stagedKey, revisionId, modelKey, taskKind: "text_to_image" }),
+        prepareComfyWorkflow: () => ({ binding: { images: [] } }),
+      } as never,
+    });
+    const session = service.begin({ kind: "comfyui-workflow", name: "Workflow", baseUrl: base }, "codex");
+    const workflow = service.submitWorkflow(session.id, session.revision, "codex", JSON.stringify(graph), { outputNodeId: "1", outputKind: "image" });
+    const ready = service.resolveInput(session.id, workflow.revision, "codex", {});
+    const checked = await service.start(session.id, ready.revision, "codex", "first-certification");
+    expect(checked.stage, JSON.stringify(checked)).toBe(paid ? "failed" : "completed");
+    check(`${label} certification`, paid ? ["generation"] : [], paid ? [] : ["/prompt"]);
   });
 
   function trial(mode: "request" | "direct", newAttemptOf?: string) {

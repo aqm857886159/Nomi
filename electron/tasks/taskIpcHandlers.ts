@@ -160,11 +160,11 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     const productionRunId = str(raw.production?.runId);
     const productionJobId = str(raw.production?.jobId);
     if (!projectId || (!nodeId && !productionJobId)) throw new Error("canvas resend decision is invalid");
-    return (await loadCore()).decideCanvasResend({
+    return runTaskIpcGuard(payload, async () => (await loadCore()).decideCanvasResend({
       projectId, ...(nodeId ? { nodeId } : {}), resend: raw.resend === true, initiator: str(raw.initiator),
       resultUnknown: raw.resultUnknown === true, senderId: event.sender.id,
       ...(productionRunId ? { production: { runId: productionRunId, ...(productionJobId ? { jobId: productionJobId } : {}) } } : {}),
-    });
+    }));
   });
   ipcMain.handle("nomi:tasks:canvas-release", async (event, payload) => {
     assertTrustedSender(event);

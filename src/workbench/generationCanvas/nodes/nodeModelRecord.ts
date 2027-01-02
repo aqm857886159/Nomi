@@ -2,8 +2,9 @@
 // 落卡和画布补写（useNodeModelAutoSelect）问同一个函数：各拼一份时，卡一露面就多出几项，被当成「看过价以后改了」。
 // 这里不替他选任何东西：档位、清晰度这些没人选过的值空着。
 import type { ModelOption } from '../../../config/models'
-import { peekCatalogModelOptions, preloadModelOptions } from '../../../config/modelCatalogCache'
+import { peekCatalogModelOptions, peekCatalogVendors, preloadModelOptions } from '../../../config/modelCatalogCache'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
+import { resolveUniqueComfyWorkflowSuccessor } from '../../../../electron/shared/vendorLineage'
 import {
   parseCustomCapabilityContract,
   replaceCustomCapabilityContractMeta,
@@ -37,7 +38,18 @@ export function bindModelOptionToNodeMeta(
   const read = (key: string) => readMeta(meta, key)
   const optionVendor = typeof option.vendor === 'string' ? option.vendor.trim() : ''
   const currentVendor = read('modelVendor') || read('vendor') || read(isVideoLike ? 'videoModelVendor' : 'imageModelVendor')
-  if (!optionVendor || (currentVendor && currentVendor !== optionVendor)) return null
+  const sameOrComfySuccessor = !currentVendor || currentVendor === optionVendor || Boolean(
+    optionVendor && resolveUniqueComfyWorkflowSuccessor({
+      vendors: peekCatalogVendors(),
+      sourceVendorKey: currentVendor,
+      modelIdentifiers: [read('modelKey'), read('modelAlias'), option.modelKey || option.value, option.modelAlias || ''].filter(Boolean),
+      activeCandidates: [{
+        vendorKey: optionVendor,
+        modelIdentifiers: [option.value, option.modelKey || option.value, option.modelAlias || ''].filter(Boolean),
+      }],
+    }),
+  )
+  if (!optionVendor || !sameOrComfySuccessor) return null
   const contractChanged = JSON.stringify(parseCustomCapabilityContract(meta))
     !== JSON.stringify(parseCustomCapabilityContract(option.meta))
   const next = projectParameterReferenceSlots({

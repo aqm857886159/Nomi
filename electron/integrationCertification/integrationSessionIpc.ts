@@ -77,6 +77,12 @@ export function registerIntegrationSessionIpc(service: IntegrationSessionService
     assertTrustedSender(event);
     const payload = objectPayload(raw);
     const sessionId = String(payload.sessionId || "");
-    return service.start(sessionId, Number(payload.expectedRevision), "nomi", `manual-${sessionId}`);
+    return service.start(sessionId, Number(payload.expectedRevision), "nomi", `manual-${sessionId}`, payload.confirmComfyRetry === true, payload.recoverComfyOnly === true,
+      typeof payload.comfyRecoveryToken === "string" ? payload.comfyRecoveryToken : undefined);
+  });
+  ipcMain.handle("nomi:integration-session:comfyui:stop", (event, raw: unknown) => {
+    assertTrustedSender(event);
+    const payload = objectPayload(raw);
+    return service.stopComfySelfCheck(payload.sessionId, "nomi");
   });
 }

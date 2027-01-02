@@ -36,6 +36,7 @@ import {
 } from '../../../../electron/shared/modelArchetypes'
 import { carryHumanModePreference, sendArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { isComfyuiDeclaredOnlyMeta, isComfyuiVendorKey } from '../model/comfyuiVendor'
+import { resolveUniqueComfyWorkflowSuccessor } from '../../../../electron/shared/vendorLineage'
 import { resolveComfyWorkflowTaskKind } from '../../../../electron/catalog/comfyuiWorkflowTaskContract'
 import { parameterReferenceModelIdentity, readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { resolveUsableModelForNode } from './usableVendorModel'
@@ -219,6 +220,48 @@ export async function resolveExecutableNodeFromCatalog(
   }
   const listCatalogModels = options.listCatalogModels || listWorkbenchModelCatalogModels
 
+  const followResavedComfyWorkflow = async (): Promise<GenerationCanvasNode | null> => {
+    if (!vendor || !modelKey || !isComfyuiVendorKey(vendor)) return null
+    let activeModels: ModelCatalogModelDto[]
+    try {
+      activeModels = await listCatalogModels({ kind: catalogKindForNode(node), enabled: true })
+    } catch {
+      return null
+    }
+    const modelAlias = asTrimmedString(node.meta?.modelAlias)
+    const successor = resolveUniqueComfyWorkflowSuccessor({
+      vendors,
+      sourceVendorKey: vendor,
+      modelIdentifiers: [modelKey, modelAlias].filter(Boolean),
+      activeCandidates: activeModels
+        .filter((row) => row.availability.usable)
+        .map((row) => ({
+          vendorKey: asTrimmedString(row.vendorKey),
+          modelIdentifiers: [row.modelKey, row.modelAlias ?? ''].map(asTrimmedString).filter(Boolean),
+          model: row,
+        })),
+    })?.model
+    if (!successor) return null
+    const resolvedVendor = asTrimmedString(successor.vendorKey)
+    if (!resolvedVendor) return null
+    const nextModelKey = asTrimmedString(successor.modelKey) || modelKey
+    const nextAlias = asTrimmedString(successor.modelAlias) || nextModelKey
+    return {
+      ...node,
+      meta: projectCatalogExecutionMeta({
+        ...(node.meta || {}),
+        modelKey: nextModelKey,
+        modelAlias: nextAlias,
+        modelVendor: resolvedVendor,
+        vendor: resolvedVendor,
+        modelLabel: asTrimmedString(successor.labelZh) || nextModelKey,
+        ...(isVideoLikeGenerationNodeKind(node.kind)
+          ? { videoModel: nextModelKey, videoModelVendor: resolvedVendor }
+          : { imageModel: nextModelKey, imageModelVendor: resolvedVendor }),
+      }, successor.meta),
+    }
+  }
+
   // 已钉供应商：在同一份未按类型筛选的目录里区分行缺失、配置不可用和类型错配。
   const pinnedVendor = vendors.find((row) => row.key === vendor)
   if (modelKey && pinnedVendor?.enabled) {
@@ -233,6 +276,8 @@ export async function resolveExecutableNodeFromCatalog(
       // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。
       if (!registered || kindMismatch) return node
       if (rows.every((row) => !row.enabled)) {
+        const resaved = await followResavedComfyWorkflow()
+        if (resaved) return resaved
         throw stoppedByModel(undefined, translateModelDisplayText(registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel')))
       }
     } catch (error) {
@@ -242,6 +287,8 @@ export async function resolveExecutableNodeFromCatalog(
     }
   }
   if (vendor) {
+    const resaved = await followResavedComfyWorkflow()
+    if (resaved) return resaved
     if (!pinnedVendor) {
       const saved = storedModelName([node], vendor, modelKey)
       throw stoppedByModel(saved ? 'removed' : 'removedProvider', saved)

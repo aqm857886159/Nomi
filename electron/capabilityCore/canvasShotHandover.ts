@@ -1,4 +1,5 @@
 import { explainedRefusalOf, PreSendError } from "../shared/generationDefiniteSendRefusal";
+import { isDeepStrictEqual } from "node:util";
 import { matchNomiErrorCode, nomiErrorParams, PRE_SEND_REASON_CODES } from "../shared/nomiErrorCodes";
 import crypto from "node:crypto";
 import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
@@ -8,13 +9,14 @@ import type { ProductionRunRepository } from "../productionRun/productionRunRepo
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import { blockingReason, latestJob } from "./canvasShotResult";
 import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
-import { canvasCandidate, canvasPolicy, consentedDraft } from "./canvasShotRunApi";
+import { canvasCandidate, canvasPolicy, consentedDraft, type readCanvasProjectIdentity } from "./canvasShotRunApi";
 import { consentTerms, modelKeyOf, requestOfRun } from "./canvasShotApproval";
 import { assertCanvasPrice, type CanvasConsent } from "./canvasApprovedSubmit";
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
 import type { TaskRequest } from "../taskTypes";
 import { canvasRunIdFor, markCanvasRunOpen } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRunService } from "../productionRun/productionRunService";
+import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { markInterruptedSingleShotUnknown } from "../productionRun/singleShotRunLifecycle";
 import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import type { AgreedPrice } from "../shared/contracts/vendorCharge";
@@ -23,7 +25,8 @@ import { productionJobPhase } from "../shared/productionShotPhase";
 
 import { logWarn } from "../logging/logger";
 import type { MainProcessDecision } from "./approvalReceipt";
-import { ContractCompilationError } from "./executionContract";
+import { ContractCompilationError, freezeCanvasExecutionContract } from "./executionContract";
+import { mainProcessGateApproval } from "./runOwnedGenerationGateAuthority";
 import {
   currentPresentation,
   handOverOfCanvasRun,
@@ -44,7 +47,8 @@ import { decideShotClaim } from "../shared/decideShotClaim";
 import { stableAuthorizationJson } from "../productionRun/productionGenerationAuthorization";
 import { readCanvasNodeScopeFromRecord, readCanvasScopeStampFromRecord, type CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
-import type { CanvasConsentShot } from "./appIntegrationCanvasShot";
+import type { CanvasConsentShot, CanvasShotDeps, CanvasShotDispatchInput } from "./appIntegrationCanvasShot";
+import type { GenerationProvider } from "./generationRuntimeAdapter";
 import { withCanvasBeforeSend } from "./canvasTransportProvider";
 
 export type CanvasHandOverLink = { runId: string; shotId: string };
@@ -365,6 +369,72 @@ export function withCanvasScopeGuard<T>(
 
 export function dispatchScopeHash(snapshot: string): string {
   return crypto.createHash("sha256").update(snapshot).digest("hex");
+}
+
+/** Create the run or fill the already approved draft without changing its request identity. */
+export function prepareCanvasDispatchDraft(input: CanvasShotDispatchInput, runId: string, consented: ProductionRun | null,
+  service: CanvasShotDeps["service"], approvedPrice: AgreedPrice | undefined, issuedAt: string) {
+  const { projectId, nodeId, vendor, request } = input;
+  const modelKey = modelKeyOf(request);
+  const candidate = canvasCandidate(runId, vendor, modelKey, request, 1);
+  const commands: Array<Omit<RunCommand, "expectedRevision">> = [];
+  if (!consented) {
+    const run = service.createGenerationDraft({ operationId: runId, projectId, origin: { host: "canvas", nodeId },
+      candidate, cardHidden: !approvedPrice, policy: canvasPolicy(canvasProviderId(vendor), modelKey) });
+    return { run, candidate, commands };
+  }
+  const approved = consented.generationPlan!.candidate;
+  const landed = !isDeepStrictEqual(approved.parameters, candidate.parameters);
+  const filled = { ...candidate, revision: approved.revision + (landed ? 1 : 0) };
+  if (landed) {
+    const { candidateId: _id, revision: _revision, ...patch } = filled;
+    commands.push({ commandId: `canvas-shot-fill:${runId}`, type: "generation.patch", payload: { patch }, issuedAt });
+  }
+  return { run: consented, candidate: filled, commands };
+}
+
+/** Seal the exact request and record its approval in the same transaction. */
+export function appendCanvasApproval(input: CanvasShotDispatchInput, draft: ReturnType<typeof prepareCanvasDispatchDraft>, context: {
+  project: ReturnType<typeof readCanvasProjectIdentity>;
+  providers: readonly GenerationProvider[];
+  receipts: CanvasShotDeps["receipts"];
+  readRun: ProductionRunRepository["read"];
+  issuedAt: string;
+  current: AgreedPrice;
+  approvedPrice?: AgreedPrice;
+  comfyPrice?: AgreedPrice;
+  consented: boolean;
+  link?: CanvasHandOverLink;
+}): void {
+  const { project, providers, receipts, readRun, issuedAt, current, approvedPrice, comfyPrice, consented, link } = context;
+  const { lease, record } = project;
+  const { run, candidate, commands } = draft;
+  const { projectId, nodeId, gesture } = input;
+  const { runId } = run;
+  const scope = readCanvasNodeScopeFromRecord(record, nodeId);
+  const snapshot = input.scopeSnapshot || (scope.status === "present" ? scope.snapshot : undefined);
+  const scoped = snapshot ? { ...candidate, parameters: { ...candidate.parameters, dispatchScopeHash: dispatchScopeHash(snapshot) } } : candidate;
+  const contract = freezeCanvasExecutionContract(scoped);
+  const sealed = { ...scoped, sealedContractHash: contract.contractHash };
+
+  if (comfyPrice && !isDeepStrictEqual(comfyPrice, current)) {
+    throw coded("generation_requote_required", "generation_input_changed", "generation_requote_required");
+  }
+  if (consented || approvedPrice) assertCanvasPrice(approvedPrice, current);
+  const price = approvedPrice?.known ? approvedPrice : current;
+  const { shown: shownPrice } = approvedPrice ?? current;
+  const authorization = prepareProductionGenerationAuthorization({
+    lease, projectRevision: record.revision, run: { ...run, generationPlan: { ...run.generationPlan!, candidate: sealed } },
+    operation: { operationId: runId, projectId, candidate: sealed, planVersion: run.planVersion },
+    contract, providers, resolveShotPrice: () => price, now: issuedAt,
+  });
+  commands.push({ commandId: `generation.seal:${runId}:v${run.planVersion}:${contract.contractHash}`, type: "generation.seal",
+    payload: { contract, authorization, ...(shownPrice ? { shownPrice } : {}) }, issuedAt });
+  commands.push(mainProcessGateApproval({
+    receipts, lease, operationId: runId, authorization,
+    decision: decisionFor({ projectId, link, canvasRunId: runId, gesture, readRun }),
+    display: { model: scoped.modelId }, commandPrefix: "canvas-shot", issuedAt,
+  }));
 }
 
 export function closeExpiredProviderQueue(

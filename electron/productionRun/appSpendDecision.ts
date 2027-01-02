@@ -13,14 +13,15 @@ import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromp
 import { SCRIPT_TRIAL_SPEND_INTENT, UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
 import { priceStillApproved } from "../shared/contracts/shotPricingRule";
 import { priceTotalsForDisplay, sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
-import type { DeconstructionQuote, SpendQuoteLine } from "../shared/contracts/spendQuote";
+import type { DeconstructionQuote, SpendQuoteInput, SpendQuoteLine } from "../shared/contracts/spendQuote";
 import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { approvedRequestDigest } from "./runApprovedAdmission";
 import { productionGenerationPayloadHash } from "./productionGenerationAuthorization";
 import { ledgerShotPriceOf } from "./shotPricing";
+import { isComfyuiVendor } from "../catalog/types";
 
-export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
+export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification"; locallyConfirmedRetry?: true }
   /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
   | { kind: "text" }
   /** 接入模型时读文档写说明卡：跟着「接入」那一下走，不另弹卡。回答留在账上，重启后接着用，不再叫一次。 */
@@ -46,18 +47,36 @@ export async function askForAppSpend(
   if (source?.kind === "deconstruct") return agreement?.covers(order) === true;
   if (source?.kind === "text" || source?.kind === "adapter-compile" || source?.kind === "connector" || (source?.kind === "script-trial" && source.nth === 1)) return true;
   const browser = source?.kind === "browser" ? source : undefined;
-  const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
-  const price = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"));
+  const quoted = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"), undefined,
+    { priorOutcomeUnknown: order.priorOutcomeUnknown });
+  const comfyCheck = source?.kind === "certification" && isComfyuiVendor({ key: vendor });
+  const price = source?.kind === "certification" && !comfyCheck && order.priorOutcomeUnknown && quoted?.kind === "local" ? null : quoted;
+  // The self-check click approved this exact retry. The actual request still has to quote as free.
+  if (comfyCheck && source.locallyConfirmedRetry && order.priorOutcomeUnknown && price?.kind === "local") return true;
+  const unpricedComfyCheck = comfyCheck && price?.kind !== "local";
+  const priorMayCharge = order.priorOutcomeUnknown && !(comfyCheck && price?.kind === "local");
+  const mustAsk = !!browser || unpricedComfyCheck || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
   if (!mustAsk && (price?.kind === "local" || order.spendDecidedBy === "policy:full_auto")) return true;
   const lines = [{ vendorKey: vendor, modelKey, price }];
   const reply = await requestRendererDecision("spend.confirm", {
     ...pending,
     projectId: browser?.projectId,
     nodeId: pending.operationId, vendor, modelKey, callCount: 1,
-    intent: browser ? PROMPT_EXTRACTION_SPEND_INTENT : source?.kind === "script-trial" ? SCRIPT_TRIAL_SPEND_INTENT : order.priorOutcomeUnknown ? UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT : "generation",
+    intent: browser ? PROMPT_EXTRACTION_SPEND_INTENT : source?.kind === "script-trial" ? SCRIPT_TRIAL_SPEND_INTENT : priorMayCharge ? UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT : "generation",
     prompt: browser?.subject ?? "",
     ...(browser ? { legs: [{ role: "vision", vendor, modelKey }] } : {}),
     quote: { quoteId: pending.quoteId, lines, totals: sumPricesByUnit(lines) },
+  }) as { confirmed?: boolean } | null;
+  return reply?.confirmed === true;
+}
+
+/** Canvas ↑ uses the existing explicit confirmation when a ComfyUI request is not free. */
+export async function confirmComfyCanvasSpend(input: SpendQuoteInput & { projectId: string; nodeId: string; projectName?: string }) {
+  const line = quoteSpendLine(input, readCatalog("shared"));
+  const reply = await requestRendererDecision("spend.confirm", {
+    source: "user", intent: "generation", projectId: input.projectId, projectName: input.projectName,
+    nodeId: input.nodeId, vendor: line.vendorKey, modelKey: line.modelKey,
+    prompt: input.request.prompt, callCount: 1, quote: { lines: [line] },
   }) as { confirmed?: boolean } | null;
   return reply?.confirmed === true;
 }

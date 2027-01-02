@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { writeJsonBytesAtomic } from "../jsonFile";
+import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
+import { isComfyOutputAction, type CertificationOperationRecord, type CertificationSettledResult } from "./types";
 
 /**
  * 这一族状态文件的硬上限：**最后一道兜底，不该是用户撞上的那一道**。谁在它之前按预算
@@ -26,6 +28,71 @@ export class CertificationPersistenceError extends Error {
     super(message);
     this.name = "CertificationPersistenceError";
   }
+}
+
+export function assertSubmissionSemantics(input: {
+  checkpoint: string;
+  submissionState: string;
+  remoteTaskId?: string;
+  artifactEvidence: CertificationMediaEvidence[];
+  settledResult?: CertificationSettledResult;
+  userAction?: string;
+}): void {
+  if (input.checkpoint === "prepared" && input.submissionState !== "idle") throw new CertificationPersistenceError("invalid_state", "Prepared work must be idle");
+  if (input.checkpoint === "submitting" && input.submissionState !== "submitting") throw new CertificationPersistenceError("invalid_state", "Submitting checkpoint mismatch");
+  if (input.checkpoint === "submitted" && input.submissionState !== "submitted") throw new CertificationPersistenceError("invalid_state", "Submitted checkpoint mismatch");
+  if (input.checkpoint === "submission_unknown" && input.submissionState !== "unknown") throw new CertificationPersistenceError("invalid_state", "Unknown checkpoint mismatch");
+  if (input.checkpoint === "settled" && input.submissionState !== "settled") throw new CertificationPersistenceError("invalid_state", "Settled checkpoint mismatch");
+  if ((input.checkpoint === "submitting" || input.checkpoint === "prepared") && input.remoteTaskId) {
+    throw new CertificationPersistenceError("invalid_state", "Pre-submission work cannot have a remote task id");
+  }
+  if (isComfyOutputAction(input.userAction) && input.checkpoint !== "submitted") {
+    throw new CertificationPersistenceError("invalid_state", "An observed unsaved result requires its submitted receipt");
+  }
+  if (input.checkpoint === "submitted" && !input.remoteTaskId) throw new CertificationPersistenceError("invalid_state", "Submitted work requires a remote task id");
+  if (input.checkpoint === "submission_unknown" && input.userAction !== "reconcile_or_contact_provider") {
+    throw new CertificationPersistenceError("invalid_state", "Unknown work requires a recovery action");
+  }
+  if (input.checkpoint !== "settled" && (input.artifactEvidence.length || input.settledResult)) {
+    throw new CertificationPersistenceError("invalid_state", "Unsettled work cannot contain settled evidence or results");
+  }
+  if (input.checkpoint === "settled" && !input.settledResult) {
+    throw new CertificationPersistenceError("invalid_state", "Settled work requires its exact result");
+  }
+  if (input.settledResult && !input.settledResult.ok && input.artifactEvidence.length) {
+    throw new CertificationPersistenceError("invalid_state", "Failed work cannot contain promoted artifact evidence");
+  }
+}
+
+export class UnresolvedCertificationSubmissionError extends Error {
+  constructor(readonly operations: readonly CertificationOperationRecord[]) {
+    super("This provider already has an unresolved remote submission; reconcile it before starting another certification");
+  }
+}
+
+export function certificationRemoteTaskId(value: unknown): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) {
+    throw new CertificationPersistenceError("invalid_state", "Invalid remote task id");
+  }
+  return value;
+}
+
+export function certificationToken(value: unknown, name: string, max = 256): string {
+  if (typeof value !== "string" || !value || value.length > max || value.split("").some((character) => character.charCodeAt(0) <= 31 || character.charCodeAt(0) === 127) || /:\/\//.test(value)) {
+    throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
+  }
+  return value;
+}
+export function certificationDigest(value: unknown, name: string): string {
+  const normalized = certificationToken(value, name, 64);
+  if (!/^[a-f0-9]{64}$/.test(normalized)) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
+  return normalized;
+}
+
+export function certificationTimestamp(value: unknown, name: string): string {
+  const normalized = certificationToken(value, name, 64);
+  if (!Number.isFinite(Date.parse(normalized))) throw new CertificationPersistenceError("invalid_state", `Invalid ${name}`);
+  return normalized;
 }
 
 export function writeCertificationJsonAtomic(filePath: string, state: unknown): void {

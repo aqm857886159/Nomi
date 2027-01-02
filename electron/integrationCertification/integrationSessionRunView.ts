@@ -39,6 +39,10 @@ export type IntegrationSessionProjection = Omit<
     uiWorkflow?: { present: boolean; bytes: number };
   };
   credentialRef?: { status: IntegrationSession["credentialStatus"]; scope: string };
+  previousComfyBaseUrl?: string;
+  previousResultCompleted?: true;
+  comfyRecoveryToken?: string;
+  comfyRetryBilling?: "local" | "partner" | "unknown";
   /** 交底 + 目标 schema + 撰写规则。驱动 Agent 照着它回填 proposal.adapterDraft。 */
   compileRequest?: IntegrationCompileRequest & { contractSchema: Record<string, unknown>; instructions: string };
   adapterDraft?: { present: boolean; modelKeys: string[] };

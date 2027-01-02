@@ -72,7 +72,7 @@ describe("integration session runtime install", () => {
   });
 
   it("requires every certification dependency at construction time (compiler-enforced)", async () => {
-    const { createRuntimeIntegrationSessionService } = await import("./integrationSession");
+    const { createRuntimeIntegrationSessionService } = await import("./integrationSessionRuntimeInstall");
     const { registerIntegrationSessionIpc } = await import("./integrationSessionIpc");
     // 这一格靠 `check:test-types` 判分：下面每行都必须**编译期**红，缺依赖不许推迟到
     // certifyComfy 真被调用时才炸。ts-expect-error 没红 = 门岗自己红，等于这条闸失效被抓到。
