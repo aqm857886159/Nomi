@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { AnchoredPopover } from '../../design/AnchoredPopover'
 import { cn } from '../../utils/cn'
 import { AssetThumb } from './AssetTile'
-import { ReferenceNamesContext } from './referenceNames'
+import { CharacterReferenceNamesContext, ReferenceNamesContext } from './referenceNames'
 import type { AssetKind, AssetRef } from './assetTypes'
 import { ThingTag } from '../ai/pointer/ThingTag'
 import type { PointedFacts } from '../../../electron/shared/pointedContext'
@@ -35,7 +35,8 @@ function MediaReference({ url, index: suppliedIndex, kind: suppliedKind = 'image
       ? 'assetLibrary.referenceAudio'
       : 'assetLibrary.referenceImage'
   const names = React.useContext(ReferenceNamesContext)
-  const label = names?.[url] || (Number.isInteger(index) && index > 0 ? t(indexedKey, { index }) : t(fallbackKey))
+  const characterName = React.useContext(CharacterReferenceNamesContext)?.(url)
+  const label = characterName || names?.[url] || (Number.isInteger(index) && index > 0 ? t(indexedKey, { index }) : t(fallbackKey))
   const asset: AssetRef = {
     id: url,
     kind,

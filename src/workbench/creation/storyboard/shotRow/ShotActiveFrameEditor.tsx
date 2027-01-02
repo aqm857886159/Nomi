@@ -158,8 +158,7 @@ export default function ShotActiveFrameEditor({
   const disabledAddReason = !effectiveModelOption
     ? t('storyboardEditor.frames.refNoModel')
     : t('storyboardEditor.frames.refUnsupported')
-  const characterNameByUrl = keyframeMention?.characterNameByUrl
-  const chipNames = React.useMemo(() => referenceChipNamesOf(plan?.referenceBindings, characterNameByUrl), [plan?.referenceBindings, characterNameByUrl])
+  const chipNames = React.useMemo(() => referenceChipNamesOf(plan?.referenceBindings), [plan?.referenceBindings])
   const handlers = useKeyframeReferenceHandlers({
     frameId: frame.id,
     row,
@@ -184,7 +183,6 @@ export default function ShotActiveFrameEditor({
             onRemove={handlers.onRemove}
             onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
             thumbnailByUrl={keyframeMention?.thumbnailByUrl}
-            characterNameByUrl={characterNameByUrl}
             canSwitchMode={row.canSwitchMode}
             notice={handlers.notice}
             layout={{ placement: 'above' }}

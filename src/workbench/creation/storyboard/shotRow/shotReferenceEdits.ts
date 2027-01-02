@@ -138,15 +138,9 @@ export function useReferenceEdits(
 }
 
 /** 提示词里的引用块写「小图 + 名字」：名字就是参考框里这张图绑定时的名字（重名加「·2」）。 */
-export function referenceChipNamesOf(
-  bindings: ReferenceBindingMap | undefined, characterNameByUrl?: (url: string) => string | undefined,
-): Record<string, string> {
-  const entries = Object.values(bindings ?? {}).flat().flatMap(binding => {
-    if (!binding?.url) return []
-    const name = characterNameByUrl?.(binding.url) ?? (binding.name?.trim() ? clipReferenceName(binding.name) : '')
-    return name ? [{ url: binding.url, name }] : []
-  })
-  const names = dedupeChipNames(entries.map(binding => binding.name))
+export function referenceChipNamesOf(bindings: ReferenceBindingMap | undefined): Record<string, string> {
+  const entries = Object.values(bindings ?? {}).flat().filter(binding => binding?.url && binding.name?.trim())
+  const names = dedupeChipNames(entries.map(binding => clipReferenceName(binding.name!)))
   return Object.fromEntries(entries.map((binding, index) => [binding.url, names[index]!]))
 }
 

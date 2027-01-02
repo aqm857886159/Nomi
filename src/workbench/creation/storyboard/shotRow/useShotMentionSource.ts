@@ -180,6 +180,20 @@ export function useShotMentionSource(
         })
       })
 
+      // Newly imported views are already in the storyboard before the shared file pool refreshes.
+      for (const [url, image] of characterReferences) {
+        if (out.length >= MENTION_LIMIT) break
+        const label = image.name
+        if (!label || seen.has(url) || !match(label)) continue
+        seen.add(url)
+        const index = currentReferenceUrls.indexOf(url)
+        out.push({
+          key: `character:${url}`, url, label, kind: 'image',
+          group: index < 0 ? 'library' : 'current',
+          ...(index < 0 ? {} : { index }),
+        })
+      }
+
       // 某镜结果组直接来自 AssetPicker 的画布源，不把结果复制进分镜状态。
       resultAssets.forEach((asset) => {
         if (seen.has(asset.renderUrl) || out.length >= MENTION_LIMIT) return
@@ -223,7 +237,7 @@ export function useShotMentionSource(
       const candidates = out.slice(0, MENTION_LIMIT)
       return candidates
     },
-    [boundVisualCards, characterNameByUrl, libraryAssets, projectId, resultAssets, t, unboundCards, uploadedAssets],
+    [boundVisualCards, characterNameByUrl, characterReferences, currentReferenceUrls, libraryAssets, projectId, resultAssets, t, unboundCards, uploadedAssets],
   )
 
   const onMentionSelect = React.useCallback((item: MentionSuggestionItem): number => {

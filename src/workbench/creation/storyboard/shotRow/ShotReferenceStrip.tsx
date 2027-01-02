@@ -3,6 +3,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
 import { AnchoredPopover, WorkbenchIconButton } from '../../../../design'
+import { CharacterReferenceNamesContext } from '../../../assets/referenceNames'
 import AssetTile, { AssetRow } from '../../../assets/AssetTile'
 import AssetPicker from '../../../assets/AssetPicker'
 import AssetPickerPopover from '../../../assets/AssetPickerPopover'
@@ -50,7 +51,6 @@ type Props = {
   onInsertMention?: ((url: string) => void) | undefined
   /** 按原图地址查缩略图地址：小方块渲染缩略图，不解码原图。 */
   thumbnailByUrl?: ((url: string) => string | undefined) | undefined
-  characterNameByUrl?: ((url: string) => string | undefined) | undefined
   /** 没有可识别的档案时复用 @ 列表，确认前不动提示词。 */
   mention?: {
     search(query: string): MentionSuggestionItem[]
@@ -154,10 +154,11 @@ function isStripEmpty(parts: {
 }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, thumbnailByUrl, characterNameByUrl, mention, canSwitchMode, notice, layout, requireAll, showAllBindings, alwaysShowAdd, disabledAddReason,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, thumbnailByUrl, mention, canSwitchMode, notice, layout, requireAll, showAllBindings, alwaysShowAdd, disabledAddReason,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
+  const characterNameByUrl = React.useContext(CharacterReferenceNamesContext)
   const narrow = useStoryboardRowNarrow()
   const above = layout.placement === 'above'
   const right = layout.placement === 'right'
