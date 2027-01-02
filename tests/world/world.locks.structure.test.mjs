@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { judgeWrite, parseStack } from './fsJudge'
 import { OWNER_MODULES, REPO_ROOT, isTestSideFile } from './ownerModules'
+import { APP_EXECUTION_RECORDS_NOT_SEEDED, DELIBERATELY_NOT_SEEDED, SEEDED_CONFIG_FILES } from '../../electron/settings/sideBySideInstallSeed'
 import { OWNER_FILE_NAMES } from './ownerFiles'
 import { listOldUserData } from './oldUserData.mjs'
 
@@ -161,9 +162,41 @@ describe('名单一致性', () => {
       .filter((n) => /(Settings|Preference|InstallSeed)\.ts$/.test(n))
     for (const name of settingsWriters) expect(OWNER_MODULES).toContain(`electron/settings/${name}`)
   })
-  it('主人存盘文件名：取自产品里的两张表（30 个），不手抄', () => {
+  it('主人存盘文件名：与产品里的两张表严格一致，且不漏扫设置根里的存盘文件', () => {
+    expect(SEEDED_CONFIG_FILES.length).toBeGreaterThan(0)
+    expect(DELIBERATELY_NOT_SEEDED.length).toBeGreaterThan(0)
+    // 两张表既无表内重复也不交叉，且完整并入 OWNER_FILE_NAMES；不写死总数，避免合法新增时误红
+    const fromTables = [...SEEDED_CONFIG_FILES, ...DELIBERATELY_NOT_SEEDED].sort()
+    expect([...OWNER_FILE_NAMES].sort()).toEqual(fromTables)
     expect(OWNER_FILE_NAMES.has('model-catalog.json')).toBe(true)
-    expect(OWNER_FILE_NAMES.size).toBe(30)
+    expect(OWNER_FILE_NAMES.has('character-library-location.json')).toBe(true)
+    expect(OWNER_FILE_NAMES.has('character-library.json')).toBe(true)
+    for (const name of OWNER_FILE_NAMES) expect(name).toMatch(/^[a-z0-9-]+\.json$/)
+
+    // 反扫 electron/ 里读写设置根的源码：新存盘文件漏登记进两张表，这里照样红
+    const executionRecords = new Set(APP_EXECUTION_RECORDS_NOT_SEEDED)
+    const extractUnregistered = (sources) =>
+      [...new Set(
+        sources.flatMap((source) =>
+          /getSettingsRoot|SETTINGS_ROOT/.test(source)
+            ? [...source.matchAll(/["'`]([a-z0-9-]+\.json)["'`]/g)].map((m) => m[1])
+            : [],
+        ),
+      )]
+        .filter((name) => !OWNER_FILE_NAMES.has(name) && !executionRecords.has(name))
+        .sort()
+
+    // 自检：漏登记的虚拟存盘文件必须被抓出来
+    expect(extractUnregistered(["path.join(getSettingsRoot(), 'unregistered-owner-file.json')"])).toEqual([
+      'unregistered-owner-file.json',
+    ])
+
+    const electronDir = path.join(REPO_ROOT, 'electron')
+    const sources = fs
+      .readdirSync(electronDir, { recursive: true, encoding: 'utf8' })
+      .filter((rel) => rel.endsWith('.ts') && !rel.includes('.test.') && !rel.includes('node_modules'))
+      .map((rel) => fs.readFileSync(path.join(electronDir, rel), 'utf8'))
+    expect(extractUnregistered(sources)).toEqual([])
   })
   it('冻结名单：文件都真存在、没重复、已排序', () => {
     for (const lock of ['fsLock', 'exportLock']) {
