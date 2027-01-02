@@ -10,7 +10,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
 import { NodeStageSurface } from './NodeStageSurface'
-import { NodeBelowFailureStrip } from './sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip } from './NodeBelowFailureStrip'
 import { userFailureText } from '../../observability/userText'
 import { copyFailureDetails } from './copyFailureDetails'
 

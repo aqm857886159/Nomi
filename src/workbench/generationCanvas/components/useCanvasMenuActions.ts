@@ -81,7 +81,7 @@ export function buildCanvasMenuActions(input: CanvasMenuActionsInput): {
     else if (action === 'delete') {
       const removedCount = useGenerationCanvasStore.getState().selectedNodeIds.length
       input.deleteSelectedNodes()
-      notifyCanvasNodesDeleted(removedCount)
+      notifyCanvasNodesDeleted(removedCount, () => useGenerationCanvasStore.getState().undo())
     }
     else if (action === 'duplicate-variant') {
       // 浮条上「复制为变体」同一个动作（带上游连线、不带结果、一个撤销点）；菜单只是它的第二个发现入口。

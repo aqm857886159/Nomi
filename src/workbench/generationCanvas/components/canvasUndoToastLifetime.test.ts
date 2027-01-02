@@ -5,7 +5,8 @@ import i18n from '../../../i18n'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { disconnectEdgesWithUndoToast, notifyCanvasNodesDeleted } from './canvasFeedback'
+import { disconnectEdgesWithUndoToast } from '../store/canvasAutoReference'
+import { notifyCanvasNodesDeleted } from './canvasFeedback'
 
 const card = (id: string, x: number): GenerationCanvasNode => ({
   id, kind: 'image', title: id, prompt: 'scene', categoryId: 'shots',
@@ -48,7 +49,7 @@ describe('撤销提示只活到撤销记录变化为止', () => {
     canvas().selectNode('a')
     canvas().selectNode('b', true)
     canvas().deleteSelectedNodes()
-    notifyCanvasNodesDeleted(2)
+    notifyCanvasNodesDeleted(2, () => canvas().undo())
     expect(shown()).toBe(1)
     canvas().undo()
     expect(canvas().nodes).toHaveLength(3)

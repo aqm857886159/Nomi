@@ -37,7 +37,7 @@ import { getGenerationNodeExecutionKind, getGenerationNodeLabel } from '../../ge
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { NodeBelowFailureStrip } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip } from '../../generationCanvas/nodes/NodeBelowFailureStrip'
 import { ListCardMedia, ListStatusTag } from './GenerationListParts'
 import { formatSeconds, readAspect, readDurationSeconds } from './generationListMediaFacts'
 import { CARD_MEDIA_HEIGHT } from './generationListSource'

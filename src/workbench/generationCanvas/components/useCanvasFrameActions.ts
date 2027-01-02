@@ -110,7 +110,7 @@ export function useCanvasFrameActions({
       const memberCount = state.groups.find((group) => group.id === groupId)?.nodeIds.length ?? 0
       setSelectedFrameId(null)
       state.deleteGroup(groupId, true)
-      notifyCanvasNodesDeleted(memberCount)
+      notifyCanvasNodesDeleted(memberCount, () => useGenerationCanvasStore.getState().undo())
       return
     }
     if (action === 'dissolve') {

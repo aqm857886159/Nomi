@@ -3,8 +3,6 @@ import i18n from '../../../i18n'
 import { notify, revealNotificationTarget } from '../../../ui/notificationPolicy'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import { getUndoHeadToken, subscribeUndoHead } from '../events/canvasPatchHistory'
-import { disconnectByHand } from '../store/canvasAutoReference'
-import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
 /** The frozen React Flow host cannot gain a new inline slot in this task.
  * Its command adapters retain one actionable notice, bound to the actual project
@@ -37,7 +35,7 @@ export function reportCanvasFeedback(
  */
 export function showCanvasUndoToast(
   message: string,
-  onUndo: () => void = () => useGenerationCanvasStore.getState().undo(),
+  onUndo: () => void,
 ): void {
   const head = getUndoHeadToken()
   showUndoToast({
@@ -49,14 +47,12 @@ export function showCanvasUndoToast(
 }
 
 /** 批量删除（>1 张卡，不论键盘、节点右键还是删组）统一弹可撤销提示。 */
-export function notifyCanvasNodesDeleted(removedCount: number, onUndo?: () => void): void {
+export function notifyCanvasNodesDeleted(removedCount: number, onUndo: () => void): void {
   if (removedCount <= 1) return
   showCanvasUndoToast(i18n.t('generationCommon.canvas.deletedNodesUndo', { count: removedCount }), onUndo)
 }
 
-/** 手动断开连线（点线上 × 或选中按 Delete）唯一入口：断开并弹可撤销提示。 */
-export function disconnectEdgesWithUndoToast(edgeIds: readonly string[]): void {
-  if (!edgeIds.length) return
-  disconnectByHand(edgeIds)
-  showCanvasUndoToast(i18n.t('generationCommon.canvas.edge.disconnectedUndo'))
+/** 手动断开连线后统一弹可撤销提示（由 `disconnectEdgesWithUndoToast` 在断线后调用）。 */
+export function notifyCanvasEdgeDisconnected(onUndo: () => void): void {
+  showCanvasUndoToast(i18n.t('generationCommon.canvas.edge.disconnectedUndo'), onUndo)
 }
