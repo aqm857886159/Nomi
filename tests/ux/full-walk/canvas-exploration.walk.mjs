@@ -4,29 +4,26 @@ import path from 'node:path'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import fc from 'fast-check'
 import { expect } from '@playwright/test'
+import { isPhysicalPathInside } from '../../../scripts/electron-install-identity.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_MODEL_LABEL, FIXTURE_APIMART_VENDOR } from '../agent-runtime-fixture.mjs'
-import { isolatedHostConfigEnv, networkGuardLogFailure } from '../_launchApp.mjs'
+import { isolatedHostConfigEnv, networkGuardLogFailure, repoRoot } from '../_launchApp.mjs'
 import { launchCoreSmoke } from '../core-smoke/fixture.mjs'
 import { addSelectedResultToTimeline, confirmSpendAndWaitImage, describeShellLocation, expandModelMenuMore, openNodeModelMenu, selectedNodeComposer, selectImageResultNode } from '../_shell.mjs'
+import { stationTimeout } from '../_station-budget.mjs'
+import { walkEvidenceDir } from '../_walkEvidence.mjs'
 import { acceptedDeliveries, cancellationEvidenceFailure, findNewImageClip, inspectCanvasEgress, processingSplitFailure, queuedCancellationViolation, readCompletionCount, settledBatchViolation, summarizeInventory } from './canvas-exploration.mjs'
 import { startEgressWatch, vendorHostsOf } from './egress.mjs'
 import { uiText, uiTextPattern, uiTextWith } from './invariants.mjs'
 import { ensurePageProbe, readPageProbe } from './pageProbe.mjs'
 import { FEATURES } from '../verifyFeatures.mjs'
 
-const { values: options } = parseArgs({ options: {
-  out: { type: 'string' },
+const { values: options } = parseArgs({ strict: false, allowPositionals: true, options: {
   mode: { type: 'string', default: 'normal' },
   locale: { type: 'string', default: 'zh-CN' },
   seed: { type: 'string', default: '687' },
   path: { type: 'string' },
   runs: { type: 'string', default: '3' },
 } })
-const relativeOut = options.out ? path.relative(process.cwd(), options.out) : ''
-const outside = path.isAbsolute(relativeOut) || relativeOut === '..' || relativeOut.startsWith('..' + path.sep)
-if (!options.out || !path.isAbsolute(options.out) || !outside) {
-  throw new Error('Pass an absolute --out outside the checkout')
-}
 if (!['normal', 'queue', 'decline', 'settle'].includes(options.mode) || !['zh-CN', 'en'].includes(options.locale)) {
   throw new Error('Use --mode normal|queue|decline|settle and --locale zh-CN|en')
 }
@@ -42,8 +39,9 @@ if (process.env.NOMI_CORE_SMOKE_FIXTURE && process.env.NOMI_CORE_SMOKE_FIXTURE !
   throw new Error('Canvas exploration requires the empty synthetic fixture')
 }
 
-fs.mkdirSync(options.out, { recursive: true })
-const runDir = fs.mkdtempSync(path.join(options.out, `${options.mode}-${options.locale}-`))
+const evidenceRoot = walkEvidenceDir({ absolute: true, checkouts: [repoRoot] })
+if (isPhysicalPathInside(evidenceRoot, repoRoot)) throw new Error('Evidence must stay outside the checkout')
+const runDir = fs.mkdtempSync(path.join(evidenceRoot, `${options.mode}-${options.locale}-`))
 console.log(runDir)
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
 const writeJson = (dir, name, value) =>
@@ -200,7 +198,7 @@ async function withCanvas(name, work, projectSeed = null, checkReceiverAfterClos
     stage = 'egress-startup'
     vendorHosts = vendorHostsOf(path.join(smoke.settingsDir, 'model-catalog.json'))
     if (!vendorHosts.size) throw new Error('No public supplier hosts found in the isolated model catalog')
-    await expect.poll(() => readGuard().failure !== 'guard-not-ready', { timeout: 15_000 }).toBe(true)
+    await expect.poll(() => readGuard().failure !== 'guard-not-ready', { timeout: stationTimeout() }).toBe(true)
     checkGuard()
     stage = 'isolation-before-open'
     evidence.isolation = { beforeOpen: await checkWindowsIsolation(smoke) }
@@ -470,7 +468,7 @@ async function queueCandidate(actions, name, { decline = false, settle = false }
         snapshot = await observe()
         evidence[phase] = snapshot
         return check(snapshot)
-      }, { timeout: 30_000, message: 'Uncovered: missing observable cancellation evidence' }).toBe(null)
+      }, { timeout: stationTimeout({ operations: 2 }), message: 'Uncovered: missing observable cancellation evidence' }).toBe(null)
       return snapshot
     }
     const processing = (snapshot) => processingSplitFailure(snapshot, promptsByShotTitle)
@@ -478,7 +476,7 @@ async function queueCandidate(actions, name, { decline = false, settle = false }
     for (const action of actions) {
       if (action === 'open-tasks' && !(await panel.isVisible())) {
         await step(action, () => win.locator(TASK_TRIGGER).click())
-        await expect(cancel).toBeVisible({ timeout: 15_000 })
+        await expect(cancel).toBeVisible({ timeout: stationTimeout() })
         before = await observeExpanded('beforeCancellation', processing)
         await shot('04-queued')
       } else if (action === 'toggle-batch-details' && before) {
@@ -499,7 +497,7 @@ async function queueCandidate(actions, name, { decline = false, settle = false }
             const results = acceptedDeliveries(after, snapshot, nodes, promptsByShotTitle)
             delivery = evidence.delivery = { snapshot, results }
             return results.length
-          }, { timeout: 45_000, message: 'The accepted tasks must produce decoded images under their original task IDs' }).toBe(after.submissions.length)
+          }, { timeout: stationTimeout({ operations: 3 }), message: 'The accepted tasks must produce decoded images under their original task IDs' }).toBe(after.submissions.length)
           const footer = win.locator('[data-storyboard-plan-footer] [data-batch-counts]')
           delivery.storyboardCountText = await footer.innerText()
           const correctFooter = uiTextWith(options.locale, 'generationCommon.batchPlan.doneCount', { count: delivery.results.length })
