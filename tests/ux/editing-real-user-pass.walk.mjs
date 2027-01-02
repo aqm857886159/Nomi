@@ -275,31 +275,28 @@ try {
   await snap('02-arranged')
   note('按顺序排好镜头', `点「${arrange}」，三镜按镜序排入时间轴，总长 15 秒。`)
 
-  // ══ 第 4 步：接缝加转场 → 改成淡入淡出 → 改时长 ══════════════════════════════════
+  // ══ 第 4 步：接缝加转场 → 改成闪黑 → 改时长（右侧属性栏）═══════════════════════════
   const clipA = arranged[0].id
   const clipB = arranged[1].id
-  const picker = win.getByRole('dialog', { name: uiText('zh-CN', 'timelineEditor.transition.pickerTitle'), exact: true })
+  const picker = rightCard.locator('[data-seam-inspector="true"]')
   const closePicker = async () => {
-    const proof = await proveProbe(picker, '已打开的转场选择器')
-    await clickOrFail(picker.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.transition.close'), exact: true }), '关闭转场选择器')
-    await expectAbsent(picker, { provenBy: proof, message: '转场选择器没有收起' })
+    const proof = await proveProbe(picker, '已打开的右侧接缝转场视图')
+    await clickOrFail(rightCard.locator('[data-inspector-close="true"]'), '关闭右侧接缝转场视图')
+    await expectAbsent(picker, { provenBy: proof, message: '右侧接缝转场视图没有收起' })
   }
-  // 接缝和属性栏共用选择器。第一下只展开，明确选择类型才写入。
   const chooseDissolve = async (trigger, label, beforeCount) => {
     await clickOrFail(trigger, label)
-    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
-    await expectVisible(picker, '空接缝没有打开转场选择器')
-    await expectOverlayReachable(picker, '空接缝的转场选择器')
-    const dissolve = picker.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.transition.types.dissolve'), exact: true })
-    await expect(dissolve).toHaveAttribute('aria-pressed', 'false')
-    await expectHittable(dissolve, '空接缝的叠化选项')
+    await expectVisible(picker, '空接缝没有打开右侧接缝转场视图')
+    const dissolve = picker.locator('[data-seam-transition-option="dissolve"]')
+    await expect(dissolve).toHaveAttribute('aria-checked', 'false')
+    await expectHittable(dissolve, '右侧的叠化选项')
     expect((await persisted()).transitions ?? [], '选类型前不应写入转场').toHaveLength(beforeCount)
     await clickOrFail(dissolve, '选叠化')
-    await expect(dissolve).toHaveAttribute('aria-pressed', 'true')
+    await expect(dissolve).toHaveAttribute('aria-checked', 'true')
   }
   const seam = timelinePanel.locator('[data-timeline-seam="add"]').first()
   await seam.scrollIntoViewIfNeeded()
-  await chooseDissolve(seam, '在第 1、2 镜之间点「+」打开转场选择器', 0)
+  await chooseDissolve(seam, '在第 1、2 镜之间点接缝打开右侧转场视图', 0)
   await expect.poll(async () => (await persisted()).transitions?.length ?? 0,
     { message: '选了叠化后没落下一条转场', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   const firstTransition = (await persisted()).transitions[0]
@@ -309,41 +306,28 @@ try {
   await closePicker()
 
   const marker = timelinePanel.locator(`[data-timeline-transition][data-transition-from="${clipA}"][data-transition-to="${clipB}"]`).first()
-  await clickOrFail(marker, '点开转场选择器')
-  await expectVisible(picker, '转场选择器没打开')
+  await clickOrFail(marker, '点开右侧接缝转场视图')
+  await expectVisible(picker, '右侧接缝转场视图没打开')
 
-  // ── 「打开了」≠「用得了」 ────────────────────────────────────────────────────────
-  // 2026-09-06 用户真机撞上：选择器被轨道格 `.workbench-timeline-track__clips` 的
-  // overflow-hidden 裁成只剩「时长 − 12f +」一条边，几种转场和「删除转场」全部露不出来。
-  // 而**上一轮走查在这里判了绿**——因为它只断言 toBeVisible 然后 click，
-  // 这三样证据在这一族上全都失明（rect 不受裁切影响；Playwright 点击前会把容器滚一下再点）。
-  // 所以判据换成渲染结果：elementFromPoint 采样必须命中浮层自己。详见 _assert.mjs。
-  const pickerReach = await expectOverlayReachable(picker, '转场选择器')
-  check('转场选择器整块露出来、没被轨道格的 overflow 裁掉（不再只露「时长」一条边）',
-    true, `采样命中 ${pickerReach.hits}/${pickerReach.samples}，rect=${JSON.stringify(pickerReach.rect)}`)
-  for (const name of ['硬切', '叠化', '淡入淡出']) {
-    await expectHittable(picker.getByRole('button', { name, exact: true }), `转场类型「${name}」`)
+  for (const type of ['cut', 'dissolve', 'fade']) {
+    await expectHittable(picker.locator(`[data-seam-transition-option="${type}"]`), `转场类型「${type}」`)
   }
-  await expectHittable(picker.getByRole('button', { name: '删除转场' }), '「删除转场」')
-  check('三种转场和「删除转场」都真的点得到（中心点 elementFromPoint 命中它们自己）', true)
+  check('三种转场卡片都真的点得到', true)
 
-  await clickOrFail(picker.getByRole('button', { name: '淡入淡出', exact: true }), '改成淡入淡出')
+  await clickOrFail(picker.locator('[data-seam-transition-option="fade"]'), '改成闪黑')
   await expect.poll(async () => (await persisted()).transitions[0].type,
     { message: '转场类型没改成 fade', timeout: DEFAULT_TIMEOUT_MS }).toBe('fade')
-  // 改完要在**接缝标记上**看得出来（用户的眼睛只看得到这个小标记，看不到盘上的 JSON）。
   await expect(marker, '换了转场类型，接缝标记没跟着变').toHaveAttribute('data-transition-type', 'fade')
-  await expectHittable(picker.getByRole('button', { name: '转场调短一帧' }), '「转场调短一帧」')
-  for (let i = 0; i < 3; i += 1) await clickOrFail(picker.getByRole('button', { name: '转场调短一帧' }), '把转场调短一帧')
+  await expectHittable(picker.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.transition.durationShorter') }), '「转场调短一帧」')
+  for (let i = 0; i < 3; i += 1) await clickOrFail(picker.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.transition.durationShorter') }), '把转场调短一帧')
   await expect.poll(async () => (await persisted()).transitions[0].durationFrames,
     { message: '转场时长没改到 12 帧', timeout: DEFAULT_TIMEOUT_MS }).toBe(12)
   await expect(marker, '改了时长，接缝标记说的长度没跟着变').toHaveAttribute('aria-label', /0:00\.40/)
-  check('转场选择器能改类型与时长，改动同时落盘、并在接缝标记上看得出来',
+  check('右侧接缝视图能改类型与时长，改动同时落盘、并在接缝标记上看得出来',
     true, JSON.stringify((await persisted()).transitions[0]))
-  // 改完时长再量一次：翻转/夹视口的逻辑不能因为面板变高就把它推出去。
-  await expectOverlayReachable(picker, '改完时长后的转场选择器')
   await snap('03-transition-picker')
   await closePicker()
-  note('加转场', '指针靠近接缝才冒出「+」，第一次容易找不到；落下之后那道斜线有多宽就是多长，停上去写着「0:00.40」。')
+  note('加转场', '接缝常驻对顶双三角记号，点一下在右边看两镜真画面选接法；落下之后斜线多宽就是多长。')
 
   // ══ 第 5 步：选中第 2 镜 → 右边改音量 / 淡出 / 大小 ═══════════════════════════════
   const clipTwo = timelinePanel.locator(`[data-clip-id="${clipB}"]`).first()
@@ -369,26 +353,20 @@ try {
   await snap('04-inspector-clip')
   note('改属性', '点哪一镜右边就是哪一镜，不用去别处找；音量是百分比，淡入淡出是秒，读得懂。')
 
-  // ══ 第 6 步：属性面板的「转场 · 入 / 出」是真入口（原来是死按钮）═══════════════════
-  const transitionIn = fields.locator('[data-inspector-transition="in"]')
-  const transitionOut = fields.locator('[data-inspector-transition="out"]')
-  check('属性面板「入场」显示这条接缝**现在**是什么转场，不再是死的「选择」',
-    (await transitionIn.getAttribute('data-inspector-transition-state')) === 'connected'
-      && /淡入淡出/.test((await transitionIn.innerText()).trim()), (await transitionIn.innerText()).trim())
-  check('属性面板「出场」在还没有转场时是「加转场」而不是死按钮',
-    (await transitionOut.getAttribute('data-inspector-transition-state')) === 'empty', await transitionOut.innerText())
-  await chooseDissolve(transitionOut, '从属性面板打开第 2、3 镜之间的转场选择器', 1)
+  // ══ 第 6 步：属性面板不再保留旧「转场」组，直接在第 2、3 镜接缝上加叠化 ═══════════════
+  check('属性面板不再出现旧「转场 · 入/出」组', (await fields.locator('[data-inspector-transition]').count()) === 0)
+  const secondSeam = timelinePanel.locator('[data-timeline-seam="add"]').first()
+  await chooseDissolve(secondSeam, '选中第 2 镜时直接点第 2、3 镜接缝打开右侧转场视图', 1)
   await expect.poll(async () => (await persisted()).transitions?.length ?? 0,
-    { message: '属性面板的「出场」按钮没有真的加上转场', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+    { message: '第 2、3 镜之间没有真的加上转场', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const savedTransitions = (await persisted()).transitions
   expect(savedTransitions).toEqual(expect.arrayContaining([
     expect.objectContaining({ fromClipId: clipA, toClipId: clipB, type: 'fade', durationFrames: 12 }),
     expect.objectContaining({ fromClipId: clipB, toClipId: arranged[2].id, type: 'dissolve', durationFrames: 15 }),
   ]))
-  await expect(transitionOut).toHaveAttribute('data-inspector-transition-state', 'connected')
   await closePicker()
-  check('属性面板「出场」在第 2、3 镜之间落了叠化，前一处淡入淡出仍在', true)
-  note('属性面板转场', '两颗按钮上直接写着现在是什么转场，不用再回时间轴上找那个小标记。')
+  await clickOrFail(clipTwo, '重新选中第 2 镜继续下一站')
+  check('第 2、3 镜之间落了叠化，前一处闪黑仍在', true)
 
   // ══ 第 7 步：对着这一镜说话，输入框里写的是它的名字 ═══════════════════════════════
   const askInput = win.locator(`${PREVIEW_PANEL} ${COMPOSER} [data-v4-control="input"]`).first()

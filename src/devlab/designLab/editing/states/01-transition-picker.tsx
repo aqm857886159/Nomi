@@ -1,60 +1,59 @@
-// 设计实验室 · 剪辑面 · 转场选择器
+// 设计实验室 · 剪辑面 · 右侧属性栏接缝转场三态
 //
 // 顺序有意义：`labStates.mjs` 按本屏目录（screens/editing/）里 `NN-*.tsx` 的文件名排序解析，
 // 同目录的 `index.tsx` 按同样顺序拼接，走查再拿活页面的 `window.__designLabStates`
 // 与解析结果逐项比对——三者对不上当场红。加状态时别打乱文件名的数字前缀。
 //
-// 这一族**必须**留在实验室里：2026-09-06 之前这个选择器是原地 `absolute`，
-// 被轨道格的 `overflow-hidden` 裁成一条边，49 个采样点只命中 7 个，而 DOM 断言全绿
-// （见 src/design/AnchoredPopover.tsx 顶部）。裁切在 DOM 和 rect 上都看不出来，
-// 只有截图看得出来——所以它的回归防线只能是一张图。
+// 转场选择器已从接缝浮层（TimelineTransitionPicker）迁入右侧属性栏（PreviewInspector 接缝视图），
+// 这里的 3 个状态用现役真实 PreviewInspector + selectedTimelineSeam 渲染。
 import React, { type JSX } from 'react'
-import { TimelineTransitionPicker } from '../../../../workbench/timeline/TimelineTransitionPicker'
-import { resolveTimelineTransitionFeedback } from '../../../../workbench/timeline/timelineVisualFeedback'
+import PreviewInspector from '../../../../workbench/preview/inspector/PreviewInspector'
 import type { TimelineTransitionType } from '../../../../workbench/timeline/timelineTypes'
-import { LAB_TRANSITION } from '../editingFixtures'
-import { AnchoredStage, NOOP, useLabTimeline } from '../editingLabKit'
+import { loadTimeline } from '../../../../workbench/timeline/kernel/timelineSavedForm'
+import { useWorkbenchStore } from '../../../../workbench/workbenchStore'
+import { LAB_TRANSITION, LAB_VIDEO_A_ID, LAB_VIDEO_B_ID, labTimeline } from '../editingFixtures'
+import { InspectorStage } from '../editingLabKit'
 import type { LabState } from '../../labScreen'
 
-const STAGE = { width: 420, height: 340 }
-
-function PickerCell({ type }: { type: TimelineTransitionType }): JSX.Element {
-  const timeline = useLabTimeline()
-  // 反馈对象由现役解析器算，不手写：durationFrames 的钳制、接缝有效性
-  // 都住在 resolveTimelineTransitionFeedback 里，手抄一份就是第二个真相源。
-  const feedback = resolveTimelineTransitionFeedback(timeline.tracks, [{ ...LAB_TRANSITION, type }])[0]
+function SeamInspectorCell({ type }: { type: TimelineTransitionType }): JSX.Element {
+  React.useMemo(() => {
+    const base = labTimeline()
+    const transitions = type === 'cut' ? [] : [{ ...LAB_TRANSITION, type }]
+    const timeline = loadTimeline({ ...base, transitions }).timeline
+    useWorkbenchStore.setState({
+      timeline,
+      selectedTimelineClipIds: [],
+      selectedTimelineSeam: { fromClipId: LAB_VIDEO_A_ID, toClipId: LAB_VIDEO_B_ID },
+    })
+    return null
+  }, [type])
   return (
-    <AnchoredStage
-      width={STAGE.width}
-      height={STAGE.height}
-      anchorLabel="接缝 · 镜 1 → 镜 2"
-      render={(anchorRef) => (
-        <TimelineTransitionPicker feedback={feedback} empty={false} fps={timeline.fps} anchorRef={anchorRef} onClose={NOOP} />
-      )}
-    />
+    <InspectorStage>
+      <PreviewInspector />
+    </InspectorStage>
   )
 }
 
 export const TRANSITION_PICKER_STATES: readonly LabState[] = [
   {
     id: 'picker-01-dissolve',
-    name: '转场选择器 · 叠化（带时长步进）',
-    source: '现役 TimelineTransitionPicker.tsx · 走 AnchoredPopover（Portal 到 body）',
+    name: '右侧接缝转场 · 叠化（带时长步进）',
+    source: '现役 PreviewInspector.tsx 接缝视图：叠化 + 时长步进',
     coverage: 'shell',
-    render: () => <PickerCell type="dissolve" />,
+    render: () => <SeamInspectorCell type="dissolve" />,
   },
   {
     id: 'picker-02-cut',
-    name: '转场选择器 · 硬切（无时长行）',
-    source: '现役 TimelineTransitionPicker.tsx：type==="cut" 时时长行整行不出现',
+    name: '右侧接缝转场 · 直接切（无时长行）',
+    source: '现役 PreviewInspector.tsx 接缝视图：直接切（空接缝默认态）',
     coverage: 'shell',
-    render: () => <PickerCell type="cut" />,
+    render: () => <SeamInspectorCell type="cut" />,
   },
   {
     id: 'picker-03-fade',
-    name: '转场选择器 · 淡入淡出（带时长步进）',
-    source: '现役 TimelineTransitionPicker.tsx：选中淡入淡出',
+    name: '右侧接缝转场 · 闪黑（带时长步进）',
+    source: '现役 PreviewInspector.tsx 接缝视图：闪黑 + 时长步进',
     coverage: 'shell',
-    render: () => <PickerCell type="fade" />,
+    render: () => <SeamInspectorCell type="fade" />,
   },
 ]

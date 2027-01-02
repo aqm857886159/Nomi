@@ -48,8 +48,7 @@ export function trackAnchoredPopover(
  * 焦点（打开聚焦 / 浮层内 Tab 循环 / 关闭还焦点）不属于这四套定位：归 Radix `FocusScope`（本组件对带 onClose 的浮层套它）。
  *
  * ## 全仓浮层定位现有四套（2026-09-08 复核）
- *   ① 本组件 —— 生产侧 4 个消费者（`workbench/timeline/TimelineTransitionPicker.tsx`、
- *      `workbench/assets/AssetPickerPopover.tsx`、`workbench/library/ProjectSyncBadge.tsx`、
+ *   ① 本组件 —— 生产侧消费者（`workbench/assets/AssetPickerPopover.tsx`、`workbench/library/ProjectSyncBadge.tsx`、
  *      `workbench/creation/storyboard/shotRow/ShotComposerBar.tsx`
  *      ——后两个分别是 2026-09-12 与 2026-09-17 从 ④ 那类「原地 absolute」收编过来的；
  *      2026-09-21 又收编了 `generationCanvas/components/CanvasControlsHelpPopover.tsx`：它在画布导航竖列里

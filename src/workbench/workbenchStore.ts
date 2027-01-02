@@ -55,6 +55,9 @@ export type PlayheadUpdateSource = 'seek' | 'playback'
 
 export type GraphViewport = CategoryViewports[string] & { automatic?: true }
 
+/** 选中的接缝（两段相邻片段之间）。与片段选区互斥，不落盘、不入撤销栈。 */
+export type TimelineSeamSelection = { fromClipId: string; toClipId: string }
+
 export type ProjectAgentReference = Readonly<{
   id: string
   label: string
@@ -113,6 +116,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   timelinePlaying: boolean
   /** 多选：选中 clip id 集合（单一真相源）。单片工具取末位为 primary。 */
   selectedTimelineClipIds: string[]
+  /** 当前在右侧属性栏查看/编辑的接缝；与 selectedTimelineClipIds 互斥。 */
+  selectedTimelineSeam: TimelineSeamSelection | null
   /** 时间轴复制下来的那几段。只在当前项目里有效，换项目清空。 */
   timelineClipboard: TimelineClipboard | null
   /** 选中的文字（字幕/标题卡）clip id。与媒体 clip 选择互斥，避免 Delete 歧义。 */
@@ -208,6 +213,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   selectTimelineClip: (clipId: string, options?: { additive?: boolean }) => void
   deselectTimelineItem: (id: string, isCurrent: () => boolean) => void
   setTimelineSelection: (clipIds: string[]) => void
+  /** 选中或取消接缝（点空接缝只展开右侧转场卡，零轴写入、零撤销步）。 */
+  selectTimelineSeam: (seam: TimelineSeamSelection | null) => void
   setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
   /** 自动时按面板的时长与宽度适配；缩放过就不动，reset（「看全片」）回到自动。宽度 / 时长不是正数（面板隐藏）不写。 */
@@ -227,6 +234,13 @@ export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
   return typeof value === 'string' && WORKSPACE_MODES.includes(value as WorkspaceMode)
 }
 
+function keepValidSeam(timeline: KernelTimeline, seam: TimelineSeamSelection | null): TimelineSeamSelection | null {
+  if (!seam) return null
+  const ids = new Set(timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id)))
+  const hasTransition = (timeline.transitions ?? []).some((item) => item.fromClipId === seam.fromClipId && item.toClipId === seam.toClipId)
+  return (ids.has(seam.fromClipId) && ids.has(seam.toClipId)) || hasTransition ? seam : null
+}
+
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
   const traveled = state.timelineHistory.travelWithUnread(liveTimeline(state), direction, state.unreadTimelineContent)
   if (!traveled) return state
@@ -240,13 +254,14 @@ function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Par
     timelinePlayheadFrame: timeline.playheadFrame,
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
     selectedTimelineClipIds: stillThere(timeline, state.selectedTimelineClipIds),
+    selectedTimelineSeam: keepValidSeam(timeline, state.selectedTimelineSeam),
     timelinePlaying: false,
     persistRevision: state.persistRevision + 1,
   }
 }
 
 function projectTimeline(timeline: KernelTimeline) {
-  return { timeline, timelineVersionsOpen: null, timelinePlayheadFrame: timeline.playheadFrame, persistedTimelineScale: timeline.scale }
+  return { timeline, timelineVersionsOpen: null, selectedTimelineSeam: null, timelinePlayheadFrame: timeline.playheadFrame, persistedTimelineScale: timeline.scale }
 }
 
 /** 看到多大，眼前这份和现在这条是同一个数：看完回来不跳。 */
@@ -370,6 +385,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   selectedTimelineClipIds: [],
+  selectedTimelineSeam: null,
   timelineClipboard: null,
   timelineSplitMode: false,
   // 默认折叠以保持最小窗口的 composer 可用空间；用户仍可拖拽展开。
@@ -437,7 +453,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     : { timeline: withTimelineProfile(state.timeline, { quality }), persistRevision: state.persistRevision + 1 }),
   addTimelineClipAtFrame: (clip, startFrame) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'place', clips: [{ clip, startFrame: clampInteger(startFrame, 0) }] }])
-    return edit ? { ...edit, selectedTimelineClipIds: [clip.id] } : state
+    return edit ? { ...edit, selectedTimelineClipIds: [clip.id], selectedTimelineSeam: null } : state
   }),
   setTimelineSplitMode: (on) => {
     set({ timelineSplitMode: Boolean(on) })
@@ -466,12 +482,12 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     // 裁左边合拢以后，播放头下的那一帧挪到了片段开头，播放头跟过去。
     const playheadFrame = side === 'left' && cut.ripple ? frame - cut.deltaFrame : frame
     const edit = commitTimelineEdit(state, [cut], { playheadFrame })
-    return edit ? { ...edit, selectedTimelineClipIds: [cut.clipId], timelinePlaying: false } : state
+    return edit ? { ...edit, selectedTimelineClipIds: [cut.clipId], selectedTimelineSeam: null, timelinePlaying: false } : state
   }),
   closeTimelineGap: (atFrame) => set(state => commitTimelineEdit(state, [{ kind: 'close-gap', atFrame }]) ?? state),
   removeTimelineClips: (clipIds, ripple) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'remove', clipIds: stillThere(state.timeline, clipIds), ripple }])
-    return edit ? { ...edit, selectedTimelineClipIds: [], timelinePlaying: false } : state
+    return edit ? { ...edit, selectedTimelineClipIds: [], selectedTimelineSeam: keepValidSeam(edit.timeline, state.selectedTimelineSeam), timelinePlaying: false } : state
   }),
   setTimelineTransition: (transition) => set(state => {
     const transitions: readonly TimelineTransition[] = 'fromClipId' in transition ? [transition] : transition
@@ -491,6 +507,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       ...edit,
       detachedTimelineClips: stashDetachedClips(state.detachedTimelineClips, detached),
       selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => !clipIds.includes(id)),
+      selectedTimelineSeam: keepValidSeam(edit.timeline, state.selectedTimelineSeam),
     } : state
   }),
   reconcileTimelineForRestoredNodes: (nodeIds) => set(state => {
@@ -540,9 +557,9 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     if (!id) return
     set((state) => {
       if (isLookingBack(state)) return state // 选中说的是现在这条片子里的哪几段：右边的属性、助手听到的「这一段」都照它
-      if (!options?.additive) return { selectedTimelineClipIds: [id] }
+      if (!options?.additive) return { selectedTimelineClipIds: [id], selectedTimelineSeam: null }
       const ids = state.selectedTimelineClipIds
-      return { selectedTimelineClipIds: ids.includes(id) ? ids.filter((current) => current !== id) : [...ids, id] }
+      return { selectedTimelineClipIds: ids.includes(id) ? ids.filter((current) => current !== id) : [...ids, id], selectedTimelineSeam: null }
     })
   },
   deselectTimelineItem: (id, isCurrent) => set(state => {
@@ -552,7 +569,17 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   }),
   setTimelineSelection: (clipIds) => {
     const ids = Array.from(new Set((clipIds || []).map((id) => String(id || '').trim()).filter(Boolean)))
-    set(state => isLookingBack(state) ? state : { selectedTimelineClipIds: ids })
+    set(state => isLookingBack(state) ? state : { selectedTimelineClipIds: ids, selectedTimelineSeam: null })
+  },
+  selectTimelineSeam: (seam) => {
+    set((state) => {
+      if (seam && isLookingBack(state)) return state
+      if (!seam) return state.selectedTimelineSeam ? { selectedTimelineSeam: null } : state
+      const fromClipId = String(seam.fromClipId || '').trim()
+      const toClipId = String(seam.toClipId || '').trim()
+      if (!fromClipId || !toClipId) return state
+      return { selectedTimelineSeam: { fromClipId, toClipId }, selectedTimelineClipIds: [] }
+    })
   },
   setTimelinePlayhead: (frame, source = 'seek') => {
     set((state) => {
@@ -600,7 +627,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const endFrame = start + Math.max(1, Math.round(DEFAULT_TEXT_CLIP_SECONDS * state.timeline.fps))
       const text = i18n.t(style === 'title' ? 'timelineEditor.defaultTitleText' : 'timelineEditor.defaultSubtitleText')
       const edit = commitTimelineEdit(state, [{ kind: 'text', action: 'add', id, text, style, startFrame: start, endFrame }])
-      return edit ? { ...edit, selectedTimelineClipIds: [id] } : state
+      return edit ? { ...edit, selectedTimelineClipIds: [id], selectedTimelineSeam: null } : state
     })
     return id
   },

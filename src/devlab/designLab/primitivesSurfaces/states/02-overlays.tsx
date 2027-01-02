@@ -207,7 +207,7 @@ export const OVERLAY_STATES: readonly LabState[] = [
     id: 'ps-09-anchored-popover',
     name: 'AnchoredPopover · 贴锚点展开（onClose 是必需接线，不是可选装饰）',
     source: SOURCE_OVERLAYS,
-    mirrors: ['src/workbench/timeline/TimelineTransitionPicker.tsx:41'],
+    mirrors: ['src/workbench/preview/PreviewControlBar.tsx:90'],
     coverage: 'shell',
     capture: 'viewport',
     render: () => <AnchoredPopoverSpecimen />,

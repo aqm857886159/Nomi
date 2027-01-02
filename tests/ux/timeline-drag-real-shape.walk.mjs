@@ -143,7 +143,7 @@ async function withProject(point, body) {
 }
 
 const timelineText = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', key)
-const addSeams = (panel) => panel.locator(`button[data-timeline-seam="add"][aria-label="${timelineText('timelinePreview.previewInspector.addTransition')}"]`)
+const addSeams = (panel) => panel.locator(`button[data-timeline-seam="add"][aria-label="${timelineText('timelineEditor.transition.pickerTitle')}"]`)
 
 function makeKit(win, panel, point) {
   const clipLoc = (index) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="clip-${index}"]`)
@@ -422,14 +422,14 @@ const points = {
     record('handle', '正例：播放头把手拖 240px，播放头跟着走', moved > 100, { movedFrames: Math.round(moved) })
   },
   async seam(kit) {
-    // 点空接缝只打开选择器，选了叠化才落到这两段之间。
+    // 点空接缝只打开右侧属性栏，选了叠化才落到这两段之间。
     const seam = addSeams(kit.panel).first()
     const sb = await kit.box(seam)
     const c = kit.center(sb)
     await kit.win.mouse.move(c.x, c.y)
     await kit.win.mouse.click(c.x, c.y)
-    const picker = kit.win.getByRole('dialog', { name: timelineText('timelineEditor.transition.pickerTitle'), exact: true })
-    await picker.getByRole('button', { name: timelineText('timelineEditor.transition.types.dissolve'), exact: true }).click()
+    const inspector = kit.win.locator('[data-seam-inspector="true"]')
+    await inspector.locator('[data-seam-transition-option="dissolve"]').click()
     await kit.win.waitForTimeout(400)
     const count = await kit.panel.locator('[data-timeline-transition="ready"][data-transition-from="clip-1"][data-transition-to="clip-2"][data-transition-type="dissolve"]').count()
     record('seam', '正例：点首个接缝并选叠化，第一、二段间出现生效的转场', count === 1, { transitions: count })

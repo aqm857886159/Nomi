@@ -89,8 +89,8 @@ export function useResidentTimelineReferences(surface: ResidentSurface, isCurren
   }))
 }
 
-/** 剪辑页右边那张卡此刻是什么：选中一段 = 那一段的属性；什么都没选、选了好几段 = 和 Nomi 的对话；点开了历史版本、又没选中哪一段 = 那张列表。 */
-export type EditingSide = 'clip' | 'text' | 'music' | 'many' | 'chat' | 'versions'
+/** 剪辑页右边那张卡此刻是什么：选中一段或接缝 = 对应属性；什么都没选、选了好几段 = 和 Nomi 的对话；点开了历史版本、又没选中哪一段 = 那张列表。 */
+export type EditingSide = 'clip' | 'text' | 'music' | 'seam' | 'many' | 'chat' | 'versions'
 
 export function editingSide(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, ids: readonly string[]): EditingSide {
   if (ids.length === 0) return 'chat'
@@ -100,7 +100,16 @@ export function editingSide(timeline: Pick<TimelineState, 'tracks' | 'textClips'
   return !clip ? 'chat' : clip.type === 'audio' ? 'music' : 'clip'
 }
 
-const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>): EditingSide => showingVersions(state) ? 'versions' : editingSide(state.timeline, selectedTimelineIds(state))
+function hasSelectedSeam(state: Pick<ReturnType<typeof useWorkbenchStore.getState>, 'timeline' | 'selectedTimelineSeam'>): boolean {
+  const seam = state.selectedTimelineSeam
+  if (!seam) return false
+  const ids = new Set(state.timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id)))
+  const hasTransition = (state.timeline.transitions ?? []).some((item) => item.fromClipId === seam.fromClipId && item.toClipId === seam.toClipId)
+  return (ids.has(seam.fromClipId) && ids.has(seam.toClipId)) || hasTransition
+}
+
+const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>): EditingSide =>
+  showingVersions(state) ? 'versions' : hasSelectedSeam(state) ? 'seam' : editingSide(state.timeline, selectedTimelineIds(state))
 export const useEditingSide = (): EditingSide => useWorkbenchStore(sideOf)
 export const editingSideNow = (): EditingSide => sideOf(useWorkbenchStore.getState())
 
@@ -118,8 +127,9 @@ export function useEditingCard(surface: ResidentSurface, running: boolean): V4Pa
   const { shot } = useTimelineClipName(clip)
   if (surface !== 'preview' || !docked) return undefined
   const placeholder = running ? t('timelinePreview.rightCard.askRunning')
-    : side === 'clip' ? shot ? t('timelinePreview.rightCard.askShot', { name: shot }) : t('timelinePreview.rightCard.askThisShot')
-      : t(side === 'text' ? 'timelinePreview.rightCard.askCaption' : side === 'music' ? 'timelinePreview.rightCard.askMusic' : 'timelinePreview.rightCard.askFilm')
+    : side === 'seam' ? t('timelinePreview.rightCard.askSeam')
+      : side === 'clip' ? shot ? t('timelinePreview.rightCard.askShot', { name: shot }) : t('timelinePreview.rightCard.askThisShot')
+        : t(side === 'text' ? 'timelinePreview.rightCard.askCaption' : side === 'music' ? 'timelinePreview.rightCard.askMusic' : 'timelinePreview.rightCard.askFilm')
   if (side === 'many') return {
     title: t('timelinePreview.rightCard.many', { count: ids.length }), placeholder,
     close: { label: t('timelinePreview.previewInspector.close'), onClose: () => useWorkbenchStore.getState().setTimelineSelection([]) },

@@ -69,7 +69,7 @@ const TimelineClipHandle = React.memo(function TimelineClipHandle({ edge, label,
       {/* 整条都抓得住；没选中时从名字条下面画起，不压名字。 */}
       <span className={cn('pointer-events-none absolute inset-x-0 bottom-0', spent ? 'bg-nomi-danger' : 'bg-nomi-ink')} style={{ top: selected ? 0 : height }} aria-hidden="true" />
       <span className={cn('pointer-events-none absolute bottom-0 w-px bg-nomi-paper', left ? '-right-px' : '-left-px')} style={{ top: height }} aria-hidden="true" />
-      <span className="pointer-events-none absolute left-[3px] top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-nomi-ink-30" aria-hidden="true" />
+      <span className="pointer-events-none absolute left-[2.5px] top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-nomi-paper" aria-hidden="true" />
     </button>
   )
 })
@@ -312,7 +312,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
   const corner = width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined
   const layer = { clip: played, left, width }
   const picture = { top: layers.head, height: height - layers.head - waveHeight }
-  const handle = { height: layers.head, selected: isSelected, shown: showHandles, splitMode, width: Math.min(8, width / 3), grab: Math.max(0, Math.min(8, width / 3 - 8)), onTrim: beginResize }
+  const handle = { height: layers.head, selected: isSelected, shown: showHandles, splitMode, width: Math.min(7, width / 3), grab: Math.max(0, Math.min(8, width / 3 - 7)), onTrim: beginResize }
 
   return (
     <div
@@ -387,7 +387,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
         beginDrag(event)
       }}
     >
-      <div ref={clipRef} className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')} style={corner}>
+      <div ref={clipRef} className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg', isSelected && showHandles && 'shadow-[0_0_0_1.5px_var(--nomi-ink)]')} style={corner}>
         {layers.picture ? <TimelineClipPicture key={state.kind === 'lost' ? 'lost' : 'here'} {...layer} {...picture} /> : null}
         {enterFrames ? <TimelineClipDissolve left={left} from={enterFrom} width={Math.min(width, Math.max(6, frameToPixel(enterFrames, scale)))} {...picture} /> : null}
         {layers.picture && state.kind === 'generating' ? <TimelineGenerationFeedback text={state.detail} percent={state.percent} left={left} width={width} {...picture} /> : null}

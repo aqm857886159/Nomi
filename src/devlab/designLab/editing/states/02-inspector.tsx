@@ -27,9 +27,8 @@ export const INSPECTOR_STATES: readonly LabState[] = [
   {
     id: 'inspector-02-clip',
     name: '属性面板 · 片段（选中一段视频）',
-    source: '现役 PreviewInspector.tsx：选中一段视频 → 黑边和大小 / 原声 / 时间 / 转场四组',
+    source: '现役 PreviewInspector.tsx：选中一段视频 → 版本 / 黑边和大小 / 原声（转场已迁至接缝视图）',
     coverage: 'shell',
-    // 四组字段是全屏最高的一格，560 的默认框会把最后一组齐腰切掉，而且切得不留痕迹。取景高按实测内容走。
     render: () => <InspectorCell clipId={LAB_VIDEO_A_ID} height={INSPECTOR_CLIP_HEIGHT} />,
   },
   {

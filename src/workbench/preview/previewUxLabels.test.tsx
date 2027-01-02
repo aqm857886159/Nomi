@@ -12,6 +12,7 @@ const mockState = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'zh',
   timeline: undefined as unknown as TimelineState,
   selectedTimelineClipIds: ['clip-video'] as string[],
+  selectedTimelineSeam: null as { fromClipId: string; toClipId: string } | null,
   timelineHistory: { entries: { pastStates: [] } },
   storyboardDesignsByDocumentId: {},
 }))
@@ -138,7 +139,8 @@ describe('preview and timeline copy', () => {
       const html = renderInspector('en', audioTimeline)
       expect(html).toContain('data-object-type="audio"')
       for (const shown of [copy.volume, copy.fadeIn, copy.start, copy.duration]) expect(html, shown).toContain(shown)
-      for (const hidden of [copy.bars, copy.scale, copy.groups.transition]) expect(html, hidden).not.toContain(hidden)
+      for (const hidden of [copy.bars, copy.scale]) expect(html, hidden).not.toContain(hidden)
+      expect(html).not.toContain('data-inspector-transition')
     } finally {
       mockState.selectedTimelineClipIds = previous
     }

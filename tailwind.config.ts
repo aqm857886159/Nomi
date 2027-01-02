@@ -237,16 +237,16 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       // 文字轨（字幕/标题卡）：紫，与图片轨蓝(accent)、媒体轨青(video)区分。
       '--workbench-text': 'oklch(0.56 0.17 305)',
       '--workbench-text-soft': 'oklch(0.56 0.17 305 / 0.13)',
-      // 时间轴一段的三层：名字条（head）、波形底（wave-bg）、波形（wave）。都从轨道色兑纸面或墨色，
-      // 明暗跟着底色翻；只有波形两档要分开写：亮底往墨里兑，暗底往亮里兑。
-      '--workbench-lane': 'color-mix(in srgb, var(--nomi-ink) 2.4%, var(--nomi-paper))',
-      '--workbench-video-head': 'color-mix(in srgb, var(--workbench-video) 26%, var(--nomi-paper))',
-      '--workbench-video-wave-bg': 'color-mix(in srgb, var(--workbench-video) 11%, var(--nomi-paper))',
-      '--workbench-video-wave': 'color-mix(in srgb, var(--workbench-video) 70%, var(--nomi-ink))',
-      '--workbench-audio-head': 'color-mix(in srgb, var(--workbench-audio) 40%, var(--nomi-paper))',
-      '--workbench-audio-wave-bg': 'color-mix(in srgb, var(--workbench-audio) 20%, var(--nomi-paper))',
-      '--workbench-audio-wave': 'color-mix(in srgb, var(--workbench-audio) 80%, var(--nomi-ink))',
-      '--workbench-text-head': 'color-mix(in srgb, var(--workbench-text) 30%, var(--nomi-paper))',
+      // 时间轴一段的三层：名字条（head）、波形底（wave-bg）、波形（wave）。
+      // 画面行改用中性暖灰（不抢预览画面），配乐与字幕压淡，明暗由 --nomi-ink / --nomi-paper 自动翻。
+      '--workbench-lane': 'color-mix(in srgb, var(--nomi-ink) 2%, var(--nomi-paper))',
+      '--workbench-video-head': 'color-mix(in srgb, var(--nomi-ink) 7%, var(--nomi-paper))',
+      '--workbench-video-wave-bg': 'color-mix(in srgb, var(--nomi-ink) 3%, var(--nomi-paper))',
+      '--workbench-video-wave': 'color-mix(in srgb, var(--nomi-ink) 50%, var(--nomi-paper))',
+      '--workbench-audio-head': 'color-mix(in srgb, var(--workbench-audio) 11%, var(--nomi-paper))',
+      '--workbench-audio-wave-bg': 'color-mix(in srgb, var(--workbench-audio) 5%, var(--nomi-paper))',
+      '--workbench-audio-wave': 'color-mix(in srgb, color-mix(in srgb, var(--workbench-audio) 45%, var(--nomi-ink)) 60%, var(--nomi-paper))',
+      '--workbench-text-head': 'color-mix(in srgb, var(--workbench-text) 15%, var(--nomi-paper))',
       '--workbench-hover': 'rgba(60, 60, 67, 0.06)',
       '--workbench-pressed': 'rgba(60, 60, 67, 0.09)',
       '--workbench-overlay': 'rgba(255, 255, 255, 0.82)',
@@ -433,8 +433,6 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       '--workbench-video-soft': 'rgba(53, 208, 176, 0.16)',
       '--workbench-text': 'oklch(0.75 0.15 305)',
       '--workbench-text-soft': 'oklch(0.75 0.15 305 / 0.17)',
-      '--workbench-video-wave': 'color-mix(in srgb, var(--workbench-video) 78%, var(--nomi-paper))',
-      '--workbench-audio-wave': 'color-mix(in srgb, var(--workbench-audio) 80%, var(--nomi-media-ink))',
       '--workbench-hover': 'oklch(1 0 0 / 0.055)',
       '--workbench-pressed': 'oklch(1 0 0 / 0.085)',
       '--workbench-overlay': 'oklch(0.24 0.007 80 / 0.86)',

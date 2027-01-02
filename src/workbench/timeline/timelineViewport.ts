@@ -44,6 +44,11 @@ export function usePinsToViewportLeft(left: number, width: number): boolean {
   const viewport = React.useContext(TimelineViewportContext)
   return React.useSyncExternalStore(viewport.subscribe, () => { const { left: x } = viewport.read(); return left < x && left + width > x })
 }
+/** 当前横向滚到哪里（像素）。字幕文字外置避让用来把滚出左沿的长字幕钉在视口左缘。 */
+export function useViewportLeft(): number {
+  const viewport = React.useContext(TimelineViewportContext)
+  return React.useSyncExternalStore(viewport.subscribe, () => viewport.read().left)
+}
 /** 这一段有多少像素滚出了左边。 */
 export function useHiddenLeft(left: number, width: number): number {
   const viewport = React.useContext(TimelineViewportContext)

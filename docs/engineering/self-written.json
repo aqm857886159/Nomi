@@ -10551,6 +10551,7 @@
         "src/workbench/timeline/TimelineRuler.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
+        "src/workbench/timeline/timelineCaptionLayout.ts",
         "src/workbench/timeline/TimelineToolbar.tsx",
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTrackHead.tsx",
@@ -10642,10 +10643,7 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/TimelineTransitionLayer.tsx",
-        "src/workbench/preview/inspector/ClipTransitionFields.tsx",
         "src/workbench/timeline/TimelineSeam.tsx",
-        "src/workbench/timeline/TimelineTransitionPicker.tsx",
-        "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
         "src/workbench/timeline/timelineVisualFeedback.ts",
         "electron/shared/timeline/transitionRules.ts"

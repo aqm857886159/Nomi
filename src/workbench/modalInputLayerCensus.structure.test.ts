@@ -145,7 +145,6 @@ const NOT_A_LAYER: Readonly<Record<string, string>> = {
   'src/workbench/generationCanvas/spend/AnchorCheckpointCard.tsx': '形象确认卡的放大看图，只活在 SpendConfirmDialog 里面；外层付费确认卡走 DesignModal，外壳已登记输入层',
   'src/workbench/library/ProjectSyncBadge.tsx': '项目卡上的同步状态小卡，非模态；项目库没有工作区面',
   'src/workbench/taskCenter/TaskCenterPanel.tsx': '任务中心右侧面板，画布还露着还能操作，非模态',
-  'src/workbench/timeline/TimelineTransitionPicker.tsx': '时间轴转场的锚定选择器，非模态',
 }
 
 describe('模态输入层普查：模态的宿主', () => {

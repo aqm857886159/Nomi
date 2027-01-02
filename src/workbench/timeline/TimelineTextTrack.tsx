@@ -6,53 +6,70 @@ import { shownTimeline } from './timelineCommit'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
 import { captionRows } from './kernel/timelineCaptions'
-import { frameToPixel } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, snapEnds, snapLabel, type SnapResult } from './snapping'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { ClipHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
-import { shortText } from './timelineClipFace'
+import { layoutCaptionRow, type CaptionBarGeometry } from './timelineCaptionLayout'
 import { timelineOnScreen } from './timelineLanding'
 import { captionRowBottom, captionRowsHeight, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineTextClip } from './timelineTypes'
-import { usePinsToViewportLeft } from './timelineViewport'
+import { useViewportLeft } from './timelineViewport'
 
 type BeginTextClipEdit = (event: React.PointerEvent<HTMLElement>, clip: TimelineTextClip, part: 'body' | 'left' | 'right') => void
 type TimelineTextClipItemProps = {
-  clip: TimelineTextClip; row: number; scale: number; fps: number; selected: boolean
+  clip: TimelineTextClip; row: number; geometry: CaptionBarGeometry; fps: number; selected: boolean
   emptyText: string; titleCardLabel: string; captionLabel: string; resizeLeftLabel: string; resizeRightLabel: string
   beginEdit: BeginTextClipEdit; onClickClip: (event: React.MouseEvent<HTMLButtonElement>, clip: TimelineTextClip) => void
 }
 
 const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
-  clip, row, scale, fps, selected, emptyText, titleCardLabel, captionLabel, resizeLeftLabel, resizeRightLabel, beginEdit, onClickClip,
+  clip, row, geometry, fps, selected, emptyText, titleCardLabel, captionLabel, resizeLeftLabel, resizeRightLabel, beginEdit, onClickClip,
 }: TimelineTextClipItemProps): JSX.Element {
-  const left = frameToPixel(clip.startFrame, scale)
-  const width = Math.max(1, frameToPixel(clip.endFrame - clip.startFrame, scale) - 1)
-  const pinLeft = usePinsToViewportLeft(left, width)
+  const { barLeft, barWidth, labelLeft, labelMaxWidth } = geometry
+  const bottom = captionRowBottom(row)
   const text = clip.text || emptyText
-  const face = shortText(text, width)
   return (
-    <ClipHint hint={`${clip.style === 'title' ? titleCardLabel : captionLabel}\u3000${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}>
-      <button
-        type="button"
+    <>
+      <ClipHint hint={`${clip.style === 'title' ? titleCardLabel : captionLabel}\u3000${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}>
+        <button
+          type="button"
+          className={cn(
+            'workbench-timeline-text-clip absolute z-[6] rounded-nomi-sm p-0 cursor-grab touch-none active:cursor-grabbing hover:shadow-[0_0_0_1.5px_var(--nomi-ink)]',
+            // 没写字的只画虚线框；实底严格按真实时长画宽，文字独立画在条子外面不截断。
+            clip.text ? 'border-0 bg-workbench-text-head' : 'border border-dashed border-nomi-ink-30 bg-transparent',
+            selected && 'z-[7] shadow-[0_0_0_1.5px_var(--nomi-ink)]',
+          )}
+          style={{ left: barLeft, width: barWidth, bottom, height: TIMELINE_ROW_HEIGHT.text }}
+          data-text-clip-id={clip.id}
+          aria-label={text}
+          onPointerDown={(event) => beginEdit(event, clip, 'body')}
+          onClick={(event) => onClickClip(event, clip)}
+          onDoubleClick={() => requestPreviewTextEdit(clip.id)}
+        >
+          <span role="separator" aria-label={resizeLeftLabel} className="absolute inset-y-0 left-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink" onPointerDown={(event) => beginEdit(event, clip, 'left')} onClick={(event) => event.stopPropagation()} />
+          <span role="separator" aria-label={resizeRightLabel} className="absolute inset-y-0 right-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink" onPointerDown={(event) => beginEdit(event, clip, 'right')} onClick={(event) => event.stopPropagation()} />
+        </button>
+      </ClipHint>
+      <span
+        data-text-clip-label={clip.id}
+        aria-hidden="true"
         className={cn(
-          'workbench-timeline-text-clip absolute flex items-center overflow-clip rounded-nomi-sm p-0 text-left text-micro font-medium leading-4 cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
-          // 没写字的只画虚线框：窄到放不下字的那些是实底，一眼分得开。
-          clip.text ? 'border-0 bg-workbench-text-head text-nomi-ink' : 'border border-dashed border-nomi-ink-30 bg-transparent text-nomi-ink-60',
-          selected && 'shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
+          'pointer-events-none absolute z-[7] flex items-center whitespace-nowrap overflow-hidden text-ellipsis text-micro leading-4',
+          clip.text ? 'text-nomi-ink' : 'text-nomi-ink-60',
+          selected ? 'font-semibold' : 'font-medium',
         )}
-        style={{ left, width, bottom: captionRowBottom(row), height: TIMELINE_ROW_HEIGHT.text }} data-text-clip-id={clip.id} aria-label={text}
-        onPointerDown={(event) => beginEdit(event, clip, 'body')}
-        onClick={(event) => onClickClip(event, clip)}
-        onDoubleClick={() => requestPreviewTextEdit(clip.id)}
+        style={{
+          left: labelLeft,
+          bottom,
+          height: TIMELINE_ROW_HEIGHT.text,
+          ...(labelMaxWidth !== undefined ? { maxWidth: labelMaxWidth } : {}),
+        }}
       >
-        {face.text ? <span className={cn(pinLeft && 'sticky left-[var(--workbench-timeline-label-width)]', 'max-w-full flex-none truncate', face.centered ? 'mx-auto' : 'px-1.5')}>{face.text}</span> : null}
-        <span role="separator" aria-label={resizeLeftLabel} className="absolute inset-y-0 left-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink" onPointerDown={(event) => beginEdit(event, clip, 'left')} onClick={(event) => event.stopPropagation()} />
-        <span role="separator" aria-label={resizeRightLabel} className="absolute inset-y-0 right-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink" onPointerDown={(event) => beginEdit(event, clip, 'right')} onClick={(event) => event.stopPropagation()} />
-      </button>
-    </ClipHint>
+        {text}
+      </span>
+    </>
   )
 })
 
@@ -71,6 +88,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
   const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
   const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
+  const viewportLeft = useViewportLeft()
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
@@ -165,11 +183,28 @@ export default function TimelineTextTrack(): JSX.Element | null {
     [retimeTimelineTextClip, startEditSession],
   )
 
-  if (textClips.length === 0) return null
   const [emptyText, titleCardLabel, captionLabel, resizeLeftLabel, resizeRightLabel] = [
     t('timelineEditor.textTrack.empty'), t('timelineEditor.textTrack.titleCard'), t('timelineEditor.textTrack.caption'),
     t('timelineEditor.textTrack.resizeLeft'), t('timelineEditor.textTrack.resizeRight'),
   ]
+  const selectedSet = React.useMemo(() => new Set(selectedClipIds), [selectedClipIds])
+  const geometries = React.useMemo(() => {
+    const byRow = new Map<number, TimelineTextClip[]>()
+    for (const clip of textClips) {
+      const row = rows.rowOf(clip.id)
+      const list = byRow.get(row)
+      if (list) list.push(clip)
+      else byRow.set(row, [clip])
+    }
+    const merged = new Map<string, CaptionBarGeometry>()
+    for (const list of byRow.values()) {
+      for (const [id, geom] of layoutCaptionRow(list, { scale, viewportLeft, selectedIds: selectedSet, emptyText })) {
+        merged.set(id, geom)
+      }
+    }
+    return merged
+  }, [emptyText, rows, scale, selectedSet, textClips, viewportLeft])
+  if (textClips.length === 0) return null
   return (
     <div className="workbench-timeline-track flex bg-workbench-lane" style={{ height }} data-testid="timeline-text-track" data-track-type="text">
       <TimelineTrackHead kind="text" />
@@ -178,7 +213,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
         className="workbench-timeline-track__clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair"
       >
         {textClips.map((clip) => (
-          <TimelineTextClipItem key={clip.id} clip={clip} row={rows.rowOf(clip.id)} scale={scale} fps={fps} selected={selectedClipIds.includes(clip.id)} emptyText={emptyText} titleCardLabel={titleCardLabel} captionLabel={captionLabel} resizeLeftLabel={resizeLeftLabel} resizeRightLabel={resizeRightLabel} beginEdit={beginEdit} onClickClip={onClickClip} />
+          <TimelineTextClipItem key={clip.id} clip={clip} row={rows.rowOf(clip.id)} geometry={geometries.get(clip.id)!} fps={fps} selected={selectedSet.has(clip.id)} emptyText={emptyText} titleCardLabel={titleCardLabel} captionLabel={captionLabel} resizeLeftLabel={resizeLeftLabel} resizeRightLabel={resizeRightLabel} beginEdit={beginEdit} onClickClip={onClickClip} />
         ))}
       </div>
     </div>

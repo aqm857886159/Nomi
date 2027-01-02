@@ -59,14 +59,21 @@ export const NOOP = (): void => {}
  * 入参刻意是两个字符串而不是一个对象/数组：对象字面量每次渲染都是新的，
  * useMemo 会每渲染一次就 setState 一次，而 setState 又让订阅者重渲染——自转不停。
  */
-export function useLabTimeline(selectedClipId = '', selectedTextClipId = ''): TimelineState {
+export function useLabTimeline(
+  selectedClipId = '',
+  selectedTextClipId = '',
+  selectedSeam: { fromClipId: string; toClipId: string } | null = null,
+): TimelineState {
+  const fromClipId = selectedSeam?.fromClipId ?? ''
+  const toClipId = selectedSeam?.toClipId ?? ''
   React.useMemo(() => {
     useWorkbenchStore.setState({
       timeline: labTimeline(),
-      selectedTimelineClipIds: [selectedClipId || selectedTextClipId].filter(Boolean),
+      selectedTimelineClipIds: fromClipId ? [] : [selectedClipId || selectedTextClipId].filter(Boolean),
+      selectedTimelineSeam: fromClipId && toClipId ? { fromClipId, toClipId } : null,
     })
     return null
-  }, [selectedClipId, selectedTextClipId])
+  }, [selectedClipId, selectedTextClipId, fromClipId, toClipId])
   return useWorkbenchStore((state) => state.timeline)
 }
 

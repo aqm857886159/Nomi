@@ -21,7 +21,7 @@ export const ROWS = [
     { ...DESIGN, ...any({ 'CanvasPickModeLayer.tsx': '点选模式本身就在收点击', 'useSelectionComposerPan.ts': '拖动画布', 'shortcutSurface.ts': '记住刚点了哪里', 'useViewportPicking.ts': '三维里点选', 'BrowserAssetOverlayApp.tsx': '透明窗口要不要收鼠标' }) }),
   row('menu-anchor-rect', MENU, '共用菜单还在用旧写法（自己量按钮位置再传进去）', 'src/design/menu.tsx', ['src'],
     "JSXOpeningElement:not(:has(> JSXAttribute[name.name='align'])) > JSXAttribute[name.name='anchorRect'][value.expression.name=/^(rect|menuAnchor|anchor|anchorRect)$/]",
-    { ...DESIGN, ...any({ 'TimelineTransitionPicker.tsx': '贴着时间轴接缝，没有按钮可贴' }) }),
+    DESIGN),
   row('raw-floating-ui', MENU, '绕开共用浮层、直接用底层定位库', 'src/design/AnchoredPopover.tsx', ['src'],
     'ImportDeclaration[source.value=/^@floating-ui/][specifiers.length>0]', DESIGN),
   row('card-size-guess', MENU, '卡片占多大还在自己猜', `${WORKBENCH_CANVAS}/nodes/nodeSizing.ts`, ['src/workbench'], sizeGuess,

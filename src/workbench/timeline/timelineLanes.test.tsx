@@ -45,10 +45,10 @@ afterEach(() => {
 })
 
 describe('左上角的「＋」', () => {
-  it('有画面、声音、文字三项；点声音列音频素材，点文字在播放头加字幕并请求预览改字', () => {
+  it('有画面、声音、字幕、标题卡四项；点声音列音频素材，点字幕在播放头加字幕并请求预览改字', () => {
     act(() => { host.querySelector('[data-timeline-add]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-    expect(items.map((item) => item.dataset.menuItem)).toEqual(['add-picture', 'add-sound', 'add-text'])
+    expect(items.map((item) => item.dataset.menuItem)).toEqual(['add-picture', 'add-sound', 'add-text', 'add-title'])
     act(() => items[1].click())
     expect(useWorkbenchStore.getState().previewAssetKinds).toEqual(['audio'])
 

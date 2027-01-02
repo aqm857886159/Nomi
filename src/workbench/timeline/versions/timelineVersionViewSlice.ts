@@ -14,23 +14,25 @@ export type TimelineVersionViewSlice = {
   leaveTimelineVersion: () => void
 }
 
-/** 右边那张卡此刻是不是历史版本：打开了，又没选中哪一段。 */
-export const showingVersions = (state: Pick<TimelineHost, 'timelineVersionsOpen'> & { selectedTimelineClipIds: readonly string[] }): boolean =>
-  Boolean(state.timelineVersionsOpen) && state.selectedTimelineClipIds.length === 0
+/** 右边那张卡此刻是不是历史版本：打开了，又没选中哪一段或接缝。 */
+export const showingVersions = (state: Pick<TimelineHost, 'timelineVersionsOpen'> & { selectedTimelineClipIds: readonly string[]; selectedTimelineSeam?: { fromClipId: string; toClipId: string } | null }): boolean =>
+  Boolean(state.timelineVersionsOpen) && state.selectedTimelineClipIds.length === 0 && !state.selectedTimelineSeam
 
 type Host = TimelineHost & TimelineVersionViewSlice & {
   selectedTimelineClipIds: string[]
+  selectedTimelineSeam: { fromClipId: string; toClipId: string } | null
   timelineSplitMode: boolean
   timelineSnapGuide: unknown
   timelinePlaying: boolean
 }
 
-/** 眼前换一份：放着的停下，选中的、剪刀都收掉——它们说的是换掉的那一份。 */
+/** 眼前换一份：放着的停下，选中的、接缝、剪刀都收掉——它们说的是换掉的那一份。 */
 const lookAt = (state: TimelineHost, shown: KernelTimeline, frame: number) => ({
   timelinePlayheadFrame: clampTimelinePlayhead(shown, frame),
   timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
   timelinePlaying: false,
   selectedTimelineClipIds: [],
+  selectedTimelineSeam: null,
   timelineSplitMode: false,
   timelineSnapGuide: null,
 })
@@ -41,8 +43,8 @@ const lookedAway = (state: TimelineHost) => {
 }
 
 export const createTimelineVersionViewSlice: StateCreator<Host, [['zustand/subscribeWithSelector', never]], [], TimelineVersionViewSlice> = (set) => ({
-  // 选中了一段，右边那张卡是它的属性：点「历史版本」就放下它，列表才出得来。
-  openTimelineVersions: () => set((state) => ({ timelineVersionsOpen: state.timelineVersionsOpen ?? { viewed: null }, selectedTimelineClipIds: [] })),
+  // 选中了一段或接缝，右边那张卡是它的属性：点「历史版本」就放下它，列表才出得来。
+  openTimelineVersions: () => set((state) => ({ timelineVersionsOpen: state.timelineVersionsOpen ?? { viewed: null }, selectedTimelineClipIds: [], selectedTimelineSeam: null })),
   closeTimelineVersions: () => set((state) => state.timelineVersionsOpen ? { ...lookedAway(state), timelineVersionsOpen: null } : state),
   viewTimelineVersion: (id, cut) => set((state) => {
     const timeline = inPresentView(shownTimeline(state), cut)

@@ -141,6 +141,15 @@ describe('剪辑页右边那张卡', () => {
     expect(useWorkbenchStore.getState().selectedTimelineClipIds).toEqual([])
     expect(firstLine()).toBe(line)
     expect(covered(line)).toBe(false)
+
+    await act(async () => useWorkbenchStore.getState().selectTimelineSeam({ fromClipId: 'a', toClipId: 'b' }))
+    await act(async () => { await vi.dynamicImportSettled() })
+    expect(one('[data-testid="preview-inspector-object"]')?.dataset.objectType).toBe('seam')
+    expect(covered(line)).toBe(true)
+    await act(async () => one('[data-inspector-close]')!.click())
+    expect(useWorkbenchStore.getState().selectedTimelineSeam).toBeNull()
+    expect(firstLine()).toBe(line)
+    expect(covered(line)).toBe(false)
   })
 
   it('选着一镜说话：属性下面露着这一问一答，最后一行一下撤掉刚改的几处', async () => {

@@ -174,7 +174,7 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
     <div
       className={cn(
         'absolute inset-x-0 top-0 flex items-center whitespace-nowrap text-micro font-semibold leading-4',
-        alarm ? 'bg-nomi-danger-soft text-nomi-danger-ink' : selected ? 'bg-nomi-ink text-nomi-paper' : cn('text-nomi-ink', clip.type === 'audio' ? 'bg-workbench-audio-head' : 'bg-workbench-video-head'),
+        alarm ? 'bg-nomi-danger-soft text-nomi-danger-ink' : cn('text-nomi-ink', clip.type === 'audio' ? 'bg-workbench-audio-head' : 'bg-workbench-video-head'),
         centered && 'justify-center',
       )}
       style={{ height, paddingInline: centered ? 0 : padding }}
@@ -188,7 +188,7 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
         {face.text ? <span className="truncate" style={{ maxWidth: centered ? undefined : face.textRoom }}>{face.text}</span> : null}
         {muted && face.mode !== 'none' && !centered ? <IconVolumeOff {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
       </span>
-      {face.showDuration ? <><span className="flex-1" /><span className={cn('sticky flex-none font-medium tabular-nums', !alarm && !selected && 'text-nomi-ink-80')} style={{ right: padding }}>{duration}</span></> : null}
+      {face.showDuration ? <><span className="flex-1" /><span className={cn('sticky flex-none font-medium tabular-nums', !alarm && 'text-nomi-ink-80')} style={{ right: padding }}>{duration}</span></> : null}
     </div>
   )
 }
