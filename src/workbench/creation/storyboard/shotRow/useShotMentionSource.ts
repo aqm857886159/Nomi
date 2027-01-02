@@ -105,6 +105,12 @@ export function useShotMentionSource(
   )
 
   const characterReferences = React.useMemo(() => {
+    const views = {
+      headshot: t('assetLibrary.characters.headshot'),
+      fullBody: t('assetLibrary.characters.fullBody'),
+      expressions: t('assetLibrary.characters.expressions'),
+      turnaround: t('assetLibrary.characters.turnaround'),
+    }
     const references = new Map<string, ShotReferencePick>()
     for (const { anchor } of anchorCards) {
       if (!isLibraryCharacterAnchor(anchor)) continue
@@ -113,7 +119,7 @@ export function useShotMentionSource(
         if (references.has(image.url)) continue
         const view = CHARACTER_IMAGES.find(role => image.name === zhAssetLibrary.characters[role]
           || image.name === enAssetLibrary.characters[role])
-        const viewName = view ? t(`assetLibrary.characters.${view}`) : image.name?.trim()
+        const viewName = view ? views[view] : image.name?.trim()
         references.set(image.url, { url: image.url, name: viewName ? `${name} · ${viewName}` : name, kind: 'image', anchorId: anchor.id })
       }
     }
