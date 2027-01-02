@@ -10,7 +10,7 @@ import test, { after, before } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
-import { TAG_IN_MAIN_NOTICE, formatSummary, runNode, runWithDeadline } from './pre-push-contracts.mjs'
+import { TAG_IN_MAIN_NOTICE, diffTreeSnapshots, formatSummary, runNode, runWithDeadline } from './pre-push-contracts.mjs'
 import { nodeTestSuite } from './run-node-test-suites.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -301,6 +301,68 @@ test('入口不接受缩小门集合的参数（只认 --list）', () => {
     assert.equal(status, 2, `参数 ${JSON.stringify(arg)} 应被拒：${stderr}`)
     assert.match(stderr, /不接受参数/)
   }
+})
+
+// ── 检查不许动树：HEAD、reflog 条数、git status --porcelain 前后必须一致 ────────────────────────────
+
+test('树快照比对：HEAD 变、reflog 变多（即使 HEAD 复位）、status 变，都要判红并列出多出的 reflog', () => {
+  const base = { head: 'aaaa', reflog: ['aaaa HEAD@{0}: commit: init'], reflogCount: 1, status: '' }
+  assert.equal(diffTreeSnapshots(base, { ...base }).ok, true)
+
+  const resetAndBack = {
+    head: 'aaaa',
+    reflog: [
+      'aaaa HEAD@{0}: reset: moving to aaaa',
+      'bbbb HEAD@{1}: reset: moving to bbbb',
+      'aaaa HEAD@{2}: commit: init',
+    ],
+    reflogCount: 3,
+    status: '',
+  }
+  const reflogDiff = diffTreeSnapshots(base, resetAndBack)
+  assert.equal(reflogDiff.ok, false)
+  assert.match(reflogDiff.lines.join('\n'), /git reflog 条数：1 → 3/)
+  assert.match(reflogDiff.lines.join('\n'), /reset: moving to aaaa/)
+  assert.match(reflogDiff.lines.join('\n'), /reset: moving to bbbb/)
+
+  const dirty = diffTreeSnapshots(base, { ...base, status: '?? leaked.txt\n' })
+  assert.equal(dirty.ok, false)
+  assert.match(dirty.lines.join('\n'), /\+ \?\? leaked\.txt/)
+})
+
+test('必红：塞一道会 git reset 再 reset 回来的假检查，整趟必须红并点名「检查自己动了树」和多出来的 reflog', () => {
+  commitChange(DOC_CHANGE)
+  const headSha = git('rev-parse', 'HEAD')
+  write('scripts/fake/check-filesize.mjs', [
+    fakeCommand('check:filesize'),
+    "import { execFileSync } from 'node:child_process'",
+    `execFileSync('git', ['reset', '--hard', ${JSON.stringify(baseSha)}], { stdio: 'ignore' })`,
+    `execFileSync('git', ['reset', '--hard', ${JSON.stringify(headSha)}], { stdio: 'ignore' })`,
+  ].join('\n'))
+  git('add', 'scripts/fake/check-filesize.mjs')
+  commit('fixture: mutating gate')
+
+  const { status, stderr } = prePush()
+  assert.equal(status, 1, stderr)
+  assert.match(stderr, /检查自己动了树/)
+  assert.match(stderr, /git reflog 条数/)
+  assert.match(stderr, /reset: moving to/)
+})
+
+test('必红：假检查在工作区留下未提交文件，整趟也必须红并点名「检查自己动了树」', () => {
+  commitChange(DOC_CHANGE)
+  write('scripts/fake/check-filesize.mjs', [
+    fakeCommand('check:filesize'),
+    "fs.writeFileSync('leaked-by-gate.tmp', 'dirty\\n')",
+  ].join('\n'))
+  git('add', 'scripts/fake/check-filesize.mjs')
+  commit('fixture: dirtying gate')
+
+  const { status, stderr } = prePush()
+  fs.rmSync(path.join(work, 'leaked-by-gate.tmp'), { force: true })
+  assert.equal(status, 1, stderr)
+  assert.match(stderr, /检查自己动了树/)
+  assert.match(stderr, /\+ \?\? leaked-by-gate\.tmp/)
 })
 
 // ── 手动跑 ───────────────────────────────────────────────────────────────────────────────────
