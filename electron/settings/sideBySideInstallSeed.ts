@@ -58,6 +58,7 @@ export const SEEDED_CONFIG_FILES = [
 /**
  * 刻意**不**带过去的，连同理由——免得下一个人把它们补进上面那张表。
  * `project-location.json`：指向稳定版自己的项目根，Preview 应当用自己那份默认位置；
+ * `character-library-location.json`：记录用户为稳定版选择的本机目录。Preview 使用自己的默认目录，也可由用户重新选择；
  * `prompt-library-cache.json`：缓存，重建就有；
  * `antigravity-verification.json`：一次性验证凭证，与安装实例绑定；
  * `provider-adapters.json`：适配运行的历史与租约，本机执行状态，带过去只会是一堆别人的记录；
@@ -67,10 +68,12 @@ export const SEEDED_CONFIG_FILES = [
  * `telemetry-session-state.json`：「上一次是怎么结束的」本机标记，说的是稳定版那次会话，带过去会让 Preview 首次启动报出别人的退出状态；
  * `update-reminder.json`：更新提醒的本机状态——上次运行的版本（用来生成「已更新」卡）、已 ✕ 的热修横幅、用户同意过的待装版本和**稳定版自己的安装包缓存路径**。带到 Preview / RC 会让它凭空出一张「已更新到 x」卡，或把稳定版的待装记录当成自己的（Preview 不接稳定版更新源，也没有那份缓存，只会反复显示「上次没装上」）；两份安装各记各的；
  * `project.json`：根本不在 settings 根下（它是项目目录里的工程文件），列在这里只为让扫描器闭嘴时有个交代。
+ * `character-library.json`：素材包内的索引，随所选目录读取，与 settings 根的配置分开。
  * @internal 只给测试用
  */
 export const DELIBERATELY_NOT_SEEDED = [
   "project-location.json",
+  "character-library-location.json",
   "prompt-library-cache.json",
   "antigravity-verification.json",
   "provider-adapters.json",
@@ -82,6 +85,7 @@ export const DELIBERATELY_NOT_SEEDED = [
   // 官网取来的一份缓存，几秒后自己会再取。
   "paused-features.json",
   "project.json",
+  "character-library.json",
   // 记的是稳定版自己那次导出的临时目录：带过去，Preview 会去清别人正在用的目录。
   "jianying-staging.json",
 ] as const;
