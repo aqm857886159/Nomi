@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
+import fs from 'node:fs'
+import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { enComfyuiWorkflowPage, zhComfyuiWorkflowPage } from '../../../i18n/locales/comfyuiWorkflowPage'
 import { bindConfirmDialogHost, type DialogRequest } from '../../../design/confirmDialogStore'
 import { fitOffset, fitZoom, workflowTopologyKey } from '../comfyuiGraphGeometry'
 import {
@@ -457,6 +460,20 @@ describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
     expect(headerButtons).toHaveLength(1)
     expect(headerButtons[0]?.getAttribute('aria-label')).toBe(i18n.t('comfyuiWorkflowPage.close'))
     expect(headerButtons[0]?.getAttribute('title')).toBe(i18n.t('comfyuiWorkflowPage.close'))
+    expect('back' in zhComfyuiWorkflowPage).toBe(false)
+    expect('back' in enComfyuiWorkflowPage).toBe(false)
+    const oldBackLabel = i18n.t('modelSetup.integrationSelfCheckBack')
+    for (const rel of [
+      'tests/ux/_comfyWorkflowMacGestures.mjs',
+      'tests/ux/_comfyWorkflowZoom.mjs',
+      'src/devlab/designLab/primitivesSurfaces/__snapshots__/ps-42-comfy-dialog.snap',
+    ]) {
+      const content = fs.readFileSync(path.join(process.cwd(), rel), 'utf8')
+      expect(content, `${rel} 不应再点已删除的旧返回按钮`).not.toContain(oldBackLabel)
+    }
+    expect(
+      fs.readFileSync(path.join(process.cwd(), 'src/devlab/designLab/primitivesSurfaces/__snapshots__/ps-42-comfy-dialog.snap'), 'utf8'),
+    ).not.toContain('arrow-left')
   })
 
   it.each(['close', 'escape', 'backend'])('guards %s until discard', async (action) => {

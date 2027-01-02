@@ -164,7 +164,7 @@ export async function walkWorkflowMacGestures(win, snap, readCatalog) {
     expectPan(remounted, await viewportState(viewport), remountPan.dx, remountPan.dy)
     await clickOrFail(graph.getByRole('button', { name: '节点列表', exact: true }), '回到节点列表')
   }
-  await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '检查主画布共用偏好')
+  await clickOrFail(page.getByRole('button', { name: uiText('zh-CN', 'comfyuiWorkflowPage.close'), exact: true }), '检查主画布共用偏好')
   await checkMainCanvas(win, 'modifier-zoom')
   await selectCanvasGesture(win, 'wheel-zoom')
   await checkMainCanvas(win, 'wheel-zoom')
@@ -173,13 +173,13 @@ export async function walkWorkflowMacGestures(win, snap, readCatalog) {
   const mouse = await viewportState(viewport)
   await wheelAt(win, viewport, 0, -60)
   expect((await viewportState(viewport)).zoom).toBeGreaterThan(mouse.zoom)
-  await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '切回触控板偏好用于重启验证')
+  await clickOrFail(page.getByRole('button', { name: uiText('zh-CN', 'comfyuiWorkflowPage.close'), exact: true }), '切回触控板偏好用于重启验证')
   await selectCanvasGesture(win, 'modifier-zoom')
   await openWorkflow(win)
   const switched = await viewportState(viewport)
   const switchPan = await wheelAt(win, viewport, 10, 15)
   expectPan(switched, await viewportState(viewport), switchPan.dx, switchPan.dy)
-  await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '回到设置继续反馈验收')
+  await clickOrFail(page.getByRole('button', { name: uiText('zh-CN', 'comfyuiWorkflowPage.close'), exact: true }), '回到设置继续反馈验收')
   console.log('PASS: Mac gesture event matrix: shared real settings, two-axis/horizontal/vertical/fractional/Shift pan, Meta/Ctrl anchored zoom, page/menu isolation, saved field, 48/80 nodes, remount, live mode changes on BOTH canvases. Automated events, not physical trackpad validation.')
 }
 
@@ -202,7 +202,7 @@ export async function verifySavedMacGestures(win, snap) {
   await clickOrFail(target, '核对触控板用户保存的字段')
   await expect(page.getByRole('menuitemcheckbox').filter({ hasText: 'height' })).toHaveAttribute('aria-checked', 'true')
   await snap('mac-03-cold-start-light')
-  await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '还原鼠标档回归其余操作')
+  await clickOrFail(page.getByRole('button', { name: uiText('zh-CN', 'comfyuiWorkflowPage.close'), exact: true }), '还原鼠标档回归其余操作')
   await selectCanvasGesture(win, 'wheel-zoom')
   await clickOrFail(settings.getByRole('button', { name: '关闭', exact: true }), '返回主画布')
   console.log('PASS: cold restart retains trackpad preference and field edit; light-theme pan/Meta zoom; mouse scheme restored through real settings.')

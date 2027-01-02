@@ -1,6 +1,5 @@
 # primitives-surfaces/ps-42-comfy-dialog
 弹窗「ComfyUI 工作流设置」
-  按钮 「返回设置」 图标：arrow-left
   字：工作流设置
   按钮 「关闭工作流设置」 图标：x
   字：这一次没读到配置，屏幕上显示的是上一次读到的那份
