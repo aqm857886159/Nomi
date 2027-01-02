@@ -28,7 +28,8 @@ export function ParameterRangeInput({ name, label, detail, range, value, onCommi
   const automatic = auto !== undefined && value === auto
   const autoLabel = auto === '' ? translateModelDisplayText('跟随原片') : t('generationCommon.parameters.auto')
   const read = automatic ? undefined : displayedAmount(range, value)
-  const current = read !== undefined && fitsRange(read, range) ? read : undefined
+  // 存着的数不在格子上、甚至出了范围也照样显示真数：显示不改它，他一动才落到格子上。
+  const current = read
   const typed = draft !== null && isCompleteNumericDraft(String(draft)) ? Number(draft) : undefined
   const valid = typed !== undefined && fitsRange(typed, range)
   const amount = drag ?? (valid ? typed : current)

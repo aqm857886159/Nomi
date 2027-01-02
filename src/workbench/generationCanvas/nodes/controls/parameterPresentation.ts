@@ -43,10 +43,19 @@ function shortIntegerRange(parameter: DynamicParameterControl, role: ParameterRo
     && max - min < (role === 'quantity' ? 4 : 2)
 }
 
+/** 档案没写步长时：下限、上限、默认值都要落在格子上（格子从下限起算），取落得上的最大一档。都落不上 = 不做滑杆。 */
+export function declaredStep({ min, max, step, defaultValue }: DynamicParameterControl): number | undefined {
+  if (step !== undefined || min === undefined || max === undefined) return step
+  const preferred = admitNumber(defaultValue)
+  const marks = preferred !== undefined && preferred >= min && preferred <= max ? [max, preferred] : [max]
+  return [1, 0.5, 0.1].find(candidate => marks.every(mark => fitsRange(mark, { min, max, step: candidate } as ParameterRange)))
+}
+
 function declaredNumberPresentation(parameter: DynamicParameterControl, role: ParameterRole | null): Presentation | undefined {
   if (parameter.type !== 'number') return
-  const { min, max, step = 1, autoValue } = parameter
-  if (min === undefined || max === undefined || !Number.isFinite(min) || !Number.isFinite(max) || max < min || !(step > 0)) return
+  const { min, max, autoValue } = parameter
+  const step = declaredStep(parameter)
+  if (min === undefined || max === undefined || !Number.isFinite(min) || !Number.isFinite(max) || max < min || step === undefined || !(step > 0)) return
   if (shortIntegerRange(parameter, role, min, max, step)) {
     return { kind: 'buttons', values: Array.from({ length: max - min + 1 }, (_, i) => String(min + i)) }
   }

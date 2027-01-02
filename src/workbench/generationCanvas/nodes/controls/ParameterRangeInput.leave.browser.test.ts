@@ -15,8 +15,8 @@ import { ParameterControlBody } from './src/workbench/generationCanvas/nodes/con
 import { InlineParameterPanelSurface } from './src/workbench/generationCanvas/nodes/InlineParameterBarParts'
 import { useParameterPanelPlacement } from './src/workbench/generationCanvas/nodes/parameterPanelPlacement'
 
-const control = { key: 'duration', label: 'Duration', type: 'number', min: 4, max: 15, step: 1, defaultValue: 5, binding: 'parameter', options: [] }
-let meta = { duration: '5' }
+const control = { key: 'duration', label: 'Duration', type: 'number', min: 4, max: 15, step: window.step ?? 1, defaultValue: 5, binding: 'parameter', options: [] }
+let meta = { duration: window.stored ?? '5' }
 const listeners = new Set()
 window.writes = []
 window.sent = []
@@ -82,6 +82,16 @@ it.each(['panel', 'popover'])('%s: a typed number counts however it is left, Esc
     expect(await run('99', nothing), 'above the range').toEqual({ writes: ['15'], sent: ['15'] })
     expect(await run('1', nothing), 'below the range').toEqual({ writes: ['4'], sent: ['4'] })
     expect(await run('12', page => page.keyboard.press('Escape')), 'Escape').toEqual({ writes: [], sent: ['5'] })
+
+    // 存着一个不在格子上的数：照样显示真数，看一眼、点进去再走开都不改它。
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+    await openProductPage(page, { styles: ['[data-agent-parameter-panel]{position:fixed;background:#fff}'], scripts: [`window.container = '${container}'; window.stored = '5.55'; window.step = 0.1`, script] })
+    await page.getByRole('button', { name: 'open' }).click()
+    const input = page.getByRole('textbox', { name: 'Duration' })
+    expect(await input.inputValue()).toBe('5.55')
+    await input.click()
+    await page.getByRole('button', { name: 'generate' }).click()
+    expect(await seen(page)).toEqual({ writes: [], sent: ['5.55'] })
   } finally {
     await browser.close()
   }
