@@ -44,7 +44,7 @@ import { useBoxDraw } from './scene/creation/useBoxDraw'
 import { useCharacterPlacement } from './scene/creation/useCharacterPlacement'
 import { readDirectorPreferences, writeDirectorPreferences, type DirectorPreferences } from './scene/viewSettings'
 import { ViewportApiContext, type ViewportApi } from './scene/ViewportApiContext'
-import { useDirectorHistoryShortcut, isTextTarget, useDirectorHotkeys } from './useDirectorHotkeys'
+import { useDirectorHistoryShortcut, useDirectorHotkeys } from './useDirectorHotkeys'
 import { transformCameraPose } from './model/cameraCoordinateSpace'
 import { invertFrame, sceneFrame } from './model/sceneObjectGraph'
 import { orderedTimelineEntities } from './model/timelineTracks'
@@ -58,6 +58,7 @@ import { viewNodeInCanvas } from '../../../generation/list/generationListSource'
 import { createEditorShotFocusSession } from './directorShotFocusSession'
 import { DirectorViewShell, type DirectorViewMode } from './DirectorViewShell'
 import { DirectorRefineShell } from './DirectorRefineShell'
+import { isTextEntryTarget } from '../../../../design/textEntry'
 import type { CanvasMutationOptions } from '../../store/canvasGuards'
 
 export type DirectorEditorProps = {
@@ -402,7 +403,7 @@ export default function DirectorEditor({ rawProject, nodeTitle, readOnly = false
     if (!layerActive) return undefined
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      if (isTextTarget(event.target)) return
+      if (isTextEntryTarget(event.target)) return
       if (document.querySelector('[data-nomi-escape-layer]')) return
       // 创建模式 effect 按需挂载，可能晚于壳监听；先让位，避免一次 Esc 同时清掉选择。
       if (document.querySelector('[data-nomi-director-creation-mode]')) return

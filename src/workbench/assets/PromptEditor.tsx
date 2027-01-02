@@ -21,6 +21,7 @@ import { AiRewriteExtension, getRewriteSession } from '../creation/aiRewrite/rew
 import { promptToContent, contentToPrompt } from './promptEditorContent'
 import { useNomiTiptapEditor, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { promptRangeToDocRanges, promptRunsFromDocument, type PromptEditorSegment } from './promptEditorSkeleton'
+import { isImeComposing } from '../../design/textEntry'
 
 const AssetMentionWithView = AssetMention.extend({
   addNodeView() {
@@ -271,7 +272,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
         onBlur={onBlur}
         onFocus={onFocus}
         onKeyDownCapture={event => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || editor?.view.composing) {
+          if (isImeComposing(event) || editor?.view.composing) {
             // Leave the native default to the IME. Neither the editor keymap nor a host action owns this key.
             event.stopPropagation()
             return

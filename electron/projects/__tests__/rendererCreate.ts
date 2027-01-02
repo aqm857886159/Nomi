@@ -11,7 +11,8 @@ export async function rendererCreate(record: unknown): Promise<{ id: string; nam
   try {
     registerProjectsIpc({
       registerSyncIpc: vi.fn(), listProjects, createProject: createProjectAsync,
-      readProject, readProjectAsync, saveProject, deleteProject, diagnoseProject, recoverProject,
+      readProject, readProjectAsync, saveProject, saveProjectCopy: async () => { throw new Error("unused"); },
+      deleteProject, diagnoseProject, recoverProject,
     });
     const handler = handle.mock.calls.find(([channel]) => channel === "nomi:projects:create")?.[1];
     if (!handler) throw new Error("nomi:projects:create was not registered");

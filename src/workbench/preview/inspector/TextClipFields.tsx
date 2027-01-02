@@ -11,6 +11,7 @@ import { clampScale } from '../../timeline/overlayTransform'
 import { OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { useTimelineSlider } from '../../timeline/timelineGesture'
 import { InspectorGroup, InspectorRow } from './InspectorRow'
+import { textEntryKey } from '../../../design/textEntry'
 
 /** 只有西文字形的那款拿它当字样，哪种界面语言都一样。 */
 const LATIN_GLYPH = 'Aa'
@@ -38,9 +39,9 @@ function Words({ clip, was }: { clip: TimelineTextClip; was?: string }): JSX.Ele
       onBlur={() => { keep(); setDraft(null) }}
       onKeyDown={(event) => {
         event.stopPropagation()
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'Escape') write(null)
-        else if (event.key !== 'Enter' || event.shiftKey) return
+        const key = textEntryKey(event)
+        if (key === 'cancel') write(null)
+        else if (key !== 'submit' || event.shiftKey) return
         event.preventDefault()
         event.currentTarget.blur()
       }}

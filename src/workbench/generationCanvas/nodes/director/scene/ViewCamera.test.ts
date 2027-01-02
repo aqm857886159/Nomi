@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -47,7 +48,9 @@ let handlers: Map<string, Set<(event: KeyboardEvent) => void>>
 let cleanups: (() => void)[]
 let overlay = false
 let workspaceActive = true
-let documentState: { activeElement: { tagName: string; type?: string } | null; querySelector: (selector: string) => object | null }
+// 页面的 document 下面会被换掉，真输入框要先造好。
+const textInput = document.createElement('input')
+let documentState: { activeElement: Element | null; querySelector: (selector: string) => object | null }
 
 // 生产键位里的 meta 在 macOS 是 ⌘、其它平台是 Ctrl，所以按 meta 的快捷键必须随平台派生修饰键；
 // 写死 ctrlKey 会在 macOS 上恒不命中（Linux CI 照样绿，本机开发者却看到两条红）
@@ -134,7 +137,7 @@ describe('director keyboard navigation boundary', () => {
   it.each(['input', 'overlay', 'leave', 'orbit'] as const)('releases a held movement key when %s takes ownership', (kind) => {
     const { camera, hoveredRef, frame } = setup(); key('KeyW'); frame()
     const start = camera.position.clone()
-    if (kind === 'input') documentState.activeElement = { tagName: 'INPUT', type: 'text' }
+    if (kind === 'input') documentState.activeElement = textInput
     if (kind === 'overlay') overlay = true
     if (kind === 'leave') hoveredRef.current = false
     if (kind === 'orbit') (runtime.api.current as { setOrbitEnabled: (value: boolean) => void }).setOrbitEnabled(false)

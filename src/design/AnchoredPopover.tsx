@@ -10,6 +10,7 @@ import {
   useFloatingOutsideDismiss,
 } from './overlayLayers'
 import { resolveAnchoredPopoverPlacement, type AnchoredPopoverAlign, type AnchoredPopoverSide } from './anchoredPopoverPlacement'
+import { isImeComposing } from './textEntry'
 
 /** 锚定浮层的唯一位置跟踪入口（禁止开启 `animationFrame` 逐帧轮询，见 `popoverTracking.structure.test.ts`）。 */
 // eslint-disable-next-line react-refresh/only-export-components -- 浮层 autoUpdate 唯一导入点由 popoverTracking.structure.test.ts 锁在本文件
@@ -203,7 +204,7 @@ export function AnchoredPopover({
     if (!pop || hasOpenPopupAbove(pop)) return false
     // The content may declare this popover's own dialog; it is not a layer above us.
     if (hasOpenDialogAbove(pop.querySelector<HTMLElement>('[role="dialog"]') ?? pop)) return false
-    if (event.isComposing || event.defaultPrevented) return true
+    if (isImeComposing(event) || event.defaultPrevented) return true
     event.preventDefault()
     event.stopPropagation()
     closedByOutsidePressRef.current = false

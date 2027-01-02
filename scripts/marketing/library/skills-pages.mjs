@@ -1,5 +1,8 @@
 // 技能库：库首页（按创作者 8 道工序分组，广告排最前）与单个技能页（中 / 英 / 日三份）。
 // 有哪些技能从 site-data.json 算出，不维护手写名单；单条提示词在提示词库，不在这儿。
+import fs from 'node:fs'
+import path_ from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { contentByLocale } from '../content.mjs'
 import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { buildMetadata } from '../metadata.mjs'
@@ -14,6 +17,8 @@ import { loadSkillReferences, renderReferencesSection, renderSkillMarkdown, SKIL
 import { skillStages } from './skill-stages.mjs'
 import { skillMedia, skillStrips } from './skill-stills.mjs'
 import { skillPageCss } from './styles.mjs'
+
+const repoRoot = path_.resolve(path_.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 const appliesToLabel = (item, locale) => item.appliesTo.map((kind) => copyFor(locale).kindWord[kind] ?? kind).join(' · ')
 const colon = (locale) => (locale === 'en' ? ': ' : '：')
@@ -74,13 +79,20 @@ const findText = (...parts) => parts.join(' ').toLowerCase()
 
 const searchIndexRoute = (locale) => localizedPath(locale, `${libraryPaths.skills}/search-index.json`)
 
-/** 正文搜索用的索引：`{ 技能页链接: 正文 }`。网址和标记符号去掉，只留人读得到的字。日文页不放正文，没有这份。 */
+/** 每篇开头取这么多字，后面只留小标题：整篇放进去压缩后超过 150 KB，手机点一下搜索框不该下这么多。 */
+const SEARCH_OPENING_CHARS = 3500
+
+/** 正文搜索用的索引：`{ 技能页链接: 开头和小标题 }`。网址和标记符号去掉，只留人读得到的字。日文页不放正文，没有这份。 */
 export function skillSearchIndexOutputs(data) {
   const items = skillStages(data).flatMap((group) => group.items)
   const plain = (markdown) => findText(markdown.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, ' ').replace(/[#*`>|[\]_-]+/g, ' ').replace(/\s+/g, ' '))
+  const opening = (markdown) => {
+    const headings = plain((markdown.replace(/```[\s\S]*?```/g, '').match(/^#{1,6} .*$/gm) ?? []).join(' '))
+    return `${plain(markdown).slice(0, SEARCH_OPENING_CHARS)} ${headings}`
+  }
   return [['zh-CN', 'marketing/skills/search-index.json'], ['en', 'marketing/en/skills/search-index.json']].map(([locale, relativePath]) => ({
     relativePath,
-    contents: `${JSON.stringify(Object.fromEntries(items.map((item) => [localizedPath(locale, libraryPaths.skill(item.name)), plain(locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body)])))}\n`,
+    contents: `${JSON.stringify(Object.fromEntries(items.map((item) => [localizedPath(locale, libraryPaths.skill(item.name)), opening(locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body)])))}\n`,
   }))
 }
 
@@ -271,12 +283,21 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
   const bodyStrip = strips.body ? `<div class="stills wide">${strips.body.map(image).join('')}</div>` : ''
   const related = group.items.filter((other) => other.name !== item.name)
   const relatedCards = renderCardGrid(pickRelated(related.map((other) => skillCard(other, locale))))
+  // 能拿到别处用的才给「拿走」：要 Nomi 工具的技能拿走也跑不起来。抄的是仓库里那份 SKILL.md 原文。
+  const takeable = item.nomiTools.length === 0
+  const folderUrl = `${runtimeFacts.repositoryUrl}/tree/main/${item.repositoryPath}`
+  const take = takeable
+    ? [{ label: copy.skill.take, copyText: fs.readFileSync(path_.join(repoRoot, item.repositoryPath, 'SKILL.md'), 'utf8'), copyFallbackId: 'skill-folder' }]
+    : []
+  const elsewhere = takeable
+    ? `${escapeText(copy.skill.useElsewhereBody)} <a class="text-link" id="skill-folder" href="${escapeAttr(folderUrl)}" rel="noopener" target="_blank">${escapeText(copy.skill.folderOnGithub)} ↗</a>`
+    : escapeText(copy.skill.useElsewhereNomiTools)
   const pictures = media ? (media.ownFilm ? copy.ownFilmPictures : copy.skill.previewProvenance) : ''
   const main = `${renderLibraryHero({
     titleLead: title,
     lede: summary,
     chips: [groupLabel, appliesToLabel(item, locale)],
-    actions: [{ label: copy.downloadNomi, href: '#download-options', download: true, primary: true }],
+    actions: [{ label: copy.downloadNomi, href: '#download-options', download: true, primary: true }, ...take],
     media: heroMedia,
     crumbs,
     locale,
@@ -286,7 +307,7 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     <h2 class="visually-hidden">${escapeText(copy.skill.useTitle)}</h2>
     <div class="card-grid two">
       <article class="card"><h3>${escapeText(copy.skill.useInNomi)}</h3><p>${escapeText(copy.skill.useInNomiBody)}</p></article>
-      <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${escapeText(item.nomiTools.length ? copy.skill.useElsewhereNomiTools : copy.skill.useElsewhereBody)}</p></article>
+      <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${elsewhere}</p></article>
     </div>
   </div>
 </section>

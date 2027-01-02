@@ -133,7 +133,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
 
   let prView
   try {
-    const raw = execRead(['pr', 'view', pr, '--json', PR_VIEW_FIELDS, ...repoArgs], { cwd: root, maxBuffer: 16 * 1024 * 1024 })
+    const raw = execRead(['pr', 'view', pr, '--json', PR_VIEW_FIELDS, ...repoArgs], { cwd: root })
     prView = JSON.parse(raw)
     if (!prView || typeof prView !== 'object') throw new Error('gh pr view 返回非对象 JSON')
   } catch (error) {
@@ -163,7 +163,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   // 退出码 4 = 在让道：不是这份有毛病，过会儿再来。放在试合前面，等的时候不白跑类型检查。
   if (prView.baseRefName === 'main') {
     try {
-      const open = JSON.parse(execRead(['pr', 'list', '--state', 'open', '--limit', '200', '--json', PR_LIST_FIELDS, ...repoArgs], { cwd: root, maxBuffer: 64 * 1024 * 1024 }))
+      const open = JSON.parse(execRead(['pr', 'list', '--state', 'open', '--limit', '200', '--json', PR_LIST_FIELDS, ...repoArgs], { cwd: root }))
       const why = yieldReason({ pr, head: headSha, open, ...look })
       if (why) {
         err(`✖ PR #${pr} 先不合：${why}`)

@@ -7,6 +7,7 @@ import { AnchoredPopover, Tooltip, TooltipContent, TooltipTrigger } from '../../
 import { cn } from '../../../utils/cn'
 import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
 import { useCanvasChromeOcclusionController } from './useCanvasChromeOcclusion'
+import { isImeComposing } from '../../../design/textEntry'
 
 const ROW_CLASS = cn(
   'flex h-8 w-full items-center gap-2 rounded-nomi-sm border-0 bg-transparent px-2 text-left font-[inherit] text-body-sm text-nomi-ink-80 cursor-pointer',
@@ -52,7 +53,7 @@ export function CanvasViewOptionsPopover({
 
   // 行提示会先消费 Escape。焦点仍在本面板时，同一次按键也收起预设，不接管别的浮层。
   const closeWithTip = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || !(event.target instanceof Node) || !optionsRef.current?.contains(event.target)) return
+    if (event.defaultPrevented || isImeComposing(event) || !(event.target instanceof Node) || !optionsRef.current?.contains(event.target)) return
     event.stopPropagation()
     onClose()
   }

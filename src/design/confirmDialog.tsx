@@ -11,6 +11,7 @@ import { cn } from '../utils/cn'
 import { bindConfirmDialogHost, confirmDialog, type DialogRequest } from './confirmDialogStore'
 import { useTranslation } from 'react-i18next'
 import { NOMI_OVERLAY_Z_INDEX } from './overlayLayers'
+import { textEntryKey } from './textEntry'
 
 /**
  * 全局宿主：App 根部挂一次。多请求按序排队逐个展示。
@@ -135,8 +136,7 @@ export function ConfirmDialogHost(): JSX.Element {
             )}
             onChange={(event) => setInputValue(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || invalid) return
-              if (active.validate && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) return
+              if (textEntryKey(event) !== 'submit' || invalid) return
               settle(inputValue)
             }}
           />

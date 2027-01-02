@@ -3,16 +3,37 @@ import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconPlayerPlay } from '@tabler/icons-react'
 import { ICON_TIERS, WorkbenchButton } from '../../../design'
 import { BatchCounts } from '../../generationCanvas/components/BatchCounts'
+import { useProjectStep } from '../../ai/v4/useProjectStep'
+import { toast } from '../../../ui/toast'
 
-export function StoryboardBatchButton({ label, disabled, onGenerate }: {
+/**
+ * 表头那颗主钮。这份分镜没有要生成的了、下一步是剪或看片时，同一颗钮换成那一步：
+ * 做哪一步问下一步的主人，和助手输入框上那张卡是同一件事、同一个函数。
+ */
+export function StoryboardBatchButton({ label, busy, batch, onGenerate }: {
   label: string
-  disabled: boolean
+  busy: boolean
+  /** 这一批能发的镜头。 */
+  batch: Readonly<{ runnable: readonly unknown[] }>
   onGenerate: () => void
 }): JSX.Element {
+  const { t } = useTranslation()
+  const { step, cut, watch } = useProjectStep({ images: 0, script: false })
+  const [cutting, setCutting] = React.useState(false)
+  const next = !busy && batch.runnable.length === 0 && (step === 'cut' || step === 'watch') ? step : null
+  const onClick = (): void => {
+    if (!next) { onGenerate(); return }
+    if (next === 'watch') { watch(); return }
+    setCutting(true)
+    void cut((message) => { toast(message, 'error') }).finally(() => setCutting(false))
+  }
   return (
-    <WorkbenchButton variant="primary" onClick={onGenerate} disabled={disabled} data-storyboard-batch="true">
+    <WorkbenchButton
+      variant="primary" onClick={onClick} disabled={next ? cutting : busy || batch.runnable.length === 0}
+      data-storyboard-batch={next ? undefined : 'true'} data-storyboard-next={next ?? undefined}
+    >
       <IconPlayerPlay aria-hidden />
-      {label}
+      {next ? t(next === 'cut' ? 'agentPanelV4.nextCutHeader' : 'agentPanelV4.nextWatch') : label}
     </WorkbenchButton>
   )
 }

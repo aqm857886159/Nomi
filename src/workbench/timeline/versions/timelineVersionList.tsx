@@ -6,7 +6,6 @@ import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { toast } from '../../../ui/toast'
 import { cn } from '../../../utils/cn'
 import { projectOperationFailureText } from '../../project/projectOperationFailureText'
-import { isShortcutTextTarget } from '../../shortcutSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useTimelineGestureActive } from '../timelineGesture'
 import { timelineTimecodePrecise } from '../timelineTimecode'
@@ -15,6 +14,7 @@ import { contentNow } from './timelineVersionContent'
 import { openVersionKeeper, settleTimelineVersions } from './timelineVersionKeeper'
 import { versionName, versionRowName, versionWhen } from './timelineVersionName'
 import { listOpenVersions, timelineVersionsListed, useTimelineVersionStore, type KeptCut } from './timelineVersionStore'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 /** 列表开着时，剪完停一下就留：最上面那行一直是现在这版。 */
 const SETTLE_MS = 2000
