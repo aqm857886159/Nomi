@@ -2672,11 +2672,6 @@
       "count": 1
     }
   },
-  "tests/ux/editing-real-user-pass.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/experience/collector.browser.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
