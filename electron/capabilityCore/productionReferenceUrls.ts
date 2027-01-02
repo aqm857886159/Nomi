@@ -70,14 +70,15 @@ export async function resolveProductionReferenceUrls(input: Readonly<{
   input.assertCurrent();
   if (input.references.length === 0) return {};
   const indexed = deps.assets.list(input.projectId);
-  const verify = (reference: GenerationReference): void => {
-    const identity = deps.assets.identity(input.projectId, reference.assetId);
+  const verify = async (reference: GenerationReference): Promise<void> => {
+    const identity = await deps.assets.identity(input.projectId, reference.assetId);
     if (!identity || identity.contentHash !== reference.contentHash || identity.version !== reference.version) {
       throw new Error('generation_reference_identity_changed');
     }
   };
+  await Promise.all(input.references.map(verify));
+  input.assertCurrent();
   const urls = input.references.map(reference => {
-    verify(reference);
     const asset = indexed.find(asset => asset.id === reference.assetId);
     if (!asset || typeof asset.data.url !== 'string') throw new Error('generation_reference_asset_unavailable');
     if (reference.kind && (typeof asset.data.contentType !== 'string' || !asset.data.contentType.startsWith(`${reference.kind}/`))) {
@@ -87,7 +88,7 @@ export async function resolveProductionReferenceUrls(input: Readonly<{
   });
   const localized = await deps.localize(input.providerId, urls);
   input.assertCurrent();
-  input.references.forEach(verify);
+  await Promise.all(input.references.map(verify));
   if (localized.length !== input.references.length) throw undeliverableReference();
   return Object.fromEntries(input.references.map((reference, index) => [spendReferenceKey(reference), localized[index]]));
 }

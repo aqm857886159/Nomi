@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { mediaKindFromUrl } from '../../../electron/shared/contracts/mediaImportPolicy'
 import type { TimelineClip } from './timelineTypes'
 
 /** 时间轴、叠化与选区按同一素材帧取格。只有一格时固定在左端。 */
@@ -17,18 +18,13 @@ export type TimelineClipPreviewMedia =
   | { kind: 'placeholder' }
   | { kind: 'none' }
 
-const IMAGE_URL_RE = /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)(?:[?#].*)?$/i
-
 function cleanMediaUrl(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
 export function isLikelyStillImageUrl(value: unknown): boolean {
   const url = cleanMediaUrl(value)
-  if (!url) return false
-  if (/^data:image\//i.test(url)) return true
-  if (/^blob:/i.test(url)) return false
-  return IMAGE_URL_RE.test(url)
+  return Boolean(url) && mediaKindFromUrl(url) === 'image'
 }
 
 export function resolveTimelineClipPreviewMedia(clip: TimelineClip): TimelineClipPreviewMedia {

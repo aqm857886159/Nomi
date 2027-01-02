@@ -104,34 +104,45 @@ export async function writeGeneratedDeterministicAsset(
   materializationKey: string,
 ): Promise<unknown> {
   const staged = await prepareVerifiedGeneratedAsset({ projectId, source: { bytes }, fileName, contentType, rawMeta, expectedKind });
-  return publishVerifiedGeneratedAsset(staged, { materializationKey });
+  return publishVerifiedDeterministicAsset(staged, materializationKey);
 }
 
 /**
  * 生成产物落盘的第二步，**同步**：复验项目身份 → 选路径 → renameSync 原子发布（暂存与正式路径同卷）→ sidecar → 广播。
  * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。
  */
-function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string } = {}): ReturnType<typeof storedAssetRecord> {
+function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset): ReturnType<typeof storedAssetRecord> {
   try {
     const { context, meta, fileName } = staged;
     const { projectId } = context;
     const actualContentType = effectiveContentType(fileName, staged.contentType, staged.header);
     context.assertCurrent();
-    if (options.materializationKey === undefined) {
-      const storageFileName = canonicalAssetFileName(fileName, actualContentType);
-      const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
-      renameSyncWithRetry(staged.stagedPath, absolutePath);
-      writeAssetSidecarMeta(absolutePath, meta);
-      broadcastAssetsUpdated(projectId);
-      return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), actualContentType, meta, staged.contentHash, context);
-    }
+    const storageFileName = canonicalAssetFileName(fileName, actualContentType);
+    const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
+    renameSyncWithRetry(staged.stagedPath, absolutePath);
+    writeAssetSidecarMeta(absolutePath, meta);
+    broadcastAssetsUpdated(projectId);
+    return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), actualContentType, meta, staged.contentHash, context);
+  } finally {
+    removeScratchAfterUseSync(staged.stagingDir);
+  }
+}
+
+/** 幂等键发布：盘上已存在同名产物时流式比对哈希（不把大文件整份读进内存），同字节直接复用并补齐 sidecar。 */
+async function publishVerifiedDeterministicAsset(staged: VerifiedStagedAsset, materializationKey: string): Promise<ReturnType<typeof storedAssetRecord>> {
+  try {
+    const { context, meta, fileName } = staged;
+    const { projectId } = context;
+    const actualContentType = effectiveContentType(fileName, staged.contentType, staged.header);
+    context.assertCurrent();
     const { stem, ext } = storedAssetFileParts(fileName, actualContentType);
-    const keyHash = crypto.createHash("sha256").update(options.materializationKey).digest("hex").slice(0, 24);
+    const keyHash = crypto.createHash("sha256").update(materializationKey).digest("hex").slice(0, 24);
     const relativePath = path.posix.join("assets", assetBucketFromMeta(meta), "materialized", `${stem}-${keyHash}${ext}`);
     const absolutePath = path.join(context.root, relativePath);
     ensureDir(path.dirname(absolutePath));
     if (fs.existsSync(absolutePath)) {
-      const existingHash = crypto.createHash("sha256").update(fs.readFileSync(absolutePath)).digest("hex");
+      const existingHash = await contentHashForFile(absolutePath, context.signal);
+      context.assertCurrent();
       if (existingHash !== staged.contentHash) throw new Error("Deterministic materialization key maps to different bytes");
     } else {
       renameSyncWithRetry(staged.stagedPath, absolutePath);
@@ -451,15 +462,15 @@ export function readProjectReferenceOriginals(projectId: string): Readonly<{
  * （2026-09-18 根因，与「多镜不再要求模型发明 candidate」同一条纪律）。
  * 素材不属于本项目、或文件已经不在盘上 → `undefined`，由调用方给出人话拒绝。
  */
-export function resolveProjectAssetReferenceIdentity(
+export async function resolveProjectAssetReferenceIdentity(
   projectId: string,
   assetId: string,
-): Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio"; width?: number; height?: number }> | undefined {
+): Promise<Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio"; width?: number; height?: number }> | undefined> {
   const wanted = assetId.trim();
   if (!wanted) return undefined;
   const asset = findProjectAssetById(wanted, cursor => listProjectAssets({ projectId, limit: 500, cursor }));
   if (!asset || asset.projectId !== projectId) return undefined;
-  const identity = assetIdentityOf(asset);
+  const identity = await assetIdentityOf(asset);
   if (!identity) return undefined;
   // 参考的种类归素材本身（媒体类型），不归调用方——传输层按它选图片 / 视频通道。
   const contentType = asset.data.contentType;
@@ -471,42 +482,66 @@ export function resolveProjectAssetReferenceIdentity(
   return mediaKind === "image" || mediaKind === "video" || mediaKind === "audio" ? { ...identity, kind: mediaKind } : identity;
 }
 
+function attachmentDisplayOf(projectId: string, projectDir: string, absolutePath: string, asset: LocalAssetRecord) {
+  const contentType = String(asset.data.contentType);
+  return Object.freeze({
+    url: localAssetUrl(projectId, projectAssetPath(projectDir, absolutePath)),
+    fileName: path.basename(absolutePath),
+    contentType,
+    sizeBytes: Number(asset.data.size),
+    kind: contentType.startsWith("image/") ? "image" as const : "file" as const,
+  });
+}
+
+/** 仅读附件展示签（文件名 / 类型 / 大小 / 地址），不读文件字节算哈希，供历史消息渲染同步使用。 */
+export function resolveProjectAgentAttachmentDisplay(
+  projectId: string,
+  claims: readonly ProjectAgentAttachmentClaim[],
+): readonly Readonly<{ assetId: string; version: number; display?: ReturnType<typeof attachmentDisplayOf>; missing?: "gone" | "unread" }>[] {
+  if (!claims.length) return [];
+  const index = projectAssetPathsById(projectId);
+  return claims.map(({ assetId, version }) => {
+    if (!index) return { assetId, version, missing: "unread" as const };
+    const absolutePath = index.paths.get(assetId);
+    if (!absolutePath || version !== 1) return { assetId, version, missing: "gone" as const };
+    try {
+      const asset = projectAssetRecord(projectId, index.projectDir, absolutePath);
+      return Object.freeze({ assetId, version, display: attachmentDisplayOf(projectId, index.projectDir, absolutePath, asset) });
+    } catch {
+      return { assetId, version, missing: "unread" as const };
+    }
+  });
+}
+
 /**
  * 附件 claim → 项目素材。逐个给结果，**从不为其中一个抛**：以前发过的消息每次请求都要重新解一遍，
  * 一个文件被挪走就让整串抛，等于让那条对话再也说不了话。要不要因此停下，归「这次要发的」那道门。
  */
-export function resolveProjectAgentAttachmentClaims(
+export async function resolveProjectAgentAttachmentClaims(
   projectId: string,
   claims: readonly ProjectAgentAttachmentClaim[],
-): readonly ProjectAgentAttachmentResolution[] {
+): Promise<readonly ProjectAgentAttachmentResolution[]> {
   if (!claims.length) return [];
   const index = projectAssetPathsById(projectId);
-  return claims.map(({ assetId, version }): ProjectAgentAttachmentResolution => {
+  return Promise.all(claims.map(async ({ assetId, version }): Promise<ProjectAgentAttachmentResolution> => {
     if (!index) return { assetId, version, missing: "unread" };
     const absolutePath = index.paths.get(assetId);
     // 只有「索引读通了、里面没有它」才叫没了；素材按内容落盘，版本恒 1，别的版本同样不存在。
     if (!absolutePath || version !== 1) return { assetId, version, missing: "gone" };
     try {
       const asset = projectAssetRecord(projectId, index.projectDir, absolutePath);
-      const identity = assetIdentityOf(asset);
+      const identity = await assetIdentityOf(asset);
       if (!identity) return { assetId, version, missing: "unread" };
-      const contentType = String(asset.data.contentType);
       return Object.freeze({
         assetId,
         contentHash: identity.contentHash,
         version: identity.version,
-        display: Object.freeze({
-          url: localAssetUrl(projectId, projectAssetPath(index.projectDir, absolutePath)),
-          fileName: path.basename(absolutePath),
-          contentType,
-          sizeBytes: Number(asset.data.size),
-          kind: contentType.startsWith("image/") ? "image" as const : "file" as const,
-        }),
+        display: attachmentDisplayOf(projectId, index.projectDir, absolutePath, asset),
       });
     } catch {
       return { assetId, version, missing: "unread" };
     }
-  });
+  }));
 }
 
 /** 素材 id → 文件路径。项目目录找不到、目录读不动 → `null`（不知道），不是空表（没有）。 */

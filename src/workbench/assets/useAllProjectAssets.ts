@@ -1,11 +1,13 @@
 import React from 'react'
 import { canvasPreviewFieldsFromReceipt } from '../../../electron/shared/canvas/canvasMediaPreview'
+import { mediaKindFromAssetData } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { getDesktopBridge, type DesktopAssetDto } from '../../desktop/bridge'
 import { buildWorkspaceFileUrl } from '../explorer/workspaceFileDrag'
 import type { AssetLibraryUsageContext } from './assetLibraryUsage'
 import {
   assetAspectRatioFromMetadata,
   assetDimensionsFromMetadata,
+  assetKindOf,
   type AssetKind,
   type AssetRef,
 } from './assetTypes'
@@ -45,18 +47,7 @@ export function parseProjectNames(records: unknown): Map<string, string> {
 }
 
 export function kindFromDesktopAsset(asset: DesktopAssetDto): AssetKind | null {
-  const mediaType = typeof asset.data.mediaType === 'string' ? asset.data.mediaType.toLowerCase() : ''
-  if (mediaType === 'image' || mediaType === 'video' || mediaType === 'audio' || mediaType === 'model3d') return mediaType
-  const contentType = typeof asset.data.contentType === 'string' ? asset.data.contentType.toLowerCase() : ''
-  if (contentType.startsWith('image/')) return 'image'
-  if (contentType.startsWith('video/')) return 'video'
-  if (contentType.startsWith('audio/')) return 'audio'
-  if (contentType === 'model/gltf-binary') return 'model3d'
-  if (/\.(png|jpe?g|webp|gif|avif)$/i.test(asset.name)) return 'image'
-  if (/\.(mp4|webm|mov|m4v)$/i.test(asset.name)) return 'video'
-  if (/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(asset.name)) return 'audio'
-  if (/\.glb$/i.test(asset.name)) return 'model3d'
-  return null
+  return assetKindOf(mediaKindFromAssetData(asset.name, asset.data))
 }
 
 export function assetRefFromDesktopAsset(asset: DesktopAssetDto, sourceProjectName?: string): AssetRef | null {

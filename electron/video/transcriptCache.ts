@@ -5,10 +5,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { fileVersionFingerprint } from "../assets/projectCacheFile";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
-import { iterateProjectAssets } from "../assets/assetReferenceIdentity";
+import { iterateProjectAssets, persistedLocalFileVersionFingerprintSync } from "../assets/assetReferenceIdentity";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { LOCAL_SPEECH_VENDOR_KEY } from "../catalog/localSpeech";
 import { writeJsonFileAtomic } from "../jsonFile";
@@ -252,31 +250,10 @@ export function computeSourceFingerprint(
   if (recordedHash) return `hash:${recordedHash}`;
 
   const directPath = firstString(assetData?.absolutePath);
-  const candidates: string[] = [];
-  if (directPath) candidates.push(directPath);
-  if (videoUrl) {
-    const localAssetPath = absolutePathFromLocalAssetUrl(videoUrl, projectId);
-    if (localAssetPath && !candidates.includes(localAssetPath)) {
-      candidates.push(localAssetPath);
-    } else if (videoUrl.startsWith("file://")) {
-      try {
-        const fsPath = fileURLToPath(videoUrl);
-        if (fsPath && !candidates.includes(fsPath)) candidates.push(fsPath);
-      } catch {
-        // Invalid file:// URL.
-      }
-    } else if (path.isAbsolute(videoUrl) && !candidates.includes(videoUrl)) {
-      candidates.push(videoUrl);
-    }
-  }
-  for (const localPath of candidates) {
-    try {
-      return fileVersionFingerprint(fs.statSync(localPath, { bigint: true }), localPath);
-    } catch {
-      // Try next candidate or fall back to URL identity.
-    }
-  }
-  return `url:${videoUrl}`;
+  return persistedLocalFileVersionFingerprintSync(videoUrl, {
+    resolveLocal: (url) => (url.startsWith("nomi-local://") ? absolutePathFromLocalAssetUrl(url, projectId) : null),
+    ...(directPath ? { extraCandidates: [directPath] } : {}),
+  });
 }
 
 /** 听完了、能直接用的稿子。本机的旧稿一个词的时间都没有，那一版每句话的时间也不准：当没听过，重听一次。 */

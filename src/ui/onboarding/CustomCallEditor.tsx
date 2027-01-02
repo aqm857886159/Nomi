@@ -19,7 +19,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { getTextBrain } from '../../workbench/api/promptLibraryApi'
 import { runWorkbenchTextTaskStream, textTaskFailureText } from '../../workbench/api/taskApi'
 import { useSettingsDiscard } from '../../workbench/settings/settingsUnsavedChanges'
-import { stripCodeFences } from './customCallIntent'
+import { isCustomCallImageAsset, stripCodeFences } from './customCallIntent'
 import { configPatchFromRows, configRowsFromMaskedEntries, hasCustomConfig, type CustomConfigRow } from './customCallConfig'
 import {
   customCallScriptPatch,
@@ -519,20 +519,20 @@ export function CustomCallEditor({
                         })
                     : t('onboardingProviders.customCall.testFailed')}
                 </div>
-                {test.ok && test.text !== undefined ? (
+                {test.ok && test.text !== undefined && (
                   <div className="select-text whitespace-pre-wrap break-words rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro text-nomi-ink-80">
                     {test.text}
                   </div>
-                ) : null}
-                {!test.ok && test.errorMessage ? (
+                )}
+                {!test.ok && test.errorMessage && (
                   <div className="select-text break-words rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro text-nomi-ink-80">
                     {test.errorMessage}
                   </div>
-                ) : null}
+                )}
                 {test.ok && test.assets.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {test.assets.slice(0, 4).map((asset, i) =>
-                      /^data:image|\.(png|jpe?g|webp)(\?|$)/i.test(asset) || asset.startsWith('data:image') ? (
+                      isCustomCallImageAsset(asset) ? (
                         <img
                           key={i}
                           src={asset}

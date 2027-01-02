@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { writeJsonBytesAtomic, writeJsonFileAtomic } from "../jsonFile";
 import type { JsonRecord } from "../jsonUtils";
 import { contentTypeFromPath } from "../assets/assetPaths";
-import { contentTypeFromMagicBytes, extensionFromContentType } from "../assets/mediaTypes";
+import { contentTypeFromMagicBytes, extensionFromContentType, mediaKindFromExtension } from "../assets/mediaTypes";
 import { mcpClientPlatform, resolveMcpClientHostRoot } from "../shared/mcpClientRegistry";
 import type { ProcessResponse, WriteAsset } from "./processOperation";
 import { materializeAssets, toUrlList } from "./dreaminaInputFiles";
@@ -195,7 +195,6 @@ export function parseCodexThreadId(stdout: string): string {
   return "";
 }
 
-const IMAGE_FILE_RE = /\.(png|jpe?g|webp)$/i;
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
 function collectRecentImagesInDir(
@@ -220,7 +219,7 @@ function collectRecentImagesInDir(
         if (depth < maxDepth) walk(fullPath, depth + 1);
         continue;
       }
-      if (!entry.isFile() || !IMAGE_FILE_RE.test(entry.name)) continue;
+      if (!entry.isFile() || mediaKindFromExtension(entry.name) !== "image") continue;
       if (excludeResolved.has(path.resolve(fullPath))) continue;
       try {
         const mtimeMs = statSync(fullPath).mtimeMs;
@@ -306,7 +305,7 @@ function isReadableImageFile(filePath: string): boolean {
     if (!existsSync(filePath)) return false;
     const stat = statSync(filePath);
     if (!stat.isFile() || stat.size < 12) return false;
-    if (IMAGE_FILE_RE.test(filePath)) return true;
+    if (mediaKindFromExtension(filePath) === "image") return true;
     const head = readFileSync(filePath).subarray(0, 64);
     const detected = contentTypeFromMagicBytes(head);
     return Boolean(detected && detected.startsWith("image/"));

@@ -120,7 +120,7 @@ describe("工厂自己的接线", () => {
     const wiring = await factoryWiring();
 
     expect(wiring.resolveAssetReferenceIdentity, "工厂没有把素材身份解析交给规划").toBeTypeOf("function");
-    const identity = wiring.resolveAssetReferenceIdentity!("project-1", "asset-9");
+    const identity = await wiring.resolveAssetReferenceIdentity!("project-1", "asset-9");
 
     expect(seen.identityLookups).toEqual([["project-1", "asset-9"]]);
     expect(identity).toEqual({ contentHash: "hash-of-asset-9", version: 1, kind: "image" });

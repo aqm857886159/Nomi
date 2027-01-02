@@ -1,3 +1,5 @@
+import { mediaKindFromUrl } from '../../../electron/shared/contracts/mediaImportPolicy'
+
 /**
  * 「从报错卡跳进自定义调用编辑器」的一次性意图传递。
  * 报错卡先 set 再 dispatch `nomi-open-model-catalog`；设置控制器负责打开「模型」tab，
@@ -28,4 +30,8 @@ export function stripCodeFences(text: string): string {
   const trimmed = text.trim()
   const fenced = trimmed.match(/^```[a-zA-Z]*\n([\s\S]*?)\n?```$/)
   return (fenced ? fenced[1] : trimmed).trim()
+}
+
+export function isCustomCallImageAsset(asset: string): boolean {
+  return mediaKindFromUrl(asset) === 'image'
 }

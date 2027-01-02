@@ -24,25 +24,11 @@ import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlac
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { failedLocalImport } from '../model/localImportState'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
-import { isWebPageContentType } from '../../../../electron/shared/contracts/mediaImportPolicy'
-
-const IMAGE_URL_EXTENSION = /\.(?:png|jpe?g|webp|gif|avif|bmp|svg)(?:[?#].*)?$/i
-const VIDEO_URL_EXTENSION = /\.(?:mp4|m4v|mov|webm|ogv|ogg|avi)(?:[?#].*)?$/i
-const MIME_EXTENSION: Record<string, string> = {
-  'image/avif': 'avif',
-  'image/bmp': 'bmp',
-  'image/gif': 'gif',
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/svg+xml': 'svg',
-  'image/webp': 'webp',
-  'video/mp4': 'mp4',
-  'video/ogg': 'ogv',
-  'video/quicktime': 'mov',
-  'video/webm': 'webm',
-  'video/x-m4v': 'm4v',
-  'video/x-msvideo': 'avi',
-}
+import {
+  extensionFromContentType,
+  isWebPageContentType,
+  mediaKindFromUrl as mediaKindForUrl,
+} from '../../../../electron/shared/contracts/mediaImportPolicy'
 
 type ClipboardTextSource = 'html' | 'uri-list' | 'plain'
 type ClipboardMediaKind = 'image' | 'video'
@@ -145,10 +131,6 @@ function normalizeClipboardUrl(value: string): string {
   return value.trim().replace(/^["'<(]+|[>"')]+$/g, '')
 }
 
-function isDataImageUrl(url: string): boolean {
-  return /^data:image\//i.test(url)
-}
-
 function isDataMediaUrl(url: string): boolean {
   return /^data:(?:image|video)\//i.test(url)
 }
@@ -162,9 +144,8 @@ function isFileUrl(url: string): boolean {
 }
 
 function mediaKindFromUrl(url: string): ClipboardMediaKind | null {
-  if (isDataImageUrl(url) || IMAGE_URL_EXTENSION.test(url)) return 'image'
-  if (/^data:video\//i.test(url) || VIDEO_URL_EXTENSION.test(url)) return 'video'
-  return null
+  const kind = mediaKindForUrl(url)
+  return kind === 'image' || kind === 'video' ? kind : null
 }
 
 function isDirectDisplayMediaUrl(url: string): boolean {
@@ -234,7 +215,7 @@ export function extractClipboardMediaUrl(data: DataTransfer | null | undefined):
 }
 
 function extensionForMime(type: string): string {
-  return MIME_EXTENSION[type.toLowerCase()] || 'bin'
+  return extensionFromContentType(type) ?? 'bin'
 }
 
 function fallbackMimeForKind(kind: ClipboardMediaKind | null): string {

@@ -199,7 +199,7 @@ export function createDesktopLaneInput(input: {
   let pdfs = new Map<string, NativePdf>()
   return {
     capture: input.capture,
-    prepare: (context, content) => {
+    prepare: async (context, content) => {
       if (context.storyboardTarget && (context.storyboardTarget.projectId !== input.projectId
         || context.storyboardTarget.sourceDocumentId !== context.documentId
         || context.storyboardTarget.sourceDocumentRevision !== context.preconditions?.document?.revision
@@ -209,7 +209,7 @@ export function createDesktopLaneInput(input: {
       }
       // 只有**还没收下**的这一条能因为附件停下。重试和接着写放的是早就收下的那条，素材后来没了归下面照实说。
       if (!context.retryFromEntryId && !context.continueFromEntryId) {
-        projectAgentPromptForSend(content, sendable(requireLaneAttachments(input.projectId, context.attachments ?? [])))
+        projectAgentPromptForSend(content, sendable(await requireLaneAttachments(input.projectId, context.attachments ?? [])))
       }
       return input.prepare(context)
     },
@@ -221,7 +221,7 @@ export function createDesktopLaneInput(input: {
       const compacting = options?.mode === 'compaction'
       const selected = input.model()
       if (!selected) throw new Error('Model is not configured')
-      const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.details.attachments ?? [])
+      const refs = await resolveProjectAgentAttachmentClaims(input.projectId, message.details.attachments ?? [])
       const attachments = sendable(refs)
       const missing = (why: 'gone' | 'unread') => refs.filter((ref) => ref.missing === why).length
       const { model } = selected

@@ -16,7 +16,7 @@ import type { LandedWrite } from "../shared/agentCapabilities/seenWrite";
 //      一份 Run 快照另画一套；两份真相各判各的，供应商早出片了节点还在转。
 // 共用是刻意的（P1 一个家）：几条各写一份的话，任何一份漏了幂等章就会堆出重复节点。
 // 同一个 Run 的落地**逐个排队**：并发的两次 materialize 都会看见「节点还没建」，然后各建一份。
-import { buildMaterializeShotsPayload, landCanvasForRun, landCanvasForRunOrThrow, materializeShotsSignature, runHasBeenOnCanvas, type CanvasLandingDeps, type ResolveLandingNodeKind, type ResolveLandingReferenceUrl } from "./multiShotCanvasLanding";
+import { buildMaterializeShotsPayload, landCanvasForRun, landCanvasForRunOrThrow, materializeShotsSignature, runHasBeenOnCanvas, type AsyncResolveLandingReferenceUrl, type CanvasLandingDeps, type ResolveLandingNodeKind } from "./multiShotCanvasLanding";
 import type { GenerationShotKind } from "../shared/generationShotKind";
 import type { ProductionRun } from "./productionRunTypes";
 import { ProductionRunRevisionConflictError } from "./productionRunRepository";
@@ -41,7 +41,7 @@ export type CanvasLandingHostDeps = {
    */
   openProjectForLanding?: LandingProjectAccess;
   /** 候选参考 → 本项目素材地址（参考落到节点上，D2 第③步）。不给 = 参考不过线。 */
-  resolveReferenceUrl?: ResolveLandingReferenceUrl;
+  resolveReferenceUrl?: AsyncResolveLandingReferenceUrl;
   /** 可选画布节点种类解析口（供缺 taskKind 的旧作业按真实画布节点识别图/视频）。 */
   resolveNodeKind?: (projectId: string, nodeId: string) => GenerationShotKind | undefined;
 };

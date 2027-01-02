@@ -102,7 +102,7 @@
   },
   "electron/assets/projectAssetStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 10
     }
   },
   "electron/assets/scratchCleanup.ts": {

@@ -52,10 +52,29 @@ const REMEMBERED_REQUESTS = 64;
  * 方案名取**模型自己写的标题**（第一个镜头的 `title`）；一个标题都没给时才退回提示词首行。
  * 只有参考卡时先不起名（用没起名的方案那个默认名）：卡名是一件东西的名字，不是这条片子的。
  */
-function storyboardPlanFromDraftSubjects(
+type SyncResolveUrl = (projectId: string, reference: import('./executionContract').PlanCandidate['references'][number]) => string;
+
+async function preloadStoryboardReferenceUrls(
   subjects: readonly GenerationOperationDraftShot[],
   projectId: string,
   resolveUrl?: ResolveUrl,
+): Promise<SyncResolveUrl | undefined> {
+  if (!resolveUrl) return undefined;
+  const resolved = new Map<string, string>();
+  const keyOf = (ref: import('./executionContract').PlanCandidate['references'][number]) => `${ref.assetId}\u0000${ref.contentHash}\u0000${ref.version}`;
+  const refs = subjects.flatMap((subject) => subject.candidate.references ?? []);
+  await Promise.all(refs.map(async (ref) => {
+    const key = keyOf(ref);
+    if (resolved.has(key)) return;
+    resolved.set(key, await resolveUrl(projectId, ref));
+  }));
+  return (_pid, ref) => resolved.get(keyOf(ref))!;
+}
+
+function storyboardPlanFromDraftSubjects(
+  subjects: readonly GenerationOperationDraftShot[],
+  projectId: string,
+  resolveUrl?: SyncResolveUrl,
 ): StoryboardPlan {
   const shots = subjects.filter((subject) => subject.role !== 'anchor');
   const named = shots.find((subject) => subject.title?.trim());
@@ -71,7 +90,7 @@ function storyboardPlanFromDraftSubjects(
 function storyboardSubjectsFromDrafts(
   subjects: readonly GenerationOperationDraftShot[],
   projectId: string,
-  resolveUrl?: ResolveUrl,
+  resolveUrl?: SyncResolveUrl,
 ): Array<PlanAnchor | PlanShot> {
   return subjects.map((subject) => {
     const urls = Object.fromEntries(
@@ -411,7 +430,8 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
         return undefined;
       }
       const request = renderer();
-      const plan = storyboardPlanFromDraftSubjects(shots, projectId, deps.resolveStoryboardReferenceUrl);
+      const resolveUrl = await preloadStoryboardReferenceUrls(shots, projectId, deps.resolveStoryboardReferenceUrl);
+      const plan = storyboardPlanFromDraftSubjects(shots, projectId, resolveUrl);
       const documentId = source.documentId;
       const receipt = await upsertStoryboardDesign(request, { projectId, documentId, designId, plan,
         ...(target ? { ask: storyboardAskOf(target) } : {}),
@@ -420,16 +440,17 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       return { ...storyboardSavedFact(designId, plan), ...receipt };
     },
 
-    extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[], reader?: EditReader, beforeShotId?: string) {
+    async extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[], reader?: EditReader, beforeShotId?: string) {
       const { projectId, sourceDocumentId: documentId, operationId: designId } = current;
       if (!documentId) throw new Error('storyboard_document_required');
+      const resolveUrl = await preloadStoryboardReferenceUrls(shots, projectId, deps.resolveStoryboardReferenceUrl);
       return extendStoryboardDesign(renderer(), {
         projectId,
         documentId,
         designId,
         ...(beforeShotId ? { beforeShotId } : {}),
         ...(reader ? { seen: reader.capture([]) } : {}),
-        subjects: storyboardSubjectsFromDrafts(shots, projectId, deps.resolveStoryboardReferenceUrl),
+        subjects: storyboardSubjectsFromDrafts(shots, projectId, resolveUrl),
       }, current);
     },
 

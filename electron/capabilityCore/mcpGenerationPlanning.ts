@@ -74,15 +74,15 @@ function inDesktopLane(input: PlanningInput) {
  * 提示词里没有 @ 标记时不去解析素材（绝大多数镜头，逐字节不变）；有标记却解析不出源地址 → 报错，
  * 不是原样发出去。
  */
-function compileCandidateContract(
+async function compileCandidateContract(
   deps: GenerationPlanningCallDependencies,
   candidate: PlanCandidate,
   projectId: string,
 ) {
-  // 停住的模型不编新合同；已经封好的合同不重编，照常跑完。摆卡那一步不编合同，由账本的 `present` 自己拒。
   refusePausedCandidate(candidate);
-  const referenceSourceUrls = hasMentions(candidate.prompt) && deps.resolveStoryboardReferenceUrl
-    ? candidate.references.map((reference) => deps.resolveStoryboardReferenceUrl!(projectId, reference))
+  const resolveUrl = hasMentions(candidate.prompt) ? deps.resolveStoryboardReferenceUrl : undefined;
+  const referenceSourceUrls = resolveUrl
+    ? await Promise.all(candidate.references.map((ref) => resolveUrl(projectId, ref)))
     : undefined;
   return compileExecutionContract(candidate, deps.registry, {
     ...videoCompileOptions(candidate, deps.videoModelCandidates),
@@ -225,6 +225,7 @@ async function handlePlanPatchOperation(
   addresses?: ShotAddress[],
 ): Promise<unknown> {
   const { projectId } = lease, { operations, registry } = ctx.deps;
+  await ctx.deps.warmAssetReferenceIdentities?.(projectId, (current.shots ?? []).flatMap((s) => s.candidate.references.map((r) => r.assetId)));
   const { params, added } = withStillEdits(current.shots ?? [], input.params, assetKindIn(ctx, projectId));
   const stills = added.length ? (await ctx.admitDraftShots(projectId, { shots: added }, registry, undefined, current.shots))!.shots : [];
   let write: Parameters<DraftStage>[0] | undefined;
@@ -248,15 +249,15 @@ async function handlePlanPatchOperation(
   return {};
 }
 
-function handlePreviewOperation(
+async function handlePreviewOperation(
   ctx: PlanningCallContext,
   current: GenerationOperation,
   lease: ProjectLeaseV2,
   operationId: string,
   storedLeftovers: readonly unknown[],
-): unknown {
+): Promise<unknown> {
   const candidate = normalizeVideoCandidate(current.candidate, ctx.deps.videoModelCandidates);
-  const contract = ctx.contractFor(candidate, lease.projectId);
+  const contract = await ctx.contractFor(candidate, lease.projectId);
   const readiness = resolveProviderReadiness(ctx.deps, candidate);
   const resolved = ctx.deps.registry.resolve({
     moduleId: candidate.moduleId,
@@ -312,7 +313,7 @@ async function handleGateRequestOperation(
   // 已经在跑的计划再封一镜：顶层那份合同在第一次封印时就冻住了，原样沿用（封过的候选不许再编译一遍）。
   const contract = base.contract && base.candidate.sealedContractHash === base.contract.contractHash
     ? base.contract
-    : ctx.contractFor(candidate, lease.projectId);
+    : await ctx.contractFor(candidate, lease.projectId);
   const readiness = resolveProviderReadiness(ctx.deps, candidate);
   if (!readiness.providerReady) throw new GenerationProviderCapabilityError(contract.providerId, readiness.missingForSubmit.length ? readiness.missingForSubmit : ["configured_provider"]);
   const gateResolved = ctx.deps.registry.resolve({ moduleId: candidate.moduleId, providerId: candidate.providerId, modelId: candidate.modelId, mode: candidate.mode }); // J06
@@ -322,7 +323,7 @@ async function handleGateRequestOperation(
   // and the plan hash; the store forwards them to the reducer (which freezes the batch + hard cap). A
   // single-shot draft passes no bundle (byte-identical to today). Top contract = shots[0]'s contract
   // (顶层 candidate = shots[0].candidate), so the reducer's top-level match holds.
-  const multiShotSeal = needsSeal && scope ? ctx.sealMultiShotFor(base, lease.projectId, scope) : undefined;
+  const multiShotSeal = needsSeal && scope ? await ctx.sealMultiShotFor(base, lease.projectId, scope) : undefined;
   // 2026-09-21：这里从前逐镜 `assertKnownShotPrice`，价格算不出就整批拒绝
   // （`generation_pricing_unknown`）。用户拍板删掉：内置 204 个模型一条 pricing 都没有，
   // 这条拒绝等于「我们没建价格标尺 → 你不准干活」。要防的「未知被当成 0 元」由授权信封的
@@ -444,6 +445,7 @@ export function planningForCall(deps: GenerationPlanningCallDependencies, docume
     ...(deps.defaultModelForTaskKind ? { defaultModelForTaskKind: deps.defaultModelForTaskKind } : {}),
     ...(deps.assertReferencesResolvable ? { assertReferencesResolvable: deps.assertReferencesResolvable } : {}),
     ...(deps.resolveAssetReferenceIdentity ? { resolveAssetReferenceIdentity: deps.resolveAssetReferenceIdentity } : {}),
+    ...(deps.warmAssetReferenceIdentities ? { warmAssetReferenceIdentities: deps.warmAssetReferenceIdentities } : {}),
   });
   /** 起草准入（多镜 / 补镜 / 单镜同一套：合成 → 归一 → 身份 → 参数值），住 `generationDraftAdmission.ts`。 */
   const { admitDraftShots, admitSingleCandidate } = createDraftAdmission({ ...deps, candidateFrom, resolveCreateShots });

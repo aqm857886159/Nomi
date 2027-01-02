@@ -5,6 +5,13 @@ import type { BrowserAssetCanvasImportItem } from '../overlay/globalAssetPopover
 import type { NomiBrowserAsset } from '../assets/browserAssetData'
 import type { BrowserPromptExtractionMode } from '../prompt/browserPromptExtraction'
 import { captureError as browserCaptureError, captureErrorCode } from '../../../../electron/shared/contracts/browserCaptureError'
+import {
+  contentTypeFromExtension,
+  mediaKindFromAssetData,
+  mediaKindFromContentType,
+  mediaKindFromExtension,
+  mediaKindFromUrl,
+} from '../../../../electron/shared/contracts/mediaImportPolicy'
 import type {
   AssetPopoverDockMode,
   BrowserAssetPromptCaptureRequest,
@@ -69,25 +76,12 @@ export function rectsIntersect(left: DOMRect, right: DOMRect): boolean {
 
 /** 托盘=图/视频捕捞收件箱：本地拖入只认媒体文件，其余（文本等）走素材库上传。 */
 export function assetTypeFromFile(file: File): NomiBrowserAsset['type'] | null {
-  if (file.type.startsWith('image/')) return 'image'
-  if (file.type.startsWith('video/')) return 'video'
-  const name = file.name.toLowerCase()
-  if (/\.(png|jpe?g|webp|gif|avif)$/.test(name)) return 'image'
-  if (/\.(mp4|webm|mov|m4v)$/.test(name)) return 'video'
-  return null
+  const kind = mediaKindFromContentType(file.type) ?? mediaKindFromExtension(file.name)
+  return kind === 'image' || kind === 'video' ? kind : null
 }
 
 export function contentTypeFromFile(file: File): string {
-  if (file.type) return file.type
-  const name = file.name.toLowerCase()
-  if (name.endsWith('.png')) return 'image/png'
-  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg'
-  if (name.endsWith('.webp')) return 'image/webp'
-  if (name.endsWith('.gif')) return 'image/gif'
-  if (name.endsWith('.mp4')) return 'video/mp4'
-  if (name.endsWith('.webm')) return 'video/webm'
-  if (name.endsWith('.mov')) return 'video/quicktime'
-  return 'application/octet-stream'
+  return file.type || contentTypeFromExtension(file.name) || 'application/octet-stream'
 }
 
 function parseAssetTime(value?: string): number {
@@ -150,15 +144,8 @@ export function browserAssetImportErrorMessage(reason: string, url: string): str
 }
 
 function assetTypeFromDesktopAsset(asset: DesktopAssetDto): NomiBrowserAsset['type'] | null {
-  const mediaType = typeof asset.data.mediaType === 'string' ? asset.data.mediaType.toLowerCase() : ''
-  if (mediaType === 'image') return 'image'
-  if (mediaType === 'video') return 'video'
-  const contentType = typeof asset.data.contentType === 'string' ? asset.data.contentType.toLowerCase() : ''
-  if (contentType.startsWith('image/')) return 'image'
-  if (contentType.startsWith('video/')) return 'video'
-  if (/\.(mp4|webm|mov|m4v)$/i.test(asset.name)) return 'video'
-  if (/\.(png|jpe?g|webp|gif|avif)$/i.test(asset.name)) return 'image'
-  return null
+  const kind = mediaKindFromAssetData(asset.name, asset.data)
+  return kind === 'image' || kind === 'video' ? kind : null
 }
 
 // 素材卡副标题（曾是三处 mapper 的共享单源；mapper 收敛成一份后回归本文件私有）。
@@ -281,8 +268,24 @@ function mediaUrlFromHtml(html: string): { url: string; title?: string; mediaTyp
   }
 }
 
-function mediaTypeFromRemoteUrl(url: string): 'image' | 'video' {
-  return /\.(?:mp4|m4v|mov|webm|ogv|ogg|avi)(?:[?#]|$)/i.test(url) ? 'video' : 'image'
+function remoteAssetFromUrl(
+  url: string,
+  options?: { title?: string; mediaType?: unknown },
+): BrowserAssetRemoteImportInput | null {
+  let mediaType: 'image' | 'video' | undefined
+  if (options?.mediaType === 'image' || options?.mediaType === 'video') {
+    mediaType = options.mediaType
+  } else {
+    const kind = mediaKindFromUrl(url)
+    if (kind === 'image' || kind === 'video') mediaType = kind
+    else if (kind !== null) return null
+  }
+  return {
+    url,
+    ...(options?.title ? { title: options.title } : {}),
+    fileName: fileNameFromRemoteAssetUrl(url),
+    ...(mediaType ? { mediaType } : {}),
+  }
 }
 
 export function fileNameFromRemoteAssetUrl(url: string): string {
@@ -302,21 +305,21 @@ export function readBrowserImageDragPayload(dataTransfer: DataTransfer): Browser
       const parsed = JSON.parse(customPayload) as { url?: unknown; title?: unknown; mediaType?: unknown }
       const url = typeof parsed.url === 'string' ? parsed.url.trim() : ''
       if (url) {
-        const mediaType = parsed.mediaType === 'video' || parsed.mediaType === 'image'
-          ? parsed.mediaType
-          : mediaTypeFromRemoteUrl(url)
-        return { url, title: typeof parsed.title === 'string' ? parsed.title.trim() || undefined : undefined, fileName: fileNameFromRemoteAssetUrl(url), mediaType }
+        return remoteAssetFromUrl(url, {
+          title: typeof parsed.title === 'string' ? parsed.title.trim() || undefined : undefined,
+          mediaType: parsed.mediaType,
+        })
       }
     } catch {
       // Ignore malformed drag payloads and fall back to standard browser data.
     }
   }
   const uriListUrl = firstUsableImageUrlFromText(dataTransfer.getData('text/uri-list'))
-  if (uriListUrl) return { url: uriListUrl, fileName: fileNameFromRemoteAssetUrl(uriListUrl), mediaType: mediaTypeFromRemoteUrl(uriListUrl) }
+  if (uriListUrl) return remoteAssetFromUrl(uriListUrl)
   const htmlMedia = mediaUrlFromHtml(dataTransfer.getData('text/html'))
   if (htmlMedia) return { ...htmlMedia, fileName: fileNameFromRemoteAssetUrl(htmlMedia.url) }
   const plainUrl = firstUsableImageUrlFromText(dataTransfer.getData('text/plain'))
-  return plainUrl ? { url: plainUrl, fileName: fileNameFromRemoteAssetUrl(plainUrl), mediaType: mediaTypeFromRemoteUrl(plainUrl) } : null
+  return plainUrl ? remoteAssetFromUrl(plainUrl) : null
 }
 
 export function promptReferenceImagesFromRequest(request: BrowserAssetPromptCaptureRequest): BrowserAssetPromptReference[] {

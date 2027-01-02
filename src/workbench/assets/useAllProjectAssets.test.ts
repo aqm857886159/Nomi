@@ -169,4 +169,15 @@ describe('all-project asset classification', () => {
   it('falls back to the GLB extension for older persisted records', () => {
     expect(kindFromDesktopAsset(classificationAsset('legacy.GLB', {}))).toBe('model3d')
   })
+
+  it('recognizes all MEDIA_TYPES extensions by filename when mediaType/contentType are absent', () => {
+    expect(kindFromDesktopAsset(classificationAsset('scan.bmp', {}))).toBe('image')
+    expect(kindFromDesktopAsset(classificationAsset('iphone.heic', {}))).toBe('image')
+    expect(kindFromDesktopAsset(classificationAsset('print.tiff', {}))).toBe('image')
+    expect(kindFromDesktopAsset(classificationAsset('print.tif', {}))).toBe('image')
+    expect(kindFromDesktopAsset(classificationAsset('camera.avi', {}))).toBe('video')
+    expect(kindFromDesktopAsset(classificationAsset('capture.mkv', {}))).toBe('video')
+    expect(kindFromDesktopAsset(classificationAsset('voice.opus', {}))).toBe('audio')
+    expect(kindFromDesktopAsset(classificationAsset('notes.txt', {}))).toBeNull()
+  })
 })

@@ -15,6 +15,7 @@ const toGlob = (entry) => (/\.\w+$/.test(entry) ? entry : `${entry.replace(/\/$/
 
 const SLOT = '/^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$/'
 const bare = (node) => node && ['ChainExpression', 'TSAsExpression', 'TSNonNullExpression', 'TSSatisfiesExpression'].includes(node.type) ? bare(node.expression) : node
+const propertyName = (node) => { const it = bare(node); return it?.type === 'MemberExpression' && !it.computed ? it.property.name : '' }
 const any = (files) => Object.fromEntries(Object.entries(files).map(([file, why]) => [file.includes('/') ? file : `**/${file}`, why]))
 const row = (id, block, name, owners, files, check, except) => ({
   id, block, name, owners: [owners].flat(), files, except, ...(typeof check === 'function' ? { create: check } : { selectors: [check].flat() }),
@@ -61,6 +62,42 @@ const hardChinese = (context, message) => {
   }
 }
 
+const MEDIA_EXT_TOKEN = /^(?:png|jpe\?g|jpg|jpeg|webp|gif|avif|bmp|svg|ico|tiff\?|tif|tiff|heic|heif|mp4|webm|mov|m4v|ogv|avi|mkv|mpeg|mp3|wav|m4a|aac|ogg|oga|flac|opus|weba|glb)$/i
+
+/** 正则字面量里同时列出两个以上媒体后缀分组 = 另写了一套按后缀认类型。 */
+const mediaExtRegex = (context, message) => ({
+  Literal(node) {
+    if (!node.regex) return
+    for (const match of node.regex.pattern.matchAll(/\\\.\((?:\?:)?([^()]+)\)/g)) {
+      const tokens = match[1].split('|').map((item) => item.trim()).filter(Boolean)
+      if (tokens.filter((token) => MEDIA_EXT_TOKEN.test(token)).length >= 2) {
+        context.report({ node, message })
+        return
+      }
+    }
+  },
+})
+
+const isCalleeNamed = (node, name) => {
+  const callee = bare(node?.callee)
+  return (callee?.type === 'Identifier' && callee.name === name)
+    || (callee?.type === 'MemberExpression' && !callee.computed && callee.property.name === name)
+}
+
+/** `createHash('sha256').update(fs.readFileSync(...))` = 同步整份读入内存算指纹。 */
+const syncFileHash = (context, message) => ({
+  CallExpression(node) {
+    if (propertyName(node.callee) !== 'update') return
+    const receiver = bare(node.callee.object)
+    if (receiver?.type !== 'CallExpression' || !isCalleeNamed(receiver, 'createHash')) return
+    if (receiver.arguments[0]?.value !== 'sha256') return
+    const arg = bare(node.arguments[0])
+    if (arg?.type === 'CallExpression' && isCalleeNamed(arg, 'readFileSync')) {
+      context.report({ node, message })
+    }
+  },
+})
+
 const WORKBENCH_CANVAS = 'src/workbench/generationCanvas'
 const DONE_EXCEPT = any({ 'productionShotPhase.ts': '主人自己', 'decideShotClaim.ts': '每种状态都列全了，少一种编译不过', 'productionRunE2eFixture.ts': '走查用的固定件' })
 const DONE_OWNERS = ['electron/shared/productionShotPhase.ts']
@@ -78,6 +115,21 @@ const REMAINING_ROWS = [
     any(Object.fromEntries(['customCallDispatch.ts', 'useGenerationFeedback.ts', 'generationScopeFacts.ts', 'canvasSnapshotNormalizer.ts', 'comfyuiProgressBridge.ts', 'taskCancelRoute.ts', 'sampleFacts.ts', 'regionEditRuns.ts', 'localImageOpPhase.ts', 'storyboardNodeBinding.ts', 'perfScene.ts', 'generationReceiptFacts.ts', 'buildClipFromGenerationNode.ts', 'useNodeImageEditing.ts', 'NodeStageSurface.tsx', 'generationRunController.ts', 'generationPromptChange.ts', 'taskCenterEntries.ts', 'taskCenterHelpers.ts', 'productionGenerationMaterialization.ts', 'productionRunRuntimeEnvelope.ts', 'comfyCandidateTest.ts', 'responseParsing.ts'].map((file) => [file, '问的是另一件事，12-31 逐处看过'])))),
   row('job-done-again', '这一镜跑到哪了', '这笔出好了没有自己列一遍', DONE_OWNERS, ['src', 'electron'], asksBoth('ready', 'adopted', (text) => !ABOUT_ARTIFACT.test(text)), DONE_EXCEPT),
   row('artifact-done-again', '这一镜跑到哪了', '这张成品算好没有自己列一遍', DONE_OWNERS, ['src', 'electron'], asksBoth('ready', 'adopted', (text) => ABOUT_ARTIFACT.test(text)), DONE_EXCEPT),
+  row('own-media-ext-regex', '素材存在哪', '按后缀认媒体类型自己写正则', ['electron/shared/contracts/mediaImportPolicy.ts', 'electron/assets/mediaTypes.ts'], ['src', 'electron'],
+    mediaExtRegex, {
+      'electron/shared/modelArchetypes/**': '供应商模型档案',
+      'electron/shared/videoCapabilities/**': '供应商视频模型档案',
+      ...any({
+        'attentionSoundIpc.ts': '通知音允许的格式',
+        'assetKinds.ts': '导演台全景或模型的分法',
+        'scratchCleanup.ts': '暂存预览文件名格式',
+        'releaseShowcase.ts': '发布展示清单静态资源白名单',
+        'skillCuration.ts': '技能打包静态素材路径白名单',
+        'comfyuiWorkflowImport.ts': 'ComfyUI 节点参数文件名启发式',
+      }),
+    }),
+  row('own-sync-file-hash', '素材存在哪', '算文件指纹把整份文件同步读进内存', 'electron/assets/assetBytes.ts', ['electron', 'src'],
+    syncFileHash),
 ]
 
 export const ONE_HOME_ROWS = [...errorTextRules, ...REMAINING_ROWS]

@@ -1,4 +1,5 @@
 import type { BrowserViewRecord } from "./browserViewTypes";
+import { extensionsForKinds } from "../../assets/mediaTypes";
 import { logWarn } from "../../logging/logger";
 
 const BROWSER_IMAGE_DRAG_MIME = "application/x-nomi-browser-image";
@@ -569,11 +570,13 @@ export async function installBrowserPromptHoverBridge(record: BrowserViewRecord)
 // 资源捕捞桥脚本抽成纯函数：jsdom 单测可直接 eval 验证「候选冻结」不变量
 // （2026-07-22 审计 L0：保存时重新 pickAt 会让用户保存到与所见不同的资源）。
 export function resourceCaptureBridgeScript(enabled: boolean): string {
+  const imageExts = extensionsForKinds(["image"]).join("|");
+  const videoExts = [...extensionsForKinds(["video"]), "m3u8"].join("|");
   return `
 (() => {
   const enabled = ${enabled ? "true" : "false"};
-  const imagePattern = /\\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#]|$)/i;
-  const videoPattern = /\\.(?:mp4|webm|mov|m4v|mkv|avi|m3u8)(?:[?#]|$)/i;
+  const imagePattern = new RegExp(${JSON.stringify(`\\.(?:${imageExts})(?:[?#]|$)`)}, 'i');
+  const videoPattern = new RegExp(${JSON.stringify(`\\.(?:${videoExts})(?:[?#]|$)`)}, 'i');
   const state = window.__nomiBrowserResourceCaptureBridge || {
     installed: false,
     enabled: false,

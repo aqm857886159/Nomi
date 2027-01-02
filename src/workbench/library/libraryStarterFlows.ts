@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { FIRST_FILM_MEDIA, FIRST_FILM_STILLS, firstFilmRuntimeUrl } from '../../../electron/shared/firstFilm'
+import { mediaKindFromUrl } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { getAppLocale } from '../../i18n'
 import { parseNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
 import { generationCanvasEdgeSchema, generationCanvasNodeSchema, nodeGroupSchema } from '../generationCanvas/model/generationCanvasSchema'
@@ -77,10 +78,8 @@ const INLINE_SAMPLES = {
 
 type InlineSampleKey = keyof typeof INLINE_SAMPLES
 
-const IMAGE_EXT_RE = /\.(?:avif|gif|jpe?g|png|webp)(?:$|[?#])/i
-
 function isImageUrl(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && (value.startsWith('data:image/') || IMAGE_EXT_RE.test(value))
+  return typeof value === 'string' && mediaKindFromUrl(value) === 'image'
 }
 
 /** 从连线判断方向。素材清单用于复制，不能把第二张输入当成结果。 */
@@ -128,7 +127,7 @@ export function deriveUserWorkflowPreviewStrip(template: CanvasWorkflowTemplate)
   // 老模板只有素材清单时仍展示缩略图，不凭排列顺序画箭头。
   if (!rootImages.length && !outputImages.length) {
     for (const asset of template.assets ?? []) {
-      if (!IMAGE_EXT_RE.test(asset.name) && !isImageUrl(asset.sourceUrl)) continue
+      if (!isImageUrl(asset.name) && !isImageUrl(asset.sourceUrl)) continue
       if (!parseNomiLocalAssetUrl(asset.sourceUrl) || rootImages.some(({ src }) => src === asset.sourceUrl)) continue
       rootImages.push({ src: asset.sourceUrl })
       if (rootImages.length === 3) break

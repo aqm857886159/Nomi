@@ -5,10 +5,12 @@ import {
   contentTypeFromExtension,
   contentTypeFromMagicBytes,
   extensionFromContentType,
+  extensionsForKinds,
   isCertifiableMediaContentType,
   isMarkupMasquerade,
   mediaKindFromContentType,
   mediaKindFromExtension,
+  mediaKindFromUrl,
   normalizeExtension,
   resolveContentType,
 } from "./mediaTypes";
@@ -60,6 +62,25 @@ describe("mediaKindFromExtension", () => {
   it("returns null for unknown", () => {
     expect(mediaKindFromExtension("a.zip")).toBeNull();
     expect(mediaKindFromExtension("noext")).toBeNull();
+  });
+});
+
+describe("mediaKindFromUrl & extensionsForKinds", () => {
+  it("classifies data URLs, local asset URLs, and query/hash-bearing remote URLs; ignores blob:", () => {
+    expect(mediaKindFromUrl("data:image/webp;base64,AA")).toBe("image");
+    expect(mediaKindFromUrl("data:video/mp4;base64,AA")).toBe("video");
+    expect(mediaKindFromUrl("blob:http://localhost/frame.png")).toBeNull();
+    expect(mediaKindFromUrl("https://cdn.example.com/a/photo.heic?sig=1#top")).toBe("image");
+    expect(mediaKindFromUrl("nomi-local://asset/p1/assets/clip.mkv?preview=1")).toBe("video");
+    expect(mediaKindFromUrl("https://cdn.example.com/voice.opus?v=2")).toBe("audio");
+    expect(mediaKindFromUrl("https://cdn.example.com/photo.tif")).toBe("image");
+    expect(mediaKindFromUrl("https://cdn.example.com/path/noext")).toBeNull();
+  });
+
+  it("derives bare extensions directly from MEDIA_TYPES", () => {
+    expect(extensionsForKinds(["image"])).toContain("heic");
+    expect(extensionsForKinds(["video"])).toContain("mkv");
+    expect(extensionsForKinds(["audio"])).toContain("opus");
   });
 });
 

@@ -77,6 +77,21 @@ describe('browser asset tile status', () => {
     })
   })
 
+  it('rejects audio and 3D model URLs instead of coercing them to image, while keeping extensionless URLs unresolved', () => {
+    const fromUriList = (uri: string) => readBrowserImageDragPayload({
+      getData: (type: string) => type === 'text/uri-list' ? uri : '',
+    } as DataTransfer)
+
+    expect(fromUriList('https://cdn.example.com/clip.mp4')).toMatchObject({ mediaType: 'video' })
+    expect(fromUriList('https://cdn.example.com/still.png')).toMatchObject({ mediaType: 'image' })
+    expect(fromUriList('https://cdn.example.com/bgm.mp3')).toBeNull()
+    expect(fromUriList('https://cdn.example.com/mesh.glb')).toBeNull()
+    expect(fromUriList('https://cdn.example.com/resource?id=42')).toEqual({
+      url: 'https://cdn.example.com/resource?id=42',
+      fileName: 'resource',
+    })
+  })
+
   it('turns download failures into actionable user-facing reasons', () => {
     expect(browserAssetImportErrorMessage('来源页面会话已失效', 'https://cdn.example.com/a.png')).toBe('来源网页已关闭，请重新拖入')
     expect(browserAssetImportErrorMessage('网页素材下载失败（HTTP 403）', 'https://cdn.example.com/a.png')).toBe('网站拒绝下载（可能需要登录）')

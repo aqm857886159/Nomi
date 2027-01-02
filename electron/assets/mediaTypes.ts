@@ -50,6 +50,7 @@ export const MEDIA_TYPES: readonly MediaTypeEntry[] = [
   { ext: '.bmp', contentType: 'image/bmp', kind: 'image' },
   { ext: '.ico', contentType: 'image/x-icon', kind: 'image' },
   { ext: '.tiff', contentType: 'image/tiff', kind: 'image' },
+  { ext: '.tif', contentType: 'image/tiff', kind: 'image' },
   { ext: '.heic', contentType: 'image/heic', kind: 'image' },
   { ext: '.heif', contentType: 'image/heic', kind: 'image' },
   // video
@@ -102,6 +103,25 @@ export function normalizeExtension(input: string): string {
 /** 扩展名/文件名/路径 → kind;未知返回 null。 */
 export function mediaKindFromExtension(input: string): MediaKind | null {
   return BY_EXT.get(normalizeExtension(input))?.kind ?? null
+}
+
+/** URL / data: URI / 文件路径 → kind；未知或 blob: 返回 null。 */
+export function mediaKindFromUrl(input: string): MediaKind | null {
+  const raw = String(input || '').trim()
+  if (!raw) return null
+  const dataMatch = /^data:([^;,]*)/i.exec(raw)
+  if (dataMatch) return mediaKindFromContentType(dataMatch[1] ?? '')
+  if (/^blob:/i.test(raw)) return null
+  const withoutQuery = raw.replace(/[?#].*$/, '')
+  const slash = Math.max(withoutQuery.lastIndexOf('/'), withoutQuery.lastIndexOf('\\'))
+  const segment = slash >= 0 ? withoutQuery.slice(slash + 1) : withoutQuery
+  if (!segment.includes('.')) return null
+  return mediaKindFromExtension(segment)
+}
+
+/** 指定媒体种类的全部无点扩展名（供注入脚本等无法直接调用本函数的边界派生）。 */
+export function extensionsForKinds(kinds: readonly MediaKind[]): string[] {
+  return MEDIA_TYPES.filter((entry) => kinds.includes(entry.kind)).map((entry) => entry.ext.slice(1))
 }
 
 /**

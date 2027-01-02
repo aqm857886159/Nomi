@@ -7,6 +7,8 @@
 // 最终投影(R6 单一真相源,最易漂移):**同一个有序数组**既产出 prompt 文本(chip→@imageN)、
 //   又是 reference_image 的顺序。numbering = 该 url 在「有序图片参考数组」里的位置 → 句中编号与数组顺序天然一致。
 
+import { mediaKindFromExtension } from '../contracts/mediaImportPolicy'
+
 const MENTION_RE = /@\[asset:([^\]]+)\]/g
 
 export type PromptReferenceKind = 'image' | 'video' | 'audio'
@@ -215,7 +217,10 @@ function firstNameEnd(text: string, name: string, longer: readonly string[] = []
 
 /** 从电脑拖进来的图，卡名带着文件后缀（「林夏.jpg」）：字里不会那么写，给人看也不用露。 */
 export function withoutImageSuffix(title: string): string {
-  return title.trim().replace(/(?<=.)\.(?:jpe?g|png|webp|gif|avif|heic|heif|bmp|tiff?)$/i, '')
+  const trimmed = title.trim()
+  const dot = trimmed.lastIndexOf('.')
+  if (dot <= 0) return trimmed
+  return mediaKindFromExtension(trimmed.slice(dot)) === 'image' ? trimmed.slice(0, dot) : trimmed
 }
 
 /** 卡名里被叫到的只有分隔号前那一截：「林夏 · 定妆」在字里叫「林夏」。冒号不算：「角色：陈默」前面那截是分类。 */

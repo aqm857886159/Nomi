@@ -13,6 +13,7 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
+import { sessionSourceVersionFingerprint } from "../assets/assetReferenceIdentity";
 import { savedLinkUrl } from "../assets/projectAssetSavedLinks";
 import { hardenedFetch } from "../hardenedFetch";
 import { writeGeneratedAsset } from "../runtime";
@@ -48,8 +49,8 @@ class VideoFrameError extends Error {
   }
 }
 
-/** (projectId, videoUrl, which) → nomi-local URL。会话内内存缓存，避免同源同帧重复抽。 */
-const frameCache = new Map<string, ExtractVideoFrameResult>();
+/** (projectId, videoUrl, which) → { sourceVersion, result }。命中前核对源文件版本且确认帧图文件仍在盘上。 */
+const frameCache = new Map<string, { sourceVersion: string; result: ExtractVideoFrameResult }>();
 const cacheKey = (p: ExtractVideoFramePayload) => `${p.projectId}::${p.videoUrl}::${String(p.which)}`;
 
 /**
@@ -192,9 +193,21 @@ export async function extractVideoFrameToAsset(
   const context = await captureAssetWriteContext(projectId, payload.projectBinding, options.assertCurrent);
 
   const key = cacheKey(payload);
+  const resolvedSourceUrl = await savedLinkUrl(projectId, payload.videoUrl, "video");
+  const sourceVersion = await sessionSourceVersionFingerprint(resolvedSourceUrl, {
+    resolveLocal: (url) => (url.startsWith("nomi-local://") ? absolutePathFromLocalAssetUrl(url, projectId) : null),
+  });
   if (!payload.forceRerun) {
     const cached = frameCache.get(key);
-    if (cached) return { ...cached };
+    if (cached) {
+      const cachedPath = cached.sourceVersion === sourceVersion
+        ? absolutePathFromLocalAssetUrl(cached.result.url, projectId)
+        : null;
+      if (cachedPath && await fs.promises.access(cachedPath).then(() => true, () => false)) {
+        return { ...cached.result };
+      }
+      frameCache.delete(key);
+    }
   }
 
   const bytes = await cutFrame(payload, "png", signal);
@@ -206,7 +219,7 @@ export async function extractVideoFrameToAsset(
   const url = record?.data?.url;
   if (!url) throw new VideoFrameError("抽出的帧图写盘失败");
   const result = { url, ...(record.id ? { assetId: record.id } : {}) };
-  frameCache.set(key, result);
+  frameCache.set(key, { sourceVersion, result });
   return { ...result };
 }
 

@@ -7,9 +7,10 @@ import { listProjectAssets, resolveProjectAssetReferenceIdentity } from '../asse
 // 解析与预览随旧卡删掉。
 
 type IndexedAsset = { id: string; data: Record<string, unknown> };
+type IdentityResult = Readonly<{ contentHash: string; version: number }> | undefined;
 export type SpendReferenceAssets = Readonly<{
   list: (projectId: string) => readonly IndexedAsset[];
-  identity: (projectId: string, assetId: string) => Readonly<{ contentHash: string; version: number }> | undefined;
+  identity: (projectId: string, assetId: string) => IdentityResult | Promise<IdentityResult>;
 }>;
 export const projectSpendReferenceAssets: SpendReferenceAssets = {
   list: projectId => [...iterateProjectAssets(cursor => listProjectAssets({ projectId, limit: 500, cursor }))],
@@ -17,8 +18,8 @@ export const projectSpendReferenceAssets: SpendReferenceAssets = {
 };
 
 /** Read-only URL projection; validates the pinned version against the existing asset index. */
-export function resolveIndexedReferencePreview(projectId: string, reference: GenerationReference, assets: SpendReferenceAssets = projectSpendReferenceAssets): string {
-  const identity = assets.identity(projectId, reference.assetId);
+export async function resolveIndexedReferencePreview(projectId: string, reference: GenerationReference, assets: SpendReferenceAssets = projectSpendReferenceAssets): Promise<string> {
+  const identity = await assets.identity(projectId, reference.assetId);
   const asset = assets.list(projectId).find(value => value.id === reference.assetId);
   if (!identity || identity.contentHash !== reference.contentHash || identity.version !== reference.version || typeof asset?.data.url !== 'string') throw new Error('storyboard_reference_asset_unavailable');
   return asset.data.url;

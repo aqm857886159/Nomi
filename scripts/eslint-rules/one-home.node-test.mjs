@@ -33,3 +33,12 @@ test('主人文件没了直接报错，不会悄悄数成 0', async () => {
   const { assertOwnersExist } = await import('./one-home.mjs')
   assert.throws(() => assertOwnersExist([{ id: 'x', owners: ['electron/no-such-owner.ts'] }]), /主人不在了：electron\/no-such-owner\.ts/)
 })
+
+test('素材后缀正则和同步整读算哈希在主人之外写一份就红，主人自己与数据 URL 校验不误伤', async () => {
+  const extHit = await oneHome('src/workbench/probeExt.ts', 'export const isPic = (s: string) => /\\.(png|jpe?g|webp)$/i.test(s)\n')
+  assert.deepEqual(extHit.map((message) => message.ruleId), ['one-home/own-media-ext-regex'])
+  assert.deepEqual(await oneHome('src/workbench/probeDataUrl.ts', 'export const ok = (s: string) => /^data:image\\/(?:jpeg|png);base64,./.test(s)\n'), [])
+  const hashHit = await oneHome('electron/assets/probeHash.ts', 'import crypto from "node:crypto"; import fs from "node:fs"; export const h = (p: string) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")\n')
+  assert.deepEqual(hashHit.map((message) => message.ruleId), ['one-home/own-sync-file-hash'])
+  assert.deepEqual(await oneHome('electron/assets/assetBytes.ts', 'import crypto from "node:crypto"; import fs from "node:fs"; export const h = (p: string) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")\n'), [])
+})

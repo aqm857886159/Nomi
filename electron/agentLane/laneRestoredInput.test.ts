@@ -18,18 +18,18 @@ describe('cancelled input desktop restoration', () => {
     expect(restored).not.toHaveProperty('approvalPolicy')
     expect(restored).not.toHaveProperty('intent.approvalPolicy')
   })
-  it('retains text and the missing claim alongside a valid attachment after cancellation', () => {
+  it('retains text and the missing claim alongside a valid attachment after cancellation', async () => {
     const input = { text: 'Keep both references.', skillKey: 'brand', skillSnapshot: { name: 'Brand', contentHash: 'skill-hash' }, attachments: [missing, ready] }
-    expect(restoreLaneDraftInputs([input], resolve)).toEqual([{ ...input,
+    expect(await restoreLaneDraftInputs([input], resolve)).toEqual([{ ...input,
       attachments: [missing, { ...ready, contentHash: 'a'.repeat(64), display }],
     }])
   })
 
-  it('keeps separate queued inputs and their distinct skill identities when all media is unavailable', () => {
+  it('keeps separate queued inputs and their distinct skill identities when all media is unavailable', async () => {
     const inputs = [
       { text: 'First input.', skillKey: 'first', attachments: [missing] },
       { text: 'Second input.', skillKey: 'second', attachments: [ready] },
     ]
-    expect(restoreLaneDraftInputs(inputs, claims => claims.map(claim => ({ ...claim, missing: 'unread' })))).toEqual(inputs)
+    expect(await restoreLaneDraftInputs(inputs, claims => claims.map(claim => ({ ...claim, missing: 'unread' })))).toEqual(inputs)
   })
 })
