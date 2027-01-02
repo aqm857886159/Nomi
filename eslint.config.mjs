@@ -1861,6 +1861,35 @@ export default tseslint.config(
       }],
     },
   },
+  {
+    // 第 2 类防复发：src/design/ 以外不许再写 animate-spin、animate-pulse、<progress>、IconLoader2；
+    // 统一用 NomiLoadingMark / NomiSkeleton / DesignProgress。存量（等待别线合并的 3 个文件）记在 eslint-suppressions.json，只减不增。
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/design/**',
+      'src/vendor/**',
+      '**/*.test.{ts,tsx}',
+      '**/*.spec.{ts,tsx}',
+      '**/__tests__/**',
+      '**/testkit/**',
+      '**/*.testkit.{ts,tsx}',
+      '**/*TestUtils*.{ts,tsx}',
+      // 3D 导演台录制红灯（非骨架屏/加载态，一页根明确排除）
+      'src/workbench/generationCanvas/nodes/director/panels/viewport/CameraPovHud.tsx',
+    ],
+    plugins: { 'design-loading-one-home': boundaryPlugin('no-restricted-syntax') },
+    rules: {
+      'design-loading-one-home/no-restricted-syntax': ['error',
+        { selector: 'Literal[value=/(?:^|[\\s:])animate-spin(?:\\s|$)/]', message: 'src/design/ 以外不许手写 animate-spin，改用 src/design 的 NomiLoadingMark（或 WorkbenchButton loading）。' },
+        { selector: 'TemplateElement[value.raw=/(?:^|[\\s:])animate-spin(?:\\s|$)/]', message: 'src/design/ 以外不许手写 animate-spin，改用 src/design 的 NomiLoadingMark（或 WorkbenchButton loading）。' },
+        { selector: 'Literal[value=/(?:^|[\\s:])animate-pulse(?:\\s|$)/]', message: 'src/design/ 以外不许手写 animate-pulse，改用 src/design 的 NomiSkeleton（底层走 Mantine Skeleton，自动尊重减弱动态效果）。' },
+        { selector: 'TemplateElement[value.raw=/(?:^|[\\s:])animate-pulse(?:\\s|$)/]', message: 'src/design/ 以外不许手写 animate-pulse，改用 src/design 的 NomiSkeleton（底层走 Mantine Skeleton，自动尊重减弱动态效果）。' },
+        { selector: "JSXOpeningElement[name.name='progress']", message: 'src/design/ 以外不许手写原生 <progress>，改用 src/design 的 DesignProgress。' },
+        { selector: "ImportSpecifier[imported.name='IconLoader2']", message: 'src/design/ 以外不许引入 IconLoader2，加载圈统一用 src/design 的 NomiLoadingMark。' },
+        { selector: "JSXOpeningElement[name.name='IconLoader2']", message: 'src/design/ 以外不许渲染 <IconLoader2>，加载圈统一用 src/design 的 NomiLoadingMark。' },
+      ],
+    },
+  },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,
   ...modelFactsSingleSourceBlocks,
