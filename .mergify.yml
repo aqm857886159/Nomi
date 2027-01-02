@@ -1,24 +1,36 @@
 # yaml-language-server: $schema=https://docs.mergify.com/mergify-configuration-schema.json
-# Nomi Mergify 合并队列配置（当前语法；不启用已废弃的 pull_request_rules.actions.queue / allow_inplace_checks / merge_queue.mode）。
+# Nomi Mergify 合并队列配置（试车期：须手工打 `queue-trial` 标签才入队，无该标签一律不自动合）。
 #
-# 启用前提与边界：
-#   1. 碰钱 / 碰存盘 / 碰权限 / 动用户文件的路径真源在 scripts/lib/bottomLinePaths.mjs；
-#      Mergify 静态 YAML 无法直接导入该 JS 模块，此处不抄写第二份名单，而是按 `label = bottom-line`
-#      把底线 PR 路由到 batch_size: 1 的单走队列（打标方式待协调拍板后再打开自动入队）。
-#   2. release-please 发版 PR 永远不许自动合入，但允许维护者手工合并（排除条件写在 auto_merge_conditions 与 queue_conditions，不写进 merge_protections）。
-#   3. Mac Package 在不碰打包文件时结论为 skipped（由 Quality Gate 内部保证该跑时必绿），因此用 or 放行 check-skipped。
-#   4. 合并队列并车草稿（mergify/merge-queue/*）上的 PR Body 检查由 .github/workflows/pr-body.yml
-#      转查本批每份原 PR 当前 HEAD 的 PR Body 结论（读 refs/notes/mergify/*，查不到一律 fail-closed 判红）。
+# 关键设计（全按现行非废弃语法）：
+#   1. 试车门闸：`auto_merge_conditions` 与全部 `queue_rules[].queue_conditions` 均要求 `label = queue-trial`；
+#      本配置进主线后，没有任何普通 PR 会被意外自动合并。试车走通后另开一份 PR 摘除 `queue-trial`。
+#   2. 底线单源分流（零旧标签空当）：由 .github/workflows/bottom-line-route.yml（pull_request_target，
+#      只检出主线代码、只读文件清单）直接调用 scripts/lib/bottomLinePaths.mjs，按精确提交号上报 CheckRun
+#      「Bottom Line Route」：
+#        · 命中底线 → conclusion = neutral → 进 `bottom-line` 队列（batch_size: 1）
+#        · 未碰底线 → conclusion = success → 进 `default` 队列（batch_size: 4，最多等 5 分钟）
+#        · 新提交未算完或失败 → 缺失 / failure → 两条队列都不放行（fail-closed）
+#   3. 先后与暂停：默认先到先得；`hold` 不进队，`urgent` 排最前且不打断正在跑的检查。
+#   4. 发版 PR（release-please）：永远不自动合入（排除条件写在 auto_merge_conditions 与 queue_conditions，
+#      不写进 merge_protections，不拦维护者手工合并）。
+#   5. Mac Package 在不碰打包文件时结论为 skipped（由 Quality Gate 内部保证该跑时必绿），用 or 放行 check-skipped。
+#   6. 并车草稿（mergify/merge-queue/*）上的 PR Body 由 .github/workflows/pr-body.yml 读官方 refs/notes/mergify/*
+#      逐份核验原 PR 当前 HEAD 的 PR Body 结论（查不到一律 fail-closed 判红）。
 
 merge_protections_settings:
   post_comment: false
   auto_merge_conditions:
     - base = main
+    - label = queue-trial
+    - "-label = hold"
     - "-draft"
     - "-conflict"
     - "-head ~= ^release-please--branches--"
     - "-label = autorelease: pending"
     - "-author = github-actions[bot]"
+    - or:
+        - check-success = Bottom Line Route
+        - check-neutral = Bottom Line Route
     - check-success = Quality Gate
     - or:
         - check-success = Mac Package
@@ -38,6 +50,13 @@ merge_protections:
           - check-skipped = Mac Package
       - check-success = PR Body
 
+priority_rules:
+  - name: Urgent PRs go first without interrupting running checks
+    conditions:
+      - label = urgent
+    priority: high
+    allow_checks_interruption: false
+
 merge_queue:
   # 保留 2 路推测并发：既允许前批底线单走与后批普通并车重叠，也避免打满 GITHUB_TOKEN 每小时 1000 次接口额度。
   max_parallel_checks: 2
@@ -45,19 +64,21 @@ merge_queue:
   status_comments: outcomes
 
 queue_rules:
-  # 1. 底线队列（排在 default 之前，先命中先归队）：碰钱 / 碰存盘 / 碰权限 / 动用户文件一律一份一批单独走。
+  # 1. 底线队列（排在 default 之前）：按提交号绑定的 CheckRun `Bottom Line Route` == neutral 单走，一份一批。
   - name: bottom-line
     batch_size: 1
     merge_method: merge
     branch_protection_injection_mode: queue
     queue_conditions:
       - base = main
+      - label = queue-trial
+      - "-label = hold"
       - "-draft"
       - "-conflict"
       - "-head ~= ^release-please--branches--"
       - "-label = autorelease: pending"
       - "-author = github-actions[bot]"
-      - label = bottom-line
+      - check-neutral = Bottom Line Route
       - check-success = Quality Gate
       - or:
           - check-success = Mac Package
@@ -70,7 +91,7 @@ queue_rules:
           - check-skipped = Mac Package
       - check-success = PR Body
 
-  # 2. 普通队列：4 份一批、最多等 5 分钟；batch_max_failure_resolution_attempts 留空（默认 null），批次红时自动二分拆批定位坏 PR。
+  # 2. 普通队列：按提交号绑定的 CheckRun `Bottom Line Route` == success 4 份一批、最多等 5 分钟，批红自动二分拆批。
   - name: default
     batch_size: 4
     batch_max_wait_time: 5 min
@@ -78,12 +99,14 @@ queue_rules:
     branch_protection_injection_mode: queue
     queue_conditions:
       - base = main
+      - label = queue-trial
+      - "-label = hold"
       - "-draft"
       - "-conflict"
       - "-head ~= ^release-please--branches--"
       - "-label = autorelease: pending"
       - "-author = github-actions[bot]"
-      - "-label = bottom-line"
+      - check-success = Bottom Line Route
       - check-success = Quality Gate
       - or:
           - check-success = Mac Package

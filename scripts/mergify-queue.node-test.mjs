@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { load } from 'js-yaml'
 
 import { makeTempDir } from './_test-temp.mjs'
+import { BOTTOM_LINE_ROUTE_CHECK_NAME, classifyPullRequestFiles, runBottomLineRoute } from './ci/bottomLineRoute.mjs'
 import { bottomLineRulesOf } from './lib/bottomLinePaths.mjs'
 import {
   MERGIFY_BOT_LOGIN,
@@ -154,16 +155,19 @@ test('Mergify 并车批次 PR Body 核验：仅信本仓 mergify[bot] 队列分�
   assert.match(cli.stderr, /无法读取 Mergify 批次成员/)
 })
 
-test('.mergify.yml 符合现行非废弃配置结构并由放行权限名单守护', () => {
+test('.mergify.yml 试车门闸钉死无 queue-trial 绝不自动合，底线路由改走提交级 CheckRun 并校验 pull_request_target 安全边界', () => {
   const cfg = load(fs.readFileSync(path.join(repoRoot, '.mergify.yml'), 'utf8'))
   assert.equal(cfg.pull_request_rules, undefined, '不使用已废弃的 pull_request_rules.actions.queue')
   assert.equal(cfg.merge_queue?.mode, undefined, '不使用已废弃的 merge_queue.mode')
   assert.equal(cfg.merge_queue?.reset_on_external_merge, 'always')
 
+  // 1) 试车期：没有 label = queue-trial 的任何 PR 既不能触发 auto_merge，也不能进入任一队列
   const auto = cfg.merge_protections_settings?.auto_merge_conditions
   assert.ok(Array.isArray(auto), '必须配置 merge_protections_settings.auto_merge_conditions')
   for (const cond of [
     'base = main',
+    'label = queue-trial',
+    '-label = hold',
     '-draft',
     '-conflict',
     '-head ~= ^release-please--branches--',
@@ -175,34 +179,104 @@ test('.mergify.yml 符合现行非废弃配置结构并由放行权限名单守�
     assert.ok(auto.includes(cond), `auto_merge_conditions 缺少 ${cond}`)
   }
   assert.ok(auto.some((c) => Array.isArray(c?.or) && c.or.includes('check-success = Mac Package') && c.or.includes('check-skipped = Mac Package')))
+  assert.ok(auto.some((c) => Array.isArray(c?.or) && c.or.includes(`check-success = ${BOTTOM_LINE_ROUTE_CHECK_NAME}`) && c.or.includes(`check-neutral = ${BOTTOM_LINE_ROUTE_CHECK_NAME}`)))
 
+  // 2) 优先级：urgent 排最前且不打断在跑检查
+  assert.equal(cfg.priority_rules?.length, 1)
+  assert.deepEqual(cfg.priority_rules[0].conditions, ['label = urgent'])
+  assert.equal(cfg.priority_rules[0].priority, 'high')
+  assert.equal(cfg.priority_rules[0].allow_checks_interruption, false)
+
+  // 3) 两条队列：均钉死 queue-trial 与 -hold，按提交级 CheckRun Bottom Line Route（neutral vs success）路由，不用易漂移标签
   assert.equal(cfg.queue_rules.length, 2)
   const [bottomLine, normal] = cfg.queue_rules
   assert.equal(bottomLine.name, 'bottom-line')
   assert.equal(bottomLine.batch_size, 1)
   assert.equal(bottomLine.merge_method, 'merge')
   assert.equal(bottomLine.allow_inplace_checks, undefined)
-  assert.ok(bottomLine.queue_conditions.includes('label = bottom-line'))
+  assert.ok(bottomLine.queue_conditions.includes(`check-neutral = ${BOTTOM_LINE_ROUTE_CHECK_NAME}`))
+  assert.ok(!bottomLine.queue_conditions.includes('label = bottom-line'), '改用提交级 CheckRun，不再用标签路由底线')
 
   assert.equal(normal.name, 'default')
   assert.equal(normal.batch_size, 4)
   assert.equal(normal.batch_max_wait_time, '5 min')
   assert.equal(normal.merge_method, 'merge')
   assert.equal(normal.batch_max_failure_resolution_attempts ?? null, null, '不能禁用批次失败二分拆批')
-  assert.ok(normal.queue_conditions.includes('-label = bottom-line'))
+  assert.ok(normal.queue_conditions.includes(`check-success = ${BOTTOM_LINE_ROUTE_CHECK_NAME}`))
 
   for (const rule of cfg.queue_rules) {
     assert.equal(rule.conditions, undefined, '不使用已废弃的 queue_rules[].conditions')
-    assert.ok(rule.queue_conditions.includes('base = main'))
-    assert.ok(rule.queue_conditions.includes('-draft'))
-    assert.ok(rule.queue_conditions.includes('-head ~= ^release-please--branches--'))
+    for (const req of ['base = main', 'label = queue-trial', '-label = hold', '-draft', '-conflict', '-head ~= ^release-please--branches--']) {
+      assert.ok(rule.queue_conditions.includes(req), `${rule.name} 缺少 ${req}`)
+    }
     assert.ok(rule.merge_conditions.includes('check-success = Quality Gate'))
     assert.ok(rule.merge_conditions.includes('check-success = PR Body'))
     assert.ok(rule.merge_conditions.some((c) => Array.isArray(c?.or) && c.or.includes('check-success = Mac Package') && c.or.includes('check-skipped = Mac Package')))
   }
 
-  // .mergify.yml 与 scripts/lib/mergifyQueue.mjs 本身受底线「放行权限」保护
-  for (const file of ['.mergify.yml', 'scripts/lib/mergifyQueue.mjs']) {
+  // 4) bottom-line-route.yml 安全边界：pull_request_target 只检出主线（不传 ref）、不给 pull-requests 写权限、只做 checks: write
+  const routeWf = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/bottom-line-route.yml'), 'utf8'))
+  assert.deepEqual(Object.keys(routeWf.on), ['pull_request_target'])
+  assert.deepEqual(routeWf.permissions, { checks: 'write', contents: 'read', 'pull-requests': 'read' })
+  const checkoutStep = routeWf.jobs.route.steps.find((s) => s.uses?.startsWith('actions/checkout@'))
+  assert.equal(checkoutStep?.with?.ref, undefined, 'pull_request_target 绝不能检出 PR 分支代码')
+  assert.equal(routeWf.jobs.route.steps.find((s) => s.uses === './.github/actions/setup-env')?.with?.pnpm, 'false')
+
+  // 5) bottomLineRoute.mjs 行为与反例：命中底线→neutral、未命中→success、重命名迁出底线→neutral、头已变→不落旧头、截断/报错→failure fail-closed
+  const head40 = 'a'.repeat(40)
+  const newer40 = 'b'.repeat(40)
+  const runCase = ({ files = [], changedFiles = files.length, headBefore = head40, headAfter = headBefore, readErr = null }) => {
+    const posted = []
+    let headReads = 0
+    const code = runBottomLineRoute({
+      repo: 'aqm857886159/Nomi',
+      prNumber: '42',
+      headSha: head40,
+      execRead: (args) => {
+        if (readErr) throw new Error(readErr)
+        const endpoint = args.at(-1)
+        if (endpoint.endsWith('/pulls/42')) {
+          headReads += 1
+          return JSON.stringify({ head: { sha: headReads === 1 ? headBefore : headAfter }, changed_files: changedFiles })
+        }
+        if (endpoint.includes('/pulls/42/files')) return JSON.stringify([files])
+        throw new Error(`unexpected read: ${args.join(' ')}`)
+      },
+      execWrite: (_args, input) => { posted.push(JSON.parse(input)); return '' },
+      log: () => {},
+      err: () => {},
+    })
+    return { code, posted }
+  }
+
+  const normalRes = runCase({ files: [{ filename: 'docs/readme.md', status: 'modified' }] })
+  assert.equal(normalRes.code, 0)
+  assert.equal(normalRes.posted[0]?.conclusion, 'success')
+  assert.equal(normalRes.posted[0]?.head_sha, head40)
+
+  const blRes = runCase({ files: [{ filename: 'electron/billing/charge.ts', status: 'modified' }] })
+  assert.equal(blRes.code, 0)
+  assert.equal(blRes.posted[0]?.conclusion, 'neutral')
+
+  // 把底线文件重命名挪出受保护目录，仍算命中底线
+  assert.equal(classifyPullRequestFiles([{ filename: 'src/utils/helper.ts', previous_filename: 'electron/billing/charge.ts', status: 'renamed' }]).hit, true)
+
+  // PR 在运行期间推了新提交：绝不把新头的文件表错写到旧头上
+  const moved = runCase({ files: [{ filename: 'docs/a.md', status: 'modified' }], headBefore: head40, headAfter: newer40 })
+  assert.equal(moved.code, 0)
+  assert.equal(moved.posted.length, 0)
+
+  // 文件列表截断（>3000 文件）或 API 异常 → fail-closed 报 failure 且退出 1
+  const truncated = runCase({ files: [{ filename: 'docs/a.md', status: 'modified' }], changedFiles: 3001 })
+  assert.equal(truncated.code, 1)
+  assert.equal(truncated.posted[0]?.conclusion, 'failure')
+
+  const apiFail = runCase({ readErr: 'HTTP 502' })
+  assert.equal(apiFail.code, 1)
+  assert.equal(apiFail.posted[0]?.conclusion, 'failure')
+
+  // 6) .mergify.yml、bottom-line-route.yml、bottomLineRoute.mjs 与 mergifyQueue.mjs 均受放行权限底线保护
+  for (const file of ['.mergify.yml', '.github/workflows/bottom-line-route.yml', 'scripts/ci/bottomLineRoute.mjs', 'scripts/lib/mergifyQueue.mjs']) {
     const rules = bottomLineRulesOf(file)
     assert.ok(rules.some((r) => r.category === 'permission'), `${file} 必须归入放行权限底线`)
   }
