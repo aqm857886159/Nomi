@@ -7,10 +7,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { repoRoot } from '../_launchApp.mjs'
+import { networkGuardLogFailure, repoRoot } from '../_launchApp.mjs'
 import { launchCoreSmoke } from '../core-smoke/fixture.mjs'
 import { standingBackgroundResponders } from './brain.mjs'
-import { startEgressWatch } from './egress.mjs'
+import { fullWalkExitCode, startEgressWatch } from './egress.mjs'
 import { createInvariantMonitor } from './monitor.mjs'
 import { startUploadRelay } from './uploadRelay.mjs'
 import { readLiveWalkInstances } from '../_walkInstances.mjs'
@@ -101,19 +101,27 @@ export async function startPlaybook({ id, seed = null, needs, locale = 'zh-CN', 
     locale: effectiveLocale, mainLogTail: smoke.mainLogTail,
   })
 
-  /** 收尾：监视器出报告 → 关 App → 关黑洞代理。退出码：0 = 走通且零违反；1 = 有违反（红）；2 = 剧本没走通（走查故障）。 */
+  /** Save the UI report while the window is alive, then include faults observed during shutdown. */
   async function finish(error) {
     let report
+    let closeError
     try {
       report = await monitor.finish({ error })
     } finally {
-      await smoke.close().catch(() => undefined)
+      await smoke.close().catch((fault) => { closeError = fault })
       await egress.close().catch(() => undefined)
       await relay.close().catch(() => undefined)
     }
-    const harnessBroken = Boolean(error) || !report.completed || !report.egress.guardReady
-    const exitCode = harnessBroken ? 2 : report.violations.length > 0 ? 1 : 0
-    fs.writeFileSync(path.join(outputDir, 'result.json'), JSON.stringify({ playbook: id, variant, locale: effectiveLocale, exitCode, violations: report.violations.length, completed: report.completed }, null, 2))
+    const guardFailure = networkGuardLogFailure(smoke.app)
+    const exitCode = fullWalkExitCode(report, error || closeError, guardFailure)
+    if (exitCode === 2) {
+      if (closeError || guardFailure) report.harnessError ??= String(closeError?.message ?? 'Walkthrough network guard log is incomplete')
+      fs.writeFileSync(path.join(outputDir, 'monitor-report.json'), JSON.stringify(report, null, 2))
+    }
+    fs.writeFileSync(path.join(outputDir, 'result.json'), JSON.stringify({
+      playbook: id, variant, locale: effectiveLocale, exitCode, violations: report.violations.length,
+      completed: report.completed, guardErrors: report.egress.guardErrors?.length ?? 0,
+    }, null, 2))
     return exitCode
   }
 
