@@ -13,6 +13,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { zoomWorkflowFixtures, walkWorkflowZoom, verifySavedWorkflowZoom } from './_comfyWorkflowZoom.mjs'
 import { walkWorkflowMacGestures, verifySavedMacGestures } from './_comfyWorkflowMacGestures.mjs'
+import { walkComfyWorkflowRecovery } from './_comfyWorkflowRecovery.mjs'
 import { openModelSettings } from './_shell.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -29,6 +30,13 @@ const videoPath = path.join(root, 'fixture.mp4')
 const ffmpeg = spawnSync(require('ffmpeg-static'), ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=24', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoPath])
 if (ffmpeg.status !== 0) throw new Error(`Video fixture failed: ${ffmpeg.error ?? ffmpeg.stderr}`)
 const videoBytes = fs.readFileSync(videoPath)
+
+const localeArg = process.argv.find((arg) => arg.startsWith('--locale='))?.slice('--locale='.length)
+const recoveryLocales = localeArg === 'zh-CN' || localeArg === 'en' ? [localeArg] : ['zh-CN', 'en']
+if (process.argv.includes('--only=recovery')) {
+  await walkComfyWorkflowRecovery({ locales: recoveryLocales, videoBytes, shotsDir })
+  process.exit(0)
+}
 
 const modelKey = 'comfy-feedback-video'
 const names = [
@@ -284,7 +292,9 @@ try {
   await expect.poll(() => player.evaluate((video) => video.currentTime)).toBeGreaterThan(0.2)
   await player.evaluate((video) => video.pause())
   await snap('05-generated-video')
-  console.log('PASS: real import/settings video classification; legacy migration; enum search/click/keyboard/focus; nested Escape; short choices; cold restart; dark/light; UI→POST/prompt exact values→history→download→decoded video. HTTP service is simulated, not GPU inference.')
+  await closeApp()
+  await walkComfyWorkflowRecovery({ locales: recoveryLocales, videoBytes, shotsDir })
+  console.log('PASS: real import/settings video classification; legacy migration; enum search/click/keyboard/focus; nested Escape; short choices; cold restart; dark/light; UI→POST/prompt exact values→history→download→decoded video; bilingual post-certify fps toggle + reopen retrieve. HTTP service is simulated, not GPU inference.')
 } catch (error) {
   console.error('Focused element:', await win.evaluate(() => ({ tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') })).catch(() => 'unavailable'))
   console.error('Main log tail:\n' + mainLogTail().slice(-40).join('\n'))

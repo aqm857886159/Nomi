@@ -3,7 +3,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { BoundedCache } from "../shared/boundedCache";
 import { logError } from "../logging/logger";
 import type { IntegrationSession } from "./integrationSession";
-import { hasComfyOutputEvidence, hasObservedComfyCompletion, type CertificationOperationRecord } from "./types";
+import { hasComfyOutputEvidence, hasObservedComfyCompletion, isComfyOutputAction, type CertificationOperationRecord } from "./types";
 import type { ComfyRecoveryReason } from "../shared/integrationContract";
 import { submissionRevision, type OperationLedger } from "./operationLedger";
 import { isTerminalIntegrationStage } from "./integrationSessionTerminal";
@@ -383,9 +383,12 @@ export function earlierUnresolvedComfyRunIds(
     .map((item) => item.runId);
 }
 
+export const COMFY_SUPERSEDED_REASON_CODE = "outcome_unknown_rerun_confirmed";
+
 /**
  * 确认重跑的新单做完后，用现成结案路收掉更早的未结旧单（settled + ok:false + superseded），
- * 保持 0.26.0 账本格式完全兼容、单号与时间原样保留；旧会话收到 cancelled 而不是 failed。
+ * 保持 0.26.0 账本格式完全兼容、单号与时间原样保留；若旧单在重跑期间已被观察到出片/完成，
+ * 绝不覆写成失败，原样留给它自己的「再存一次」；旧会话收到 cancelled 而不是 failed。
  */
 export function supersedePriorComfyOperations(input: {
   ledger: OperationLedger | undefined;
@@ -401,6 +404,10 @@ export function supersedePriorComfyOperations(input: {
   for (const runId of priorRunIds) {
     let latest = ledger.getByRunId(runId);
     if (!latest || ["finalized", "cancelled", "superseded"].includes(latest.checkpoint)) continue;
+    if (hasObservedComfyCompletion(latest) || hasComfyOutputEvidence(latest)
+      || Object.values(latest.modeOperations).some((mode) => isComfyOutputAction(mode.userAction) || mode.settledResult?.ok === true)) {
+      continue;
+    }
     for (const mode of Object.values(latest.modeOperations)) {
       if (!["submitting", "submitted", "unknown"].includes(mode.submissionState)) continue;
       latest = ledger.markSettled(latest.runId, {
@@ -410,7 +417,7 @@ export function supersedePriorComfyOperations(input: {
           ok: false,
           taskKind: mode.taskKind,
           errorCategory: "unknown",
-          reasonCode: "没查到结局，用户确认重跑过",
+          reasonCode: COMFY_SUPERSEDED_REASON_CODE,
         },
         now,
       });

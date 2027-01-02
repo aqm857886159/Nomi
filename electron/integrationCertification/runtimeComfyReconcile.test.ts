@@ -303,7 +303,7 @@ describe("runtime ComfyUI reconciliation", () => {
         checkpoint: "superseded",
         submissionState: "settled",
         remoteTaskId: "prompt-a",
-        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "没查到结局，用户确认重跑过" },
+        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "outcome_unknown_rerun_confirmed" },
       });
     });
   });
@@ -539,7 +539,7 @@ describe("runtime ComfyUI reconciliation", () => {
         remoteTaskId: "opaque-prompt-42",
         checkpoint: "superseded",
         submissionState: "settled",
-        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "没查到结局，用户确认重跑过" },
+        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "outcome_unknown_rerun_confirmed" },
       });
       expect(ledger.snapshot().operations.some((operation) => operation.remoteTaskId === "retry-prompt")).toBe(true);
       mocks.active = false;
@@ -756,10 +756,17 @@ describe("runtime ComfyUI reconciliation", () => {
       expect(submit).toHaveBeenCalledTimes(3);
       expect(mocks.decide).not.toHaveBeenCalled();
       expect(a.operation("a")).toMatchObject({
+        checkpoint: "submitted",
+        submissionState: "submitted",
+        remoteTaskId: "prior-a",
+        userAction: "save_completed_output",
+      });
+      expect(a.operation("a")?.settledResult).toBeUndefined();
+      expect(b.operation("b")).toMatchObject({
         checkpoint: "superseded",
         submissionState: "settled",
-        remoteTaskId: "prior-a",
-        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "没查到结局，用户确认重跑过" },
+        remoteTaskId: "prior-b",
+        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "outcome_unknown_rerun_confirmed" },
       });
     });
   });
@@ -813,6 +820,73 @@ describe("runtime ComfyUI reconciliation", () => {
       });
     },
   );
+
+  it("keeps a prior unknown operation retrievable if it is observed completed while a confirmed retry runs", async () => {
+    let sends = 0;
+    let retrySubmitted!: () => void;
+    const retryInFlight = new Promise<void>((resolve) => { retrySubmitted = resolve; });
+    let releaseRetry!: () => void;
+    const retryGate = new Promise<void>((resolve) => { releaseRetry = resolve; });
+    await comfyTrial({
+      runTask: onTheWire(async () => {
+        sends += 1;
+        if (sends === 1) return { ...accepted(), id: "prior-a" };
+        retrySubmitted();
+        await retryGate;
+        mocks.active = true;
+        return { ...accepted(), id: "retry-b", status: "succeeded", assets: [{ type: "image", url: "fixture" }] };
+      }),
+      fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+    }, async ({ begin, submit }) => {
+      mocks.history = "missing";
+      const first = begin();
+      await first.start("a");
+      expect(first.operation("a")).toMatchObject({ checkpoint: "submission_unknown", submissionState: "unknown", remoteTaskId: "prior-a" });
+
+      const second = begin();
+      const offer = await second.start("b");
+      expect(offer).toMatchObject({ blockingReason: { code: "comfy_previous_not_found_local" }, comfyRecoveryToken: expect.any(String) });
+
+      const retryRun = second.start("b", true, false, offer.comfyRecoveryToken);
+      await retryInFlight;
+
+      // While the confirmed retry is running, the prior prompt finishes upstream and is observed (save fails transiently).
+      mocks.history = "success";
+      mocks.viewFails = true;
+      mocks.hiddenPrompts.add("retry-b");
+      const observed = await begin().start("a");
+      expect(observed.blockingReason?.code).toBe("comfy_previous_running");
+      expect(first.operation("a")).toMatchObject({
+        checkpoint: "submitted",
+        submissionState: "submitted",
+        remoteTaskId: "prior-a",
+        userAction: "save_completed_output",
+      });
+
+      releaseRetry();
+      await expect(retryRun).resolves.toMatchObject({ stage: "completed" });
+      expect(submit).toHaveBeenCalledTimes(2);
+
+      // The completed prior receipt must remain intact for save-again instead of being marked failed/superseded.
+      expect(first.operation("a")).toMatchObject({
+        checkpoint: "submitted",
+        submissionState: "submitted",
+        remoteTaskId: "prior-a",
+        userAction: "save_completed_output",
+      });
+      expect(first.operation("a")?.settledResult).toBeUndefined();
+
+      mocks.viewFails = false;
+      await expect(begin().start("a")).resolves.toMatchObject({ stage: "completed" });
+      expect(submit).toHaveBeenCalledTimes(2);
+      expect(first.operation("a")).toMatchObject({
+        checkpoint: "finalized",
+        submissionState: "settled",
+        remoteTaskId: "prior-a",
+        settledResult: { ok: true },
+      });
+    });
+  });
 
   it.each(["no-prompt-id", "missing-session", "other-owner"] as const)(
     "lets confirmed retry proceed when a sibling receipt is %s instead of deadlocking in comfy_retry_group_pending",
