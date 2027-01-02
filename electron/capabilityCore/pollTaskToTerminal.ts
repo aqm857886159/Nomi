@@ -11,6 +11,7 @@
  */
 import {
   classifyPollConnectivity,
+  createPollErrorTracker,
   exponentialBackoffMs,
   pollWithBackoff,
   type NetworkWakeReason,
@@ -20,14 +21,16 @@ import type { FetchTaskResultFn } from './core'
 
 type TaskResultLike = Awaited<ReturnType<FetchTaskResultFn>>['result']
 
-type PollEnded = 'terminal' | 'timeout'
+type PollEnded = 'terminal' | 'timeout' | 'poll_failed'
 
 export type PollOutcome = {
   /** 最后一次拿到的结果（`ended !== 'terminal'` 时仍是非终态，id 即任务号）。 */
   result: TaskResultLike
   ended: PollEnded
-  /** 到点时已等了多久（毫秒，不含系统断网暂停时间）。 */
+  /** 到点或放弃时已等了多久（毫秒，不含系统断网暂停时间）。 */
   waitedMs: number
+  /** 供应商明确拒绝查询连续满 45 秒时的最后一次报错原文（401/403/404/400 等）。 */
+  lastError?: unknown
 }
 
 const OFFLINE_RECHECK_CAP_MS = 15_000
@@ -52,6 +55,7 @@ export async function pollTaskToTerminal(input: {
   let offlinePausedAt: number | null = null
   let pausedTotalMs = 0
   let offlineAttempt = 0
+  let definiteFailure: unknown
   const pauseClock = () => {
     if (offlinePausedAt === null) offlinePausedAt = Date.now()
   }
@@ -67,9 +71,11 @@ export async function pollTaskToTerminal(input: {
     const activePause = offlinePausedAt === null ? 0 : Math.max(0, current - offlinePausedAt)
     return current - pausedTotalMs - activePause
   }
+  const errorTracker = createPollErrorTracker(activeNow)
 
   const read = async (): Promise<TaskResultLike> => {
     if (classifyPollConnectivity({ isOnline: input.isOnline }) === 'offline') {
+      errorTracker.reset()
       pauseClock()
       return result
     }
@@ -89,15 +95,18 @@ export async function pollTaskToTerminal(input: {
           budgetTimer = setTimeout(() => reject(new Error('poll_attempt_budget_exhausted')), remaining)
         }),
       ]).finally(() => clearTimeout(budgetTimer))
+      errorTracker.reset()
       resumeClock()
       result = polled.result
       return result
     } catch (error) {
-      // 只有系统明确断网才停表；系统有网但连不上供应商时总预算照扣，到点返回 timeout。
-      if (classifyPollConnectivity({ isOnline: input.isOnline, error }) === 'offline') {
+      // 共用唯一判据：系统断网停表；瞬态错（连不上/429/5xx）总预算照扣；明确拒绝（401/403/404 等）连续 45s 带原话停下。
+      const disposition = errorTracker.onError(error, input.isOnline)
+      if (disposition.kind === 'offline') {
         pauseClock()
       } else {
         resumeClock()
+        if (disposition.kind === 'definite_give_up') definiteFailure = disposition.error
       }
       return result
     }
@@ -105,7 +114,7 @@ export async function pollTaskToTerminal(input: {
 
   result = await pollWithBackoff(
     read,
-    (value) => Boolean(value.status && !isTerminalTaskStatus(value.status)),
+    (value) => definiteFailure === undefined && Boolean(value.status && !isTerminalTaskStatus(value.status)),
     {
       initialDelayMs: Math.max(0, input.intervalMs),
       maxDelayMs: Math.max(input.intervalMs, OFFLINE_RECHECK_CAP_MS),
@@ -122,6 +131,9 @@ export async function pollTaskToTerminal(input: {
     },
   )
   const waitedMs = Math.max(0, activeNow() - startedAt)
+  if (definiteFailure !== undefined) {
+    return { result, ended: 'poll_failed', waitedMs, lastError: definiteFailure }
+  }
   return {
     result,
     ended: !result.status || isTerminalTaskStatus(result.status) ? 'terminal' : 'timeout',

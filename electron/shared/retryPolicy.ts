@@ -1,5 +1,5 @@
 import pRetry from "p-retry";
-import { isProviderUnreachableError } from "./generationFailureWire";
+import { isProviderUnreachableError, isTransientPollError } from "./generationFailureWire";
 
 export type NetworkWakeReason = "online" | "resume";
 
@@ -58,6 +58,47 @@ export function classifyPollConnectivity(options: {
   if (systemOffline) return "offline";
   if (options.error !== undefined && isProviderUnreachableError(options.error)) return "provider_unreachable";
   return "online";
+}
+
+/** 供应商明确拒绝查询（非断网且非 429/5xx/连不上等瞬态错，如 401/403/404/400）连续持续多久就带原话落待取回（全仓唯一常量）。 */
+export const DEFINITE_POLL_FAILURE_GRACE_MS = 45_000;
+
+export type PollErrorDisposition =
+  | { kind: "offline" }
+  | { kind: "transient"; connectivity: "provider_unreachable" | "online" }
+  | { kind: "definite_retry" }
+  | { kind: "definite_give_up"; error: unknown };
+
+/**
+ * 画布轮询与主进程 pollTaskToTerminal 共用的唯一「查结果报错怎么判」：
+ * - 系统断网 → offline（停表，清零非瞬态连续计时）；
+ * - 连不上供应商 / 429 / 5xx（isTransientPollError 为真）→ transient（总预算照扣，清零非瞬态连续计时）；
+ * - 其余（供应商明确说不行：401/403/404/400 等）→ 连续满 45 秒就带着该次原话落待取回；中间查成一次或换成暂时性的，重新计。
+ */
+export function createPollErrorTracker(now: () => number = Date.now) {
+  let definiteStreakStartedAt: number | null = null;
+  return {
+    reset(): void {
+      definiteStreakStartedAt = null;
+    },
+    onError(error: unknown, isOnline?: () => boolean): PollErrorDisposition {
+      const connectivity = classifyPollConnectivity({ isOnline, error });
+      if (connectivity === "offline") {
+        definiteStreakStartedAt = null;
+        return { kind: "offline" };
+      }
+      if (connectivity === "provider_unreachable" || isTransientPollError(error)) {
+        definiteStreakStartedAt = null;
+        return { kind: "transient", connectivity };
+      }
+      const at = now();
+      if (definiteStreakStartedAt === null) definiteStreakStartedAt = at;
+      if (at - definiteStreakStartedAt >= DEFINITE_POLL_FAILURE_GRACE_MS) {
+        return { kind: "definite_give_up", error };
+      }
+      return { kind: "definite_retry" };
+    },
+  };
 }
 
 /** 联网或系统从休眠唤醒（powerMonitor resume）时立即唤醒所有等待中的轮询。 */

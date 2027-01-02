@@ -339,4 +339,55 @@ describe("试跑等待上限", () => {
       vi.useRealTimers();
     }
   });
+
+  it("一直回 401 在 45 到 60 秒之间带原话停下；一直回 503 在 60 秒时还在问", async () => {
+    vi.useFakeTimers();
+    try {
+      let authSettledAt = -1;
+      const authStartedAt = Date.now();
+      const authFetch = vi.fn(async () => {
+        throw new Error("Provider request failed (HTTP 401): invalid api key");
+      });
+      const authPending = pollTaskToTerminal({
+        initial: { id: "job-401", status: "running", assets: [] },
+        fetch: authFetch as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
+        timeoutMs: 120_000, intervalMs: 3_000,
+        isOnline: () => true,
+      }).then((out) => {
+        authSettledAt = Date.now() - authStartedAt;
+        return out;
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(authSettledAt).toBeGreaterThanOrEqual(45_000);
+      expect(authSettledAt).toBeLessThanOrEqual(60_000);
+      const authOut = await authPending;
+      expect(authOut.ended).toBe("poll_failed");
+      expect(String((authOut.lastError as Error | undefined)?.message ?? "")).toContain("invalid api key");
+
+      let serverSettled = false;
+      let allowServerSuccess = false;
+      const serverFetch = vi.fn(async () => {
+        if (!allowServerSuccess) {
+          throw new Error("Provider request failed (HTTP 503): service unavailable");
+        }
+        return { result: { id: "job-503", status: "succeeded", assets: [] } };
+      });
+      const serverPending = pollTaskToTerminal({
+        initial: { id: "job-503", status: "running", assets: [] },
+        fetch: serverFetch as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
+        timeoutMs: 120_000, intervalMs: 3_000,
+        isOnline: () => true,
+      }).finally(() => { serverSettled = true; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(serverSettled).toBe(false);
+      expect(serverFetch.mock.calls.length).toBeGreaterThanOrEqual(15);
+      allowServerSuccess = true;
+      await vi.advanceTimersByTimeAsync(6_000);
+      const serverOut = await serverPending;
+      expect(serverOut.ended).toBe("terminal");
+      expect(serverOut.result.status).toBe("succeeded");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

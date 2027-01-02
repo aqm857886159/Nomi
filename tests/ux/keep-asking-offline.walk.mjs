@@ -2,7 +2,7 @@
 //   甲 offline：page.context().setOffline(true) 模拟系统断网两分钟（假时钟推进 120s），停表、写「网络断开，连上后继续」，恢复后自动落地；
 //   乙 unreachable：网是好的、假供应商关端口断连 65 秒（越过旧 45s 断头台、在 120s 预算内），总预算照扣、写「连不上 APIMart，还在接着问」，恢复后自动落地。
 // 两种处境下供应商收到的提交次数都必须恰好为 1。
-// 用法：node tests/ux/keep-asking-offline.walk.mjs [--locale zh|en]
+// 用法：node tests/ux/keep-asking-offline.walk.mjs [--out /仓库外目录] [--locale zh|en] [--mode offline|unreachable]
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,18 +22,27 @@ const OFFLINE_DURATION_MS = 120_000
 const UNREACHABLE_DURATION_MS = 65_000
 const CLOCK_STEP_MS = 2_000
 
-function parseLocales(argv) {
+function parseCliOptions(argv) {
   let localeArg = null
+  let modeArg = null
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--locale' && argv[i + 1]) localeArg = argv[++i]
     else if (arg.startsWith('--locale=')) localeArg = arg.slice('--locale='.length)
+    else if (arg === '--mode' && argv[i + 1]) modeArg = argv[++i]
+    else if (arg.startsWith('--mode=')) modeArg = arg.slice('--mode='.length)
   }
-  return localeArg === 'en' ? ['en'] : localeArg === 'zh' || localeArg === 'zh-CN' ? ['zh-CN'] : ['zh-CN', 'en']
+  const locales = localeArg === 'en' ? ['en'] : localeArg === 'zh' || localeArg === 'zh-CN' ? ['zh-CN'] : ['zh-CN', 'en']
+  if (modeArg !== null && modeArg !== 'offline' && modeArg !== 'unreachable') {
+    throw new Error(`--mode must be offline or unreachable, got: ${modeArg}`)
+  }
+  const modes = modeArg ? [modeArg] : ['offline', 'unreachable']
+  return { locales, modes }
 }
 
-const out = walkEvidenceDir('keep-asking-offline')
-const locales = parseLocales(process.argv.slice(2))
+const argv = process.argv.slice(2)
+const out = walkEvidenceDir({ argv, checkouts: [repoRoot] })
+const { locales, modes } = parseCliOptions(argv)
 fs.mkdirSync(out, { recursive: true })
 
 async function advanceBothClocks(app, page, totalMs) {
@@ -165,7 +174,8 @@ async function runScenario(locale, mode) {
 
 const results = []
 for (const locale of locales) {
-  results.push(await runScenario(locale, 'offline'))
-  results.push(await runScenario(locale, 'unreachable'))
+  for (const mode of modes) {
+    results.push(await runScenario(locale, mode))
+  }
 }
 console.log(JSON.stringify({ ok: true, out, clockMode: 'fake-clock-offline-120s-unreachable-65s', results }, null, 2))

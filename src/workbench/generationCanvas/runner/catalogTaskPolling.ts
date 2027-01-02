@@ -14,6 +14,7 @@ import { awaitUnlessCancelled, awaitWithinPhase, isGenerationPhaseStalledError, 
 import { parseVendorErrorFromMessage } from '../../../../electron/shared/generationFailureWire'
 import {
   classifyPollConnectivity,
+  createPollErrorTracker,
   isKnownOffline,
   subscribeNetworkWake,
   waitForPollOrWake,
@@ -209,6 +210,7 @@ export async function waitForCatalogTaskResult(
   // 断网不算失败、也不扣等待预算：停在原地等联网或系统唤醒，回来接着问同一个任务号；
   // 非断网的查询失败免费重试直到总预算到期 → 落可找回态(不重发)。
   const recoverableTimeout = (lastError?: unknown) => new RecoverableTimeoutError(receipt, { lastError })
+  const errorTracker = createPollErrorTracker()
   let current = initialResult
   let connectivity: PollConnectivityState = 'online'
   let offlineStreak = 0
@@ -226,6 +228,7 @@ export async function waitForCatalogTaskResult(
     if (classifyPollConnectivity({ isOnline: () => onlineNow }) === 'offline') {
       if (connectivity !== 'offline') offlineStreak = 0
       connectivity = 'offline'
+      errorTracker.reset()
     } else if (connectivity === 'offline') {
       connectivity = 'online'
       offlineStreak = 0
@@ -260,6 +263,7 @@ export async function waitForCatalogTaskResult(
     if (classifyPollConnectivity({ isOnline: () => onlineAfterWait }) === 'offline') {
       connectivity = 'offline'
       offlineStreak += 1
+      errorTracker.reset()
       emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
       continue
     }
@@ -290,14 +294,15 @@ export async function waitForCatalogTaskResult(
       offlineStreak = 0
       lastPollError = undefined
       rateLimitStreak = 0
+      errorTracker.reset()
     } catch (error) {
       if (error instanceof LocalTaskCancelledError || isRecoverableTimeoutError(error) || isGenerationPhaseStalledError(error)) {
         throw error
       }
       const attemptMs = Math.max(0, Date.now() - attemptStartedAt)
       const onlineOnError = await readRendererOnline()
-      const nextConnectivity = classifyPollConnectivity({ isOnline: () => onlineOnError, error })
-      if (nextConnectivity === 'offline') {
+      const disposition = errorTracker.onError(error, () => onlineOnError)
+      if (disposition.kind === 'offline') {
         // 系统断网：不算失败、不扣预算，保持「在做」形态并说明在等网。
         offlineStreak = connectivity === 'offline' ? offlineStreak + 1 : 0
         connectivity = 'offline'
@@ -306,8 +311,12 @@ export async function waitForCatalogTaskResult(
         emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
         continue
       }
-      // 系统有网：不管是连不上这家供应商还是 429/5xx，都免费接着问、总预算照扣，到点落待取回（绝不冒泡触发重发）。
-      connectivity = nextConnectivity
+      if (disposition.kind === 'definite_give_up') {
+        // 供应商明确拒绝查询（401/403/404/400 等）连续满 45 秒：带着原话立刻落待取回，不等满总预算。
+        throw recoverableTimeout(disposition.error)
+      }
+      // 系统有网：瞬态错（连不上这家 / 429 / 5xx）或尚未满 45 秒的明确拒绝，免费接着问、总预算照扣（绝不冒泡触发重发）。
+      connectivity = disposition.kind === 'transient' ? disposition.connectivity : 'online'
       offlineStreak = 0
       activeElapsedMs += attemptMs
       rateLimitStreak = isRateLimitedPollError(error) ? rateLimitStreak + 1 : 0

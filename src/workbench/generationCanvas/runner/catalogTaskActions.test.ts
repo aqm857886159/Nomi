@@ -876,6 +876,76 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
     expect(progressContexts.some((ctx) => ctx.waitingForNetwork === true)).toBe(false)
   })
 
+  it('一直回 401 → 45 到 60 秒之间带原话落待取回且提交次数 1；一直回 503 → 60 秒时还在问', async () => {
+    const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
+
+    let authSubmitCount = 0
+    let authSettledAt = -1
+    const authStartedAt = Date.now()
+    const authPending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => {
+        authSubmitCount += 1
+        return { id: 'up-401', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+      },
+      fetchTaskResult: async () => {
+        throw new Error('Provider request failed (HTTP 401): invalid api key')
+      },
+      pollIntervalMs: 3000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 120_000,
+    }).then(
+      () => { authSettledAt = Date.now() - authStartedAt; return null },
+      (error) => { authSettledAt = Date.now() - authStartedAt; return error },
+    )
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(authSettledAt).toBeGreaterThanOrEqual(45_000)
+    expect(authSettledAt).toBeLessThanOrEqual(60_000)
+    const authError = await authPending
+    expect(isRecoverableTimeoutError(authError)).toBe(true)
+    expect((authError as Error).message).toContain('invalid api key')
+    expect(authSubmitCount).toBe(1)
+
+    let serverSubmitCount = 0
+    let serverPolls = 0
+    let serverSettled = false
+    let allowServerSuccess = false
+    const serverPending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => {
+        serverSubmitCount += 1
+        return { id: 'up-503', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+      },
+      fetchTaskResult: async () => {
+        serverPolls += 1
+        if (!allowServerSuccess) {
+          throw new Error('Provider request failed (HTTP 503): service unavailable')
+        }
+        return {
+          vendor: 'asyncv',
+          result: {
+            id: 'up-503',
+            kind: 'text_to_video' as const,
+            status: 'succeeded' as const,
+            assets: [{ type: 'video' as const, url: 'https://x/recovered-503.mp4' }],
+            raw: {},
+          },
+        }
+      },
+      pollIntervalMs: 3000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 120_000,
+    }).finally(() => { serverSettled = true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(serverSettled).toBe(false)
+    expect(serverPolls).toBeGreaterThanOrEqual(15)
+    allowServerSuccess = true
+    await vi.advanceTimersByTimeAsync(6_000)
+    const [serverResult] = await serverPending
+    expect(serverResult.url).toBe('https://x/recovered-503.mp4')
+    expect(serverSubmitCount).toBe(1)
+  })
+
   it('轮询持续失败 → 落 RecoverableTimeoutError（可找回，非重发），runTask 仍只一次', async () => {
     const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
     let submitCount = 0
