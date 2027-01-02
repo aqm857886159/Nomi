@@ -112,7 +112,7 @@ So viel haben die Bilder im Handcreme-Spot gekostet, einmal von Anfang bis Ende 
 
 Wiederholungen kommen dazu, Gespräche mit dem Assistenten auch: Die fünf Nachrichten, mit Gemini 4 Neon, kosteten nach Listenpreis rund $1.50.
 
-Der Videopreis entspricht dem öffentlichen Preis von APIMart vom 25. Dezember 2026. Beim Foto steht der Betrag, der uns tatsächlich berechnet wurde. Preise ändern sich. Maßgeblich ist die tatsächliche Abrechnung des Anbieters.
+Der Videopreis entspricht dem öffentlichen Preis von APIMart vom 2. Januar 2027. Beim Foto steht der Betrag, der uns tatsächlich berechnet wurde. Preise ändern sich. Maßgeblich ist die tatsächliche Abrechnung des Anbieters.
 
 Wenn für ein Modell eine Kostenschätzung verfügbar ist, steht sie neben dem Senden-Knopf. Standardmäßig wird nichts ausgegeben, bevor du zustimmst, und gesendet wird genau das, was du freigibst.
 
