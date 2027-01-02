@@ -1,4 +1,5 @@
 import pLimit from "p-limit";
+import { CANVAS_PREVIEW_QUERY } from "../shared/canvas/canvasReferenceUrl";
 import { LRUCache } from "lru-cache";
 import { withVideoImportScratchDir } from "./videoImportNormalize";
 import fs from "node:fs";
@@ -231,7 +232,7 @@ export async function createStoredAssetPreview(
 }
 
 /** A portable view of the source. Opening this URL after a restart regenerates the same bounded preview. */
-export const CANVAS_PREVIEW_QUERY = "?canvas-preview";
+export { CANVAS_PREVIEW_QUERY };
 type MemoryPreview = { previewState: "ready"; bytes: Buffer; contentType: string } | { previewState: Exclude<CanvasPreviewState, "ready"> };
 const memoryPreviews = new LRUCache<string, MemoryPreview>({
   maxSize: 32 * 1024 * 1024,

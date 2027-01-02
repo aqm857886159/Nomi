@@ -28,6 +28,7 @@ import { readInbox, untriagedItems } from './lib/intake-radar/inbox.mjs'
 import { readState as readIntakeState, resolveCacheDir } from './lib/intake-radar/store.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
+import { NIGHTLY_RUN_NAME } from './ci/mainFullRound.mjs'
 import { isNightlyMachineComment } from './lib/nightlyIssueComment.mjs'
 
 const TRIAGE = '查出新东西由定时任务自动开「排队」单（同一件事只一张），领到单的机器分诊；开会话看到不另开单、不写待办。'
@@ -235,7 +236,7 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
 
 /**
  * 从 gh（只读）取夜跑问题单并解析；取不到 = { ok: false, why }。按标题找，不写死问题单号。
- * 问题单只写跑完的那次，所以另查定时运行：当天（UTC，和定时表同一把钟）那一晚还没跑完就明说，不拿前一晚的顶替。
+ * 问题单只写跑完的那次，所以另查夜跑运行：当天（北京）那一晚还没跑完就明说，不拿前一晚的顶替。
  */
 export function fetchNightlyWalk({ root, now = new Date(), gh = (args) => execGhReadSync(args, { cwd: root, timeout: 25_000 }) } = {}) {
   try {
@@ -246,14 +247,15 @@ export function fetchNightlyWalk({ root, now = new Date(), gh = (args) => execGh
     const issue = JSON.parse(gh(['issue', 'view', String(found[0].number), '--json', 'body,comments']))
     const got = nightlyWalkLine({ number: found[0].number, body: issue.body, comments: issue.comments, now })
     if (!got.ok) return got
-    const runs = JSON.parse(gh(['run', 'list', '--workflow', NIGHTLY_WORKFLOW, '--event', 'schedule', '--branch', 'main', '--limit', '5', '--json', 'databaseId,status,headSha,createdAt']))
+    const runs = JSON.parse(gh(['run', 'list', '--workflow', NIGHTLY_WORKFLOW, '--branch', 'main', '--limit', '50', '--json', 'databaseId,status,headSha,createdAt,displayTitle']))
     if (!Array.isArray(runs)) return { ok: false, why: 'gh 返回的夜跑运行列表读不出来' }
-    const day = now.toISOString().slice(0, 10)
-    const tonight = runs.find((run) => String(run.createdAt).startsWith(day))
+    const beijingDay = (time) => new Date(new Date(time).getTime() + 8 * 3_600_000).toISOString().slice(0, 10)
+    const day = beijingDay(now)
+    const tonight = runs.find((run) => run.displayTitle === NIGHTLY_RUN_NAME && beijingDay(run.createdAt) === day)
     let note = null
     if (tonight?.status !== 'completed') {
-      const running = tonight ? `（run ${tonight.databaseId}，提交 ${String(tonight.headSha).slice(0, 9)}）` : '（定时运行还没起）'
-      note = `今晚的还没跑完：${day}（UTC）这一晚${running}。下面是上一次跑完的，不是今晚的。`
+      const running = tonight ? `（run ${tonight.databaseId}，提交 ${String(tonight.headSha).slice(0, 9)}）` : '（今晚还没起）'
+      note = `今晚的还没跑完：${day}（北京）这一晚${running}。下面是上一次跑完的，不是今晚的。`
     } else if (!got.text.includes(`run ${tonight.databaseId}）`)) {
       note = `今晚的 run ${tonight.databaseId} 已结束，但结果还没写进问题单；下面不是这一次的。`
     }

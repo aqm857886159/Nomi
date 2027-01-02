@@ -1,9 +1,11 @@
 import { localProcessingError } from '../../observability/localProcessingError'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
-import { holdRelayFirstFrame, type ResolvedGenerationReferences } from './generationReferenceResolver'
+import { holdRelayFirstFrame, referenceAssetsOfResolution, type ResolvedGenerationReferences } from './generationReferenceResolver'
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { storedReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { awaitedFrameOf } from '../../../../electron/shared/canvas/approvedRequest'
+import { referenceFailure } from '../../../../electron/shared/referenceFailure'
 
 /**
  * **接力帧解析器（唯一真相源）**：把「first_frame 边的源是视频」这件事，统一收口成
@@ -24,7 +26,16 @@ export async function applyRelayFirstFrame(
   lookOnly = false,
 ): Promise<void> {
   if (!references.relayFromVideoUrl || references.firstFrameUrl) return
-  const relayVideoUrl = references.relayFromVideoUrl
+  const savedAddress = references.relayFromVideoUrl
+  const assets = referenceAssetsOfResolution(references)
+  const sourceId = references.relayFromVideoAssetId ?? assets?.identify(savedAddress)
+  const relayVideoUrl = sourceId && assets ? assets.original(sourceId) : savedAddress
+  if (!relayVideoUrl || assets?.isPreview(relayVideoUrl)) {
+    throw referenceFailure({
+      address: relayVideoUrl || savedAddress,
+      message: name => i18n.t('generationCommon.observability.error.assetInvalid.reasonNamed', { name }),
+    })
+  }
 
   // 这段视频在同一批里还没出（点头那一刻造请求）→ 尾帧也先占位，轮到这一镜时才真抽。
   const awaited = awaitedFrameOf(relayVideoUrl)
@@ -34,17 +45,21 @@ export async function applyRelayFirstFrame(
   const extractFrame = getDesktopBridge()?.video?.extractFrame
   if (!extractFrame) throw new Error(i18n.t('generationCommon.runner.relayNoExtractor'))
 
-  let url: string
+  let extracted: Awaited<ReturnType<typeof extractFrame>>
   try {
-    const result = await extractFrame({ videoUrl: relayVideoUrl, which: 'last', projectId })
-    url = result?.url || ''
+    extracted = await extractFrame({ videoUrl: relayVideoUrl, which: 'last', projectId })
   } catch (error) {
     const title = i18n.t('generationCommon.runner.relayFrameFailed')
     throw new Error(localProcessingError([title, describeOpaqueFailure(error)].join('\n')), { cause: error })
   }
   // ② 拿不到 → 抛错，不冒充。
-  if (!url) throw new Error(i18n.t('generationCommon.runner.relayNoLastFrame'))
+  if (!extracted?.url) throw new Error(i18n.t('generationCommon.runner.relayNoLastFrame'))
 
-  references.firstFrameUrl = url
+  references.firstFrameUrl = extracted.url
+  if (extracted.assetId) {
+    references.firstFrameAssetId = storedReferenceAssetId(extracted.assetId)
+    references.firstFrameExtracted = true
+  }
   delete references.relayFromVideoUrl
+  delete references.relayFromVideoAssetId
 }

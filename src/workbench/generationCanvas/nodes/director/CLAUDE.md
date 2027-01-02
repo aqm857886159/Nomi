@@ -22,7 +22,7 @@
 > migration/: V1 scene3d → director 单向迁移与 V1 数据化石（AI 来导的 builder 也经这里落成工程），见 migration/CLAUDE.md
 > OutputsContext.ts: 产物动作注入（时间轴头部按钮 / 产出弹层 / 快捷键共用同一个实例）
 > directorEditorPersistence.ts: 编辑器 store ↔ 节点 meta 写回的唯一 owner（createDirectorEditorPersistence）：编辑器开着时 store 是唯一写者，记住自己写出去的每一份；节点 meta 被换成别的（撤销补偿放回）就当场重载；空闲 2 秒落盘，没改动不写；手动退出复用 saveNow，再等项目回执，未完成录制、保存失败或等待期间发生修改时留在原处
-> directorSessionRegistry.ts: 开着的导演台会话登记处：按节点 id 登记 store，外部写入（writeExternalDirectorProject）交给开着的编辑器，镜头焦点的读 / 订阅 / 清除也经这里
+> directorSessionRegistry.ts: 开着的导演台会话登记处：按节点 id 登记 store，编辑器外面读写节点工程只走这里（readDirectorProject / replaceDirectorProject / addDirectorOutput：开着交给编辑器 store，关着改节点 meta），镜头焦点的读 / 订阅 / 清除也经这里
 > directorShotFocusSession.ts: 一个开着的导演台的「正在改：镜头 N」读口（createEditorShotFocusSession）：把编辑器 selection 投影成计划镜头，按（工程引用、选中、修订号）缓存
 > useDirectorShotFocus.ts: 镜头焦点的 React 订阅口（useSyncExternalStore 读会话登记处），给 Agent 输入框上的「正在改：镜头 N」标签
 > model/: 纯层（schema、时间格、片段几何、编辑层、路径求值、特写运镜、节目机位、镜头、预设、灯光、快捷键、rig、IK 链、store），见 model/CLAUDE.md

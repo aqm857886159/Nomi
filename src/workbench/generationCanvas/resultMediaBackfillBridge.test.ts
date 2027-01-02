@@ -17,7 +17,8 @@ const canvas = vi.hoisted(() => ({
 
 vi.mock('./store/generationCanvasStore', () => ({
   useGenerationCanvasStore: {
-    getState: () => canvas.state,
+    // 后台写回走 applyRunOutcome；这里的假 store 只有一个落补丁的口，两边接到一起。
+    getState: () => ({ ...canvas.state, applyRunOutcome: (id: string, { patch, screenOnly }: { patch: Partial<GenerationCanvasNode>; screenOnly?: boolean }) => canvas.state.updateNode(id, patch, { screenOnly }) }),
     subscribe: (listener: Listener) => { canvas.listeners.push(listener); return () => { canvas.listeners = canvas.listeners.filter((l) => l !== listener) } },
   },
 }))
@@ -198,7 +199,7 @@ describe('补预览队列', () => {
     for (const update of updates.filter((u) => u.id !== 'broken')) {
       expect(events).toContain(`decode:${update.id}.preview.jpg`)
       expect(update.patch.result).toMatchObject({ thumbnailUrl: expect.stringMatching(/\.preview\.jpg$/), previewState: 'ready' })
-      expect(update.options).toEqual({ history: false, emit: false, persist: false })
+      expect(update.options).toEqual({ screenOnly: true })
     }
     expect(updates.find((u) => u.id === 'broken')?.patch.result).toMatchObject({ previewState: 'missing' })
     expect(decodePreview).not.toHaveBeenCalledWith(expect.stringContaining('broken'))
@@ -222,7 +223,7 @@ describe('补预览队列', () => {
     const dispose = initResultMediaBackfillBridge({ ensurePreview, decodePreview: async () => true, yieldToForeground: async () => {} })
     canvas.openProject?.({ binding: { projectId: 'p1' } })
     await vi.waitFor(() => expect(canvas.state.nodes[0]?.result?.durationSeconds).toBe(15))
-    expect(updateNode).toHaveBeenCalledWith('song', expect.anything(), { history: false, emit: false, persist: false })
+    expect(updateNode).toHaveBeenCalledWith('song', expect.anything(), { screenOnly: true })
     for (const listener of canvas.listeners) listener(canvas.state, { nodes: [song] })
     await new Promise((resolve) => setTimeout(resolve, 20))
     // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再问

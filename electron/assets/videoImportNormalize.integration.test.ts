@@ -269,12 +269,15 @@ describe("导入归一化（importLocalFile）", () => {
         await rename(from, to);
       });
     vi.mocked(broadcastAssetsUpdated).mockClear();
+    // mac 的克隆走系统 cp，拦不到 copyFile；两种失败都在整份拷贝那条路上验。
+    const platform = vi.spyOn(process, "platform", "get").mockReturnValue("linux");
     try {
       await expect(copyProjectAsset(request)).rejects.toThrow(`playback ${failure} failed`);
       expect(collectFilesRecursively(path.join(rootPath, "assets"))).toEqual([]);
       expect(fs.readdirSync(rootPath).filter(name => name.startsWith(".nomi-upload-"))).toEqual([]);
       expect(broadcastAssetsUpdated).not.toHaveBeenCalled();
-    } finally { failPlayback.mockRestore(); }
+    } finally { platform.mockRestore();
+      failPlayback.mockRestore(); }
     const retried = await copyProjectAsset(request) as AssetRecord;
     expect(fs.readFileSync(path.join(rootPath, retried.data.originalRelativePath!)).equals(mkvBytes)).toBe(true);
     expect(broadcastAssetsUpdated).toHaveBeenCalledTimes(1);

@@ -53,6 +53,7 @@ import {
   type V4AskQuestion,
 } from './agentPanelV4AskModel'
 import type { V4QuestionReply } from './agentPanelV4Question'
+import { isImeComposing } from '../../../design/textEntry'
 
 export type V4AskCardLabels = Readonly<{
   /** 右上那颗 × 的无障碍名（= 这次不答）。 */
@@ -257,7 +258,7 @@ export function V4AskCard({
     const typing = event.target instanceof HTMLInputElement && event.target.type === 'text'
     if (event.key === 'Escape') { event.preventDefault(); onDismiss(); return }
     if (event.key === 'Enter') {
-      if (event.nativeEvent.isComposing) return
+      if (isImeComposing(event)) return
       event.preventDefault()
       if (answered) advance(drafts)
       return

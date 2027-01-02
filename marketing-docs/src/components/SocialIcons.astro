@@ -9,12 +9,19 @@ const locale = Astro.locals.starlightRoute.lang
 const nav = contentByLocale[locale].nav
 const links = NAV_ITEMS.map(({ key, path, hash }) => ({
   label: nav[key],
+  current: key === 'docs',
   href: `${localizedPath(locale, path)}${hash ? `#${hash}` : ''}`,
 }))
+
+// Starlight 把这个组件画两遍（顶栏和手机抽屉各一份），菜单按钮要指到自己那一份。
+const count = ((Astro.locals as { nomiNavCount?: number }).nomiNavCount ?? 0) + 1
+;(Astro.locals as { nomiNavCount?: number }).nomiNavCount = count
+const id = `nomi-nav-${count}`
 ---
 
-<nav class="nomi-nav" aria-label={nav.ariaLabel}>
-  {links.map(({ label, href }) => <a href={href}>{label}</a>)}
+<button type="button" class="nomi-menu-toggle" popovertarget={id}>{nav.menu}</button>
+<nav class="nomi-nav" id={id} popover aria-label={nav.ariaLabel}>
+  {links.map(({ label, href, current }) => <a href={href} aria-current={current ? 'true' : undefined}>{label}</a>)}
   <a href={shared.repositoryUrl} target="_blank" rel="noreferrer">{nav.github}</a>
   <a class="nomi-download" href={`${localizedPath(locale, '/')}?download=1`}>{nav.download}</a>
 </nav>

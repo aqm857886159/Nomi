@@ -23,11 +23,17 @@ export function listHtmlFiles(root = repoRoot) {
     .sort()
 }
 
-// 不进搜索的页（noindex）：Wrangler 的错误页、技能附属资料小页（中英日共用）、公开合集里一条一页的（原文早就公开）。
+// 不进搜索的页（noindex）：Wrangler 的错误页、技能附属资料小页（中英日共用）、公开合集里一条一页的（原文早就公开）、Nomi Publisher 的条款两页。
 // 都不占公开索引路由，不参与双语配对、SEO 和退役重定向检查。
-export const NOT_FOUND_PAGE = 'marketing/404.html'
-export const isUnlistedPage = (file) => /^marketing\/(?:skills\/[^/]+\/files|(?:en\/)?prompts\/collections\/[^/]+)\//.test(file)
-export const listIndexableHtmlFiles = (root = repoRoot) => listHtmlFiles(root).filter((file) => file !== NOT_FOUND_PAGE && !isUnlistedPage(file))
+export const NOT_FOUND_PAGES = [
+  { locale: 'zh-CN', relativePath: 'marketing/404.html' },
+  { locale: 'en', relativePath: 'marketing/en/404.html' },
+  { locale: 'ja', relativePath: 'marketing/ja/404.html' },
+]
+/** Nomi Publisher 的条款两页是原样发布的定稿，自带样式，不归官网的版面、字体两把尺子管。 */
+export const isStandalonePage = (file) => /^marketing\/publisher\//.test(file)
+export const isUnlistedPage = (file) => isStandalonePage(file) || /^marketing\/(?:skills\/[^/]+\/files|(?:en\/)?prompts\/collections\/[^/]+)\//.test(file)
+export const listIndexableHtmlFiles = (root = repoRoot) => listHtmlFiles(root).filter((file) => !NOT_FOUND_PAGES.some(({ relativePath }) => relativePath === file) && !isUnlistedPage(file))
 
 /** 只管在哪儿断行的记号（typeset.mjs 写的 <wbr>、不断行空格、连字符，和一小截不断开的 span.turn）去掉，还原成读者念到的字。
  *  找「页面上有没有这句话」之前都先过这一步：不然一句禁用的话夹个 <wbr> 就查不出来。 */

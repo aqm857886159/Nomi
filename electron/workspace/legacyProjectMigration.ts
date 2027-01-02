@@ -4,7 +4,7 @@ import path from "node:path";
 import { ensureWorkspaceFolders, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { listRegisteredRootPaths } from "./workspaceRegistry";
-import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync, type WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
 import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyProjectFile, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
 
@@ -79,46 +79,88 @@ function hasDraftToMigrate(rootPath: string): boolean {
     && Boolean(fs.lstatSync(legacyProjectFile(rootPath), { throwIfNoEntry: false })?.isFile());
 }
 
+class LegacyProjectIdMismatchError extends Error {}
+
 function unreadableDraftIsNoDraft(error: unknown): null {
-  if (error instanceof SyntaxError) return null;
+  if (error instanceof SyntaxError || error instanceof LegacyProjectIdMismatchError) return null;
   throw error;
 }
 
-export function migrateLegacyProjectFolder(rootPath: string): WorkspaceProjectRecordV2 | null {
-  if (!hasDraftToMigrate(rootPath)) return null;
-  try {
-    return withWorkspaceManifestMutationSync(rootPath, (context) => applyLegacyMigration(rootPath, context));
-  } catch (error) {
-    return unreadableDraftIsNoDraft(error);
+type LegacyMigrationTarget = {
+  settingsRoot: string;
+  projectId: string;
+  expectedName?: string;
+  expectedInstance?: string;
+};
+
+/** 升级旧稿和认目录放进同一次清单锁事务，避免迁移前 `.nomi` 还不存在导致认不出目录。 */
+function stageLegacyMigration(
+  rootPath: string,
+  context: WorkspaceManifestMutationContext,
+  target?: LegacyMigrationTarget,
+): { record: WorkspaceProjectRecordV2 | null; nativeInstance?: string; baseline?: WorkspaceSyncBaseline } {
+  if (target?.expectedInstance && legacyDraftInstance(rootPath) !== target.expectedInstance) {
+    throw new Error("project_binding_stale");
   }
-}
-
-type LegacyRenameTarget = { settingsRoot: string; projectId: string; expectedName: string; expectedInstance: string };
-
-export async function migrateLegacyProjectFolderAsync(rootPath: string, target?: LegacyRenameTarget): Promise<(WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string }) | null> {
-  if (!hasDraftToMigrate(rootPath)) return null;
-  // 改名只能接手列卡时那份旧稿。排队或等锁时已有现代清单，不能顺手认领它。
-  const verifyDraft = () => {
-    if (target && legacyDraftInstance(rootPath) !== target.expectedInstance) throw new Error("project_binding_stale");
-  };
-  verifyDraft();
-  const migrated = await withWorkspaceManifestStagedMutation(rootPath, (context) => {
-    verifyDraft();
-    const record = applyLegacyMigration(rootPath, context);
-    if (!target || !record) return { record };
-    const contentHash = context.manifestContentHash();
-    const nativeInstance = nativeDirectoryInstance(rootPath);
+  const record = applyLegacyMigration(rootPath, context);
+  if (!record) return { record: null };
+  const nativeInstance = nativeDirectoryInstance(rootPath);
+  const contentHash = context.manifestContentHash();
+  if (target?.expectedInstance) {
     if (!contentHash || !nativeInstance || record.id !== target.projectId || record.name !== target.expectedName) {
       throw new Error("project_binding_stale");
     }
-    return { record, baseline: { rootPath, revision: record.revision, contentHash, nativeInstance } };
-  }).catch(unreadableDraftIsNoDraft);
-  // 只登记本次事务实际发布的字节。随后改名照常在清单锁里核对原文、登记和目录身份。
-  if (target && migrated?.baseline && migrated.record) {
-    await writeWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, migrated.baseline, { created: true });
-    return { ...migrated.record, nativeDirectoryInstance: migrated.baseline.nativeInstance };
+    return { record, nativeInstance, baseline: { rootPath, revision: record.revision, contentHash, nativeInstance } };
   }
-  return migrated?.record ?? null;
+  if (target && record.id !== target.projectId) {
+    throw new LegacyProjectIdMismatchError();
+  }
+  const baseline = target && contentHash
+    ? { rootPath, revision: record.revision, contentHash, ...(nativeInstance ? { nativeInstance } : {}) }
+    : undefined;
+  return { record, nativeInstance, baseline };
+}
+
+export function migrateLegacyProjectFolder(
+  rootPath: string,
+  target?: Pick<LegacyMigrationTarget, "settingsRoot" | "projectId">,
+): (WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string }) | null {
+  if (!hasDraftToMigrate(rootPath)) return null;
+  let migrated: ReturnType<typeof stageLegacyMigration> | null;
+  try {
+    migrated = withWorkspaceManifestMutationSync(rootPath, (context) => stageLegacyMigration(rootPath, context, target));
+  } catch (error) {
+    return unreadableDraftIsNoDraft(error);
+  }
+  if (!migrated?.record) return null;
+  if (target && migrated.baseline) {
+    writeWorkspaceSyncBaseline(target.settingsRoot, target.projectId, migrated.baseline);
+  }
+  return migrated.nativeInstance
+    ? { ...migrated.record, nativeDirectoryInstance: migrated.nativeInstance }
+    : migrated.record;
+}
+
+export async function migrateLegacyProjectFolderAsync(
+  rootPath: string,
+  target?: LegacyMigrationTarget,
+): Promise<(WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string }) | null> {
+  if (!hasDraftToMigrate(rootPath)) return null;
+  // 改名只能接手列卡时那份旧稿。排队或等锁时已有现代清单，不能顺手认领它。
+  if (target?.expectedInstance && legacyDraftInstance(rootPath) !== target.expectedInstance) {
+    throw new Error("project_binding_stale");
+  }
+  const migrated = await withWorkspaceManifestStagedMutation(rootPath, (context) =>
+    stageLegacyMigration(rootPath, context, target),
+  ).catch(unreadableDraftIsNoDraft);
+  if (!migrated?.record) return null;
+  // 只登记本次事务实际发布的字节。随后改名照常在清单锁里核对原文、登记和目录身份。
+  if (target && migrated.baseline) {
+    await writeWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, migrated.baseline, { created: true });
+  }
+  return migrated.nativeInstance
+    ? { ...migrated.record, nativeDirectoryInstance: migrated.nativeInstance }
+    : migrated.record;
 }
 
 export type LegacyDiscoveryOptions = {

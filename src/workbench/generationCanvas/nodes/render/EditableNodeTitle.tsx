@@ -10,6 +10,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../../utils/cn'
 import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
+import { textEntryKey } from '../../../../design/textEntry'
 
 type Props = {
   nodeId: string
@@ -65,8 +66,9 @@ export function EditableNodeTitle({ nodeId, value, displayValue, placeholder, cl
         onChange={(e) => setDraft(e.currentTarget.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit()
-          else if (e.key === 'Escape') cancel()
+          const key = textEntryKey(e)
+          if (key === 'submit') commit()
+          else if (key === 'cancel') cancel()
           e.stopPropagation()
         }}
         onMouseDown={(e) => e.stopPropagation()}

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import { afterEach, expect, it } from 'vitest'
 import { build, Platform, Arch } from 'electron-builder'
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
-import { SCAN_GUARDS, touchesScanGuard } from '../pre-push-scan-guards.mjs'
+import { structureTests } from '../pre-push-scan-guards.mjs'
 
 const require = createRequire(import.meta.url)
 const { writeInstallerManifest } = require('./installer-manifest.cjs')
@@ -145,12 +145,7 @@ export function registerInstallerCompileTests() {
     expect(String(caught?.message ?? caught)).toMatch(/NomiInvalidInstruction|Invalid command/)
   }, COMPILE_TIMEOUT_MS)
 
-  it('pre-push selects real compilation for every installer input', () => {
-    const guard = SCAN_GUARDS.find((entry) => entry.file === 'tests/installer/installerScenarios.test.mjs')
-    expect(guard).toBeTruthy()
-    for (const file of ['build/installer.nsh', 'scripts/packaging/installer-manifest.cjs',
-      'scripts/after-pack-mac.cjs', 'package.json', 'pnpm-lock.yaml']) {
-      expect(touchesScanGuard(guard, [file]), file).toBe(true)
-    }
+  it('pre-push always includes the installer compilation guard', () => {
+    expect(structureTests()).toContain('tests/installer/installerScenarios.structure.test.mjs')
   })
 }

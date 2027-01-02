@@ -14,6 +14,8 @@ dist-local/
 .tmp/
 .turbo/
 coverage/
+# Vitest 5 起把失败附件、分片 blob 这类产物写进仓库根的 .vitest/。
+.vitest/
 test-results/
 playwright-report/
 *.tsbuildinfo
@@ -215,6 +217,7 @@ marketing/en/
 marketing/ja/
 marketing/models/
 marketing/prompts/
+marketing/publisher/
 marketing/skills/
 marketing/tools/
 marketing/watch/

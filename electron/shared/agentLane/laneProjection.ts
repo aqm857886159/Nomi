@@ -28,7 +28,8 @@ import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js
 import type { LaneComposerContext } from './laneDesktopContracts.js';
 import { isCanvasResult } from '../agentContextSnapshot.js';
 import { pointedAsSent } from '../pointedContext.js';
-import { withoutThingUrlsIn } from '../thingLink.js';
+import { resolveCanvasCardLinks, withoutThingUrlsIn } from '../thingLink.js';
+import { collectDraftCardLinks } from './draftCardLinks.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
 import {
@@ -40,7 +41,7 @@ import {
 } from './laneContracts.js';
 import { laneToolNextActionOf } from './laneToolNextAction.js';
 import { laneToolFailureOf, type LaneToolPublicFailure } from './laneToolFailureEnvelope.js';
-import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText, type LaneAssistantFault } from './laneAssistantFault.js';
+import { LANE_PICTURES_REFUSED_DIAGNOSTIC, laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText, type LaneAssistantFault } from './laneAssistantFault.js';
 
 const faultField = (fault: LaneAssistantFault | undefined): { fault?: LaneAssistantFault } => (fault ? { fault } : {});
 
@@ -75,12 +76,12 @@ function toolContentOf(text: string): ToolCallContent[] {
 function pushAssistantParts(
   message: AssistantMessage, entrySeq: number, streaming: boolean,
   runningToolCallIds: ReadonlySet<string>, out: LanePart[], toolIndexById: Map<string, number>,
-  entryId?: string, inputEntryId?: string,
+  draftCards: ReadonlyMap<string, string | null>, entryId?: string, inputEntryId?: string,
 ): void {
   message.content.forEach((part, contentIndex) => {
     const identity = { sequence: out.length, entrySeq, contentIndex, ...(entryId ? { entryId } : {}) };
     if (part.type === 'text') {
-      out.push({ ...identity, kind: 'assistant-text', text: part.text, streaming,
+      out.push({ ...identity, kind: 'assistant-text', text: resolveCanvasCardLinks(part.text, draftCards), streaming,
         ...(inputEntryId ? { retryInputEntryId: inputEntryId } : {}),
         ...(message.stopReason === 'aborted' ? { interrupted: true as const,
           ...(entryId && part.text.trim() ? { continuationEntryId: entryId } : {}) } : {}) });
@@ -308,6 +309,13 @@ function sentCanvasReferences({ target, contextSnapshot }: LaneComposerContext):
   return references;
 }
 
+/** 可见页与被页界切开的同轮上下文不可分开传。旧回执只贡献地址，不产出可见行。 */
+export interface LaneProjectionHistory {
+  readonly entries: readonly LaneSnapshot['transcript'][number][];
+  readonly previousInputId: string | undefined;
+  readonly previousDraftCards: ReadonlyMap<string, string | null>;
+}
+
 export function projectLaneSnapshot(
   snapshot: LaneSnapshot,
   facts: LaneModelFacts,
@@ -317,8 +325,7 @@ export function projectLaneSnapshot(
    * 探针 §2.1）。想从快照里把它推出来，只能靠猜。
    */
   pending?: LanePendingApproval,
-  history?: readonly LaneSnapshot['transcript'][number][],
-  previousInputId?: string,
+  history?: LaneProjectionHistory,
   /**
    * 用户消息上的附件 claim → 展示快照。claim 是转录里已有的事实，文件名要按 assetId 现查，
    * 而查询只有主进程做得了（项目素材索引在那边），所以从参数进来。
@@ -327,11 +334,12 @@ export function projectLaneSnapshot(
 ): LaneProjection {
   const parts: LanePart[] = [];
   const toolIndexById = new Map<string, number>();
-  let inputEntryId = previousInputId;
+  const draftCards = new Map(history?.previousDraftCards);
+  let inputEntryId = history?.previousInputId;
   let legacy: ReturnType<typeof laneLegacyFacts>;
   const running = snapshot.operation?.runningTools ?? [];
   const runningToolCallIds = new Set(running.map((tool) => tool.toolCallId));
-  const entries = history ?? snapshot.transcript;
+  const entries = history?.entries ?? snapshot.transcript;
   const recoveredErrors = recoveredErrorEntryIds(entries, Boolean(snapshot.operation?.streamingMessage || snapshot.operation?.retry));
   const editedSummaries = new Map<string, string>();
   let latestSummary: string | undefined;
@@ -363,6 +371,7 @@ export function projectLaneSnapshot(
     if (entry.type !== 'message') continue;
     const message = entry.message;
     if (message.role === 'user' || isLaneInputMessage(message)) {
+      draftCards.clear();
       inputEntryId = entry.id;
       // 技能只从**这条消息自己**的 context 读。用「当前选中的技能」去补历史那几条，
       // 会把今天选的技能追认到昨天那句话上——那是编一个用户没做过的操作。
@@ -388,7 +397,10 @@ export function projectLaneSnapshot(
       continue;
     }
     if (message.role === 'assistant') {
-      pushAssistantParts(message, entry.seq, false, runningToolCallIds, parts, toolIndexById, entry.id, inputEntryId);
+      pushAssistantParts(message, entry.seq, false, runningToolCallIds, parts, toolIndexById, draftCards, entry.id, inputEntryId);
+      if (message.diagnostics?.some((diagnostic) => diagnostic.type === LANE_PICTURES_REFUSED_DIAGNOSTIC)) {
+        parts.push({ kind: 'pictures-unseen', reason: 'refused', sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: message.content.length + 1 });
+      }
       if (message.stopReason === 'error' && message.errorMessage) {
         // 文字先取上游失败的结构化载荷（主进程按这次调用的传输事实铸的，见 laneVendorFailureText）；
         // 没有才用 pi 的展示串。瞬时 / 故障两样事实照旧读 pi 的 errorMessage、溢出判据与输出截断诊断。
@@ -405,6 +417,10 @@ export function projectLaneSnapshot(
       continue;
     }
     if (message.role === 'toolResult') {
+      if (message.details && typeof message.details === 'object' && 'imageUnsupportedByModel' in message.details) {
+        parts.push({ kind: 'pictures-unseen', reason: 'unsupported', sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0 });
+      }
+      collectDraftCardLinks(draftCards, message);
       // 正文与信封合并回同一次 toolCallId 的那一行（ACP ToolCall 一行语义，无双轨成对段）。
       const nextAction = laneToolNextActionOf(message.details);
       const text = textOf(message.content);
@@ -455,7 +471,7 @@ export function projectLaneSnapshot(
   const streaming = snapshot.operation?.streamingMessage;
   if (streaming) {
     const nextSeq = (snapshot.transcript.at(-1)?.seq ?? 0) + 1;
-    pushAssistantParts(streaming, nextSeq, true, runningToolCallIds, parts, toolIndexById);
+    pushAssistantParts(streaming, nextSeq, true, runningToolCallIds, parts, toolIndexById, draftCards);
   }
   for (const tool of running) {
     const index = tool.note ? toolIndexById.get(tool.toolCallId) : undefined;

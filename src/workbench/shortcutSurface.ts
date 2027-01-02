@@ -20,6 +20,7 @@
  */
 import { modalInputLayerCovers, onModalInputLayerOpened } from '../design/modalInputLayer'
 import { cancelCanvasDraggingWithin } from './generationCanvas/components/canvasDraggingFlag'
+import { isImeComposing, isShortcutTextTarget } from '../design/textEntry'
 
 export const SHORTCUT_SURFACE_ATTRIBUTE = 'data-shortcut-surface'
 
@@ -100,11 +101,6 @@ export function shortcutLetter(event: Pick<KeyboardEvent, 'key' | 'code'>): stri
   return key
 }
 
-/** 键是打给输入框或可编辑文字的：时间轴和撤销都让开。 */
-export function isShortcutTextTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && Boolean(target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])'))
-}
-
 type HistorySurface = 'director' | 'layout' | 'canvas' | 'timeline'
 type HistoryCommand = 'undo' | 'redo'
 type HistoryBinding = {
@@ -133,7 +129,7 @@ export function registerHistoryShortcut(surface: HistorySurface, eligible: Histo
 
 export function dispatchHistoryShortcut(event: KeyboardEvent): boolean {
   const command = historyShortcut(event)
-  if (!command || event.defaultPrevented || event.isComposing) return false
+  if (!command || event.defaultPrevented || isImeComposing(event)) return false
   for (const surface of historyPriority) {
     const owner = [...historyBindings].find(binding => binding.surface === surface && binding.eligible())
     if (!owner) continue
@@ -157,7 +153,7 @@ function handleWorkbenchKeydown(raw: Event): void {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || !EDITING_DEFAULT_KEYS.has(event.key.toLowerCase())) return
   const target = event.target as Partial<Element> | null
   if (typeof target?.closest !== 'function') return
-  if (target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return
+  if (isShortcutTextTarget(target as Element)) return
   if (!modalInputLayerCovers(target as Element)) return
   if ([...document.querySelectorAll(`[${SHORTCUT_SURFACE_ATTRIBUTE}]`)].some(shortcutSurfaceMayHandle)) return
   event.preventDefault()

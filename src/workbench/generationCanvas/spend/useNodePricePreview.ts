@@ -6,7 +6,8 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
 import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
-import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
+import { projectCatalogPrice } from '../runner/catalogTaskActions'
+import { measuredDurationsVersion, subscribeMeasuredDurations } from '../../../media/measuredReferenceDurations'
 import { holdRelayFirstFrame, resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
@@ -29,7 +30,7 @@ export const PRICE_HOLD_MS = 300
 const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-placeholder.png'
 
 /**
- * 约价只读发送那一刻的最终请求（交接处 `archetype-panel-request` 的产出，`buildCatalogTaskRequest`），
+ * 约价只读发送那一刻的最终请求（交接处 `archetype-panel-request` 的产出，`projectCatalogPrice`），
  * 不另拼一份；提示词清掉再交主进程（不让正文过 IPC，改一个字也不重问）。只读、不上传、不发。
  * 只有选了嗓子念台词的，价跟着念多久走：先折成整秒带过去（`spokenLineSeconds`，主进程从真发的报文折的也是它），秒数没变就不重问。
  * 图层分离一次只拆 1 张：还没放图（发送键灰着）时按「放进那一张之后」要发的请求问价——价只随层数 / 清晰度变，
@@ -55,7 +56,7 @@ export function projectPriceCandidate(node: GenerationCanvasNode, graph: Compose
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
     holdRelayFirstFrame(references)
     // 改一块的比例按源图定（建请求时从这张图里读源图尺寸），问价和真发给的是同一张图，约价才不会按方图报。
-    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
+    const { vendor, request, outputCount } = projectCatalogPrice(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
     const spokenSeconds = node.prompt?.trim() && request.extras?.preset_voice ? spokenLineSeconds(request.prompt, request.extras.speech_rate) : null
     return { rowId, ...(outputCount ? { outputCount } : {}),
       request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined }, ...(spokenSeconds ? { spokenSeconds } : {}) } }
@@ -157,7 +158,11 @@ export type NodePricePreview = {
  */
 export function useNodePricePreview(node: GenerationCanvasNode, graph: ComposerGraph): NodePricePreview {
   const usableModel = hasUsableModelForGenerationNode(node, graph)
-  return usePricePreview(React.useMemo(() => (usableModel ? priceRequest(node, graph) : null), [node, graph, usableModel]))
+  const measured = React.useSyncExternalStore(subscribeMeasuredDurations, measuredDurationsVersion)
+  return usePricePreview(React.useMemo(() => {
+    void measured // 量到了原件时长：请求要重造一遍
+    return usableModel ? priceRequest(node, graph) : null
+  }, [node, graph, usableModel, measured]))
 }
 
 /** 一份约价请求的公开估价（节点发送键、出高清按钮共用这一套暂留 / 防抖 / 防倒灌）。null = 不约价。 */

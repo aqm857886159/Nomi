@@ -95,14 +95,14 @@ const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUD
 const STATIC_CHECK_FILES = new Set([
   'boundaries.mjs', 'concept-owners.mjs', 'control-contract.mjs', 'design-tokens.mjs', 'dispatch-brief.mjs',
   'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs',
-  'generation-entrances.mjs', 'git-path-quoting.mjs', 'heavy-path.mjs',
+  'generation-entrances.mjs', 'git-path-quoting.mjs',
   'i18n-key-parity.ts', 'i18n-key-refs.ts', 'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs',
   'icon-semantics.mjs', 'ipc-sender-binding.mjs', 'no-default-overwrite.mjs', 'no-secrets.mjs',
   'read-path-writes.mjs', 'retired-ui-terms.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
   'self-written.mjs', 'site-attribution.mjs', 'site-descriptions.mjs', 'site-editorial.mjs',
   'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs', 'site-schema.mjs',
   'site-works.mjs', 'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs',
-  'storyboard-owner.mjs', 'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
+  'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
   'workflow-script-refs.mjs',
 ].flatMap(file => {
   const script = `scripts/check-${file}`
@@ -123,7 +123,7 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
   /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
-  // 官网的，进不了桌面应用；官网由 Contracts 里的 check:site 查。
+  // 官网的，进不了桌面应用；官网由 Site 那台的 ci:site 查。
   /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
   ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
   // 只决定样式：弹层位置、短末行两样按下面的 APP_STYLE_PATTERNS 照开。

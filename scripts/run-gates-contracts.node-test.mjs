@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { contractGates, runGateSuite } from './run-gates-contracts.mjs'
+import { contractGates, runnerGates, runGateSuite } from './run-gates-contracts.mjs'
 
 /** 收集 runner 的输出，同时假装自己是一堆门岗。 */
 function harness(results) {
@@ -116,7 +116,23 @@ test('信号中断当失败处理，不当通过', async () => {
   assert.equal(result.exitCode, 1)
 })
 
-test('加一条 check: 命令就会每次跑，只在自己场合跑的（verify:、gen:）不带', () => {
-  const scripts = { 'check:new': 'node x.mjs', 'verify:icons': 'node y.mjs', 'gen:ledger': 'node z.mjs', 'lint:ci': 'eslint .', typecheck: 'tsc' }
-  assert.deepEqual(contractGates(scripts), ['check:new', 'lint:ci', 'typecheck'])
+test('新检查按命令前缀进同一条链，联网报告和发布专用步骤不进门检', () => {
+  const scripts = {
+    'check:new': 'node x.mjs', 'ci:new': 'node cloud.mjs', 'report:ci-waste': 'node report.mjs',
+    'verify:icons': 'node y.mjs', 'gen:ledger': 'node z.mjs', 'lint:ci': 'eslint .', typecheck: 'tsc',
+  }
+  assert.deepEqual(contractGates(scripts), ['check:new', 'ci:new', 'lint:ci', 'typecheck'])
+  assert.deepEqual(contractGates(scripts, { local: true }), ['check:new', 'lint:changed', 'typecheck'])
+})
+
+test('云端分两台跑的是同一份名单：合起来不少、不重，认不出的台名直接红', () => {
+  const all = contractGates({ 'ci:site': 'x', 'check:a': 'y', 'ci:design-lab': 'z' })
+  const site = runnerGates(all, 'site')
+  const rest = runnerGates(all, 'contracts')
+  assert.deepEqual(site, ['ci:site'])
+  assert.deepEqual([...site, ...rest].toSorted(), all.toSorted())
+  assert.equal(new Set([...site, ...rest]).size, all.length)
+  assert.deepEqual(runnerGates(all, undefined), all)
+  assert.throws(() => runnerGates(all, 'sites'), /不认识/)
+  assert.throws(() => runnerGates(['check:a'], 'site'), /一道检查都没分到/)
 })

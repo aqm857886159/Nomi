@@ -164,6 +164,8 @@ app.on?.('browser-window-created', (_event, win) => patchWindow(win))
 const shell = electron.shell
 const quietShell = new Proxy(shell, {
   get(target, key) {
+    // 不可改写的属性必须返回原值，不能再 bind 出另一个函数。
+    if (key === 'trashItem') return Reflect.get(target, key, target)
     if (key === 'openExternal' || key === 'openPath' || key === 'showItemInFolder') return (...args) => {
       record(`shell.${String(key)}`, args)
       return key === 'openPath' || key === 'openExternal' ? Promise.resolve('') : undefined

@@ -27,6 +27,37 @@ const { prepareCredentialSource } = launcher
 const coreRequire = createRequire(require.resolve('playwright'))
 const corePackage = coreRequire.resolve('playwright-core/package.json')
 
+test('走查只点到假目标，常规启动时连提前取走的回收方法也不能落到系统', async () => {
+  const launch = vi.spyOn(electron, 'launch').mockRejectedValue(new Error('captured launch options'))
+  await expect(launchNomiApp({
+    tempRoot: makeTempDir('nomi-trash-options-'),
+    env: { NOMI_WALK_TRASH_SCOPE: 'caller-cannot-grant' },
+  })).rejects.toThrow('captured launch options')
+  const { args, env } = launch.mock.calls[0][0]
+  const native = vi.fn(async () => {})
+  const shell = { trashItem: native }
+  const file = args.find(arg => path.basename(arg) === '_walkTrash.cjs')
+  if (file) {
+    const load = name => {
+      if (name === 'electron') return { shell }
+      if (name === 'node:path') return path
+      if (name === 'node:fs') return {}
+      throw new Error('unknown import')
+    }
+    vm.runInNewContext(fs.readFileSync(file, 'utf8'), { module: { require: load }, process: { env: { ...env } } })
+  }
+  const { trashItem: move } = shell
+  const target = path.join(path.parse(process.cwd()).root, 'fictional', 'project', 'fake.png')
+  const outcomes = await Promise.allSettled([move(target), Reflect.get(shell, 'trashItem')(target)])
+  expect(native).not.toHaveBeenCalled()
+  expect(outcomes).toMatchObject([
+    { status: 'rejected', reason: { code: 'NOMI_WALK_TRASH_BLOCKED' } },
+    { status: 'rejected', reason: { code: 'NOMI_WALK_TRASH_BLOCKED' } },
+  ])
+  expect(env.NOMI_WALK_TRASH_SCOPE).toBe('')
+  expect(args.indexOf(file)).toBeLessThan(args.indexOf(CREDENTIAL_STORAGE_MODULE))
+})
+
 test.each([undefined, require('electron')])('开发构建保留官方 ready loader 的自动注入入口（%s）', async (executablePath) => {
   const launch = vi.spyOn(electron, 'launch').mockRejectedValue(new Error('captured launch options'))
   await expect(launchNomiApp({
@@ -36,7 +67,7 @@ test.each([undefined, require('electron')])('开发构建保留官方 ready load
   })).rejects.toThrow('captured launch options')
   const options = launch.mock.calls[0][0]
   expect(options).not.toHaveProperty('executablePath')
-  expect(options.args.slice(0, 7)).toEqual(['-r', path.join(path.dirname(QUIET_WALK_MODULE), '_playwrightReady.cjs'), '-r', CREDENTIAL_STORAGE_MODULE, '-r', QUIET_WALK_MODULE, '.'])
+  expect(options.args.slice(0, 9)).toEqual(['-r', path.join(path.dirname(QUIET_WALK_MODULE), '_playwrightReady.cjs'), '-r', path.join(path.dirname(QUIET_WALK_MODULE), '_walkTrash.cjs'), '-r', CREDENTIAL_STORAGE_MODULE, '-r', QUIET_WALK_MODULE, '.'])
   expect(options.timeout).toBe(60_000)
   expect(createRequire(corePackage)('electron/index.js')).toBe(require('electron'))
 })
@@ -349,4 +380,30 @@ test.each([
   const codeUnderTest = fs.readFileSync(new URL('_packagedCredentialOwner.mjs', import.meta.url), 'utf8').replace(/^import .*$/gm, '')
   await expect(vm.runInNewContext(`(async () => { ${codeUnderTest} })()`, { path, process: processDouble, launchNomiApp: launch })).rejects.toThrow(message)
   expect(launch).not.toHaveBeenCalled()
+})
+
+test('只给本次临时根的真实子项，拒绝借同名前缀、链接、换根跨出去', async () => {
+  const root = path.join(path.parse(process.cwd()).root, 'imaginary', 'projects')
+  const alias = path.join(root, 'link', 'item')
+  const target = path.join(root, 'demo', 'item')
+  const native = vi.fn(async () => {})
+  const shell = { trashItem: native }
+  let ino = 14n
+  const fakeFs = {
+    lstatSync: file => ({ isDirectory: () => file === root, isSymbolicLink: () => false, dev: 7n, ino }),
+    realpathSync: { native: file => file === alias ? root + '-sibling' : file },
+  }
+  const load = name => ({ electron: { shell }, 'node:path': path, 'node:fs': fakeFs })[name]
+  const scope = JSON.stringify({ base: root, root, dev: '7', ino: '14' })
+  vm.runInNewContext(fs.readFileSync(new URL('_walkTrash.cjs', import.meta.url), 'utf8'), {
+    module: { require: load }, process: { env: { NOMI_PROJECTS_DIR: root, NOMI_WALK_TRASH_SCOPE: scope } },
+  })
+  const { trashItem: move } = shell
+  for (const file of [root, root + '-sibling', alias]) {
+    await expect(move(file)).rejects.toMatchObject({ code: 'NOMI_WALK_TRASH_BLOCKED' })
+  }
+  await move(target)
+  ino = 15n
+  await expect(move(target)).rejects.toMatchObject({ code: 'NOMI_WALK_TRASH_BLOCKED' })
+  expect(native.mock.calls).toEqual([[target]])
 })

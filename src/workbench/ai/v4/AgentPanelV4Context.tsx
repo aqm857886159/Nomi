@@ -17,6 +17,7 @@ import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { IconChevronRight, IconPencil, IconX } from './AgentPanelV4Icons'
 import { sendCostUnknownPill } from '../../generationCanvas/spend/sendCostFormat'
 import type { ContextUsage } from './agentPanelV4Types'
+import { isImeComposing } from '../../../design/textEntry'
 
 export type V4TidyControls = Readonly<{
   /** 正在整理。 */
@@ -312,7 +313,7 @@ export function V4Tidied({ text, source, onSave, onEditing }: V4TidiedProps): JS
               data-v4-control="notes-input"
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+                if (event.key !== 'Escape' || isImeComposing(event)) return
                 event.stopPropagation()
                 setDraft(undefined)
               }}

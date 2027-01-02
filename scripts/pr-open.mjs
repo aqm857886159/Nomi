@@ -65,6 +65,9 @@ async function open(argv) {
       }),
     },
   })
+  // 单号只靠分支名认得回来（公开正文不写单号），所以新开时就要带上。
+  const branch = operation === 'create' && (values.head?.replace(/^[^:]*:/, '') ?? execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim())
+  if (branch && !/(?:^|\/)[1-9]\d{0,3}-/.test(branch)) throw new Error(`分支名 ${branch} 里「/」后面没有紧跟单号，没开请求。改成「类别/单号-短名」（例如 fix/637-短名）：git branch -m <新名>，推上去再开；还没有单就先开一张单。`)
   const file = values['body-file']
   if (!file || file === '-' || tokens.filter((t) => t.name === 'body-file').length !== 1) throw new Error('需要一份 --body-file <路径>')
   const body = readFileSync(file, 'utf8')
@@ -95,7 +98,9 @@ async function open(argv) {
   // 没开请求时第一次推只查缩减版；这一开云端就按正式的全跑，所以先在本机跑整套（2026-12-30 起云端 Contracts 红的 41 轮里 27 轮红在这一版）。
   if (localHeadSha !== null) {
     const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
-    const full = spawnSync(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], { cwd: root, env, stdio: ['ignore', 'inherit', 'inherit'] })
+    // 整套检查里有拿临时仓跑判据的测试：PR_JUDGEMENT_* 都指着本仓这次校验，一律不能往下传（01-01 漏滤 PR_JUDGEMENT_BASE_REF 导致带 --base 开请求必红）。
+    const gateEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('PR_JUDGEMENT_')))
+    const full = spawnSync(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], { cwd: root, env: gateEnv, stdio: ['ignore', 'inherit', 'inherit'] })
     if (full.error) throw full.error
     if (full.status !== 0) throw new Error('本机整套检查没过，没开请求。照上面点名的改完、推上去，再开。')
   }

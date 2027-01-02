@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findLinkProblems } from './check-site-links.mjs'
+import { findLinkProblems, findReachProblems } from './check-site-links.mjs'
 import { SITE_STEPS, runSiteChecks } from './check-site.mjs'
 
 const files = new Set([
@@ -101,7 +101,7 @@ test('green: valid relative links resolving to existing sub-pages or assets pass
   assert.deepEqual(problems, [])
 })
 
-test('check:site：页面没生成出来就当场停，只报那一步；别的红照旧一次报全', () => {
+test('ci:site：页面没生成出来就当场停，只报那一步；别的红照旧一次报全', () => {
   const step = (label, code, generates = false) => ({ label, command: process.execPath, args: ['-e', `process.exit(${code})`], generates })
   assert.deepEqual(runSiteChecks([step('生成', 1, true), step('链接', 1)]), { failed: ['生成'], stoppedAt: '生成' })
   assert.deepEqual(runSiteChecks([step('生成', 0, true), step('链接', 1), step('价格', 1)]), { failed: ['链接', '价格'], stoppedAt: null })
@@ -115,4 +115,24 @@ test('整包下载链接只认清单 downloads 里登记过的名字', () => {
   const problems = findLinkProblems({ pages, fileExists: () => false, zipPaths: new Set(['/clips/registered.zip']) })
   assert.equal(problems.length, 1)
   assert.match(problems[0], /other\.zip/)
+})
+
+// 走得到：页面都在、链接都通，也可能一整类页面没有门。
+const reach = (pages, redirects) => findReachProblems({
+  pages: new Map(Object.entries(pages)),
+  routes: ['/', '/watch/a'],
+  redirects,
+})
+const chrome = '<header><a href="/models">m</a></header><main><a href="/watch/a">正文里的一行字</a></main>'
+
+test('red: a category linked only from body text has no door, and its parent address does not open', () => {
+  const problems = reach({ 'marketing/index.html': page(chrome), 'marketing/watch/a.html': page('') })
+  assert.equal(problems.length, 2)
+  assert.match(problems[0], /\/watch 这一类页面/)
+  assert.match(problems[1], /\/watch 是别的页面的上一级地址，打不开/)
+})
+
+test('red: a sitemap page nothing links to cannot be reached from the home page', () => {
+  const problems = reach({ 'marketing/index.html': page('<footer class="footer"><a href="/watch">看片</a></footer>'), 'marketing/watch.html': page(''), 'marketing/watch/a.html': page('') })
+  assert.deepEqual(problems, ['/watch/a 从首页顺着站内链接走不到'])
 })

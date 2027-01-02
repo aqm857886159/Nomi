@@ -537,10 +537,19 @@ export async function localizeAssetsForVendor(
     const link = candidates[0]?.ingestion.strategy === "comfyui-upload" ? null : asset?.originalUrl;
     return { url, asset, mediaKind, candidates, link };
   });
+  // 同一个来源网址对上两份内容不同的素材：网址只能是其中一份的，两份都发本机文件，否则供应商收到两张一样的。
+  const bytesByLink = new Map<string, Buffer>();
+  const contested = new Set<string>();
+  for (const { asset, link } of prepared) {
+    if (!asset || !link) continue;
+    const first = bytesByLink.get(link);
+    if (!first) bytesByLink.set(link, asset.bytes);
+    else if (!first.equals(asset.bytes)) contested.add(link);
+  }
   // 并发探测去重后的原链，每份素材再按自己的通道选择交付方式。
-  const verdicts = await judgeReferenceLinks(prepared.flatMap((item) => (item.link ? [item.link] : [])), options.linkPolicy);
+  const verdicts = await judgeReferenceLinks(prepared.flatMap((item) => (item.link && !contested.has(item.link) ? [item.link] : [])), options.linkPolicy);
   for (const { url, asset, mediaKind, candidates, link } of prepared) {
-    if (link && !referenceNeedsUpload(verdicts.get(link) ?? "unknown", () => candidates)) {
+    if (link && !contested.has(link) && !referenceNeedsUpload(verdicts.get(link) ?? "unknown", () => candidates)) {
       urlMap.set(url, link);
       continue;
     }

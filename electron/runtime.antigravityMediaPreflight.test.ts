@@ -29,7 +29,9 @@ vi.mock("./ai/antigravityArtifacts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./ai/antigravityArtifacts")>();
   return { ...actual, validateAntigravityImage: (...args: unknown[]) => mocks.validateImage(...args) };
 });
-vi.mock("./assets/localAssetFile", () => ({
+// 只换这三个；素材层的其它读口用真的，付费前那道闸才走得通。
+vi.mock("./assets/localAssetFile", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./assets/localAssetFile")>(),
   readNomiLocalAsset: (...args: unknown[]) => mocks.readLocal(...args),
   postJsonForAssetUpload: vi.fn(), postMultipartForAssetUpload: vi.fn(),
 }));

@@ -45,7 +45,11 @@ import { ShotHeadingBar, ShotRefChangedLine, ShotRowMenuItem, ShotTransitionEdit
 import type { PreviousShotTailSource } from './ShotFrameEditorBar'
 import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
-import { orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { bindingsPointingAt, orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { ReferenceRemovalNotice } from '../../../common/ReferenceRemovalNotice'
+import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { removeReferencePicture } from '../../../generationCanvas/nodes/referencePicture'
+import { failedReferenceRef } from '../../../../../electron/shared/referenceFailure'
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
 import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
@@ -58,6 +62,7 @@ import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
 import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
+import { storyboardRowKeys } from './storyboardRowKeys'
 
 /**
  * 分镜表的一行：`[行首 | 视觉列 | 内容列]`（2026-10-06 第二轮，版面由协调会话定；行网格在 `StoryboardRowShell`）。
@@ -147,21 +152,6 @@ type Props = {
   onDragEnd?: () => void
 }
 
-/**
- * 行级 Enter 快捷键（「回车 = 去改提示词」）**不许抢走已经聚焦的控件的那一下**。
- *
- * 2026-09-17 实测到的坑：原来的名单只列了文本录入类（`input, textarea, select, contenteditable`），
- * 于是**行内每一颗按钮**——「生成」、行尾 ⋯、画面格那排动作钮——用键盘 Tab 过去之后按 Enter，
- * 都会被这一行 `preventDefault()` 吃掉，焦点直接跳去提示词框。鼠标用户完全看不到这个问题，
- * 键盘用户则是「这颗钮按不动」。
- *
- * 判据改成「这一下 Enter 本来就属于某个控件吗」，而不是「是不是在打字」——
- * 按钮、链接、combobox 的 Enter 都是它们自己的。行自己是个 `div`，不在这张名单里，
- * 所以焦点真落在行上时快捷键照旧。
- */
-const ENTER_BELONGS_TO_CONTROL =
-  'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="combobox"], [role="option"], [role="switch"]'
-
 const NO_MODEL_OPTIONS: readonly ModelOption[] = []
 
 export default function StoryboardShotRow(props: Props): JSX.Element {
@@ -209,8 +199,9 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const resolvedMode = resolved?.mode ?? null
   // 没选模型的镜头，画面写「发 / 这次不发」、参考写「用不上」，照它真会用的那个模型（与行状态同一个判定口）。
   const defaultOption = useStoryboardDefaultModel(isImageShot ? 'image' : 'video', modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys)
+  const sendingOption = shotModelOption(modelOptions ?? NO_MODEL_OPTIONS, shot, exec?.node, defaultOption)
   const sending = resolved ?? (shot.modelKey ? null
-    : resolveShotArchetypeMode(shotModelOption(modelOptions ?? NO_MODEL_OPTIONS, shot, exec?.node, defaultOption), { ...shot, ...shotModelChoice(shot, exec?.node) }))
+    : resolveShotArchetypeMode(sendingOption, { ...shot, ...shotModelChoice(shot, exec?.node) }))
   const resolvedImageModels = React.useMemo(
     () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
     [props.imageModelOptions, modelOptions],
@@ -252,7 +243,18 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
   const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.displayUrl && exec?.status !== 'generating' }
   const referenceNotice = useReferenceNotice()
-  const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode)
+  /** 删一张参考（绑定和字里的 @）：参考栏的 × 和「去掉这张」同一个。 */
+  const removeReference = (slotKey: string, url: string): void => {
+    referenceNotice.clear()
+    editReferences((latest) => {
+      const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
+      return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
+    })
+  }
+  const lostRef = visualExec?.status === 'failed' ? failedReferenceRef(visualExec.errorMessage ?? '') : null
+  // 绑定里有这张，「去掉这张」才真去得掉；锚定卡带来的不在绑定里：只在画面格里点名，原来的按钮照给。
+  const lostBindings = lostRef ? bindingsPointingAt(shot.referenceBindings, lostRef) : []
+  const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode, sendingOption, variantId)
 
   // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
   const startMention = () => {
@@ -290,6 +292,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = visualExec?.status === 'missing-required'
+  const generating = props.actionBusy || exec?.status === 'generating'
+  // 「这一行现在能不能开生成」只在这里算：按钮和快捷键都读它，按钮没有 / 灰着时快捷键也开不出来。
+  const offeredGenerate = statusTag ? undefined : onGenerate
+  const keyboardGenerate = missingRequired || generating ? undefined : offeredGenerate
   const grip = (
     <div className="flex flex-col items-center gap-1">
       {/* 拖动把手。它和下面那颗「⋯」曾经**共用同一个 aria-label**（都叫「镜头操作」），
@@ -389,13 +395,14 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           <NodeGenerationStatus node={visualExec.node} keyframeNode={isImageShot ? visualExec.keyframeNode : null} summaryInCard errorInCard={!compactRow && visualExec.status === 'failed'} />
           <StoryboardFrameActions
             exec={visualExec}
+            referenceRemovable={lostBindings.length > 0}
             actionBusy={props.actionBusy}
             variants={variants}
             outputTag={outputTag}
             onRegenerate={onRegenerate}
             onRecover={onRecover}
             onOpenVariants={() => setVariantsOpen((open) => !open)}
-            onGenerate={onGenerate}
+            onGenerate={offeredGenerate}
           />
         </>
       ) : (
@@ -497,8 +504,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             onGenerateImage={
               props.onGenerateFrame
                 ? () => props.onGenerateFrame?.(activeFrame.id)
-                : activeFrameIndex === 0 && !statusTag
-                  ? onGenerate
+                : activeFrameIndex === 0
+                  ? offeredGenerate
                   : undefined
             }
             generating={props.actionBusy || exec?.frameStates?.[activeFrame.id]?.status === 'generating'}
@@ -532,18 +539,22 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               />
             ) : (
               <>
+                {lostRef && lostBindings.length > 0 ? (
+                  <ReferenceRemovalNotice
+                    message={generationFailureActions(visualExec?.errorMessage ?? '').reason}
+                    onRemove={() => {
+                      // 认不回原件的那张，绑着它的每个槽都发不出去：逐槽走参考栏删图那一个函数（最后一个槽删掉时 @ 才一起走）。
+                      for (const [slotKey, url] of lostBindings) removeReference(slotKey, url)
+                      if (visualExec?.failedNode) removeReferencePicture(visualExec.failedNode.id, lostRef)
+                    }}
+                  />
+                ) : null}
                 <ShotReferenceStrip
                   mode={referenceRow.mode}
                   archetype={referenceRow.archetype}
                   bindings={shot.referenceBindings}
                   onEdit={editReferences}
-                  onRemove={(slotKey, url) => {
-                    referenceNotice.clear()
-                    editReferences((latest) => {
-                      const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
-                      return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
-                    })
-                  }}
+                  onRemove={removeReference}
                   onInsertMention={mentionSearch ? insertMention : undefined}
                   thumbnailByUrl={thumbnailByUrl}
                   mention={mentionSearch ? { search: mentionSearch, upload: mentionUpload, start: startMention } : undefined}
@@ -592,13 +603,14 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             <ShotComposerBar
               shot={shot}
               variantId={variantId}
-              effectiveModeId={resolvedMode?.id}
+              effectiveModeId={sending?.mode.id}
+              effectiveOption={sendingOption}
               modelOptions={modelOptions}
               aspect={aspect}
               onChangeAspect={onChangeAspect}
               onUpdate={onUpdate}
-              onGenerate={statusTag ? undefined : onGenerate}
-              generating={props.actionBusy || exec?.status === 'generating'}
+              onGenerate={offeredGenerate}
+              generating={generating}
               queued={Boolean(exec?.queued)}
               queuedNodeId={exec?.queuedNodeId}
               generateDisabled={missingRequired}
@@ -651,21 +663,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         if (!isClickOnOwnSurface(event)) return
         props.onSelect?.(event)
       }}
-      onKeyDown={(event) => {
-        if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-          event.preventDefault()
-          props.onKeyboardMove?.(event.key === 'ArrowUp' ? -1 : 1)
-        } else if (event.metaKey && event.key === 'Enter') {
-          event.preventDefault()
-          if (!missingRequired) onGenerate?.()
-        } else if (event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
-          event.preventDefault()
-          const box = event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')
-          box?.focus()
-        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-          props.onKeyboardFocus?.(event.key === 'ArrowUp' ? -1 : 1)
-        }
-      }}
+      {...storyboardRowKeys({
+        generate: keyboardGenerate, move: props.onKeyboardMove, focus: props.onKeyboardFocus,
+        enterPrompt: (row) => { row.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')?.focus() },
+      })}
       className={cn(props.selected && 'bg-nomi-accent-soft')}
       dataAttributes={{
         'data-storyboard-row': shot.index,

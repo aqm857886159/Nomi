@@ -22,7 +22,7 @@ import PromptEditor, { type PromptEditorProps } from '../../assets/PromptEditor'
 import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
-import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
+import { AgentSuggestionContext, dismissSuggestion, toggleSlashMenu, isAnySuggestionOpen, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import { AssetFileButton } from '../../assets/AssetReferenceButton'
 import { PointButton } from '../pointer/PointButton'
 import { dropThing, ThingTagRemoval } from '../pointer/pointedThings'
@@ -56,6 +56,7 @@ import type { ComposerMode, ComposerPopover, ContextUsage, PermissionTier, V4Com
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
 import { isConfirmEnter } from '../../generationCanvas/spend/confirmEnter'
+import { isImeComposing } from '../../../design/textEntry'
 export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
@@ -367,9 +368,9 @@ export function AgentPanelV4Composer({
         inputAttributes={COMPOSER_INPUT_ATTRIBUTES}
         mentionReferences={mentionReferences} mentionSearch={mentionSearch} onMentionSelect={onMentionSelect}
         onKeyDownCapture={event => {
-          if (isPromptCompositionKey(event.nativeEvent)) return
+          if (isImeComposing(event)) return
           if (event.defaultPrevented || (editorRef.current && isAnySuggestionOpen(editorRef.current.state))) return
-          if (shouldSubmitComposer({ key:event.key, shiftKey:event.shiftKey, isComposing:event.nativeEvent.isComposing })) {
+          if (shouldSubmitComposer({ key:event.key, shiftKey:event.shiftKey, composing:isImeComposing(event) })) {
             event.preventDefault()
             event.stopPropagation()
             if (event.repeat) return
@@ -433,7 +434,7 @@ export function AgentPanelV4Composer({
                   disabled={Boolean(skillDisabledReason)}
                   type="button"
                   onMouseDown={event => event.preventDefault()}
-                  onClick={() => { if (editorRef.current && slashMenu) insertSuggestionTrigger(editorRef.current, '/') }}
+                  onClick={() => { if (editorRef.current && slashMenu) toggleSlashMenu(editorRef.current) }}
                   aria-haspopup="listbox"
                   aria-expanded={openPopover === 'skill'}
                   className={cn(

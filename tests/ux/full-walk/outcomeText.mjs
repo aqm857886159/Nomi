@@ -88,6 +88,7 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'generationCommon.production.status.submissionUnknown',
   'generationCommon.phaseDeadline.stalledMaybeCharged',
   'generationCommon.observability.error.submissionUnknown.reason',
+  'generationCommon.observability.error.submissionUnknown.reason_noTaskId',
   'generationCommon.observability.error.nodeInFlight.reason',
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason',
   'generationCommon.spend.resend.unknown',

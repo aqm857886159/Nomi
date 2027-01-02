@@ -13,7 +13,7 @@ import { planOfWaves } from '../runner/generationScopeTestPlans.testkit'
 
 const harness = vi.hoisted(() => new Map<string, PricedItem>())
 vi.mock('../runner/catalogTaskActions', () => ({
-  buildCatalogTaskRequest: ({ id }: { id: string }, { references }: { references: { referenceImages: string[] } }) => ({
+  projectCatalogPrice: ({ id }: { id: string }, { references }: { references: { referenceImages: string[] } }) => ({
     vendor: harness.get(id)?.vendorKey,
     request: { kind: 'text_to_image', extras: { id, images: references.referenceImages.length } },
   }),
@@ -21,7 +21,7 @@ vi.mock('../runner/catalogTaskActions', () => ({
 
 const asOf = '2026-12-14'
 function apimart(credits: number, kind: 'estimate' | 'lower-bound' | 'rough' = 'estimate'): PricedItem {
-  const amount = { origin: 'snapshot', asOf, unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'test' } as const
+  const amount = { origin: 'snapshot', asOf, unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'test', vendorName: 'APIMart' } as const
   return {
     vendorKey: 'apimart',
     price: kind === 'rough'
@@ -74,7 +74,7 @@ describe.each(['zh-CN', 'en'])('批量条合计 %s', (locale) => {
   const zh = locale === 'zh-CN'
   const missing = zh ? '其中 1 项价未知，未计入' : '1 with no estimate, not included'
   it.each([
-    { name: '多单位和缺价', items: [apimart(0.1), apimart(0.21), { vendorKey: 'apimart', price: null }, kie], amount: zh ? '至少 0.31 积分 + 5 点' : 'at least 0.31 credits + 5 credits', note: missing },
+    { name: '多单位和缺价', items: [apimart(0.1), apimart(0.21), { vendorKey: 'apimart', price: null }, kie], amount: zh ? '至少 APIMart 0.31 积分 + Kie 5 积分' : 'at least APIMart 0.31 credits + Kie 5 credits', note: missing },
     { name: '报价加粗估', items: [apimart(0.1), rough], amount: zh ? '约 0.31 积分' : 'about 0.31 credits' },
     { name: '全粗估', items: [rough, rough], amount: zh ? '约 0.42 积分' : 'about 0.42 credits' },
     { name: '第二波引用同批第一波的图', items: [apimart(0.35, 'rough'), needsReference], amount: zh ? '约 0.79 积分' : 'about 0.79 credits' },

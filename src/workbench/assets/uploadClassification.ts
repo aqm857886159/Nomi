@@ -1,6 +1,6 @@
 import {
   admitMediaImport,
-  diskFootprintMultiplier,
+  importDiskBytes,
   type MediaImportRejection,
   type StorageCapacity,
 } from '../../../electron/shared/contracts/mediaImportPolicy'
@@ -47,6 +47,8 @@ export function filterImportableMediaFiles(
   capacity: StorageCapacity | null,
   names?: ReadonlyMap<File, string>,
   onDuplicate?: (file: File) => void,
+  /** 量过的实际写入字节；没有的按最坏情况算。 */
+  writeBytes?: ReadonlyMap<File, number>,
 ): {
   files: File[]
   originalBytes: number
@@ -73,7 +75,7 @@ export function filterImportableMediaFiles(
     const sizeBytes = Number.isFinite(file.size) && file.size > 0 ? file.size : 0
     const admission = admitMediaImport(
       surface,
-      { kind: dropKindFromFile(file), sizeBytes },
+      { kind: dropKindFromFile(file), sizeBytes, writeBytes: writeBytes?.get(file) },
       capacity && { ...capacity, freeBytes: capacity.freeBytes - claimedBytes },
     )
     if (!admission.ok) {
@@ -81,7 +83,7 @@ export function filterImportableMediaFiles(
       continue
     }
     originalBytes += sizeBytes
-    claimedBytes += sizeBytes * diskFootprintMultiplier(admission.kind)
+    claimedBytes += importDiskBytes(admission.kind, { sizeBytes, writeBytes: writeBytes?.get(file) })
     out.push(file)
   }
   return { files: out, originalBytes, claimedBytes, skippedDuplicateCount, rejected }

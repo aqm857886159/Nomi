@@ -2,7 +2,7 @@ import type { StoryboardDesign } from '../../../workbenchTypes'
 import type { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { findShotFrameNode, findShotNode, findShotKeyframeNode } from './storyboardNodeBinding'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, plannedModelSurface } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { switchNodeModelRecord } from '../../../generationCanvas/nodes/nodeModelRecord'
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
@@ -19,11 +19,17 @@ import { assertKeyframeReferenceBindings, shotReferenceMetaPatch } from '../shot
 import { buildAnchorSheetPrompt, compileShotOutbound, type CompileShotOutboundOptions, type CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { ANCHOR_META_KEYS } from '../../../../../electron/shared/canvas/anchorBible'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
+import { resolveParameterBounds, type ReferenceCounts } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotParams, shotModeControls } from '../../../generationCanvas/agent/storyboardShotScope'
 import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
+import { placeShotInputs } from '../../../../../electron/shared/storyboard/shotInputPlacement'
+import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGraphSnapshot'
+import { holdRelayFirstFrame, resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
+import { sendArchetypeMode, sentReferenceCounts } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { normalizeReferenceListMeta } from '../../../generationCanvas/nodes/controls/referenceList'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 const PRIMITIVE = new Set(['string', 'number', 'boolean'])
@@ -43,6 +49,7 @@ export function projectAnchorNode(anchor: PlanAnchor, node: GenerationCanvasNode
   let meta: Record<string, unknown> = { ...(node.meta || {}) }
   const planned = storyboardComposerMeta(anchor, entryByKey)
   if (planned.modelKey) meta = writePlannedModel(meta, node, planned)
+  else if (anchor.params) writeRowParameters(meta, anchor.params)
   const staticFeatures = (anchor.staticFeatures || '').trim()
   const dynamicFeatures = (anchor.dynamicFeatures || '').trim()
   if (staticFeatures) meta[ANCHOR_META_KEYS.staticFeatures] = staticFeatures
@@ -57,6 +64,19 @@ function nodeModeControls(meta: Record<string, unknown>) {
   return shotModeControls({ modelKey: typeof meta.modelKey === 'string' ? meta.modelKey : undefined,
     modelVendor: typeof meta.modelVendor === 'string' ? meta.modelVendor : undefined,
     modeId: archetypeChoiceInMeta(meta).modeId, meta })
+}
+
+/** 同一个模型上行编辑覆盖所写参数；没有写的继续用卡上已有值。 */
+function writeRowParameters(meta: Record<string, unknown>, params: Record<string, unknown>): void {
+  const controls = nodeModeControls(meta)
+  const ratioControls = controls ? aspectRatioControlsOf(controls) : []
+  const placed = controls ? placeAspectRatio(params, ratioControls).parameters : params
+  const ratioKey = shapeControlKey(ratioControls)
+  for (const [key, value] of Object.entries(placed)) {
+    if (!PRIMITIVE.has(typeof value)) continue
+    meta[key] = value
+    if (key === ratioKey) meta[ASPECT_EXPLICIT_META_KEY] = true
+  }
 }
 
 function framePlanForPart(shot: PlanShot, part: CompileShotOutboundPart) {
@@ -90,6 +110,64 @@ function shouldReplaceModel(meta: Record<string, unknown>, choice: PlanModelChoi
   if (meta.modelKey !== modelKey || (modelVendor && meta.modelVendor !== modelVendor)) return true
   const current = archetypeChoiceInMeta(meta)
   return Boolean((modeId && current.modeId !== modeId) || (variantId && current.variantId !== variantId))
+}
+
+/** 画布明确覆盖的参数才属于画布；保留未投影、未收窄的行意图。 */
+export function rawShotParameters(plan: StoryboardPlan, shot: PlanShot, node?: GenerationCanvasNode | null): Record<string, unknown> {
+  const raw = { ...resolveShotParams(plan, shot) }
+  if (shot.shotKind !== 'image' && shot.durationSec > 0) raw.duration = shot.durationSec
+  if (node) {
+    for (const field of overriddenShotFields(node)) {
+      if (field.startsWith('params.')) raw[field.slice(7)] = nodeShotField(node, field)
+    }
+  }
+  return raw
+}
+
+function numericParameterIssue(mode: ArchetypeMode, raw: Record<string, unknown>, counts?: ReferenceCounts): string | undefined {
+  const { changes, unavailable } = resolveParameterBounds(mode.params, raw, counts, 'numeric')
+  const change = changes[0]
+  if (unavailable || (change && change.to === undefined)) return i18n.t('generationCommon.parameters.chooseBeforeSend')
+  if (change) return i18n.t('generationCommon.parameters.adjustBeforeSend', { from: String(change.from), to: String(change.to) })
+}
+
+/** 旧行没有方式时，先认当前节点的模型，否则认随后落卡的默认模型；未知中转从真实目录认档案。 */
+export function resolveShotParameterMode(
+  shot: PlanShot, node?: GenerationCanvasNode | null, fallback: PlanModelChoice = {}, entries?: ReadonlyMap<string, AgentModelEntry>,
+): ArchetypeMode | null {
+  const row = shotModelChoice(shot, node)
+  const choice = row.modelKey ? row : { ...fallback, modeId: row.modeId }
+  if (!choice.modelKey) return null
+  const onNode = node?.meta?.modelKey === choice.modelKey && (!choice.modelVendor || node.meta?.modelVendor === choice.modelVendor)
+  const modelVendor = choice.modelVendor ?? (onNode ? node?.meta?.modelVendor as string | undefined : undefined)
+  const archetype = (entries && plannedModelSurface({ ...choice, modelKey: choice.modelKey, modelVendor }, entries)?.archetype)
+    ?? archetypeForMeta({ ...(onNode ? node?.meta : {}), modelKey: choice.modelKey, modelVendor,
+      archetype: { ...(onNode ? node?.meta?.archetype as object : {}), variantId: choice.variantId } })
+  return resolveShotModeFromInputs(archetype, { ...shot, ...choice, modelVendor }).mode
+}
+
+/** 行上原数的检查，按实际落槽参考数量限制预算；已落的默认模型也有档案可查。 */
+export function shotParameterIssue(
+  plan: StoryboardPlan, shot: PlanShot, mode: ArchetypeMode | null, node?: GenerationCanvasNode | null,
+): string | undefined {
+  const actualMode = mode ?? resolveShotParameterMode(shot, node)
+  if (!actualMode) return
+  return numericParameterIssue(actualMode, rawShotParameters(plan, shot, node), placeShotInputs(shot, actualMode).counts)
+}
+
+/** 付费草稿保留原数，依实际目标的模型档案和将发送的参考槽计数复核。落位、报价仍可展示投影建议值。 */
+export function draftParameterIssue(
+  node: GenerationCanvasNode, graph: ComposerGraph, raw: Record<string, unknown>,
+): string | undefined {
+  const meta = node.meta ?? {}
+  const archetype = archetypeForMeta(meta)
+  if (!archetype) return
+  const references = resolveGenerationReferences(node, graph)
+  holdRelayFirstFrame(references)
+  const mode = sendArchetypeMode(archetype, node, references)
+  const listMeta = normalizeReferenceListMeta(meta, mode) ?? meta
+  const counts = sentReferenceCounts(listMeta, mode, references)
+  return numericParameterIssue(mode, { ...meta, ...raw }, counts)
 }
 
 /**
@@ -130,15 +208,7 @@ export function projectShotNode(
     const planned = buildPlannedNodeMeta({ ...model, params: rowParams }, entryByKey)
     if (planned) meta = writePlannedModel(meta, node, planned)
   } else {
-    const controls = nodeModeControls(meta)
-    const ratioControls = controls ? aspectRatioControlsOf(controls) : []
-    const placed = controls ? placeAspectRatio(rowParams, ratioControls).parameters : rowParams
-    const ratioKey = shapeControlKey(ratioControls)
-    for (const [key, value] of Object.entries(placed)) {
-      if (!PRIMITIVE.has(typeof value)) continue
-      meta[key] = value
-      if (key === ratioKey) meta[ASPECT_EXPLICIT_META_KEY] = true
-    }
+    writeRowParameters(meta, rowParams)
   }
   if (part === 'shot' && !isImageShot && Number.isFinite(shot.durationSec) && shot.durationSec > 0) {
     meta.duration = landedSeconds(nodeModeControls(meta), shot.durationSec)

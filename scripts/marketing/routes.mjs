@@ -31,8 +31,8 @@ export function fileCandidatesForPath(pathname) {
   return [`marketing/${trimmed}`, `marketing/${trimmed}.html`, `marketing/${trimmed}/index.html`]
 }
 
-/** 官网的规范地址里，只有首页带结尾斜杠；其余都不带，也不带 .html。 */
-export const TRAILING_SLASH_ROUTES = new Set(['/', '/en/', '/ja/'])
+/** 官网的规范地址里，只有首页和 Publisher 条款两页带结尾斜杠（地址已交给 TikTok）；其余都不带，也不带 .html。 */
+export const TRAILING_SLASH_ROUTES = new Set(['/', '/en/', '/ja/', '/publisher/privacy/', '/publisher/terms/'])
 
 /** 同一页另一种语言的落盘路径：中文 `marketing/models.html` ←→ 英文 `marketing/en/models.html`（首页是 index.html）。 */
 export function counterpartOutputPath(relativePath) {
@@ -64,12 +64,14 @@ export function localizedPath(locale, pathname) {
   return target + pathname.slice(path.length)
 }
 
-/** 顶栏：六个站内去处（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
+/** 顶栏：八个站内去处（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
 export const NAV_ITEMS = [
   { key: 'features', path: '/features' },
   { key: 'models', path: '/models' },
   { key: 'prompts', path: '/prompts' },
   { key: 'skills', path: '/skills' },
+  { key: 'watch', path: '/watch' },
+  { key: 'docs', path: '/docs' },
   { key: 'pricing', path: '/pricing' },
   { key: 'quickstart', path: '/quickstart' },
 ]

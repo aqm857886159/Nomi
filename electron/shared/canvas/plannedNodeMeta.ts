@@ -262,11 +262,11 @@ export function plannedNodeMetaOf(
 export function reconcileModeSwitchParams(
   controls: readonly ModelParameterControl[],
   currentParams: Readonly<Record<string, unknown>> | undefined,
-): Record<string, unknown> | undefined {
-  if (!currentParams || Object.keys(currentParams).length === 0) return undefined;
-  if (!controls.length) return { ...currentParams };
+) {
+  if (!currentParams || Object.keys(currentParams).length === 0) return { params: undefined, changes: [] };
+  if (!controls.length) return { params: { ...currentParams }, changes: [] };
   const { aspect_ratio: aspect, ...rest } = currentParams;
-  const { params } = resolveModelParams({
+  const { params, changes } = resolveModelParams({
     controls,
     intent: {},
     previousParams: rest,
@@ -277,5 +277,5 @@ export function reconcileModeSwitchParams(
     if (ratioKey) delete params[ratioKey];
     params.aspect_ratio = aspect;
   }
-  return Object.keys(params).length > 0 ? params : undefined;
+  return { params: Object.keys(params).length > 0 ? params : undefined, changes };
 }

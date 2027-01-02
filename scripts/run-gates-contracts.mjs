@@ -18,8 +18,27 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 /** 汇总里为每个失败门岗回放的输出行数——够定位，不至于把日志再刷一遍。 */
 export const FAILURE_TAIL_LINES = 15
 
-/** 每次都要跑的检查：package.json 里 `check:` 开头的全部命令，加上风格和类型。 */
-export const contractGates = (scripts) => [...Object.keys(scripts).filter((name) => name.startsWith('check:')), 'lint:ci', 'typecheck']
+/** 推送和云端按同一份脚本定义选择检查。只在云端运行的步骤命名为 ci:。 */
+export function contractGates(scripts, { local = false } = {}) {
+  const checks = Object.keys(scripts).filter(name => name.startsWith('check:') || (!local && name.startsWith('ci:')))
+  return [...checks, local ? 'lint:changed' : 'lint:ci', 'typecheck']
+}
+
+/** 云端单开一台机器跑的检查（慢、和别的检查互不依赖）。名单仍是上面那一份，这里只分台。 */
+const OWN_RUNNER = Object.freeze({ site: Object.freeze(['ci:site']) })
+
+/**
+ * 云端哪一台跑哪几道：不指定就全跑（本机）；`contracts` 跑其余全部。两台合起来恰好是整份名单。
+ * 认不出的台名、分到空名单都报错：少跑不能看着像通过。
+ */
+export function runnerGates(gates, runner) {
+  if (!runner) return gates
+  const own = Object.values(OWN_RUNNER).flat()
+  if (runner !== 'contracts' && !Object.hasOwn(OWN_RUNNER, runner)) throw new Error(`不认识的 NOMI_GATE_RUNNER：${runner}`)
+  const picked = gates.filter((name) => (runner === 'contracts' ? !own.includes(name) : OWN_RUNNER[runner].includes(name)))
+  if (picked.length === 0) throw new Error(`NOMI_GATE_RUNNER=${runner} 一道检查都没分到`)
+  return picked
+}
 
 function tail(output) {
   const lines = output.split('\n').filter((line) => line.trim() !== '')
@@ -145,7 +164,7 @@ async function main() {
   const { scripts } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
   const startedAt = Date.now()
   const { exitCode, failures } = await runGateSuite({
-    gates: contractGates(scripts), runGate: spawnGate, readWorktreeSnapshot: readGitSnapshot,
+    gates: runnerGates(contractGates(scripts), process.env.NOMI_GATE_RUNNER), runGate: spawnGate, readWorktreeSnapshot: readGitSnapshot,
   })
   // 本机被拦留一条记录（CI 里不写；写不成只警告，退出码不变）。量具见 scripts/lib/blockEvents.mjs。
   if (exitCode !== 0) recordBlockEvent({ stage: 'gates', gates: failures.map((failure) => failure.name), durationMs: Date.now() - startedAt, cwd: repoRoot })

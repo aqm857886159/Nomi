@@ -2,6 +2,7 @@ import { ownPendingCanvasWrite, abandonPendingCanvasWrite } from '../../events/c
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
+import { tagNomiError } from '../../../../../electron/shared/nomiErrorCodes'
 import { deconstructionReading } from './deconstructionLifecycle'
 import { cancelDeconstruction, deconstructToShotTable, ensureDeconstructionShotTable, retryShot } from './factBridge'
 
@@ -73,6 +74,25 @@ describe('fact table engine bridge', () => {
       .toMatchObject({ status: 'failed', errorMessage: 'Unable to read video' })
     expect(await deconstructToShotTable(sourceId, originProject())).toBe(id)
     expect(useGenerationCanvasStore.getState().nodes.filter((node) => node.kind === 'shot_table')).toHaveLength(1)
+  })
+
+  it('报价变更只存旧版能读的错误码，别的入口不能跳过按钮，继续时带回看到的报价', async () => {
+    const sourceId = source()
+    const errorMessage = tagNomiError('price-changed', 'different wording')
+    bridge.deconstruct.mockRejectedValueOnce(new Error(errorMessage)).mockResolvedValueOnce(evidence)
+    const id = await deconstructToShotTable(sourceId, originProject())
+    const table = () => readShotTable(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.meta)
+    const meta = useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.meta
+    const persisted = JSON.parse(JSON.stringify(meta))
+    expect(persisted.shotTable.source).toMatchObject({ status: 'failed', errorMessage: expect.stringContaining(errorMessage) })
+    expect(persisted.shotTable.source).not.toHaveProperty('failureKind')
+    expect(readShotTable(persisted)?.source.failureKind).toBeUndefined()
+    await deconstructToShotTable(sourceId, originProject())
+    expect(bridge.deconstruct).toHaveBeenCalledTimes(1)
+    await deconstructToShotTable(sourceId, originProject(), undefined, 'visible-quote')
+    expect(bridge.deconstruct).toHaveBeenLastCalledWith(expect.objectContaining({ resumeQuoteId: 'visible-quote' }))
+    expect(table()?.source.status).toBe('ready')
+    expect(table()?.source.failureKind).toBeUndefined()
   })
 })
 

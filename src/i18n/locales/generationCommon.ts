@@ -1,6 +1,9 @@
 import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
 
 export const zhGenerationCommon = {
+  referenceRemoval: {
+    remove: '去掉这张',
+  },
   // 节点/素材的默认标题:用户没给名字时显示的那几个词(建节点、拖素材、粘贴网页图都用这一份)。
   defaultTitles: {
     referenceImage: '参考图片',
@@ -501,6 +504,8 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
+        reasonNamed: '找不到「{{name}}」的原图',
+        ambiguousNamed: '「{{name}}」对应不止一张原图',
         hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
@@ -542,6 +547,7 @@ export const zhGenerationCommon = {
       },
       submissionUnknown: {
         reason: '上一次没等到结果，可能扣费',
+        reason_noTaskId: '供应商收了单，但没给单号，可能已扣费',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
@@ -604,7 +610,7 @@ export const zhGenerationCommon = {
         detail: '这次生成结束时没有带回任何错误信息——这是 Nomi 这侧的缺口，不是你的操作问题。请用这张卡片上的「反馈此问题」把它发给我们，技术详情里是我们目前能拿到的全部线索。',
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
-      generationPriceChanged: '原报价已失效，这一镜没发。请在重试前查看新报价。',
+      generationPriceChanged: '价变了，这一镜没发',
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
       nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
@@ -1002,7 +1008,16 @@ export const zhGenerationCommon = {
     generationParameters: '生成参数',
     parameters: '参数',
     panel: '生成参数面板',
-    dropdownFallback: '{{from}} 已不可选，本次使用 {{to}}。',
+    dropdownFallback: '{{from}} 已不可选，本次可用 {{to}}。',
+    adjustBeforeSend: '{{from}} 已不可选。请先改为 {{to}}，或另选一档，再生成。',
+    chooseBeforeSend: '这个选项已不可用。请重新选择后再生成。',
+    originalNeedsVideo: '要保留原声，请添加参考视频。也可以选择「自动」生成新声音。',
+    durationLimit: '{{resolution}} 最长 {{to}} 秒，原来是 {{from}} 秒。',
+    durationReduced: '{{resolution}} 最长 {{to}} 秒，已将 {{from}} 秒调为 {{to}} 秒。',
+    unavailableValue: '{{label}}的原值 {{from}} 已不可用。',
+    adjustedValue: '{{label}}已从 {{from}} 调为 {{to}}。',
+    secondsValue: '{{value}} 秒',
+    useValue: '改为 {{value}}',
     // 底栏「高级设置」：五类不常改的参数（种子、水印、输出格式、提交前内容审核、返回尾帧）住这里（2026-11-14 用户定稿）。
     advanced: '高级设置',
     // 名字旁 ⓘ 的说明：它是干什么的 + 什么时候会想动它（只给光看名字不知道干什么的那几个）。
@@ -1299,16 +1314,15 @@ export const zhGenerationCommon = {
       catalogPartialSelection: '参数还没选全，按已选的参数估。',
       // 键上那一句：数带单位，前面写「约 / 最多 / 至少」（12-27 起不画硬币）。
       amount: { credits: '{{value}} 积分', about: '约 {{amount}}', atMost: '最多 {{amount}}', atLeast: '至少 {{amount}}' },
-      creditsPill: '{{value}} 点',
-      creditsEstimate: '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。',
-      creditsOutputEstimate: '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。',
-      creditsUpperBound: '最多约 {{value}} 点。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
+      creditsEstimate: '这次约 {{amount}}。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。',
+      creditsOutputEstimate: '仅输出约 {{amount}} · 实际按 token 结算，出完按{{vendor}}实际扣费记。',
+      creditsUpperBound: '最多约 {{amount}}。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
       // 「最多」按哪个上限估（契约 UpperBoundBasis 一种一条）：{{bound}} 估的依据、{{settle}} 实际按什么结算。
       upperBoundBasis: {
         layers: { bound: '层数上限', settle: '拆出的层数' },
         autoDuration: { bound: '自动时长的最长 {{seconds}} 秒', settle: '模型选的时长' },
       },
-      creditsLowerBound: '至少约 {{value}} 点。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。',
+      creditsLowerBound: '至少约 {{amount}}。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。',
       creditsUsdConversion: '按换算口径（{{date}}）约 {{usd}}。',
       vendorFallback: '当前供应商',
       durationDouble: '超过 {{after}} 秒整条按双倍计。',
@@ -2258,6 +2272,7 @@ export const zhGenerationCommon = {
     referenceTooShort: '{{media}}至少需要 {{seconds}} 秒，请换一段更长的素材。',
     referenceTooLong: '每段{{media}}不能超过 {{seconds}} 秒，请先裁短。',
     referenceTotalTooLong: '{{media}}合计不能超过 {{seconds}} 秒，请裁短或移除部分素材。',
+    referenceDurationConflict: '{{media}}的时长记录不一致。请重新导入原件后再试。',
     unsupportedNodeKind: '暂不支持「{{kind}}」类型节点的生成',
     upstreamFailed: '上游「{{title}}」本批生成失败,本节点未执行',
     relayFrameFailed: '视频接力抽帧失败',
@@ -2282,6 +2297,9 @@ type TranslationShape<T> = {
 }
 
 export const enGenerationCommon = {
+  referenceRemoval: {
+    remove: 'Remove',
+  },
   defaultTitles: {
     referenceImage: 'Reference image',
     referenceVideo: 'Reference video',
@@ -2770,6 +2788,8 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
+        reasonNamed: 'Can’t find the original of “{{name}}”',
+        ambiguousNamed: '“{{name}}” matches more than one original',
         hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
@@ -2813,6 +2833,7 @@ export const enGenerationCommon = {
       },
       submissionUnknown: {
         reason: 'No reply. You may have been charged.',
+        reason_noTaskId: 'The provider accepted this but gave no job ID. You may have been charged.',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
@@ -2867,7 +2888,7 @@ export const enGenerationCommon = {
         detail: "This generation ended without carrying back any error information - that is a gap on Nomi's side, not something you did. Use \"Report this problem\" on this card to send it to us; the technical details hold everything we currently have.",
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
-      generationPriceChanged: 'The estimate expired. This shot wasn’t sent. Check the new estimate before retrying.',
+      generationPriceChanged: 'The estimate changed, so this shot wasn’t sent',
       storyboardContentChanged: 'This shot changed, so it was not submitted',
       nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
@@ -3249,7 +3270,16 @@ export const enGenerationCommon = {
     generationParameters: 'Generation parameters',
     parameters: 'Parameters',
     panel: 'Generation parameters panel',
-    dropdownFallback: '{{from}} is unavailable. This generation uses {{to}}.',
+    dropdownFallback: '{{from}} is unavailable. You can use {{to}}.',
+    adjustBeforeSend: '{{from}} is unavailable. Choose {{to}} or another available value before generating.',
+    chooseBeforeSend: 'This option is unavailable. Choose another value before generating.',
+    originalNeedsVideo: 'Add a reference video to keep its audio, or choose Auto to generate new audio.',
+    durationLimit: '{{resolution}} allows up to {{to}} s. You saved {{from}} s.',
+    durationReduced: 'Shortened from {{from}} s to {{to}} s, the {{resolution}} limit.',
+    unavailableValue: '{{label}} can no longer be set to {{from}}.',
+    adjustedValue: '{{label}} changed from {{from}} to {{to}}.',
+    secondsValue: '{{value}} s',
+    useValue: 'Use {{value}}',
     advanced: 'Advanced settings',
     help: {
       seed: 'The same seed with the same prompt and settings gives nearly the same result. Fill it in to make small changes to a version you like; leave it empty for a random result each time.',
@@ -3525,15 +3555,14 @@ export const enGenerationCommon = {
       catalogEstimate: 'About {{value}} credits this time, from the price you set in the model catalog. Recorded at the actual charge once done.',
       catalogPartialSelection: 'Not every option is chosen yet; estimated from the ones you picked.',
       amount: { credits: '{{value}} credits', about: 'about {{amount}}', atMost: 'up to {{amount}}', atLeast: 'at least {{amount}}' },
-      creditsPill: '{{value}} credits',
-      creditsEstimate: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.',
-      creditsOutputEstimate: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.',
-      creditsUpperBound: 'At most about {{value}} credits. Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.',
+      creditsEstimate: 'About {{amount}} this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.',
+      creditsOutputEstimate: 'Output estimate {{amount}} · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.',
+      creditsUpperBound: 'At most about {{amount}}. Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.',
       upperBoundBasis: {
         layers: { bound: 'the layer limit', settle: 'the layers actually split out' },
         autoDuration: { bound: 'the longest {{seconds}} s of auto duration', settle: 'the duration the model picks' },
       },
-      creditsLowerBound: 'At least about {{value}} credits. The price list covers the output only; reference media are billed on top. Recorded at the actual {{vendor}} charge once done.',
+      creditsLowerBound: 'At least about {{amount}}. The price list covers the output only; reference media are billed on top. Recorded at the actual {{vendor}} charge once done.',
       creditsUsdConversion: 'About {{usd}} at the {{date}} conversion rate.',
       vendorFallback: 'the vendor',
       durationDouble: 'Clips over {{after}} s are billed at 2× for the entire clip.',
@@ -4480,6 +4509,7 @@ export const enGenerationCommon = {
     referenceTooShort: '{{media}} must be at least {{seconds}} seconds long. Choose a longer clip.',
     referenceTooLong: '{{media}} exceeds {{seconds}} seconds. Trim the clip before submitting.',
     referenceTotalTooLong: '{{media}} exceeds {{seconds}} seconds in total. Trim or remove some clips.',
+    referenceDurationConflict: 'The saved durations for {{media}} disagree. Re-import the original and try again.',
     unsupportedNodeKind: 'Generation isn\'t supported for "{{kind}}" nodes yet',
     upstreamFailed: 'Upstream "{{title}}" failed in this batch, so this node was not run',
     relayFrameFailed: 'Couldn\'t extract the last frame for video relay',

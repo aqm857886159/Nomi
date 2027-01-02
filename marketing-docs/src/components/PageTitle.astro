@@ -1,0 +1,11 @@
+---
+// 标题下面一行下载入口：手机上看教程，顶栏没有下载按钮，看完一篇也找不到。地址和菜单里那个下载一样。
+import Default from '@astrojs/starlight/components/PageTitle.astro'
+import { localizedPath } from '../../../scripts/marketing/routes.mjs'
+
+const locale = Astro.locals.starlightRoute.lang
+const label = { 'zh-CN': '还没装？免费下载 Nomi', en: 'Not installed yet? Download Nomi for free', ja: '未インストールなら、Nomi を無料ダウンロード' }[locale]
+---
+
+<Default />
+<p class="nomi-get"><a href={`${localizedPath(locale, '/')}?download=1`}>{label}</a></p>

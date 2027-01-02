@@ -24,10 +24,13 @@ export const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: strin
 
 async function readManifestOrMigrateLegacyAsync(
   rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
-): Promise<WorkspaceProjectRecordV2 | null> {
-  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
-    ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
-  return manifest ?? migrateLegacyProjectFolderAsync(rootPath);
+): Promise<WorkspaceReadRecord | null> {
+  const manifest = await readWorkspaceManifestSnapshotAsync(rootPath);
+  if (manifest) return manifest;
+  if (hasEverHadManifest(rootPath)) {
+    return readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
+  }
+  return migrateLegacyProjectFolderAsync(rootPath, { settingsRoot: registered.settingsRoot, projectId: registered.projectId });
 }
 
 export async function readWorkspaceProjectAsync(
@@ -55,12 +58,18 @@ export async function readWorkspaceProjectAsync(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
+  const opened = verifiedOpenedInstance(instance, manifest.nativeDirectoryInstance);
   const record = openedRecord(manifest, rootPath, phase);
-  return openedInDirectory(record, instance, instance && await nativeDirectoryInstanceAsync(rootPath));
+  return openedInDirectory(record, opened, opened && await nativeDirectoryInstanceAsync(rootPath));
 }
 
 // 仅本次展示的目录凭据，不进入清单、备份或位置表。
 export type WorkspaceReadRecord = WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string };
+
+export function verifiedOpenedInstance(before: string | undefined, migrated: string | undefined): string | undefined {
+  if (before && migrated !== undefined && before !== migrated) throw new Error("project_binding_stale");
+  return before ?? migrated;
+}
 
 // 目录凭据只交给本机读者。项目归一化后再附加，避免写进随项目同步的清单。
 export function openedInDirectory(record: WorkspaceProjectRecordV2, instance: string | undefined, current: string | undefined): WorkspaceReadRecord {

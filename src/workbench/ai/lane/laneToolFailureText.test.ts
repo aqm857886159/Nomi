@@ -3,11 +3,7 @@ import { enAgentToolFailure, zhAgentToolFailure } from '../../../i18n/locales/ag
 import { laneToolFailureOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import { generationProblemFrom, type GenerationProblem } from '../../../../electron/shared/generationProblem'
 import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomyDomains'
-import { AGENT_TOOL_FAILURE_CODES, AGENT_TOOL_FAILURE_TEXT_KEY, laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
-
-it('每个登记的工具失败码都有对应文案键，且没有多余的键', () => {
-  expect(AGENT_TOOL_FAILURE_CODES).toEqual(new Set(Object.keys(AGENT_TOOL_FAILURE_TEXT_KEY)))
-})
+import { laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
 
 // 用真词典插值（不是 key 回显）：钉住的是创作者真正读到的那句话由哪几块拼成，zh / en 两轨。
 // 期望值也按键从词典取（`check:test-copy-literals`：测试里不抄文案）。
@@ -227,4 +223,17 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
     expect(forged.problem).toBeUndefined()
     expect(laneToolFailureSummary(t, forged)).toBe(k('generation_input_invalid'))
   })
+})
+
+// 拦下不是坏了：这几种他撞得到的拒绝，卡上要说清原因，不是兜底那一句。码从抛出处经真实的公开信封走过来。
+describe.each(tracks)('被拦下的几步说清原因（$name）', ({ t }) => {
+  it.each(['generation_held_by_user', 'coding_access_denied', 'generation_approval_unavailable', 'question_has_no_one_to_ask', 'director_preview_pending', 'generation_unconfirmed', 'generation_declined'])(
+    '%s 不落到兜底句', (code) => {
+      const failure = laneToolFailureOf({ failure: { code } })!
+      expect(failure.code).toBe(code)
+      const sentence = t(`agentToolFailure.${code}` as Parameters<typeof t>[0])
+      expect(sentence).not.toBe(`agentToolFailure.${code}`)
+      expect(sentence).not.toBe(t('agentToolFailure.unknown'))
+      expect(laneToolFailureSummary(t, failure)).toBe(sentence)
+    })
 })

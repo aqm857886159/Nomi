@@ -9,7 +9,9 @@ import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
-import { referenceDurationIssue } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
+import { referenceDurationIssue, type ReferenceCounts } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { measureDuration } from '../../../media/measuredReferenceDurations'
 import {
   type TaskKind,
   type TaskRequestDto,
@@ -21,12 +23,12 @@ import {
 } from '../../api/taskApi'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
-import { resolveGenerationReferences } from './generationReferenceResolver'
+import { referenceAssetsForRequest, resolveGenerationReferences } from './generationReferenceResolver'
 import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import { narrateFailureText, narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
-import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, sentReferenceSlots, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
+import { buildArchetypeInputParams, currentArchetypeVariant, projectModeParameters, orderedSentMediaReferenceUrls, sendArchetypeMode, sentReferenceCounts, sentReferenceSlots, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
 import { attachmentTaskInput } from '../nodes/controls/archetypeModePresentation'
 import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
@@ -46,6 +48,7 @@ import {
   selectedVendor,
   uniqueStrings,
 } from './catalogTaskResolve'
+import { catalogReferenceSelection, projectReferenceFields, resolveReferenceFields, type CatalogReferenceSelection } from './catalogReferenceSelection'
 import { promptRequiredForNode } from './promptRequirement'
 import { normalizeCatalogTaskResults, type GenerationNodeResults } from './catalogTaskResultParse'
 import { landTaskResults } from './landTaskResults'
@@ -69,13 +72,17 @@ import { waitForCatalogTaskResult } from './catalogTaskPolling'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import { isLocalTaskJobId } from '../../../../electron/shared/contracts/localTaskJobId'
 import { collectLocalAssetUrls, resultUrl } from './referenceUrl'
+import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
+import { mapReferenceMentions } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { readParameterReferenceContract } from '../../../../electron/catalog/parameterReferenceContract'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
-import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
+import { effectiveModeParams, type ModeParamsSelection } from '../../../../electron/shared/modelArchetypes/modeParams'
 import { SAMPLE_FINAL_MODE_ID, sampleSourceTaskId } from '../../../../electron/shared/videoCapabilities/sampleMode'
 import { sampleByTaskId } from '../model/sampleFacts'
 import { modelText } from '../../ai/systemPrompt/modelText'
 import { withRegionPaint } from '../regionEdit/regionEdit'
+import { referenceBarName } from '../nodes/referencePicture'
+import { referencePictureRef } from '../../../../electron/shared/referenceFailure'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
 // catalogTaskResultParse（raw/asset/failure/provenance 解析），但 catalogTaskActions
@@ -134,10 +141,10 @@ function parameterReferenceInputs(
 }
 
 function buildReferenceExtras(
-  meta: Record<string, unknown>,
-  references: Partial<ResolvedGenerationReferences>,
+  selection: CatalogReferenceSelection,
   sendMode: { archetype: ModelArchetype; mode: ArchetypeMode } | null,
 ): { referenceExtras: Record<string, unknown>; promptReferences: PromptReference[] | string[] } {
+  const { meta, references } = selection
   const parameterInputs = parameterReferenceInputs(meta, references)
   const withParameterInputs = (derived: Record<string, unknown>) => comfyParameterContract(meta)
     ? { ...derived, ...parameterInputs }
@@ -194,6 +201,7 @@ function buildReferenceExtras(
           referenceTooShort: 'generationCommon.runner.referenceTooShort',
           referenceTooLong: 'generationCommon.runner.referenceTooLong',
           referenceTotalTooLong: 'generationCommon.runner.referenceTotalTooLong',
+          referenceDurationConflict: 'generationCommon.runner.referenceDurationConflict',
         } as const
         throw new Error(i18n.t(message[issue.kind], params))
       }
@@ -298,13 +306,13 @@ function buildSampleFinalRequest(
     || sampleSourceTaskId(node.meta) !== sampleFinal.draftTaskId || node.meta?.resolution !== sampleFinal.resolution) {
     throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
   }
-  // 普通下拉框能回默认档，已选定要花钱的成片不能。
+  // 已选定要花钱的成片不能换档。
   if (!source.archetype.sampleOf.spec.finalResolutions.includes(sampleFinal.resolution)) {
     throw new Error(i18n.t('generationCommon.sample.unavailable'))
   }
   const selection = { archetype, modeId: final.id }
   const stored = { draft_task_id: sampleFinal.draftTaskId, resolution: sampleFinal.resolution }
-  const params = fixDropdownsBeforeSend(selection, effectiveModeParams({ ...selection, stored }).params)
+  const params = requestParameters(selection, stored, 'submit')
   return {
     vendor,
     request: {
@@ -324,19 +332,31 @@ function buildSampleFinalRequest(
   }
 }
 
-export function buildCatalogTaskRequest(
-  node: GenerationCanvasNode,
-  options: CatalogTaskActionOptions = {},
-): { vendor: string; request: TaskRequestDto; outputCount?: number } {
-  if (options.sampleFinal) return buildSampleFinalRequest(node, options.sampleFinal)
-  if (options.regionEdit) {
-    // 改一块 = 一次普通的改图请求 + 一张圈图。模型已经不收这张圈图（目录变了、换了家）就不发：发出去会变成没带圈的整张重画。
-    const { regionEdit, ...rest } = options
-    if (resolveTaskArchetype(parameterContractRequestMeta(node.meta || {}))?.regionEdit?.key !== regionEdit.paint.key) throw new Error(i18n.t('generationCommon.regionEdit.wholeOnly'))
-    const built = buildCatalogTaskRequest(node, rest)
-    return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
+function requestParameters(
+  selection: ModeParamsSelection, stored: Record<string, unknown>, purpose: 'price' | 'submit', counts?: ReferenceCounts,
+) {
+  const effective = effectiveModeParams({ ...selection, stored }).params
+  const { params, invalid, unavailable } = projectModeParameters(selection, effective, counts)
+  if (unavailable) throw new Error(i18n.t('generationCommon.parameters.chooseBeforeSend'))
+  // 自动时长不是负一秒。保留该信号给计价方核对，只有声明了自动档才允许按上限估价。
+  if (purpose === 'price' && admitNumber(effective.duration) === -1) return { ...params, duration: -1 }
+  if (purpose === 'submit' && invalid && stored[invalid.key] != null) {
+    if (invalid.to === undefined) throw new Error(i18n.t('generationCommon.parameters.chooseBeforeSend'))
+    throw new Error(i18n.t('generationCommon.parameters.adjustBeforeSend', { from: String(invalid.from), to: String(invalid.to) }))
   }
-  // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
+  return params
+}
+
+export function buildCatalogTaskRequest(node: GenerationCanvasNode, options: CatalogTaskActionOptions = {}) {
+  return catalogRequest(node, options, 'submit')
+}
+
+/** 只为报价预演可选档位。提交入口始终重新读原值，旧项目未确认的建议不能进入创建。 */
+export function projectCatalogPrice(node: GenerationCanvasNode, options: CatalogTaskActionOptions) {
+  return catalogRequest(node, options, 'price')
+}
+
+function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActionOptions, purpose: 'price' | 'submit') {
   if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) {
     throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
   }
@@ -344,10 +364,12 @@ export function buildCatalogTaskRequest(
   if (!vendor) throw new Error(i18n.t('generationCommon.runner.vendorRequired'))
   const modelKey = selectedModelKey(node)
   if (!modelKey) throw new Error(i18n.t('generationCommon.runner.modelRequired'))
+  const rawReferences = options.references || {}
+  const assets = referenceAssetsForRequest(node, rawReferences, options.referenceContext)
   const rawPrompt = asTrimmedString(node.prompt)
   // 需不需要提示词按模型派生（promptRequirement 单源）：处理类 ComfyUI 工作流（去背景/超分/补帧）
   // 本就没有提示词槽，此前这里无条件抛一句英文 'prompt is required' 把整类工作流堵死。
-  const references = options.references || {}
+  const references = rawReferences
   if (!rawPrompt && promptRequiredForNode(node, vendor, references)) throw new Error(i18n.t('generationCommon.runner.promptRequired'))
 
   const kind = resolveTaskKind(node, references)
@@ -364,18 +386,37 @@ export function buildCatalogTaskRequest(
   // 旧节点的「先放一边」按节点**记着的**方式判（readParkedReferences 读 archetype.modeId）。下面要把这次真发的方式写进
   // archetype.modeId，所以先把参考落成规范形（先放一边的记进列表），再换 modeId——否则旧首尾帧节点按全能参考发时，
   // 旧界面看不见的残留参考图被发出去、看得见的首帧反而不发（2026-11-12 方式现算后，参考行和请求两边对不上）。
-  const listMeta = sendMode ? normalizeReferenceListMeta(rawMeta, sendMode.mode) ?? rawMeta : rawMeta
+  const normalized = sendMode ? normalizeReferenceListMeta(rawMeta, sendMode.mode) : null
+  const savedListMeta = normalized && hasIndexedStoryboardFrames(rawMeta) && Array.isArray(rawMeta.referenceImageUrls)
+    ? { ...normalized, referenceImageUrls: rawMeta.referenceImageUrls }
+    : normalized ?? rawMeta
+  const graph = options.referenceContext
+  const selection = catalogReferenceSelection(assets, savedListMeta, rawReferences, {
+    nodeId: node.id,
+    name: (address: string) => referenceBarName(node, graph?.nodes ?? [node], graph?.edges ?? [], referencePictureRef(address)) ?? undefined,
+  })
+  // 约价是同步的：这里先开量，量到了约价自己重算；提交那条路在造请求前等它量完。
+  selection.disputed.forEach(item => void measureDuration(item))
+  const listMeta = selection.meta
   const modeSelection = sendMode
     ? { archetype: sendMode.archetype, variantId: currentArchetypeVariant(sendMode.archetype, listMeta)?.id, modeId: sendMode.mode.id }
     : null
+  const counts = sendMode ? sentReferenceCounts(listMeta, sendMode.mode, selection.references) : {}
   const meta = modeSelection
     ? {
-      ...fixDropdownsBeforeSend(modeSelection, effectiveModeParams({ ...modeSelection, stored: listMeta }).params),
+      ...requestParameters(modeSelection, listMeta, purpose, counts),
       archetype: { ...(rawMeta.archetype as object), id: modeSelection.archetype.id, modeId: modeSelection.modeId },
     }
-    : rawMeta
-  const { referenceExtras, promptReferences } = buildReferenceExtras(meta, references, sendMode)
-  const prompt = projectPromptForSend(rawPrompt, promptReferences)
+    : listMeta
+  const { referenceExtras, promptReferences } = buildReferenceExtras({ ...selection, meta }, sendMode)
+  // Materialize only the projected inputs. Parked or replaced previews never reach this step.
+  const parameterKeys = readParameterReferenceSlots(meta).map(slot => slot.key)
+  const finalMeta = resolveReferenceFields({ ...meta, ...referenceExtras }, parameterKeys, selection.resolve)
+  const exactParameterInputs = comfyParameterContract(meta)
+    ? projectReferenceFields(parameterReferenceInputs(meta, selection.references), parameterKeys, selection.resolve)
+    : {}
+  const boundPrompt = mapReferenceMentions(rawPrompt, selection.bindMention)
+  const prompt = projectPromptForSend(boundPrompt, promptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
   // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。
   const stagingPositions = references.stagingCharacterPositions?.filter(Boolean).join('；')
@@ -388,6 +429,24 @@ export function buildCatalogTaskRequest(
   // only to this submission so a retry fixes the flagged axis without rewriting the storyboard.
   const promptSuffix = asTrimmedString(options.promptSuffix)
   const finalPrompt = promptSuffix ? `${renderedPrompt}\n\n${promptSuffix}` : renderedPrompt
+  // 请求里字段的先后不变（节点自己的在前、参考的跟在提交字段后面）：同一份内容换个顺序，请求指纹就变了。
+  const ordered = (keys: object) => Object.fromEntries(Object.keys(keys).map(key => [key, finalMeta[key]]))
+  return { vendor, modelKey, kind, meta: ordered(meta), referenceExtras: ordered(referenceExtras), sendMode, finalPrompt, exactParameterInputs }
+}
+
+function catalogRequest(
+  node: GenerationCanvasNode, options: CatalogTaskActionOptions, purpose: 'price' | 'submit',
+): { vendor: string; request: TaskRequestDto; outputCount?: number } {
+  if (options.sampleFinal) return buildSampleFinalRequest(node, options.sampleFinal)
+  if (options.regionEdit) {
+    // 改一块 = 一次普通的改图请求 + 一张圈图。模型已经不收这张圈图（目录变了、换了家）就不发：发出去会变成没带圈的整张重画。
+    const { regionEdit, ...rest } = options
+    if (resolveTaskArchetype(parameterContractRequestMeta(node.meta || {}))?.regionEdit?.key !== regionEdit.paint.key) throw new Error(i18n.t('generationCommon.regionEdit.wholeOnly'))
+    const built = catalogRequest(node, rest, purpose)
+    return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
+  }
+  // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
+  const { vendor, modelKey, kind, meta, referenceExtras, sendMode, finalPrompt, exactParameterInputs } = catalogTaskInputs(node, options, purpose)
   const width = asFiniteNumber(meta.width)
   const height = asFiniteNumber(meta.height)
   const steps = asFiniteNumber(meta.steps)
@@ -433,14 +492,11 @@ export function buildCatalogTaskRequest(
   }
   delete extras.storyboardFrameOrder
   const activeAssetUrls = Array.from(collectLocalAssetUrls(extras))
-  const exactParameterInputs = comfyParameterContract(meta)
-    ? parameterReferenceInputs(meta, references)
-    : {}
 
   // The confirmation counts only output controls declared by the resolved image mode,
   // plus batch upscale / unmapped custom models via the shared canonical request counter.
-  const outputCountControl = sendArchetype?.kind === 'image'
-    ? sendMode?.mode.params.find(param => (OUTPUT_COUNT_KEYS as readonly string[]).includes(param.key))
+  const outputCountControl = sendMode?.archetype.kind === 'image'
+    ? sendMode.mode.params.find(param => (OUTPUT_COUNT_KEYS as readonly string[]).includes(param.key))
     : undefined
   const builtRequest: TaskRequestDto = {
     kind,
@@ -531,8 +587,17 @@ export async function prepareCatalogTaskRequest(
       // Generic image parameters can inherit explicit first_frame edges; video parameters keep the original clip.
       if (slot.mediaKind !== 'video' && references.parameterReferenceUrls?.[slot.key] === videoUrl) {
         references.parameterReferenceUrls[slot.key] = references.firstFrameUrl || null
+        const ids = { ...references.parameterReferenceAssetIds }
+        if (references.firstFrameAssetId) ids[slot.key] = references.firstFrameAssetId
+        else delete ids[slot.key]
+        references.parameterReferenceAssetIds = ids
       }
     }
+  }
+  // 时长记录对不上的那几段先量一遍，下面造请求读量到的数。
+  if (references) {
+    const assets = referenceAssetsForRequest(executableNode, references, options.referenceContext)
+    await within(Promise.all(catalogReferenceSelection(assets, executableNode.meta ?? {}, references).disputed.map(measureDuration)))
   }
   const { vendor, request } = buildCatalogTaskRequest(executableNode, currentOptions)
   return { executableNode, vendor, request }

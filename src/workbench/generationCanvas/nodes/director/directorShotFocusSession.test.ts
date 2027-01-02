@@ -8,7 +8,7 @@ import { directorPlanRevision, canonicalDirectorPlan } from '../../../../../elec
 import { parseDirectorPlan } from '../../../../../electron/shared/director/directorPlanSchema'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { generationCanvasTools } from '../../agent/generationCanvasTools'
-import { readDirectorShotFocus, registerDirectorSession, subscribeDirectorShotFocus, writeExternalDirectorProject } from './directorSessionRegistry'
+import { readDirectorShotFocus, registerDirectorSession, subscribeDirectorShotFocus, replaceDirectorProject } from './directorSessionRegistry'
 import { createEditorShotFocusSession } from './directorShotFocusSession'
 import { compileDirectorPlan } from './model/compiler/directorPlanCompiler'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY, DIRECTOR_PROJECT_META_KEY } from './model/directorNodeMeta'
@@ -95,7 +95,7 @@ describe('镜头焦点会话', () => {
     clickCard('close')
     store.getState().setTimelineContext({ currentTime: 3 })
     const raw = useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId)?.meta?.[DIRECTOR_PROJECT_META_KEY]
-    expect(writeExternalDirectorProject(nodeId, JSON.parse(JSON.stringify(raw)))).toBe(true)
+    replaceDirectorProject(nodeId, JSON.parse(JSON.stringify(raw)), {})
     expect(store.getState().selection.cameraId).toBe('shot:close/camera')
     expect(store.getState().timeline.currentTime).toBe(3)
     expect(readDirectorShotFocus()?.shots.map((shot) => shot.index)).toEqual([2])

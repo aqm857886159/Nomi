@@ -83,7 +83,7 @@ it("reads once per approved send, live poll, batch quote and separate post-confi
   const lines = Array.from({ length: 30 }, (_, i): AppBatchLine => {
     const key = "shot-" + (i + 1);
     const token = awaitedMediaToken(key + "-frame-0", "image");
-    return { key, role: "vision", vendorKey, modelKey: vision, approved: {
+    return { key, intentId: key, role: "vision", vendorKey, modelKey: vision, approved: {
       requests: [{ kind: "image_to_prompt", prompt: key, extras: { projectId, modelKey: vision, referenceImages: [token] } }],
       awaits: [{ token, from: key, gives: "frame" }],
     } };
