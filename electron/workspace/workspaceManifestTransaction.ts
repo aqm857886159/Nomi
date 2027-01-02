@@ -6,11 +6,11 @@ import path from "node:path";
 import { WorkspaceImageWrite, createImageChecks, prepareEmbeddedImages, type ImageChecks } from "./workspaceEmbeddedImages";
 import { assetIdentityOf } from "../assets/assetReferenceIdentity";
 import { publishStagedFile, StagedPublishChangedError, type StagedPublishPhase, type PublishStagedFileOptions } from "../assets/publishStagedFile";
-import { createLegacyManifestPublication, legacyJsonFingerprint, legacyReservationStamp, type LegacyDraftProof } from "./legacyManifestPublication";
+import { createLegacyManifestPublication, legacyReservationStamp, type LegacyDraftProof } from "./legacyManifestPublication";
 import { sameFileIdentity } from "../fileIdentity";
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { type WorkspacePublicationKind, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
-import { assertInsideWorkspace, workspaceProjectBackupFile, workspaceProjectFile, workspaceFileStamp } from "./workspacePaths";
+import { assertInsideWorkspace, legacyJsonFingerprint, workspaceProjectBackupFile, workspaceProjectFile, workspaceFileStamp } from "./workspacePaths";
 import { parseWorkspaceConflict, retainWorkspaceConflict, workspaceConflictCopies, workspaceFingerprint } from "./workspaceSync";
 import {
   acquireWorkspaceManifestLock,

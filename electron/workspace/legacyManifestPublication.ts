@@ -1,11 +1,10 @@
-import crypto from "node:crypto";
 import type fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import pLimit from "p-limit";
 import { lstatIfPresentAsync } from "../fileIdentity";
 import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
-import { workspaceFileStamp } from "./workspacePaths";
+import { legacyJsonFingerprint, workspaceFileStamp } from "./workspacePaths";
 import { hasActiveWorkspaceSyncBaselineAsync, trackWorkspaceBaselineWrite } from "./workspaceSyncBaseline";
 
 const LEGACY_MIGRATIONS_SCHEMA_VERSION = 1;
@@ -133,10 +132,6 @@ export type LegacyDraftProof = {
 export function legacyReservationStamp(stat: fs.BigIntStats | undefined) {
   if (!stat?.isFile() || stat.size !== 0n || stat.nlink !== 1n || !stat.ino || !stat.dev || stat.birthtimeNs <= 0n) return;
   return `${workspaceFileStamp(stat)}:${stat.birthtimeNs}`;
-}
-
-export function legacyJsonFingerprint(value: unknown): string {
-  return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
 /** 首次迁移以完整正本为提交点。先保留根稿的决定权，提交后才补备份；已有项目的保存顺序不变。 */

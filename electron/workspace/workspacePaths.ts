@@ -241,6 +241,10 @@ export async function nativeDirectoryInstanceAsync(root: string) {
   catch { return undefined; }
 }
 
+export function legacyJsonFingerprint(value: unknown): string {
+  return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
 /** 显式打开的整目录链接可以绑定目标实体。同步基线仍只授予原生目录身份。 */
 export async function openedWorkspaceDirectoryInstance(rootPath: string) {
   const instance = await nativeDirectoryInstanceAsync(rootPath);

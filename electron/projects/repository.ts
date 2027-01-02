@@ -33,7 +33,7 @@ import {
   removeWorkspaceReference,
 } from "../workspace/workspaceRegistry";
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
-import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
+import { assertUserOwnedLocation, isPathInside } from "../workspace/workspaceLocationPolicy";
 import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
 import { resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir, workspaceProjectFile } from "../workspace/workspacePaths";
 import { projectNameAfterSave } from "../shared/projectNaming";
@@ -494,7 +494,7 @@ async function unbindProject(id: string): Promise<{ id: string; deleted: false }
   const workspaceDir = folder?.rootPath;
   if (registered || pending) await removeWorkspaceReference(deps.settingsRoot, id, undefined, { observed: registered });
   if (renamed && !findRecentWorkspace(deps.settingsRoot, id)) await suppressLegacyProjectRediscovery(renamed.rootPath, renamed.instance);
-  const insideDefaultRoot = workspaceDir !== undefined && path.resolve(workspaceDir).startsWith(`${path.resolve(deps.defaultProjectsRoot)}${path.sep}`);
+  const insideDefaultRoot = workspaceDir !== undefined && isPathInside(deps.defaultProjectsRoot, workspaceDir);
   if (workspaceDir && !findRecentWorkspace(deps.settingsRoot, id) && (insideDefaultRoot || fs.existsSync(path.join(workspaceDir, PROJECT_FILE)))) {
     await suppressLegacyProjectRediscovery(workspaceDir, undefined, folder?.draftInstance);
   }

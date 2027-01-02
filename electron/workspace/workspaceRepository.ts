@@ -9,12 +9,11 @@ import { creationSnapshot, type WorkspaceCreation } from "./workspaceRegistryOri
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
 import {
-  listWorkspaceProjects,
   openedInDirectory,
   readManifestByPath,
   readWorkspaceProject,
   readWorkspaceProjectAsync,
-  WORKSPACE_LIST_IO_CONCURRENCY,
+  readWorkspaceProjectSummary,
   type WorkspaceProjectSummary,
   type WorkspaceReadRecord,
   type WorkspaceRepositoryDeps,
@@ -45,6 +44,7 @@ import {
   findRecentWorkspace,
   findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
+  listRecentWorkspacesAsync,
   registeredProjectNames,
   readWorkspaceFolderProjectId,
   removeWorkspaceReference,
@@ -69,13 +69,36 @@ import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 import type { WorkspaceProjectDiagnostic } from "../shared/contracts/projectDiagnostic";
 
 export {
-  listWorkspaceProjects,
   readWorkspaceProject,
   readWorkspaceProjectAsync,
-  WORKSPACE_LIST_IO_CONCURRENCY,
-  type WorkspaceProjectSummary,
   type WorkspaceRepositoryDeps,
 };
+
+/**
+ * 项目库一次列举里，同时在飞的盘读个数上限（线程池默认 4 个线程，再多只是排队、还会和别的读盘抢）。
+ * @internal 只给测试用
+ */
+export const WORKSPACE_LIST_IO_CONCURRENCY = 6;
+
+/**
+ * 列出全部已登记项目的摘要（项目库的唯一读面，**异步**：清单快照、文件夹在不在都走线程池，
+ * 限并发读，列举期间主进程事件循环照常转——此前是同步一口气扫完，41 个项目约占主进程 340–480ms，
+ * 保存 / 生成事件 / 别的 IPC 全在后面排队）。
+ * 列卡只读快照。内嵌媒体和旧版示例图片留到打开项目时迁移。
+ */
+export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Promise<WorkspaceProjectSummary[]> {
+  backfillWorkspaceOrigins(deps.settingsRoot, deps.defaultProjectsRoot);
+  const limit = pLimit(WORKSPACE_LIST_IO_CONCURRENCY);
+  const entries = await listRecentWorkspacesAsync(deps.settingsRoot, limit);
+  const summaries = await Promise.all(
+    entries.map((entry) => limit(() => readWorkspaceProjectSummary(entry, deps.settingsRoot))),
+  );
+  // 读面只给事实、不做展示上的取舍：所有登记过的项目都在（V-plibrary2 r3，用户 2026-10-22 拍板 B）。
+  // 项目库页面、全部项目素材、MCP 项目列表、工作流来源名、走查都读这一份，都默认「列表 = 所有登记过的项目」；
+  // 曾在这里藏「零编辑空白草稿」，刚新建、还没保存的项目就从 MCP 与走查的列表里消失了。
+  // 列表也不删任何东西（N1：回收挂在列举上会和排队中的保存并发，删掉用户刚保存的草稿）。
+  return summaries;
+}
 
 function readValidProjectRecord(filePath: string, projectId: string): WorkspaceProjectRecordV2 | null {
   if (!fs.existsSync(filePath)) return null;

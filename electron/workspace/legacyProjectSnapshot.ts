@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { lstatIfPresent, lstatIfPresentAsync, statIfPresent, statIfPresentAsync } from "../fileIdentity";
 import { readJsonFile } from "../jsonFile";
-import { legacyJsonFingerprint } from "./legacyManifestPublication";
+import { legacyJsonFingerprint } from "./workspacePaths";
 import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
