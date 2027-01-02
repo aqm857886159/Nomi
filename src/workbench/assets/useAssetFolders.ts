@@ -46,18 +46,31 @@ function makeFolderId(): string {
 
 export function useAssetFolders(projectId: string | null): UseAssetFoldersResult {
   const bridge = getDesktopBridge()
-  const available = Boolean(projectId && bridge?.assets?.foldersGet && bridge?.assets?.foldersSave)
+  const [readOnly, setReadOnly] = React.useState(false)
+  const available = Boolean(projectId && !readOnly && bridge?.assets?.foldersGet && bridge?.assets?.foldersSave)
   const [state, setState] = React.useState<DesktopAssetFoldersState>(EMPTY_FOLDERS_STATE)
 
   React.useEffect(() => {
     let cancelled = false
     setState(EMPTY_FOLDERS_STATE)
+    setReadOnly(false)
     if (!projectId || !bridge?.assets?.foldersGet) return undefined
     void bridge.assets.foldersGet({ projectId })
       .then((result) => {
-        if (!cancelled && result?.ok) setState(result.state)
+        if (cancelled) return
+        if (result?.ok) {
+          setState(result.state)
+          setReadOnly(false)
+        } else {
+          setReadOnly(true)
+          logRendererError('asset-folders-read-failed', result?.error ?? 'unknown')
+        }
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        if (cancelled) return
+        setReadOnly(true)
+        logRendererError('asset-folders-read-failed', error)
+      })
     return () => {
       cancelled = true
     }
@@ -67,15 +80,26 @@ export function useAssetFolders(projectId: string | null): UseAssetFoldersResult
 
   const persist = React.useCallback(
     (updater: (current: DesktopAssetFoldersState) => DesktopAssetFoldersState): void => {
+      if (readOnly) return
       setState((current) => {
         const next = updater(current)
         if (projectId && bridge?.assets?.foldersSave) {
-          void bridge.assets.foldersSave({ projectId, state: next }).catch(() => undefined)
+          void bridge.assets.foldersSave({ projectId, state: next })
+            .then((saved) => {
+              if (!saved?.ok) {
+                setState(current)
+                logRendererError('asset-folders-save-failed', saved?.error ?? 'unknown')
+              }
+            })
+            .catch((error: unknown) => {
+              setState(current)
+              logRendererError('asset-folders-save-failed', error)
+            })
         }
         return next
       })
     },
-    [bridge, projectId],
+    [bridge, projectId, readOnly],
   )
 
   const createFolder = React.useCallback((label: string): void => {
