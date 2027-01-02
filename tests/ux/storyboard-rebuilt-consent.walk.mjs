@@ -217,6 +217,7 @@ async function runScenario(scenario) {
       const allowedNodeIds = new Set([actorNode?.id, shotOneNode?.id].filter(Boolean))
       expect(runs.every(run => allowedNodeIds.has(run?.origin?.nodeId))).toBe(true)
       await switchWorkspace(win, 'creation')
+      await openStoryboardEditor(win, DESIGN)
       const row2 = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="2"]')
       await expect(row2).toBeVisible({ timeout })
       const send2 = row2.getByRole('button', { name: uiTextWith(locale, 'storyboardEditor.frame.generateAria', { index: 2 }) })
