@@ -276,6 +276,14 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/design/loadingMark.tsx",
+      "reason": "加载标记只借同一颗图形标，在各处表示「正在加载」，不是顶栏的品牌入口。"
+    },
+    {
+      "file": "src/devlab/nodeTimelineInteraction.tsx",
+      "reason": "画布与时间轴的调试页，不进用户界面。"
+    },
+    {
       "file": "src/ui/app-shell/shell/ShellHelpMenu.tsx",
       "reason": "顶栏右上问号入口复用顶栏图标按钮样式，由 HelpMenu 设计板独立覆盖。"
     },
