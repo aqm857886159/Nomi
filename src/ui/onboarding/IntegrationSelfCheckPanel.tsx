@@ -27,7 +27,7 @@ type Props = {
   onBack: (payload: SelfCheckBackPayload) => void
 }
 
-type FooterProps = {
+type ActionButtonsProps = {
   canStart: boolean
   busy: boolean
   backBusy: boolean
@@ -40,30 +40,19 @@ type FooterProps = {
   confirmRetry: boolean
   recoverOnly: boolean
   secondaryAction: { label: string; confirmRetry: boolean; recoverOnly: boolean } | null
-  onBack: () => void
   onStop: () => void
   onStart: (decision: { confirmRetry: boolean; recoverOnly: boolean }) => void
 }
 
-function SelfCheckFooter({
+function SelfCheckActionButtons({
   canStart, busy, backBusy, stopping, isRunning, canStop, canViewPrevious, previousOrigin,
-  actionLabel, confirmRetry, recoverOnly, secondaryAction, onBack, onStop, onStart,
-}: FooterProps): JSX.Element {
+  actionLabel, confirmRetry, recoverOnly, secondaryAction, onStop, onStart,
+}: ActionButtonsProps): JSX.Element {
   const { t } = useTranslation()
   const viewPreviousLabel = t('modelSetup.integrationComfyOpenResults')
   const actionDisabled = !canStart || busy || backBusy
   return (
-    <div className="flex justify-end gap-2">
-      <DesignButton
-        data-self-check-back
-        size="xs"
-        variant={canStart ? 'subtle' : 'filled'}
-        disabled={busy || backBusy}
-        loading={backBusy}
-        onClick={onBack}
-      >
-        {t('modelSetup.integrationSelfCheckBack')}
-      </DesignButton>
+    <>
       {canViewPrevious && previousOrigin && <IconActionButton
         data-self-check-view-previous
         aria-label={viewPreviousLabel}
@@ -98,7 +87,7 @@ function SelfCheckFooter({
       >
         {t(actionLabel)}
       </DesignButton>}
-    </div>
+    </>
   )
 }
 
@@ -279,23 +268,34 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       onBack={() => void backToSettings()}
       backDisabled={busy || backBusy}
       footer={
-        <SelfCheckFooter
-          canStart={canStart}
-          busy={busy}
-          backBusy={backBusy}
-          stopping={stopping}
-          isRunning={isRunning}
-          canStop={Boolean(bridge?.onboarding?.integrationSessionStopComfySelfCheck)}
-          canViewPrevious={canViewPrevious}
-          previousOrigin={previousOrigin}
-          actionLabel={actionLabel}
-          confirmRetry={confirmRetry}
-          recoverOnly={recoverOnly}
-          secondaryAction={secondaryAction}
-          onBack={() => void backToSettings()}
-          onStop={() => void stopSelfCheck()}
-          onStart={(decision) => void startSelfCheck(decision)}
-        />
+        <div className="flex justify-end gap-2">
+          <DesignButton
+            data-self-check-back
+            size="xs"
+            variant={canStart ? 'subtle' : 'filled'}
+            disabled={busy || backBusy}
+            loading={backBusy}
+            onClick={() => void backToSettings()}
+          >
+            {t('modelSetup.integrationSelfCheckBack')}
+          </DesignButton>
+          <SelfCheckActionButtons
+            canStart={canStart}
+            busy={busy}
+            backBusy={backBusy}
+            stopping={stopping}
+            isRunning={isRunning}
+            canStop={Boolean(bridge?.onboarding?.integrationSessionStopComfySelfCheck)}
+            canViewPrevious={canViewPrevious}
+            previousOrigin={previousOrigin}
+            actionLabel={actionLabel}
+            confirmRetry={confirmRetry}
+            recoverOnly={recoverOnly}
+            secondaryAction={secondaryAction}
+            onStop={() => void stopSelfCheck()}
+            onStart={(decision) => void startSelfCheck(decision)}
+          />
+        </div>
       }
     >
       <div className="flex flex-col gap-4">

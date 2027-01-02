@@ -5,7 +5,8 @@ import { logError } from "../logging/logger";
 import type { IntegrationSession } from "./integrationSession";
 import { hasComfyOutputEvidence, hasObservedComfyCompletion, type CertificationOperationRecord } from "./types";
 import type { ComfyRecoveryReason } from "../shared/integrationContract";
-import { submissionRevision } from "./operationLedger";
+import { submissionRevision, type OperationLedger } from "./operationLedger";
+import { isTerminalIntegrationStage } from "./integrationSessionTerminal";
 import { readComfyCertificationHistory, type ComfyHistoryEvidence } from "../catalog/comfyuiLocal";
 import { hardenedFetch } from "../hardenedFetch";
 import { isJsonRecord } from "../jsonUtils";
@@ -358,4 +359,76 @@ export class ComfyHistoryRecovery {
   clearRetry(sessionId: string): void {
     this.retryOffers.delete(sessionId);
   }
+}
+
+export function matchesComfyRunId(sessionId: string, runId: string): boolean {
+  const prefix = `integration-${sessionId}-`;
+  return runId.startsWith(prefix) && runId.length === prefix.length + 24 && /^[a-f0-9]{24}$/.test(runId.slice(-24));
+}
+
+/** 同一条连接上，比这张新单早、还没结局的，就是点头重跑时带上确认过的旧单（重启前后同规矩）。 */
+export function earlierUnresolvedComfyRunIds(
+  ledger: OperationLedger | undefined,
+  completed: CertificationOperationRecord,
+): string[] {
+  if (!ledger) return [];
+  const unresolvedIds = new Set(ledger.unresolvedAtRoot(completed.lineageRootVendorKey).map((item) => item.runId));
+  const operations = ledger.snapshot().operations;
+  const completedIndex = operations.findIndex((item) => item.runId === completed.runId);
+  const completedAt = Date.parse(completed.createdAt);
+  return operations
+    .filter((item, index) => item.runId !== completed.runId
+      && unresolvedIds.has(item.runId)
+      && (completedIndex >= 0 ? index < completedIndex : Date.parse(item.createdAt) <= completedAt))
+    .map((item) => item.runId);
+}
+
+/**
+ * 确认重跑的新单做完后，用现成结案路收掉更早的未结旧单（settled + ok:false + superseded），
+ * 保持 0.26.0 账本格式完全兼容、单号与时间原样保留；旧会话收到 cancelled 而不是 failed。
+ */
+export function supersedePriorComfyOperations(input: {
+  ledger: OperationLedger | undefined;
+  priorRunIds: readonly string[];
+  completingSessionId: string;
+  sessions: IntegrationSession[];
+  submissionOf: (session: IntegrationSession) => CertificationOperationRecord | undefined;
+  now: string;
+}): string[] {
+  const { ledger, priorRunIds, completingSessionId, sessions, submissionOf, now } = input;
+  if (!ledger || !priorRunIds.length) return [];
+  const closedIds = new Set<string>();
+  for (const runId of priorRunIds) {
+    let latest = ledger.getByRunId(runId);
+    if (!latest || ["finalized", "cancelled", "superseded"].includes(latest.checkpoint)) continue;
+    for (const mode of Object.values(latest.modeOperations)) {
+      if (!["submitting", "submitted", "unknown"].includes(mode.submissionState)) continue;
+      latest = ledger.markSettled(latest.runId, {
+        operationKey: mode.operationKey,
+        expectedRevision: latest.revision,
+        result: {
+          ok: false,
+          taskKind: mode.taskKind,
+          errorCategory: "unknown",
+          reasonCode: "没查到结局，用户确认重跑过",
+        },
+        now,
+      });
+    }
+    ledger.markCheckpoint(latest.runId, { checkpoint: "superseded", expectedRevision: latest.revision, now });
+    closedIds.add(latest.runId);
+  }
+  if (!closedIds.size) return [];
+  const retiredSessionIds: string[] = [];
+  for (const entry of sessions) {
+    if (entry.id === completingSessionId || entry.kind !== "comfyui-workflow" || isTerminalIntegrationStage(entry.stage)) continue;
+    const linked = submissionOf(entry);
+    if (!linked || !closedIds.has(linked.runId)) continue;
+    entry.stage = "cancelled";
+    entry.blockingReason = undefined;
+    entry.revision += 1;
+    entry.updatedAt = now;
+    retiredSessionIds.push(entry.id);
+  }
+  return retiredSessionIds;
 }

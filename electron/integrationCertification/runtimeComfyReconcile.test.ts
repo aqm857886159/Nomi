@@ -299,7 +299,12 @@ describe("runtime ComfyUI reconciliation", () => {
       await expect(begin().start("c")).resolves.toMatchObject({ stage: "completed" });
       expect(mocks.urls).toContain("http://127.0.0.1:8188/history/opaque-prompt-42");
       expect(submit).toHaveBeenCalledTimes(2);
-      expect(first.operation("a")).toMatchObject({ checkpoint: "superseded", remoteTaskId: "prompt-a" });
+      expect(first.operation("a")).toMatchObject({
+        checkpoint: "superseded",
+        submissionState: "settled",
+        remoteTaskId: "prompt-a",
+        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "没查到结局，用户确认重跑过" },
+      });
     });
   });
 
@@ -530,7 +535,12 @@ describe("runtime ComfyUI reconciliation", () => {
       if (startsPriced) expect(mocks.decide).toHaveBeenLastCalledWith("spend.confirm", expect.objectContaining({
         intent: "model-trial-uncertain-prior", quote: expect.objectContaining({ lines: [expect.objectContaining({ price: null })] }),
       }));
-      expect(first.operation("first")).toMatchObject({ remoteTaskId: "opaque-prompt-42", checkpoint: "superseded" });
+      expect(first.operation("first")).toMatchObject({
+        remoteTaskId: "opaque-prompt-42",
+        checkpoint: "superseded",
+        submissionState: "settled",
+        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "没查到结局，用户确认重跑过" },
+      });
       expect(ledger.snapshot().operations.some((operation) => operation.remoteTaskId === "retry-prompt")).toBe(true);
       mocks.active = false;
       await expect(begin().start("third")).resolves.toMatchObject({ stage: "completed" });
@@ -745,9 +755,64 @@ describe("runtime ComfyUI reconciliation", () => {
       await expect(current.start("save", true, false, available.comfyRecoveryToken)).resolves.toMatchObject({ stage: "completed" });
       expect(submit).toHaveBeenCalledTimes(3);
       expect(mocks.decide).not.toHaveBeenCalled();
-      expect(a.operation("a")).toMatchObject({ checkpoint: "superseded", userAction: "save_completed_output", remoteTaskId: "prior-a" });
+      expect(a.operation("a")).toMatchObject({
+        checkpoint: "superseded",
+        submissionState: "settled",
+        remoteTaskId: "prior-a",
+        settledResult: { ok: false, errorCategory: "unknown", reasonCode: "没查到结局，用户确认重跑过" },
+      });
     });
   });
+
+  it.each(["unfinished", "failed", "disconnected"] as const)(
+    "keeps the prior unresolved operation intact when a confirmed retry is %s",
+    async (retryOutcome) => {
+      let sends = 0;
+      let retryAccepted!: () => void;
+      const retryInFlight = new Promise<void>((resolve) => { retryAccepted = resolve; });
+      await comfyTrial({
+        runTask: onTheWire(async () => {
+          sends += 1;
+          if (sends === 1) return { ...accepted(), id: "prior-a" };
+          if (retryOutcome === "failed") throw refused();
+          return { ...accepted(), id: "retry-b" };
+        }),
+        fetchTaskResult: async () => {
+          if (sends === 2 && retryOutcome === "unfinished") {
+            retryAccepted();
+            return new Promise(() => {});
+          }
+          throw new TypeError("poll interrupted");
+        },
+      }, async ({ begin, submit }) => {
+        mocks.history = "missing";
+        const first = begin();
+        await first.start("a");
+        expect(first.operation("a")).toMatchObject({ checkpoint: "submission_unknown", remoteTaskId: "prior-a" });
+
+        const second = begin();
+        const offer = await second.start("b");
+        expect(offer.comfyRecoveryToken).toBeTruthy();
+        if (retryOutcome === "unfinished") {
+          const running = second.start("b", true, false, offer.comfyRecoveryToken);
+          await retryInFlight;
+          expect(first.operation("a")).toMatchObject({ checkpoint: "submission_unknown", submissionState: "unknown", remoteTaskId: "prior-a" });
+          await second.stop();
+          await running;
+        } else {
+          const result = await second.start("b", true, false, offer.comfyRecoveryToken);
+          expect(result.stage).toBe(retryOutcome === "failed" ? "failed" : "ready_to_certify");
+        }
+        expect(submit).toHaveBeenCalledTimes(2);
+        expect(first.operation("a")).toMatchObject({
+          checkpoint: "submission_unknown",
+          submissionState: "unknown",
+          remoteTaskId: "prior-a",
+        });
+        expect(first.operation("a")?.settledResult).toBeUndefined();
+      });
+    },
+  );
 
   it.each(["no-prompt-id", "missing-session", "other-owner"] as const)(
     "lets confirmed retry proceed when a sibling receipt is %s instead of deadlocking in comfy_retry_group_pending",

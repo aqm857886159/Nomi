@@ -300,9 +300,7 @@ function validateOperation(raw: unknown): CertificationOperationRecord {
   if (!checkpoints.has(operation.checkpoint) || !CERTIFICATION_SUBMISSION_STATES.includes(operation.submissionState)) throw new CertificationPersistenceError("invalid_state", "Invalid operation state");
   if (SUBMISSION_CHECKPOINTS.has(operation.checkpoint)) assertSubmissionSemantics(operation);
   else {
-    if (operation.checkpoint !== "superseded" && !["idle", "settled"].includes(operation.submissionState)) {
-      throw new CertificationPersistenceError("invalid_state", "Lifecycle checkpoint has unresolved submission state");
-    }
+    if (!["idle", "settled"].includes(operation.submissionState)) throw new CertificationPersistenceError("invalid_state", "Lifecycle checkpoint has unresolved submission state");
     if (operation.submissionState === "idle" && (operation.remoteTaskId || operation.artifactEvidence.length || operation.settledResult)) throw new CertificationPersistenceError("invalid_state", "Idle lifecycle cannot contain submission evidence");
     if (operation.submissionState === "settled" && !operation.settledResult) throw new CertificationPersistenceError("invalid_state", "Settled lifecycle requires its exact result");
     if (operation.settledResult && !operation.settledResult.ok && operation.artifactEvidence.length) throw new CertificationPersistenceError("invalid_state", "Failed lifecycle cannot contain artifact evidence");
@@ -632,7 +630,10 @@ export class OperationLedger {
     now: string;
   }): CertificationOperationRecord {
     return this.update(runId, input.expectedRevision, (current) => this.updateCurrentMode(current, input.operationKey, (mode) => {
-      if (!["submitting", "submitted"].includes(mode.submissionState)) throw new Error("Only submitted work can settle");
+      if (!["submitting", "submitted"].includes(mode.submissionState)
+        && !(mode.submissionState === "unknown" && input.result?.ok === false)) {
+        throw new Error("Only submitted work can settle");
+      }
       const result = input.result || { ok: true, taskKind: mode.taskKind };
       return validateMode({
         ...mode,
