@@ -487,7 +487,7 @@ export default function ShotFrameEditorBar({
             loading={generating && !jump && queuedSend !== 'send'}
             disabled={blocked && !jump}
             title={jump ? t('generationCommon.queueJump.hint') : blockedReason}
-            onKeyDown={jump ? undefined : guardConfirmButtonKey}
+            onKeyDown={guardConfirmButtonKey}
             onClick={jump ? () => jumpQueuedNode(queuedNodeId!) : onGenerateImage}
             data-shot-frame-generate={frame.id}
             className="h-7 shrink-0 px-2.5 text-caption"
