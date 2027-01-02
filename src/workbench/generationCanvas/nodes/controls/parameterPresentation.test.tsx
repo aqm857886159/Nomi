@@ -7,7 +7,7 @@ import type { ModelOption } from '../../../../config/models'
 import { resolveRenderedControls } from '../nodeModelArchetype'
 import { ParameterPanelGroup } from './ParameterControlBody'
 import { defaultPatchForCatalogControl, isParameterControl, parameterControlChangePatch, type DynamicModelControl } from './parameterControlModel'
-import { displayedAmount, fitsRange, numberPresentation, rawRangeValue } from './parameterPresentation'
+import { declaredStep, displayedAmount, fitsRange, numberPresentation, rawRangeValue } from './parameterPresentation'
 import { hasQuantityPicker, parameterChipOptions } from '../primaryParameterChips'
 
 const ticks = Array.from({ length: 27 }, (_, i) => i + 4)
@@ -108,4 +108,12 @@ describe('实际面板：不管从哪个目录来，不能摊开连续档或改�
       expect(parameterChipOptions(control)).toHaveLength(max)
     } else expect(html).toContain('role="slider"')
   })
+})
+
+it('a narrow range without a declared step stays a free number box', () => {
+  // 自接模型常见的形状：按 1 切不出两档，本来就是自由数字框；不能因为推步长变成两三格的滑杆。
+  for (const [min, max, defaultValue] of [[0, 1, 0.5], [0.5, 2, 1]]) {
+    expect(declaredStep({ min, max, defaultValue })).toBe(1)
+  }
+  expect(declaredStep({ min: 0.1, max: 10, defaultValue: 1 })).toBe(0.1)
 })

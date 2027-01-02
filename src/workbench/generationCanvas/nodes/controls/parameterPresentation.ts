@@ -46,6 +46,8 @@ function shortIntegerRange(parameter: DynamicParameterControl, role: ParameterRo
 /** 档案没写步长时：下限、上限、默认值都要落在格子上（格子从下限起算），取落得上的最大一档。都落不上 = 不做滑杆。 */
 export function declaredStep({ min, max, step, defaultValue }: Pick<DynamicParameterControl, 'min' | 'max' | 'step' | 'defaultValue'>): number | undefined {
   if (step !== undefined || min === undefined || max === undefined) return step
+  // 按 1 本来就切不出两档的窄区间是自由数字框，照旧；推更细的步长会把它变成两三格的滑杆。
+  if (!hasUsableSliderStep(min, max, 1)) return 1
   const preferred = admitNumber(defaultValue)
   const marks = preferred !== undefined && preferred >= min && preferred <= max ? [max, preferred] : [max]
   return [1, 0.5, 0.1].find(candidate => marks.every(mark => fitsRange(mark, { min, max, step: candidate } as ParameterRange)))
