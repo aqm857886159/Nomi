@@ -791,19 +791,20 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
     expect(result.url).toBe('https://x/out.mp4')
   })
 
-  it('拿到任务号以后断网 65 秒再恢复 → 不落待取回、等恢复后拿回成片、提交次数恰好 1', async () => {
-    let submitCount = 0
-    const startAt = Date.now()
-    const progressEvents: Array<{ phase?: string; message?: string }> = []
-    const pending = runCatalogGenerationTask(videoNode, {
-      projectTarget: TEST_TARGET,
-      runTask: async (_v, req) => {
-        submitCount += 1
-        return { id: 'up-offline-65s', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
-      },
-      fetchTaskResult: async () => {
-        if (Date.now() - startAt < 65_000) throw new TypeError('Failed to fetch')
-        return {
+  it('拿到任务号以后系统断网 65 秒（超过 30 秒预算）再恢复 → 停表不落待取回、等恢复后拿回成片、提交次数恰好 1', async () => {
+    const { installConnectivitySource, notifyNetworkWake } = await import('../../../../electron/shared/retryPolicy')
+    let online = false
+    const uninstall = installConnectivitySource({ isOnline: () => online })
+    try {
+      let submitCount = 0
+      const progressContexts: Array<{ waitingForNetwork?: boolean; unreachableProvider?: string }> = []
+      const pending = runCatalogGenerationTask(videoNode, {
+        projectTarget: TEST_TARGET,
+        runTask: async (_v, req) => {
+          submitCount += 1
+          return { id: 'up-offline-65s', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+        },
+        fetchTaskResult: async () => ({
           vendor: 'asyncv',
           result: {
             id: 'up-offline-65s',
@@ -812,11 +813,55 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
             assets: [{ type: 'video' as const, url: 'https://x/recovered-after-65s.mp4' }],
             raw: {},
           },
+        }),
+        onProgress: (event) => {
+          if ('heartbeat' in event && event.heartbeat?.narrationContext) {
+            progressContexts.push(event.heartbeat.narrationContext)
+          }
+        },
+        pollIntervalMs: 3000,
+        pollRandom: () => 0.5,
+        pollTimeoutMs: 30_000,
+      })
+      await vi.advanceTimersByTimeAsync(65_000)
+      expect(progressContexts.some((ctx) => ctx.waitingForNetwork === true)).toBe(true)
+      online = true
+      notifyNetworkWake('online')
+      await vi.advanceTimersByTimeAsync(1_000)
+      const [result] = await pending
+      expect(submitCount).toBe(1)
+      expect(result.url).toBe('https://x/recovered-after-65s.mp4')
+    } finally {
+      uninstall()
+    }
+  })
+
+  it('系统有网但连不上供应商 65 秒（超过旧 45 秒、在总预算内）再恢复 → 写连不上并照常计时、拿回成片、提交次数恰好 1', async () => {
+    let submitCount = 0
+    const startAt = Date.now()
+    const progressContexts: Array<{ waitingForNetwork?: boolean; unreachableProvider?: string }> = []
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => {
+        submitCount += 1
+        return { id: 'up-unreachable-65s', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+      },
+      fetchTaskResult: async () => {
+        if (Date.now() - startAt < 65_000) throw new TypeError('Failed to fetch')
+        return {
+          vendor: 'asyncv',
+          result: {
+            id: 'up-unreachable-65s',
+            kind: 'text_to_video' as const,
+            status: 'succeeded' as const,
+            assets: [{ type: 'video' as const, url: 'https://x/recovered-unreachable.mp4' }],
+            raw: {},
+          },
         }
       },
       onProgress: (event) => {
-        if ('heartbeat' in event && event.heartbeat) {
-          progressEvents.push({ phase: event.heartbeat.phase, message: event.heartbeat.message })
+        if ('heartbeat' in event && event.heartbeat?.narrationContext) {
+          progressContexts.push(event.heartbeat.narrationContext)
         }
       },
       pollIntervalMs: 3000,
@@ -826,8 +871,9 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
     await vi.advanceTimersByTimeAsync(75_000)
     const [result] = await pending
     expect(submitCount).toBe(1)
-    expect(result.url).toBe('https://x/recovered-after-65s.mp4')
-    expect(progressEvents.some((event) => event.phase === 'generating' && Boolean(event.message))).toBe(true)
+    expect(result.url).toBe('https://x/recovered-unreachable.mp4')
+    expect(progressContexts.some((ctx) => ctx.unreachableProvider === 'asyncv')).toBe(true)
+    expect(progressContexts.some((ctx) => ctx.waitingForNetwork === true)).toBe(false)
   })
 
   it('轮询持续失败 → 落 RecoverableTimeoutError（可找回，非重发），runTask 仍只一次', async () => {
@@ -835,7 +881,7 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
     let submitCount = 0
     const pending = runCatalogGenerationTask(videoNode, { projectTarget: TEST_TARGET,
       runTask: async (_v, req) => { submitCount += 1; return { id: 'up-2', kind: req.kind, status: 'queued' as const, assets: [], raw: {} } },
-      fetchTaskResult: async () => { throw new Error('Provider request failed (HTTP 502): bad gateway') }, // 查结果持续服务端失败（非断网）
+      fetchTaskResult: async () => { throw new TypeError('Failed to fetch') }, // 系统有网但供应商一直连不上：总预算照扣，到点落待取回
       pollIntervalMs: 1,
       pollTimeoutMs: 4,
     }).catch((e) => e)

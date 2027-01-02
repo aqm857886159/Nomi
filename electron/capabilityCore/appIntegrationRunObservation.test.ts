@@ -73,7 +73,7 @@ describe('single-shot observation outlives the provider', () => {
     drivers.stop()
   })
 
-  it('主进程观察里查询连着抛网络错再恢复 → 转 retry_wait 接着查、不落 needs_attention、提交次数恰好 1', async () => {
+  it('主进程观察里查询连续查不到三次再恢复 → 作业不落 needs_attention 也不写 retry_wait、恢复后拿回成片、提交次数恰好 1', async () => {
     let current: ProductionRun = {
       ...pollingRun('polling'),
       generationPlan: {
@@ -137,7 +137,8 @@ describe('single-shot observation outlives the provider', () => {
     })
     drivers.observeSingleShotRun(submission as never, 'proj-1', 'run-1')
     await vi.advanceTimersByTimeAsync(90_000)
-    expect(seenJobStatuses).toContain('retry_wait')
+    expect(pollAttempts).toBe(4)
+    expect(seenJobStatuses).not.toContain('retry_wait')
     expect(seenJobStatuses).not.toContain('needs_attention')
     expect(seenRunStatuses).not.toContain('needs_attention')
     expect(current.status).toBe('completed')

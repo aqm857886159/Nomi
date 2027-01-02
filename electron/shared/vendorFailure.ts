@@ -248,117 +248,101 @@ export function providerConcurrencyBusy(
     || /^并发(?:任务|请求|数|量)*(?:已达上限|超限|限制|达到上限)/.test(reason);
 }
 
-const OFFLINE_ERROR_CODES: ReadonlySet<string> = new Set([
-  "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT",
-  "EHOSTUNREACH", "ENETUNREACH", "EPIPE", "ECONNABORTED",
-  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET",
-  "ERR_INTERNET_DISCONNECTED", "ERR_NETWORK_CHANGED", "ERR_NAME_NOT_RESOLVED",
-  "ERR_CONNECTION_REFUSED", "ERR_CONNECTION_RESET", "ERR_TIMED_OUT",
+type ErrorLike = {
+  code?: unknown;
+  providerAnswer?: unknown;
+  syscall?: unknown;
+  cause?: unknown;
+  message?: unknown;
+  name?: unknown;
+  structured?: unknown;
+};
+
+/** DNS 解析失败：连接从未建立，请求不可能写出去。 */
+const DNS_CODES = new Set(["ENOTFOUND", "EAI_AGAIN"]);
+
+/** undici 建连阶段就超时/失败：同上。 */
+const CONNECT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ERR_SOCKET_CONNECTION_TIMEOUT"]);
+
+/** TLS 握手阶段就失败（证书不被信任、主机名对不上）：握手没完成，应用层请求一个字节都没发。 */
+const TLS_HANDSHAKE_CODES = new Set([
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
 ]);
 
-const TASK_NOT_FOUND_CODES: ReadonlySet<string> = new Set([
-  "not_found", "not_found_error", "task_not_found", "job_not_found", "invalid_task_id",
-]);
+/** 对面在 TLS 握手完成前就把连接复位：同上，请求还没写。 */
+const PRE_TLS_RESET = /before secure TLS connection was established|disconnected before secure TLS/i;
 
-type StructuredFailureLite = Partial<Pick<VendorErrorStructured, "httpStatus" | "logicalCode" | "upstreamCode" | "category" | "retryable" | "upstreamMsg">>;
+const TRANSPORT_CODES = new Set(["ECONNRESET", "EPIPE", "ETIMEDOUT", "ECONNABORTED"]);
 
-function decodeIpcVendorStructured(message: string): StructuredFailureLite | null {
-  const start = message.indexOf(VENDOR_ERROR_IPC_MARKER);
-  if (start < 0) return null;
-  const rest = message.slice(start + VENDOR_ERROR_IPC_MARKER.length);
-  const end = rest.indexOf("::");
-  if (end < 0) return null;
-  try {
-    const binary = atob(rest.slice(0, end));
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as StructuredFailureLite;
-  } catch {
-    return null;
-  }
+export function asErrorLike(value: unknown): ErrorLike | null {
+  return value && typeof value === "object" ? (value as ErrorLike) : null;
 }
 
-function errorChain(error: unknown): Array<Record<string, unknown>> {
-  const nodes: Array<Record<string, unknown>> = [];
-  let current: unknown = error;
-  while (current && typeof current === "object" && !nodes.includes(current as Record<string, unknown>) && nodes.length < 6) {
-    const record = current as Record<string, unknown>;
-    nodes.push(record);
-    current = record.cause;
+/** 把 `error.cause` 链摊平（最多 5 层，防自引用成环）。 */
+export function causeChain(error: unknown): ErrorLike[] {
+  const chain: ErrorLike[] = [];
+  let current = asErrorLike(error);
+  while (current && !chain.includes(current) && chain.length < 5) {
+    chain.push(current);
+    current = asErrorLike(current.cause);
   }
-  return nodes;
+  return chain;
 }
 
-function extractStructuredFailure(error: unknown): StructuredFailureLite | null {
-  for (const node of errorChain(error)) {
-    if (node instanceof VendorRequestError) return node.structured;
-    if (node.structured && typeof node.structured === "object") return node.structured as StructuredFailureLite;
-    if (typeof node.message === "string") {
-      const decoded = decodeIpcVendorStructured(node.message);
-      if (decoded) return decoded;
-    }
-  }
-  return typeof error === "string" ? decodeIpcVendorStructured(error) : null;
+function provesNotWritten(node: ErrorLike): boolean {
+  const code = typeof node.code === "string" ? node.code : "";
+  // 建连阶段失败（`syscall: "connect"` 覆盖 ECONNREFUSED / EHOSTUNREACH / ENETUNREACH / 连接 ETIMEDOUT）。
+  if (node.syscall === "connect") return true;
+  if (DNS_CODES.has(code) || CONNECT_CODES.has(code) || TLS_HANDSHAKE_CODES.has(code)) return true;
+  return code === "ECONNRESET" && typeof node.message === "string" && PRE_TLS_RESET.test(node.message);
 }
 
-/**
- * 这次查询报错是不是「连不上 / 断网」：全仓唯一的错误层判据。
- * 服务商回了 HTTP 状态码、或被本机策略/凭据守卫拒发，都不是断网。
- */
-export function isOfflineQueryError(error: unknown): boolean {
-  if (error == null) return false;
-  const structured = extractStructuredFailure(error);
-  if (structured) {
-    if (structured.httpStatus !== undefined || structured.logicalCode !== undefined) return false;
-    if (structured.retryable === false) return false;
-    if (structured.category === "network" || structured.category === "timeout") return true;
-  }
-  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (/NOMI_ERR::(?:outbound-blocked|credential-redirect|retrieval-unavailable|retrieval-download|model-|api-key-missing|asset-upload-failed|request-header-invalid|network-not-ready)/i.test(message)) {
-    return false;
-  }
-  if (/\bHTTP\s+[45]\d\d\b/i.test(message)) return false;
-  for (const node of errorChain(error)) {
+/** 这次 `fetch()` 的失败，能不能证明请求一个字节都没写出去？证明不了就是 false。 */
+export function outboundRequestWasNeverWritten(error: unknown): boolean {
+  return causeChain(error).some(provesNotWritten);
+}
+
+/** 这次失败是不是连接层失败（连接被重置 / 对面关闭 / 头体超时），而不是供应商给了 HTTP 回复。 */
+export function isTransportLevelFailure(error: unknown): boolean {
+  return causeChain(error).some((node) => {
     const code = typeof node.code === "string" ? node.code : "";
-    if (code && OFFLINE_ERROR_CODES.has(code)) return true;
+    if (code.startsWith("UND_ERR_") || TRANSPORT_CODES.has(code)) return true;
+    return typeof node.message === "string" && /socket hang up|other side closed/i.test(node.message);
+  });
+}
+
+const UNREACHABLE_BROWSER_TEXT = /\b(?:failed to fetch|fetch failed|network\s*(?:error|request failed)|econnrefused|ehostunreach|enetunreach|err_connection_|err_name_not_resolved|err_internet_disconnected|err_network_changed|err_timed_out)\b/i;
+
+/** 外部/浏览器层未收到 HTTP 答复的连接失败判断（复用 isTransportLevelFailure / outboundRequestWasNeverWritten，不另建错误码表）。 */
+export function isExternalUnreachableError(error: unknown, message: string): boolean {
+  if (/\bHTTP\s+[45]\d\d\b/i.test(message)) return false;
+  if (isTransportLevelFailure(error) || outboundRequestWasNeverWritten(error)) return true;
+  for (const node of causeChain(error)) {
+    const code = typeof node.code === "string" ? node.code : "";
+    if (code === "ECONNREFUSED" || code === "EHOSTUNREACH" || code === "ENETUNREACH") return true;
     const nodeMsg = typeof node.message === "string" ? node.message : "";
     if (node instanceof TypeError && /\bfetch\b/i.test(nodeMsg)) return true;
-    if (/\b(?:failed to fetch|fetch failed|network\s*(?:error|request failed)|socket hang up|other side closed|err_internet_disconnected|err_network_changed|err_name_not_resolved|econnrefused|econnreset|enotfound|enetunreach|ehostunreach|etimedout)\b/i.test(nodeMsg)) {
-      return true;
-    }
+    if (UNREACHABLE_BROWSER_TEXT.test(nodeMsg)) return true;
   }
-  return /\b(?:failed to fetch|fetch failed|network\s*(?:error|request failed)|socket hang up|other side closed|err_internet_disconnected|err_network_changed|err_name_not_resolved|econnrefused|econnreset|enotfound|enetunreach|ehostunreach|etimedout)\b/i.test(message);
+  return UNREACHABLE_BROWSER_TEXT.test(message);
 }
 
-/** 供应商明说「没有这个任务」（404 / task_not_found），才是取不回来的确定结论。 */
-export function isProviderTaskNotFoundError(error: unknown): boolean {
-  if (error == null) return false;
-  const structured = extractStructuredFailure(error);
-  if (structured) {
-    if (structured.httpStatus === 404 || structured.logicalCode === 404 || structured.logicalCode === "404") return true;
-    const code = structured.upstreamCode?.trim().toLowerCase();
-    if (code && TASK_NOT_FOUND_CODES.has(code)) return true;
-    if (structured.httpStatus !== undefined && structured.httpStatus >= 400 && structured.httpStatus < 500
-      && structured.upstreamMsg && /\b(?:task|job)\s+(?:not\s+found|does\s+not\s+exist)|unknown\s+task\b/i.test(structured.upstreamMsg)) {
-      return true;
-    }
+/** 外部/供应商原文里明确表示「任务不存在 / 404」的判断。 */
+export function isExternalTaskNotFoundMessage(message: string, upstreamMsg?: string): boolean {
+  if (upstreamMsg && /\b(?:task|job)\s+(?:not\s+found|does\s+not\s+exist)|unknown\s+task\b/i.test(upstreamMsg)) {
+    return true;
   }
-  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
   return /\bHTTP\s+404\b|\btask_not_found\b|\bnot_found_error\b/i.test(message);
 }
 
-/** 主进程查询时「一时查不到」：断网、超时、429 限流、5xx 服务端抖动——转 retry_wait 接着问，不落 needs_attention。 */
-export function isTransientPollError(error: unknown): boolean {
-  if (error == null || isProviderTaskNotFoundError(error)) return false;
-  if (isOfflineQueryError(error)) return true;
-  const structured = extractStructuredFailure(error);
-  if (structured) {
-    if (structured.retryable === false) return false;
-    if (structured.httpStatus === 429 || (structured.httpStatus !== undefined && structured.httpStatus >= 500)) return true;
-    if (structured.category === "server" || structured.category === "quota") return true;
-    return false;
-  }
-  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (/NOMI_ERR::/i.test(message)) return false;
+/** 外部原文里 429 / 5xx 瞬态 HTTP 状态判断（仅在没有结构化载荷时兜底）。 */
+export function isExternalTransientHttpMessage(message: string): boolean {
   return /\bHTTP\s+(?:429|5\d\d)\b/i.test(message);
 }
 

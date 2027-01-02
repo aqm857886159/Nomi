@@ -319,4 +319,24 @@ describe("试跑等待上限", () => {
       vi.useRealTimers();
     }
   });
+
+  it("系统有网但连不上供应商时总预算照扣，到点返回 timeout 不永久卡住", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn(async () => { throw new TypeError("fetch failed"); });
+      const pending = pollTaskToTerminal({
+        initial: { id: "job-unreachable", status: "running", assets: [] },
+        fetch: fetch as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
+        timeoutMs: 10_000, intervalMs: 3_000,
+        isOnline: () => true,
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      const out = await pending;
+      expect(out.ended).toBe("timeout");
+      expect(out.waitedMs).toBeGreaterThanOrEqual(10_000);
+      expect(fetch).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

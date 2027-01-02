@@ -26,10 +26,9 @@ import {
   isObservationContention,
   markSingleShotAttention,
   markSingleShotCompleted,
-  markSingleShotRetryWait,
 } from '../productionRun/singleShotRunLifecycle'
-import { isNetworkOffline, subscribeNetworkWake } from '../shared/retryPolicy'
-import { isTransientPollError } from '../shared/vendorFailure'
+import { classifyPollConnectivity, subscribeNetworkWake } from '../shared/retryPolicy'
+import { isTransientPollError } from '../shared/generationFailureWire'
 
 // 慢供应商未到静止点时定时重踢；Run lock、intent log 与 commandId 保证重启/并发幂等。
 const REKICK_DELAY_MS = 15_000
@@ -92,13 +91,6 @@ export function createRunObservationDrivers(deps: {
       markSingleShotAttention(repository, projectId, runId, jobId, { cause })
     } catch (error) {
       logWarn('production-run', 'single-shot-attention-status-failed', undefined, error)
-    }
-  }
-  const settleSingleShotRetryWait = (projectId: string, runId: string, jobId?: string): void => {
-    try {
-      markSingleShotRetryWait(repository, projectId, runId, jobId)
-    } catch (error) {
-      logWarn('production-run', 'single-shot-retry-wait-status-failed', undefined, error)
     }
   }
   const activeSingleShotJobId = (projectId: string, runId: string): string | undefined => {
@@ -208,9 +200,6 @@ export function createRunObservationDrivers(deps: {
           input: { projectId, operationId: runId },
           signal,
           isCurrent,
-          onRetryWait: () => {
-            if (isCurrent()) settleSingleShotRetryWait(projectId, runId, activeSingleShotJobId(projectId, runId))
-          },
           // 出片落盘之后画布怎么跟上，不归观察者管：物化写进 Run 的那一下经过仓库 execute 的事件旁路，
           // 画布落地的跟随者（canvasLandingHost.followRunChange）据此把结果投到节点上——多镜、单镜、
           // 恢复、返工都走那一条，这里不再另投一次。
@@ -237,13 +226,11 @@ export function createRunObservationDrivers(deps: {
           logInfo('production-run', 'single-shot-observation-contended')
           return
         }
-        // 一时查不到（断网 / 超时 / 429 / 5xx）：转 retry_wait 接着问，绝不落 needs_attention、绝不重发。
-        if (isTransientPollError(error) || isNetworkOffline(error)) {
-          if (isCurrent()) {
-            settleSingleShotRetryWait(projectId, runId, activeSingleShotJobId(projectId, runId))
-            askAgainLater()
-          }
-          logInfo('production-run', 'single-shot-observation-retry-wait')
+        // 一时查不到（断网 / 连不上供应商 / 429 / 5xx）：作业留在原状态（provider_accepted / polling），
+        // 只在内存里过一会儿接着问，不往盘上写新状态、不落 needs_attention、绝不重发。
+        if (classifyPollConnectivity({ error }) !== 'online' || isTransientPollError(error)) {
+          if (isCurrent()) askAgainLater()
+          logInfo('production-run', 'single-shot-observation-transient-retry')
           return
         }
         // Definite provider/materialization failures (e.g., 404 task not found)

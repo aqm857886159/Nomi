@@ -232,11 +232,10 @@ describe("single-shot generation observation", () => {
     expect(submission.poll.mock.calls.length).toBe(4);
   });
 
-  it("pauses horizon while offline and resumes immediately on system resume wake without submitting", async () => {
+  it("pauses horizon while system is offline and resumes immediately on system resume wake without submitting", async () => {
     vi.useFakeTimers();
     try {
       let online = false;
-      const onRetryWait = vi.fn();
       const submission = {
         poll: vi.fn(async () => ({
           operationId: "op-1", runId: "op-1", jobId: "job-1", providerTaskId: "task-1",
@@ -251,13 +250,11 @@ describe("single-shot generation observation", () => {
         submission,
         input: { projectId: "project-1", operationId: "op-1" },
         isOnline: () => online,
-        onRetryWait,
         pollHorizonMs: 10_000,
         initialDelayMs: 5_000,
         maxDelayMs: 15_000,
       });
       await vi.advanceTimersByTimeAsync(65_000);
-      expect(onRetryWait).toHaveBeenCalled();
       expect(submission.poll).not.toHaveBeenCalled();
       online = true;
       notifyNetworkWake("resume");
@@ -269,12 +266,37 @@ describe("single-shot generation observation", () => {
     }
   });
 
+  it("keeps ticking horizon when online but provider is unreachable, then yields observe for 15s rekick", async () => {
+    let clock = 0;
+    const sleep = vi.fn(async (ms: number) => { clock += ms; });
+    const submission = {
+      poll: vi.fn(async () => {
+        throw Object.assign(new TypeError("fetch failed"), {
+          cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:443"), { code: "ECONNREFUSED", syscall: "connect" }),
+        });
+      }),
+      materialize: vi.fn(),
+    };
+    const result = await observeSingleShotGeneration({
+      submission,
+      input: { projectId: "project-1", operationId: "op-1" },
+      isOnline: () => true,
+      now: () => clock,
+      sleep,
+      pollHorizonMs: 25,
+      initialDelayMs: 10,
+      maxDelayMs: 10,
+    });
+    expect(result.nextAction).toBe("observe");
+    expect(clock).toBe(25);
+    expect(submission.poll).toHaveBeenCalledTimes(4);
+  });
+
   it("stops immediately when provider explicitly reports HTTP 404 task not found", async () => {
     const notFound = new VendorRequestError("Provider request failed (HTTP 404)", {
       vendorKey: "apimart", method: "GET", url: "https://api.apimart.ai/v1/tasks/missing",
       httpStatus: 404, upstreamMsg: "task not found", category: "input", retryable: false,
     });
-    const onRetryWait = vi.fn();
     const submission = {
       poll: vi.fn(async () => { throw notFound; }),
       materialize: vi.fn(),
@@ -282,10 +304,8 @@ describe("single-shot generation observation", () => {
     await expect(observeSingleShotGeneration({
       submission,
       input: { projectId: "project-1", operationId: "op-1" },
-      onRetryWait,
       pollHorizonMs: 10_000,
     })).rejects.toBe(notFound);
-    expect(onRetryWait).not.toHaveBeenCalled();
     expect(submission.poll).toHaveBeenCalledTimes(1);
   });
 });

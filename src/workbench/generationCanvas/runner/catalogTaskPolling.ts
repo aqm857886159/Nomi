@@ -13,11 +13,12 @@ import { RecoverableTimeoutError, isRecoverableTimeoutError, type RecoverableTim
 import { awaitUnlessCancelled, awaitWithinPhase, isGenerationPhaseStalledError, type PhaseWaitGuard } from './generationPhaseDeadline'
 import { parseVendorErrorFromMessage } from '../../../../electron/shared/generationFailureWire'
 import {
+  classifyPollConnectivity,
   isKnownOffline,
-  isNetworkOffline,
   subscribeNetworkWake,
   waitForPollOrWake,
   type NetworkWakeReason,
+  type PollConnectivityState,
 } from '../../../../electron/shared/retryPolicy'
 import { isTerminalTaskStatus } from '../../../../electron/shared/taskStatus'
 
@@ -102,15 +103,15 @@ export function isRateLimitedPollError(error: unknown): boolean {
   return /(^|\D)429(\D|$)/.test(message) || /rate limit|too many requests/i.test(message)
 }
 
-/** 问主进程唯一主人（net.isOnline()）与浏览器状态：只有明确返回 false 才算已知断网。 */
-async function checkRendererKnownOffline(): Promise<boolean> {
-  if (isKnownOffline()) return true
+/** 问主进程唯一主人（net.isOnline()）与浏览器状态：只有明确返回 false 才算系统断网。 */
+async function readRendererOnline(): Promise<boolean> {
+  if (isKnownOffline()) return false
   const probe = getDesktopBridge()?.app?.isNetworkOnline
-  if (!probe) return false
+  if (!probe) return true
   try {
-    return (await probe()) === false
+    return (await probe()) !== false
   } catch {
-    return false
+    return true
   }
 }
 
@@ -129,7 +130,7 @@ function subscribeRendererWake(listener: (reason: NetworkWakeReason) => void): (
 }
 
 function resolvePollWaitMs(input: {
-  offline: boolean
+  connectivity: PollConnectivityState
   pollIntervalMs: number
   offlineStreak: number
   rateLimitStreak: number
@@ -137,24 +138,37 @@ function resolvePollWaitMs(input: {
   activeElapsedMs: number
   pollRandom?: () => number
 }): number {
-  const baseDelay = input.offline
+  const offline = input.connectivity === 'offline'
+  const baseDelay = offline
     ? Math.min(OFFLINE_RECHECK_CAP_MS, nextPollDelayMs(input.pollIntervalMs, Math.min(input.offlineStreak, 4), input.pollRandom))
     : nextPollDelayMs(input.pollIntervalMs, input.rateLimitStreak, input.pollRandom)
-  return input.offline ? baseDelay : Math.min(baseDelay, Math.max(1, input.hardTimeoutMs - input.activeElapsedMs))
+  return offline ? baseDelay : Math.min(baseDelay, Math.max(1, input.hardTimeoutMs - input.activeElapsedMs))
 }
 
 function emitPollProgress(
   options: CatalogTaskRunOptions,
   taskId: string,
-  state: { offline: boolean; queued: boolean; activeElapsedMs: number; softTimeoutMs: number },
+  vendor: string,
+  state: { connectivity: PollConnectivityState; queued: boolean; activeElapsedMs: number; softTimeoutMs: number },
 ): void {
-  if (state.offline) {
+  if (state.connectivity === 'offline') {
     options.onProgress?.({
       taskId,
       heartbeat: {
         phase: 'generating',
         message: narrateProgress('generating', { waitingForNetwork: true }),
         narrationContext: { waitingForNetwork: true },
+      },
+    })
+    return
+  }
+  if (state.connectivity === 'provider_unreachable') {
+    options.onProgress?.({
+      taskId,
+      heartbeat: {
+        phase: 'generating',
+        message: narrateProgress('generating', { unreachableProvider: vendor }),
+        narrationContext: { unreachableProvider: vendor },
       },
     })
     return
@@ -196,7 +210,7 @@ export async function waitForCatalogTaskResult(
   // 非断网的查询失败免费重试直到总预算到期 → 落可找回态(不重发)。
   const recoverableTimeout = (lastError?: unknown) => new RecoverableTimeoutError(receipt, { lastError })
   let current = initialResult
-  let offline = false
+  let connectivity: PollConnectivityState = 'online'
   let offlineStreak = 0
   let lastPollError: unknown
   // 连续被限流的次数 → 指数退避的指数。查成功或换成别的失败原因即复位。
@@ -208,18 +222,23 @@ export async function waitForCatalogTaskResult(
   while (!isTerminalTaskStatus(current.status)) {
     // P 轨遮罩取消：/interrupt 已发（免费幂等），这里把免费轮询也即刻停掉，不等 20min 硬超时。
     assertNotCancelled()
-    if (!offline && await checkRendererKnownOffline()) {
-      offline = true
+    const onlineNow = await readRendererOnline()
+    if (classifyPollConnectivity({ isOnline: () => onlineNow }) === 'offline') {
+      if (connectivity !== 'offline') offlineStreak = 0
+      connectivity = 'offline'
+    } else if (connectivity === 'offline') {
+      connectivity = 'online'
       offlineStreak = 0
     }
+    const offline = connectivity === 'offline'
     // A local Run handle can precede provider acceptance. Only a successful queue read
     // suspends the generation budget.
-    const queued = current.providerQueued === true && !offline && lastPollError === undefined
+    const queued = current.providerQueued === true && connectivity === 'online' && lastPollError === undefined
     if (queued) activeElapsedMs = 0
     if (!offline && activeElapsedMs >= hardTimeoutMs) throw recoverableTimeout(lastPollError)
-    emitPollProgress(options, initialResult.id, { offline, queued, activeElapsedMs, softTimeoutMs })
+    emitPollProgress(options, initialResult.id, vendor, { connectivity, queued, activeElapsedMs, softTimeoutMs })
     const waitMs = resolvePollWaitMs({
-      offline,
+      connectivity,
       pollIntervalMs,
       offlineStreak,
       rateLimitStreak,
@@ -234,14 +253,19 @@ export async function waitForCatalogTaskResult(
     )
     assertNotCancelled()
     const waited = Math.max(0, Date.now() - waitStartedAt)
-    // 断网暂停、联网/合盖唤醒、或跨过系统休眠的时间都不扣总预算；醒来立刻接着问原任务号。
+    // 只有系统断网暂停、联网/合盖唤醒、或跨过系统休眠的时间不扣总预算；系统有网但连不上供应商时总预算照扣。
     const sleptAcrossSuspend = wake.woken || waited > waitMs + SYSTEM_SLEEP_GAP_MS
     if (!offline && !sleptAcrossSuspend) activeElapsedMs += waited
-    if (await checkRendererKnownOffline()) {
-      offline = true
+    const onlineAfterWait = await readRendererOnline()
+    if (classifyPollConnectivity({ isOnline: () => onlineAfterWait }) === 'offline') {
+      connectivity = 'offline'
       offlineStreak += 1
-      emitPollProgress(options, initialResult.id, { offline, queued: false, activeElapsedMs, softTimeoutMs })
+      emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
       continue
+    }
+    if (offline) {
+      connectivity = 'online'
+      offlineStreak = 0
     }
     if (!offline && !sleptAcrossSuspend && activeElapsedMs >= hardTimeoutMs) throw recoverableTimeout(lastPollError)
     const attemptStartedAt = Date.now()
@@ -262,7 +286,7 @@ export async function waitForCatalogTaskResult(
       if (!isTerminalTaskStatus(current.status) && typeof current.progressPercent === 'number' && Number.isFinite(current.progressPercent)) {
         options.onProgress?.({ taskId: initialResult.id, report: { percent: current.progressPercent } })
       }
-      offline = false
+      connectivity = 'online'
       offlineStreak = 0
       lastPollError = undefined
       rateLimitStreak = 0
@@ -271,26 +295,32 @@ export async function waitForCatalogTaskResult(
         throw error
       }
       const attemptMs = Math.max(0, Date.now() - attemptStartedAt)
-      if (await checkRendererKnownOffline() || isNetworkOffline(error)) {
-        // 断网不算失败、不扣预算，保持「在做」形态并说明在等网。
-        offlineStreak = offline ? offlineStreak + 1 : 0
-        offline = true
+      const onlineOnError = await readRendererOnline()
+      const nextConnectivity = classifyPollConnectivity({ isOnline: () => onlineOnError, error })
+      if (nextConnectivity === 'offline') {
+        // 系统断网：不算失败、不扣预算，保持「在做」形态并说明在等网。
+        offlineStreak = connectivity === 'offline' ? offlineStreak + 1 : 0
+        connectivity = 'offline'
         rateLimitStreak = 0
         lastPollError = error
-        emitPollProgress(options, initialResult.id, { offline, queued: false, activeElapsedMs, softTimeoutMs })
+        emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
         continue
       }
-      // 非断网查询失败：免费重试直到总预算到期，绝不冒泡触发重发。
-      offline = false
+      // 系统有网：不管是连不上这家供应商还是 429/5xx，都免费接着问、总预算照扣，到点落待取回（绝不冒泡触发重发）。
+      connectivity = nextConnectivity
       offlineStreak = 0
       activeElapsedMs += attemptMs
       rateLimitStreak = isRateLimitedPollError(error) ? rateLimitStreak + 1 : 0
       lastPollError = error
       if (activeElapsedMs >= hardTimeoutMs) throw recoverableTimeout(error)
-      options.onProgress?.({
-        taskId: initialResult.id,
-        heartbeat: { phase: 'still-generating', message: narrateProgress('still-generating', { elapsedMs: activeElapsedMs }) },
-      })
+      if (connectivity === 'provider_unreachable') {
+        emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
+      } else {
+        options.onProgress?.({
+          taskId: initialResult.id,
+          heartbeat: { phase: 'still-generating', message: narrateProgress('still-generating', { elapsedMs: activeElapsedMs }) },
+        })
+      }
     }
   }
   return current

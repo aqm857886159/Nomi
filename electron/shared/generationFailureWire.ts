@@ -1,6 +1,15 @@
 // 穿 IPC 的结构化载荷、异步任务失败格式、外部助手的公开码确证：判定家族里「从原文里读事实」的那几处。
 // 这里读出结构化证据，errorTaxonomy.decideProblem 决定分类。
-import { VENDOR_ERROR_IPC_MARKER, categorizeVendorFailure } from './vendorFailure'
+import {
+  VENDOR_ERROR_IPC_MARKER,
+  categorizeVendorFailure,
+  causeChain,
+  isExternalTaskNotFoundMessage,
+  isExternalTransientHttpMessage,
+  isExternalUnreachableError,
+  VendorRequestError,
+} from './vendorFailure'
+import { matchNomiErrorCode } from './nomiErrorCodes'
 import { isDomainWireCode, isToolHintCode, POLICY_CODES, SAFE_CANVAS_READ_CODES, type PublicToolCode } from "./observability/errorTaxonomy";
 import { TASK_FAILED_FALLBACK, type FailureLocale } from './generationFailureCopy'
 
@@ -234,4 +243,76 @@ export function confirmPublicError(code: string | undefined, message: string): P
     policy: Boolean(field && POLICY_CODES.has(field)),
     codeOnly: Boolean(field && SAFE_CANVAS_READ_CODES.has(field)),
   }
+}
+
+// ---------------------------------------------------------------------------
+// 查结果轮询错误分类：统一复用 parseVendorErrorFromMessage 与连接层判据，不另写解码器和错误码表。
+// ---------------------------------------------------------------------------
+
+const TASK_NOT_FOUND_CODES: ReadonlySet<string> = new Set([
+  'not_found', 'not_found_error', 'task_not_found', 'job_not_found', 'invalid_task_id',
+])
+
+function extractStructuredFailure(error: unknown): VendorErrorStructuredLite | null {
+  for (const node of causeChain(error)) {
+    if (node instanceof VendorRequestError) return node.structured
+    if (node.structured && typeof node.structured === 'object') return node.structured as VendorErrorStructuredLite
+    if (typeof node.message === 'string') {
+      const parsed = parseVendorErrorFromMessage(node.message)
+      if (parsed) return parsed
+    }
+  }
+  return typeof error === 'string' ? parseVendorErrorFromMessage(error) : null
+}
+
+/**
+ * 这次查询是不是「连不上供应商」（未收到 HTTP 答复的连接层/网络错误）。
+ * 注意：这**不是**「系统断网」——系统有没有网只认 net.isOnline() / navigator.onLine。
+ * 直接复用 outboundDispatchEvidence 的连接层判据（isTransportLevelFailure / outboundRequestWasNeverWritten）
+ * 与 parseVendorErrorFromMessage，不另建第二张错误码表。
+ */
+export function isProviderUnreachableError(error: unknown): boolean {
+  if (error == null) return false
+  const structured = extractStructuredFailure(error)
+  if (structured) {
+    if (structured.httpStatus !== undefined || structured.logicalCode !== undefined) return false
+    if (structured.retryable === false) return false
+    if (structured.category === 'network' || structured.category === 'timeout') return true
+  }
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  if (matchNomiErrorCode(message) !== null) return false
+  return isExternalUnreachableError(error, message)
+}
+
+/** 供应商明说「没有这个任务」（404 / task_not_found），才是取不回来的确定结论。 */
+export function isProviderTaskNotFoundError(error: unknown): boolean {
+  if (error == null) return false
+  const structured = extractStructuredFailure(error)
+  if (structured) {
+    if (structured.httpStatus === 404 || structured.logicalCode === 404 || structured.logicalCode === '404') return true
+    const code = structured.upstreamCode?.trim().toLowerCase()
+    if (code && TASK_NOT_FOUND_CODES.has(code)) return true
+    if (structured.httpStatus !== undefined && structured.httpStatus >= 400 && structured.httpStatus < 500
+      && isExternalTaskNotFoundMessage('', structured.upstreamMsg)) {
+      return true
+    }
+  }
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return isExternalTaskNotFoundMessage(message)
+}
+
+/** 主进程查询时「一时查不到」：连不上供应商、429 限流、5xx 服务端抖动——留在内存接着问，不落 needs_attention。 */
+export function isTransientPollError(error: unknown): boolean {
+  if (error == null || isProviderTaskNotFoundError(error)) return false
+  if (isProviderUnreachableError(error)) return true
+  const structured = extractStructuredFailure(error)
+  if (structured) {
+    if (structured.retryable === false) return false
+    if (structured.httpStatus === 429 || (structured.httpStatus !== undefined && structured.httpStatus >= 500)) return true
+    if (structured.category === 'server' || structured.category === 'quota') return true
+    return false
+  }
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  if (matchNomiErrorCode(message) !== null) return false
+  return isExternalTransientHttpMessage(message)
 }

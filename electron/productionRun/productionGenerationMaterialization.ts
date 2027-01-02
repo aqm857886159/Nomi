@@ -160,12 +160,8 @@ export function catchUpJobToArtifact(
 ): void {
   let current = run;
   const behind = current.jobs.find((candidate) => candidate.jobId === jobId)!;
-  if (behind.status === "needs_attention" || behind.status === "retry_wait") {
-    current = command(current, "job.status", { jobId, status: "polling", patch: { errorCode: "", errorMessage: "" } }, `materialize-job-resume:${jobId}:${current.revision}`);
-  }
-  if (behind.status === "needs_attention" || behind.status === "retry_wait" || behind.status === "provider_accepted" || behind.status === "polling") {
-    command(current, "job.status", { jobId, status: "ready", patch: { lastPollAt: behind.lastPollAt } }, `materialize-job:${jobId}`);
-  }
+  if (behind.status === "needs_attention") current = command(current, "job.status", { jobId, status: "polling", patch: { errorCode: "", errorMessage: "" } }, `materialize-job-resume:${jobId}:${current.revision}`);
+  if (behind.status === "needs_attention" || behind.status === "provider_accepted" || behind.status === "polling") command(current, "job.status", { jobId, status: "ready", patch: { lastPollAt: behind.lastPollAt } }, `materialize-job:${jobId}`);
 }
 
 /** 落地门交回的回执（一份产物落盘后的事实）。 */

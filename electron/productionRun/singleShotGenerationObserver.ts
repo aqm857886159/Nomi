@@ -1,5 +1,5 @@
-import { isKnownOffline, isNetworkOffline, pollWithBackoff, type NetworkWakeReason } from "../shared/retryPolicy";
-import { isTransientPollError } from "../shared/vendorFailure";
+import { classifyPollConnectivity, pollWithBackoff, type NetworkWakeReason } from "../shared/retryPolicy";
+import { isTransientPollError } from "../shared/generationFailureWire";
 import { GenerationMaterializationError } from "./productionGenerationMaterialization";
 import type {
   GenerationSubmissionMaterializeResult,
@@ -20,8 +20,6 @@ export type SingleShotGenerationObserverInput = {
   submission: Pick<ProductionGenerationSubmission, "poll" | "materialize">;
   input: GenerationSubmissionStartInput;
   onMaterialized?: (result: GenerationSubmissionMaterializeResult) => void | Promise<void>;
-  /** 查结果碰到断网 / 429 / 5xx 一时查不到：通知宿主把作业记成 retry_wait 接着查，不落 needs_attention。 */
-  onRetryWait?: (detail: { error?: unknown; offline: boolean }) => void;
   /** Capability-core lifecycle signal. Aborting stops future polls and side effects. */
   signal?: AbortSignal;
   /** Optional epoch guard for callers that replace the capability-core instance. */
@@ -71,7 +69,6 @@ export async function observeSingleShotGeneration(
   const initialDelayMs = Math.max(0, deps.initialDelayMs ?? 3_000);
   const maxDelayMs = Math.max(initialDelayMs, deps.maxDelayMs ?? 15_000);
   const wallNow = deps.now ?? Date.now;
-  const checkKnownOffline = (): boolean => (deps.isOnline ? deps.isOnline() === false : isKnownOffline());
   let polls = 0;
   let lastPoll: GenerationSubmissionPollResult | undefined;
   let offlinePausedAt: number | null = null;
@@ -85,7 +82,7 @@ export async function observeSingleShotGeneration(
       offlinePausedAt = null;
     }
   };
-  // 断网期间的时间不计入观察窗，联网/唤醒后从停下的地方接着算。
+  // 只有系统明确断网期间的时间不计入观察窗；系统有网但连不上供应商时照常走表，观察窗过完按既有 15s 重踢。
   const activeNow = (): number => {
     const current = wallNow();
     const activePause = offlinePausedAt === null ? 0 : Math.max(0, current - offlinePausedAt);
@@ -95,20 +92,21 @@ export async function observeSingleShotGeneration(
 
   const read = async (): Promise<SingleShotGenerationObservation> => {
     if (!isObserverCurrent(deps)) return aborted();
-    if (checkKnownOffline()) {
+    if (classifyPollConnectivity({ isOnline: deps.isOnline }) === "offline") {
       pauseClock();
-      deps.onRetryWait?.({ offline: true });
       return { nextAction: "observe", polls, lastPoll };
     }
     try {
       lastPoll = await deps.submission.poll(deps.input);
     } catch (error) {
       if (!isObserverCurrent(deps)) return aborted();
-      const offline = checkKnownOffline() || isNetworkOffline(error);
-      if (offline || isTransientPollError(error)) {
-        if (offline) pauseClock();
-        else resumeClock();
-        deps.onRetryWait?.({ error, offline });
+      const connectivity = classifyPollConnectivity({ isOnline: deps.isOnline, error });
+      if (connectivity === "offline") {
+        pauseClock();
+        return { nextAction: "observe", polls, lastPoll };
+      }
+      if (connectivity === "provider_unreachable" || isTransientPollError(error)) {
+        resumeClock();
         return { nextAction: "observe", polls, lastPoll };
       }
       throw error;
@@ -126,10 +124,13 @@ export async function observeSingleShotGeneration(
       } catch (error) {
         if (!isObserverCurrent(deps)) return aborted();
         if (!(error instanceof GenerationMaterializationError)) {
-          const offline = checkKnownOffline() || isNetworkOffline(error);
-          if (offline || isTransientPollError(error)) {
-            if (offline) pauseClock();
-            deps.onRetryWait?.({ error, offline });
+          const connectivity = classifyPollConnectivity({ isOnline: deps.isOnline, error });
+          if (connectivity === "offline") {
+            pauseClock();
+            return { nextAction: "observe", polls, lastPoll };
+          }
+          if (connectivity === "provider_unreachable" || isTransientPollError(error)) {
+            resumeClock();
             return { nextAction: "observe", polls, lastPoll };
           }
         }

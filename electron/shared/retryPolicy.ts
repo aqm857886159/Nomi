@@ -1,7 +1,9 @@
 import pRetry from "p-retry";
-import { isOfflineQueryError } from "./vendorFailure";
+import { isProviderUnreachableError } from "./generationFailureWire";
 
 export type NetworkWakeReason = "online" | "resume";
+
+export type PollConnectivityState = "offline" | "provider_unreachable" | "online";
 
 export type ConnectivitySource = {
   /** 只有返回 false 才可信（代表系统确认无网）；返回 true 不证明上游真可达。 */
@@ -29,7 +31,7 @@ export function installConnectivitySource(source: ConnectivitySource | null): ()
   };
 }
 
-/** 只有明确返回 false 才算已知断网（主进程 net.isOnline() 或渲染层 navigator.onLine）。 */
+/** 只有系统明确说没网（主进程 net.isOnline() === false 或渲染层 navigator.onLine === false）才算断网。 */
 export function isKnownOffline(): boolean {
   if (connectivitySource) {
     try {
@@ -43,12 +45,19 @@ export function isKnownOffline(): boolean {
 }
 
 /**
- * 「现在算不算断网」全仓唯一主人：
- * 主进程 net.isOnline()（或渲染层 navigator.onLine）报 false，加上查询报出来的连不上。
- * true 不等于真能连，只有 false 可信。
+ * 三处轮询（渲染层 catalogTaskPolling、主进程 pollTaskToTerminal、主进程观察者）共用的唯一连通性判定：
+ * - "offline"：只有系统明确说没网（net.isOnline() === false 或 navigator.onLine === false）→ 停表，等联网/唤醒。
+ * - "provider_unreachable"：系统有网但连不上该供应商 → 总预算照扣，免费接着问，到点落待取回。
+ * - "online"：系统有网且非连接失败（正常回复或 HTTP 4xx/5xx）。
  */
-export function isNetworkOffline(lastError?: unknown): boolean {
-  return isKnownOffline() || (lastError !== undefined && isOfflineQueryError(lastError));
+export function classifyPollConnectivity(options: {
+  isOnline?: () => boolean;
+  error?: unknown;
+} = {}): PollConnectivityState {
+  const systemOffline = options.isOnline ? options.isOnline() === false : isKnownOffline();
+  if (systemOffline) return "offline";
+  if (options.error !== undefined && isProviderUnreachableError(options.error)) return "provider_unreachable";
+  return "online";
 }
 
 /** 联网或系统从休眠唤醒（powerMonitor resume）时立即唤醒所有等待中的轮询。 */

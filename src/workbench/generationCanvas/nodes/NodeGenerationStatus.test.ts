@@ -85,7 +85,7 @@ it('G4: a full unknown-result card owns the summary; the distant node keeps it',
  expect(renderToStaticMarkup(React.createElement(NodeGenerationStatus,{node:{...node,status:'recoverable'},keyframeNode:failedKeyframe,summaryInCard:true}))).toContain('data-phase="failed"')
 })
 
-it('shows waiting-for-network copy on the existing generating status bar in both zh and en', async () => {
+it('shows waiting-for-network and provider-unreachable copy on the existing generating status bar in both zh and en', async () => {
   const prevLang = i18n.resolvedLanguage || 'zh-CN'
   try {
     const offlineNode: GenerationCanvasNode = {
@@ -96,11 +96,23 @@ it('shows waiting-for-network copy on the existing generating status bar in both
         updatedAt: Date.now(),
       },
     }
+    const unreachableNode: GenerationCanvasNode = {
+      ...node,
+      status: 'running',
+      progress: {
+        heartbeat: { phase: 'generating', narrationContext: { unreachableProvider: 'apimart' }, updatedAt: Date.now() },
+        updatedAt: Date.now(),
+      },
+    }
     for (const lang of ['zh-CN', 'en'] as const) {
       await i18n.changeLanguage(lang)
-      const html = renderToStaticMarkup(React.createElement(NodeGenerationStatus, { node: offlineNode }))
-      expect(html).toContain('data-phase="generating"')
-      expect(html).toContain(i18n.t('generationCommon.observability.progress.waitingForNetwork'))
+      const offlineHtml = renderToStaticMarkup(React.createElement(NodeGenerationStatus, { node: offlineNode }))
+      expect(offlineHtml).toContain('data-phase="generating"')
+      expect(offlineHtml).toContain(i18n.t('generationCommon.observability.progress.waitingForNetwork'))
+
+      const unreachableHtml = renderToStaticMarkup(React.createElement(NodeGenerationStatus, { node: unreachableNode }))
+      expect(unreachableHtml).toContain('data-phase="generating"')
+      expect(unreachableHtml.replace(/&#x27;/g, "'")).toContain(i18n.t('generationCommon.observability.progress.providerUnreachable', { provider: 'apimart' }))
     }
   } finally {
     await i18n.changeLanguage(prevLang)

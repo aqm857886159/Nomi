@@ -10,9 +10,8 @@
  * 它从不重发提交，所以也不可能重复扣费。
  */
 import {
+  classifyPollConnectivity,
   exponentialBackoffMs,
-  isKnownOffline,
-  isNetworkOffline,
   pollWithBackoff,
   type NetworkWakeReason,
 } from '../shared/retryPolicy'
@@ -27,7 +26,7 @@ export type PollOutcome = {
   /** 最后一次拿到的结果（`ended !== 'terminal'` 时仍是非终态，id 即任务号）。 */
   result: TaskResultLike
   ended: PollEnded
-  /** 到点时已等了多久（毫秒，不含断网暂停时间）。 */
+  /** 到点时已等了多久（毫秒，不含系统断网暂停时间）。 */
   waitedMs: number
 }
 
@@ -49,7 +48,6 @@ export async function pollTaskToTerminal(input: {
   if (!result.status || isTerminalTaskStatus(result.status)) {
     return { result, ended: 'terminal', waitedMs: 0 }
   }
-  const checkKnownOffline = (): boolean => (input.isOnline ? input.isOnline() === false : isKnownOffline())
   const startedAt = Date.now()
   let offlinePausedAt: number | null = null
   let pausedTotalMs = 0
@@ -71,7 +69,7 @@ export async function pollTaskToTerminal(input: {
   }
 
   const read = async (): Promise<TaskResultLike> => {
-    if (checkKnownOffline()) {
+    if (classifyPollConnectivity({ isOnline: input.isOnline }) === 'offline') {
       pauseClock()
       return result
     }
@@ -95,7 +93,8 @@ export async function pollTaskToTerminal(input: {
       result = polled.result
       return result
     } catch (error) {
-      if (checkKnownOffline() || isNetworkOffline(error)) {
+      // 只有系统明确断网才停表；系统有网但连不上供应商时总预算照扣，到点返回 timeout。
+      if (classifyPollConnectivity({ isOnline: input.isOnline, error }) === 'offline') {
         pauseClock()
       } else {
         resumeClock()
