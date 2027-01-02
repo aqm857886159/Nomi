@@ -7784,6 +7784,34 @@
     {
       "path": "src/workbench/generationCanvas/nodes/NodeStatusPill.tsx",
       "reason": "画布节点顶上的状态小条（从拆层状态抽出，与尾帧状态共用同一份），画布节点领域。"
+    },
+    {
+      "path": "electron/shared/referenceFailure.ts",
+      "reason": "认不回原件的那张参考图怎么点名、记在哪张卡上：画布参考与花钱语义。"
+    },
+    {
+      "path": "electron/tasks/paidReferenceOriginals.ts",
+      "reason": "付费发出前把参考换成原件、同一张只发一次：花钱语义。"
+    },
+    {
+      "path": "src/media/measuredReferenceDurations.ts",
+      "reason": "参考视频/音频时长记录对不上时量原件，量到的数决定报价和能不能发：素材与花钱语义。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeReferenceFailure.tsx",
+      "reason": "画布卡上参考认不回原件的失败态，画布节点领域。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/referencePicture.ts",
+      "reason": "按参考栏上的那张图点名和删除（连线、列表、@ 一起走）：画布参考领域。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogReferenceSelection.ts",
+      "reason": "看见几张就按几张报价和发送、「第几张」对得上：参考编号与花钱语义。"
+    },
+    {
+      "path": "src/workbench/observability/failureReferenceName.ts",
+      "reason": "失败句里的参考图名字按那张卡的参考栏现算：画布参考领域。"
     }
   ],
   "genericZones": [
@@ -11357,6 +11385,26 @@
       ],
       "whyNotIntegrated": "领域约束：根目录旧稿及其登记始终要核对为迁移开始时认准的原件。在本机同步基线记下开始，取得独占正本占位后再记其文件和目录身份。首迁只发布到空闲路径；重开仅接续本机记录的同一空占位、同一旧稿且没有其他现代副本。正本发布后核实仍是同一正本才补备份，主备均完成后结清本机记录。这份策略只负责旧稿与两个现代清单之间的授权、顺序及核验；读 JSON、SHA-256、独占发布与锁内持久化继续复用已有库和模块。",
       "revisitWhen": "现有工作区清单事务若能直接表达旧稿与登记的核验、正本发布作为提交点和按同一正本补备份的契约，合并这份回调策略。"
+    },
+    {
+      "id": "reference-removal-notice",
+      "capability": "分镜行和画布卡共用的「这张参考用不了」一句话加「去掉这张」",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/ReferenceRemovalNotice.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "WorkbenchButton（按钮直接用它）",
+          "source": "src/design/actions.tsx:226"
+        },
+        {
+          "name": "NodeErrorReport（画布卡的通用失败面）",
+          "source": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx:60"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：这句话要按参考栏上的名字点名那一张参考，键删的是画布连线、参考列表、@ 或分镜绑定；分镜行没有节点失败面可用。组件只有一句话和一颗键，按钮用现成的。",
+      "revisitWhen": "设计系统提供带一颗动作键的行内提示组件时。"
     },
     {
       "id": "project-autosave-binding",

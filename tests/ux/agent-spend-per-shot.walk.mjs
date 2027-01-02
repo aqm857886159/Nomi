@@ -139,8 +139,8 @@ async function runLocale(walk, win, projectId, locale) {
       await recorded(turnDone.received, `${tag}: generate returns`)
       await expect.poll(() => sentShots(walk.fixture.images, before).join(), { timeout: stationTimeout({ operations: 4 }) }).toBe('1,2')
       const text = receipt()
-      if (!text.includes('Generating now, because the user clicked generate for each of them: shot-2')) throw new Error(`回执：${text.slice(0, 240)}`)
-      if (!text.includes('shot-1 were taken over on the canvas')) throw new Error(`回执：${text.slice(0, 240)}`)
+      if (!text.includes(`Generating now, because the user clicked generate for each of them: ${tag}-2`)) throw new Error(`回执：${text.slice(0, 240)}`)
+      if (!text.includes(`${tag}-1 were taken over on the canvas`)) throw new Error(`回执：${text.slice(0, 240)}`)
       expect((await offerFacts(win, projectId, operationId)).closedBy).toBe('handed_to_canvas')
       return `回执：${text.slice(0, 160)}`
     })
@@ -161,7 +161,7 @@ async function runLocale(walk, win, projectId, locale) {
       await recorded(turnDone.received, `${tag}: generate returns`)
       await expect.poll(() => sentShots(walk.fixture.images, before).join(), { timeout: stationTimeout({ operations: 4 }) }).toBe('2')
       if (first !== 'removed') throw new Error(`第 1 张占位：${first}`)
-      if (!receipt().includes('The user removed shot-1 from the card')) throw new Error(`回执：${receipt().slice(0, 200)}`)
+      if (!receipt().includes(`The user removed ${tag}-1 from the card`)) throw new Error(`回执：${receipt().slice(0, 200)}`)
       expect((await offerFacts(win, projectId, operationId)).removed).toEqual(['shot-1'])
       return `主按钮「${label}」 · 第 1 张占位：${first} · 回执：${receipt().slice(0, 140)}`
     })
@@ -179,8 +179,8 @@ async function runLocale(walk, win, projectId, locale) {
       await recorded(turnDone.received, `${tag}: generate returns`)
       await expect.poll(() => sentShots(walk.fixture.images, before).join(), { timeout: stationTimeout({ operations: 4 }) }).toBe('1')
       const text = receipt()
-      if (!text.includes('Not generated and nothing spent for shot-2: the user cancelled the card')) throw new Error(`回执：${text.slice(0, 240)}`)
-      if (!text.includes('shot-1 were taken over on the canvas')) throw new Error(`回执：${text.slice(0, 240)}`)
+      if (!text.includes(`Not generated and nothing spent for ${tag}-2: the user cancelled the card`)) throw new Error(`回执：${text.slice(0, 240)}`)
+      if (!text.includes(`${tag}-1 were taken over on the canvas`)) throw new Error(`回执：${text.slice(0, 240)}`)
       expect((await offerFacts(win, projectId, operationId)).closedBy).toBe('user_closed')
       return `回执：${text.slice(0, 160)}`
     })
@@ -201,7 +201,7 @@ async function runLocale(walk, win, projectId, locale) {
       if (!request().includes(`${tag}_TYPED`)) throw new Error('打的字没跟着回到模型')
       await expect.poll(() => sentShots(walk.fixture.images, before).join(), { timeout: stationTimeout({ operations: 4 }) }).toBe('1')
       const text = receipt()
-      if (!/the user wrote/.test(text) || !text.includes('shot-2')) throw new Error(`回执：${text.slice(0, 240)}`)
+      if (!/the user wrote/.test(text) || !text.includes(`${tag}-2`)) throw new Error(`回执：${text.slice(0, 240)}`)
       return `回执：${text.slice(0, 160)}`
     })
     await snap(walk, R(6), 'after-typing')
@@ -224,7 +224,7 @@ async function runLocale(walk, win, projectId, locale) {
       await recorded(turnDone.received, `${tag}: generate returns`)
       await expect.poll(() => sentShots(walk.fixture.images, before).sort().join(), { timeout: stationTimeout({ operations: 4 }) }).toBe('1,3')
       const text = receipt()
-      for (const part of ['The user removed shot-2', 'shot-1, shot-3 were taken over on the canvas', 'Not generated and nothing spent for shot-4, shot-5: the user cancelled the card']) {
+      for (const part of [`The user removed ${tag}-2`, `${tag}-1, ${tag}-3 were taken over on the canvas`, `Not generated and nothing spent for ${tag}-4, ${tag}-5: the user cancelled the card`]) {
         if (!text.includes(part)) throw new Error(`回执缺「${part}」：${text.slice(0, 300)}`)
       }
       return `回执：${text.slice(0, 200)}`

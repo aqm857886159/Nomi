@@ -7,7 +7,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from './timelineCommit'
 import { TimelineFileInput, type FilePickerTarget } from './TimelineFileInput'
 
-export type TimelineFileChoice = Pick<FilePickerTarget, 'clip' | 'trackId' | 'relink'>
+export type TimelineFileChoice = Pick<FilePickerTarget, 'clip' | 'trackId' | 'relink' | 'spoken'>
 
 /** 右键菜单会在选文件前卸载。选择器归时间轴面板，目标在点菜单时固定。 */
 export function useTimelineFilePicker(report: (message: string) => void) {

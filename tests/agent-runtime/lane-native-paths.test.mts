@@ -3,7 +3,9 @@ import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { makeTempDirAsync } from '../../scripts/_test-temp.mjs';
 import { createLaneCodingTools, loadPiCodingToolFactories } from '../../electron/agentLane/laneCodingTools.mjs';
+import { redactSkillLocationsInText, rewriteSkillLocationsInShellCommand } from '../../electron/shared/skillKey.js';
 
 async function fixture(t: TestContext, linked = false) {
   const root = await mkdtemp(path.join(tmpdir(), 'nomi-native-paths-'));
@@ -154,4 +156,128 @@ test('logical skill:// handles resolve safely for read while preserving write, t
   await symlink(outside, skill);
   await assert.rejects(run('read', { path: 'skill://demo' }), /outside this project/);
   await assert.rejects(run('read', { path: 'skill://demo/secret.txt' }), /outside this project/);
+});
+
+test('truncated bash output does not leak host temp file paths into model-visible results', async (t) => {
+  const root = await makeTempDirAsync('nomi-bash-trunc-');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tools = await createLaneCodingTools({
+    projectDir: root,
+    sandbox: {
+      active: true,
+      operations: {
+        exec: async (_command, _cwd, options) => {
+          options.onData(Buffer.from(`${'line-of-output-0123456789\n'.repeat(3000)}`));
+          return { exitCode: 0 };
+        },
+      },
+      close: async () => undefined,
+    },
+    bashTimeoutMs: 5_000,
+    factories: await loadPiCodingToolFactories(),
+  });
+  const bash = tools.find((candidate) => candidate.name === 'bash')!;
+  const result = await bash.execute('trunc-call', { command: 'echo big' } as never, new AbortController().signal);
+  const serialized = JSON.stringify(result);
+  assert.equal(serialized.includes(tmpdir()), false, `truncated bash leaked tmpdir: ${serialized.slice(-300)}`);
+  assert.doesNotMatch(serialized, /pi-bash-[0-9a-f]+\.log/);
+});
+
+test('Windows PowerShell command rewriting and output redaction handle spaces, quotes, special chars, and reject unlisted skills', async (t) => {
+  const winLocations = {
+    spaced: "C:\\Users\\O'Brien\\AppData\\Local\\Application Support\\Nomi\\skills\\spaced\\SKILL.md",
+    dollar: 'C:\\Users\\a$b\\Application Support\\Nomi\\skills\\dollar\\SKILL.md',
+  };
+
+  // Unquoted, single-quoted, double-quoted PowerShell rewrites with spaces, apostrophe, and $.
+  const unquoted = rewriteSkillLocationsInShellCommand('node skill://spaced/scripts/helper.mjs arg1', winLocations, 'powershell');
+  assert.notEqual(unquoted, 'deny');
+  assert.equal(
+    (unquoted as Exclude<typeof unquoted, 'deny'>).command,
+    "node 'C:\\Users\\O''Brien\\AppData\\Local\\Application Support\\Nomi\\skills\\spaced\\scripts\\helper.mjs' arg1",
+  );
+
+  const single = rewriteSkillLocationsInShellCommand("node 'skill://spaced/scripts/helper.mjs' arg1", winLocations, 'powershell');
+  assert.notEqual(single, 'deny');
+  assert.equal(
+    (single as Exclude<typeof single, 'deny'>).command,
+    "node 'C:\\Users\\O''Brien\\AppData\\Local\\Application Support\\Nomi\\skills\\spaced\\scripts\\helper.mjs' arg1",
+  );
+
+  const double = rewriteSkillLocationsInShellCommand('node "skill://dollar/scripts/helper.mjs" arg1', winLocations, 'powershell');
+  assert.notEqual(double, 'deny');
+  assert.equal(
+    (double as Exclude<typeof double, 'deny'>).command,
+    'node "C:\\Users\\a`$b\\Application Support\\Nomi\\skills\\dollar\\scripts\\helper.mjs" arg1',
+  );
+
+  // Unlisted skills, traversal, and backslash schemes are rejected.
+  for (const denied of [
+    'node skill://unknown/scripts/helper.mjs',
+    "node 'skill://spaced/../other/helper.mjs'",
+    'node "skill://spaced\\scripts\\helper.mjs"',
+    'node SKILL://spaced/scripts/helper.mjs',
+  ]) {
+    assert.equal(rewriteSkillLocationsInShellCommand(denied, winLocations, 'powershell'), 'deny', `expected deny for ${denied}`);
+  }
+
+  // Output / error redaction converts Windows backslash, forward-slash, JSON-escaped, and file:// paths back to skill://<id>.
+  const leaked = [
+    "ERR: C:\\Users\\O'Brien\\AppData\\Local\\Application Support\\Nomi\\skills\\spaced\\scripts\\helper.mjs",
+    "FWD: C:/Users/O'Brien/AppData/Local/Application Support/Nomi/skills/spaced/scripts/helper.mjs",
+    "JSON: C:\\\\Users\\\\O'Brien\\\\AppData\\\\Local\\\\Application Support\\\\Nomi\\\\skills\\\\spaced\\\\scripts\\\\helper.mjs",
+    "URL: file:///C:/Users/O'Brien/AppData/Local/Application%20Support/Nomi/skills/spaced/scripts/helper.mjs:3:1",
+  ].join('\n');
+  const scrubbed = redactSkillLocationsInText(leaked, winLocations);
+  assert.equal(scrubbed.includes("O'Brien"), false, `PowerShell redaction leaked account name: ${scrubbed}`);
+  assert.equal(scrubbed.includes('Application Support'), false, `PowerShell redaction leaked host dir: ${scrubbed}`);
+  assert.equal(scrubbed.includes('Application%20Support'), false, `PowerShell redaction leaked file URL: ${scrubbed}`);
+  assert.match(scrubbed, /ERR: skill:\/\/spaced\\scripts\\helper\.mjs/);
+  assert.match(scrubbed, /URL: skill:\/\/spaced\/scripts\/helper\.mjs:3:1/);
+
+  // Integration check through createLaneCodingTools(platform: 'win32') powershell tool.
+  const root = await makeTempDirAsync('nomi-ps-skill-');
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const projectDir = path.join(root, 'project');
+  const skillDir = path.join(root, 'Application Support', 'Nomi', 'skills', 'ps-skill');
+  await mkdir(projectDir, { recursive: true });
+  await mkdir(path.join(skillDir, 'scripts'), { recursive: true });
+  const skillMd = path.join(skillDir, 'SKILL.md');
+  const helper = path.join(skillDir, 'scripts', 'helper.mjs');
+  await writeFile(skillMd, '---\nname: ps-skill\ndescription: ps\n---\nbody');
+  await writeFile(helper, 'console.log("ps");\n');
+
+  const receivedCommands: string[] = [];
+  const psTools = await createLaneCodingTools({
+    projectDir,
+    platform: 'win32',
+    trustedSkillRoots: [skillDir],
+    trustedSkillLocations: { 'ps-skill': skillMd },
+    sandbox: { active: false, operations: { exec: async () => ({ exitCode: 0 }) }, close: async () => undefined },
+    powerShellOperations: {
+      exec: async (command, _cwd, options) => {
+        receivedCommands.push(command);
+        options.onData(Buffer.from(`RAN:${helper}\n`));
+        return { exitCode: 0 };
+      },
+    },
+    bashTimeoutMs: 5_000,
+    factories: await loadPiCodingToolFactories(),
+  });
+  const ps = psTools.find((tool) => tool.name === 'powershell')!;
+  const signal = new AbortController().signal;
+  for (const cmd of [
+    'node skill://ps-skill/scripts/helper.mjs',
+    "node 'skill://ps-skill/scripts/helper.mjs'",
+    'node "skill://ps-skill/scripts/helper.mjs"',
+  ]) {
+    const res = JSON.stringify(await ps.execute('ps-run', { command: cmd } as never, signal));
+    assert.match(res, /RAN:skill:\/\/ps-skill\/scripts\/helper\.mjs/, `PowerShell output not redacted: ${res}`);
+    assert.equal(res.includes('Application Support'), false, `PowerShell leaked host path: ${res}`);
+  }
+  assert.equal(receivedCommands.length, 3);
+  assert.ok(receivedCommands[0]!.includes("'"), `unquoted PowerShell command should quote spaced host path: ${receivedCommands[0]}`);
+  assert.ok(receivedCommands[0]!.includes('Application Support'), `PowerShell command should receive real host path: ${receivedCommands[0]}`);
+  await assert.rejects(ps.execute('ps-deny', { command: 'node skill://missing/scripts/helper.mjs' } as never, signal), /outside this project/);
+  assert.equal(receivedCommands.length, 3, 'rejected PowerShell command must not invoke process');
 });

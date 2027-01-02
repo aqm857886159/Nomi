@@ -102,6 +102,20 @@ export function classifyEgress(entries, vendorHosts) {
   }
 }
 
+/** Exit 2 means the walkthrough could not establish a result. Older reports may omit guardErrors. */
+export function fullWalkExitCode(report, error, guardFailure) {
+  if (guardFailure) {
+    report.egress.guardReady = false
+    report.egress.guardErrors ??= []
+    if (!report.egress.guardErrors.includes(guardFailure)) report.egress.guardErrors.push(guardFailure)
+  }
+  if (error || !report.completed || !report.egress.guardReady || report.egress.guardErrors?.length) {
+    report.completed = false
+    return 2
+  }
+  return report.violations.length > 0 ? 1 : 0
+}
+
 /** 从调用栈里挑出 App 自己的那几帧（dist-electron 下的文件），给违反记录定位模块用。 */
 export function appFramesOf(stack) {
   // 构建产物是逐文件编译的（dist-electron/x/y.js ↔ electron/x/y.ts），换回源码路径好让人直接去看；

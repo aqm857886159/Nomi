@@ -64,6 +64,7 @@ export function ProjectLocationSection(): JSX.Element {
       const result = await action()
       if (result.ok) {
         if (!result.canceled) setLocation(result.location)
+        else setCheckFeedback(checkFeedback)
       } else {
         setCheckFeedback({ tone: 'error', messageKey: ERROR_KEY[result.error] })
       }
@@ -76,7 +77,8 @@ export function ProjectLocationSection(): JSX.Element {
 
   const api = getDesktopBridge()?.settings?.projectLocation
   const managed = location?.source === 'environment'
-  const unavailable = loading || busy || !api
+  const unavailable = loading || busy || checking || !api
+  const showConfigured = !!location && !unavailable && checkFeedback?.tone !== 'error'
 
   const checkDirectory = async (): Promise<void> => {
     if (!api) return
@@ -98,7 +100,7 @@ export function ProjectLocationSection(): JSX.Element {
   }
 
   return (
-    <div className="space-y-4" data-settings-project-location aria-busy={loading || busy}>
+    <div className="space-y-4" data-settings-project-location aria-busy={loading || busy || checking}>
       <SettingsGroup
         title={t('settings.file.projectLocation')}
         titleId="settings-project-location-title"
@@ -183,17 +185,19 @@ export function ProjectLocationSection(): JSX.Element {
               </li>
             </ol>
           ) : null}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-nomi-sm bg-workbench-success-soft px-3 py-2" aria-live="polite">
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-caption text-workbench-success-ink">
-              <IconCircleCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden="true" />
-              <span className="[overflow-wrap:anywhere]">{t('settings.file.projectLocationConfigured')}</span>
-            </div>
+          <div className={cn('flex flex-wrap items-center justify-end gap-3 rounded-nomi-sm px-3 py-2', showConfigured && 'bg-workbench-success-soft')}>
+            {showConfigured ? (
+              <div className="flex min-w-0 flex-1 items-center gap-2 text-caption text-workbench-success-ink">
+                <IconCircleCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden="true" />
+                <span className="[overflow-wrap:anywhere]">{t('settings.file.projectLocationConfigured')}</span>
+              </div>
+            ) : null}
             <DesignButton
               type="button"
               size="xs"
               variant="subtle"
-              className="shrink-0 text-workbench-success-ink"
-              disabled={unavailable || checking}
+              className={cn('shrink-0', showConfigured && 'text-workbench-success-ink')}
+              disabled={unavailable}
               onClick={() => { void checkDirectory() }}
             >
               {checking ? t('settings.file.projectLocationChecking') : t('settings.file.projectLocationCheck')}

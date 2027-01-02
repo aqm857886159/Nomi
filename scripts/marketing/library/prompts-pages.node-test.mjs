@@ -5,7 +5,7 @@ import { shared } from '../content.mjs'
 import { withoutBreakMarks } from '../html-scan.mjs'
 import { loadSiteData } from './data.mjs'
 import { languageOf, promptGroups } from './prompt-entries.mjs'
-import { promptPages, renderPromptGroup } from './prompts-pages.mjs'
+import { promptPages, renderPromptGroup, renderPromptIndex } from './prompts-pages.mjs'
 import { renderPromptDetail } from './prompt-detail.mjs'
 
 const data = loadSiteData()
@@ -58,4 +58,35 @@ test('公开合集里一条一页给人看，页面写明不进搜索；目录�
 test('原文是哪种语言，看字不看要换的地方', () => {
   assert.equal(languageOf('Smooth dolly tracking behind the walking {主体}, steady'), 'en')
   assert.equal(languageOf('以参考中的 {场景} 为同一空间，制作 3 格 storyboard'), 'zh-CN')
+})
+
+test('开源合集卡写清能做什么并列出三条标题，不搬图，仓库名缩进署名行', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const groups = promptGroups(data, locale)
+    const html = withoutBreakMarks(renderPromptIndex(locale, facts, data, groups))
+    const section = html.slice(html.indexOf('id="collections"'), html.indexOf('id="recall-preset"'))
+    assert.doesNotMatch(section, /<img\b/, `${locale}: collection cards must not copy sample images`)
+    for (const shipped of groups.filter((candidate) => candidate.collection)) {
+      const repo = shipped.collection.sourceUrl.replace('https://github.com/', '')
+      assert.ok(section.includes(`href="${locale === 'en' ? `/en${shipped.path}` : shipped.path}"`), `${locale}: ${shipped.id} card links to collection page`)
+      for (const sample of shipped.entries.slice(0, 3)) {
+        assert.ok(section.includes(`<li>${sample.title}</li>`), `${locale}: ${shipped.id} card lists sample title ${sample.title}`)
+      }
+      assert.doesNotMatch(section, new RegExp(`<p class="card-text">${repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</p>`), `${locale}: ${shipped.id} card-text must describe what it does, not only the repo slug`)
+    }
+  }
+})
+
+test('三个提示词合集页开头写明样图在原仓库并直接给原仓链接，不搬图', () => {
+  for (const [locale, phrase] of [['zh-CN', '样图在原仓库'], ['en', 'Sample images are in the original repository']]) {
+    const shipped = promptGroups(data, locale).filter((candidate) => candidate.collection)
+    assert.equal(shipped.length, 3, `${locale}: expected 3 shipped collection pages`)
+    for (const collectionGroup of shipped) {
+      const html = withoutBreakMarks(renderPromptGroup(locale, facts, collectionGroup))
+      const hero = html.match(/<section class="page-hero">([\s\S]*?)<\/section>/)?.[1] ?? ''
+      assert.ok(hero.includes(phrase), `${locale}: ${collectionGroup.id} hero must state "${phrase}"`)
+      assert.ok(hero.includes(`href="${collectionGroup.collection.sourceUrl}"`), `${locale}: ${collectionGroup.id} hero must link to ${collectionGroup.collection.sourceUrl}`)
+      assert.doesNotMatch(html.slice(html.indexOf('id="prompts"')), /<img\b/, `${locale}: ${collectionGroup.id} must not copy sample images`)
+    }
+  }
 })
