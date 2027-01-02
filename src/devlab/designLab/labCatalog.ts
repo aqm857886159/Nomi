@@ -26,8 +26,11 @@ export function installLabCatalog(options: { image?: readonly ModelOption[]; vid
   if (applied !== 'applied') throw new Error(`Lab catalog snapshot was not applied: ${applied}`)
 }
 
+/** 这几屏的「选择模型」不跟推荐走：没给值的裸下拉（vendor-order、primitives-forms）和对话框的模型钮（另两屏）。 */
+const PLACEHOLDER_BY_DESIGN: ReadonlySet<string> = new Set(['vendor-order', 'primitives-forms', 'creation-columns', 'agent-panel-v4'])
+
 /** 一格画出了「选择模型」而目录里没有推荐快照 = 样张缺数据，不是产品长这样：当场报错，别让它锁进快照。 */
 export function assertRecommendationsShown(rendered: string, cell: string): void {
-  if (peekGenerationRecommendations() || !rendered.includes(i18n.t('generationCommon.parameters.selectModel'))) return
+  if (PLACEHOLDER_BY_DESIGN.has(cell.split('/')[0]!) || peekGenerationRecommendations() || !rendered.includes(i18n.t('generationCommon.parameters.selectModel'))) return
   throw new Error(`Lab cell ${cell} shows the select-model placeholder with no recommendation snapshot; install installLabCatalog / installCatalogBridge`)
 }
