@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearPendingRetryImports, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport, restoreInterruptedLocalImports } from './assetImportAdapter'
+import { clearPendingRetryImports, hasRetainedLocalAssetImport, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport, restoreInterruptedLocalImports } from './assetImportAdapter'
 import { throughDisk } from '../store/testSupport/canvasEventDisk'
 import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 import { classifyUploadFiles } from '../../assets/uploadClassification'
@@ -193,22 +193,16 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
     expect(below!.position.y - first!.position.y).toBeGreaterThan(453 + NODE_RENDER_SAFETY)
   })
 
-  it.each(['recovery', 'data-url'])('does not publish %s completion after project replacement', async (stage) => {
+  it('does not publish receipt recovery after project replacement', async () => {
     const wait = deferred<null>()
-    let finishDataUrl: (() => void) | undefined
-    vi.stubGlobal('FileReader', class {
-      result = 'data:image/png;base64,eA=='
-      onload?: () => void
-      readAsDataURL() { finishDataUrl = () => this.onload?.() }
-    })
-    const recoverFile = vi.fn(async () => { if (stage === 'recovery') await wait.promise; return null })
+    const recoverFile = vi.fn(() => wait.promise)
     const pending = importLocalMediaFilesToGenerationCanvas([makeImageFile()], { projectContext: currentProject(),
       basePosition: { x: 0, y: 0 }, capacity: null, createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
       uploadFile: async () => { throw new Error('disk failed') }, recoverFile,
     })
-    await vi.waitFor(() => { if (stage === 'data-url') expect(finishDataUrl).toBeDefined(); else expect(recoverFile).toHaveBeenCalled() })
+    await vi.waitFor(() => expect(recoverFile).toHaveBeenCalled())
     await switchProject('project-b')
-    wait.resolve(null); finishDataUrl?.()
+    wait.resolve(null)
     expect(await pending).toMatchObject({ cancelled: true, created: [], failedCount: 0 })
     expect(useGenerationCanvasStore.getState().nodes).toEqual([])
   })
@@ -357,6 +351,35 @@ describe('importLocalMediaFilesToGenerationCanvas · per-node success', () => {
     expect(result.succeededNodeIds).toEqual(result.created.map((item) => item.node.id))
     expect(result.failedCount).toBe(0)
   })
+
+  it('keeps a small PNG on its original error card when no asset was written', async () => {
+    vi.stubGlobal('FileReader', class {
+      result = 'data:image/png;base64,eA=='
+      onload?: () => void
+      readAsDataURL() { this.onload?.() }
+    })
+    const selected = makeImageFile('原图.png')
+    const nativeImport = vi.fn().mockResolvedValueOnce({
+      ok: false, failure: { code: 'capability_execution_failed', reason: 'import-failed' },
+    }).mockResolvedValueOnce({ ok: true, asset })
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importNativeFile: nativeImport } } })
+    const result = await importLocalMediaFilesToGenerationCanvas([selected], {
+      projectContext: currentProject(), basePosition: { x: 0, y: 0 }, capacity: null,
+      createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
+      recoverFile: async () => null,
+    })
+    expect(result).toMatchObject({ failedCount: 1, succeededNodeIds: [] })
+    expect(nativeImport.mock.calls[0]?.[1]).toMatchObject({ fileName: selected.name })
+    const card = useGenerationCanvasStore.getState().nodes[0]!
+    expect(card).toMatchObject({ status: 'error', meta: { fileName: selected.name, retryableImport: true } })
+    expect(card.result).toBeUndefined()
+    expect(hasRetainedLocalAssetImport(card)).toBe(true)
+    vi.spyOn(capacitySnapshot, 'readStorageCapacitySnapshot').mockResolvedValue(null)
+    await expect(retryLocalAssetImport(card.id)).resolves.toBe(true)
+    expect(nativeImport).toHaveBeenCalledTimes(2)
+    expect(nativeImport.mock.calls[1]?.[0]).toBe(selected)
+    expect(useGenerationCanvasStore.getState().nodes).toMatchObject([{ id: card.id, result: { url: asset.data.url } }])
+  })
 })
 
 // V-1133c（真 Electron 实测）：素材选择器上传 + 接线按一次 Ctrl+Z 只撤了连线、导入的素材卡还在——
@@ -424,6 +447,25 @@ describe('拖多少进多少（2026-12-24）', () => {
     expect(await read([claim, claim])).toEqual(new Map())
     expect(await read([claim, { ...sibling, sharedOriginal: { ...shared, nodeId: 'different' } }])).toEqual(new Map())
     expect(await read([claim, sibling], [url])).toEqual(new Map())
+  })
+
+  it('retains the exact selected file after a disk refusal and retries it once on the same card', async () => {
+    const selected = makeImageFile('fixture.png')
+    const refusal = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
+    await run([selected], vi.fn().mockRejectedValueOnce(refusal))
+    const failed = state().nodes[0]!
+    expect(failed.status).toBe('error')
+    expect(hasRetainedLocalAssetImport(failed)).toBe(true)
+    const importNativeFile = vi.fn(async () => ({ ok: true, asset }))
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importNativeFile } } })
+    vi.spyOn(capacitySnapshot, 'readStorageCapacitySnapshot').mockResolvedValue(null)
+    expect(importNativeFile).not.toHaveBeenCalled()
+    const results = await Promise.all([retryLocalAssetImport(failed.id), retryLocalAssetImport(failed.id)])
+    expect(results).toEqual([true, false])
+    expect(importNativeFile).toHaveBeenCalledExactlyOnceWith(selected, expect.objectContaining({ ownerNodeId: failed.id }))
+    expect(state().nodes).toHaveLength(1)
+    expect(state().nodes[0]).toMatchObject({ id: failed.id, position: failed.position, status: 'success' })
+    expect(hasRetainedLocalAssetImport(state().nodes[0]!)).toBe(false)
   })
 
   it('45 张卡重开，只接回自己的三份落盘回执，快照和事件尾巴都要收口，正常重开不查不改', async () => {

@@ -9,6 +9,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { persistNodeImageBlob } from '../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../adapters/assetImportAdapter'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
+import { userFailureText } from '../../observability/userText'
 import { CONTACT_SHEET_DEFAULTS, computeContactSheetLayout, containRect } from './contactSheetLayout'
 import { computeMediaMetaPatch } from './nodeSizing'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -177,7 +178,7 @@ export async function buildContactSheetNode(selectedNodeIds: readonly string[], 
       return true
     } catch (error) {
       if (project.signal.aborted || isProjectImportCancellation(error)) return false
-      reportFeedback(i18n.t('generationCommon.contactSheet.failed'))
+      reportFeedback(userFailureText('generationCommon.contactSheet.failed', error, null))
       return false
     }
   }, async () => false)

@@ -1,0 +1,200 @@
+rules:
+  - id: one-home-reference-layout-again
+    languages: [typescript]
+    severity: ERROR
+    message: '发出去的那边又把参考图摆了一遍：这件事归 src/workbench/generationCanvas/runner/referenceSlots.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/generationCanvas/runner/referenceSlots.ts
+    pattern-either:
+      - patterns:
+          - pattern: function $FN(...) { ... }
+          - metavariable-regex:
+              metavariable: $FN
+              regex: '^(edgeListForArraySlotAccept|sentValueForSingleSlot|filledValueForSingleSlot|uploadPlacementForMode|mergeOrderedReferenceImageUrls|orderedSentMediaReferenceUrls|targetRelaysVideoToFirstFrame)$'
+      - patterns:
+          - pattern-either:
+              - pattern: const $FN = ...
+              - pattern: let $FN = ...
+          - metavariable-regex:
+              metavariable: $FN
+              regex: '^(edgeListForArraySlotAccept|sentValueForSingleSlot|filledValueForSingleSlot|uploadPlacementForMode|mergeOrderedReferenceImageUrls|orderedSentMediaReferenceUrls|targetRelaysVideoToFirstFrame)$'
+
+  - id: one-home-slot-media-table
+    languages: [typescript]
+    severity: ERROR
+    message: '哪种格子收图、收视频、收声音自己抄一张：这件事归 electron/shared/modelArchetypes/anchorPolicy.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/modelArchetypes/anchorPolicy.ts
+    pattern-either:
+      - patterns:
+          - pattern: '{ ..., $SLOT: "$MEDIA", ... }'
+          - metavariable-regex:
+              metavariable: $SLOT
+              regex: '^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$'
+          - metavariable-regex:
+              metavariable: $MEDIA
+              regex: '^(image|video|audio)$'
+      - patterns:
+          - pattern: '{ ..., $SLOT: ["$MEDIA", ...], ... }'
+          - metavariable-regex:
+              metavariable: $SLOT
+              regex: '^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$'
+          - metavariable-regex:
+              metavariable: $MEDIA
+              regex: '^(image|video|audio)$'
+      - patterns:
+          - pattern: '{ ..., $MEDIA: "$SLOT", ... }'
+          - metavariable-regex:
+              metavariable: $MEDIA
+              regex: '^(image|video|audio)$'
+          - metavariable-regex:
+              metavariable: $SLOT
+              regex: '^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$'
+      - patterns:
+          - pattern: '{ ..., $SLOT: { ..., accept: "$MEDIA", ... }, ... }'
+          - metavariable-regex:
+              metavariable: $SLOT
+              regex: '^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$'
+          - metavariable-regex:
+              metavariable: $MEDIA
+              regex: '^(image|video|audio)$'
+
+  - id: one-home-slot-wire-key-table
+    languages: [typescript]
+    severity: ERROR
+    message: '哪种格子发出去叫什么键自己抄一张：这件事归 electron/shared/generationLowering/slotInputKeys.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/generationLowering/slotInputKeys.ts
+        - electron/shared/videoCapabilities/**
+        - electron/shared/modelArchetypes/**
+    pattern-either:
+      - patterns:
+          - pattern: '{ ..., $SLOT: "$URL", ... }'
+          - metavariable-regex:
+              metavariable: $SLOT
+              regex: '^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$'
+          - metavariable-regex:
+              metavariable: $URL
+              regex: '^[A-Za-z_]*([uU]rls?|URLs?)$'
+      - patterns:
+          - pattern: '{ ..., $SLOT: ["$URL", ...], ... }'
+          - metavariable-regex:
+              metavariable: $SLOT
+              regex: '^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$'
+          - metavariable-regex:
+              metavariable: $URL
+              regex: '^[A-Za-z_]*([uU]rls?|URLs?)$'
+      - patterns:
+          - pattern: '{ ..., $SLOT: { ..., $K: "$URL", ... }, ... }'
+          - metavariable-regex:
+              metavariable: $SLOT
+              regex: '^(first_frame|last_frame|image_ref|video_ref|audio_ref|source_video|character_ref)$'
+          - metavariable-regex:
+              metavariable: $URL
+              regex: '^[A-Za-z_]*([uU]rls?|URLs?)$'
+      - patterns:
+          - pattern: const $NAME = ...
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: '^STANDARD(_LIST_KEY)?$'
+      - pattern: function referencesViewFromParams(...) { ... }
+
+  - id: one-home-reference-key-list
+    languages: [typescript]
+    severity: ERROR
+    message: '哪些键算参考图自己列一份：这件事归 electron/shared/modelArchetypes/referenceKeys.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/modelArchetypes/referenceKeys.ts
+        - '**/vendorPriceRequest.ts'
+        - '**/apimartGenerationProjection.ts'
+        - '**/dreaminaCodec.ts'
+        - '**/metasoRequestTransforms.ts'
+        - '**/minimaxContentCodec.ts'
+        - '**/runwayImage.ts'
+        - '**/referenceReachability.ts'
+        - '**/canvasReferenceList.ts'
+        - '**/comfyuiWorkflowBindingNormalize.ts'
+    pattern-either:
+      - patterns:
+          - pattern: '[..., $A, ..., $B, ...]'
+          - metavariable-regex:
+              metavariable: $A
+              regex: '^["\x27](first_?[fF]rame(_u|U)rl|last_?[fF]rame(_u|U)rl|reference_?[iI]mages?((_u|U)rls?)?|image_urls?|imageUrls?|reference_?[vV]ideos?((_u|U)rls?)?|reference_?[aA]udios?((_u|U)rls?)?)["\x27]$'
+          - metavariable-regex:
+              metavariable: $B
+              regex: '^["\x27](first_?[fF]rame(_u|U)rl|last_?[fF]rame(_u|U)rl|reference_?[iI]mages?((_u|U)rls?)?|image_urls?|imageUrls?|reference_?[vV]ideos?((_u|U)rls?)?|reference_?[aA]udios?((_u|U)rls?)?)["\x27]$'
+      - patterns:
+          - pattern: $FN(..., $A, ..., $B, ...)
+          - metavariable-regex:
+              metavariable: $A
+              regex: '^["\x27](first_?[fF]rame(_u|U)rl|last_?[fF]rame(_u|U)rl|reference_?[iI]mages?((_u|U)rls?)?|image_urls?|imageUrls?|reference_?[vV]ideos?((_u|U)rls?)?|reference_?[aA]udios?((_u|U)rls?)?)["\x27]$'
+          - metavariable-regex:
+              metavariable: $B
+              regex: '^["\x27](first_?[fF]rame(_u|U)rl|last_?[fF]rame(_u|U)rl|reference_?[iI]mages?((_u|U)rls?)?|image_urls?|imageUrls?|reference_?[vV]ideos?((_u|U)rls?)?|reference_?[aA]udios?((_u|U)rls?)?)["\x27]$'
+
+  - id: one-home-own-image-address-check
+    languages: [typescript]
+    severity: ERROR
+    message: '一串字是不是图片地址自己认一遍：这件事归 electron/catalog/multipartOperation.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/catalog/multipartOperation.ts
+        - electron/tasks/**
+    pattern-regex: '/\^\(\??:?https\?:.{0,20}nomi-local'
+
+  - id: one-home-dead-has-image
+    languages: [typescript]
+    severity: ERROR
+    message: '没有用的判断：放没放图不影响选哪个模型：这件事归 src/workbench/generationCanvas/runner/referenceSlots.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/workbench/generationCanvas/runner/referenceSlots.ts
+    pattern-either:
+      - pattern: nodeHasImageReference
+      - pattern: hasImageReference
+
+  - id: one-home-own-reference-url-walk
+    languages: [typescript]
+    severity: ERROR
+    message: '从请求里把参考图地址找出来自己走一遍：这件事归 electron/catalog/outboundReferenceUrl.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/catalog/outboundReferenceUrl.ts
+        - '**/assetValueScheme.ts'
+        - '**/responseParsing.ts'
+    pattern-either:
+      - patterns:
+          - pattern: function $FN(...) { ... }
+          - metavariable-regex:
+              metavariable: $FN
+              regex: '^(collectProviderUrls|resolvedReferenceUrls|collectStrings|referenceValueStrings|referenceUrlCount|referenceUrlsIn|carriedReferences)$'
+      - patterns:
+          - pattern-either:
+              - pattern: const $FN = ...
+              - pattern: let $FN = ...
+          - metavariable-regex:
+              metavariable: $FN
+              regex: '^(collectProviderUrls|resolvedReferenceUrls|collectStrings|referenceValueStrings|referenceUrlCount|referenceUrlsIn|carriedReferences)$'

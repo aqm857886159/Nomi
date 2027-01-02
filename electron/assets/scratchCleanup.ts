@@ -108,7 +108,7 @@ export async function prepareVideoOutput(directory: string) {
     observe() {
       if (!writer && sameDirectory(active)) writer = identityAt(file, "file");
     },
-    async closed() {
+    async closed(discardOutput = false) {
       if (allocations.get(directory) !== active || active.released || !sameDirectory(active)) throw new Error("Video scratch directory changed");
       const stat = identityAt(file, "file");
       // Size and modification time legitimately change while the encoder writes.
@@ -116,7 +116,10 @@ export async function prepareVideoOutput(directory: string) {
         throw new Error("Video scratch output changed while writing");
       }
       await fs.promises.mkdir(active.proof, { mode: 0o700 });
-      if (stat) active.videoOutput = stat;
+      if (stat) {
+        active.videoOutput = stat;
+        if (discardOutput) retryOnSharingViolation(() => unlinkOriginal(file, stat));
+      }
       return stat;
     },
     verify(target: string = file, moved?: HeldRename) {

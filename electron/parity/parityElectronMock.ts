@@ -40,3 +40,36 @@ export function electronStub(root: string): Record<string, unknown> {
     crashReporter: { start: noop },
   };
 }
+
+/** 回放合成账号。套件可为明确列出的创建命令回放失败回执。 */
+export function dreaminaCliStub(blockedCreates: readonly string[] = []) {
+  return {
+    isDreaminaInstalled: () => true,
+    resolveDreaminaBin: () => "/synthetic/dreamina",
+    runDreaminaCli: async (args: readonly string[]) => {
+      const [operation] = args;
+      if (operation === "user_credit" && args.length === 1) {
+        return { code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 80 }), stderr: "" };
+      }
+      if (operation && blockedCreates.includes(operation)) {
+        return { code: 1, stdout: "", stderr: "Offline fixture blocked local generation" };
+      }
+      throw new Error("Unexpected Dreamina CLI operation in offline tests");
+    },
+  };
+}
+
+/** 主进程渠道会先取样图。只读套件自己的静态样图，其余地址一律拒绝，不转给真实网络。 */
+export async function parityImageFetchStub(prefix: string) {
+  const { vi } = await import("vitest");
+  const original = await vi.importActual<typeof import("../hardenedFetch")>("../hardenedFetch");
+  const { readFileSync } = await import("node:fs");
+  const bytes = readFileSync(new URL("../providerAdapter/__fixtures__/certification-media/valid.png", import.meta.url));
+  return {
+    ...original,
+    hardenedFetch: async (url: string): Promise<import("../hardenedFetch").HardenedFetchResult> => {
+      if (!url.startsWith(prefix) || !url.endsWith(".png")) throw new Error("Unexpected image request in offline tests");
+      return { bytes, contentType: "image/png", status: 200, finalUrl: url, truncated: false };
+    },
+  };
+}

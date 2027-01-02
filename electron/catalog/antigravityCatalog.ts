@@ -1,12 +1,12 @@
 import { ANTIGRAVITY_IMAGE_MODEL_KEY, ANTIGRAVITY_VENDOR_KEY, type AntigravityConnectionStatus } from "../shared/antigravity";
 import { isJsonRecord } from "../jsonUtils";
 import { isDeepStrictEqual } from "node:util";
-import type { HttpOperation, Mapping, Model } from "./types";
+import { PROCESS_OPERATION_STAGES, type HttpOperation, type Mapping, type Model, type ProcessOperationStage } from "./types";
 
 const ANTIGRAVITY_IMAGE_TASK_KINDS = ["text_to_image", "image_edit"] as const;
 export type AntigravityImageTaskKind = typeof ANTIGRAVITY_IMAGE_TASK_KINDS[number];
-export type AntigravityProcessStage = "create" | "query";
-const ANTIGRAVITY_PROCESS_STAGES: AntigravityProcessStage[] = ["create", "query"];
+export type AntigravityProcessStage = ProcessOperationStage;
+const ANTIGRAVITY_PROCESS_STAGES: readonly AntigravityProcessStage[] = PROCESS_OPERATION_STAGES;
 type AntigravityProcess = NonNullable<Mapping["create"]["process"]>;
 
 function antigravityImageCreateProcess(taskKind: AntigravityImageTaskKind): AntigravityProcess {

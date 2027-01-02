@@ -5,15 +5,17 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { persistNodeImageBlob } from '../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../adapters/assetImportAdapter'
-import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import type { CropGridResult, CropGridSize } from './render/ImageCropGridOverlay'
-import { computeGridCells, computeSplitLayout, type GridCell } from './render/cropGridGeometry'
+import { computeGridCells } from './render/cropGridGeometry'
 import { removeBackgroundBlob } from '../../../lib/removeBackground'
 import { IMAGE_EDIT_PHASE, REMOVE_BACKGROUND_PHASE, REMOVE_BACKGROUND_RESULT_ID_PREFIX, removeBackgroundFailureMessage, removeBackgroundProgressMessage } from './localImageOpPhase'
-import { withCanvasGestureContext } from '../events/canvasGestureContext'
 // 尺寸上下界与"卡片实际渲染多大"都从 nodeSizing 拿——这里再抄一份就是布局错位的温床。
-import { computeMediaMetaPatch, MAX_NODE_WIDTH, MIN_NODE_WIDTH, resolveNodeVisualSize } from './nodeSizing'
+import { computeMediaMetaPatch, MAX_NODE_WIDTH, MIN_NODE_WIDTH } from './nodeSizing'
 import i18n from '../../../i18n'
+import { userFailureText } from '../../observability/userText'
+import { clampNumber, cropBitmapRegion, decodeSourceBitmap, transformBitmap, type EditedTile, type ImageTransformOp } from './localImageBitmap'
+import { useImageGridSplit } from './useImageGridSplit'
 
 // 裁切 / 旋转 / 网格切分统一产 PNG **Blob**，落盘换 nomi-local:// 之后才写 store。
 //
@@ -22,70 +24,7 @@ import i18n from '../../../i18n'
 // 9 段 base64 先塞进 store 再逐个落盘替换 —— 主线程连冻 1.6s（9 次同步 PNG 编码就占 700ms），
 // 且 1+9 次 updateNode 每次都被 emitCanvasGesture 做 JSON 深拷贝，共 60MB 走一遍 JSON。
 // 现在三件事都堵在源头：源图只解码一次；裁剪+编码交给 createImageBitmap/convertToBlob（不占主线程）；
-// store 只收门牌号、只写一次。落盘失败才退回 base64 兜底（可持久化、不丢图）。
-const PNG_TYPE = 'image/png'
-
-type EditedTile = { blob: Blob; width: number; height: number }
-
-/** 源图解码一次，所有 cell 共用这一张位图（旧管线是每格重解一次整图）。 */
-async function decodeSourceBitmap(url: string): Promise<ImageBitmap> {
-  return createImageBitmap(await loadImageForCanvas(url))
-}
-
-/** OffscreenCanvas → PNG Blob。convertToBlob 是异步的，编码不占主线程（toDataURL 是同步的，占）。 */
-async function canvasToPngBlob(canvas: OffscreenCanvas, width: number, height: number): Promise<EditedTile | null> {
-  const blob = await canvas.convertToBlob({ type: PNG_TYPE })
-  return blob ? { blob, width, height } : null
-}
-
-/** 从已解码的源位图上裁一格（归一化坐标 → 像素）。 */
-async function cropBitmapRegion(source: ImageBitmap, rect: { x: number; y: number; w: number; h: number }): Promise<EditedTile | null> {
-  const sx = clampNumber(Math.round(rect.x * source.width), 0, source.width - 1)
-  const sy = clampNumber(Math.round(rect.y * source.height), 0, source.height - 1)
-  const sw = clampNumber(Math.round(rect.w * source.width), 1, source.width - sx)
-  const sh = clampNumber(Math.round(rect.h * source.height), 1, source.height - sy)
-  const canvas = new OffscreenCanvas(sw, sh)
-  const context = canvas.getContext('2d')
-  if (!context) return null
-  context.drawImage(source, sx, sy, sw, sh, 0, 0, sw, sh)
-  return canvasToPngBlob(canvas, sw, sh)
-}
-
-/** 旋转 / 翻转：同一条 Blob 管线（不留第二个 base64 入口）。 */
-async function transformBitmap(source: ImageBitmap, op: ImageTransformOp): Promise<EditedTile | null> {
-  const rotated = op === 'rotate-left' || op === 'rotate-right'
-  const width = rotated ? source.height : source.width
-  const height = rotated ? source.width : source.height
-  const canvas = new OffscreenCanvas(width, height)
-  const context = canvas.getContext('2d')
-  if (!context) return null
-  if (rotated) {
-    context.translate(width / 2, height / 2)
-    context.rotate(op === 'rotate-right' ? Math.PI / 2 : -Math.PI / 2)
-    context.drawImage(source, -source.width / 2, -source.height / 2)
-  } else if (op === 'flip-h') {
-    context.translate(source.width, 0)
-    context.scale(-1, 1)
-    context.drawImage(source, 0, 0)
-  } else {
-    context.translate(0, source.height)
-    context.scale(1, -1)
-    context.drawImage(source, 0, 0)
-  }
-  return canvasToPngBlob(canvas, width, height)
-}
-
-
-// 图片本地编辑（切图 / 裁剪 / 旋转翻转）从 BaseGenerationNode 抽出（A1.5 接缝）。
-// 图片类与素材类节点都复用这一处；以后新增图片编辑功能只动这里 + ImageQuickActionsToolbar，
-// 不碰壳、不碰生成逻辑。编辑产物统一写回当前节点历史堆叠，并切为主图。
-
-// 切图入口是浮条「宫格 ▾」给的 {rows, cols}；裁剪是 {1,1}。统一由可调框处理（见 CropGridSize）。
-export type ImageTransformOp = 'rotate-left' | 'rotate-right' | 'flip-h' | 'flip-v'
-
-function clampNumber(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value))
-}
+// store 只收落盘后的门牌号。切图确认后，任务自己持有选区及已落盘的节点。
 
 function imageGridTileNodeSize(
   width: number,
@@ -99,21 +38,12 @@ function imageGridTileNodeSize(
   return { width: nodeWidth, height: previewHeight, previewHeight }
 }
 
-function loadImageForCanvas(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image()
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('Unable to load image.'))
-    if (!url.startsWith('data:') && !url.startsWith('blob:')) {
-      image.crossOrigin = 'anonymous'
-    }
-    image.src = url
-  })
-}
-
 export type NodeInlineFailure = Readonly<{
   message: string
   onRetry?: () => void
+  retryLabel?: string
+  /** 话里的数会随画布变（撤销、重做）时给它，条按画布现状现算。 */
+  currentMessage?: () => string
 }>
 
 /** 节点当前展示版本的稳定标识（节点 id + 主结果 id/url），供版本切换清提示与异步抠图防竞态共用。 */
@@ -213,10 +143,6 @@ export function useNodeImageEditing(
   const nodeResult = node.result
   const nodeMeta = node.meta
   const nodeStatus = node.status
-  const nodeTitle = node.title
-  const nodeCategoryId = node.categoryId
-  const nodePositionX = node.position.x
-  const nodePositionY = node.position.y
 
   // 编辑操作跨多个 await（解码/落盘/抠图 CDN），期间节点可能被新一轮生成写入——
   // 写回前必须重读 store 里的最新 result/history/meta；渲染期闭包快照（nodeResult/
@@ -233,123 +159,11 @@ export function useNodeImageEditing(
     }
   }, [nodeId])
 
-  // 切图（N 格）：每切好一格就**当场落一个节点**在画布上，一张接一张冒出来（用户拍板 2026-08-20）——
-  // 进度就是画面本身，不用另加进度条；切完把这批瓦片编成一组，整组能一起拖走。
-  // 落点走纯函数 computeSplitLayout（紧凑方块，单测锁不变量）+ exactPosition 信任落点，
-  // 否则逐卡避让会把成组瓦片推散（「切完飘」的老根因）。原图零改动。
-  const splitIntoTiles = React.useCallback(
-    async (imageUrl: string, grid: CropGridSize, cells: GridCell[], frameWidth: number, project: ProjectExecutionContext) => {
-      const store = useGenerationCanvasStore.getState()
-      const createdAt = Date.now()
-      const baseX = Math.round(nodePositionX + visualWidth + 40)
-      const baseY = Math.round(nodePositionY)
-      const blockWidth = clampNumber(visualWidth, MIN_NODE_WIDTH, MAX_NODE_WIDTH)
-      const tileIds: string[] = []
-      // 一次切图 = 一个 Cmd+Z 步：第一张打 barrier，其余瓦片与编组挂同一 txn 且抑制自带 barrier
-      // （否则撤销一次九宫格要按 10 次）。只包**同步**段——canvasGestureContext 明令禁止跨 await：
-      // 异步间隙用户手势会插队，上下文会串台。
-      const txnId = `txn_split_${createdAt}`
-      let barrierPushed = false
-      const inSplitTxn = <T,>(fn: () => T): T => {
-        project.assertCurrent()
-        // 只有整次切图的**第一个** store 写入放行 barrier（addNode 与随后的 updateNode 各会打一个，
-        // 所以按调用逐个关，不能按"第几张瓦片"关）。
-        const suppressUndoBarriers = barrierPushed
-        barrierPushed = true
-        return withCanvasGestureContext({ source: 'user', txnId, suppressUndoBarriers }, fn)
-      }
-      const source = await decodeSourceBitmap(imageUrl)
-      // 落点在切之前就定死（瓦片是"填进既定格位"，不是边切边挪）。尺寸**问壳要**：
-      // resolveNodeVisualSize 是卡片实际渲染尺寸的唯一真相源（宽度有 240 地板价等一堆夹取规则）。
-      // 自己按比例复刻一遍就会错位——上一版按 129px 步距摆、卡片却各渲染 240 宽，九张糊成一团。
-      const tileSizes = cells.map((cell) => {
-        const pixelAspect = (cell.w * source.width) / Math.max(1, cell.h * source.height)
-        const width = clampNumber(Math.round((cell.w / Math.max(0.0001, frameWidth)) * blockWidth), MIN_NODE_WIDTH, MAX_NODE_WIDTH)
-        const height = Math.max(1, Math.round(width / Math.max(0.0001, pixelAspect)))
-        return resolveNodeVisualSize({
-          kind: 'asset',
-          size: { width, height },
-          meta: { source: `image-grid-split-${grid.rows}x${grid.cols}`, previewHeight: height },
-          result: { id: 'probe', type: 'image', url: 'probe', createdAt },
-        })
-      })
-      const layout = computeSplitLayout(cells, tileSizes)
-      try {
-        project.assertCurrent()
-        for (const [index, cell] of cells.entries()) {
-          const tile = await cropBitmapRegion(source, cell)
-          project.assertCurrent()
-          if (!tile) continue
-          const stored = await persistNodeImageBlob(tile.blob, nodeId, `split-${nodeId}-${createdAt}-${index}.png`, project)
-          project.assertCurrent()
-          const slot = layout[index]
-          const created = inSplitTxn(() =>
-            store.addNode({
-              kind: 'asset',
-              title: i18n.t('generationCommon.imageToolbar.tileTitle', {
-                source: nodeTitle || i18n.t('generationCommon.imageToolbar.image'),
-                index: index + 1,
-              }),
-              position: { x: baseX + slot.x, y: baseY + slot.y },
-              categoryId: nodeCategoryId,
-              exactPosition: true,
-              select: false,
-            }),
-          )
-          inSplitTxn(() => {
-            const result: GenerationNodeResult = {
-              id: `image-split-${created.id}-${createdAt}`,
-              type: 'image' as const,
-              ...stored.media,
-              createdAt,
-            }
-            const mediaMeta = computeMediaMetaPatch({
-              resultType: result.type,
-              meta: created.meta || {},
-              width: tile.width,
-              height: tile.height,
-            })?.meta
-            updateNode(created.id, {
-              result,
-              history: [result],
-              status: 'success',
-              size: { width: slot.width, height: slot.height },
-              meta: {
-                ...(created.meta || {}),
-                ...(mediaMeta || {}),
-                source: `image-grid-split-${grid.rows}x${grid.cols}`,
-                sourceNodeId: nodeId,
-                localOnly: stored.localOnly,
-                ...(stored.localOnly ? {} : { uploadStatus: 'uploaded' as const }),
-                gridRows: grid.rows,
-                gridColumns: grid.cols,
-                gridRow: cell.row,
-                gridColumn: cell.column,
-                previewHeight: slot.height,
-              },
-            })
-          })
-          tileIds.push(created.id)
-        }
-      } finally {
-        source.close()
-      }
-      if (tileIds.length < 2) return tileIds.length
-      // 编组：这 9 张是一件东西的九个部分，整组能一起选、一起拖、一起删。
-      inSplitTxn(() => {
-        const latest = useGenerationCanvasStore.getState()
-        latest.selectNodes(tileIds)
-        latest.groupSelectedNodes(
-          nodeCategoryId || 'shots',
-          i18n.t('generationCommon.imageToolbar.tileGroupName', { rows: grid.rows, cols: grid.cols, source: nodeTitle || i18n.t('generationCommon.imageToolbar.image') }),
-        )
-      })
-      // 九张摊开比原图占地大，可能有一部分落在视口外：不再替用户挪画布（2026-09-25 拍板），
-      // 屏外那几张由画布边缘提示指路，点它才过去。
-      return tileIds.length
-    },
-    [nodeCategoryId, nodeId, nodePositionX, nodePositionY, nodeTitle, updateNode, visualWidth],
-  )
+  const sourceKeyOf = React.useCallback(
+    (result: GenerationCanvasNode['result']) => nodeActiveResultKey({ id: nodeId, result }), [nodeId])
+  const runConfirmedSplit = useImageGridSplit({
+    node, visualWidth, latestNodeSnapshot, sourceKeyOf, clearPriorFailure, setImageOpBusy, reportFeedback, onInlineFailure,
+  })
 
   // 可调框确认：computeGridCells 把「外框 + 框内线」换算成 N 个 image 归一化 cell。
   // 1 cell = 裁剪 → 原地改这张（进本节点堆叠）；N cell = 切图 → 摊成 N 个节点（splitIntoTiles）。
@@ -358,19 +172,30 @@ export function useNodeImageEditing(
     async (confirmed: CropGridResult) => {
       const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
       const grid = editGrid
-      cancelEdit()
-      clearPriorFailure()
       if (!imageUrl || grid == null || imageOpBusy) return
       await withProjectAction(async (project) => {
-        setImageOpBusy(true)
         const cells = computeGridCells(confirmed.rect, confirmed.cols, confirmed.rows)
-        const isSplit = cells.length > 1
+        const sourceKey = nodeActiveResultKey({ id: nodeId, result: nodeResult })
+        if (cells.length > 1) {
+          cancelEdit()
+          return runConfirmedSplit({ id: crypto.randomUUID(), project, sourceKey, imageUrl, grid, cells,
+            frameWidth: confirmed.rect.w, nodeIds: new Map() })
+        }
+        clearPriorFailure()
+        setImageOpBusy(true)
         const createdAt = Date.now()
         const editRunId = `image-edit-${nodeId}-${createdAt}`
-        const previousStatus = nodeStatus || 'success'
-        const isOwnedEditRun = () => latestNodeSnapshot().progress?.runId === editRunId
+        const previous = latestNodeSnapshot()
+        if (nodeActiveResultKey({ id: nodeId, result: previous.result }) !== sourceKey) {
+          setImageOpBusy(false)
+          return
+        }
+        const previousStatus = previous.status || 'success'
+        const isOwnedEditRun = (latest = latestNodeSnapshot()) =>
+          latest.status === 'running' && latest.progress?.runId === editRunId
+          && nodeActiveResultKey({ id: nodeId, result: latest.result }) === sourceKey
         // 进度反馈走节点既有的 running + progress（与抠图同一套：图保留、加模糊呼吸），不新造 UI。
-        // persist:false —— 这是转瞬即逝的中间态，不该把项目标脏触发存盘。
+        // 进度只在会话里显示，不占日志批次，也不标记项目有待保存的改动。
         const reportProgress = (done: number, initial = false) => {
           if (!initial && !isOwnedEditRun()) return
           updateNode(
@@ -382,26 +207,18 @@ export function useNodeImageEditing(
                 taskKind: 'asset',
                 report: {
                   phase: IMAGE_EDIT_PHASE,
-                  message: i18n.t(isSplit ? 'generationCommon.imageToolbar.splitting' : 'generationCommon.imageToolbar.cropping'),
+                  message: i18n.t('generationCommon.imageToolbar.cropping'),
                   percent: Math.round((done / cells.length) * 100),
                   updatedAt: Date.now(),
                 },
                 updatedAt: Date.now(),
               },
             },
-            { persist: false },
+            { persist: false, emit: false },
           )
         }
         try {
           reportProgress(0, true)
-          // 切图 = 摊成 N 个节点（原图不动）；裁剪 = 原地改这张（进本节点堆叠）。
-          if (isSplit) {
-            const made = await splitIntoTiles(imageUrl, grid, cells, confirmed.rect.w, project)
-            project.assertCurrent()
-            if (made === 0) throw new Error('image split produced no tile')
-            if (isOwnedEditRun()) updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false })
-            return
-          }
           const source = await decodeSourceBitmap(imageUrl)
           let cropped: EditedTile | null = null
           try {
@@ -422,12 +239,8 @@ export function useNodeImageEditing(
             createdAt,
           }
           const latest = latestNodeSnapshot()
-          const owned = latest.progress?.runId === editRunId
+          if (!isOwnedEditRun(latest)) return
           const versionPatch = appendNodeResultVersion(latest, result)
-          if (!owned) {
-            updateNode(nodeId, { history: versionPatch.history, resultVersionMax: versionPatch.resultVersionMax })
-            return
-          }
           const mediaMeta = computeMediaMetaPatch({
             resultType: result.type,
             meta: latest.meta || {},
@@ -453,13 +266,14 @@ export function useNodeImageEditing(
               previewHeight: newSize?.previewHeight,
             },
           })
+          cancelEdit()
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
           // 源图读不进画布（CORS/解码失败）时别再静默——用户点了确认什么都没发生，看起来就是「卡死」。
           const owned = isOwnedEditRun()
-          if (owned) updateNode(nodeId, { status: previousStatus, progress: undefined })
+          if (owned) updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false, emit: false })
           if (!owned) return
-          const message = i18n.t('generationCommon.imageToolbar.editFailed')
+          const message = userFailureText('generationCommon.imageToolbar.editFailed', error, null)
           if (onInlineFailure) onInlineFailure({ message })
           else reportFeedback(message)
         } finally {
@@ -467,7 +281,7 @@ export function useNodeImageEditing(
         }
       })
     },
-    [cancelEdit, clearPriorFailure, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, nodeStatus, onInlineFailure, reportFeedback, splitIntoTiles, updateNode, visualWidth],
+    [cancelEdit, clearPriorFailure, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, onInlineFailure, reportFeedback, runConfirmedSplit, updateNode, visualWidth],
   )
 
   // 旋转 / 翻转：写回当前节点历史堆叠，并切换为当前主图。
