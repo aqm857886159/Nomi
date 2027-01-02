@@ -371,6 +371,9 @@ importers:
       jpeg-js:
         specifier: 0.4.4
         version: 0.4.4
+      jscpd:
+        specifier: 5.4.4
+        version: 5.4.4
       jsdom:
         specifier: 27.2.0
         version: 27.2.0
@@ -4726,6 +4729,55 @@ packages:
 
   js-yaml@4.3.3:
     resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
+    hasBin: true
+
+  jscpd-darwin-arm64@5.4.4:
+    resolution: {integrity: sha512-RoMU+VZlAUx5edP1k4FPyrC7vEmFF577b2kcyCUAG+lr9ZY4VAezCdH+17H4Ct4m9nieCX2R5kcC39csdmEtrg==}
+    cpu: [arm64]
+    os: [darwin]
+
+  jscpd-darwin-x64@5.4.4:
+    resolution: {integrity: sha512-jOTs2AbWigMeqobAFGTv8WBG3lOWfc1OFVbC9rJBCdCIrya/FCURnXESWpSYLAqz2ubATi1MlATma3Jrya9aCg==}
+    cpu: [x64]
+    os: [darwin]
+
+  jscpd-linux-arm64-gnu@5.4.4:
+    resolution: {integrity: sha512-KS2yv5NGBFD+WexnigQmQss0+OheEIlmx4Y1bud6k2dxi4VVSthn79OdQ9Slt9Geb35tLkPSwWktjO0r3O6TzA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  jscpd-linux-arm64-musl@5.4.4:
+    resolution: {integrity: sha512-GH0Wwp5FDFgYSpH+7azf+gUSo7jTBJphywzrQyjljntF/gVHm3VC1T+UU8HqYuWxqCU/qA8d+emMCbHQWsWFvg==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  jscpd-linux-x64-gnu@5.4.4:
+    resolution: {integrity: sha512-xmjIL0RKYi4h0qcQ/A1naEsrQrdbZr1J1koUot9yPYi/HhHcq9P/mON/AmUV+vAS/AwYiLPR5p1PbpE6mHj1Ww==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  jscpd-linux-x64-musl@5.4.4:
+    resolution: {integrity: sha512-JImVFGgw5oPid7SWjbYSdMWdbETwDwd0exKBsn+0xR06GDjT1H8ubYvpAlsA+czs2Xxgsjp5+BMSvBrDa6dtUQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  jscpd-windows-arm64-msvc@5.4.4:
+    resolution: {integrity: sha512-1TaLnuiVch+VZbZcJs3CjwaHaWvE0kz9AsvamALyPsyd5vWbyzIkdJnyZbguqUPfkEvxU3uaEL02mRznldcJRg==}
+    cpu: [arm64]
+    os: [win32]
+
+  jscpd-windows-x64-msvc@5.4.4:
+    resolution: {integrity: sha512-Xb+lZF0JNmSfhh0JPGsYJFG7pIkjc/h0APsIvo24Uq/uIczk2qpPe5xylaq537MY69QQ/mH/yG0/ftyLRsRbtg==}
+    cpu: [x64]
+    os: [win32]
+
+  jscpd@5.4.4:
+    resolution: {integrity: sha512-Y4zM3S7/pDoWGT2mxxhy03VAKXvfRtpPZWh8LZdBRmGvd5Vg6NqwRIml9EvrJbcrRR8DrQ3uZe0JqEaRa3JLPw==}
+    engines: {node: '>=18'}
     hasBin: true
 
   jsdom@27.2.0:
@@ -11713,6 +11765,41 @@ snapshots:
   js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
+
+  jscpd-darwin-arm64@5.4.4:
+    optional: true
+
+  jscpd-darwin-x64@5.4.4:
+    optional: true
+
+  jscpd-linux-arm64-gnu@5.4.4:
+    optional: true
+
+  jscpd-linux-arm64-musl@5.4.4:
+    optional: true
+
+  jscpd-linux-x64-gnu@5.4.4:
+    optional: true
+
+  jscpd-linux-x64-musl@5.4.4:
+    optional: true
+
+  jscpd-windows-arm64-msvc@5.4.4:
+    optional: true
+
+  jscpd-windows-x64-msvc@5.4.4:
+    optional: true
+
+  jscpd@5.4.4:
+    optionalDependencies:
+      jscpd-darwin-arm64: 5.4.4
+      jscpd-darwin-x64: 5.4.4
+      jscpd-linux-arm64-gnu: 5.4.4
+      jscpd-linux-arm64-musl: 5.4.4
+      jscpd-linux-x64-gnu: 5.4.4
+      jscpd-linux-x64-musl: 5.4.4
+      jscpd-windows-arm64-msvc: 5.4.4
+      jscpd-windows-x64-msvc: 5.4.4
 
   jsdom@27.2.0:
     dependencies:

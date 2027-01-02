@@ -1,0 +1,34 @@
+{
+  "path": [
+    "src",
+    "electron",
+    "scripts"
+  ],
+  "format": [
+    "javascript",
+    "jsx",
+    "typescript",
+    "tsx",
+    "css",
+    "scss",
+    "bash",
+    "powershell",
+    "python",
+    "markup"
+  ],
+  "ignore": [
+    "**/{fixtures,__fixtures__,__snapshots__}/**",
+    "**/*{Fixture,Fixtures}.ts",
+    "**/locales/**",
+    "**/desktopStrings.ts",
+    "**/{generated,__generated__}/**",
+    "**/*.{generated,gen}.*",
+    "**/director/model/assetCatalog/ualActions.ts"
+  ],
+  "ignoreIdentifiers": "consistent",
+  "crossFormats": "js-ts",
+  "semantic": {
+    "enabled": false
+  },
+  "failOnEmpty": true
+}

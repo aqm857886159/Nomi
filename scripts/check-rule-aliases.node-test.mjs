@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { fileURLToPath } from 'node:url'
-import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, checkReviews, checkRuleHomes, checkDebtLists, checkPointers, checkReplay, checkSecondCopies, hasWord, ownWords } from './check-rule-aliases.mjs'
+import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, checkReviews, checkRuleHomes, checkDebtLists, checkCloneBaseline, JSCPD_BASELINE, checkPointers, checkReplay, checkSecondCopies, hasWord, ownWords } from './check-rule-aliases.mjs'
 import { ALWAYS_END, ALWAYS_START, injectAlways, liveRuleFiles, pointerTo, renderView, syncPointers } from './gen-rules-view.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -227,6 +227,29 @@ test('已知问题清单：kind:debt 比 merge-base 多 → 红；持平或减�
   // 清零的正路：删文件 + 删条目 → 绿
   assert.deepEqual(checkDebtLists({ debt: { entries: [entry('a-baseline.json')] }, baseDebt: base, files: ['a-baseline.json'] }), [])
   assert.match(checkDebtLists({ debt: { entries: [{ file: 'x' }] }, files: [] }).join('\n'), /必须是 \{file, gate, kind/)
+})
+
+test('jscpd 允许首次登记存量，其他新债照样拦', () => {
+  const baseDebt = { entries: [] }
+  const files = [JSCPD_BASELINE, 'another-baseline.json']
+  const entries = [entry(JSCPD_BASELINE)]
+  assert.deepEqual(checkDebtLists({ debt: { entries }, baseDebt, files: [JSCPD_BASELINE] }), [])
+  const extra = { entries: [...entries, entry(files[1])] }
+  assert.match(checkDebtLists({ debt: extra, baseDebt, files }).join('\n'), /another-baseline.json 新增债务/)
+})
+
+test('jscpd 基线只准删指纹或减少出现次数', () => {
+  const one = '0123456789abcdef'
+  const two = 'fedcba9876543210'
+  const baseline = (fingerprints) => ({ version: 2, fingerprints })
+  const previous = baseline({ [one]: 2 })
+  assert.deepEqual(checkCloneBaseline(previous, null), [])
+  assert.deepEqual(checkCloneBaseline(baseline({ [one]: 1 }), previous), [])
+  assert.deepEqual(checkCloneBaseline(baseline({}), previous), [])
+  assert.match(checkCloneBaseline(baseline({ [one]: 3 }), previous).join('\n'), /2 → 3/)
+  assert.match(checkCloneBaseline(baseline({ [two]: 1 }), previous).join('\n'), /0 → 1/)
+  assert.match(checkCloneBaseline(baseline({ [one]: '1' }), previous).join('\n'), /次数无效/)
+  assert.match(checkCloneBaseline(null, previous).join('\n'), /第 2 版基线/)
 })
 
 test('文件缩回上限后可删除体积登记，其他清单仍须随文件一起删', () => {
