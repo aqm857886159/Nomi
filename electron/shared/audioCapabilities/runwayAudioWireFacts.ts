@@ -134,6 +134,16 @@ export function runwayVoicePresetParam(): ModelParameterControl {
   };
 }
 
+/** `eleven_v3` 通用语音表现参数（ElevenLabs 直连与 Runway 转售共用，避免两处手抄漂移）。 */
+export const ELEVEN_V3_TUNING_PARAMS: readonly ModelParameterControl[] = [
+  // stability / similarityBoost / style: number 0..1；speed: number 0.7..1.2（逐字）。
+  { key: "stability", label: "稳定度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0.5 },
+  { key: "similarity_boost", label: "相似度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0.75 },
+  { key: "style", label: "风格强度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0 },
+  { key: "speed", label: "语速", type: "number", options: [], min: 0.7, max: 1.2, step: 0.05, defaultValue: 1 },
+  { key: "use_speaker_boost", label: "增强音色相似度", type: "boolean", options: [], defaultValue: true },
+];
+
 /**
  * `eleven_v3` 在 Runway 上的可调参数（逐字来源见各行）。
  * `eleven_multilingual_v2` **没有**这些——它的 spec 里除 promptText/voice/model 外一个属性都没有，
@@ -142,12 +152,7 @@ export function runwayVoicePresetParam(): ModelParameterControl {
 export function runwayElevenV3Params(): ModelParameterControl[] {
   return [
     runwayVoicePresetParam(),
-    // stability / similarityBoost / style: number 0..1；speed: number 0.7..1.2（逐字）。
-    { key: "stability", label: "稳定度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0.5 },
-    { key: "similarity_boost", label: "相似度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0.75 },
-    { key: "style", label: "风格强度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0 },
-    { key: "speed", label: "语速", type: "number", options: [], min: 0.7, max: 1.2, step: 0.05, defaultValue: 1 },
-    { key: "use_speaker_boost", label: "增强音色相似度", type: "boolean", options: [], defaultValue: true },
+    ...ELEVEN_V3_TUNING_PARAMS,
     // languageCode: string minLength 2 maxLength 5（spec 未给枚举）。给自由文本会让用户猜格式（D1），
     // 故给一个「自动 + 常用语言」的选择器，值全部是合法的 2~5 位 BCP-47 串。
     {

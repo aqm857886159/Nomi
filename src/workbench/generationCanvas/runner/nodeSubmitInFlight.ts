@@ -13,8 +13,31 @@
  * （appIntegrationCanvasShot 的 assertNodeIdle：进程内在途 + 盘上「没收尾」标记，重启后照样拒），
  * 那份 Run 才是真相；这里只管窗口里的节点别把一笔还在路上的生成显示成空闲。
  */
-const inFlight = new Map<string, number>()
-const activeRuns = new Map<string, number>()
+function createRefCountTracker() {
+  const counts = new Map<string, number>()
+  return {
+    track(rawId: string | undefined): () => void {
+      const id = String(rawId || '').trim()
+      if (!id) return () => undefined
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        const left = (counts.get(id) ?? 1) - 1
+        if (left > 0) counts.set(id, left)
+        else counts.delete(id)
+      }
+    },
+    has(rawId: string | undefined): boolean {
+      const id = String(rawId || '').trim()
+      return Boolean(id) && counts.has(id)
+    },
+  }
+}
+
+const inFlight = createRefCountTracker()
+const activeRuns = createRefCountTracker()
 
 // The user's click holds the selected model and parameters through any confirmation wait.
 // This renderer reservation does not grant execution or payment permission.
@@ -43,42 +66,20 @@ export function reserveSingleGeneration(projectId: string, nodeId: string): ((pr
 
 /** 登记一笔在途请求；返回注销函数（只生效一次）。没有节点 id 的请求不登记。 */
 export function trackNodeSubmit(nodeId: string | undefined): () => void {
-  const id = String(nodeId || '').trim()
-  if (!id) return () => undefined
-  inFlight.set(id, (inFlight.get(id) ?? 0) + 1)
-  let released = false
-  return () => {
-    if (released) return
-    released = true
-    const left = (inFlight.get(id) ?? 1) - 1
-    if (left > 0) inFlight.set(id, left)
-    else inFlight.delete(id)
-  }
+  return inFlight.track(nodeId)
 }
 
 /** 这个节点此刻有没有一笔这个窗口发出、主进程还没回话的生成请求。 */
 export function isNodeSubmitInFlight(nodeId: string | undefined): boolean {
-  const id = String(nodeId || '').trim()
-  return Boolean(id) && inFlight.has(id)
+  return inFlight.has(nodeId)
 }
 
 /** 登记这一笔在当前渲染进程中仍在活跃执行或轮询的运行号（返回注销函数）。 */
 export function trackActiveCanvasRun(runId: string | undefined): () => void {
-  const id = String(runId || '').trim()
-  if (!id) return () => undefined
-  activeRuns.set(id, (activeRuns.get(id) ?? 0) + 1)
-  let released = false
-  return () => {
-    if (released) return
-    released = true
-    const left = (activeRuns.get(id) ?? 1) - 1
-    if (left > 0) activeRuns.set(id, left)
-    else activeRuns.delete(id)
-  }
+  return activeRuns.track(runId)
 }
 
 /** 这一次运行此刻是否仍由当前渲染进程活着执行或轮询（区别于重载/冷重启后磁盘上的陈旧 running 状态）。 */
 export function isCanvasRunActiveInSession(runId: string | undefined): boolean {
-  const id = String(runId || '').trim()
-  return Boolean(id) && activeRuns.has(id)
+  return activeRuns.has(runId)
 }

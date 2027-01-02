@@ -11,11 +11,17 @@ import { bundleProduct, openProductPage } from '../../../design/productPage.test
 const host = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
+import { useTranslation } from 'react-i18next'
 import { MantineProvider } from '@mantine/core'
 import { buildNomiTheme, nomiCssVariablesResolver } from './src/theme/nomiTheme'
 import i18n from './src/i18n'
 import InlineParameterBar from './src/workbench/generationCanvas/nodes/InlineParameterBar'
-import { VoicePanelStage } from './src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit'
+import { composerBarSummary } from './src/workbench/generationCanvas/nodes/composerBarSummary'
+import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './src/workbench/generationCanvas/nodes/nodeModelArchetype'
+import { parameterControlChangePatch } from './src/workbench/generationCanvas/nodes/controls/parameterControlModel'
+import { variantRecordedInMeta } from './electron/shared/modelArchetypes'
+import { BUILTIN_VOICE_SUCCESSORS } from './electron/shared/audioCapabilities/seedAudio15WireFacts'
+import { MODEL_ARCHETYPES } from './electron/shared/modelArchetypes/builtInCatalog'
 
 const { lang, theme, scenario } = document.documentElement.dataset
 history.replaceState({}, '', '?lang=' + lang)
@@ -44,9 +50,34 @@ function Fixture() {
     </div>
   </div>
 }
+function VoiceFixture() {
+  const { t } = useTranslation()
+  const profile = MODEL_ARCHETYPES.find(({ id }) => id === 'seed-audio-1.5')
+  const option = { value: profile.id, modelKey: profile.id, vendor: 'apimart', vendorName: 'APIMart', label: profile.label, kind: 'audio', meta: { archetypeId: profile.id } }
+  const [meta, setMeta] = React.useState(() => ({ modelKey: profile.id, modelVendor: 'apimart', preset_voice: BUILTIN_VOICE_SUCCESSORS.alloy.presetVoice }))
+  const context = { plannedModeId: profile.defaultModeId, counts: { video_ref: 1 } }
+  const controls = resolveRenderedControls(option, meta, false, false, context)
+  const mode = resolveRenderedMode(option, meta, false, context)
+  const summary = composerBarSummary({ t, workflowParamCount: undefined, isImageLike: false, isVideoLike: false, controls, meta, mode, sendCost: undefined, spokenLine: '' })
+  const commit = (changes) => setMeta((previous) => changes.reduce((next, { control, value }) => ({ ...next, ...parameterControlChangePatch(control, value) }), previous))
+  return <div style={{ position: 'relative', width: 680, height: 500 }}>
+    <div className="bg-nomi-paper" style={{ position: 'absolute', left: 28, top: 420, width: 600 }}>
+      <InlineParameterBar modelOptions={[option]} selectedModelOption={option}
+        modelCatalogStatus={{ status: 'ready', message: '' }}
+        renderedControls={controls} archetype={resolveArchetypeForOption(option, variantRecordedInMeta(meta, meta.modelKey))} meta={meta}
+        onModelChange={() => {}}
+        onCatalogControlChange={(control, value) => setMeta((previous) => ({ ...previous, [control.key]: value }))}
+        onParameterControlChange={(control, value) => commit([{ control, value }])}
+        onParameterControlsChange={commit}
+        footer={{ singleLine: true }}
+        {...summary}
+      />
+    </div>
+  </div>
+}
 i18n.changeLanguage(lang).then(() => createRoot(document.getElementById('root')).render(
   <MantineProvider theme={buildNomiTheme()} cssVariablesResolver={nomiCssVariablesResolver} forceColorScheme={theme}>
-    <div data-workspace-input-active="true">{scenario === 'voice' ? <VoicePanelStage kind="vivi"/> : <Fixture/>}</div>
+    <div data-workspace-input-active="true">{scenario === 'voice' ? <VoiceFixture/> : <Fixture/>}</div>
   </MantineProvider>
 ))
 `
@@ -75,7 +106,6 @@ it('尺寸由实际内容派生，320 封顶，窄视口与选项交互不改变
   const script = await bundleProduct(host)
   const css = await postcss([tailwindcss({ ...tailwindConfig, content: [
     'src/design/*.tsx', 'src/workbench/generationCanvas/nodes/{controls/,}*.tsx',
-    'src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx',
   ], safelist: [] })]).process('@tailwind base; @tailwind utilities;', { from: undefined })
   const styles = [readFileSync(require.resolve('@mantine/core/styles.css'), 'utf8'), css.css]
   const browser = await chromium.launch()

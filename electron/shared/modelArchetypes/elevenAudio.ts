@@ -2,6 +2,7 @@ import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { enumOptions } from "./enumLabels";
 import {
+  ELEVEN_V3_TUNING_PARAMS,
   runwayElevenSfxParams,
   runwayElevenMultilingualParams,
   runwayElevenV3Params,
@@ -43,11 +44,7 @@ export const ELEVEN_V3_ARCHETYPE: ModelArchetype = {
     params: [
       { key: "voice_id", label: "音色 ID", type: "text", options: [], defaultValue: "JBFqnCBsd6RMkjVDRZzb" },
       { key: "language_code", label: "语言", type: "select", options: options(["", "zh", "en", "ja", "ko", "de", "fr", "es"]), defaultValue: "" },
-      { key: "stability", label: "稳定度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0.5 },
-      { key: "similarity_boost", label: "相似度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0.75 },
-      { key: "style", label: "风格强度", type: "number", options: [], min: 0, max: 1, step: 0.05, defaultValue: 0 },
-      { key: "speed", label: "语速", type: "number", options: [], min: 0.7, max: 1.2, step: 0.05, defaultValue: 1 },
-      { key: "use_speaker_boost", label: "增强音色相似度", type: "boolean", options: [], defaultValue: true },
+      ...ELEVEN_V3_TUNING_PARAMS,
     ],
   }],
 };
