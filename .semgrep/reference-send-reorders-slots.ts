@@ -4,7 +4,7 @@ declare function uploadPlacementForMode(meta: unknown, mode: unknown, edgeRefs: 
 declare function sentValueForSingleSlot(kind: string, edgeRefs: unknown): string
 declare function sentReferenceSlots(meta: unknown, mode: unknown, edgeRefs: unknown): { slots: string[][] }
 
-function badSendReorder(meta: unknown, mode: unknown, edgeReferences: { referenceImages: string[] }) {
+export function badSendReorder(meta: unknown, mode: unknown, edgeReferences: { referenceImages: string[] }) {
   // ruleid: reference-send-reorders-slots
   const placement = uploadPlacementForMode(meta, mode, edgeReferences)
   const uploads = placement.bySlot[0] ?? []
@@ -15,7 +15,7 @@ function badSendReorder(meta: unknown, mode: unknown, edgeReferences: { referenc
   return { sourceVideoUrl, merged }
 }
 
-function goodSingleOrder(meta: unknown, mode: unknown, edgeReferences: { referenceImages: string[] }) {
+export function goodSingleOrder(meta: unknown, mode: unknown, edgeReferences: { referenceImages: string[] }) {
   // ok: reference-send-reorders-slots
   const card = sentReferenceSlots(meta, mode, edgeReferences)
   return card.slots

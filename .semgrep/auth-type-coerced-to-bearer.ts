@@ -2,7 +2,7 @@
 
 type VendorAuthType = 'bearer' | 'header' | 'query' | 'none'
 
-function badCoerce(raw: Record<string, unknown>) {
+export function badCoerce(raw: Record<string, unknown>) {
   // ruleid: auth-type-coerced-to-bearer
   const a = raw.authType === 'none' ? 'none' : 'bearer'
   // ruleid: auth-type-coerced-to-bearer
@@ -12,7 +12,7 @@ function badCoerce(raw: Record<string, unknown>) {
 
 const VALID_AUTH_TYPES = new Set<VendorAuthType>(['bearer', 'header', 'query', 'none'])
 
-function goodPreserveAuth(raw: Record<string, unknown>): VendorAuthType {
+export function goodPreserveAuth(raw: Record<string, unknown>): VendorAuthType {
   const value = String(raw.authType || '') as VendorAuthType
   // ok: auth-type-coerced-to-bearer
   return VALID_AUTH_TYPES.has(value) ? value : 'bearer'

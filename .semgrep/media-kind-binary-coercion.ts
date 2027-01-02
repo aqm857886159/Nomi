@@ -2,7 +2,7 @@
 
 declare function dropKindFromFile(file: File): 'image' | 'video' | 'audio' | 'model3d' | null
 
-function badImport(file: File) {
+export function badImport(file: File) {
   // ruleid: media-kind-binary-coercion
   const kind = dropKindFromFile(file) === 'video' ? 'video' : 'image'
   // ruleid: media-kind-binary-coercion
@@ -10,7 +10,7 @@ function badImport(file: File) {
   return [kind, kindConst]
 }
 
-function badImageOrVideo(slot: { mediaKind: string }) {
+export function badImageOrVideo(slot: { mediaKind: string }) {
   // ruleid: media-kind-binary-coercion
   const a = slot.mediaKind === 'image' ? 'image' : 'video'
   // ruleid: media-kind-binary-coercion
@@ -18,14 +18,14 @@ function badImageOrVideo(slot: { mediaKind: string }) {
   return [a, b]
 }
 
-function goodExplicitKind(file: File): 'image' | 'video' | 'audio' | 'model3d' | null {
+export function goodExplicitKind(file: File): 'image' | 'video' | 'audio' | 'model3d' | null {
   const kind = dropKindFromFile(file)
   // ok: media-kind-binary-coercion
   if (kind === 'video' || kind === 'image' || kind === 'audio' || kind === 'model3d') return kind
   return null
 }
 
-function goodBooleanFlag(isVideo: boolean) {
+export function goodBooleanFlag(isVideo: boolean) {
   // ok: media-kind-binary-coercion
   return isVideo ? 'video' : 'image'
 }

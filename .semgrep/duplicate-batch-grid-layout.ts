@@ -6,7 +6,7 @@ declare function layoutImportPositions(
 ): Array<{ x: number; y: number }>
 
 // ruleid: duplicate-batch-grid-layout
-function layoutBrowserAssetDropPositions(base: { x: number; y: number }, count: number) {
+export function layoutBrowserAssetDropPositions(base: { x: number; y: number }, count: number) {
   const cols = 4
   // ruleid: duplicate-batch-grid-layout
   return Array.from({ length: count }, (_, index) => ({
@@ -15,7 +15,7 @@ function layoutBrowserAssetDropPositions(base: { x: number; y: number }, count: 
   }))
 }
 
-function badShotCutPositions(origin: { x: number; y: number }, count: number, columns: number, cellW: number, cellH: number) {
+export function badShotCutPositions(origin: { x: number; y: number }, count: number, columns: number, cellW: number, cellH: number) {
   // ruleid: duplicate-batch-grid-layout
   return Array.from({ length: count }, (_, index) => ({
     x: Math.round(origin.x + (index % columns) * cellW),
@@ -23,7 +23,7 @@ function badShotCutPositions(origin: { x: number; y: number }, count: number, co
   }))
 }
 
-function goodSharedLayout(base: { x: number; y: number }, cards: readonly unknown[]) {
+export function goodSharedLayout(base: { x: number; y: number }, cards: readonly unknown[]) {
   // ok: duplicate-batch-grid-layout
   return layoutImportPositions(base, cards)
 }

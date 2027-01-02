@@ -39,12 +39,12 @@ export function BadMenuCases({ rect, node }: { rect: DOMRect; node: { size?: { w
   return (
     <div>
       {badMenu}{okDialog}{badFloat}{okFloat}{badAnchor}{okAnchor}
-      {maxW + ratio + w + small + fp.width + dropCls.length + Number(Boolean(useFloating))}
+      {maxW + ratio + w + small + fp.width + dropCls.length + Number(Boolean(useFloating)) + layoutColumns(1) + otherHelper(1)}
     </div>
   )
 }
 
 // ruleid: one-home-own-card-layout
-export function layoutColumns(n: number) { return n }
+function layoutColumns(n: number) { return n }
 // ok: one-home-own-card-layout
-export function otherHelper(n: number) { return n }
+function otherHelper(n: number) { return n }

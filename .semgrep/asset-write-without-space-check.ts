@@ -14,7 +14,7 @@ declare function writeAsset(...args: unknown[]): Promise<unknown>
 declare function copyAssetFile(...args: unknown[]): Promise<unknown>
 declare function storeAssetBytes(...args: unknown[]): Promise<unknown>
 
-async function badRemoteImport(projectId: string, assistant: boolean, bytes: Buffer, saved: boolean) {
+export async function badRemoteImport(projectId: string, assistant: boolean, bytes: Buffer, saved: boolean) {
   // ruleid: asset-write-without-space-check
   const context = await captureAssetWriteContext(projectId, undefined, undefined, undefined, assistant ? captureAgentAdmission(projectId) : undefined)
   if (saved) {
@@ -26,20 +26,20 @@ async function badRemoteImport(projectId: string, assistant: boolean, bytes: Buf
   return storeAssetBytes(projectId, bytes, 'a.png', 'image/png', {}, null, context)
 }
 
-async function badUncheckedWrite(projectId: string, bytes: Buffer) {
+export async function badUncheckedWrite(projectId: string, bytes: Buffer) {
   const context = await captureAssetWriteContext(projectId)
   // ruleid: asset-write-without-space-check
   return writeAsset(projectId, bytes, 'demo.png', 'image/png', {}, context)
 }
 
-async function goodCheckedImport(projectId: string, bytes: Buffer) {
+export async function goodCheckedImport(projectId: string, bytes: Buffer) {
   const context = await captureAssetWriteContext(projectId)
   assertAdmitted(projectId, 'a.png', 'image/png', bytes.length, 'project-storage', bytes)
   // ok: asset-write-without-space-check
   return writeAsset(projectId, bytes, 'a.png', 'image/png', {}, context)
 }
 
-async function goodNativeCheckedCopy(projectId: string, sourcePath: string) {
+export async function goodNativeCheckedCopy(projectId: string, sourcePath: string) {
   const context = await captureAssetWriteContext(projectId)
   await assertNativeImportAdmitted({ projectId, sourcePath })
   // ok: asset-write-without-space-check
