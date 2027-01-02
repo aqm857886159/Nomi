@@ -22,7 +22,8 @@ export class ProviderBusyError extends Error {
   readonly retryAfterMs?: number
   constructor(message?: string, options?: { retryAfterMs?: number }) {
     super(message)
-    if (typeof options?.retryAfterMs === 'number' && Number.isFinite(options.retryAfterMs) && options.retryAfterMs >= 0) {
+    // 供应商说「等 0 秒」或负数都不算数：这里不收，排队的一方就照自己的间隔等，不会一刻不停地重提。
+    if (typeof options?.retryAfterMs === 'number' && Number.isFinite(options.retryAfterMs) && options.retryAfterMs > 0) {
       this.retryAfterMs = options.retryAfterMs
     }
   }

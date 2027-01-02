@@ -133,7 +133,7 @@ export async function submitWhenAvailable<T>(
           lane.consecutiveSuccesses = 0;
           const capacity = Math.max(1, lane.active - 1);
           lane.capacity = Math.min(lane.capacity, capacity);
-          if (error.retryAfterMs !== undefined && error.retryAfterMs > 0) {
+          if (error.retryAfterMs !== undefined) {
             lane.cooldownUntil = Math.max(lane.cooldownUntil, Date.now() + error.retryAfterMs);
           }
           onQueued?.();
@@ -152,9 +152,7 @@ export async function submitWhenAvailable<T>(
       shouldRetry: error => error instanceof ProviderBusyError,
       delayAfterFailure: (error, attempt) => {
         if (!(error instanceof ProviderBusyError)) return null;
-        // 供应商说「等 0 秒」不算数，照自己的间隔等，否则会一刻不停地重提。
-        if (error.retryAfterMs) return error.retryAfterMs;
-        return exponentialBackoffMs(1000, attempt - 1, 30000);
+        return error.retryAfterMs ?? exponentialBackoffMs(1000, attempt - 1, 30000);
       },
     });
   } finally {

@@ -168,12 +168,12 @@ it("recovers provider concurrency gradually after consecutive successes", async 
   await expect(Promise.all([...runBatch, ...probes])).resolves.toEqual(["ok-1", "ok-2", "ok-3", "ok-4", "probe-1", "probe-2"]);
 });
 
-it("keeps its own pace when a busy provider asks for a zero wait", async () => {
+it.each([0, -5_000])("keeps its own pace when a busy provider asks to wait %i ms", async (retryAfterMs) => {
   const submit = vi.fn(async () => {
-    if (submit.mock.calls.length < 3) throw new ProviderBusyError("busy", { retryAfterMs: 0 });
+    if (submit.mock.calls.length < 3) throw new ProviderBusyError("busy", { retryAfterMs });
     return "accepted";
   });
-  const pending = submitWhenAvailable("zero-wait", submit);
+  const pending = submitWhenAvailable(`no-wait-${retryAfterMs}`, submit);
   await vi.advanceTimersByTimeAsync(900);
   expect(submit).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(200);
