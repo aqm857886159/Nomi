@@ -29,12 +29,10 @@ import { frameTimes } from './cameraMoveSchedule'
 import { retryWithBackoff } from '../../../../../../electron/shared/retryPolicy'
 import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from './directorPreviewReferenceLifecycle'
 
-/** 一次离屏捕获尝试的结局：ok = 拿到可用结果；null = 帧不足 / 相机缺失；timeout = 看门狗超时 */
 export type CameraMoveCaptureOutcome = 'ok' | 'null' | 'timeout'
-
 export const CAMERA_MOVE_RETRY = { retries: 2, retryDelayMs: 800, attemptTimeoutMs: 30_000 } as const
 
-/** 经仓内 retryPolicy（p-retry）驱动离屏出片重试：ok 立即结束，null/timeout 延迟重试，耗尽返回 giveUp。 */
+/** 经仓内 retryPolicy（p-retry）驱动离屏出片重试：ok 结束，null/timeout 延迟重试，耗尽返回 giveUp。 */
 export async function runCameraMoveCaptureWithRetry(
   runAttempt: (attempt: number) => Promise<CameraMoveCaptureOutcome>,
   options: { retries?: number; retryDelayMs?: number; signal?: AbortSignal; sleep?: (ms: number) => Promise<void> } = {},
@@ -44,14 +42,7 @@ export async function runCameraMoveCaptureWithRetry(
     await retryWithBackoff(async (attempt) => {
       const outcome = await runAttempt(attempt)
       if (outcome !== 'ok') throw new Error(`camera_move_capture_${outcome}`)
-    }, {
-      retries: Math.max(0, options.retries ?? CAMERA_MOVE_RETRY.retries),
-      initialDelayMs: retryDelayMs,
-      maxDelayMs: retryDelayMs,
-      delayAfterFailure: () => retryDelayMs,
-      signal: options.signal,
-      sleep: options.sleep,
-    })
+    }, { retries: Math.max(0, options.retries ?? CAMERA_MOVE_RETRY.retries), initialDelayMs: retryDelayMs, maxDelayMs: retryDelayMs, delayAfterFailure: () => retryDelayMs, signal: options.signal, sleep: options.sleep })
     return 'done'
   } catch (error) {
     if (options.signal?.aborted) throw error
