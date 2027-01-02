@@ -4,14 +4,17 @@ import i18n from '../../i18n'
 import { createReactTestRenderer } from '../../workbench/ai/v4/testReactRenderer'
 import { ComfyuiLocalCard } from './ComfyuiLocalCard'
 
-vi.mock('../../design', () => ({
-  confirmDialog: vi.fn(),
-  DecisionBar: 'div',
-  DesignButton: 'button',
-  DesignTextInput: 'input',
-  VendorLogoImage: 'img',
-  ICON_TIERS: { corner: { size: 13, stroke: 1.8 } },
-}))
+vi.mock('../../design', async () => {
+  const { ICON_TIERS } = await vi.importActual<typeof import('../../design/iconTiers')>('../../design/iconTiers')
+  return {
+    confirmDialog: vi.fn(),
+    DecisionBar: 'div',
+    DesignButton: 'button',
+    DesignTextInput: 'input',
+    VendorLogoImage: 'img',
+    ICON_TIERS,
+  }
+})
 vi.mock('./FoldableModelCard', () => ({ FoldableModelCard: 'div' }))
 vi.mock('./ComfyuiWorkflowImportPanel', () => ({ ComfyuiWorkflowImportPanel: 'div' }))
 vi.mock('./ComfyuiPresetSection', () => ({ ComfyuiPresetSection: 'comfyui-preset-section' }))

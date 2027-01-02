@@ -67,7 +67,7 @@ export function scanDispatchSites(root = repoRoot) {
  */
 export const APPROVED_LANDING_EXCEPTIONS = Object.freeze({
   'try-model': 'entrance',
-  'electron/integrationCertification/integrationSession.ts::runTask': 'site',
+  'electron/integrationCertification/integrationSessionRuntimeInstall.ts::runTask': 'site',
 })
 
 export function checkGenerationEntrances(root = repoRoot) {
