@@ -5,7 +5,7 @@ import { pickSavedGenerationModel, type GenerationModelDefaults } from "./contra
 import { GENERATION_RECOMMENDATION_TASK_KINDS, type GenerationRecommendationChoice, type GenerationRecommendationSnapshot, type GenerationRecommendationTaskKind, type GenerationTaskRecommendation } from "./contracts/generationRecommendationContract";
 import { pickStarterVideoModels, STARTER_SHORT_MAX_SECONDS } from "./generationAutoPolicy";
 import { resolveModelArchetype } from "./modelArchetypes";
-import { isLayerSplitMode, layerSplitModeOf, layerSplitWireReady } from "./modelArchetypes/modeForInputs";
+import { isLayerSplitMode, layerSplitModeOf } from "./modelArchetypes/modeForInputs";
 import type { ModelNameSource } from "./modelArchetypes/modelNameSource";
 import { modelKindForTaskKind } from "./capabilityModeManifest";
 import { modeDurationRange } from "./videoCapabilities/paramConstraints";
