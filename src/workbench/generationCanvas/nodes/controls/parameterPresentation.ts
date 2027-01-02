@@ -126,6 +126,13 @@ export function fitsRange(n: number, { min, max, step }: ParameterRange): boolea
   return Number.isFinite(n) && n >= min && n <= max && Math.abs(ticks - Math.round(ticks)) < 1e-8
 }
 
+/** 范围外、步长中间的数落到最近能用的那个。 */
+export function nearestInRange({ min, max, step }: ParameterRange, n: number): number {
+  const ticks = Math.round((Math.min(max, Math.max(min, n)) - min) / step)
+  const nearest = Number((min + ticks * step).toFixed(8))
+  return nearest > max ? Number((nearest - step).toFixed(8)) : nearest
+}
+
 export function durationLimit(control: DynamicModelControl, meta: Record<string, unknown>) {
   if (!isParameterControl(control) || parameterControlRole(control) !== 'duration') return
   for (const rule of control.optionConstraints ?? []) {
