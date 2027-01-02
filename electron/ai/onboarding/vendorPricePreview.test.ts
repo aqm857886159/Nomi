@@ -547,8 +547,8 @@ describe("quoteFinalRequest (by the final request body)", () => {
       expect(measured15.usd).toBeCloseTo(2.592, 6);
       expect(measured15.credits).toBeCloseTo(25.92, 4);
     }
-    // Unmeasured reference video must honestly report unknown/input-media instead of under-quoting output-only.
-    expect(quoteFinalRequest(withVideo(undefined), catalog)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    // Unmeasured reference video uses archetype's max reference video seconds (30s) as an upper bound: (30 + 5) * $0.1296 = $4.536.
+    expect(quoteFinalRequest(withVideo(undefined), catalog)).toMatchObject({ kind: "upper-bound", bound: { by: "auto-duration", seconds: 35 }, usd: expect.closeTo(4.536, 6) });
   });
   // D-1220-duration-auto：时长「自动」（-1）按这个型号的最长时长（控件 max 30 秒）给上限「≤」，不再「估不出」。
   // 判据：金额 = 同一请求选 30 秒的约价；口径 upper-bound、依据是自动时长 30 秒。什么都不做（旧的 auto-param）→ 红。

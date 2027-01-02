@@ -35,12 +35,9 @@ export function videoPriceInput(
   if (omni && (!input.rendered || body.omni_reference_task_type === 'edit')) return { reason: 'auto-param' }
   if (input.fromTask && (!omni || body.omni_reference_task_type !== 'extend')) return { reason: 'not-listed' }
   if (builtinVendor === APIMART && modelId === MUSE_VIDEO_EXT_ARCHETYPE.id && body.duration === 'auto') return { reason: 'auto-param' }
-  // 可灵编辑和视频参考还要计输入秒数和输入档，普通输出档不能代替。
-  if (builtinVendor === APIMART && modelId === KLING_4_ARCHETYPE.id) {
-    if (body.omni_reference_task_type === 'edit' && body.duration == null) return { reason: 'auto-param' }
-    if (body.omni_reference_task_type === 'edit' || (body.omni_reference_task_type === 'reference' && input.videoUrls)) {
-      return { reason: 'not-listed' }
-    }
+  // 可灵编辑省略时长时跟随源视频，不能套默认输出时长；带明确时长及视频参考交由价目主人的 inputVideoUnitRates 计价。
+  if (builtinVendor === APIMART && modelId === KLING_4_ARCHETYPE.id && body.omni_reference_task_type === 'edit' && body.duration == null) {
+    return { reason: 'auto-param' }
   }
   const flux = builtinVendor === APIMART && modelId === FLUX_3_VIDEO_ARCHETYPE.id
   if (flux && (body.mode === 'v2v') !== input.videoInput) return { reason: 'not-listed' }

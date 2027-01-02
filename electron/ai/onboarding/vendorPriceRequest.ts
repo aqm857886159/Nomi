@@ -21,7 +21,7 @@ import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds, see
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
 import { FLUX_3_VIDEO_ARCHETYPE } from '../../shared/videoCapabilities/museFluxVideo'
 import { isOmni12, resolutionFromPriceSize, videoPriceInput, videoPriceTemplate } from './channelPriceFacts'
-import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
+import { autoTierCeiling, referenceVideoDurationCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
@@ -485,12 +485,14 @@ export function priceQueryFromFinalRequest(
     || (key === 'enable_gif' && body.enable_gif === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
   let referenceVideoDurations: number[] | undefined
+  let referenceVideoCount = 0
   if (row?.billing === 'per-unit' && (row.inputVideoRate || row.inputVideoUnitRates) && videoInput) {
     const urls = Array.isArray(body.video_urls) ? body.video_urls
       : Array.isArray(body.reference_video_urls) ? body.reference_video_urls
       : typeof body.video_url === 'string' && body.video_url.trim() ? [body.video_url]
       : typeof body.reference_video === 'string' && body.reference_video.trim() ? [body.reference_video]
       : undefined
+    referenceVideoCount = Array.isArray(urls) ? urls.length : 0
     const measured = rendered?.request.extras?.referenceVideoSeconds
     if (Array.isArray(urls) && urls.length && isJsonRecord(measured)) {
       // Match the actual wire URL, including escaped spaces. Conflicting measurements cannot be priced.
@@ -585,9 +587,20 @@ export function priceQueryFromFinalRequest(
   const count = renderedOutputCount(body)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
   // 不发时长 → 档案的固定出片时长（再无则用快照默认时长）；发了负数 → 看是不是档案声明的「自动」档（-1 = 模型自选），是就按最长秒数给上限。
-  const archetype = rendered && kind === 'video' && (body.duration == null || (typeof body.duration === 'number' && body.duration < 0))
+  // 带参考视频但量不到参考片时长时，同样读档案的参考视频最长秒数上限给「最多约 X」。
+  const needsReferenceCeiling = Boolean(
+    rendered && kind === 'video' && row?.billing === 'per-unit' && row.inputVideoUnitRates && (contentVideo || videoInput) && !referenceVideoDurations,
+  )
+  const archetype = rendered && kind === 'video' && (body.duration == null || (typeof body.duration === 'number' && body.duration < 0) || needsReferenceCeiling)
     ? resolveModelArchetype(rendered.model, { variant: every => variantFromRequestExtras(every, rendered.request.extras, rendered.model.modelKey) })
     : null
+  const maxReferenceVideoSeconds = needsReferenceCeiling && archetype
+    ? referenceVideoDurationCeiling(archetype.modes, {
+        modeId: extractRequestModeId(rendered!.request.extras),
+        clipCount: referenceVideoCount || 1,
+        omniTaskType: typeof body.omni_reference_task_type === 'string' ? body.omni_reference_task_type : undefined,
+      })
+    : undefined
   const channelFacts = archetype && rendered && body.duration == null ? projectChannelFacts(archetype, rendered.builtinVendor) : null
   const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
@@ -605,7 +618,7 @@ export function priceQueryFromFinalRequest(
   const resolution = agnesVideo25
     ? body.size
     : body.resolution === undefined
-      ? maskedResolution ?? sizeResolution ?? (roughOnly ? body.mode : defaults?.defaultResolution)
+      ? maskedResolution ?? sizeResolution ?? (roughOnly ? body.mode : (kind === 'video' && body.quality !== undefined ? undefined : defaults?.defaultResolution))
       : body.resolution
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
   // dynamic_range 仅 happywan-prime 支持，且 hdr 须显式配 body.resolution="4K"（排除 body.mode 兜底）。
@@ -640,6 +653,7 @@ export function priceQueryFromFinalRequest(
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || mediaInput,
       ...(referenceVideoDurations ? { referenceVideoDurations } : {}),
+      ...(maxReferenceVideoSeconds ? { maxReferenceVideoSeconds } : {}),
       hasVideoReference: contentVideo || videoInput,
       ...(Object.keys(flags).length > 0 ? { flags } : {}),
       ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}),

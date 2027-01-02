@@ -32,7 +32,7 @@ describe("normalizeApimartModel", () => {
   it("keeps fixed-length videos on their per-second rate table", () => {
     const model_name = "veo3.1-fast";
     const result = normalizeApimartModel(model_name, { success: true, data: {
-      model_name, membership: { category: "video" }, billing_type: "per_second", duration_options: [8],
+      model_name, membership: { category: "video" }, billing_type: "per_second", default_spec: "720P", duration_options: [8],
       resolution_paid_prices: { "720P": 0.075, "1080P": 0.09375, "4K": 0.225 },
     } }, null);
     expect(result).toMatchObject({ billing: "per-unit", unitRates: { "720p": 0.075, "1080p": 0.09375, "4k": 0.225 } });
@@ -70,12 +70,12 @@ describe("normalizeApimartModel", () => {
   it("Seedance 2.6: per-second tiers quoted as the reservation (all tiers settle by tokens, per-second = token rate × 16:9 frame), web_search unquotable", () => {
     // 形状取自 2026-12-20 的真实响应（api.apimart.ai/api/pricing/model?model=seedance-2-6）。
     const detail = { success: true, data: { model_name: "seedance-2-6", canonical_model_name: "doubao-seedance-2-6", membership: { category: "video" },
-      billing_type: "per_second", resolution_enabled: true,
+      billing_type: "per_second", default_spec: "720P", resolution_enabled: true,
       billing_tiers: { token: 11.7, "token-1080P": 12.8, "token-1080P-input": 7.7, "token-4K": 5.2, "token-4K-input": 3.2, "token-input": 7 },
       resolution_paid_prices: { "720P": 0.25272, "1080P": 0.62208, "4K": 1.01088, "1080P-input": 0.37424, "4K-input": 0.62208, "720P-input": 0.1512 } } };
     const normalized = normalizeApimartModel("seedance-2-6", detail, null);
     expect(normalized).toEqual({ billing: "per-unit", category: "video", unitRates: { "720p": 0.25272, "1080p": 0.62208, "4k": 1.01088 },
-      hasInputTier: true, inputVideoUnitRates: { "720p": 0.1512, "1080p": 0.37424, "4k": 0.62208 }, imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] });
+      hasInputTier: true, inputVideoUnitRates: { "720p": 0.1512, "1080p": 0.37424, "4k": 0.62208 }, imageRefKeepsTier: true, tokenSettledTiers: [], defaultResolution: "720p", unquotableFlags: ["web_search"] });
     // 每秒价 = token 单价 × 16:9 标准画幅每秒 token 数（宽 × 高 × 24 帧 / 1024）：约数等于预扣额，也等于标准画幅的结算额。
     const tokensPerSecond = (w: number, h: number) => (w * h * 24) / 1024;
     expect(tokensPerSecond(1280, 720) * 11.7e-6).toBeCloseTo(0.25272, 8);

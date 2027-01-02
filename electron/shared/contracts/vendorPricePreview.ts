@@ -15,6 +15,8 @@ export type VendorPriceQuery = {
   /** 仅当请求体真带视频参考（非纯音频参考）时为真；省略时回落到 hasVideoInput。 */
   hasVideoReference?: boolean;
   referenceVideoDurations?: number[];
+  /** 参考视频未测出时长时，档案声明的参考视频总时长上限（秒），用于 `-input` 档按最长秒数给上限「最多约 X」。 */
+  maxReferenceVideoSeconds?: number;
   flags?: Readonly<Record<string, boolean>>;
   /** 已知有未计价的输出选项，只允许显示基础档。 */
   assumedOptions?: true;
