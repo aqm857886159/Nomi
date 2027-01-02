@@ -1,5 +1,9 @@
 import React, { type JSX } from 'react'
 import { AssetLibraryContent } from '../../../workbench/assets/AssetLibraryPanel'
+import StoryboardAnchorZone from '../../../workbench/creation/storyboard/anchorZone/StoryboardAnchorZone'
+import type { CharacterLibraryRequest, CharacterLibraryResponse } from '../../../../electron/shared/contracts/characterLibrary'
+import type { DesktopBridge } from '../../../desktop/bridge'
+import { LAB_IMAGE_MODELS, NOOP, STILL_PORTRAIT } from '../storyboard/storyboardFixtures'
 import { DEFAULT_REFERENCE_FILTERS } from '../../../workbench/assets/referenceFilters'
 import { FindReferencePanel } from '../../../workbench/assets/FindReferencePanel'
 import { buildSearchResult } from '../../../../electron/connectors/referenceSearch'
@@ -62,4 +66,53 @@ export function FindReferenceStage({ emptyEntry = false, allPlatforms = false, e
       : allPlatforms ? <>{REFERENCE_PLATFORMS.map((platform) => <SearchStage key={platform} platform={platform} />)}</>
       : <SearchStage platform={emptyResults ? 'tiktok' : 'douyin'} />}
   </div>
+}
+
+
+const characterFixture = {
+  id: 'sample-character',
+  name: 'Sample character',
+  attribution: 'Design Lab fixture',
+  tags: [],
+  fingerprint: '1'.repeat(24),
+}
+
+export function CharacterLibraryStage({ preview = false }: { preview?: boolean }): JSX.Element {
+  const mount = React.useRef<HTMLDivElement>(null)
+  React.useMemo(() => {
+    // Only the asset bridge is supplied. Placement cannot write to a project in the lab.
+    const characters = async (request: CharacterLibraryRequest): Promise<CharacterLibraryResponse> => {
+      switch (request.action) {
+        case 'list': return preview ? { status: 'catalog', catalog: { revision: 'fixture', characters: [characterFixture] } } : { status: 'unavailable' }
+        case 'preview': return { status: 'preview', src: STILL_PORTRAIT }
+        default: return { status: 'cancelled' }
+      }
+    }
+    window.nomiDesktop = { assets: { characters } } as DesktopBridge
+  }, [preview])
+  React.useEffect(() => {
+    const stage = mount.current
+    if (!preview || !stage) return
+    const observer = new MutationObserver(() => {
+      const tile = stage.querySelector<HTMLButtonElement>('[data-character-id="sample-character"]')
+      if (!tile) return
+      observer.disconnect()
+      tile.click()
+    })
+    observer.observe(stage, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [preview])
+
+  return (
+    <div ref={mount} data-design-lab-stage="character-library" className="flex items-start gap-3 bg-nomi-paper p-3" style={{ width: 1100, minHeight: 650 }}>
+      <div className="flex shrink-0 overflow-hidden rounded-nomi border border-nomi-line" style={{ width: 420, height: 600 }}>
+        <AssetLibraryContent projectId="design-lab-character" initialSource="characters" className="w-full" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <StoryboardAnchorZone cards={[]} aspect="16:9" imageModelOptions={LAB_IMAGE_MODELS}
+          onUpdateAnchor={NOOP} onChangeKind={NOOP} onRemoveAnchor={NOOP} onGenerateAnchor={NOOP}
+          onRegenerateAnchor={NOOP} onToggleFrozenAnchor={NOOP} onAddAnchor={NOOP} />
+      </div>
+    </div>
+  )
 }
