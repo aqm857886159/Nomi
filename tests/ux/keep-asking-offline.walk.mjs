@@ -13,6 +13,7 @@ import { startFakeApimartServer, writeFakeApimartCatalog } from './_mcpL2Fixture
 import { createBlankProject, imageResultReady, selectOrAddCanvasNode, submitSelectedNodeGeneration } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { buildWorld } from './_world.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -44,24 +45,17 @@ async function advanceBothClocks(app, page, totalMs) {
 
 async function runLocale(locale) {
   const tag = locale === 'en' ? 'en' : 'zh'
-  const tempRoot = makeTempDir(`nomi-keep-asking-offline-${tag}-`)
-  const settingsDir = path.join(tempRoot, 'settings')
-  const userDataDir = path.join(tempRoot, 'user-data')
-  const projectsDir = path.join(tempRoot, 'projects')
-  for (const dir of [settingsDir, userDataDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
+  const world = buildWorld({ rootDir: makeTempDir(`nomi-keep-asking-offline-${tag}-`), projects: [] })
 
   const fakeVendor = await startFakeApimartServer({ pendingPolls: 2 })
   fakeVendor.setProcessingHold(true)
-  writeFakeApimartCatalog(settingsDir, userDataDir, fakeVendor.origin)
+  writeFakeApimartCatalog(world.settingsDir, world.userDataDir, fakeVendor.origin)
 
   let launched = null
   try {
     launched = await launchNomiApp({
       name: `keep-asking-offline-${tag}`,
-      tempRoot,
-      settingsDir,
-      userDataDir,
-      projectsDir,
+      world,
       syntheticCredentialStorage: true,
       viewportSize: { width: 1280, height: 800 },
       mainRequire: [
@@ -142,9 +136,13 @@ async function runLocale(locale) {
     fs.writeFileSync(path.join(out, `vendor-requests.${tag}.json`), JSON.stringify(fakeVendor.hits, null, 2))
     console.log(`✓ [${tag}] 断网 ${OFFLINE_DURATION_MS / 1000}s（假时钟）后自动恢复落地；供应商收到提交 ${submits} 次，查询 ${polls} 次；截图：${offlineShot} / ${recoveredShot}`)
     return { locale, submits, polls, offlineShot, recoveredShot }
+  } catch (error) {
+    await launched?.win.screenshot({ path: path.join(out, `99-failed-here.${tag}.png`) }).catch(() => {})
+    throw error
   } finally {
     await launched?.close().catch(() => {})
     await fakeVendor.close().catch(() => {})
+    world.cleanup()
   }
 }
 
