@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { fsyncIfDurable } from '../durability'
+import { writeJsonBytesAtomic } from '../jsonFile'
 
 export const CAPABILITY_DIR_ENV = 'NOMI_CAPABILITY_DIR'
 export const MCP_CLIENT_ENV = 'NOMI_MCP_CLIENT'
@@ -122,9 +123,7 @@ export function ensureToken(): string {
   const existing = readToken()
   if (existing) return existing
   const token = crypto.randomBytes(24).toString('hex')
-  const dir = capabilityCoreDir()
-  ensureDir(dir)
-  fs.writeFileSync(tokenPath(), token, { encoding: 'utf8', mode: 0o600 })
+  writeJsonBytesAtomic(tokenPath(), Buffer.from(token, 'utf8'), { mode: 0o600 })
   try {
     fs.chmodSync(tokenPath(), 0o600)
   } catch {

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { readJsonFileAsync, renameWithRetry, writeJsonFileAtomicAsync } from "../../jsonFile";
+import { readJsonFileAsync, renameWithRetry, USER_FILE_MODE, writeJsonFileAtomicAsync } from "../../jsonFile";
 import type { JianyingSpec } from "./jianyingSpec";
 
 export const STAGING_PREFIX = ".nomi-jianying-staging-";
@@ -183,7 +183,8 @@ export async function relocateDraft(stagedDraft: string, stagingRoot: string, fi
   const pairs = [[stagedDraft, finalDraft], [stagingRoot, path.dirname(finalDraft)]] as const;
   for (const file of (await filesUnder(stagedDraft)).filter((name) => name.endsWith(".json"))) {
     const json: unknown = JSON.parse(await fs.promises.readFile(file, "utf8"));
-    await fs.promises.writeFile(file, JSON.stringify(relocate(json, pairs)));
+    // 剪映草稿交到外部软件手里：走原子写但不走 configFileStore，避免在草稿文件夹里多出 .bak.json。
+    await writeJsonFileAtomicAsync(file, relocate(json, pairs), { mode: USER_FILE_MODE });
   }
 }
 
@@ -223,6 +224,8 @@ export async function publishDraft(input: {
   const specPath = path.join(staging, "spec.json");
   const homeDir = path.join(staging, "home");
   await fs.promises.mkdir(homeDir, { recursive: true });
+  // 一次性 mkdtemp 暂存目录里的 capcut-cli 输入，不覆写任何用户或草稿文件，跑完即删。
+  // eslint-disable-next-line hot-path-sync-fs/no-restricted-syntax -- 一次性 staging 临时输入文件，发完即删
   await fs.promises.writeFile(specPath, JSON.stringify(input.spec));
   // compile 会在输出目录的上一层写草稿登记文件——给它一层我们自己的空目录。
   const workRoot = path.join(staging, "work");

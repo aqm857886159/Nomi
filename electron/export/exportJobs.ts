@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { desktopT } from "../i18n";
 import { registerInflightProbe } from "../inflightProbe";
+import { writeJsonFileAtomicAsync } from "../jsonFile";
 import { logError, logWarn } from "../logging/logger";
 import { ensureProjectFolders, projectDirById, resolveProjectRelativePath } from "../projects/repository";
 import { runTechnicalCheck } from "../review/technicalCheck";
@@ -114,8 +115,8 @@ export async function executeProductionRunExport(input: ProductionRunExportInput
     logPath: path.join(runDir, "ffmpeg.log"),
   });
 
-  await fs.promises.writeFile(path.join(runDir, "manifest.json"), `${JSON.stringify(audit, null, 2)}\n`, "utf8");
-  await fs.promises.writeFile(path.join(runDir, "export-execution.json"), `${JSON.stringify({
+  await writeJsonFileAtomicAsync(path.join(runDir, "manifest.json"), audit);
+  await writeJsonFileAtomicAsync(path.join(runDir, "export-execution.json"), {
     schemaVersion: 1,
     buildSha: String(process.env.NOMI_BUILD_SHA || process.env.GITHUB_SHA || "development").trim(),
     owner: "production-run",
@@ -123,7 +124,7 @@ export async function executeProductionRunExport(input: ProductionRunExportInput
     backend: audit.execution.backend,
     auditManifestDigest: exportAuditManifestDigest(audit),
     output: { relativePath: result.relativePath, bytes: result.size },
-  }, null, 2)}\n`, "utf8");
+  });
   return { relativePath: result.relativePath, size: result.size };
 }
 

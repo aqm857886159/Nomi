@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { writeJsonFileAtomic } from "../jsonFile";
 import { assertValidExportAuditManifest, serializeExportAuditManifest } from "./exportAuditManifest";
 import { createExportTempDir } from "./exportPaths";
 import type { ExportJobSnapshot } from "./exportJobManager";
 
 function writeJson(filePath: string, value: unknown): void {
-  fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  writeJsonFileAtomic(filePath, value);
 }
 
 function readJson<T>(filePath: string): T {
