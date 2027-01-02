@@ -9,7 +9,7 @@ import { creationSnapshot, type WorkspaceCreation } from "./workspaceRegistryOri
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
 import {
-  openedInDirectory, openedRecord, readWorkspaceProjectAsync, readWorkspaceProjectSummary,
+  openedInDirectory, openedRecord, readWorkspaceProjectAsync, readWorkspaceProjectSummary, verifiedOpenedInstance,
   type WorkspaceProjectSummary, type WorkspaceReadRecord,
 } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
@@ -19,7 +19,7 @@ import path from "node:path";
 import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
-import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { hasEverHadManifest, migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
@@ -122,11 +122,17 @@ function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   return entry?.id === projectId ? entry : null;
 }
 
-function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2 | null {
+function readManifestOrMigrateLegacy(
+  rootPath: string,
+  registered?: { settingsRoot: string; projectId: string },
+): WorkspaceReadRecord | null {
   // 同步查询没有发布授权。已有清单的媒体迁移只走异步打开的登记核验与提交。
-  return readWorkspaceManifestSnapshot(rootPath)
-    ?? readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false })
-    ?? migrateLegacyProjectFolder(rootPath);
+  const manifest = readWorkspaceManifestSnapshot(rootPath);
+  if (manifest) return manifest;
+  if (hasEverHadManifest(rootPath)) {
+    return readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false });
+  }
+  return migrateLegacyProjectFolder(rootPath, registered);
 }
 
 function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): WorkspaceOrigin {
@@ -272,12 +278,13 @@ export function readWorkspaceProject(
     throw error;
   }
   instance ??= nativeDirectoryInstance(entry.rootPath);
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath);
+  const manifest = readManifestOrMigrateLegacy(entry.rootPath, { settingsRoot: deps.settingsRoot, projectId });
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
+  const opened = verifiedOpenedInstance(instance, manifest.nativeDirectoryInstance);
   const record = openedRecord(manifest, entry.rootPath);
-  return openedInDirectory(record, instance, instance && nativeDirectoryInstance(entry.rootPath));
+  return openedInDirectory(record, opened, opened && nativeDirectoryInstance(entry.rootPath));
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
@@ -588,7 +595,7 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
   const known = resolvedProjectDirs.get(key);
   if (known && stamp && known.manifestStamp === stamp) return entry.rootPath;
   projectDirManifestReads += 1;
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath);
+  const manifest = readManifestOrMigrateLegacy(entry.rootPath, { settingsRoot: deps.settingsRoot, projectId });
   if (!manifest || manifest.id !== projectId) {
     resolvedProjectDirs.delete(key);
     return null;
