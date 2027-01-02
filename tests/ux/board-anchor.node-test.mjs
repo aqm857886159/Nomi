@@ -32,7 +32,9 @@ const board = locator(new JSDOM(frames.map(([id, , , copy]) => `<section id="${i
 const screen = (lang, theme, copy) => locator(new JSDOM(`<html lang="${lang}" data-mantine-color-scheme="${theme}"><body>${offer(copy)}</body></html>`).window.document)
 const check = ([id, lang, theme], page) => assertBoardAnchor({
   frame: board.locator(`#${id}`), page, screen: page, lang, theme,
-  element: { id: 'refund', anchor: '[data-board="refund"]' }, text: true, css: ['padding-top'], timeout: 50,
+  element: { id: 'refund', anchor: '[data-board="refund"]' }, text: true, css: ['padding-top'],
+  // 头一次读计算样式，机器忙时要几百毫秒；给得比它短，该报「哪里不一样」就会变成只报超时。
+  timeout: 1_500,
 })
 
 test('拍板退款天数改为 30 天内可退会被发现', async () => {
