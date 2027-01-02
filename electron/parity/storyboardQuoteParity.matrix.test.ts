@@ -421,7 +421,7 @@ function withWords(node: GenerationCanvasNode, graph: Pick<ReturnType<typeof can
   return { vendorKey: vendor, request } as VendorPriceRequest;
 }
 
-type TripleCell = { variantId?: string; params: Record<string, string | number | boolean>; pictures: Picture[] };
+type TripleCell = { variantId?: string; params: Record<string, string | number | boolean>; pictures: Picture[]; duplicateRef?: boolean };
 type Triple = { shown: Shown; quoted: VendorPriceRequest | null | undefined; sent: VendorPriceRequest };
 const SLOT_ROLE: Record<string, Role> = { first_frame: "首帧", last_frame: "尾帧", image_ref: "参考" };
 const modelOptionOf = async (row: Row) => (await preloadModelOptions(row.kind, "any-published")).find((option) => option.vendor === VENDOR && (option.modelKey ?? option.value) === row.modelKey)!;
@@ -429,14 +429,15 @@ const modelOptionOf = async (row: Row) => (await preloadModelOptions(row.kind, "
 const requiredClips = (mode: ArchetypeMode) => Object.fromEntries(Object.entries(requiredBindings(mode) ?? {}).filter(([kind]) => !(kind in SLOT_ROLE)));
 
 /** 分镜行：底栏亮着的参数，加上画面格和参考格里标着会发的那几张。 */
-async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, params: { duration, ...params }, pictures }: TripleCell): Promise<Triple> {
+async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, params: { duration, ...params }, pictures, duplicateRef }: TripleCell): Promise<Triple> {
   const frames = pictures.filter(({ role }) => role !== "参考");
   const refs = pictures.filter(({ role }) => role === "参考");
+  const attachedRefs = duplicateRef && refs.length ? [...refs, refs[0]!] : refs;
   const shot: PlanShot = {
     index: 1, shotId: "shot-1", shotKind: row.kind, prompt: wordsNaming(spokenOrder(pictures)), durationSec: row.kind === "video" ? Number(duration ?? 5) : 0, anchorIds: [],
     modelKey: row.modelKey, modelVendor: VENDOR, modeId: mode.id, ...(variantId ? { variantId } : {}), params,
     ...(frames.length ? { frames: frames.map(({ name, role }) => ({ id: name, role: role === "尾帧" ? "last" as const : "first" as const, source: { kind: "asset" as const, binding: { url: original(name) } } })) } : {}),
-    referenceBindings: { ...requiredClips(mode), ...(refs.length ? { image_ref: refs.map(({ name }) => ({ url: original(name) })) } : {}) },
+    referenceBindings: { ...requiredClips(mode), ...(attachedRefs.length ? { image_ref: attachedRefs.map(({ name }) => ({ url: original(name) })) } : {}) },
   };
   const plan = planOf([shot]);
   const [runtime] = await rowsOf(plan);
@@ -465,7 +466,7 @@ async function shownOnCard(row: Row, node: GenerationCanvasNode, graph: Pick<Ret
 }
 
 /** 画布卡：图从画布上别的卡连过来，那些卡都带着自己的压小图。 */
-async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, pictures }: TripleCell): Promise<Triple> {
+async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, pictures, duplicateRef }: TripleCell): Promise<Triple> {
   const base = { modelKey: row.modelKey, modelVendor: VENDOR, vendor: VENDOR, archetype: { id: row.archetype.id, ...(variantId ? { variantId } : {}) } };
   const clips = Object.entries(requiredClips(mode)).flatMap(([slot, bindings]) => bindings!.map(({ url }, index) => ({ id: `${slot}-${index}`, kind: slot === "audio_ref" ? "audio" : "video", url })));
   const node = { id: "card", kind: row.kind, title: "", prompt: wordsNaming(spokenOrder(pictures)), position: { x: 0, y: 0 },
@@ -473,8 +474,12 @@ async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, 
   const placed = [...clips, ...pictures.map(({ name, role }) => ({ id: name, kind: "image", url: original(name), thumbnailUrl: small(name), role }))];
   const sources = placed.map(({ id, kind, role: _role, ...file }: (typeof placed)[number] & { role?: Role }) => ({ id, kind, title: "", position: { x: 0, y: 0 }, status: "success", meta: {},
     result: { id: `r-${id}`, type: kind, createdAt: 1, ...file } }) as unknown as GenerationCanvasNode);
-  const edges = placed.map(({ id, role }: { id: string; role?: Role }, order) => ({ id: `e-${id}`, source: id, target: "card", order,
-    mode: role === "首帧" ? "first_frame" : role === "尾帧" ? "last_frame" : "reference" }) as GenerationCanvasEdge);
+  const repeated = duplicateRef ? pictures.find(({ role }) => role === "参考") : undefined;
+  const edges = [
+    ...placed.map(({ id, role }: { id: string; role?: Role }, order) => ({ id: `e-${id}`, source: id, target: "card", order,
+      mode: role === "首帧" ? "first_frame" : role === "尾帧" ? "last_frame" : "reference" }) as GenerationCanvasEdge),
+    ...(repeated ? [{ id: `e-${repeated.name}-dup`, source: repeated.name, target: "card", order: placed.length, mode: "reference" } as GenerationCanvasEdge] : []),
+  ];
   const graph = { nodes: [node, ...sources], edges };
   return { shown: await shownOnCard(row, node, graph), quoted: priceCandidateOf(node, graph).request, sent: withWords(node, graph) };
 }
@@ -572,9 +577,11 @@ describe("分镜表报价 = 真要发的那一份", () => {
         for (const variantId of new Set(cells.map((cell) => cell.variantId))) {
           const surface = cells.find((cell) => cell.variantId === variantId)!.mode;
           const [fewest = [], ...more] = pictureCells(surface);
+          const oneRef = [fewest, ...more].find((pictures) => pictures.some(({ role }) => role === "参考"));
           const triples: Array<{ label: string; cell: TripleCell }> = [
             ...parameterCells(surface).map(({ label, params }) => ({ label, cell: { variantId, params, pictures: fewest } })),
             ...more.map((pictures) => ({ label: `${pictures.length} 张图`, cell: { variantId, params: {}, pictures } })),
+            ...(oneRef ? [{ label: "同一张参考图接了两次", cell: { variantId, params: {}, pictures: oneRef, duplicateRef: true } }] : []),
           ];
           for (const { label, cell } of triples) for (const [entrance, read] of [["分镜行", onStoryboardRow], ["画布卡", onCanvasCard]] as const) {
             clearCanvas();

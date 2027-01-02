@@ -45,13 +45,13 @@ import { ShotHeadingBar, ShotRefChangedLine, ShotRowMenuItem, ShotTransitionEdit
 import type { PreviousShotTailSource } from './ShotFrameEditorBar'
 import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
-import { bindingsPointingAt, orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { bindingsPointingAt, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
 import { ReferenceRemovalNotice } from '../../../common/ReferenceRemovalNotice'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { removeReferencePicture } from '../../../generationCanvas/nodes/referencePicture'
 import { failedReferenceRef } from '../../../../../electron/shared/referenceFailure'
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
-import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
+import { referenceChipNamesOf, removeAnchorReferencePatch, startUnmodeledShotMention, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
 import type { useShotRowMentions } from './useShotMentionSource'
 import ShotComposerBar from './ShotComposerBar'
@@ -249,37 +249,19 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
 
   // 只去掉这一镜上的这一张，参考卡本身留着。
   const removeUnusedReference = (anchorId: string): void => {
-    editReferences((latest) => {
-      for (const [slotKey, list] of Object.entries(latest.referenceBindings ?? {})) {
-        const binding = list.find(candidate => (candidate.anchorId ?? candidate.url) === anchorId)
-        const next = binding && removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, binding.url)
-        if (next) return { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) }
-      }
-      return {}
-    })
+    editReferences((latest) => removeAnchorReferencePatch(latest, anchorId))
   }
 
   // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
-  const startMention = () => {
-    const editor = editorRef.current
-    if (!editor || editor.isDestroyed || !editor.isEditable || editor.view.composing) return null
-    const { doc, selection } = editor.state
-    const prompt = promptSource.getSnapshot()
-    const at = selection.to <= 1 && !editor.view.hasFocus() ? doc.content.size - 1 : selection.to
-    return (item: MentionSuggestionItem) => {
-      if (editorRef.current !== editor || editor.isDestroyed || !editor.isEditable || editor.view.composing
-        || doc !== editor.state.doc || !selection.eq(editor.state.selection) || promptSource.getSnapshot() !== prompt) return
-      const latest = onUpdate(() => ({}))
-      if (!latest || stableShotId(latest) !== stableShotId(shot) || latest.prompt !== prompt) return
-      const position = orderedReferenceUrls(latest.referenceBindings).indexOf(item.url)
-      // 此入口只在无档案时显示。不能替新图编造槽位或编号。
-      if (position < 0) {
-        referenceNotice.show(unusedReferenceText(item.label || t('storyboardEditor.unnamed')))
-        return
-      }
-      editor.chain().setTextSelection(at).insertAssetMention(item.url, position + 1, item.kind).run()
-    }
-  }
+  const startMention = () => startUnmodeledShotMention({
+    editorRef,
+    promptSource,
+    shot,
+    onUpdate,
+    referenceNotice,
+    unusedReferenceText,
+    unnamedLabel: t('storyboardEditor.unnamed'),
+  })
 
 
   /**
