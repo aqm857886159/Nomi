@@ -2,7 +2,7 @@
 // 原来住在设计实验室（nodeComposerBarLabKit），官网演示是生产代码、不许 import 实验室，所以搬到这里，实验室从这里取。
 import { toCatalogModelOptions } from './modelOptionMappers'
 import { seedGenerationRecommendationsForTests, seedModelCatalogForTests } from './modelCatalogCache'
-import { buildGenerationRecommendations } from '../../electron/catalog/generationRecommendationPolicy'
+import { buildGenerationRecommendations, type GenerationRecommendationRow } from '../../electron/catalog/generationRecommendationPolicy'
 import type { GenerationRecommendationSnapshot } from '../../electron/shared/contracts/generationRecommendationContract'
 import type { StarterVideoResolution } from '../../electron/shared/contracts/generationModelDefaultsContract'
 import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../workbench/api/modelCatalogApi'
@@ -60,7 +60,8 @@ const CATALOG_VENDORS = [
 export function recommendOffline(rows: readonly ModelCatalogModelDto[], starterVideoResolution?: StarterVideoResolution): GenerationRecommendationSnapshot {
   // 离线目录里的每一行都当能用。型号名来源不在这里编：真机由渠道 mapping 推出，离线行没带就按缺省（档案的型号名都认）。
   const recommendations = buildGenerationRecommendations({
-    rows: rows.map((row) => ({ ...row, publishedModes: row.publishedModes ?? [], availability: { usable: true as const } })),
+    // 目录 DTO 和主进程行只差自定义脚本那几格的写法，推荐不读它。
+    rows: rows.map((row) => ({ ...row, publishedModes: row.publishedModes ?? [], availability: { usable: true as const } })) as unknown as GenerationRecommendationRow[],
     mappings: [], defaults: { schemaVersion: 2, byKind: {}, ...(starterVideoResolution ? { starterVideoResolution } : {}) },
   })
   for (const [kind, task] of [['image', 'text_to_image'], ['video', 'text_to_video']] as const) {
