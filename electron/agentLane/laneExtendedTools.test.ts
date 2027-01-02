@@ -270,6 +270,17 @@ describe('工具回执从真实审批结论派生', () => {
     expect(none?.userSees).not.toContain('nothing to generate')
   })
 
+  it('D-0102 点头后被他改过而离开本批的镜：回执说得出是因为改过没发，不说成「没出过卡」', async () => {
+    const leftOut = [{ shotId: 's2', reason: 'changed' }]
+    const said = async (result: unknown) => (await runVerb('generate', result, 'auto-granted', { shotIds: ['s1', 's2'] })).nextAction
+    const none = await said({ status: 'nothing_to_generate', shots: [], leftOut })
+    const some = await said({ operation: { operationId: 'op-7' }, userDecision: { outcome: 'approved' }, leftOut })
+    expect(none?.userSees).toContain('edited this shot after approving the card')
+    expect(none?.userSees).toContain('Those shots left the batch after being edited, so nothing was sent and nothing was spent.')
+    expect(none?.userSees).not.toContain('No card was offered')
+    expect(some?.userSees).toContain('edited this shot after approving the card')
+  })
+
   const allShots = {
     closedBy: 'resolved', generating: ['s1', 's2'], failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [],
   }

@@ -30,14 +30,14 @@ export function planQuotes(plan: Pick<GenerationScopePlan, 'waves' | 'edgesUsed'
   })
 }
 
-/** 只抹不影响模型请求的落位信息（节点号、文稿号、物化操作号和客户号），以及派生上传名单、模型显示名。方案、镜头、画面、生产身份和发给模型的参数仍参与比较。 */
+/** 只抹不影响模型请求的落位信息（节点号、文稿号、物化操作号和客户号）、本地缓存旗标（forceRerun，见 provenance.ts），以及派生上传名单、模型显示名。方案、镜头、画面、生产身份和发给模型的参数仍参与比较。 */
 function comparable(candidate: VendorPriceRequest | null | undefined) {
   if (!candidate) return null
   const { vendorKey, request } = candidate
   const {
     nodeId: _nodeId, creationDocumentId: _creationDocumentId,
     materializationOperationId: _materializationOperationId, materializationClientId: _materializationClientId,
-    activeAssetUrls: _activeAssetUrls, modelLabel: _modelLabel, ...extras
+    activeAssetUrls: _activeAssetUrls, modelLabel: _modelLabel, forceRerun: _forceRerun, ...extras
   } = request.extras ?? {}
   return { ...request, extras, vendorKey }
 }

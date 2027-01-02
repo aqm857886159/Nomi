@@ -120,9 +120,9 @@ export async function runStoryboardAction({ projectId, documentId, designId, pla
       editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId, recordHistory: false }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
-    const assertCurrent = async () => {
+    const assertCurrent = async (targetIds?: readonly string[]) => {
       project.assertCurrent()
-      await actionGuard.assertCurrent()
+      await actionGuard.assertCurrent(targetIds)
       project.assertCurrent()
     }
     await assertCurrent()

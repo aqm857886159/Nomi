@@ -22,7 +22,7 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../../../genera
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { PRICED_SHOT } from './storyboardLandingTestUtils'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn() }))
+const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn(), defaultImage: { modelKey: 'gpt-image-2', modelVendor: 'apimart' } as { modelKey: string; modelVendor: string } }))
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
   ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
@@ -39,7 +39,7 @@ vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: vi.f
 vi.mock('../../../../ui/notificationPolicy', async original => ({ ...await original<typeof import('../../../../ui/notificationPolicy')>(), notify: calls.notify }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({ modelKey: 'gpt-image-2', modelVendor: 'apimart' }), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => (await import('./storyboardLandingTestUtils')).pricedCatalog()),
+  resolveStoryboardImageDefault: async () => calls.defaultImage, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => (await import('./storyboardLandingTestUtils')).pricedCatalog()),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
@@ -86,6 +86,7 @@ beforeEach(async () => {
   vi.mocked(preloadModelOptions).mockReset()
   confirmCards.length = 0
   failures.length = 0
+  calls.defaultImage = { modelKey: 'gpt-image-2', modelVendor: 'apimart' }
   calls.unknown.mockReset().mockResolvedValue([])
   calls.execute.mockReset()
   calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map(shot => `canvas-${shot.runRecordId}`))
@@ -241,12 +242,13 @@ describe('二-3 记 run 号在第一张卡关闭之后', () => {
     expect(sends('shot-2')).toBe(1)
   })
   it('T2b 第二张卡开着，这一镜单发并跑完：确认后不得再发', async () => {
-    const current = priced(3); seed(current)
+    const current = plan(3); seed(current)
     const cards = heldCards(1)
     const release = holdAnchors()
     const batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
-    priceChange('shot-1')
+    // 外部默认模型变了（非用户改镜），照旧弹第二张卡。
+    calls.defaultImage = { modelKey: 'gemini-nano-banana-2.1-ext', modelVendor: 'apimart' }
     release()
     await vi.waitFor(() => expect(cards.length).toBe(1))
     // 参考图出好以后方案里多了引用，编辑器上那一行也跟着新了。
@@ -286,18 +288,15 @@ describe('二-3 记 run 号在第一张卡关闭之后', () => {
 })
 
 describe('点过头以后变了', () => {
-  it.each([[true, 1], [false, 0]] as const)('只剩一镜要发、参考图出图的工夫里换了清晰度：照新价再弹一张能勾的卡，答 %s 就发 %i 次', async (answer, sent) => {
+  it('只剩一镜要发、参考图出图的工夫里他自己换了清晰度：离开本批不弹窗不发', async () => {
     const current = priced(1); seed(current)
-    const cards = heldCards(1)
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
     priceChange('shot-1')
-    release()
-    await vi.waitFor(() => expect(cards.length).toBe(1))
-    expect(confirmCards[1].planRows?.map(row => ({ id: row.id, checked: row.checked }))).toEqual([{ id: nodeOfShot('shot-1').id, checked: true }])
-    cards[0](answer); await batch; await quiet()
-    expect(sends('shot-1')).toBe(sent)
-    expect(calls.consent).toHaveBeenCalledTimes(1 + sent)
+    release(); await batch; await quiet()
+    expect(confirmCards).toHaveLength(1)
+    expect(sends('shot-1')).toBe(0)
+    expect(calls.consent).toHaveBeenCalledTimes(1)
   })
   it('什么都没改：从头到尾一张卡，两镜各发一次', async () => {
     const current = priced(); seed(current)
@@ -306,6 +305,77 @@ describe('点过头以后变了', () => {
     release(); await batch; await quiet()
     expect(confirmCards).toHaveLength(1)
     expect([sends('shot-1'), sends('shot-2')]).toEqual([1, 1])
+  })
+  it.each([
+    ['文生图换图生图', (shot: StoryboardPlan['shots'][number]) => ({ ...shot, prompt: 'Sailboat', anchorIds: [], modeId: 'i2i' })],
+    ['改提示词', (shot: StoryboardPlan['shots'][number]) => ({ ...shot, prompt: 'Actor half typed' })],
+    ['换清晰度', (shot: StoryboardPlan['shots'][number]) => ({ ...shot, params: { resolution: '4K' } })],
+    ['删掉参考图', (shot: StoryboardPlan['shots'][number]) => ({ ...shot, referenceBindings: undefined })],
+  ] as const)('D-0102 点了头还没发出去，他自己改了第 2 镜（%s）：第 2 镜离开本批不弹窗不发，第 1 镜照走', async (label, mutate) => {
+    const current = priced()
+    if (label === '删掉参考图') {
+      current.shots[1] = { ...current.shots[1], referenceBindings: { image_ref: [{ url: 'https://fixture.invalid/extra.png' }] } }
+    }
+    seed(current)
+    const release = holdAnchors(), batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    const latest = readCurrentPlan()
+    useWorkbenchStore.getState().setStoryboardPlan({
+      ...latest,
+      shots: latest.shots.map(shot => (shot.shotId === 'shot-2' ? mutate(shot) : shot)),
+    }, 'doc', 'design')
+    release(); await batch; await quiet()
+    expect(confirmCards).toHaveLength(1)
+    expect(sends('shot-1')).toBe(1)
+    expect(sends('shot-2')).toBe(0)
+    expect(nodeOfShot('shot-2')).toBeUndefined()
+  })
+  it('D-0102 改了第 2 镜又改回原样：等于没改，两镜照发、不弹窗', async () => {
+    const current = priced(); seed(current)
+    const release = holdAnchors(), batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    const original = readCurrentPlan()
+    useWorkbenchStore.getState().setStoryboardPlan({
+      ...original,
+      shots: original.shots.map(shot => (shot.shotId === 'shot-2' ? { ...shot, prompt: 'Temp edit', params: { resolution: '4K' } } : shot)),
+    }, 'doc', 'design')
+    useWorkbenchStore.getState().setStoryboardPlan(original, 'doc', 'design')
+    release(); await batch; await quiet()
+    expect(confirmCards).toHaveLength(1)
+    expect([sends('shot-1'), sends('shot-2')]).toEqual([1, 1])
+  })
+  it('D-0102 已经发出去的一镜在途时被改：收不回，版本上记的是当时真发的那份型号与方式', async () => {
+    const current = priced(1); current.anchors = []
+    seed(current)
+    const inflight = deferred()
+    calls.execute.mockImplementation(async (node: GenerationCanvasNode) => {
+      await inflight.promise
+      return [{ ...imageResult(node.id), model: String(node.meta?.modelKey ?? ''), provenance: { provider: String(node.meta?.modelVendor ?? ''), modelKey: String(node.meta?.modelKey ?? ''), timestamp: 1, params: { extras: { archetype: node.meta?.archetype } } } }] as const
+    })
+    const batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(sends('shot-1')).toBe(1))
+    const latest = readCurrentPlan()
+    useWorkbenchStore.getState().setStoryboardPlan({
+      ...latest,
+      shots: latest.shots.map(shot => ({ ...shot, modeId: 'i2i', modelKey: 'gemini-nano-banana-2.1-ext' })),
+    }, 'doc', 'design')
+    inflight.resolve(); await batch; await quiet()
+    const landed = nodeOfShot('shot-1')
+    expect(landed.runs?.[0]?.attempt).toMatchObject({ modelKey: 'gpt-image-2', vendorKey: 'apimart' })
+    expect(landed.result?.provenance).toMatchObject({ modelKey: 'gpt-image-2', provider: 'apimart' })
+  })
+  it.each([[true, 1], [false, 0]] as const)('D-0102 他没改镜、默认模型/报价自己变了：照今天样子重新问，答 %s 发 %i 次', async (answer, sent) => {
+    const current = plan(1); seed(current)
+    const cards = heldCards(1)
+    const release = holdAnchors(), batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    calls.defaultImage = { modelKey: 'gemini-nano-banana-2.1-ext', modelVendor: 'apimart' }
+    release()
+    await vi.waitFor(() => expect(cards.length).toBe(1))
+    expect(confirmCards[1].planRows?.map(row => ({ id: row.id, checked: row.checked }))).toEqual([{ id: nodeOfShot('shot-1').id, checked: true }])
+    cards[0](answer); await batch; await quiet()
+    expect(sends('shot-1')).toBe(sent)
+    expect(calls.consent).toHaveBeenCalledTimes(1 + sent)
   })
 })
 
@@ -441,13 +511,16 @@ describe('二-5 过滤之后到入队之间的缝', () => {
 })
 
 describe('二-6 吞掉本该发的镜', () => {
-  it('T5 资产阶段删了节点：批次重建后这一镜发不发、有没有提示', async () => {
-    const current = plan(); seed(current)
+  it('T5 资产阶段删了节点：重建后仍是同一份就照发不弹窗；删卡导致请求变了就离开本批', async () => {
+    // 同一份（无额外参考变化、同模型）：重建后照发、不弹第二张卡。
+    const samePlan = plan()
+    samePlan.shots[1] = { ...samePlan.shots[1], anchorIds: [], prompt: 'Sailboat 2' }
+    seed(samePlan)
     const placed = addShot('shot-2', { modelKey: PRICED_SHOT.modelKey, modelVendor: PRICED_SHOT.modelVendor })
     const old = { ...imageResult('old'), provenance: { provider: PRICED_SHOT.modelVendor, modelKey: PRICED_SHOT.modelKey, timestamp: 1 } }
     store().appendNodeRun(placed.id, { id: 'old', status: 'success', attempt: { modelKey: PRICED_SHOT.modelKey, vendorKey: PRICED_SHOT.modelVendor }, resultId: old.id })
     store().addNodeResult(placed.id, old)
-    const release = holdAnchors(), batch = editor(current).runBatch()
+    const release = holdAnchors(), batch = editor(samePlan).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
     expect(confirmCards[0]?.planRows?.find(row => row.id === 'shot:shot-2')).toMatchObject({ checked: true })
     expect(confirmCards[0]?.price?.find(row => row.rowId === 'shot:shot-2')?.request).toMatchObject({ vendorKey: PRICED_SHOT.modelVendor, request: { extras: { modelKey: PRICED_SHOT.modelKey } } })
@@ -455,10 +528,28 @@ describe('二-6 吞掉本该发的镜', () => {
     release(); await batch; await quiet()
     const rebuilt = nodeOfShot('shot-2')
     facts.T5 = { rebuiltExists: Boolean(rebuilt), sameId: rebuilt?.id === placed.id, shot2: sends('shot-2'), notified: notified(), failures: [...failures] }
+    expect(confirmCards).toHaveLength(1)
     expect(sends('shot-2')).toBe(1)
     expect(rebuilt.id).not.toBe(placed.id)
     expect(sendsOf(placed.id)).toBe(0)
     expect(calls.execute.mock.calls.find(([node]) => node.id === rebuilt.id)?.[0].meta).toMatchObject({ modelKey: PRICED_SHOT.modelKey, modelVendor: PRICED_SHOT.modelVendor })
+  })
+  it('T5b 资产阶段删了节点、默认模型不同导致重建请求变了：第 2 镜离开本批不发不弹窗', async () => {
+    const current = plan()
+    current.shots[1] = { ...current.shots[1], anchorIds: [], prompt: 'Sailboat 2' }
+    seed(current)
+    calls.defaultImage = { modelKey: 'gemini-nano-banana-2.1-ext', modelVendor: 'apimart' }
+    const placed = addShot('shot-2', { modelKey: PRICED_SHOT.modelKey, modelVendor: PRICED_SHOT.modelVendor })
+    store().appendNodeRun(placed.id, { id: 'old', status: 'error', attempt: { modelKey: PRICED_SHOT.modelKey, vendorKey: PRICED_SHOT.modelVendor } })
+    store().setNodeStatus(placed.id, 'error', 'HTTP 429')
+    const release = holdAnchors(), batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    store().deleteNode(placed.id)
+    release(); await batch; await quiet()
+    expect(confirmCards).toHaveLength(1)
+    expect(sends('shot-1')).toBe(1)
+    expect(sends('shot-2')).toBe(0)
+    expect(nodeOfShot('shot-2')).toBeUndefined()
   })
   it('T5 裸结果无法确定旧镜身份：灰行无价，删后仍不授权，健康镜照发', async () => {
     const current = plan(); seed(current)
@@ -563,25 +654,25 @@ describe('二-6 吞掉本该发的镜', () => {
 })
 
 describe('A11 第二张卡', () => {
-  it('H-D2 两镜整批，其中一镜单发过，另一镜改清晰度：只剩那一镜照新价再问一次，两镜各发一次', async () => {
+  it('H-D2 两镜整批，其中一镜单发过，外部默认模型变了：只剩那一镜照新价再问一次，两镜各发一次', async () => {
     const current = plan(); seed(current)
     const release = holdAnchors(), ui = editor(current), batch = ui.runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
     await ui.clickRow('shot-2')
-    priceChange('shot-1')
+    calls.defaultImage = { modelKey: 'gemini-nano-banana-2.1-ext', modelVendor: 'apimart' }
     release(); await batch; await quiet()
     facts['H-D2'] = { cards: confirmCards.length, shot1: sends('shot-1'), shot2: sends('shot-2') }
     expect(confirmCards.map(card => card.planRows?.length)).toEqual([3, 1])
     expect(sends('shot-1')).toBe(1)
     expect(sends('shot-2')).toBe(1)
   })
-  it('H-D3 Agent 发起的一镜整批：Agent 判据下有第二张卡（对照）', async () => {
-    const current = priced(1); seed(current)
+  it('H-D3 Agent 发起的一镜整批：外部默认模型变了时 Agent 判据下有第二张卡（对照）', async () => {
+    const current = plan(1); seed(current)
     const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
     const release = holdAnchors()
     const batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current))
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
-    priceChange('shot-1')
+    calls.defaultImage = { modelKey: 'gemini-nano-banana-2.1-ext', modelVendor: 'apimart' }
     release(); await batch; await quiet()
     facts['H-D3'] = { cards: confirmCards.length, shot1: sends('shot-1') }
     expect(confirmCards.length).toBe(2)

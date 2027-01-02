@@ -576,3 +576,57 @@ describe('answerRehearsalChat Gemini & OpenAI normalization', () => {
     }
   })
 })
+
+describe('old-project MiniMax-H3 video completion with apimart fixture', () => {
+  test('fixture holds video tasks as processing until releaseVideos(), then APIMART_VIDEO_QUERY_OP resolves video_url and returns MP4 bytes', async () => {
+    const { APIMART_STATUS_MAPPING, APIMART_VIDEO_QUERY_OP } = await import('../../electron/catalog/apimartVendor')
+    const { readTaskResponse } = await import('../../electron/tasks/taskResultReading')
+    const settingsDir = await temporarySettings()
+    const fixture = await createAgentRuntimeFixture({
+      rootDir, settingsDir, userDataDir: settingsDir, appName: 'nomi',
+      generationProvider: 'apimart', seedApimartKey: false,
+    })
+    cleanups.push(() => fixture.close())
+
+    const createRes = await fetch(`${fixture.baseURL}/v1/videos/generations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer sk-test' },
+      body: JSON.stringify({ model: 'MiniMax-H3', prompt: 'Old shot 1', duration: 5, resolution: '2K', aspect_ratio: '9:16', watermark: false }),
+    })
+    expect(createRes.status).toBe(200)
+    const created = await createRes.json()
+    const taskId = created.data[0].task_id
+    expect(taskId).toMatch(/^agent-runtime-video-/)
+
+    // Before releaseVideos(), polling repeatedly stays processing (why storyboard-old-project-model hung at "running").
+    for (let i = 0; i < 3; i += 1) {
+      const heldPoll = await (await fetch(`${fixture.baseURL}/v1/tasks/${taskId}`)).json()
+      expect(readTaskResponse({
+        response: heldPoll,
+        responseMapping: APIMART_VIDEO_QUERY_OP.response_mapping,
+        statusMapping: APIMART_STATUS_MAPPING,
+        wantedKind: 'video',
+      }).status).toBe('running')
+    }
+
+    // Once released, APIMART_VIDEO_QUERY_OP parses succeeded + video_url and downloads valid MP4 bytes.
+    fixture.releaseVideos()
+    const donePoll = await (await fetch(`${fixture.baseURL}/v1/tasks/${taskId}`)).json()
+    const reading = readTaskResponse({
+      response: donePoll,
+      responseMapping: APIMART_VIDEO_QUERY_OP.response_mapping,
+      statusMapping: APIMART_STATUS_MAPPING,
+      wantedKind: 'video',
+    })
+    expect(reading.status).toBe('succeeded')
+    expect(reading.rule).toBe('contract')
+    expect(reading.assetUrls[0]).toMatch(/\/fixture\/video\.mp4$/)
+    const mp4 = await fetch(reading.assetUrls[0])
+    expect(mp4.status).toBe(200)
+    expect((await mp4.arrayBuffer()).byteLength).toBeGreaterThan(1000)
+
+    // Guard: storyboard-old-project-model.walk.mjs waits for video status='success' so it must release fixture videos.
+    const walkSource = await readFile(path.join(rootDir, 'tests/ux/storyboard-old-project-model.walk.mjs'), 'utf8')
+    expect(walkSource).toMatch(/fixture\.releaseVideos\(/)
+  })
+})

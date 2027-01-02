@@ -779,34 +779,36 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
     expect(asked).toEqual([false, false]);
   });
-  const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
-    ["短名参考先出图", false, bookstore, arrivedFirst("hero")],
-    ["长名参考先出图", false, bookstore, arrivedFirst("store")],
-    ["什么都没改", false, THREE, { edit: (plan) => plan }],
-    ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
-    ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
-    ["勾着的一镜换了清晰度", true, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
-    ["勾着的一镜换了模型", true, THREE, { edit: change("shot-2", { modelKey: "viduq3", variantId: undefined, modeId: undefined }) }],
-    ["勾着的一镜换了秒数", true, THREE, { edit: change("shot-2", { durationSec: 8 }) }],
-    ["勾着的一镜换成 Fast", true, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
-    ["勾着的一镜多放了一张参考", true, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],
-    ["行上没写档位，画布上那张从 Mini 换成 Fast", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", variantId: undefined })], { anchors: [HERO] }), { edit: (plan) => {
+  // D-0102：点头后、发出去前，他自己改过的那一镜退出本批（不发、不弹窗），别的镜照走；外部默认/推荐自己变了仍照今天样子重新问。
+  const WHILE_DRAWING: Array<[string, { asked: boolean[]; sent: number }, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
+    ["短名参考先出图", { asked: [false, false], sent: 3 }, bookstore, arrivedFirst("hero")],
+    ["长名参考先出图", { asked: [false, false], sent: 3 }, bookstore, arrivedFirst("store")],
+    ["什么都没改", { asked: [false, false], sent: 4 }, THREE, { edit: (plan) => plan }],
+    ["改过又改回原样", { asked: [false, false], sent: 4 }, THREE, { edit: (plan) => change("shot-2", { prompt: "阿泽走进街口" })(change("shot-2", { prompt: "阿泽走出街口" })(plan)) }],
+    ["只改了提示词", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
+    ["没勾的那一镜换了清晰度", { asked: [false, false], sent: 3 }, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了清晰度", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了模型", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { modelKey: "viduq3", variantId: undefined, modeId: undefined }) }],
+    ["勾着的一镜换了秒数", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { durationSec: 8 }) }],
+    ["勾着的一镜换成 Fast", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
+    ["勾着的一镜多放了一张参考", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],
+    ["行上没写档位，画布上那张从 Mini 换成 Fast", { asked: [false], sent: 1 }, planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", variantId: undefined })], { anchors: [HERO] }), { edit: (plan) => {
       const shot = nodeWhere((meta) => meta.shotId === "shot-1");
       canvas().updateNode(shot.id, { meta: { ...shot.meta, archetype: { ...(shot.meta?.archetype as object), variantId: "fast" } } });
       return plan;
     } }, landedAs(planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni" })]))],
-    ["跟着默认模型的一镜，默认模型换了", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: {} })], { anchors: [HERO] }), { edit: (plan) => {
+    ["跟着默认模型的一镜，默认模型换了", { asked: [false, true], sent: 2 }, planOf([seedanceShot({ prompt: "阿泽走进街口", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: {} })], { anchors: [HERO] }), { edit: (plan) => {
       catalogRows.models = catalogModels.filter((model) => model.modelKey !== SEEDANCE);
       notifyModelOptionsRefresh();
       return plan;
     } }],
   ];
-  it.each(WHILE_DRAWING)("参考卡出图的工夫里：%s → 再问一次 %s", async (_name, asksAgain, plan, meanwhile, before) => {
+  it.each(WHILE_DRAWING)("参考卡出图的工夫里：%s", async (_name, expected, plan, meanwhile, before) => {
     try {
       await before?.();
       const { asked, sent } = await runBatch(plan, undefined, meanwhile);
-      expect(sent.length).toBeGreaterThan(1);
-      expect(asked).toEqual([false, asksAgain]);
+      expect(sent).toHaveLength(expected.sent);
+      expect(asked).toEqual(expected.asked);
     } finally { catalogRows.models = catalogModels; }
   }, 60_000);
 

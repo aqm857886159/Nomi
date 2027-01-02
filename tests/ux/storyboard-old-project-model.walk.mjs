@@ -122,6 +122,8 @@ async function runCase(name, connected) {
     await expect.poll(() => fixture.videos.length, { timeout, message: '点了才发，发给写着的那家' }).toBe(1)
     expect(fixture.videos[0].body.model).toBe(MODEL)
     await expect.poll(() => nodes().find((node) => node.meta?.shotId)?.meta?.modelVendor, { timeout, message: '点了以后节点才记下哪一家' }).toBe('apimart')
+    // 本机假供应商默认压着视频返回 processing；确认受理且节点写下哪一家后再放行出片。
+    fixture.releaseVideos()
     await expect.poll(() => nodes().find((node) => node.meta?.shotId)?.status, { timeout, message: '那一镜真的落回来' }).toBe('success')
     expect(fixture.videos, '点一次只发一次').toHaveLength(1)
     note('sent', { body: fixture.videos[0].body, node: nodes().find((node) => node.meta?.shotId)?.meta })

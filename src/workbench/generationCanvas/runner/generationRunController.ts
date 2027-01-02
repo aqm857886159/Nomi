@@ -74,7 +74,7 @@ function countsTowardGenerationBrake(kind: ReturnType<typeof classifyGenerationE
 /** Interactive validation is only for approval; author validation survives project switches. */
 export type GenerationApprovalGuards =
   | { assertCurrent?: never; assertAuthorCurrent?: never }
-  | { assertCurrent: () => Promise<void>; assertAuthorCurrent: (graph: RunGraph, executingNodeId: string) => Promise<void> }
+  | { assertCurrent: (targetIds?: readonly string[]) => Promise<void>; assertAuthorCurrent: (graph: RunGraph, executingNodeId: string) => Promise<void> }
 
 export type GenerationConfirmationGuards = GenerationApprovalGuards & {
   /**

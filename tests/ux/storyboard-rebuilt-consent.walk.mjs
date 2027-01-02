@@ -9,12 +9,12 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
-import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { canvasFitView, collapseAgentPanel, switchGenerationView, switchWorkspace } from './_shell.mjs'
 import { readProject } from './agent-runtime-walk-support.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const cases = [
   { name: 'same', old: FIXTURE_APIMART_MODEL, next: FIXTURE_APIMART_MODEL, known: true },
@@ -100,6 +100,7 @@ async function runScenario(scenario) {
       const runsDir = path.join(projectRoot, '.nomi', 'runs')
       return fs.readdirSync(runsDir).map(id => JSON.parse(fs.readFileSync(path.join(runsDir, id, 'run.json'), 'utf8')).run)
     }
+    const shotOnePosts = () => fixture.images.filter(row => String(row.body?.prompt).includes('Consent proof shot one'))
     const shotPosts = () => fixture.images.filter(row => String(row.body?.prompt).includes(PROMPT))
     const open = win.locator('[data-project-card]', { hasText: project.name }).first()
     await expect(open).toBeVisible({ timeout })
@@ -136,46 +137,46 @@ async function runScenario(scenario) {
     await snap('02-old-deleted')
     fixture.holdTasks(false)
 
-    // A second card or an actual shot create are mutually exclusive outcomes before further approval.
-    await expect.poll(async () => (await card.isVisible()) || shotPosts().length > 0, { timeout, message: '重建后要么再问要么发单' }).toBe(true)
+    // D-0102：同一份重建后照发不弹窗；删卡导致型号变了的那一镜退出本批（不发、不弹窗、第 1 镜照走，行上回到「生成 · 新价」）。
+    await expect.poll(() => shotOnePosts().length, { timeout, message: '未改动的第 1 镜照常发出' }).toBe(1)
+    await expect.poll(async () => (await nodes()).find(node => node.meta?.shotId === 'shot-1')?.status, { timeout, message: '未改动的第 1 镜真实出图落地' }).toBe('success')
     const secondAsked = await card.isVisible()
-    await expect.poll(async () => Boolean(await rebuilt()), { timeout }).toBe(true)
-    record('after-rebuild', { secondAsked, posts: shotPosts().map(row => row.body), node: (await rebuilt())?.id })
-    if (secondAsked) {
-      record('second-card', await card.innerText())
-      if (!scenario.known) await expect(card.locator('[data-batch-plan-cost]').first()).toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'))
-      await snap('03-reconfirmation')
-    }
     if (scenario.old === scenario.next) {
       expect(secondAsked, '同一份重建后不能再次问').toBe(false)
       await expect.poll(() => shotPosts().length, { timeout }).toBe(1)
       expect(shotPosts()[0].body.model).toBe(scenario.old)
       await expect.poll(async () => (await rebuilt())?.status, { timeout, message: '重建镜头真实出图落地' }).toBe('success')
       expect(shotPosts()).toHaveLength(1)
+      const newNode = await rebuilt()
+      expect(newNode.id).not.toBe(OLD_NODE)
+      const runs = await ledger()
+      expect(runs.some(run => run?.origin?.nodeId === OLD_NODE)).toBe(false)
+      const ownRuns = runs.filter(run => run?.origin?.nodeId === newNode.id)
+      expect(ownRuns).toHaveLength(1)
+      expect(ownRuns[0].generationPlan.contract.parameters).toMatchObject({ vendor: FIXTURE_APIMART_VENDOR, request: { extras: { modelKey: scenario.old, resolution: '1K' } } })
+      record('after-rebuild', { secondAsked, posts: shotPosts().map(row => row.body), node: newNode.id })
+      record('ledger', runs.map(run => ({ runId: run.runId, origin: run.origin, generationPlan: run.generationPlan })))
+      record('rebuilt', { id: newNode.id, meta: newNode.meta })
       await snap('03-allowed-and-landed')
     } else {
-      expect(secondAsked, '模型变了即使未知价也要重新确认').toBe(true)
-      expect(shotPosts(), '重新确认前不能向供应商发旧镜').toHaveLength(0)
-      const preConsent = await ledger()
-      const newId = (await rebuilt()).id
-      expect(preConsent.some(run => run?.origin?.nodeId === newId)).toBe(false)
-      const asked = await proveProbe(card, '换了模型以后重新问的那张确认', timeout)
-      await clickOrFail(card.locator('[data-spend-confirm-action="cancel"]'), '拒绝新的一份')
-      await expectAbsent(card, { provenBy: asked, message: '点了取消，确认收走' }, timeout)
-      expect(shotPosts()).toHaveLength(0)
+      expect(secondAsked, '删卡导致内容变化的那一镜离开本批，不再弹窗').toBe(false)
+      expect(shotPosts(), '离开本批的旧镜一笔都不能发').toHaveLength(0)
+      expect(await rebuilt(), '离开本批的镜不新建节点').toBeUndefined()
+      const runs = await ledger()
+      expect(runs.some(run => run?.origin?.nodeId === OLD_NODE)).toBe(false)
+      const shotOneNode = (await nodes()).find(node => node.meta?.shotId === 'shot-1')
+      const actorNode = (await nodes()).find(node => node.meta?.anchorId === 'actor')
+      const allowedNodeIds = new Set([actorNode?.id, shotOneNode?.id].filter(Boolean))
+      expect(runs.every(run => allowedNodeIds.has(run?.origin?.nodeId))).toBe(true)
+      await switchWorkspace(win, 'creation')
+      const row2 = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="2"]')
+      await expect(row2).toBeVisible({ timeout })
+      const send2 = row2.getByRole('button', { name: uiTextWith(locale, 'storyboardEditor.frame.generateAria', { index: 2 }) })
+      await expect(send2).toBeEnabled({ timeout })
+      record('after-rebuild', { secondAsked, posts: shotPosts().map(row => row.body), node: null, row2: await row2.innerText() })
+      record('ledger', runs.map(run => ({ runId: run.runId, origin: run.origin, generationPlan: run.generationPlan })))
+      await snap('03-left-batch')
     }
-    await expect.poll(async () => Boolean(await rebuilt()), { timeout }).toBe(true)
-    const newNode = await rebuilt()
-    expect(newNode.id).not.toBe(OLD_NODE)
-    const runs = await ledger()
-    expect(runs.some(run => run?.origin?.nodeId === OLD_NODE)).toBe(false)
-    const ownRuns = runs.filter(run => run?.origin?.nodeId === newNode.id)
-    expect(ownRuns).toHaveLength(scenario.old === scenario.next ? 1 : 0)
-    if (ownRuns.length) {
-      expect(ownRuns[0].generationPlan.contract.parameters).toMatchObject({ vendor: FIXTURE_APIMART_VENDOR, request: { extras: { modelKey: scenario.old, resolution: '1K' } } })
-    }
-    record('ledger', runs.map(run => ({ runId: run.runId, origin: run.origin, generationPlan: run.generationPlan })))
-    record('rebuilt', { id: newNode.id, meta: newNode.meta })
     report.passed = true
   } catch (error) {
     report.error = String(error.stack ?? error)

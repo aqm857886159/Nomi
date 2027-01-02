@@ -41,7 +41,9 @@ import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGrap
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { collectUngeneratedReferenceAncestors, hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { asAwaited, unsendableNow } from '../../../generationCanvas/runner/approvedCanvasRequest'
-import { shownWith } from '../../../generationCanvas/spend/shownQuote'
+import { encodeMention, hasMentions, parsePromptSegments } from '../../../assets/promptMentions'
+import { withAwaitedFilled } from '../../../../../electron/shared/canvas/approvedRequest'
+import { shownWith, stillAsShown } from '../../../generationCanvas/spend/shownQuote'
 import { priceCandidateOf, type PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
 import { madeWithLine, nodeMadeWith } from '../../../generationCanvas/spend/nodeMadeWith'
 import { connectedVideoAspectMeta } from '../../../generationCanvas/store/canvasConnectDerivations'
@@ -415,6 +417,37 @@ export function withLinkedDrawn(graph: ComposerGraph, nodeId: string): ComposerG
 export function shownNow(draft: RowDraft, landed: ReadonlyArray<readonly [draft: RowDraft, node: GenerationCanvasNode]>): PriceCandidate {
   return shownWith(draft.price, Object.fromEntries(landed.map(([from, node]) =>
     [asDrawn(from.node).result!.url!, (hasUsableResult(node) ? node : asDrawn(node)).result!.url!])))
+}
+
+function filledPrompt(prompt: string | undefined, replacements: Readonly<Record<string, string>>): string {
+  const text = prompt ?? ''
+  if (!Object.keys(replacements).length) return text
+  const replaced = hasMentions(text)
+    ? parsePromptSegments(text).map(seg => (seg.type === 'mention' ? encodeMention(replacements[seg.url] ?? seg.url) : seg.value)).join('')
+    : text
+  return withAwaitedFilled({ kind: 'prompt', prompt: replaced }, replacements).prompt
+}
+
+/** 这一镜现在要发的每一份（含首帧）是不是和他点头那份完全一致（模型、方式、参数、参考和提示词，已把落地的参考卡地址代进去）。 */
+export function sameApprovedDrafts(
+  approved: readonly RowDraft[],
+  fresh: readonly RowDraft[],
+  landedCards: ReadonlyArray<readonly [draft: RowDraft, node: GenerationCanvasNode]>,
+): boolean {
+  if (!approved.length || approved.length !== fresh.length) return false
+  const replacements: Record<string, string> = Object.fromEntries(landedCards.map(([from, node]) =>
+    [asDrawn(from.node).result!.url!, (hasUsableResult(node) ? node : asDrawn(node)).result!.url!]))
+  for (let index = 0; index < approved.length; index += 1) {
+    const before = approved[index]!
+    const now = fresh[index]!
+    if (now.parameterIssue) return false
+    if (!stillAsShown(shownWith(before.price, replacements), now.price)) return false
+    if (filledPrompt(before.node.prompt, replacements) !== (now.node.prompt ?? '')) return false
+    if (index < approved.length - 1) {
+      replacements[asDrawn(before.node).result!.url!] = (hasUsableResult(now.node) ? now.node : asDrawn(now.node)).result!.url!
+    }
+  }
+  return true
 }
 
 /** 模型清单读不出来：草稿照造（卡照开、点得出名字），价写未知，不当 0。 */
