@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { fileVersionStamp } from "../fileIdentity";
 import { contentHashForFile } from "./assetBytes";
 
 export async function assetIdentityOf(
@@ -18,15 +19,9 @@ export async function assetIdentityOf(
   }
 }
 
-/** 「盘上这份文件是哪一版」的唯一写法：大小 + 修改/状态时间 + inode，不读内容。所有缓存共用。 */
-export function fileVersionFingerprint(
-  stat: { size: bigint; mtimeNs: bigint; ctimeNs?: bigint; ino?: bigint },
-  locator: string,
-): string {
-  const extra = stat.ctimeNs !== undefined || stat.ino !== undefined
-    ? `:${stat.ctimeNs ?? 0n}:${stat.ino ?? 0n}`
-    : "";
-  return `file:${stat.size}:${stat.mtimeNs}${extra}:${locator}`;
+/** 「盘上这份文件是哪一版」的唯一写法：复用 fileIdentity.fileVersionStamp，不读内容。所有缓存共用。 */
+export function fileVersionFingerprint(stat: fs.BigIntStats, locator: string): string {
+  return `file:${fileVersionStamp(stat)}:${locator}`;
 }
 
 /** 把 file:// / 绝对路径（或调用方给的本地解析器）转成磁盘可读路径；远端网址返回 null。 */
