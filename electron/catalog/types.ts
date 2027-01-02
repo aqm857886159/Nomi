@@ -358,6 +358,11 @@ export type Model = {
     source: { url: string; checkedAt: string };
   };
   /**
+   * 非档案且不按 token 计费的内置模型（如独立提示词增强 Context-IR）的官方文档出处。
+   * 代码所有，随内置种子对账自愈；供 `radar:docs` 追踪官方文档变动。
+   */
+  docSource?: { url: string; checkedAt: string };
+  /**
    * 显式「这个模型不按 token 计费」（例如魔搭的免费推理额度）。**只对 `kind: "text"` 有意义**，
    * 和生成模型的点数（`pricing`）无关。
    *

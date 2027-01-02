@@ -95,6 +95,12 @@ const examples = [
     expected: { model, resolution, duration, ratio: "4:3", content: [...content, part], generate_tail_frame: true,
       ...(model === "happywan" ? { model_parameters: { generate_audio: false, seed: 0, output_format: "mp4" }, aigc_watermark: true } : {}) },
   })),
+  { title: "seedance-2.0 with model_parameters", make: () => request("seedance-2.0", "text_to_video", "t2v", {
+      resolution: "720p", duration: 5, aspect_ratio: "16:9", generate_audio: false, seed: 42,
+    }), path: "video_generation", expected: {
+      model: "seedance-2.0", resolution: "720p", duration: 5, ratio: "16:9", content,
+      generate_tail_frame: false, model_parameters: { generate_audio: false, seed: 42 },
+    } },
   { title: "A", make: () => request(), path: "video_generation", expected: sample },
   { title: "A with Context IR and switches", make: () => request(model, "text_to_video", "t2v", {
       ...request().parameters, context_ir_enabled: true, watermark: true, return_last_frame: true,

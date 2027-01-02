@@ -26,7 +26,7 @@
 五款模型共用 `/api/minimax/v2` 下的 `POST /video_generation`、`GET /query/video_generation/{taskId}`、`DELETE /video_generation/{taskId}` 和 `GET /video_generation/{taskId}/last-frame`。创建时可开关 `generate_tail_frame`。首尾帧与任一参考素材互斥，均不支持 `fast_mode`、Context IR 和视频再生成，禁止传入 `callback_url`。
 
 - HappyWan 默认 `ratio=adaptive`，允许水印，`model_parameters` 内含 `generate_audio`（默认开）、可选整数 `seed`（0–2147483647）和 `output_format=mp4`。
-- Seedance 纯文本用明确比例（默认 16:9），有素材时默认 `adaptive`，省略水印。文档只为 HappyWan 明示支持单尾帧，因此 Seedance 采用尾帧须搭配首帧的约束，尚未通过付费调用验证单尾帧。
+- Seedance 纯文本用明确比例（默认 16:9），有素材时默认 `adaptive`，省略水印；2027-01-02 核对官方扩展参数 `model_parameters`（`generate_audio` 默认开、可选整数 `seed`；`output_format=mp4` 仅 2.5 支持、2.0 系列省略）。文档只为 HappyWan 明示支持单尾帧，因此 Seedance 采用尾帧须搭配首帧的约束，尚未通过付费调用验证单尾帧。
 
 下表来自 2026-12-16 的 [积分预估接口](https://metaso.cn/api/minimax/v2/credits/estimate) 实测记录，单位为无参考视频时的积分 / 输出秒。横线表示不支持该档。
 

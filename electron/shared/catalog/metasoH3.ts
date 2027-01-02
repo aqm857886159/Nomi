@@ -1,5 +1,5 @@
 // Native MiniMax v2. The same enums drive the controls, validation and credit table.
-export const METASO_SOURCE = { url: "https://metaso.cn/minimax-h3/api-docs/llms.txt", checkedAt: "2026-12-15" };
+export const METASO_SOURCE = { url: "https://metaso.cn/minimax-h3/api-docs/llms.txt", checkedAt: "2027-01-02" };
 export const H3_RESOLUTIONS = ["480p", "512p", "768P", "1080p", "2K"] as const;
 export const H3_RATIOS = ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"] as const;
 export const H3_SWITCHES = {

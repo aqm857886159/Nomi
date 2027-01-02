@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   acceptVerdicts,
   buildDocSources,
+  collectDocSources,
   compareDocs,
   confirmChanged,
   emptyTable,
@@ -15,6 +16,7 @@ import {
   offlineSampleName,
   apimartPriceUrl,
   findPriceMismatches,
+  readFingerprintTable,
   type DocSource,
   type FetchedDoc,
   type FingerprintTable,
@@ -165,15 +167,54 @@ describe("来源收集", () => {
     { vendorKey: "v", modelKey: "m1", kind: "video" },
     { vendorKey: "v", modelKey: "m3", kind: "image" },
     { vendorKey: "v", modelKey: "m-text", kind: "text", tokenPricing: { source: { url: "https://p.example.test/pricing", checkedAt: "2026-09-01" } } },
+    { vendorKey: "v", modelKey: "m-refine", kind: "text", docSource: { url: "https://docs.example.test/refine.md", checkedAt: "2027-01-02" } },
+    { vendorKey: "metaso", modelKey: "seedance-2.0", kind: "video", meta: { archetypeId: "a2" } },
     { vendorKey: "local", modelKey: "mlocal", kind: "image" },
   ];
-  const idFor = (modelKey: string) => ({ m1: "a1", m3: "a3" })[modelKey as "m1"] ?? null;
+  const archetypeById = new Map(archetypes.map((a) => [a.id, a]));
+  const resolveArchetype = (model: { modelKey: string; meta?: unknown }) => {
+    const explicit = (model.meta as { archetypeId?: string } | undefined)?.archetypeId;
+    if (explicit) return archetypeById.get(explicit) ?? null;
+    const id = ({ m1: "a1", m3: "a3" })[model.modelKey as "m1"] ?? null;
+    return id ? (archetypeById.get(id) ?? null) : null;
+  };
 
-  it("去重、取最晚核对日、没有来源的单列、本机模型不算缺口、token 价目出处算来源", () => {
-    const { sources: built, unsourced } = buildDocSources({ archetypes, models, archetypeIdForModel: idFor, isLocalVendor: (k) => k === "local" });
-    expect(built.map((s) => s.url)).toEqual([URL_B, URL_A, "https://p.example.test/pricing"].sort());
+  it("去重、取最晚核对日、没有来源的单列、本机模型不算缺口、token 价目出处与模型直挂文档来源都算来源", () => {
+    const { sources: built, unsourced } = buildDocSources({
+      archetypes,
+      models,
+      resolveArchetype,
+      isLocalVendor: (k) => k === "local",
+    });
+    expect(built.map((s) => s.url)).toEqual([URL_B, URL_A, "https://docs.example.test/refine.md", "https://p.example.test/pricing"].sort());
     expect(built.find((s) => s.url === URL_A)).toMatchObject({ models: ["a1", "a2"], declaredCheckedAt: "2026-11-10" });
+    expect(built.find((s) => s.url === "https://docs.example.test/refine.md")).toMatchObject({ models: ["v/m-refine"], declaredCheckedAt: "2027-01-02" });
     expect(unsourced).toEqual([{ vendorKey: "v", modelKey: "m3", kind: "image" }]);
+  });
+
+  it("真实内置目录走唯一档案入口收集来源后，新缺口归零且不再误把带显式档案的 Metaso / fal 模型判成无来源", async () => {
+    const { sources: realSources, unsourced } = await collectDocSources();
+    const table = readFingerprintTable();
+    const acknowledged = new Set(table.unsourcedAcknowledged);
+    const newUnsourced = unsourced.filter((m) => !acknowledged.has(`${m.vendorKey}/${m.modelKey}`));
+    expect(newUnsourced).toEqual([]);
+    const unsourcedKeys = new Set(unsourced.map((m) => `${m.vendorKey}/${m.modelKey}`));
+    for (const sourced of [
+      "metaso/MiniMax-H3-Context-IR",
+      "metaso/seedance-2.0-mini",
+      "metaso/seedance-2.0-fast",
+      "metaso/seedance-2.0",
+      "minimax/MiniMax-H3",
+      "fal/bytedance/seedream/v5/pro",
+      "fal/fal-ai/kling-video/v3/pro",
+      "fal/google/gemini-omni-flash/v1.1",
+      "fal/fal-ai/elevenlabs/sound-effects/v2",
+    ]) {
+      expect(unsourcedKeys.has(sourced), `${sourced} 应已具备文档来源`).toBe(false);
+    }
+    const metasoEntry = realSources.find((s) => s.url === "https://metaso.cn/minimax-h3/api-docs/llms.txt");
+    expect(metasoEntry?.models).toContain("metaso/MiniMax-H3-Context-IR");
+    expect(metasoEntry?.models).toContain("seedance-2.0-metaso");
   });
 });
 

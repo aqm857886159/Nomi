@@ -226,16 +226,24 @@ export function bodyProblem(raw: string): string | null {
 // ---------------------------------------------------------------------------
 
 type ArchetypeLike = { id: string; sources?: { url: string; checkedAt: string }[] };
-type SeedModelLike = { vendorKey: string; modelKey: string; modelAlias?: string | null; kind: string; tokenPricing?: { source?: { url: string; checkedAt: string } } };
+type SeedModelLike = {
+  vendorKey: string;
+  modelKey: string;
+  modelAlias?: string | null;
+  kind: string;
+  meta?: unknown;
+  tokenPricing?: { source?: { url: string; checkedAt: string } };
+  docSource?: { url: string; checkedAt: string };
+};
 
 /**
- * 纯函数（可测）：档案来源 + 目录里的按 token 计价出处 → 去重的来源地址；
+ * 纯函数（可测）：档案来源 + 目录里的按 token 计价出处 + 非档案模型直挂的官方文档出处 → 去重的来源地址；
  * 没有任何来源地址的已接入模型单列（缺口本身）。`isLocal` 为 true 的（本机运行，没有上游文档）不算缺口。
  */
 export function buildDocSources(input: {
   archetypes: readonly ArchetypeLike[];
   models: readonly SeedModelLike[];
-  archetypeIdForModel: (modelKey: string, modelAlias?: string | null) => string | null;
+  resolveArchetype: (model: SeedModelLike) => ArchetypeLike | null;
   isLocalVendor: (vendorKey: string) => boolean;
   /** 供应商不要 Key 的公开价目地址（有就纳入指纹：计费单位 / 单价 / 档位）；没有 = null。不算「有文档来源」。 */
   priceUrlFor?: (model: { vendorKey: string; modelKey: string }) => string | null;
@@ -247,17 +255,20 @@ export function buildDocSources(input: {
     if (checkedAt > cur.checked) cur.checked = checkedAt;
     byUrl.set(url, cur);
   };
-  const archetypeById = new Map(input.archetypes.map((a) => [a.id, a] as const));
   for (const a of input.archetypes) for (const s of a.sources ?? []) add(s.url, a.id, s.checkedAt);
   const unsourced: UnsourcedModel[] = [];
   for (const m of input.models) {
-    const archetype = archetypeById.get(input.archetypeIdForModel(m.modelKey, m.modelAlias) ?? "");
+    const archetype = input.resolveArchetype(m);
     const hasArchetypeSource = (archetype?.sources?.length ?? 0) > 0;
     const price = m.tokenPricing?.source;
     if (price) add(price.url, `${m.vendorKey}/${m.modelKey}`, price.checkedAt);
+    const docSource = m.docSource;
+    if (docSource) add(docSource.url, `${m.vendorKey}/${m.modelKey}`, docSource.checkedAt);
     const publicPrice = input.priceUrlFor?.(m);
     if (publicPrice) add(publicPrice, `${m.vendorKey}/${m.modelKey}（价目）`, "");
-    if (!hasArchetypeSource && !price && !input.isLocalVendor(m.vendorKey)) unsourced.push({ vendorKey: m.vendorKey, modelKey: m.modelKey, kind: m.kind });
+    if (!hasArchetypeSource && !price && !docSource && !input.isLocalVendor(m.vendorKey)) {
+      unsourced.push({ vendorKey: m.vendorKey, modelKey: m.modelKey, kind: m.kind });
+    }
   }
   const sources = [...byUrl.entries()]
     .map(([url, v]) => ({ url, models: [...v.models].sort(), declaredCheckedAt: v.checked }))
@@ -280,7 +291,7 @@ export async function collectDocSources(): Promise<{ sources: DocSource[]; unsou
   const built = buildDocSources({
     archetypes: entry.everyBuiltInArchetype(),
     models: state.models as unknown as SeedModelLike[],
-    archetypeIdForModel: entry.archetypeIdForModel,
+    resolveArchetype: (m) => entry.resolveModelArchetype(m, { variant: entry.EVERY_VARIANT }),
     isLocalVendor: (key) => localKeys.has(key),
     priceUrlFor: (m) => (m.vendorKey === "apimart" ? apimartPriceUrl(m.modelKey) : null),
   });

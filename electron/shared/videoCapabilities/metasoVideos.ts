@@ -10,9 +10,12 @@ function videoProfile(spec: MetasoVideo): ModelArchetype {
     { key: "duration", label: "时长(秒)", type: "number", options: [], min, max, step: 1, defaultValue: 5 },
     toggle("return_last_frame"),
   ];
-  if (happyWan) common.push(
-    watermark, toggle("generate_audio"),
-    { key: "seed", label: "种子", type: "number", options: [], min: 0, max: HAPPY_WAN_MAX_SEED, step: 1, placeholder: "随机" },
+  if (happyWan) common.push(watermark);
+  common.push(
+    toggle("generate_audio"),
+    happyWan
+      ? { key: "seed", label: "种子", type: "number", options: [], min: 0, max: HAPPY_WAN_MAX_SEED, step: 1, placeholder: "随机" }
+      : { key: "seed", label: "种子", type: "number", options: [], step: 1, placeholder: "随机" },
   );
   function controls(adaptive: boolean): ModelParameterControl[] {
     return [{ key: "aspect_ratio", label: "比例", type: "select", options: options(adaptive ? ["adaptive", ...H3_RATIOS] : H3_RATIOS),
@@ -40,7 +43,7 @@ function videoProfile(spec: MetasoVideo): ModelArchetype {
   return {
     id, label, family: happyWan ? "happywan" : "seedance", kind: "video", modes, defaultModeId: "t2v", transportTaskKind: "text_to_video",
     identifierPatterns: [id], familyIdentifierPatterns: [modelKey],
-    sources: [{ ...METASO_SOURCE, checkedAt: "2026-12-16", vendorKey: "metaso", covers: `${label} video generation, frame and reference inputs, tail frame output` }],
+    sources: [{ ...METASO_SOURCE, vendorKey: "metaso", covers: `${label} video generation, frame and reference inputs, audio, seed and tail frame output` }],
   };
 }
 

@@ -167,6 +167,7 @@ const APIMART_CURATED_MODELS: CuratedModel[] = [
     kind: "text" as const,
     ...(m.meta ? { meta: m.meta } : {}),
     ...(m.tokenPricing ? { tokenPricing: m.tokenPricing } : {}),
+    ...(m.docSource ? { docSource: m.docSource } : {}),
     ...(m.free ? { free: m.free } : {}),
   })),
   ...APIMART_IMAGE_MODELS.map((m) => ({ modelKey: m.modelKey, labelZh: m.labelZh, kind: "image" as const, archetypeId: m.archetypeId })),
@@ -255,7 +256,9 @@ const VOLCENGINE_SPEECH_CURATED_MAPPINGS: CuratedMapping[] = VOLCENGINE_AUDIO_MO
 );
 
 const officialCuratedModels = <T extends CuratedModel & { mappings: unknown }>(models: readonly T[]): CuratedModel[] =>
-  models.map(({ modelKey, labelZh, kind, archetypeId, meta }) => ({ modelKey, labelZh, kind, archetypeId, meta }));
+  models.map(({ modelKey, labelZh, kind, archetypeId, meta, docSource }) => ({
+    modelKey, labelZh, kind, archetypeId, meta, ...(docSource ? { docSource } : {}),
+  }));
 
 const officialCuratedMappings = <T extends { modelKey: string; mappings: readonly CuratedMapping[] }>(
   models: readonly T[],
@@ -391,8 +394,9 @@ function reconcileModels(
     // 必须跟着自愈，否则面板上会长期印一个过期金额，而过期金额比没有金额更难发现。
     const curatedPricing = {
       ...(c.tokenPricing ? { tokenPricing: c.tokenPricing } : {}),
+      ...(c.docSource ? { docSource: c.docSource } : {}),
       ...(c.free ? { free: c.free } : {}),
-    } as Pick<Model, "tokenPricing" | "free">;
+    } as Pick<Model, "tokenPricing" | "docSource" | "free">;
     const i = models.findIndex((m) => m.modelKey === c.modelKey && m.vendorKey === vendorKey);
     if (i < 0) {
       const insertMeta = initialModelMeta(c, vendorKey, isFreshCatalog);
@@ -414,10 +418,11 @@ function reconcileModels(
       || MODEL_DECLARATION_KEYS.some((key) => JSON.stringify(exMeta[key]) !== JSON.stringify(declared[key]));
     // 撤价（curated 不再声明）也算漂移：留着一份没人维护的旧价目就是留一个会说谎的数字。
     const pricingDrift = JSON.stringify(ex.tokenPricing) !== JSON.stringify(c.tokenPricing)
+      || JSON.stringify(ex.docSource) !== JSON.stringify(c.docSource)
       || JSON.stringify(ex.free) !== JSON.stringify(c.free);
     const drift = ex.kind !== c.kind || metaDrift || pricingDrift;
     if (drift) {
-      const { tokenPricing: _stalePricing, free: _staleFree, ...rest } = ex;
+      const { tokenPricing: _stalePricing, docSource: _staleDocSource, free: _staleFree, ...rest } = ex;
       models[i] = {
         ...rest, kind: c.kind,
         ...(Object.keys(declared).length > 0 ? { meta: declared } : {}),
