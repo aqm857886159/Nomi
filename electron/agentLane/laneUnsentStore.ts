@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { readJsonFile, writeJsonFileAtomicAsync } from '../jsonFile'
+import { configBackupPath, quarantineUnreadableConfigFile, readConfigFile, writeConfigFileAtomicAsync } from '../configFileStore'
 import { logWarn } from '../logging/logger'
 import type { LaneConversationRef, LaneQueuedMessage } from '../shared/agentLane/laneContracts'
 import type { LaneUnsentClient, LaneUnsentDraft, LaneUnsentLoad, LaneUnsentQueued } from '../shared/agentLane/laneUnsentContracts'
@@ -53,26 +53,31 @@ export function openLaneUnsentStore(projectDir: string): LaneUnsentStore {
   let warned = false
   const forgotten = new Set<string>()
 
-  try {
-    const raw = readJsonFile(path) as { version?: unknown }
-    const parsed = fileSchema.safeParse(raw)
+  const loaded = readConfigFile<unknown>(path)
+  if (loaded.status === 'ok') {
+    const parsed = fileSchema.safeParse(loaded.value)
     if (parsed.success) {
       const file = parsed.data as unknown as LaneUnsentClient & { queued: LaneUnsentQueued[] }
       composer = file.composer
       drafts = file.drafts
       returned = file.queued
     } else readOnly = true
-  } catch (error) {
-    // 没有文件是常态；读不出来（权限、盘掉了、内容坏了）就当没有。
-    if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT' && !(error instanceof SyntaxError)) readOnly = true
+  } else if (loaded.status === 'failed') {
+    // 语法损坏的改名留底，打不开的（权限、盘掉了）原地不动、只读不写。
+    if (loaded.reason === 'corrupt') quarantineUnreadableConfigFile(path)
+    else readOnly = true
   }
 
   async function writeOnce(): Promise<void> {
     const all = [...returned, ...queued]
     // 项目目录不在了（移走、拔盘）就不写：原子写会顺手把目录建回来。
     if (!fs.existsSync(join(projectDir, '.nomi'))) return
-    if (!composer && !drafts.length && !all.length) await fs.promises.rm(path, { force: true })
-    else await writeJsonFileAtomicAsync(path, { version: 1, composer, drafts, queued: all }, { mode: 0o600 })
+    if (!composer && !drafts.length && !all.length) {
+      await fs.promises.rm(path, { force: true })
+      await fs.promises.rm(configBackupPath(path), { force: true })
+    } else {
+      await writeConfigFileAtomicAsync(path, { version: 1, composer, drafts, queued: all }, { mode: 0o600 })
+    }
   }
 
   function write(): Promise<void> {

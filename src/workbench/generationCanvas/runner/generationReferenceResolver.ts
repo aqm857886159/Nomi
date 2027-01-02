@@ -258,7 +258,10 @@ function resolveReferencesWithFrames(
   let lastFrameEdge: GenerationCanvasEdge | undefined
   let relayEdge: GenerationCanvasEdge | undefined
   const edgeByImageUrl = new Map<string, GenerationCanvasEdge>()
-  const measureDurations = archetypeMode?.mode.slots.some(slot => slot.durationLimits)
+  // 除有槽时长限制的档案外，凡带参考视频/源视频槽的模式也需要把已测视频秒数带给计价主人（如 Seedance -input 档）。
+  const measureDurations = archetypeMode?.mode.slots.some(
+    slot => Boolean(slot.durationLimits) || slot.kind === 'video_ref' || slot.kind === 'source_video',
+  )
   const measured = new Map<string, { assetId?: ReferenceAssetId; address: string; duration: ReferenceDurationEvidence }>()
   const pushFromEdge = (url: string, edge: GenerationCanvasEdge) => {
     if (measureDurations) {

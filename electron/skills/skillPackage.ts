@@ -17,6 +17,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { desktopT } from "../desktopStrings";
+import { USER_FILE_MODE, writeJsonBytesAtomic } from "../jsonFile";
 import { getUserSkillsRoot } from "../runtimePaths";
 import { readSkillCuration } from "../shared/skillCuration";
 import { isSafeSkillFilePath, SKILL_PATH_MAX_DEPTH } from "../shared/skillPackageRules";
@@ -215,8 +216,7 @@ export function writeSkillImport(userRoot: string, pkg: SkillPackage): { dirName
   for (const [name, content] of Object.entries(pkg.files)) {
     if (!isSafeSkillFilePath(name)) continue; // 双保险
     const target = assertContainedRealPath(dir, path.join(dir, name));
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, content, "utf8");
+    writeJsonBytesAtomic(target, Buffer.from(content, "utf8"), { mode: USER_FILE_MODE });
   }
   return { dirName, dir: path.join(userRoot, dirName) };
 }

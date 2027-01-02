@@ -156,8 +156,7 @@ test('真 Vitest --reporter=blob 三片运行 + --merge-reports 合成为一份�
 
     fs.writeFileSync(path.join(tmp, 'gamma.spec.mjs'), [
       'import { expect, test } from "vitest"',
-      'test("gamma slow", async () => {',
-      '  await new Promise((r) => setTimeout(r, 35))',
+      'test("gamma plain", () => {',
       '  expect("ok").toBe("ok")',
       '})',
     ].join('\n'))
@@ -191,7 +190,8 @@ test('真 Vitest --reporter=blob 三片运行 + --merge-reports 合成为一份�
     assert.equal(summary.totals.files, 3)
     assert.equal(summary.totals.tests, 3)
     assert.equal(summary.totals.failed, 0)
-    assert.equal(summary.topSlowestTests[0].fullName, 'gamma slow')
+    // 真跑出来的时长随机器忙闲变，这里只核对三条都进了榜；谁排第几由上面喂定好时长的那条管。
+    assert.deepEqual(summary.topSlowestTests.map((t) => t.fullName).sort(), ['alpha fast', 'beta flaky passes on retry', 'gamma plain'])
     assert.equal(summary.flakyTests.length, 1)
     assert.equal(summary.flakyTests[0].fullName, 'beta flaky passes on retry')
     assert.ok(summary.flakyTests[0].retryCount >= 1)

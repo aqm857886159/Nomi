@@ -18,9 +18,8 @@ import { logRendererError } from '../../../../desktop/rendererLog'
 import { downloadNodeResult } from '../useResultDownload'
 import NodeMediaPreviewDialog from '../NodeMediaPreviewDialog'
 import { beginCanvasResultCopyDrag } from '../../components/canvasResultDrag'
-import { getUndoHeadToken } from '../../events/canvasPatchHistory'
+import { getUndoHeadToken, subscribeUndoHead } from '../../events/canvasPatchHistory'
 import { notify } from '../../../../ui/notificationPolicy'
-import { useToastStore } from '../../../../ui/toast'
 import { NodeVersionCountBadge, NodeVersionGrid, type VersionCardEntry } from './NodeVersionCards'
 import { chooseVersionGridPlacement, layoutVersionGrid, versionGridItems, type VersionGridPlacement } from './versionGridLayout'
 import { escapeBelongsToVersionGrid, lastOpenedVersionGrid, publishVersionGridCoverage, registerOpenVersionGrid } from './versionGridCoverage'
@@ -61,16 +60,11 @@ function notifyUndoable(identity: string, message: string, undoLabel: string): v
     message,
     level: 'background',
     actionLabel: undoLabel,
+    validWhile: { isValid: () => getUndoHeadToken() === head, subscribe: subscribeUndoHead },
     onAction: () => {
       if (getUndoHeadToken() === head) useGenerationCanvasStore.getState().undo()
     },
   })
-  const unsubscribe = useGenerationCanvasStore.subscribe(() => {
-    if (getUndoHeadToken() === head) return
-    useToastStore.getState().remove(identity)
-    unsubscribe()
-  })
-  window.setTimeout(unsubscribe, 10_000)
 }
 
 export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, entryHidden = false }: {

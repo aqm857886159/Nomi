@@ -21,6 +21,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { generate } from 'selfsigned'
 import { WebSocketServer, type WebSocket } from 'ws'
+import { writeJsonFileAtomicAsync } from '../jsonFile'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { decodePacketValues, parseControlMessage } from './mobileBridgeMessages'
 import { renderMobilePage, type MobilePageText } from './mobilePage'
 import type { MobileBridgeDevice, MobileBridgeEvent, MobileBridgeStatus } from '../shared/contracts/directorMobileBridge'
@@ -88,10 +90,11 @@ async function loadOrCreateCert(certDir: string, ips: string[]): Promise<CertPai
   })
   const pair = { key: pems.private, cert: pems.cert }
   try {
-    fs.mkdirSync(certDir, { recursive: true })
-    fs.writeFileSync(file, JSON.stringify({ ...pair, ips: wanted }), 'utf8')
-  } catch {
+    await writeJsonFileAtomicAsync(file, { ...pair, ips: wanted }, { mode: 0o600 })
+    await fs.promises.chmod(file, 0o600).catch((error) => ignoreExpectedError('mobile-cert-chmod', error))
+  } catch (error) {
     // 写不进缓存也能用，只是下次再生成
+    ignoreExpectedError('mobile-cert-cache-write', error)
   }
   return pair
 }

@@ -8,6 +8,7 @@ import { note } from './note.mjs'
 import { renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadChooser, renderFaqList, renderTurns, titleTurns } from './shell.mjs'
+import { siteFilmDurationIso } from './site-films-manifest.mjs'
 import { baseCss, homeCss } from './styles.mjs'
 import { compareEntry, lessonEntry, storyboardFilmLink } from './watch-pages.mjs'
 
@@ -136,8 +137,8 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
     thumbnailUrl: `${shared.siteUrl}${poster.src}`,
     contentUrl: `${shared.siteUrl}${shared.promoFilm[locale]}`,
     embedUrl: `${pageUrl}#film`,
-    uploadDate: '2026-12-29T00:00:00Z',
-    duration: 'PT1M30S',
+    uploadDate: locale === 'zh-CN' ? '2027-01-02T00:00:00Z' : '2026-12-29T00:00:00Z',
+    duration: siteFilmDurationIso(shared.promoFilm[locale]),
     inLanguage: locale === 'ja' ? 'en' : locale,
   }
 }
@@ -257,7 +258,7 @@ function renderCommunity(content, shared, locale) {
 }
 
 /** 上手四步里后三步各一张真画面。 */
-const QUICKSTART_SHOTS = { connect: 'step-connect', ask: 'step-ask', export: 'hero' }
+const QUICKSTART_SHOTS = { connect: 'step-connect', ask: 'step-ask', export: 'step-export' }
 
 function renderQuickstartMain(content, shared, version) {
   const q = content.quickstart

@@ -51,6 +51,11 @@ describe('夹具：坏写法红、好写法绿', () => {
     expectRed('hand-write-catalog.bad.node-test.ts', /world_file_hand_written: .*model-catalog\.json/s)
     expectRed('hand-write-catalog.bad.node-test.ts', /buildWorld.*seedOldUserData.*damageWorldFile/s)
   })
+  it('openSync(w) / node:fs/promises writeFile / createWriteStream 写主人文件：全红', () => {
+    expectRed('hand-write-catalog-open.bad.node-test.ts', /world_file_hand_written: .*model-catalog\.json/s)
+    expectRed('hand-write-catalog-fsp.bad.node-test.ts', /world_file_hand_written: .*model-catalog\.json/s)
+    expectRed('hand-write-catalog-stream.bad.node-test.ts', /world_file_hand_written: .*model-catalog\.json/s)
+  })
   it('cpSync 拷一整个含主人文件的目录：红', () => expectRed('hand-write-catalog-copy.bad.node-test.ts', /world_file_hand_written: .*copied.*model-catalog\.json/))
   it('拿存盘原语 writeJsonFileAtomic 写手写内容：红', () => expectRed('hand-write-via-primitive.bad.node-test.ts', /world_file_hand_written/))
   it('测试直接调主人的写口（mutateCatalog）：红', () => expectRed('owner-write-path.bad.node-test.ts', /world_file_hand_written/))

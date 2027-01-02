@@ -165,7 +165,11 @@ it.each([false, true])("从未打开的老稿：看卡不动盘，第一次改�
 });
 
 it("根目录旧稿被截断仍报文件异常，不升级", async () => {
-  fs.truncateSync(legacyProjectFile(root), 128);
+  const truncated = fs.readFileSync(legacyProjectFile(root)).subarray(0, 128);
+  await withWorkspaceManifestStagedTransaction(root, (tx) => {
+    tx.writeFile(path.join(tx.canonicalRootPath, path.basename(legacyProjectFile(root))), truncated);
+  });
+  fs.rmSync(workspaceNomiDir(root), { recursive: true });
   const before = files();
   await listWorkspaceProjects(deps);
   expect((await inspectWorkspaceSync(root, id)).status).toBe("corrupt-manifest");

@@ -1,9 +1,9 @@
-import type { UpdaterErrorStage, UpdaterPhase } from '../../../electron/shared/updateReminder'
+import { isUpdaterDetailState, type UpdaterErrorStage, type UpdaterPhase } from '../../../electron/shared/updateReminder'
 import type { UpdateDialogView } from './UpdateDialog'
 
 /** 手动检查失败（stage=check）不开弹窗，错误只在设置→关于里说；其余有更新的状态才可能开。 */
 export function isDialogPhase(phase: UpdaterPhase, errorStage: UpdaterErrorStage | null): boolean {
-  return phase === 'available' || phase === 'downloading' || phase === 'downloaded' || (phase === 'error' && errorStage !== 'check')
+  return isUpdaterDetailState({ phase, errorStage })
 }
 
 /** 有详情时保留弹窗宿主，让 Mantine 在 dialogOpen 开关之间管理焦点。后台状态只决定内容。 */

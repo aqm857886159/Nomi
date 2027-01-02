@@ -58,4 +58,62 @@ describe('browser prompt extraction settings are scoped by the window session, n
       .rejects.toMatchObject({ code: 'project_binding_stale' })
     expect(JSON.parse(fs.readFileSync(settingsFile('a'), 'utf8'))).toEqual({ mode: 'style' })
   })
+
+  it('quarantines truncated JSON, reads as empty, and allows saving again', async () => {
+    state.issued = { binding: { projectId: 'a' }, assertCurrent: () => undefined }
+    const file = settingsFile('a')
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const broken = '{"mode":"style'
+    fs.writeFileSync(file, broken, 'utf8')
+
+    await expect(state.handlers.get('browser:prompt-extraction-settings:read')!(event)).resolves.toEqual({ ok: true, settings: null })
+    const backups = fs.readdirSync(path.dirname(file)).filter((name) => name.includes('.broken-'))
+    expect(backups).toHaveLength(1)
+    expect(fs.readFileSync(path.join(path.dirname(file), backups[0]), 'utf8')).toBe(broken)
+
+    await expect(state.handlers.get('browser:prompt-extraction-settings:write')!(event, { settings: { mode: 'recovered' } }))
+      .resolves.toEqual({ ok: true, settings: { mode: 'recovered' } })
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ mode: 'recovered' })
+  })
+
+  it('quarantines non-object JSON (array), reads as empty, and allows saving again', async () => {
+    state.issued = { binding: { projectId: 'a' }, assertCurrent: () => undefined }
+    const file = settingsFile('a')
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const broken = '["not","an","object"]'
+    fs.writeFileSync(file, broken, 'utf8')
+
+    await expect(state.handlers.get('browser:prompt-extraction-settings:read')!(event)).resolves.toEqual({ ok: true, settings: null })
+    const backups = fs.readdirSync(path.dirname(file)).filter((name) => name.includes('.broken-'))
+    expect(backups).toHaveLength(1)
+    expect(fs.readFileSync(path.join(path.dirname(file), backups[0]), 'utf8')).toBe(broken)
+
+    await expect(state.handlers.get('browser:prompt-extraction-settings:write')!(event, { settings: { mode: 'recovered' } }))
+      .resolves.toEqual({ ok: true, settings: { mode: 'recovered' } })
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ mode: 'recovered' })
+  })
+
+  it('refuses to write and leaves original file untouched when the existing file cannot be opened', async () => {
+    state.issued = { binding: { projectId: 'a' }, assertCurrent: () => undefined }
+    const file = settingsFile('a')
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const canChmodBlock = process.platform !== 'win32' && process.getuid?.() !== 0
+    const original = '{"mode":"keep"}'
+    if (canChmodBlock) {
+      fs.writeFileSync(file, original, 'utf8')
+      fs.chmodSync(file, 0o000)
+    } else {
+      fs.mkdirSync(file)
+      fs.writeFileSync(path.join(file, 'inside.txt'), original, 'utf8')
+    }
+    try {
+      await expect(state.handlers.get('browser:prompt-extraction-settings:read')!(event)).resolves.toEqual({ ok: true, settings: null })
+      expect(fs.readdirSync(path.dirname(file)).filter((name) => name.includes('.broken-'))).toEqual([])
+      await expect(state.handlers.get('browser:prompt-extraction-settings:write')!(event, { settings: { mode: 'overwrite' } }))
+        .rejects.toThrow(/CONFIG_UNREADABLE_READ_ONLY/)
+    } finally {
+      if (canChmodBlock) fs.chmodSync(file, 0o600)
+    }
+    expect(fs.readFileSync(canChmodBlock ? file : path.join(file, 'inside.txt'), 'utf8')).toBe(original)
+  })
 })

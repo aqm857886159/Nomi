@@ -59,7 +59,7 @@
   },
   "electron/assets/assetFolders.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 4
+      "count": 1
     }
   },
   "electron/assets/assetPreview.ts": {
@@ -77,7 +77,7 @@
   },
   "electron/assets/assetSidecar.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 2
+      "count": 1
     }
   },
   "electron/assets/assetWriteContext.ts": {
@@ -258,7 +258,7 @@
   },
   "electron/catalog/codexCli.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 7
+      "count": 6
     },
     "one-home/vendor-error-by-text": {
       "count": 6
@@ -357,7 +357,7 @@
   },
   "electron/export/exportJobStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 14
+      "count": 13
     }
   },
   "electron/export/exportJobs.ts": {
@@ -445,7 +445,7 @@
   },
   "electron/productionRun/canvasShotRunIndex.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 5
+      "count": 3
     }
   },
   "electron/productionRun/productionGenerationAuthorizationState.ts": {
@@ -498,7 +498,7 @@
       "count": 1
     },
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 3
+      "count": 1
     }
   },
   "electron/productionRun/productionRunStoryboardHashRecovery.ts": {
