@@ -1092,8 +1092,7 @@
         "references": {
           "first_frame": 1,
           "last_frame": 1,
-          "image_ref": 7,
-          "video_ref": null
+          "image_ref": 7
         },
         "resolutions": [
           "360p",

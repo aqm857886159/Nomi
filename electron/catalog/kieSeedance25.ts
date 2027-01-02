@@ -52,7 +52,6 @@ export const SEEDANCE_2_5_CREATE_OP: HttpOperation = {
       duration: "{{request.params.duration}}",
       generate_audio: "{{request.params.generate_audio}}",
       return_last_frame: "{{request.params.return_last_frame}}",
-      output_format: "{{request.params.output_format}}",
     },
   },
 };

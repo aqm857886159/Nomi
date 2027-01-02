@@ -446,14 +446,13 @@ export function specializeArchetypeForVendor(archetype: ModelArchetype, vendorKe
     if (scope.model.vendorKey === key) return archetype;
     return narrowToVariant(scopedArchetype(scope.base, { ...scope.model, vendorKey: key }), scope.variant);
   }
-  if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.vendorHints?.[key] || mode.vendorSlots?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
+  if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.vendorHints?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
   return {
     ...archetype,
     modes: archetype.modes.map((m) => {
       const vp = m.vendorParams?.[key];
       const vh = m.vendorHints?.[key];
-      const baseSlots = m.vendorSlots?.[key] ?? m.slots;
-      const slots = baseSlots.map((slot) => {
+      const slots = m.slots.map((slot) => {
         const max = slot.vendorMax?.[key];
         return max === undefined ? slot : { ...slot, max };
       });

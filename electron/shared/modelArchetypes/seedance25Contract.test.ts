@@ -53,14 +53,4 @@ describe('Seedance 2.5 archetype vs official docs', () => {
     const resolution = omni?.params.find((p) => p.key === 'resolution')
     expect(resolution?.options.map((o) => o.value)).toEqual(['480p', '720p'])
   })
-
-  it('exposes output_format mp4/mov for KIE on every mode without leaking it to fal or base params', () => {
-    for (const mode of SEEDANCE_2_5_ARCHETYPE.modes) {
-      expect(mode.params.some((p) => p.key === 'output_format')).toBe(false)
-      const kieFormat = mode.vendorParams?.kie?.find((p) => p.key === 'output_format')
-      expect(kieFormat?.options.map((o) => o.value)).toEqual(['mp4', 'mov'])
-      expect(kieFormat?.defaultValue).toBe('mp4')
-      expect(mode.vendorParams?.fal?.some((p) => p.key === 'output_format')).toBe(false)
-    }
-  })
 })

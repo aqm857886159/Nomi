@@ -125,8 +125,6 @@ export type ArchetypeMode = {
   /** Vendor-specialized hint copy when a provider's slot ceiling or mode behavior differs from the base archetype. */
   vendorHints?: Record<string, string>;
   slots: ArchetypeReferenceSlot[];
-  /** Vendor-specialized reference slots when a provider endpoint exposes extra or distinct slots from the shared archetype. */
-  vendorSlots?: Record<string, ArchetypeReferenceSlot[]>;
   /** Combined file count across this mode's reference slots. */
   maxTotalReferences?: number;
   /** Limits shared by the planner and the request builder. A task can supply a source instead of an uploaded clip. */
