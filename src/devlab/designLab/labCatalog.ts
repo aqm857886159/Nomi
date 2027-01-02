@@ -23,11 +23,11 @@ export function installLabCatalog(options: { image?: readonly ModelOption[]; vid
     revision: 1, vendors, models, mappings: [], generationRecommendations: recommendOffline(models),
     health: { ok: true, counts: { vendors: vendors.length, enabledVendors: vendors.length, models: rows.length, enabledModels: rows.length, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] },
   })
-  if (applied !== 'applied') throw new Error(`样张目录没装上：${applied}`)
+  if (applied !== 'applied') throw new Error(`Lab catalog snapshot was not applied: ${applied}`)
 }
 
 /** 一格画出了「选择模型」而目录里没有推荐快照 = 样张缺数据，不是产品长这样：当场报错，别让它锁进快照。 */
 export function assertRecommendationsShown(rendered: string, cell: string): void {
-  if (peekGenerationRecommendations() || !rendered.includes(i18n.t('generationCommon.composer.selectModel'))) return
-  throw new Error(`样张格 ${cell} 没有推荐快照却画出了「选择模型」：用 installLabCatalog / installCatalogBridge 把目录装上`)
+  if (peekGenerationRecommendations() || !rendered.includes(i18n.t('generationCommon.parameters.selectModel'))) return
+  throw new Error(`Lab cell ${cell} shows the select-model placeholder with no recommendation snapshot; install installLabCatalog / installCatalogBridge`)
 }

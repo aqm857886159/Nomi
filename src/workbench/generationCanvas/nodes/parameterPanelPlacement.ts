@@ -1,5 +1,5 @@
 import React from 'react'
-import { resolveAnchoredPopoverPlacement } from '../../../design/anchoredPopoverPlacement'
+import { popoverViewport, resolveAnchoredPopoverPlacement } from '../../../design/anchoredPopoverPlacement'
 import { shouldReduceMotion } from '../../../design/motion'
 import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
@@ -86,12 +86,12 @@ export function useParameterPanelPlacement() {
       const scroller = panel?.firstElementChild as HTMLElement | null | undefined
       if (!trigger || !panel || !scroller) return
       const rect = trigger.getBoundingClientRect()
-      const vh = window.innerHeight
-      const work = trigger.closest('[data-shell-main]')?.getBoundingClientRect()
-      const boundsTop = Math.max(0, work?.top ?? 0)
-      const boundsBottom = Math.min(vh, work?.bottom ?? vh)
+      const viewport = popoverViewport(trigger.closest('[data-shell-main]'))
+      const vh = viewport.windowHeight
+      const boundsTop = viewport.top
+      const boundsBottom = viewport.top + viewport.height
       const size = measurePanel(panel, scroller)
-      const placed = resolveAnchoredPopoverPlacement(rect, size, 'center', PANEL_GAP, { width: window.innerWidth, height: boundsBottom - boundsTop, top: boundsTop }, 'top')
+      const placed = resolveAnchoredPopoverPlacement(rect, size, 'center', PANEL_GAP, viewport, 'top')
       const side: 'above' | 'below' = placed.top < rect.top ? 'above' : 'below'
       const edge = side === 'above' ? placed.top + Math.min(size.height, placed.maxHeight ?? size.height) : placed.top
       const room = side === 'above' ? edge - boundsTop - VIEWPORT_MARGIN : boundsBottom - VIEWPORT_MARGIN - edge

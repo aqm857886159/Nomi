@@ -7066,6 +7066,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/labCatalog.ts",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/labLocaleGate.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7807,11 +7811,15 @@
     },
     {
       "path": "electron/catalog/generationRecommendationPolicy.ts",
-      "reason": "推荐哪个模型的唯一规则（Nomi 策展的梯队、用户存的默认、新装的人停在哪一格、哪家不通就往后排），画布、分镜、助手、拆片都读这一份。"
+      "reason": "主进程给推荐规则补它读不到的一格：放大、拆图层的请求模板接没接上（Nomi 的供应商面）。"
     },
     {
       "path": "electron/catalog/generationRecommendations.ts",
       "reason": "把目录行、用户默认和供应商顺序喂给推荐规则，按任务各出一份名单：Nomi 的供应商面。"
+    },
+    {
+      "path": "electron/shared/generationRecommendationRules.ts",
+      "reason": "推荐哪个模型的唯一规则（Nomi 策展的梯队、用户存的默认、新装的人停在哪一格、哪家不通就往后排），画布、分镜、助手、拆片、样张页都读这一份。"
     },
     {
       "path": "electron/shared/contracts/generationRecommendationContract.ts",

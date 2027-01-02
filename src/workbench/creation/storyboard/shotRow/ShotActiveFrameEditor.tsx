@@ -104,6 +104,64 @@ function FrameErrorLine({ frameId, message }: { frameId: string; message: string
   )
 }
 
+/** 生成图这张画面的上半截：参考条 + 静态画面提示词框。 */
+function GeneratedFrameBody({
+  shot, shotKey, frame, frameIndex, plan, resolved, canSwitchMode, hasModel, handlers, mention, framePromptSource, onEditorReady, onInsertMention,
+}: Pick<Props, 'shot' | 'shotKey' | 'frame' | 'frameIndex' | 'framePromptSource'> & {
+  plan: NonNullable<ReturnType<typeof frameImagePlanFromSource>>
+  resolved: ReturnType<typeof resolveFrameImagePlanModel>
+  canSwitchMode: boolean
+  hasModel: boolean
+  handlers: ReturnType<typeof useKeyframeReferenceHandlers>
+  mention: ReturnType<typeof useShotMentionSource> | undefined
+  onEditorReady: (editor: Editor) => void
+  onInsertMention: (url: string) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const chipNames = React.useMemo(() => referenceChipNamesOf(plan.referenceBindings), [plan.referenceBindings])
+  return (
+    <>
+      <ShotReferenceStrip
+        mode={resolved.mode}
+        archetype={resolved.archetype}
+        bindings={plan.referenceBindings}
+        requireAll
+        alwaysShowAdd
+        disabledAddReason={hasModel ? t('storyboardEditor.frames.refUnsupported') : t('storyboardEditor.frames.refNoModel')}
+        onEdit={handlers.onEdit}
+        onRemove={handlers.onRemove}
+        onInsertMention={onInsertMention}
+        thumbnailByUrl={mention?.thumbnailByUrl}
+        canSwitchMode={canSwitchMode}
+        notice={handlers.notice}
+        layout={{ placement: 'above' }}
+      />
+      <ReferenceNamesContext.Provider value={chipNames}>
+        <PromptEditor
+          key={frame.id}
+          owner={{
+            ...(framePromptSource ?? {
+              id: framePromptId(shotKey, frame.id),
+              subscribe: () => () => {},
+              getSnapshot: () => plan.prompt ?? '',
+            }),
+            write: handlers.writePrompt,
+          }}
+          ariaLabel={t('storyboardEditor.frames.framePromptAria', { index: shot.index, position: frameIndex + 1 })}
+          placeholder={t('storyboardEditor.frames.framePromptPlaceholder')}
+          className="flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto"
+          mentionCandidates={mention?.currentReferenceUrls}
+          mentionSearch={mention?.mentionSearch}
+          refusedMentions={handlers.refusedMentions}
+          onMentionSelect={mention?.onMentionSelect}
+          mentionUpload={mention?.mentionUpload}
+          onReady={onEditorReady}
+        />
+      </ReferenceNamesContext.Provider>
+    </>
+  )
+}
+
 export default function ShotActiveFrameEditor({
   shot,
   shotKey,
@@ -127,7 +185,6 @@ export default function ShotActiveFrameEditor({
   onGenerateImage,
   generating = false,
 }: Props): JSX.Element {
-  const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const frameEditorRef = React.useRef<Editor | null>(null)
   const carryFrameHistory = usePromptHistoryCarry(`${shotKey}:frame:${frame.id}`)
@@ -154,10 +211,6 @@ export default function ShotActiveFrameEditor({
     archetype: resolved.archetype,
     canSwitchMode: !hasUsableResult(frameNode ?? exec?.keyframeNode) && frameState?.status !== 'generating',
   }
-  const disabledAddReason = !effectiveModelOption
-    ? t('storyboardEditor.frames.refNoModel')
-    : t('storyboardEditor.frames.refUnsupported')
-  const chipNames = React.useMemo(() => referenceChipNamesOf(plan?.referenceBindings), [plan?.referenceBindings])
   const handlers = useKeyframeReferenceHandlers({
     frameId: frame.id,
     row,
@@ -170,45 +223,13 @@ export default function ShotActiveFrameEditor({
     <>
       {frame.source.kind === 'generate' ? (
         plan ? (
-        <>
-          <ShotReferenceStrip
-            mode={resolved.mode}
-            archetype={resolved.archetype}
-            bindings={plan.referenceBindings}
-            requireAll
-            alwaysShowAdd
-            disabledAddReason={disabledAddReason}
-            onEdit={handlers.onEdit}
-            onRemove={handlers.onRemove}
-            onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
-            thumbnailByUrl={keyframeMention?.thumbnailByUrl}
-            canSwitchMode={row.canSwitchMode}
-            notice={handlers.notice}
-            layout={{ placement: 'above' }}
-          />
-          <ReferenceNamesContext.Provider value={chipNames}>
-            <PromptEditor
-              key={frame.id}
-              owner={{
-                ...(framePromptSource ?? {
-                  id: framePromptId(shotKey, frame.id),
-                  subscribe: () => () => {},
-                  getSnapshot: () => plan.prompt ?? '',
-                }),
-                write: handlers.writePrompt,
-              }}
-              ariaLabel={t('storyboardEditor.frames.framePromptAria', { index: shot.index, position: frameIndex + 1 })}
-              placeholder={t('storyboardEditor.frames.framePromptPlaceholder')}
-              className="flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto"
-              mentionCandidates={keyframeMention?.currentReferenceUrls}
-              mentionSearch={keyframeMention?.mentionSearch}
-              refusedMentions={handlers.refusedMentions}
-              onMentionSelect={keyframeMention?.onMentionSelect}
-              mentionUpload={keyframeMention?.mentionUpload}
-              onReady={(editor) => { frameEditorRef.current = editor; carryFrameHistory(editor) }}
-            />
-          </ReferenceNamesContext.Provider>
-        </>
+        <GeneratedFrameBody
+          shot={shot} shotKey={shotKey} frame={frame} frameIndex={frameIndex} plan={plan}
+          resolved={resolved} canSwitchMode={row.canSwitchMode} hasModel={Boolean(effectiveModelOption)}
+          handlers={handlers} mention={keyframeMention} framePromptSource={framePromptSource}
+          onEditorReady={(editor) => { frameEditorRef.current = editor; carryFrameHistory(editor) }}
+          onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
+        />
         ) : null
       ) : (
         <BoundFrameSummary source={frame.source} previousShotTail={previousShotTail} />

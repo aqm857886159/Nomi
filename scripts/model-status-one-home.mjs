@@ -39,7 +39,7 @@ export const READERS = [
   { file: 'electron/catalog/executableModel.ts', question: '真要发请求时这条模型能不能执行', reads: 'catalogModelAvailability' },
   { file: 'electron/catalog/modelCatalogListing.ts', question: 'MCP list_models 对外的 usable / statusReason', reads: 'createCatalogAvailability' },
   { file: 'electron/ai/textBrainResolver.ts', question: '首页横幅「创作助手连没连上模型」+ 选哪个文本大脑', reads: 'createCatalogAvailability' },
-  { file: 'electron/catalog/generationRecommendationPolicy.ts', question: '画布/分镜/助手的生成任务推荐与保存默认的可用资格', reads: 'row.availability' },
+  { file: 'electron/shared/generationRecommendationRules.ts', question: '画布/分镜/助手的生成任务推荐与保存默认的可用资格', reads: 'row.availability' },
   { file: 'electron/capabilityCore/moduleCatalogBootstrap.ts', question: 'nomi_generation_plan 的语义能力注册表（钥匙那几档按层放行，见文件内注释）', reads: 'createCatalogAvailability' },
   { file: 'electron/capabilityCore/usableVideoModelCandidates.ts', question: '可用视频模型清单（应用内与 MCP 共用同一份，每次问都现算）', reads: 'createCatalogAvailability' },
   { file: 'electron/capabilityCore/modelOnboarding/tryModel.ts', question: 'MCP 接入试跑（nomi_try_model）前判定模型与凭据是否可用', reads: 'catalogModelAvailability' },
