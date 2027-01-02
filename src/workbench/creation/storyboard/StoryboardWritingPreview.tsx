@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { StatusSpinner } from '../../ai/v4/AgentPanelV4Icons'
+import { NomiLoadingMark } from '../../../design'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { frameMediaBox } from './shotRow/shotFrameGeometry'
@@ -14,7 +14,7 @@ export function StoryboardWritingProgress({ writing, className }: { writing: Pic
   const shot = writing.shots.at(-1)
   return (
     <span role="status" className={`inline-flex shrink-0 items-center gap-1 ${className ?? ''}`} data-storyboard-writing="true">
-      <StatusSpinner size={11} />
+      <NomiLoadingMark size={11} />
       {shot ? t('storyboardEditor.writing.shot', { index: shot.index })
         : t(writing.cards.length ? 'storyboardEditor.writing.anchors' : 'storyboardEditor.writing.start')}
     </span>

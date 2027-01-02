@@ -14,9 +14,9 @@ import {
   IconClockSearch,
   IconFocus2,
   IconLinkOff,
-  IconLoader2,
   IconPlayerPause,
 } from '@tabler/icons-react'
+import { NomiLoadingMark } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { visualAnchorKindOf } from '../../../../electron/shared/visualAnchorKind'
@@ -267,12 +267,7 @@ export function PointerFaceArt({
           face.feedback.phase === 'queued' ? (
             <IconClock size={11} stroke={1.8} aria-hidden="true" className="shrink-0" />
           ) : (
-            <IconLoader2
-              size={11}
-              stroke={1.8}
-              aria-hidden="true"
-              className="shrink-0 animate-spin motion-reduce:animate-none"
-            />
+            <NomiLoadingMark size={11} className="shrink-0" />
           ),
           undefined,
           false,

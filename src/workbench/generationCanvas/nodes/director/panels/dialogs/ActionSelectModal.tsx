@@ -9,8 +9,8 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DesignModal, WorkbenchButton } from '../../../../../../design'
-import { IconLoader2, IconMoodConfuzed, IconRefresh, IconRun, IconSearch, IconUser, IconX } from '../../../../../../vendor/tablerIcons'
+import { DesignModal, NomiLoadingMark, WorkbenchButton } from '../../../../../../design'
+import { IconMoodConfuzed, IconRefresh, IconRun, IconSearch, IconUser, IconX } from '../../../../../../vendor/tablerIcons'
 import { cn } from '../../../../../../utils/cn'
 import { ACTION_LIBRARY, resolveActionAlias, type ActionKind, type ActionLibraryEntry } from '../../model/actionLibrary'
 import { ActionPreview } from './ActionPreview'
@@ -118,7 +118,7 @@ export function ActionSelectModal({ open, onClose, onPick, title, confirmLabel, 
             {open && selected ? <ActionPreview actionId={selected.id} resetSignal={resetSignal} onReady={onReady} /> : null}
             {!ready ? (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-caption text-nomi-paper/70">
-                <IconLoader2 size={16} stroke={2} className="animate-spin" />
+                <NomiLoadingMark size={16} />
                 {t('director.action.previewLoading')}
               </div>
             ) : null}

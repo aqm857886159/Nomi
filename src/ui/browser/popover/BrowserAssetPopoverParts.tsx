@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n from '../../../i18n'
+import { NomiLoadingMark } from '../../../design'
 import { IconCheck, IconPhoto, IconPlayerPlayFilled, IconVideo } from '../../../vendor/tablerIcons'
 import { cn } from '../../../utils/cn'
 import type { NomiBrowserAsset, NomiBrowserAssetTab, NomiBrowserAssetTabDefinition } from '../assets/browserAssetData'
@@ -110,8 +111,8 @@ export const BrowserAssetTile = React.memo(function BrowserAssetTile({
             ? renderAssetPreview(asset, 'absolute inset-0 block size-full object-contain pointer-events-none')
             : renderAssetFallbackIcon(asset, 17)}
           {loading ? (
-              <span className="absolute inset-0 grid place-items-center bg-nomi-paper/70">
-              <span className="size-3.5 animate-spin rounded-pill border-2 border-nomi-ink-20 border-t-nomi-accent" />
+            <span className="absolute inset-0 grid place-items-center bg-nomi-paper/70">
+              <NomiLoadingMark size={14} />
             </span>
           ) : null}
           {selected ? (
@@ -179,14 +180,8 @@ export const BrowserAssetTile = React.memo(function BrowserAssetTile({
           </div>
         ) : null}
         {loading ? (
-          <div
-            className="absolute inset-0 grid place-items-center bg-nomi-paper/70 text-nomi-ink-40 backdrop-blur-[1px]"
-            aria-label={t('browserAssets.downloading')}
-          >
-            <span
-              className="size-5 animate-spin rounded-pill border-2 border-nomi-ink-20 border-t-nomi-accent"
-              aria-hidden="true"
-            />
+          <div className="absolute inset-0 grid place-items-center bg-nomi-paper/70 text-nomi-ink-40 backdrop-blur-[1px]">
+            <NomiLoadingMark size={20} label={t('browserAssets.downloading')} />
           </div>
         ) : null}
         {failed ? (

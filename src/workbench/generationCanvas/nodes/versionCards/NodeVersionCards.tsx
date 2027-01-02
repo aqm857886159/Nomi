@@ -9,7 +9,8 @@
 // NodeVersionCardsHost 从 model/nodeResultLifecycle.ts 读，这里不拼版本列表。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconCheck, IconDownload, IconLoader2, IconMovie, IconTrash } from '../../../../vendor/tablerIcons'
+import { NomiLoadingMark } from '../../../../design'
+import { IconCheck, IconDownload, IconMovie, IconTrash } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 // 卡上的画面和节点预览走同一条延后加载队列（DeferredNodeMedia）：铺开 / 平移到一组宫格时，几张整图不在同一帧里一起解码上屏（V-1054 平移最长一帧）。
 import { DeferredNodeImage, DeferredNodeVideo } from '../DeferredNodeMedia'
@@ -278,7 +279,7 @@ export function NodeVersionGrid({
             <div key="pending" className="absolute" style={style} data-version-card="pending">
               <CardShell className="grid place-items-center bg-nomi-ink-05">
                 <span className="flex flex-col items-center gap-1 text-caption text-nomi-ink-60" role="status">
-                  <IconLoader2 size={18} stroke={1.6} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  <NomiLoadingMark size={18} />
                   <b className="font-semibold text-nomi-ink-80">{t('generationCommon.versionCards.pending')}</b>
                   <span className="text-micro">{t('generationCommon.versionCards.pendingCaption')}</span>
                 </span>

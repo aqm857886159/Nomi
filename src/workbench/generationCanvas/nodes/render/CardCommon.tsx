@@ -18,7 +18,7 @@ import { getGenerationNodeLabel } from '../../model/generationNodeKinds'
 import { NodeTryList } from '../../quickActions/NodeTryList'
 import { useNodeTryRecipes } from '../../quickActions/nodeTryRecipes'
 import { RESIZE_DIRECTIONS, resolveNodeVisualSize } from '../nodeSizing'
-import { WorkbenchButton } from '../../../../design'
+import { NomiLoadingMark, WorkbenchButton } from '../../../../design'
 import { getGenerationNodeIcon } from '../renderRegistry'
 import { useEmptyNodeActivation } from './NodeEmptyStateContext'
 
@@ -230,6 +230,19 @@ function RemoveBackgroundProgressMark({ progress, compact = false }: { progress?
   const radius = 18
   const circumference = 2 * Math.PI * radius
   const isDeterminate = percent !== null && percent > 0
+  if (!isDeterminate) {
+    return (
+      <div
+        className={cn(
+          'grid place-items-center rounded-full',
+          compact ? 'size-4 shrink-0 text-nomi-ink-80' : 'size-14 bg-nomi-paper/[0.96] text-nomi-ink shadow-nomi-md',
+        )}
+        aria-hidden="true"
+      >
+        <NomiLoadingMark size={compact ? 14 : 28} />
+      </div>
+    )
+  }
   return (
     <div
       className={cn(
@@ -241,7 +254,6 @@ function RemoveBackgroundProgressMark({ progress, compact = false }: { progress?
       <svg className={compact ? 'size-4' : 'size-10'} viewBox="0 0 44 44">
         <circle cx="22" cy="22" r={radius} fill="none" stroke="currentColor" strokeWidth="4" opacity="0.16" />
         <circle
-          className={isDeterminate ? undefined : 'origin-center animate-spin motion-reduce:animate-none'}
           cx="22"
           cy="22"
           r={radius}
@@ -249,9 +261,9 @@ function RemoveBackgroundProgressMark({ progress, compact = false }: { progress?
           stroke="currentColor"
           strokeLinecap="round"
           strokeWidth="4"
-          strokeDasharray={isDeterminate ? circumference : '28 85'}
-          strokeDashoffset={isDeterminate ? circumference * (1 - percent / 100) : 0}
-          transform={isDeterminate ? 'rotate(-90 22 22)' : undefined}
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - percent / 100)}
+          transform="rotate(-90 22 22)"
         />
       </svg>
     </div>
