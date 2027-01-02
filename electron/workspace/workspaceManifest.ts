@@ -405,8 +405,8 @@ function createMutationContext(
     currentBackup: frozenBackup,
     currentBackupRaw: backupRawBaseline,
     backupDamaged,
-    readLegacyDraft(filePath, proof) {
-      const raw = transaction.readLegacyDraft(filePath, proof);
+    readLegacyDraft(filePath, proof, expectedHash) {
+      const raw = transaction.readLegacyDraft(filePath, proof, expectedHash);
       // 只给新主备本地化内容，不回写根目录的旧稿。
       return raw === null ? null : localizeEmbeddedMediaUrls(transaction.canonicalRootPath, raw, transaction).value;
     },

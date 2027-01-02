@@ -128,8 +128,8 @@ async function prepareRegisteredMigration(rootPath: string, target: LegacyOpenTa
   const stamp = legacyReservationStamp(existingClaim);
   if ((existingClaim && !stamp) || await lstatIfPresentAsync(backup)) return null;
   const prior = await readLegacyMigrationReceipt(target.settingsRoot, target.projectId);
-  if (prior === undefined) return null;
-  if (existingClaim && (!prior?.claim || prior.claim.stamp !== stamp)) return null;
+  // A recorded slot that vanished can also mean a published pair was moved before finish was recorded.
+  if (prior === undefined || prior?.claim?.stamp !== stamp) return null;
   const source = await readLegacyMigrationSource(rootPath, target.projectId);
   if (!source) return null;
   const expected = "expectedInstance" in target ? target.expectedInstance : source.nativeDirectoryInstance;
@@ -190,6 +190,11 @@ async function prepareRegisteredMigration(rootPath: string, target: LegacyOpenTa
         const updated = { ...receipt, claim: { stamp, directory } };
         if (!await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { receipt: updated })) staleMigration();
         receipt = updated;
+      },
+      async releaseClaim(reserved: fs.BigIntStats) {
+        if (!receipt.claim || legacyReservationStamp(reserved) !== receipt.claim.stamp) return;
+        const { claim: _claim, ...released } = receipt;
+        await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { receipt: released });
       },
     } satisfies Omit<LegacyDraftProof, "sourcePath" | "contentHash">,
     async beforeRead(lockedRoot: string) {

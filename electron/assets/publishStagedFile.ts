@@ -31,7 +31,12 @@ export type PublishStagedFileOptions = Readonly<{
   /** 改名落盘后复核目标仍是同一份已校验文件（仅非 keepStaged 路径）。 */
   verifyTarget?: VerifyStagedFile;
   /** Only a caller that verified its durable claim may supply an existing reservation. */
-  reservation?: { existing?: fs.BigIntStats; record?: (reserved: fs.BigIntStats) => Promise<void> };
+  reservation?: {
+    existing?: fs.BigIntStats;
+    record?: (reserved: fs.BigIntStats) => Promise<void>;
+    /** A newly made reservation was checked and successfully unlinked before publication. */
+    release?: (reserved: fs.BigIntStats) => Promise<void>;
+  };
   /** 暂存件仍需留在原位（如外部子进程清理失败可能重开它）：先拷出同目录副本再原子发布。 */
   keepStaged?: boolean;
 }>;
@@ -49,20 +54,32 @@ function eexistError(target: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`EEXIST: file already exists, '${target}'`), { code: "EEXIST" });
 }
 
+function sameReservationMetadata(expected: fs.BigIntStats, observed: fs.BigIntStats | undefined) {
+  return observed?.ctimeNs === expected.ctimeNs && observed.nlink === expected.nlink;
+}
+
 export async function safeUnlink(file: string, owned: fs.BigIntStats, data?: string | Buffer): Promise<void> {
+  await unlinkOwnedFile(file, owned, data);
+}
+
+async function unlinkOwnedFile(file: string, owned: fs.BigIntStats, data?: string | Buffer, reservation = false): Promise<boolean> {
   try {
     // A short write owns only the prefix that reached the file.
     const bytes = typeof data === "string" ? Buffer.from(data) : data;
     const expected = bytes && crypto.createHash("sha256").update(bytes.subarray(0, Number(owned.size))).digest("hex");
-    await retryOnSharingViolationAsync(async () => {
+    return await retryOnSharingViolationAsync(async () => {
       // A different writer can reuse the same size and timestamp during the backoff.
       const current = expected ? await closedWriteSnapshot(file, owned, expected) : owned;
-      if (current && sameScratchFile(current, await lstatOrUndefined(file))) await fs.promises.unlink(file);
+      const observed = await lstatOrUndefined(file);
+      if (!current || !sameScratchFile(current, observed) || (reservation && !sameReservationMetadata(owned, observed))) return false;
+      await fs.promises.unlink(file);
+      return true;
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       logWarn("assets", "staged-publish-cleanup-failed", { file }, error);
     }
+    return false;
   }
 }
 
@@ -100,7 +117,7 @@ async function claimAndRename(
         if (!sameScratchFile(before, await lstatOrUndefined(sourcePath))) throw new StagedPublishChangedError("Staged file changed");
         const observed = await lstatOrUndefined(target);
         if (expectedReservation.size !== 0n || !sameScratchFile(expectedReservation, observed)
-          || (reservation && (observed?.ctimeNs !== expectedReservation.ctimeNs || observed.nlink !== expectedReservation.nlink))) {
+          || (reservation && !sameReservationMetadata(expectedReservation, observed))) {
           throw eexistError(target);
         }
         await renameOnce(sourcePath, target);
@@ -119,7 +136,11 @@ async function claimAndRename(
       await held.close();
     }
   } catch (error) {
-    if (owned) await safeUnlink(target, owned);
+    if (owned === reserved && reservation?.release) {
+      if (await unlinkOwnedFile(target, expectedReservation, undefined, true)) {
+        await reservation.release(expectedReservation).catch(() => undefined);
+      }
+    } else if (owned) await safeUnlink(target, owned);
     throw error;
   }
 }

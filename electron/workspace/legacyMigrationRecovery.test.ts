@@ -63,8 +63,8 @@ afterEach(() => {
   world?.cleanup();
 });
 
-async function interruptWithOwnedPrimarySlot() {
-  // Pause a real Node writer at the existing atomic publication boundary, then kill the process without unwinding.
+async function interruptLegacyWriter(checkpoint: "primary" | "finish") {
+  // Pause a real Node writer at an atomic publication boundary, then kill the process without unwinding.
   const script = path.join(runRoot, "interrupt.cts");
   const repository = path.resolve("electron/workspace/workspaceRepository.ts");
   fs.writeFileSync(script, `
@@ -72,8 +72,14 @@ async function interruptWithOwnedPrimarySlot() {
     const { readWorkspaceProjectAsync } = require(${JSON.stringify(repository)});
     const rename = fs.promises.rename.bind(fs.promises);
     fs.promises.rename = async (from, to) => {
-      if (String(to) === process.env.NOMI_TEST_MANIFEST) {
-        process.send("reserved");
+      const target = String(to);
+      const main = process.env.NOMI_TEST_MANIFEST;
+      const backup = process.env.NOMI_TEST_BACKUP;
+      const reached = process.env.NOMI_TEST_CHECKPOINT === "primary"
+        ? target === main
+        : target === process.env.NOMI_TEST_BASELINE && fs.existsSync(main) && fs.existsSync(backup);
+      if (reached) {
+        process.send("checkpoint");
         await new Promise(() => {});
       }
       return rename(from, to);
@@ -83,13 +89,17 @@ async function interruptWithOwnedPrimarySlot() {
   `);
   const writer = fork(script, {
     execArgv: ["--require", createRequire(import.meta.url).resolve("tsx/cjs")],
-    env: { ...process.env, ...isolatedEnv(settingsRoot), NOMI_TEST_MANIFEST: workspaceProjectFile(projectRoot) },
+    env: {
+      ...process.env, ...isolatedEnv(settingsRoot), NOMI_TEST_CHECKPOINT: checkpoint,
+      NOMI_TEST_MANIFEST: workspaceProjectFile(projectRoot), NOMI_TEST_BACKUP: workspaceProjectBackupFile(projectRoot),
+      NOMI_TEST_BASELINE: path.join(settingsRoot, "workspace-sync-baseline.json"),
+    },
     stdio: ["ignore", "ignore", "ignore", "ipc"],
   });
   child = writer;
   await new Promise<void>((resolve, reject) => {
     writer.on("message", message => {
-      if (message === "reserved") writer.kill("SIGKILL");
+      if (message === "checkpoint") writer.kill("SIGKILL");
     });
     writer.once("error", reject);
     writer.once("exit", (code, signal) => {
@@ -98,13 +108,13 @@ async function interruptWithOwnedPrimarySlot() {
     });
   });
   child = undefined;
-  expect(fs.statSync(workspaceProjectFile(projectRoot)).size).toBe(0);
-  expect(fs.existsSync(workspaceProjectBackupFile(projectRoot))).toBe(false);
 }
 
 describe("first migration recovery with isolated local settings", () => {
   it("reopens after the first writer is killed with its own empty primary", async () => {
-    await interruptWithOwnedPrimarySlot();
+    await interruptLegacyWriter("primary");
+    expect(fs.statSync(workspaceProjectFile(projectRoot)).size).toBe(0);
+    expect(fs.existsSync(workspaceProjectBackupFile(projectRoot))).toBe(false);
     const extra = path.join(path.dirname(workspaceProjectFile(projectRoot)), "project (newer copy).json");
     const newer = JSON.stringify({ ...JSON.parse(draft), version: 2, revision: 9, payload: { cut: 9 } });
     fs.writeFileSync(extra, newer);
@@ -138,6 +148,72 @@ describe("first migration recovery with isolated local settings", () => {
     expect(opened).toBeNull();
     expect(fs.readdirSync(projectRoot)).toEqual(["project.json"]);
     expect(fs.readFileSync(legacyProjectFile(projectRoot), "utf8")).toBe(draft);
+  });
+
+  it("retries its cleaned slot but does not recreate a published pair that disappeared", async () => {
+    const main = workspaceProjectFile(projectRoot);
+    const backup = workspaceProjectBackupFile(projectRoot);
+    const table = path.join(settingsRoot, "workspace-sync-baseline.json");
+    const open = fs.promises.open.bind(fs.promises);
+    const primaryFailure = vi.spyOn(fs.promises, "open").mockImplementation(async (file, flags, mode) => {
+      if (typeof flags === "number" && path.basename(String(file)).startsWith(".project.json.") && fs.existsSync(main)) {
+        throw Object.assign(new Error("Synthetic primary publish failure"), { code: "ENOSPC" });
+      }
+      return open(file, flags, mode);
+    });
+    await expect(readProjectForOpening(projectId)).rejects.toThrow("Synthetic primary publish failure");
+    primaryFailure.mockRestore();
+    expect(fs.existsSync(main)).toBe(false);
+    expect(fs.existsSync(backup)).toBe(false);
+
+    await interruptLegacyWriter("finish");
+    for (const file of [main, backup]) {
+      expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ id: projectId, payload });
+    }
+    const stranded = fs.readFileSync(table, "utf8");
+    expect(JSON.parse(stranded).legacyMigrations[projectId].claim).toBeDefined();
+
+    const delivered = [main, backup].map((file, i) => {
+      const content = fs.readFileSync(file);
+      const moved = path.join(runRoot, `synced-away-${i}.json`);
+      fs.renameSync(file, moved);
+      return { moved, content };
+    });
+    await expect(readProjectForOpening(projectId)).resolves.toBeNull();
+    expect(fs.existsSync(main)).toBe(false);
+    expect(fs.existsSync(backup)).toBe(false);
+    expect(fs.readFileSync(table, "utf8")).toBe(stranded);
+    expect(fs.readFileSync(legacyProjectFile(projectRoot), "utf8")).toBe(draft);
+    for (const { moved, content } of delivered) expect(fs.readFileSync(moved)).toEqual(content);
+  });
+
+  it("rejects a changed source with the same file stamp and length", async () => {
+    const source = legacyProjectFile(projectRoot);
+    const table = path.join(settingsRoot, "workspace-sync-baseline.json");
+    const replacement = draft.replace('"cut":7', '"cut":8');
+    expect(Buffer.byteLength(replacement)).toBe(Buffer.byteLength(draft));
+    const sourceStamp = fs.lstatSync(source, { bigint: true });
+    const lstat = fs.lstatSync.bind(fs);
+    const lstatAsync = fs.promises.lstat.bind(fs.promises);
+    vi.spyOn(fs, "lstatSync").mockImplementation(((file, options) =>
+      String(file) === source && options?.bigint ? sourceStamp : lstat(file, options)) as typeof fs.lstatSync);
+    vi.spyOn(fs.promises, "lstat").mockImplementation((async (file, options) =>
+      String(file) === source && options?.bigint ? sourceStamp : lstatAsync(file, options)) as typeof fs.promises.lstat);
+    let replaced = false;
+    const rename = fs.promises.rename.bind(fs.promises);
+    const startWrite = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      if (String(to) !== table) return rename(from, to);
+      startWrite.mockRestore();
+      await rename(from, to);
+      replaced = true;
+      await withWorkspaceManifestStagedTransaction(projectRoot, tx =>
+        tx.writeFile(legacyProjectFile(tx.canonicalRootPath), Buffer.from(replacement)));
+    });
+    await expect(readProjectForOpening(projectId)).rejects.toThrow("project_binding_stale");
+    expect(replaced).toBe(true);
+    expect(fs.existsSync(workspaceProjectFile(projectRoot))).toBe(false);
+    expect(fs.existsSync(workspaceProjectBackupFile(projectRoot))).toBe(false);
+    expect(fs.readFileSync(source, "utf8")).toBe(replacement);
   });
 
   it("does not rewind another settings profile's successfully upgraded but now empty primary", async () => {

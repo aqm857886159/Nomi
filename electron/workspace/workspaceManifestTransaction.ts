@@ -390,8 +390,12 @@ function createTransaction(
           const publish = (checkProject?: CheckProjectBeforePublish) =>
             persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target), checkProject);
           if (legacy && migration) {
+            const releaseClaim = migration.releaseClaim;
             const reservation = operation.target === manifestPath && (migration.existingClaim || migration.recordClaim)
-              ? { existing: migration.existingClaim, record: migration.recordClaim } : undefined;
+              ? { existing: migration.existingClaim, record: migration.recordClaim, release: releaseClaim && (async (reserved: fs.BigIntStats) => {
+                await assertWorkspaceManifestLockOwnedAsync(lease);
+                await releaseClaim(reserved);
+              }) } : undefined;
             await persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target),
               undefined, phase => legacy.beforeAsync(operation.target, phase === "beforeRename"), reservation);
             await legacy.recordAsync(operation.target, operation.bytes);
