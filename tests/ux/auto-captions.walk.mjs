@@ -10,7 +10,10 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { assetUrl, LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+
+const { localSpeechEngineForPlatform } = tsxRequire('../../electron/shared/localSpeech/localSpeechAssets.ts', import.meta.url)
+const HAS_LOCAL_SPEECH_ENGINE = Boolean(localSpeechEngineForPlatform())
 
 const PROJECT_ID = 'auto-captions'
 const SHOT = 150
@@ -87,12 +90,21 @@ async function drag(id, at, frames) {
 const ALL = [['今天先说剪辑', 12, 54], ['再说字幕', 90, 126], ['最后导出', 180, 219]]
 try {
   await autoCaptions()
-  const asked = await proveProbe(notice('ask'), '第一次用：先问要不要下载识别文件')
-  await expect(notice('ask')).toContainText(/57\d MB/)
-  await snapTo(win, '01-ask')
-  await clickOrFail(notice('ask').getByRole('button', { name: uiText(LOCALE, 'timelinePreview.autoCaptions.later') }), '先不下')
-  await expectAbsent(notice('ask'), { provenBy: asked, message: '点「先不下」：那一条收走' })
-  await check('点「先不下」：一条字幕都没多', [])
+  if (HAS_LOCAL_SPEECH_ENGINE) {
+    const asked = await proveProbe(notice('ask'), '第一次用：先问要不要下载识别文件')
+    await expect(notice('ask')).toContainText(/57\d MB/)
+    await snapTo(win, '01-ask')
+    await clickOrFail(notice('ask').getByRole('button', { name: uiText(LOCALE, 'timelinePreview.autoCaptions.later') }), '先不下')
+    await expectAbsent(notice('ask'), { provenBy: asked, message: '点「先不下」：那一条收走' })
+    await check('点「先不下」：一条字幕都没多', [])
+  } else {
+    // 当前平台（如 Linux CI）未随包提供本机语音引擎：首次触发应如实报告没听成，不加空字幕；已有缓存稿的字幕编辑与跟随仍照常验证。
+    await expectVisible(notice('done'), '当前平台无本机语音引擎：如实提示没听成')
+    await expect(notice('done')).toContainText(uiTextWith(LOCALE, 'timelinePreview.autoCaptions.failed', { clips: FILES.length }))
+    await snapTo(win, '01-unsupported')
+    await check('无本机语音引擎：一条字幕都没多', [])
+    await clickOrFail(notice('done').getByRole('button', { name: uiText(LOCALE, 'timelinePreview.autoCaptions.close') }), '关掉提示')
+  }
 
   heardBefore()
   await autoCaptions()
