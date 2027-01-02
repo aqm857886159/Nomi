@@ -23,7 +23,7 @@ it('shows the four saved character references without a model and allows removin
         <MantineProvider env="test"><TooltipProvider>
           <ShotReferenceStrip mode={null} bindings={{ image_ref: bindings }} showAllBindings
             onEdit={() => null} onRemove={onRemove} canSwitchMode={false}
-            notice={{ message: null, show: vi.fn(), showRefused: vi.fn(), clear: vi.fn() }}
+            notice={{ message: '', show: vi.fn(), showRefused: vi.fn(), clear: vi.fn() }}
             layout={{ placement: 'below', width: 240 }} />
         </TooltipProvider></MantineProvider>,
       )
