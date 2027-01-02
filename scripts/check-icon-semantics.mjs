@@ -49,12 +49,11 @@
  *   传 size / stroke / strokeWidth / width / height = 红；直接子节点是只装一个图标的 span / div（包一层绕开 `[&>svg]`）= 红。
  *   要别的档位给按钮传 `iconTier`；要下拉箭头给 WorkbenchButton 传 `chevron`。存量按**文件计数**进基线 `buttonIconOverrides`，只减不增。
  *
- * 规则五（2026-11-29 加）：**加载圈必须是 NomiLoadingMark**。`IconLoader*` 图标与 `animate-spin` 类名都是手写转圈——
- *   NomiLoadingMark 是全仓唯一的加载动画（尊重 reduced-motion、品牌一致），按钮的加载态走 WorkbenchButton 的 loading。
- * 规则六（2026-11-29 加）：**Tabler 图标手传的 size / stroke 必须在 ICON_TIERS 四档**（数值读自 src/design/iconTiers.ts，不在脚本里再抄一份）。
+ * 规则六（2026-11-29 加；原规则五加载圈已收口至 ESLint `design-loading-one-home/no-restricted-syntax` 单门岗）：
+ *   **Tabler 图标手传的 size / stroke 必须在 ICON_TIERS 四档**（数值读自 src/design/iconTiers.ts，不在脚本里再抄一份）。
  *   取代了原先只守 6 个文件的零容忍清单；那 6 个文件现在靠「不许进基线」恒为 0。
- *   规则五、六共用 scripts/lib/designBypassScan.mjs（与 check:controls 的原生 <button> 同一份扫描器、同一份基线
- *   scripts/design-bypass-baseline.json，逐文件计数、只减不增，重拍：node scripts/lib/designBypassScan.mjs --write-baseline）。
+ *   与 check:controls 的原生 <button> 共用 scripts/lib/designBypassScan.mjs 与同一份基线
+ *   scripts/design-bypass-baseline.json（逐文件计数、只减不增，重拍：node scripts/lib/designBypassScan.mjs --write-baseline）。
  *
  * 棘轮：`scripts/icon-semantics-baseline.json` 记录存量冲突（`conflicts`）与存量词典（`dictionary`），**只减不增**。
  *   `--update-baseline` 重拍快照（只在真的清掉了冲突之后用）。
@@ -448,28 +447,23 @@ const unnamed = scanUnnamedIconButtons()
 const unnamedCounts = Object.fromEntries(Object.entries(unnamed).map(([f, lines]) => [f, lines.length]).sort(([a], [b]) => a.localeCompare(b)))
 const overrides = scanButtonIconOverrides()
 const overrideCounts = Object.fromEntries(Object.entries(overrides).map(([f, hits]) => [f, hits.length]).sort(([a], [b]) => a.localeCompare(b)))
-// 规则五、六（2026-11-29）：加载圈必须是 NomiLoadingMark；Tabler 图标手传的 size / stroke 必须在 ICON_TIERS 四档。
-// 两条都是「现成原子在、却没人拦手写」——存量逐文件计数进 scripts/design-bypass-baseline.json，只减不增。
+// 规则六（2026-11-29；加载圈已由 ESLint design-loading-one-home 单门岗守住）：Tabler 图标手传的 size / stroke 必须在 ICON_TIERS 四档。
+// 存量逐文件计数进 scripts/design-bypass-baseline.json，只减不增。
 // 扫描器、单位与局限见 scripts/lib/designBypassScan.mjs；取代了原先只守 6 个文件、零容忍的 ICON_TIER_SCOPE 清单
-// （那 6 个文件现在是基线里的「恒为 0」：design-bypass.test.mjs 断言它们不许进基线）。
+// （那 6 个文件现在是基线里的「恒为 0」：designBypassScan.test.mjs 断言它们不许进基线）。
 const bypassFound = scanDesignBypassRepo(ROOT)
 const bypassBaseline = loadDesignBypassBaseline(ROOT)
-const spinnerVerdict = judgeDesignBypassSection(bypassFound.loadingSpinners, bypassBaseline.loadingSpinners, {
-  label: '加载圈（IconLoader* / animate-spin）',
-  hint: '用 NomiLoadingMark（src/design，全仓唯一的加载动画，尊重 reduced-motion）；按钮的加载态传 WorkbenchButton 的 loading，别自己在按钮里放转圈',
-  writeCommand: DESIGN_BYPASS_WRITE_COMMAND,
-})
 const tierVerdict = judgeDesignBypassSection(bypassFound.iconTierDeviations, bypassBaseline.iconTierDeviations, {
   label: '图标 size / stroke 不在四档',
   hint: '引用 src/design/iconTiers.ts 的 ICON_TIERS（corner 13/1.8 · tool 16/2 · bar 18/1.8 · empty 24/1.5），或让按钮 / 容器按 iconTier 说了算、图标不传数值',
   writeCommand: DESIGN_BYPASS_WRITE_COMMAND,
 })
-if (spinnerVerdict.errors.length + tierVerdict.errors.length > 0) {
-  console.error('❌ check:icon-semantics 规则五 / 六 —— 绕开设计系统原子（只减不增，新增即红）：\n')
-  for (const error of [...spinnerVerdict.errors, ...tierVerdict.errors]) console.error(`${error}\n`)
+if (tierVerdict.errors.length > 0) {
+  console.error('❌ check:icon-semantics 规则六 —— 绕开设计系统原子（只减不增，新增即红）：\n')
+  for (const error of tierVerdict.errors) console.error(`${error}\n`)
   process.exit(1)
 }
-for (const warning of [...spinnerVerdict.warnings, ...tierVerdict.warnings]) console.log(warning)
+for (const warning of tierVerdict.warnings) console.log(warning)
 
 const savedRaw = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')) : {}
 

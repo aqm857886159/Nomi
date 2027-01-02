@@ -1862,7 +1862,8 @@ export default tseslint.config(
     },
   },
   {
-    // 第 2 类防复发：src/design/ 以外不许再写 animate-spin、animate-pulse、<progress>、IconLoader2；
+    // 第 2 类防复发（加载圈唯一门岗，已删 designBypassScan / check-icon-semantics 重复段）：
+    // src/design/ 以外不许再写 animate-spin、animate-pulse、<progress>、IconLoader*；
     // 统一用 NomiLoadingMark / NomiSkeleton / DesignProgress。存量（等待别线合并的 3 个文件）记在 eslint-suppressions.json，只减不增。
     files: ['src/**/*.{ts,tsx}'],
     ignores: [
@@ -1885,8 +1886,8 @@ export default tseslint.config(
         { selector: 'Literal[value=/(?:^|[\\s:])animate-pulse(?:\\s|$)/]', message: 'src/design/ 以外不许手写 animate-pulse，改用 src/design 的 NomiSkeleton（底层走 Mantine Skeleton，自动尊重减弱动态效果）。' },
         { selector: 'TemplateElement[value.raw=/(?:^|[\\s:])animate-pulse(?:\\s|$)/]', message: 'src/design/ 以外不许手写 animate-pulse，改用 src/design 的 NomiSkeleton（底层走 Mantine Skeleton，自动尊重减弱动态效果）。' },
         { selector: "JSXOpeningElement[name.name='progress']", message: 'src/design/ 以外不许手写原生 <progress>，改用 src/design 的 DesignProgress。' },
-        { selector: "ImportSpecifier[imported.name='IconLoader2']", message: 'src/design/ 以外不许引入 IconLoader2，加载圈统一用 src/design 的 NomiLoadingMark。' },
-        { selector: "JSXOpeningElement[name.name='IconLoader2']", message: 'src/design/ 以外不许渲染 <IconLoader2>，加载圈统一用 src/design 的 NomiLoadingMark。' },
+        { selector: 'ImportSpecifier[imported.name=/^IconLoader/]', message: 'src/design/ 以外不许引入 IconLoader*，加载圈统一用 src/design 的 NomiLoadingMark。' },
+        { selector: 'JSXOpeningElement[name.name=/^IconLoader/]', message: 'src/design/ 以外不许渲染 <IconLoader*>，加载圈统一用 src/design 的 NomiLoadingMark。' },
       ],
     },
   },

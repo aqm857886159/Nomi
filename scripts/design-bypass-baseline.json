@@ -1,8 +1,8 @@
 {
   "_comment": [
     "绕开设计系统原子的存量棘轮（逐文件计数，只减不增）。规则、单位与局限见 scripts/lib/designBypassScan.mjs 头注，规则本体见设计系统 §1.8 / §6。",
-    "nativeButtons：design 原子之外的原生 <button>（门岗 check:controls）；loadingSpinners：IconLoader* / animate-spin 加载圈，应为 NomiLoadingMark；",
-    "iconTierDeviations：Tabler 图标手传的 size / stroke 不在 ICON_TIERS 四档（后两条门岗 check:icon-semantics）。",
+    "nativeButtons：design 原子之外的原生 <button>（门岗 check:controls）；",
+    "iconTierDeviations：Tabler 图标手传的 size / stroke 不在 ICON_TIERS 四档（门岗 check:icon-semantics）。",
     "改好一处就把对应文件的数字降下来或删掉条目；不许往里加新条目、不许调大数字。重拍（只在真的清掉存量之后）：node scripts/lib/designBypassScan.mjs --write-baseline"
   ],
   "nativeButtons": {
@@ -176,11 +176,6 @@
     "src/workbench/timeline/TimelinePanel.tsx": 1,
     "src/workbench/timeline/TimelineTextTrack.tsx": 1,
     "src/workbench/timeline/TimelineTransitionPicker.tsx": 5
-  },
-  "loadingSpinners": {
-    "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx": 1,
-    "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx": 1,
-    "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx": 1
   },
   "iconTierDeviations": {
     "src/design/NomiIdentityIcon.tsx": 2,

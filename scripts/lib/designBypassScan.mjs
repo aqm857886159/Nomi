@@ -1,12 +1,10 @@
-// 「绕开设计系统原子」三道只减不增门岗的共用扫描器（2026-11-29，用户原话：设计系统里不该有太多写死的、不用现成组件的做法，
-// 而且没有门）。三件事同一个根：现成原子（WorkbenchButton / NomiLoadingMark / ICON_TIERS）早就在，却没有任何东西拦住
-// 「不用它、自己手写一份」，于是存量只增不减。同一个根，所以一份扫描器、一份基线（scripts/design-bypass-baseline.json）：
+// 「绕开设计系统原子」两道只减不增门岗的共用扫描器（2026-11-29；加载圈已收口至 ESLint `design-loading-one-home/no-restricted-syntax` 单门岗，
+// 本文件不再重复扫描）。同一份扫描器、同一份基线（scripts/design-bypass-baseline.json）：
 //   nativeButtons       design 原子之外的原生 `<button>`          → 用 WorkbenchButton / WorkbenchIconButton / NomiSegmented 等原子
-//   loadingSpinners     `IconLoader*` 与 `animate-spin` 加载圈     → 用 NomiLoadingMark（或按钮自带的 loading 态）
 //   iconTierDeviations  Tabler 图标手传 size / stroke 不在四档     → 引用 ICON_TIERS，或让按钮 / 容器按 iconTier 说了算
-// 门岗挂在现有家族里：nativeButtons 归 check:controls，另两条归 check:icon-semantics（同一份基线文件，各读各的段）。
+// 门岗挂在现有家族里：nativeButtons 归 check:controls，iconTierDeviations 归 check:icon-semantics（同一份基线文件，各读各的段）。
 //
-// 单位：一个 JSX 元素 / 一个加载圈 = 1 处（同一个元素上 IconLoader2 + animate-spin 只算一处，换成 NomiLoadingMark 才扣得干净）。
+// 单位：一个 JSX 元素 = 1 处。
 // 局限（诚实写出）：静态扫描只认字面量——`size={ICON_TIERS.bar.size}`、`size={n}` 判不了也不算偏离；
 // 尺寸与描边按各自的值判，不判「是否同属一档」（16 + 1.8 两个值各自在档内，放行）。
 import fs from 'node:fs'
@@ -16,7 +14,7 @@ import ts from 'typescript'
 import { gitPaths } from './gitPaths.mjs'
 
 export const DESIGN_BYPASS_BASELINE_REL = 'scripts/design-bypass-baseline.json'
-export const DESIGN_BYPASS_SECTIONS = Object.freeze(['nativeButtons', 'loadingSpinners', 'iconTierDeviations'])
+export const DESIGN_BYPASS_SECTIONS = Object.freeze(['nativeButtons', 'iconTierDeviations'])
 
 /**
  * 定义原子的文件：它们自己要用原生 `<button>` 才造得出原子，不算绕开。每条写理由，登记新原子要在这里过一遍
@@ -30,17 +28,10 @@ export const NATIVE_BUTTON_ATOM_FILES = Object.freeze({
   'src/design/identity.tsx': '品牌身份原子：可点的 logo 是 <button>（NomiLogo 的 onClick 形态）',
 })
 
-/** 加载圈的定义处：NomiLoadingMark 自己要用 animate-spin 才转得起来。 */
-export const LOADING_SPINNER_ATOM_FILES = Object.freeze({
-  'src/design/identity.tsx': 'NomiLoadingMark 本体：全仓唯一的加载动画，转动由它自己的 animate-spin 实现',
-})
-
 /** 图标的两个入口：包本身，和 src/vendor/tablerIcons（按需 re-export 的瘦身入口）。 */
 const isTablerModule = (specifier) => specifier === '@tabler/icons-react' || /(?:^|\/)vendor\/tablerIcons$/.test(specifier)
-const SPINNER_ICON = /^IconLoader\d?$/
-const ANIMATE_SPIN = /(?:^|[\s:])animate-spin(?:\s|$)/
 
-/** 哪些文件归这三道门岗：生产 src 的 tsx；不含测试与设计实验室（陈列场景不是产品面）。 */
+/** 哪些文件归这两道门岗：生产 src 的 tsx；不含测试与设计实验室（陈列场景不是产品面）。 */
 export function isDesignBypassScanned(rel) {
   if (!rel.startsWith('src/') || !rel.endsWith('.tsx')) return false
   if (/\.(test|spec)\.tsx$/.test(rel)) return false
@@ -79,22 +70,14 @@ function openingOf(node) {
   return null
 }
 
-function enclosingOpening(node) {
-  for (let current = node.parent; current; current = current.parent) {
-    if (ts.isJsxOpeningElement(current) || ts.isJsxSelfClosingElement(current)) return current
-    if (ts.isJsxElement(current) || ts.isBlock(current) || ts.isSourceFile(current)) return null
-  }
-  return null
-}
-
-/** 一个文件里三类绕开的命中（行号升序）。`tiers` 来自 readIconTiers。 */
+/** 一个文件里两类绕开的命中（行号升序）。`tiers` 来自 readIconTiers。 */
 export function scanDesignBypassFile(rel, text, tiers) {
-  const found = { nativeButtons: [], loadingSpinners: [], iconTierDeviations: [] }
-  if (!/<button|IconLoader|animate-spin|@tabler\/icons-react|tablerIcons/.test(text)) return found
+  const found = { nativeButtons: [], iconTierDeviations: [] }
+  if (!/<button|@tabler\/icons-react|tablerIcons/.test(text)) return found
   const sourceFile = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const lineOf = (node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
 
-  /** 本地名 → Tabler 原名（`import { IconLoader2 as Spinner }` 也认得）。 */
+  /** 本地名 → Tabler 原名（`import { IconX as Close }` 也认得）。 */
   const tabler = new Map()
   sourceFile.forEachChild((node) => {
     if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return
@@ -104,8 +87,6 @@ export function scanDesignBypassFile(rel, text, tiers) {
   })
 
   const skipButtons = rel in NATIVE_BUTTON_ATOM_FILES
-  const skipSpinners = rel in LOADING_SPINNER_ATOM_FILES
-  const spinnerElements = new Set()
 
   const visit = (node) => {
     const opening = openingOf(node)
@@ -114,10 +95,6 @@ export function scanDesignBypassFile(rel, text, tiers) {
       if (tag === 'button' && !skipButtons) found.nativeButtons.push({ line: lineOf(opening), detail: '<button>' })
       const iconName = tabler.get(tag)
       if (iconName) {
-        if (SPINNER_ICON.test(iconName) && !skipSpinners) {
-          spinnerElements.add(opening)
-          found.loadingSpinners.push({ line: lineOf(opening), detail: `<${iconName}>` })
-        }
         const offenders = []
         for (const attr of opening.attributes.properties) {
           if (!ts.isJsxAttribute(attr) || !attr.initializer) continue
@@ -133,20 +110,6 @@ export function scanDesignBypassFile(rel, text, tiers) {
     node.forEachChild(visit)
   }
   visit(sourceFile)
-
-  // animate-spin：类名里的转圈（motion-reduce: 之类的前缀也认）。已经算在同元素 IconLoader 上的不重复计。
-  if (!skipSpinners && text.includes('animate-spin')) {
-    const spin = (node) => {
-      if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
-        if (ANIMATE_SPIN.test(node.text)) {
-          const host = enclosingOpening(node)
-          if (!host || !spinnerElements.has(host)) found.loadingSpinners.push({ line: lineOf(node), detail: 'animate-spin' })
-        }
-      }
-      node.forEachChild(spin)
-    }
-    spin(sourceFile)
-  }
 
   for (const section of DESIGN_BYPASS_SECTIONS) found[section].sort((a, b) => a.line - b.line)
   return found
@@ -209,8 +172,8 @@ export function designBypassBaselineText(found) {
   return `${JSON.stringify({
     _comment: [
       '绕开设计系统原子的存量棘轮（逐文件计数，只减不增）。规则、单位与局限见 scripts/lib/designBypassScan.mjs 头注，规则本体见设计系统 §1.8 / §6。',
-      'nativeButtons：design 原子之外的原生 <button>（门岗 check:controls）；loadingSpinners：IconLoader* / animate-spin 加载圈，应为 NomiLoadingMark；',
-      'iconTierDeviations：Tabler 图标手传的 size / stroke 不在 ICON_TIERS 四档（后两条门岗 check:icon-semantics）。',
+      'nativeButtons：design 原子之外的原生 <button>（门岗 check:controls）；',
+      'iconTierDeviations：Tabler 图标手传的 size / stroke 不在 ICON_TIERS 四档（门岗 check:icon-semantics）。',
       '改好一处就把对应文件的数字降下来或删掉条目；不许往里加新条目、不许调大数字。重拍（只在真的清掉存量之后）：node scripts/lib/designBypassScan.mjs --write-baseline',
     ],
     ...Object.fromEntries(DESIGN_BYPASS_SECTIONS.map((section) => [section, countsOf(found[section])])),
