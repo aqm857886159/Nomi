@@ -24,6 +24,9 @@ type Copy = {
   segmentTitle: (source: string, index: number) => string
   trimming: string
   trimFailed: string
+  analyzing: string
+  processing: string
+  processingProgress: string
   sourceTitle: string
 }
 
@@ -48,6 +51,9 @@ export const COPY: Record<VnLocale, Copy> = {
     segmentTitle: (source, index) => `${source} · 片段 ${index}`,
     trimming: '剪辑中',
     trimFailed: '剪辑失败：编码中途退出，原视频没动。',
+    analyzing: '正在分析',
+    processing: '正在处理',
+    processingProgress: '处理进度',
     sourceTitle: '雨夜街口 · 长镜头',
   },
   en: {
@@ -70,6 +76,9 @@ export const COPY: Record<VnLocale, Copy> = {
     segmentTitle: (source, index) => `${source} · Clip ${index}`,
     trimming: 'Trimming',
     trimFailed: 'Trim failed. Original untouched.',
+    analyzing: 'Analyzing',
+    processing: 'Processing',
+    processingProgress: 'Processing progress',
     sourceTitle: 'Rainy street · Long take',
   },
 }

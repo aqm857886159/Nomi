@@ -1,14 +1,17 @@
-// 实验室交互编排：真实视频/选段预览，分析与输出为临时演示数据，不接 IPC 或项目落盘。
+// 实验室交互编排：真实视频/选段预览（挂真 NextVideoToolbar + EditFilmstrip/VideoTrimFilmstrip + DesignProgress）。
+// 挂不动的真组件卡点（不另包假壳）：
+//   · NodeVideoClipPanel：依赖画布 React Flow useViewportStore 与主进程/画布抽帧 useFilmstrip；
+//   · NodeShotCutPanel：依赖主进程 IPC video.detectShotCuts、项目仓库 withProjectAction 与画布视口 Portal。
 import React from 'react'
 import { IconCamera, IconCheck, IconPlayerPause, IconPlayerPlay, IconX, IconVolume, IconVolumeOff, IconAdjustmentsHorizontal, IconArrowBackUp } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton, NomiLoadingMark } from '../../../design'
+import { DesignProgress, WorkbenchButton, WorkbenchIconButton, NomiLoadingMark } from '../../../design'
 import { NomiSegmented } from '../../../design/NomiSegmented'
 import { NomiImage } from '../../../design/media'
 import { evenFrameSeconds } from '../../../workbench/generationCanvas/nodes/shotCutSelection'
 import { frameTimecode } from '../../../workbench/generationCanvas/nodes/frameTimecode'
 import { holdDesignLabReady } from '../labReadyHold'
 import { LabStage, NextVideoToolbar, useLocaleHold, useSeededSource, videoSourceNode } from './videoNodeNextToolbarKit'
-import type { VnLocale } from './videoNodeNextCopy'
+import { COPY, type VnLocale } from './videoNodeNextCopy'
 import { EditFilmstrip } from './videoEditFilmstrip'
 import { VIDEO, THUMBS } from './videoNodeNextFixtures'
 
@@ -24,6 +27,7 @@ const seed = (segments: Segment[], type: Output['type']): Output[] => segments.m
 
 export function VideoEditStage({ locale, initial = 'open', mode: initialMode = 'video', narrow = false, zoom = 1 }: Props): React.JSX.Element {
   const zh = locale === 'zh-CN'
+  const copy = COPY[locale]
   const c = (cn: string, en: string): string => zh ? cn : en
   const node = React.useMemo(() => ({ ...videoSourceNode(locale), title: zh ? '雨中来客' : 'Visitor in the rain' }), [locale, zh])
   const seeded = useSeededSource(node)
@@ -181,8 +185,8 @@ export function VideoEditStage({ locale, initial = 'open', mode: initialMode = '
             <div className="flex flex-col gap-2">
               <EditFilmstrip thumbs={THUMBS} duration={duration} range={activeRange} time={time} disabled={!enabled || busy || phase === 'review'} locale={locale} onChange={changeRange} onSeek={seek} />
             </div>
-            {busy && <div className="flex items-center justify-end gap-1" role="status"><span className="text-caption text-nomi-ink-60">{phase === 'analyzing' ? c('正在分析', 'Analyzing') : c('正在处理', 'Processing')} {progress}%</span><WorkbenchIconButton icon={<IconX />} label={c('取消处理', 'Cancel processing')} onClick={cancel} /></div>}
-            {busy && <progress className="h-1 w-full accent-nomi-accent" max={100} value={progress} aria-label={c('处理进度', 'Processing progress')} />}
+            {busy && <div className="flex items-center justify-end gap-1" role="status"><span className="text-caption text-nomi-ink-60">{phase === 'analyzing' ? copy.analyzing : copy.processing} {progress}%</span><WorkbenchIconButton icon={<IconX />} label={c('取消处理', 'Cancel processing')} onClick={cancel} /></div>}
+            {busy && <DesignProgress value={progress} size={4} radius="xl" color="var(--nomi-accent)" aria-label={copy.processingProgress} />}
             {phase === 'review' && <div className="space-y-3 rounded-nomi border border-nomi-line bg-nomi-paper p-3 shadow-nomi-sm" data-shot-review>
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-caption text-nomi-ink-60">{c('选择保留的镜头', 'Choose shots to keep')}</span><WorkbenchIconButton icon={<IconAdjustmentsHorizontal />} label={c('检测设置', 'Detection settings')} onClick={() => setAdvanced(!advanced)} /></div>
               <NomiSegmented value={mode} options={[{ value: 'video', label: c('视频片段', 'Video clips') }, { value: 'image', label: c('镜头图片', 'Shot images') }]} onChange={(value) => { setMode(value as 'image' | 'video'); setUniform(false); setPreviewSegment(detected[value === 'image' ? 1 : 0]!); seek(detected[value === 'image' ? 1 : 0]!.start); setSelected([0, 1, 2, 3]) }} ariaLabel={c('输出类型', 'Output type')} density="compact" />

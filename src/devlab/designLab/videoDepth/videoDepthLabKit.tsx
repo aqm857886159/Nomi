@@ -5,11 +5,13 @@
 // 2026-09-06 用户拍板的「UI 交付定义」就是这一条：样张与实现是两套代码描述同一个东西，
 // 中间靠人脑翻译，漂移是结构性的。
 //
-// 唯一的占位是**节点卡本身**：真 `BaseGenerationNode` 要 React Flow 上下文、拖拽/连线/
-// 尺寸求解一整套，把它搬进实验室等于把半个画布搬进来。所以这里画一张骨架卡，
-// 但它的外壳类名（`generation-canvas-v2-node__preview` + ring/shadow/rounded 那一组）
-// 与现役卡**逐字相同**——这一屏要人回答的问题是「这几件东西看着是不是一家的」，
-// 卡的边框、圆角、阴影不对，那个问题就白问了。
+// 挂不动真 `BaseGenerationNode` 的具体卡点（不另包假壳）：
+//   1. 画布（React Flow）：`BaseGenerationNode` 强依赖 `useCanvasNodeActions()`（generationFlowNodeContext）、
+//      `useNodeDragResize()` 与 `NodeStageSurface host="canvas"` 下的 React Flow `useViewportStore`；
+//   2. 仓库（Zustand 多 Store）：同时订阅 `useGenerationCanvasStore` / `useWhiteboardSession` /
+//      `useNodeOutsideRowsHidden` / `useShouldMountGenerationComposer` / `useLabelCoveredByVersionGrid`，
+//      且自挂现役浮条与卡外状态条，无法由样张喂入自定义浮条或单帧 `GeneratingOverlay`。
+// 待 `BaseGenerationNode` 拆出纯展示 Props 层后再整体换挂；当前外壳类名与现役卡逐字相同。
 import React, { type JSX } from 'react'
 import { LabCanvasViewport } from '../labCanvasViewport'
 
