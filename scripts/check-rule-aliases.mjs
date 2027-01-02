@@ -42,7 +42,6 @@ function ruleFiles(tracked = trackedFiles({ cwd: repoRoot, roots: ['scripts/clau
 }
 
 export const DEBT_LISTS = 'docs/engineering/debt-lists.json'
-export const JSCPD_BASELINE = '.jscpd-baseline.json'
 export const RULE_REPLAY = 'scripts/fixtures/rule-replay.json'
 const DEBT_KINDS = new Set(['debt', 'registry', 'capacity'])
 const REVIEW_VERDICTS = new Set(['留', '改', '删'])
@@ -337,7 +336,6 @@ export function checkDebtLists({ debt, baseDebt = null, files }) {
       errors.push(`${DEBT_LISTS}：条目 ${JSON.stringify(e)} 必须是 {file, gate, kind: debt|registry|capacity}`)
       continue
     }
-    if (e.file === JSCPD_BASELINE && e.kind !== 'debt') errors.push(e.file + ' 必须登记为债务')
     if (registered.has(e.file)) errors.push(`${DEBT_LISTS}：${e.file} 登记了两次`)
     registered.add(e.file)
     if (!tracked.has(e.file)) errors.push(`${DEBT_LISTS}：${e.file} 已不存在——清零了就同一提交删掉这一项和读它的门岗代码`)
@@ -348,14 +346,12 @@ export function checkDebtLists({ debt, baseDebt = null, files }) {
   }
   if (baseDebt) {
     const count = (d) => d.entries.filter((e) => e?.kind === 'debt').length
+    if (Array.isArray(baseDebt.entries) && count(debt) > count(baseDebt)) errors.push(`${DEBT_LISTS}：kind:debt 从 ${count(baseDebt)} 项增到 ${count(debt)} 项——不许新增已知问题清单`)
     const previous = new Map((baseDebt.entries ?? []).map(e => [e.file, e.kind]))
-    // #705 首次装门岗时收录已有克隆；之后指纹与出现次数只减不增。
-    const seedsCloneBaseline = !previous.has(JSCPD_BASELINE) && debt.entries.some(e => e?.file === JSCPD_BASELINE && e.kind === 'debt')
-    if (Array.isArray(baseDebt.entries) && count(debt) - Number(seedsCloneBaseline) > count(baseDebt)) errors.push(`${DEBT_LISTS}：kind:debt 从 ${count(baseDebt)} 项增到 ${count(debt)} 项——不许新增已知问题清单`)
     for (const e of debt.entries) {
       if (!e || !registered.has(e.file)) continue
       const old = previous.get(e.file)
-      if (e.kind === 'debt' && old !== 'debt' && !(seedsCloneBaseline && e.file === JSCPD_BASELINE)) errors.push(e.file + ' 新增债务')
+      if (e.kind === 'debt' && old !== 'debt') errors.push(e.file + ' 新增债务')
       if (old === 'debt' && e.kind !== old) errors.push(e.file + ' debt → ' + e.kind + '，请清零后删除')
     }
     for (const b of baseDebt.entries ?? []) {
@@ -364,20 +360,6 @@ export function checkDebtLists({ debt, baseDebt = null, files }) {
     }
   }
   return errors
-}
-
-export function checkCloneBaseline(current, previous) {
-  const fingerprints = current?.fingerprints
-  if (current?.version !== 2 || !fingerprints || typeof fingerprints !== 'object' || Array.isArray(fingerprints)) {
-    return [JSCPD_BASELINE + ' 必须是 jscpd 5.4.4 生成的第 2 版基线']
-  }
-  return Object.entries(fingerprints).flatMap(([hash, count]) => {
-    if (!/^[0-9a-f]{16}$/.test(hash) || !Number.isSafeInteger(count) || count < 1) {
-      return [JSCPD_BASELINE + ' 指纹或次数无效：' + hash]
-    }
-    const before = previous?.fingerprints?.[hash] ?? 0
-    return previous && count > before ? [JSCPD_BASELINE + ' 新增克隆：' + hash + ' ' + before + ' → ' + count] : []
-  })
 }
 
 export function collectReferences(readFile, files = ruleFiles()) {
@@ -468,7 +450,6 @@ function main() {
     ...checkReplay({ data, replay: parse(RULE_REPLAY) }),
     ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', hostText: read(RULES_HOST) ?? '', evidenceText: read(RULE_EVIDENCE) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
     ...checkRuleHomes({ homes, baseHomes: jsonAtRevision(repoRoot, base, RULE_HOMES), sizeOf }),
-    ...checkCloneBaseline(parse(JSCPD_BASELINE), jsonAtRevision(repoRoot, base, JSCPD_BASELINE)),
     ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: jsonAtRevision(repoRoot, base, DEBT_LISTS), files: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
   ]
   if (errors.length > 0) {

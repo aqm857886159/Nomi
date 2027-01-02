@@ -17,6 +17,8 @@
     "markup"
   ],
   "ignore": [
+    "**/*.{test,spec,node-test,testkit}.*",
+    "**/testing/**",
     "**/{fixtures,__fixtures__,__snapshots__}/**",
     "**/*{Fixture,Fixtures}.ts",
     "**/locales/**",

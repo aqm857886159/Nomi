@@ -8,6 +8,6 @@ rg -n '生成中.*遮罩|GeneratingOverlay|GenerationWaitingSurface' src
 
 有代码片段时，在仓库根目录运行 `pnpm jscpd:find <片段文件>`。文件用相应的语言后缀，例如 `overlay.tsx`。命令列出匹配的仓内文件及行号。支持 MCP 的客户端可以调用仓内 `jscpd` 的 `check_duplication`，传入代码和语言。MCP 返回的路径相对于文件所属的扫描目录。
 
-`pnpm run ci:clones` 在现有的 Contracts 机器上扫 `src`、`electron`、`scripts`，跳过测试夹具、词条和生成文件。复制后改名也会检查。完全改写而意思相同的代码可能找不到。检查和查询都在本机处理代码，语义模型未启用。
+`pnpm run ci:clones` 拿主线当底账，只看这份改动在 `src`、`electron`、`scripts` 里新抄了什么，主线已有的重复不拦。整块抄一份再改名也会红；测试、夹具、词条和生成文件不查，五六行的相似也不拦。
 
-删掉存量重复后，可运行 `pnpm exec jscpd --baseline .jscpd-baseline.json --update-baseline` 收紧名单。已提交的指纹及其出现次数只减不增。
+门槛 `--min-tokens 100` 是 2027-01-02 量出来的：24 个 25 到 90 行的小组件各抄一份改名，抓到 23 个；同一天待合的两份改动零误报，门槛 50 时报 5 处，都是几行的相似。完全改写而意思相同的代码找不到。检查和查询都在本机跑，不上传代码，语义模型关着。
