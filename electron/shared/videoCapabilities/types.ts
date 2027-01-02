@@ -49,7 +49,7 @@ export type ModelParameterControl = {
   presets?: ModelParameterControlOption[];
   /**
    * 数字控件的「自动」档：文档里「交给模型自选」的报文值（Seedance 2.5 / 2.6、Wan 3.0 时长的 `-1`）。有它，面板在同一个
-   * 控件里多一档「自动」，选中就发这个值；它在 min–max 之外也是合法值。-1 估价按 max 当上限（「≤」）。字符串 auto 沿用待定报价。只给 number 用，
+   * 控件里多一档「自动」，选中就发这个值；它在 min–max 之外也是合法值。估价按 max 当上限（「≤」），-1 与字符串 auto 一样。只给 number 用，
    * 只有能力表引了文档原文、记了 `auto:` 的型号才声明（capabilityTables.contract.test.ts 双向对账）。
    */
   autoValue?: number | "auto";
