@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { referenceFailure } from '../../../../../electron/shared/referenceFailure'
 import { TooltipProvider } from '../../../../design'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
