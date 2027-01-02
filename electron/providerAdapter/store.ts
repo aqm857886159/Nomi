@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { writeJsonFileAtomic } from "../jsonFile";
+import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
 import {
   ProductionRunLockBusyError,
   createProductionRunLock,
@@ -115,21 +115,21 @@ function sanitizeRun(run: ProviderAdapterRun): ProviderAdapterRun {
 }
 
 function loadState(filePath: string): ProviderAdapterStoreState {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Partial<ProviderAdapterStoreState>;
-    if (parsed.version !== 1 || !Array.isArray(parsed.runs) || !Array.isArray(parsed.revisions)) return clone(EMPTY_STATE);
-    return {
-      version: 1,
-      revision: Number.isSafeInteger(parsed.revision) && Number(parsed.revision) >= 0 ? Number(parsed.revision) : 0,
-      runs: (parsed.runs as ProviderAdapterRun[]).map(sanitizeRun),
-      revisions: parsed.revisions as ProviderAdapterRevision[],
-      // 边表是后加的（同一个 version 1，纯增量）：旧文件没有它就是空表，
-      // 老版本读新文件也只是多一个它不认识的键，两个方向都不需要迁移。
-      inputs: Array.isArray(parsed.inputs) ? (parsed.inputs as ProviderAdapterRunInput[]) : [],
-    };
-  } catch {
-    return clone(EMPTY_STATE);
-  }
+  const parsed = readConfigFileOrDefault<Partial<ProviderAdapterStoreState> | null>(
+    filePath,
+    () => null,
+    (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value),
+  );
+  if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.runs) || !Array.isArray(parsed.revisions)) return clone(EMPTY_STATE);
+  return {
+    version: 1,
+    revision: Number.isSafeInteger(parsed.revision) && Number(parsed.revision) >= 0 ? Number(parsed.revision) : 0,
+    runs: (parsed.runs as ProviderAdapterRun[]).map(sanitizeRun),
+    revisions: parsed.revisions as ProviderAdapterRevision[],
+    // 边表是后加的（同一个 version 1，纯增量）：旧文件没有它就是空表，
+    // 老版本读新文件也只是多一个它不认识的键，两个方向都不需要迁移。
+    inputs: Array.isArray(parsed.inputs) ? (parsed.inputs as ProviderAdapterRunInput[]) : [],
+  };
 }
 
 export function providerAdapterStorePath(settingsRoot = getSettingsRoot()): string {
@@ -322,7 +322,7 @@ export class ProviderAdapterStore {
       this.lock.assertOwned(lease);
       if (loadState(this.filePath).revision !== fresh.revision) throw new Error("Provider adapter store revision conflict");
       const next = { ...mutation.state, version: 1 as const, revision: fresh.revision + 1, inputs: mutation.state.inputs || [] };
-      writeJsonFileAtomic(this.filePath, next);
+      writeConfigFileAtomic(this.filePath, next);
       this.state = clone(next);
       return clone(mutation.result);
     } finally {

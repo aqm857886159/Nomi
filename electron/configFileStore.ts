@@ -21,7 +21,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic, type WriteJsonFileAtomicOptions } from "./jsonFile";
+import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic, writeJsonFileAtomicAsync, type WriteJsonFileAtomicOptions } from "./jsonFile";
+import { ignoreExpectedError } from "./shared/expectedError";
 
 /** 语法损坏（读得到字节、解析不了）、结构非法（合法 JSON 但骨架不合规）与打不开（锁/权限/IO）要分开处置：只有语法损坏才改名留底，后两者原地不动。 */
 export type ConfigReadFailureReason = "corrupt" | "unreadable" | "invalid_schema";
@@ -280,4 +281,23 @@ export function writeConfigFileAtomic(
     }
   }
   writeJsonFileAtomic(resolved, value, options);
+}
+
+/**
+ * 异步配置落盘的唯一门：先异步轮转 `.bak`，再走原子写。
+ * 与同步版 {@link writeConfigFileAtomic} 共用同一张读失败禁写账本与 `.bak` 命名。
+ */
+export async function writeConfigFileAtomicAsync(
+  filePath: string,
+  value: unknown,
+  options: WriteJsonFileAtomicOptions = {},
+): Promise<void> {
+  const resolved = key(filePath);
+  assertConfigFileWritable(resolved);
+  try {
+    await fs.promises.copyFile(resolved, configBackupPath(resolved));
+  } catch (error) {
+    ignoreExpectedError("config-file-backup-best-effort", error);
+  }
+  await writeJsonFileAtomicAsync(resolved, value, options);
 }

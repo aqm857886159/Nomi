@@ -258,7 +258,7 @@
   },
   "electron/catalog/codexCli.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 7
+      "count": 6
     },
     "one-home/vendor-error-by-text": {
       "count": 6
@@ -357,7 +357,7 @@
   },
   "electron/export/exportJobStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 14
+      "count": 13
     }
   },
   "electron/export/exportJobs.ts": {
