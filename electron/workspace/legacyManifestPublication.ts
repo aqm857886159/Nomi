@@ -11,8 +11,8 @@ export type LegacyDraftProof = {
   verifySourceAsync: () => Promise<void>;
   verifyRegistration?: () => Promise<void>;
   existingClaim?: fs.BigIntStats;
-  recordClaim?: (reserved: fs.BigIntStats) => Promise<void>;
-  releaseClaim?: (reserved: fs.BigIntStats) => Promise<void>;
+  recordClaim?: (reserved: fs.BigIntStats) => Promise<boolean>;
+  confirmUnrecordedClaim?: () => Promise<boolean>;
   complete?: () => Promise<void>;
 };
 

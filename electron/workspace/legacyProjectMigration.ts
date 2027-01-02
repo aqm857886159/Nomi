@@ -186,15 +186,16 @@ async function prepareRegisteredMigration(rootPath: string, target: LegacyOpenTa
         const stamp = legacyReservationStamp(reserved);
         const directory = await openedWorkspaceDirectoryInstance(rootPath);
         // If the filesystem cannot identify the reservation, keep ordinary migration available.
-        if (!stamp || !directory) return;
+        if (!stamp || !directory) return false;
         const updated = { ...receipt, claim: { stamp, directory } };
         if (!await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { receipt: updated })) staleMigration();
         receipt = updated;
+        return true;
       },
-      async releaseClaim(reserved: fs.BigIntStats) {
-        if (!receipt.claim || legacyReservationStamp(reserved) !== receipt.claim.stamp) return;
-        const { claim: _claim, ...released } = receipt;
-        await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { receipt: released });
+      async confirmUnrecordedClaim() {
+        // An atomic write can succeed before its caller detects a bookkeeping failure.
+        const onDisk = await readLegacyMigrationReceipt(target.settingsRoot, target.projectId);
+        return !receipt.claim && isDeepStrictEqual(onDisk, receipt);
       },
     } satisfies Omit<LegacyDraftProof, "sourcePath" | "contentHash">,
     async beforeRead(lockedRoot: string) {

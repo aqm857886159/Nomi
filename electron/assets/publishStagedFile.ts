@@ -30,12 +30,13 @@ export type PublishStagedFileOptions = Readonly<{
   beforePublishAsync?: (phase: StagedPublishPhase) => Promise<void>;
   /** 改名落盘后复核目标仍是同一份已校验文件（仅非 keepStaged 路径）。 */
   verifyTarget?: VerifyStagedFile;
-  /** Only a caller that verified its durable claim may supply an existing reservation. */
+  /** Receipt-backed migration retains a published destination. Only the primary carries claim hooks. */
   reservation?: {
     existing?: fs.BigIntStats;
-    record?: (reserved: fs.BigIntStats) => Promise<void>;
-    /** A newly made reservation was checked and successfully unlinked before publication. */
-    release?: (reserved: fs.BigIntStats) => Promise<void>;
+    /** Returns false only when no receipt was written for this reservation. */
+    record?: (reserved: fs.BigIntStats) => Promise<boolean>;
+    /** After a recording error, only affirmative on-disk evidence permits cleanup. */
+    confirmUnrecorded?: () => Promise<boolean>;
   };
   /** 暂存件仍需留在原位（如外部子进程清理失败可能重开它）：先拷出同目录副本再原子发布。 */
   keepStaged?: boolean;
@@ -62,24 +63,25 @@ export async function safeUnlink(file: string, owned: fs.BigIntStats, data?: str
   await unlinkOwnedFile(file, owned, data);
 }
 
-async function unlinkOwnedFile(file: string, owned: fs.BigIntStats, data?: string | Buffer, reservation = false): Promise<boolean> {
+async function unlinkOwnedFile(file: string, owned: fs.BigIntStats, data?: string | Buffer, reservation = false): Promise<void> {
   try {
     // A short write owns only the prefix that reached the file.
     const bytes = typeof data === "string" ? Buffer.from(data) : data;
     const expected = bytes && crypto.createHash("sha256").update(bytes.subarray(0, Number(owned.size))).digest("hex");
-    return await retryOnSharingViolationAsync(async () => {
+    await retryOnSharingViolationAsync(async () => {
       // A different writer can reuse the same size and timestamp during the backoff.
       const current = expected ? await closedWriteSnapshot(file, owned, expected) : owned;
+      if (!current) return;
       const observed = await lstatOrUndefined(file);
-      if (!current || !sameScratchFile(current, observed) || (reservation && !sameReservationMetadata(owned, observed))) return false;
+      if (!sameScratchFile(current, observed)) return;
+      if (reservation && (!owned.ino || !owned.dev || observed?.dev !== owned.dev || owned.nlink !== 1n
+        || !sameReservationMetadata(owned, observed))) return;
       await fs.promises.unlink(file);
-      return true;
     });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       logWarn("assets", "staged-publish-cleanup-failed", { file }, error);
     }
-    return false;
   }
 }
 
@@ -98,14 +100,22 @@ async function claimAndRename(
   if (!reserved || (reservation?.existing && (reserved.size !== 0n || !sameScratchFile(reserved, await lstatOrUndefined(target))))) {
     throw eexistError(target);
   }
+  const tracksClaim = Boolean(reservation?.record || reservation?.existing);
   let owned: fs.BigIntStats | undefined = reservation?.existing ? undefined : reserved;
   let expectedReservation = reserved;
+  let unrecorded = true;
   try {
     if (!reservation?.existing && reservation?.record) {
       const observed = await lstatOrUndefined(target);
       if (!observed || reserved.size !== 0n || !sameScratchFile(reserved, observed)) throw eexistError(target);
       expectedReservation = observed;
-      await reservation.record(observed);
+      unrecorded = false;
+      try {
+        unrecorded = !await reservation.record(observed);
+      } catch (error) {
+        unrecorded = await reservation.confirmUnrecorded?.().catch(() => false) === true;
+        throw error;
+      }
     }
     // exFAT 跨目录改名时文件编号可能改变。始终拿住同一个源句柄，
     // 改名前后分别拿它核对所在路径，不用相同字节或相同时间猜测身份。
@@ -117,7 +127,7 @@ async function claimAndRename(
         if (!sameScratchFile(before, await lstatOrUndefined(sourcePath))) throw new StagedPublishChangedError("Staged file changed");
         const observed = await lstatOrUndefined(target);
         if (expectedReservation.size !== 0n || !sameScratchFile(expectedReservation, observed)
-          || (reservation && !sameReservationMetadata(expectedReservation, observed))) {
+          || (tracksClaim && !sameReservationMetadata(expectedReservation, observed))) {
           throw eexistError(target);
         }
         await renameOnce(sourcePath, target);
@@ -129,17 +139,16 @@ async function claimAndRename(
       const inheritedBirth = process.platform === "win32" && reserved.birthtimeNs === after.birthtimeNs;
       if (before.size !== after.size || (!inheritedBirth && before.birthtimeNs !== after.birthtimeNs) || before.mtimeNs !== after.mtimeNs
         || !sameScratchFile(after, await lstatOrUndefined(target))) throw new StagedPublishChangedError("Published file changed");
-      owned = after;
+      // A migration only cleans an unrecorded empty slot, never the published manifest.
+      if (!reservation) owned = after;
       verifyTarget?.(target, { before, after });
       return after;
     } finally {
       await held.close();
     }
   } catch (error) {
-    if (owned === reserved && reservation?.release) {
-      if (await unlinkOwnedFile(target, expectedReservation, undefined, true)) {
-        await reservation.release(expectedReservation).catch(() => undefined);
-      }
+    if (tracksClaim) {
+      if (owned === reserved && unrecorded) await unlinkOwnedFile(target, expectedReservation, undefined, true);
     } else if (owned) await safeUnlink(target, owned);
     throw error;
   }

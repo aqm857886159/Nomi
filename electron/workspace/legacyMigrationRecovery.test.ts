@@ -1,5 +1,6 @@
 import { fork, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { makeTempDir } from "../../scripts/_test-temp.mjs";
 import { buildWorld } from "../../tests/world";
 import { readProjectForOpening } from "../projects/projectOpenRead";
 import { legacyProjectFile } from "./legacyProjectSnapshot";
+import { legacyReservationStamp } from "./legacyManifestPublication";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { bindWorkspaceLocation } from "./workspaceRegistry";
@@ -87,10 +89,14 @@ async function interruptLegacyWriter(checkpoint: "primary" | "finish") {
     readWorkspaceProjectAsync(${JSON.stringify(projectId)}, { settingsRoot: process.env.NOMI_SETTINGS_DIR }, "before-replay")
       .then(() => process.exit(2), () => process.exit(3));
   `);
+  const home = os.homedir();
+  if (!home.startsWith(fs.realpathSync(os.tmpdir()) + path.sep) || process.env.HOME !== home || process.env.USERPROFILE !== home) {
+    throw new Error("Migration writer home is outside the isolated test world");
+  }
   const writer = fork(script, {
     execArgv: ["--require", createRequire(import.meta.url).resolve("tsx/cjs")],
     env: {
-      ...process.env, ...isolatedEnv(settingsRoot), NOMI_TEST_CHECKPOINT: checkpoint,
+      ...process.env, ...isolatedEnv(settingsRoot), HOME: home, USERPROFILE: home, NOMI_TEST_CHECKPOINT: checkpoint,
       NOMI_TEST_MANIFEST: workspaceProjectFile(projectRoot), NOMI_TEST_BACKUP: workspaceProjectBackupFile(projectRoot),
       NOMI_TEST_BASELINE: path.join(settingsRoot, "workspace-sync-baseline.json"),
     },
@@ -150,7 +156,7 @@ describe("first migration recovery with isolated local settings", () => {
     expect(fs.readFileSync(legacyProjectFile(projectRoot), "utf8")).toBe(draft);
   });
 
-  it("retries its cleaned slot but does not recreate a published pair that disappeared", async () => {
+  it("retries its recorded slot but does not recreate a published pair that disappeared", async () => {
     const main = workspaceProjectFile(projectRoot);
     const backup = workspaceProjectBackupFile(projectRoot);
     const table = path.join(settingsRoot, "workspace-sync-baseline.json");
@@ -163,15 +169,19 @@ describe("first migration recovery with isolated local settings", () => {
     });
     await expect(readProjectForOpening(projectId)).rejects.toThrow("Synthetic primary publish failure");
     primaryFailure.mockRestore();
-    expect(fs.existsSync(main)).toBe(false);
+    const reserved = fs.lstatSync(main, { bigint: true });
+    expect(reserved.size).toBe(0n);
     expect(fs.existsSync(backup)).toBe(false);
+    const started = fs.readFileSync(table, "utf8");
+    const claim = JSON.parse(started).legacyMigrations[projectId].claim;
+    expect(claim.stamp).toBe(legacyReservationStamp(reserved));
 
     await interruptLegacyWriter("finish");
     for (const file of [main, backup]) {
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ id: projectId, payload });
     }
     const stranded = fs.readFileSync(table, "utf8");
-    expect(JSON.parse(stranded).legacyMigrations[projectId].claim).toBeDefined();
+    expect(stranded).toBe(started);
 
     const delivered = [main, backup].map((file, i) => {
       const content = fs.readFileSync(file);

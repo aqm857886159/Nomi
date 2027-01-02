@@ -390,12 +390,16 @@ function createTransaction(
           const publish = (checkProject?: CheckProjectBeforePublish) =>
             persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target), checkProject);
           if (legacy && migration) {
-            const releaseClaim = migration.releaseClaim;
-            const reservation = operation.target === manifestPath && (migration.existingClaim || migration.recordClaim)
-              ? { existing: migration.existingClaim, record: migration.recordClaim, release: releaseClaim && (async (reserved: fs.BigIntStats) => {
-                await assertWorkspaceManifestLockOwnedAsync(lease);
-                await releaseClaim(reserved);
-              }) } : undefined;
+            const confirmUnrecorded = migration.confirmUnrecordedClaim;
+            let reservation: PublishStagedFileOptions["reservation"];
+            if (migration.recordClaim || migration.existingClaim) {
+              reservation = operation.target === manifestPath
+                ? { existing: migration.existingClaim, record: migration.recordClaim, confirmUnrecorded: confirmUnrecorded && (async () => {
+                  await assertWorkspaceManifestLockOwnedAsync(lease);
+                  return confirmUnrecorded();
+                }) }
+                : {};
+            }
             await persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target),
               undefined, phase => legacy.beforeAsync(operation.target, phase === "beforeRename"), reservation);
             await legacy.recordAsync(operation.target, operation.bytes);
