@@ -97,10 +97,14 @@ function visitReferenceArrays(params: Record<string, unknown>, onList: (list: un
     if (!Array.isArray(next[key])) continue;
     next[key] = next[key].map((entry) => {
       const rec = asPlainRecord(entry);
-      const entryPatch = rec ? asPlainRecord(rec.patch) : undefined;
-      return rec && entryPatch && Array.isArray(entryPatch.references)
-        ? { ...rec, patch: { ...entryPatch, references: onList(entryPatch.references) } }
-        : entry;
+      if (!rec) return entry;
+      const entryPatch = asPlainRecord(rec.patch);
+      let updated: Record<string, unknown> = rec;
+      if (Array.isArray(rec.references)) updated = { ...updated, references: onList(rec.references) };
+      if (entryPatch && Array.isArray(entryPatch.references)) {
+        updated = { ...updated, patch: { ...entryPatch, references: onList(entryPatch.references) } };
+      }
+      return updated;
     });
   }
   return next;
@@ -215,6 +219,45 @@ async function resolveCanvasReferencesInParams(
   return visitReferenceArrays(params, (list) => mapReferences(list, verified));
 }
 
+/**
+ * 单次规划调用内的素材身份预热缓存：
+ * - `warmOne` / `warmBatch` 异步解析并把结果（含确认为缺失时的 `undefined`）记进 `assets`；
+ * - `cachedResolve` 严格区分「已核实不存在（返回 `undefined`）」与「未预先读取（直接抛程序错）」，
+ *   防止任何遗漏预热的路径把现存素材静默冒充成「项目里没有这份素材」。
+ */
+export function createScopedAssetIdentityCache(resolve: AsyncResolveAssetReferenceIdentity) {
+  const assets = new Map<string, AssetReferenceIdentity | undefined>();
+  const inflight = new Map<string, Promise<AssetReferenceIdentity | undefined>>();
+  const warmOne = async (projectId: string, assetId: string): Promise<AssetReferenceIdentity | undefined> => {
+    const key = JSON.stringify([projectId, assetId]);
+    if (assets.has(key)) return assets.get(key);
+    let pending = inflight.get(key);
+    if (!pending) {
+      pending = Promise.resolve(resolve(projectId, assetId)).then((value) => {
+        assets.set(key, value);
+        inflight.delete(key);
+        return value;
+      }, (error) => {
+        inflight.delete(key);
+        throw error;
+      });
+      inflight.set(key, pending);
+    }
+    return pending;
+  };
+  const warmBatch = async (projectId: string, assetIds: Iterable<string>): Promise<void> => {
+    await Promise.all([...new Set(assetIds)].map((id) => warmOne(projectId, id)));
+  };
+  const cachedResolve = (projectId: string, assetId: string): AssetReferenceIdentity | undefined => {
+    const key = JSON.stringify([projectId, assetId]);
+    if (!assets.has(key)) {
+      throw new Error(`Asset reference identity was not preloaded for ${projectId}/${assetId}.`);
+    }
+    return assets.get(key);
+  };
+  return { warmOne, warmBatch, cachedResolve };
+}
+
 export function createGenerationPlanningHandler<Call extends GenerationCallCatalog>(deps: GenerationPlanningHandlerDependencies<Call>) {
   const { catalog, prepareAuthorization, start, reconcile, resolveAssetReferenceIdentity: resolve, ...shared } = deps;
   // 跨调用要记住的只有这一样（同一请求先后两次起草，补在同一份方案上）。
@@ -230,32 +273,10 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
     if (start) inCall.start = (operation, lease) => start(operation, lease, call);
     if (reconcile) inCall.reconcile = (operation, outcome, lease) => reconcile(operation, outcome, lease, call);
     // Pinning and frame selection read the same asset snapshot within this call. Hash each file once (async streaming).
-    const assets = new Map<string, AssetReferenceIdentity | undefined>();
-    const inflight = new Map<string, Promise<AssetReferenceIdentity | undefined>>();
-    const warmOne = resolve ? async (projectId: string, assetId: string): Promise<AssetReferenceIdentity | undefined> => {
-      const key = JSON.stringify([projectId, assetId]);
-      if (assets.has(key)) return assets.get(key);
-      let pending = inflight.get(key);
-      if (!pending) {
-        pending = Promise.resolve(resolve(projectId, assetId)).then((value) => {
-          assets.set(key, value);
-          inflight.delete(key);
-          return value;
-        }, (error) => {
-          inflight.delete(key);
-          throw error;
-        });
-        inflight.set(key, pending);
-      }
-      return pending;
-    } : undefined;
-    const warmBatch = warmOne ? async (projectId: string, assetIds: Iterable<string>): Promise<void> => {
-      await Promise.all([...new Set(assetIds)].map((id) => warmOne(projectId, id)));
-    } : undefined;
-    const cachedResolve = resolve ? (projectId: string, assetId: string): AssetReferenceIdentity | undefined => {
-      const key = JSON.stringify([projectId, assetId]);
-      return assets.get(key);
-    } : undefined;
+    const identityCache = resolve ? createScopedAssetIdentityCache(resolve) : undefined;
+    const warmOne = identityCache?.warmOne;
+    const warmBatch = identityCache?.warmBatch;
+    const cachedResolve = identityCache?.cachedResolve;
     const subjects = input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host" ? input.canvasSubjects : undefined;
     if (input.lease?.projectId && warmBatch) {
       const ids = collectReferencedAssetIds(input.params);

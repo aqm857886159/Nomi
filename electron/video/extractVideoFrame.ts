@@ -13,7 +13,7 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
-import { sourceVersionFingerprint } from "../assets/assetReferenceIdentity";
+import { sessionSourceVersionFingerprint } from "../assets/assetReferenceIdentity";
 import { savedLinkUrl } from "../assets/projectAssetSavedLinks";
 import { hardenedFetch } from "../hardenedFetch";
 import { writeGeneratedAsset } from "../runtime";
@@ -194,7 +194,7 @@ export async function extractVideoFrameToAsset(
 
   const key = cacheKey(payload);
   const resolvedSourceUrl = await savedLinkUrl(projectId, payload.videoUrl, "video");
-  const sourceVersion = await sourceVersionFingerprint(resolvedSourceUrl, {
+  const sourceVersion = await sessionSourceVersionFingerprint(resolvedSourceUrl, {
     resolveLocal: (url) => (url.startsWith("nomi-local://") ? absolutePathFromLocalAssetUrl(url, projectId) : null),
   });
   if (!payload.forceRerun) {

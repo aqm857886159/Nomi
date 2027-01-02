@@ -19,8 +19,23 @@ export async function assetIdentityOf(
   }
 }
 
-/** 「盘上这份文件是哪一版」的唯一写法：复用 fileIdentity.fileVersionStamp，不读内容。所有缓存共用。 */
-export function fileVersionFingerprint(stat: fs.BigIntStats, locator: string): string {
+/**
+ * 存盘、跨次打开或作为报价/扣钱依据的缓存指纹（`transcriptCache` 字幕缓存、`deconstructSpend` 拆片报价 `basis`、
+ * `projectCacheFile` 胶片条/切点/音轨/抽帧盘缓存专用）：只认大小 + 修改时间，不含 `dev`/`ino`/`ctimeNs`，
+ * 与主线格式逐字节一致——升级、同步盘碰元数据或换盘不失效、不让老用户重付转写。
+ */
+export function persistedFileVersionFingerprint(
+  stat: { size: bigint; mtimeNs: bigint },
+  locator: string,
+): string {
+  return `file:${stat.size}:${stat.mtimeNs}:${locator}`;
+}
+
+/**
+ * 仅限当前进程内存缓存（`assetPreview` 的 `memoryPreviews`、`extractVideoFrame` 的 `frameCache`）的源版本指纹：
+ * 复用 `fileIdentity.fileVersionStamp`（含 `dev`/`ino`/`ctimeNs`）在同会话内抓得更严；绝不写盘、不参与跨次打开或报价依据。
+ */
+export function sessionFileVersionFingerprint(stat: fs.BigIntStats, locator: string): string {
   return `file:${fileVersionStamp(stat)}:${locator}`;
 }
 
@@ -58,29 +73,47 @@ function localCandidates(
   return candidates;
 }
 
-/** 异步源版本指纹：能落到盘上文件就按 stat 出版本，远端地址退回 URL 本身。 */
-export async function sourceVersionFingerprint(
-  locator: string,
-  options?: { resolveLocal?: (locator: string) => string | null; extraCandidates?: readonly string[] },
-): Promise<string> {
-  for (const localPath of localCandidates(locator, options)) {
-    const stat = await fs.promises.stat(localPath, { bigint: true }).catch(() => null);
-    if (stat) return fileVersionFingerprint(stat, locator);
-  }
-  return `url:${locator}`;
-}
-
-/** 同步源版本指纹（供同步读取缓存时复核源文件版本）。 */
-export function sourceVersionFingerprintSync(
+/**
+ * 存盘字幕缓存与拆片报价专用（同步）：沿用主线 `file:${size}:${mtimeNs}:${localPath}`（无本地文件时 `url:${locator}`），
+ * 升级、改 `ctime` 或换盘后仍命中既有字幕缓存与已点过头的报价依据。
+ */
+export function persistedLocalFileVersionFingerprintSync(
   locator: string,
   options?: { resolveLocal?: (locator: string) => string | null; extraCandidates?: readonly string[] },
 ): string {
   for (const localPath of localCandidates(locator, options)) {
     try {
-      return fileVersionFingerprint(fs.statSync(localPath, { bigint: true }), locator);
+      return persistedFileVersionFingerprint(fs.statSync(localPath, { bigint: true }), localPath);
     } catch {
       // Try next candidate or fall back to URL identity.
     }
+  }
+  return `url:${locator}`;
+}
+
+/**
+ * 存盘项目缓存文件名专用（`projectCacheFile` 胶片条/切点/音轨/抽帧，异步）：沿用主线
+ * `file:${size}:${mtimeNs}:${sourceUrl}`（远端地址原样回 `sourceUrl`），避免升级或改 `ctime` 导致整批缓存文件重建。
+ */
+export async function persistedCacheSourceVersionFingerprint(
+  locator: string,
+  options?: { resolveLocal?: (locator: string) => string | null; extraCandidates?: readonly string[] },
+): Promise<string> {
+  for (const localPath of localCandidates(locator, options)) {
+    const stat = await fs.promises.stat(localPath, { bigint: true }).catch(() => null);
+    if (stat) return persistedFileVersionFingerprint(stat, locator);
+  }
+  return locator;
+}
+
+/** 当前会话内存缓存专用异步源版本指纹（`extractVideoFrame` 内存表用）：带 `fileVersionStamp`，不写盘。 */
+export async function sessionSourceVersionFingerprint(
+  locator: string,
+  options?: { resolveLocal?: (locator: string) => string | null; extraCandidates?: readonly string[] },
+): Promise<string> {
+  for (const localPath of localCandidates(locator, options)) {
+    const stat = await fs.promises.stat(localPath, { bigint: true }).catch(() => null);
+    if (stat) return sessionFileVersionFingerprint(stat, locator);
   }
   return `url:${locator}`;
 }

@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assetIdentityOf, findProjectAssetById, sourceVersionFingerprint } from './assetReferenceIdentity';
+import {
+  assetIdentityOf,
+  findProjectAssetById,
+  persistedCacheSourceVersionFingerprint,
+  persistedFileVersionFingerprint,
+  persistedLocalFileVersionFingerprintSync,
+  sessionSourceVersionFingerprint,
+} from './assetReferenceIdentity';
 
 const tempDirs: string[] = [];
 afterEach(() => {
@@ -26,7 +33,7 @@ describe('project asset identity traverses existing cursor pages', () => {
   });
 });
 
-describe('assetIdentityOf & sourceVersionFingerprint', () => {
+describe('assetIdentityOf & persisted/session source version fingerprints', () => {
   it('streams SHA-256 asynchronously without calling fs.readFileSync and returns undefined for missing files', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-asset-id-'));
     tempDirs.push(dir);
@@ -49,14 +56,27 @@ describe('assetIdentityOf & sourceVersionFingerprint', () => {
     expect(await assetIdentityOf({ data: { absolutePath: path.join(dir, 'gone.mp4') } })).toBeUndefined();
   });
 
-  it('changes sourceVersionFingerprint when file content is replaced in place', async () => {
+  it('changes sessionSourceVersionFingerprint when file content is replaced in place', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-asset-ver-'));
     tempDirs.push(dir);
     const file = path.join(dir, 'source.mp4');
     fs.writeFileSync(file, 'first cut');
-    const before = await sourceVersionFingerprint(file);
+    const before = await sessionSourceVersionFingerprint(file);
     fs.writeFileSync(file, 'second longer cut');
-    const after = await sourceVersionFingerprint(file);
+    const after = await sessionSourceVersionFingerprint(file);
     expect(after).not.toBe(before);
+  });
+
+  it('keeps persisted file fingerprint strictly size+mtimeNs and preserves origin/main fallback conventions', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-asset-persist-'));
+    tempDirs.push(dir);
+    const file = path.join(dir, 'clip.mp4');
+    fs.writeFileSync(file, 'persisted-bytes');
+    const stat = fs.statSync(file, { bigint: true });
+
+    expect(persistedFileVersionFingerprint(stat, file)).toBe(`file:${stat.size}:${stat.mtimeNs}:${file}`);
+    expect(persistedLocalFileVersionFingerprintSync(file)).toBe(`file:${stat.size}:${stat.mtimeNs}:${file}`);
+    expect(persistedLocalFileVersionFingerprintSync('https://cdn.example/a.mp4')).toBe('url:https://cdn.example/a.mp4');
+    expect(await persistedCacheSourceVersionFingerprint('https://cdn.example/a.mp4')).toBe('https://cdn.example/a.mp4');
   });
 });

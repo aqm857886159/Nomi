@@ -9,7 +9,7 @@ import { resolveCanvasAssetIdsOp } from "../../src/workbench/timeline/agent/medi
 
 import { createModuleRegistry } from "./moduleRegistry";
 import { coldstartEtaForGate } from "./generationGateProjections";
-import { createGenerationPlanningHandler, type GenerationOperation } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler, createScopedAssetIdentityCache, type GenerationOperation } from "./mcpGenerationTools";
 import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "../shared/videoCapabilities/seedance25Apimart";
 import { MCP_GENERATION_TOOL_CATALOG } from "./mcpGenerationToolCatalog";
@@ -1529,5 +1529,28 @@ describe('canvas version ID resolution before pinAssetReference', () => {
         shots: [{ prompt: 'offline canvas ref', taskKind: 'image_edit', modelId: 'fixture-model', providerId: 'fixture-provider', references: [{ assetId: 'asset-gen-v2-image-1-asset-lib-1' }] }],
       },
     })).rejects.toThrow(/版本\/结果 id/)
+  })
+
+  it('distinguishes preloaded missing assets from unpreloaded lookups instead of impersonating missing', async () => {
+    const resolve = vi.fn(async (_projectId: string, assetId: string) => (
+      assetId === 'asset-present'
+        ? { contentHash: 'b'.repeat(64), version: 1 as const, kind: 'image' as const }
+        : undefined
+    ))
+    const cache = createScopedAssetIdentityCache(resolve)
+
+    // Unpreloaded lookup must throw a programmer error, never return undefined like a missing asset.
+    expect(() => cache.cachedResolve('project-1', 'asset-present')).toThrow(/not preloaded/i)
+    expect(() => cache.cachedResolve('project-1', 'asset-missing')).toThrow(/not preloaded/i)
+
+    // Once preloaded, a genuinely missing asset returns undefined cleanly, and a present asset returns its identity.
+    await cache.warmBatch('project-1', ['asset-present', 'asset-missing'])
+    expect(cache.cachedResolve('project-1', 'asset-present')).toEqual({
+      contentHash: 'b'.repeat(64),
+      version: 1,
+      kind: 'image',
+    })
+    expect(cache.cachedResolve('project-1', 'asset-missing')).toBeUndefined()
+    expect(resolve).toHaveBeenCalledTimes(2)
   })
 })

@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
-import { iterateProjectAssets, sourceVersionFingerprintSync } from "../assets/assetReferenceIdentity";
+import { iterateProjectAssets, persistedLocalFileVersionFingerprintSync } from "../assets/assetReferenceIdentity";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { LOCAL_SPEECH_VENDOR_KEY } from "../catalog/localSpeech";
 import { writeJsonFileAtomic } from "../jsonFile";
@@ -250,7 +250,7 @@ export function computeSourceFingerprint(
   if (recordedHash) return `hash:${recordedHash}`;
 
   const directPath = firstString(assetData?.absolutePath);
-  return sourceVersionFingerprintSync(videoUrl, {
+  return persistedLocalFileVersionFingerprintSync(videoUrl, {
     resolveLocal: (url) => (url.startsWith("nomi-local://") ? absolutePathFromLocalAssetUrl(url, projectId) : null),
     ...(directPath ? { extraCandidates: [directPath] } : {}),
   });

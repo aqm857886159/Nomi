@@ -16,7 +16,7 @@ import { writeJsonBytesAtomicAsync } from "../jsonFile";
 import { logInfo } from "../logging/logger";
 import { projectDirById } from "../projects/repository";
 import { localAssetUrl, readLocalAssetAddress } from "./assetPaths";
-import { sourceVersionFingerprint } from "./assetReferenceIdentity";
+import { persistedCacheSourceVersionFingerprint } from "./assetReferenceIdentity";
 import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 
 const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3", "film-frames": "jpg" } as const;
@@ -54,7 +54,7 @@ export async function projectCacheFile(request: {
 
   const job = (async (): Promise<ProjectCacheFile | null> => {
     // 网络地址只能拿地址当身份（要判断内容得先整个下载）。
-    const version = await sourceVersionFingerprint(sourceUrl, {
+    const version = await persistedCacheSourceVersionFingerprint(sourceUrl, {
       resolveLocal: (url) => (url.startsWith("nomi-local://") ? absolutePathFromLocalAssetUrl(url, projectId) : null),
     });
     const fileName = `${source}-${digest(JSON.stringify([version, ...request.recipe]))}.${EXTENSIONS[bucket]}`;

@@ -158,6 +158,10 @@ async function handleExtendOperation(
   params: Record<string, unknown>,
 ): Promise<unknown> {
   assertExtendable(current);
+  if (ctx.deps.warmAssetReferenceIdentities && current.shots?.length) {
+    const existingIds = current.shots.flatMap((shot) => shot.candidate.references.map((ref) => ref.assetId));
+    if (existingIds.length) await ctx.deps.warmAssetReferenceIdentities(lease.projectId, existingIds);
+  }
   const resolvedNames: ResolvedModelName[] = [];
   const beforeShotId = typeof params.beforeShotId === "string" && params.beforeShotId.trim() ? params.beforeShotId.trim() : undefined;
   const result = await ctx.admitDraftShots(
@@ -225,6 +229,10 @@ async function handlePlanPatchOperation(
   addresses?: ShotAddress[],
 ): Promise<unknown> {
   const { projectId } = lease, { operations, registry } = ctx.deps;
+  if (ctx.deps.warmAssetReferenceIdentities && current.shots?.length) {
+    const existingIds = current.shots.flatMap((shot) => shot.candidate.references.map((ref) => ref.assetId));
+    if (existingIds.length) await ctx.deps.warmAssetReferenceIdentities(projectId, existingIds);
+  }
   const { params, added } = withStillEdits(current.shots ?? [], input.params, assetKindIn(ctx, projectId));
   const stills = added.length ? (await ctx.admitDraftShots(projectId, { shots: added }, registry, undefined, current.shots))!.shots : [];
   let write: Parameters<DraftStage>[0] | undefined;
