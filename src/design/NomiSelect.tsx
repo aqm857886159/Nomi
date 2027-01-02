@@ -508,7 +508,8 @@ export function NomiSelect({
       store={combobox}
       // Mantine 在捕获阶段收起、不认组字，里面的输入框还没见到这个 Esc 就被挪走焦点交了值。
       // 行内控件的下拉由下面冒泡阶段那一处收：输入框先处理（作罢 / 留给输入法）。
-      closeOnEscape={!inlineRows}
+      // Combobox 把它原样交给 Popover，但 ComboboxProps 的类型没声明这一项，用展开传。
+      {...{ closeOnEscape: !inlineRows }}
       withinPortal
       keepMounted={!searchable}
       portalProps={{ target: portalTarget?.current ?? undefined }}
