@@ -5,6 +5,9 @@ import { dismissRecoverableNode, recoverNodeResult } from '../runner/recoverTask
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { localStepRedoOf } from './localStepRedo'
 import { requestNodePromptFocus } from './nodePromptFocus'
+import { NodeReferenceFailure } from './NodeReferenceFailure'
+import { referenceOnCard } from './referencePicture'
+import { failedReferenceRef } from '../../../../electron/shared/referenceFailure'
 import { writeFromPress } from './textProcessRun'
 import { useProductionNodeRetry } from './useProductionNodeRetry'
 import { NodeRecoverableReport } from './NodeRecoverableReport'
@@ -482,6 +485,8 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
     })
   })
   const delegatedRetry = node.meta?.retryableImport === true ? localRetry : productionRetry ?? localRetry
+  const lostRef = node.status === 'error' ? failedReferenceRef(node.error ?? '') : null
+  if (lostRef && referenceOnCard(node, lostRef)) return <NodeReferenceFailure node={node} lostRef={lostRef} />
   if (node.status === 'error' && node.error) return <>
     {node.meta?.retryableImport === true ? picker.input : null}
     <NodeErrorReport

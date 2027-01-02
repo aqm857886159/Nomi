@@ -289,9 +289,9 @@ describe('mainRequire（主进程入口前的 -r 模块）', () => {
   // 不经 launchNomiApp、自己 spawn Electron 的走查也装同一份仪表；放行位在子进程环境里同样钉死，终端 export 的 1 漏不进来。
   test('直接 spawn Electron 的入口：-r 装安静仪表，子进程环境里的放行位钉成空串', () => {
     const spec = quietElectronSpawn(['.', '--disable-gpu'], { cwd: '/fixture', env: { PATH: '/bin', NOMI_WALK_FOREGROUND_OK: '1' } }, 'darwin')
-    expect(spec.args).toEqual(['-r', expect.stringMatching(/_quietWalk\.cjs$/), '.', '--disable-gpu'])
-    expect(spec.options).toEqual({ cwd: '/fixture', env: { PATH: '/bin', NOMI_WALK_FOREGROUND_OK: '' } })
-    expect(quietElectronSpawn(['.'], {}, 'linux').args).toEqual(['-r', expect.stringMatching(/_quietWalk\.cjs$/), '.', '--no-sandbox', '--enable-unsafe-swiftshader'])
+    expect(spec.args).toEqual(['-r', expect.stringMatching(/_walkTrash\.cjs$/), '-r', expect.stringMatching(/_quietWalk\.cjs$/), '.', '--disable-gpu'])
+    expect(spec.options).toEqual({ cwd: '/fixture', env: { PATH: '/bin', NOMI_WALK_FOREGROUND_OK: '', NOMI_WALK_TRASH_SCOPE: '' } })
+    expect(quietElectronSpawn(['.'], {}, 'linux').args).toEqual(['-r', expect.stringMatching(/_walkTrash\.cjs$/), '-r', expect.stringMatching(/_quietWalk\.cjs$/), '.', '--no-sandbox', '--enable-unsafe-swiftshader'])
     const inherited = process.env.NOMI_WALK_FOREGROUND_OK
     process.env.NOMI_WALK_FOREGROUND_OK = '1'
     try {
@@ -407,13 +407,14 @@ describe('prepareIsolatedCatalog', () => {
 
 describe('buildNomiLaunchEnv', () => {
   test('钉死必需 env 并隔离每个可写路径', () => {
-    expect(buildNomiLaunchEnv({ ...dirs, baseEnv: {} })).toEqual({
+    expect(buildNomiLaunchEnv({ ...dirs, baseEnv: { NOMI_WALK_TRASH_SCOPE: 'not-inherited' } })).toEqual({
       NOMI_E2E: '1',
       NOMI_E2E_ALLOW_MULTI_INSTANCE: '1',
       // 走查环境里主进程日志必须看得见（否则 CI 的 job 日志里一条 WARN 都没有）。
       NOMI_LOG_STDERR: '1',
       // 安静仪表的放行位：没声明 foreground 就显式是空串。
       NOMI_WALK_FOREGROUND_OK: '',
+      NOMI_WALK_TRASH_SCOPE: '',
       NOMI_ELECTRON_USER_DATA_DIR: dirs.userDataDir,
       NOMI_SETTINGS_DIR: dirs.settingsDir,
       NOMI_PROJECTS_DIR: dirs.projectsDir,

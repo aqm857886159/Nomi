@@ -34,6 +34,8 @@ import type { ShotVariant } from './shotVariants'
 type Props = {
   actionBusy?: boolean
   exec: ShotRowExec
+  /** 这一行给得出「去掉这张」（认不回原件的那张真去得掉）：那时它就是唯一的下一步，原来的按钮不出。 */
+  referenceRemovable?: boolean
   variants: readonly ShotVariant[]
   /**
    * 这一次产出的 `@tag`（§2.10）。它住在**图下方**而不是图上：9:16 的画面格只有 76px 宽，
@@ -87,6 +89,7 @@ function ActButton({
 export default function StoryboardFrameActions({
   exec,
   actionBusy = false,
+  referenceRemovable = false,
   variants,
   outputTag,
   onRegenerate,
@@ -108,7 +111,7 @@ export default function StoryboardFrameActions({
     {/* 五件动作要在 136px 的列宽里排成一行（4 枚 24px 图标钮 + 一枚带计数的变体钮 ≈ 132px）。
         给了 gap 就会挤到第二行——第二行会让"这镜做完没有"的竖向节奏错开，正是 v6 要修的那种噪音。 */}
     <div className="flex items-center">
-      {failed && generationFailureActions(exec.errorMessage ?? '').primary !== 'release-regenerate' ? <StoryboardFailureActions message={exec.errorMessage} node={exec.failedNode} busy={actionBusy} onRetry={onGenerate} /> : null}
+      {failed && !referenceRemovable && generationFailureActions(exec.errorMessage ?? '').primary !== 'release-regenerate' ? <StoryboardFailureActions message={exec.errorMessage} node={exec.failedNode} busy={actionBusy} onRetry={onGenerate} /> : null}
       {hasResult && !locked ? (
         <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={actionBusy}>
           <IconRefresh size={14} stroke={1.8} />

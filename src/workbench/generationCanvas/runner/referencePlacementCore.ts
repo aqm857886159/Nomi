@@ -7,8 +7,9 @@ import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shar
 import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
 import { takesFramesOnly } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { EDGE_MODE_SLOTS } from '../../../../electron/shared/canvas/edgeAdmission'
-import { isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
+import { hasIndexedStoryboardFrames, isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
+import type { ReferenceAssetId, ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import type { ReferenceLayout } from './nodeReferenceLayout'
 
 type ReferenceFillOrigin =
@@ -41,6 +42,7 @@ export type ResolvedReferenceSlot = {
 export type ReferenceConnection = {
   edgeMode?: GenerationCanvasEdgeMode
   asset: ReferenceAssetKind
+  assetId?: ReferenceAssetId
   /** 源此刻的产物地址；还没出图为空串。 */
   url: string
   sourceNodeId: string
@@ -51,6 +53,7 @@ export type ReferenceConnection = {
 }
 
 export type ReferencePlacementOptions = {
+  assets?: ReferenceAssetIndex
   /** 渠道只收得下更少时按槽收窄上限（参考行用：中转只有单图位）。不传按档案声明。 */
   capOf?: (slot: ArchetypeReferenceSlot) => number | undefined
   /** 按这个摆法排（判断「再连一条进来放不放得下」时用连上之后现算的摆法）；不传 = referenceLayoutOf 现算。 */
@@ -183,26 +186,35 @@ export function arrangeReferences(
   meta: Record<string, unknown>,
   mode: ReferenceLayout,
   connections: readonly ReferenceConnection[],
-  options: Pick<ReferencePlacementOptions, 'capOf'> = {},
+  options: Pick<ReferencePlacementOptions, 'capOf' | 'assets'> = {},
 ): ReferenceArrangement {
   const slots = mode.slots
 
   // 按实际输入增长，不为未公开的上限分配 Infinity/NaN 长度数组，也不编造数量限制。
   const positionsBySlot: (ReferenceFill | null)[][] = slots.map(() => [])
-  const seenUrlBySlot: Set<string>[] = slots.map(() => new Set<string>())
+  const identify = (url: string) => options.assets?.identify(url) ?? url
+  const keysByFill = new Map<ReferenceFill, string>()
+  const seenBySlot: Set<string>[] = slots.map(() => new Set<string>())
 
   /** 放进去了返回 true；同一张已在这一格（去重）也算放好；槽满返回 false（交给下一个候选槽）。 */
-  const placeAt = (slotIndex: number, fill: Omit<ReferenceFill, 'position'>, preferred?: number): boolean => {
+  const placeAt = (slotIndex: number, fill: Omit<ReferenceFill, 'position'>, preferred?: number, assetId?: ReferenceAssetId): boolean => {
     const row = positionsBySlot[slotIndex]
     const max = slots[slotIndex].max
-    if (fill.url && seenUrlBySlot[slotIndex].has(fill.url)) return true
+    const id = fill.url && (assetId ?? identify(fill.url))
+    // A positional frame slot can carry the same asset in two explicitly connected roles.
+    const explicitFramePosition = slots[slotIndex].framesByPosition && preferred != null && row[preferred] == null
+    if (id && seenBySlot[slotIndex].has(id) && !explicitFramePosition) return true
     let pos = preferred != null && (max === undefined || preferred < max) && row[preferred] == null ? preferred : -1
     if (pos < 0) pos = row.findIndex((cell) => cell === null)
     if (pos < 0 && (max === undefined || row.length < max)) pos = row.length
     if (pos < 0) return false // 槽已满
     while (row.length <= pos) row.push(null)
-    if (fill.url) seenUrlBySlot[slotIndex].add(fill.url)
-    row[pos] = { ...fill, position: pos }
+    const positioned = { ...fill, position: pos }
+    if (id) {
+      seenBySlot[slotIndex].add(id)
+      keysByFill.set(positioned, id)
+    }
+    row[pos] = positioned
     return true
   }
 
@@ -224,7 +236,7 @@ export function arrangeReferences(
         url: isRelay ? null : connection.url || null,
         status,
         origin: { type: 'edge', sourceNodeId: connection.sourceNodeId, ...(connection.edgeMode ? { semantic: connection.edgeMode } : {}) },
-      }, assignment.preferredPosition)
+      }, assignment.preferredPosition, connection.assetId)
       if (placed) return true
     }
     return false
@@ -252,29 +264,38 @@ export function arrangeReferences(
   })
 
   // 2b) 图片上传：节点上那一份有序参考列表，按唯一规则 placeUploadedImages 依次落进收图的槽（与请求组装同一个函数、同一组输入）。
-  const occupiedUrls = new Set(positionsBySlot.flatMap((row) => row.flatMap((cell) => (cell?.url ? [cell.url] : []))))
+  const occupiedUrls = new Set(keysByFill.values())
   const occupiedTotal = positionsBySlot.reduce((sum, row) => sum + row.filter(Boolean).length, 0)
   const inputs = listPlacementInputs(meta, mode)
-  const placement = placeUploadedImages(mode, inputs.list, {
+  const uploadById = new Map<string, string>()
+  for (const url of inputs.list) {
+    const id = identify(url)
+    const previous = uploadById.get(id)
+    if (!previous || (inputs.parked.has(previous) && !inputs.parked.has(url))) uploadById.set(id, url)
+  }
+  const parkedIds = new Set([...uploadById].filter(([, url]) => inputs.parked.has(url)).map(([id]) => id))
+  const placement = placeUploadedImages(mode, [...uploadById.keys()], {
     countBySlot: positionsBySlot.map((row) => row.filter(Boolean).length),
     urls: occupiedUrls,
   }, {
     totalBudget: mode.maxTotalReferences === undefined ? undefined : mode.maxTotalReferences - occupiedTotal,
     firstFrameEmpty: inputs.firstFrameEmpty,
-    parked: inputs.parked,
+    parked: parkedIds,
     ...(options.capOf ? { capOf: (slotIndex: number) => options.capOf!(slots[slotIndex]!) } : {}),
   })
   placement.bySlot.forEach((urls, slotIndex) => {
-    for (const url of urls) placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
+    for (const id of urls) placeAt(slotIndex, { url: uploadById.get(id)!, status: 'resolved', origin: { type: 'upload' } })
   })
 
   const heldCards = late.filter((connection) => !placeConnection(connection)).map((connection) => connection.sourceNodeId)
 
-  storyboardSequence(meta, positionsBySlot, connections, inputs.list, mode, options)
+  const indexed = hasIndexedStoryboardFrames(meta) && Array.isArray(meta.referenceImageUrls)
+    ? meta.referenceImageUrls : inputs.list
+  storyboardSequence(meta, positionsBySlot, connections, indexed, mode, options, keysByFill)
   const fills = positionsBySlot.map(row => row.filter((cell): cell is ReferenceFill => cell !== null))
   return {
-    unused: placement.unused,
-    parked: placement.parked,
+    unused: placement.unused.map(id => uploadById.get(id)!),
+    parked: placement.parked.map(id => uploadById.get(id)!),
     heldCards,
     slots: slots.map((slot, slotIndex) => ({
       slotKind: slot.kind,
@@ -295,9 +316,10 @@ function storyboardSequence(
   meta: Record<string, unknown>,
   fills: (ReferenceFill | null)[][],
   connections: readonly ReferenceConnection[],
-  uploads: readonly string[],
+  uploads: readonly unknown[],
   mode: ReferenceLayout,
   options: ReferencePlacementOptions,
+  keysByFill: ReadonlyMap<ReferenceFill, string>,
 ): void {
   const order = meta.storyboardFrameOrder
   if (!Array.isArray(order) || !order.length || !meta.shotId) return
@@ -308,19 +330,31 @@ function storyboardSequence(
   const otherCount = fills.reduce((n, row, i) => i === index ? n : n + row.filter(Boolean).length, 0)
   if (mode.maxTotalReferences !== undefined && order.length + otherCount > mode.maxTotalReferences) return
   // 只重排已经准入的图。上传序号认当前规范列表，生成图认本方案、本镜、同帧的连线。
+  const identify = (url: string) => options.assets?.identify(url) ?? url
   const byKey = new Map<string | number, ReferenceFill>()
+  const byAsset = new Map<string, ReferenceFill>()
   for (const fill of fills[index]) {
     if (!fill) continue
-    const upload = fill.url ? uploads.indexOf(fill.url) : -1
-    if (upload >= 0) byKey.set(upload, fill)
+    const id = keysByFill.get(fill)
+    if (id && !byAsset.has(id)) byAsset.set(id, fill)
     if (fill.origin.type !== 'edge') continue
     const origin = fill.origin
     const frame = connections.find((connection) => connection.sourceNodeId === origin.sourceNodeId)?.frame
     if (!frame || frame.designId !== meta.storyboardDesignId || frame.shotId !== meta.shotId) continue
     if (frame.frameId) byKey.set(frame.frameId, fill)
   }
+  // 两张画面卡是同一张图时只摆了一格：他排了两次就还是发两次。
+  for (const { frame, assetId, url } of connections) {
+    if (!frame?.frameId || byKey.has(frame.frameId) || frame.designId !== meta.storyboardDesignId || frame.shotId !== meta.shotId) continue
+    const fill = byAsset.get(assetId ?? identify(url ?? ''))
+    if (fill) byKey.set(frame.frameId, fill)
+  }
   // 画面按镜内顺序排在前，同一格里的参考图照原来的先后接在后面。少一张画面就不重排。
-  const pictures = order.map((key) => byKey.get(key))
+  const pictures = order.map(key => {
+    if (typeof key !== 'number') return byKey.get(key)
+    const source = uploads[key]
+    return typeof source === 'string' ? byAsset.get(identify(source.trim())) : undefined
+  })
   if (!pictures.every((fill): fill is ReferenceFill => Boolean(fill))) return
   // 首尾同一张的循环片：同一张图在画面里出现两次就发两次，不去重。
   const sequence = [...pictures, ...fills[index].filter((fill): fill is ReferenceFill => fill !== null && !pictures.includes(fill))]

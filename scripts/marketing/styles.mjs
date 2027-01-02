@@ -133,8 +133,10 @@ a.media-card:hover, .media-card:target { border-color: var(--accent); color: inh
 .card-body { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
 .card-maker { font: var(--type-caption); color: var(--fg-secondary); }
 .card-text { font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; }
+.card-samples { list-style: none; padding: 0; display: grid; gap: var(--space-1); font: var(--type-caption); color: var(--fg-primary); }
+.card-samples li { overflow-wrap: anywhere; }
 .media-card .card-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.card-meta { margin-top: auto; padding-top: var(--space-2); font: var(--type-caption); color: var(--fg-secondary); white-space: pre-line; }
+.card-meta { margin-top: auto; padding-top: var(--space-2); font: var(--type-caption); color: var(--fg-secondary); white-space: pre-line; overflow-wrap: anywhere; }
 .chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chips li, .chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); background: var(--accent-tint); color: var(--accent); font: var(--type-caption); }
 .shot { border: 1px solid var(--border-subtle); border-radius: var(--radius-card); overflow: hidden; background: var(--bg-surface); }

@@ -1,5 +1,5 @@
 import { draftShotIdsOf, operationIdOf, scriptTurn } from './full-walk/brain.mjs'
-import { clickOrFail, waitForVisualQuiescence } from './_assert.mjs'
+import { clickOrFail, expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -88,7 +88,9 @@ export async function generationLockExitJourney(input) {
     proxy.setLimit(5); proxy.rateLimitNextImages(1, { after: 4 })
     // Assets are forwarded normally; discard the first shot reply, including in the paid run.
     proxy.dropNextReplyMatching('@image')
-    await page.locator('[data-storyboard-batch]').click(); await expect(page.locator(dialog)).toBeVisible(); await shot('storyboard-confirm'); await confirm('batch-storyboard')
+    const batchButton = page.locator('[data-storyboard-batch]')
+    const batchProof = await proveProbe(batchButton, 'Batch generate button is present before all shots have results')
+    await batchButton.click(); await expect(page.locator(dialog)).toBeVisible(); await shot('storyboard-confirm'); await confirm('batch-storyboard')
     let batchNodes
     await expect.poll(async () => {
       batchNodes = (await state()).filter(n => n.meta?.storyboardDesignId === design.id)
@@ -121,8 +123,10 @@ export async function generationLockExitJourney(input) {
     await shot('storyboard-all-results'); report.stages.push('storyboard')
     for (const node of bound) assert.equal((await state()).find(n => n.id === node.id)?.status, 'success')
     await expect(page.locator('[data-place-storyboard]')).toBeEnabled()
-    // All shots already have results: the remaining-only batch button is correctly disabled.
-    await expect(page.locator('[data-storyboard-batch]')).toBeDisabled()
+    // All shots already have results: the header primary button switches from remaining-only batch to the next step ("Cut into one").
+    await expectAbsent(batchButton, { provenBy: batchProof, message: 'All shots already have results: batch button is replaced by next-step cut button' })
+    await expect(page.locator('[data-storyboard-next="cut"]')).toBeEnabled()
+    await expect(page.locator('[data-storyboard-next="cut"]')).toContainText(text('agentPanelV4.nextCutHeader'))
 
     await canvas()
     const blank = await findCanvasBlankPoint(page); assert.ok(blank)
