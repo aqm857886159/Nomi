@@ -154,7 +154,7 @@ export async function writeJsonBytesAtomicAsync(
 export async function writeJsonFileAtomicAsync(
   filePath: string,
   value: unknown,
-  options: WriteJsonFileAtomicOptions = {},
+  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => Promise<void> } = {},
 ): Promise<void> {
   return writeJsonBytesAtomicAsync(filePath, serializeJsonBytes(value), options);
 }

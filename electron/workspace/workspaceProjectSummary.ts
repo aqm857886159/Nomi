@@ -29,7 +29,8 @@ async function readManifestOrMigrateLegacyAsync(
   const manifest = await readWorkspaceManifestSnapshotAsync(rootPath);
   if (manifest) return manifest;
   if (hasEverHadManifest(rootPath)) {
-    return readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
+    return await migrateLegacyProjectFolderAsync(rootPath, registered)
+      ?? readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
   }
   return migrateLegacyProjectFolderAsync(rootPath, registered);
 }

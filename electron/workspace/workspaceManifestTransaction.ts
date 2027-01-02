@@ -5,8 +5,8 @@ import path from "node:path";
 
 import { WorkspaceImageWrite, createImageChecks, prepareEmbeddedImages, type ImageChecks } from "./workspaceEmbeddedImages";
 import { assetIdentityOf } from "../assets/assetReferenceIdentity";
-import { publishStagedFile, StagedPublishChangedError, type StagedPublishPhase } from "../assets/publishStagedFile";
-import { createLegacyManifestPublication, legacyJsonFingerprint, type LegacyDraftProof } from "./legacyManifestPublication";
+import { publishStagedFile, StagedPublishChangedError, type StagedPublishPhase, type PublishStagedFileOptions } from "../assets/publishStagedFile";
+import { createLegacyManifestPublication, legacyJsonFingerprint, legacyReservationStamp, type LegacyDraftProof } from "./legacyManifestPublication";
 import { sameFileIdentity } from "../fileIdentity";
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { type WorkspacePublicationKind, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
@@ -31,7 +31,7 @@ export type WorkspaceManifestTransaction = {
   legacyMigration?: LegacyDraftProof;
   exists: (filePath: string) => boolean;
   readJson: (filePath: string) => unknown | null;
-  readLegacyDraft: (filePath: string, proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash">) => unknown | null;
+  readLegacyDraft: (filePath: string, proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash">, expectedHash?: string) => unknown | null;
   replaceJson: (filePath: string, value: unknown) => unknown;
   sync?: {
     settingsRoot: string; rootPath: string; id: string; revision: number;
@@ -111,6 +111,7 @@ type CheckProjectBeforePublish = () => Promise<string | undefined>;
 async function persistJsonBytesAsync(
   lease: WorkspaceManifestLockLease, target: string, bytes: Buffer, checks?: ImageChecks,
   checkProject?: CheckProjectBeforePublish, finalCheck?: (phase: StagedPublishPhase) => Promise<void>,
+  reservation?: PublishStagedFileOptions["reservation"],
 ): Promise<void> {
   await assertWorkspaceManifestLockOwnedAsync(lease);
   const beforeReplace = checks?.active || checkProject || finalCheck ? async (phase: StagedPublishPhase = "beforeClaim") => {
@@ -128,7 +129,7 @@ async function persistJsonBytesAsync(
   if (finalCheck) {
     try {
       await writeJsonBytesAtomicAsync(target, bytes, {
-        publishStaged: async (ready, file) => { await publishStagedFile(ready, file, { beforePublishAsync: beforeReplace }); },
+        publishStaged: async (ready, file) => { await publishStagedFile(ready, file, { beforePublishAsync: beforeReplace, reservation }); },
       });
     } catch (error) {
       if (error instanceof StagedPublishChangedError || (error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("project_binding_stale", { cause: error });
@@ -194,13 +195,18 @@ async function persistFileAsync(
   await assertWorkspaceManifestLockOwnedAsync(lease);
 }
 
-async function preloadJsonCandidate(lease: WorkspaceManifestLockLease, candidatePath: string): Promise<[string, PreloadedJsonEntry]> {
+async function preloadJsonCandidate(lease: WorkspaceManifestLockLease, candidatePath: string, legacyClaim?: string): Promise<[string, PreloadedJsonEntry]> {
   const target = await canonicalTransactionPathAsync(lease, candidatePath);
   let stamp: string;
   try {
-    stamp = workspaceFileStamp(await fs.promises.lstat(target, { bigint: true }));
+    const observed = await fs.promises.lstat(target, { bigint: true });
+    if (legacyClaim !== undefined) {
+      if (legacyReservationStamp(observed) !== legacyClaim) throw new Error("project_binding_stale");
+      return [target, { status: "missing" }];
+    }
+    stamp = workspaceFileStamp(observed);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT" && legacyClaim === undefined) {
       return [target, { status: "missing" }];
     }
     return [target, { status: "error", error }];
@@ -293,7 +299,7 @@ function createTransaction(
   };
 
   const initial = options.preloadedJson?.get(manifestPath);
-  const originalBackup = options.backupTarget && options.preloadedJson?.get(options.backupTarget);
+  const originalBackup = options.backupTarget ? options.preloadedJson?.get(options.backupTarget) : undefined;
   const verifyBackupTarget = async () => {
     // 修复身份或改名不能用旧备份顶掉同步刚带来的主副稿。复用预读的文件戳，不再反序列化整份备份。
     if (!options.backupTarget || !originalBackup || (originalBackup.status === "error" && !originalBackup.stamp)
@@ -325,11 +331,15 @@ function createTransaction(
       } : undefined,
       exists,
       readJson,
-      readLegacyDraft(filePath, proof) {
+      readLegacyDraft(filePath, proof, expectedHash) {
         proof.verifySource();
         const raw = readJson(filePath);
         proof.verifySource();
-        if (raw !== null) this.legacyMigration = { ...proof, sourcePath: filePath, contentHash: legacyJsonFingerprint(raw) };
+        if (raw !== null) {
+          const contentHash = legacyJsonFingerprint(raw);
+          if (expectedHash && contentHash !== expectedHash) throw new Error("project_binding_stale");
+          this.legacyMigration = { ...proof, sourcePath: filePath, contentHash };
+        }
         return raw;
       },
       replaceJson,
@@ -356,8 +366,9 @@ function createTransaction(
         await assertWorkspaceManifestLockOwnedAsync(lease);
         await this.transaction.sync.beforeCommit();
       }
-      const legacy = this.transaction.legacyMigration && createLegacyManifestPublication(
-        this.transaction.legacyMigration, manifestPath, options.backupTarget ?? workspaceProjectBackupFile(lease.canonicalRootPath),
+      const migration = this.transaction.legacyMigration;
+      const legacy = migration && createLegacyManifestPublication(
+        migration, manifestPath, options.backupTarget ?? workspaceProjectBackupFile(lease.canonicalRootPath),
       );
       // 只改名时不能先换备份再发现原件或登记已变。等原始字节与登记都核准后，才依次换备份、正本。
       const rename = this.transaction.sync?.kind === "rename";
@@ -378,9 +389,11 @@ function createTransaction(
           if (sync && operation.bytes !== stagedJsonBytes.get(manifestPath)) continue;
           const publish = (checkProject?: CheckProjectBeforePublish) =>
             persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target), checkProject);
-          if (legacy) {
+          if (legacy && migration) {
+            const reservation = operation.target === manifestPath && (migration.existingClaim || migration.recordClaim)
+              ? { existing: migration.existingClaim, record: migration.recordClaim } : undefined;
             await persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target),
-              undefined, phase => legacy.beforeAsync(operation.target, phase === "beforeRename"));
+              undefined, phase => legacy.beforeAsync(operation.target, phase === "beforeRename"), reservation);
             await legacy.recordAsync(operation.target, operation.bytes);
           } else if (sync && initial?.status === "ok" && initial.original) {
             const { settingsRoot, rootPath, id, revision, kind, retained } = sync;
@@ -445,6 +458,10 @@ function createTransaction(
           await persistFileAsync(lease, operation.target, operation.data, operation.flag, images);
         }
       }
+      if (legacy && migration?.complete) {
+        await assertWorkspaceManifestLockOwnedAsync(lease);
+        await migration.complete();
+      }
     },
   };
 }
@@ -493,16 +510,16 @@ function runTransactionSync<T>(
 async function runTransactionStagedAsync<T>(
   lease: WorkspaceManifestLockLease,
   callback: (transaction: WorkspaceManifestTransaction) => T | WorkspaceImageWrite<T>,
-  beforeRead?: (canonicalRoot: string) => Promise<void>,
+  beforeRead?: (canonicalRoot: string) => Promise<void | { legacyClaim: string }>,
 ): Promise<T> {
   let result: T | undefined;
   let callbackError: unknown;
   let callbackFailed = false;
   try {
-    if (beforeRead) await beforeRead(lease.canonicalRootPath);
+    const readOverride = await beforeRead?.(lease.canonicalRootPath);
     await assertWorkspaceManifestLockOwnedAsync(lease);
     const [manifest, backup] = await Promise.all([
-      preloadJsonCandidate(lease, workspaceProjectFile(lease.canonicalRootPath)),
+      preloadJsonCandidate(lease, workspaceProjectFile(lease.canonicalRootPath), readOverride?.legacyClaim),
       preloadJsonCandidate(lease, workspaceProjectBackupFile(lease.canonicalRootPath)),
     ]);
     const execution = createTransaction(lease, {
@@ -555,7 +572,7 @@ export async function withWorkspaceManifestStagedTransaction<T>(
   actualRootPath: string,
   callback: (transaction: WorkspaceManifestTransaction) => T extends PromiseLike<unknown> ? never : T | WorkspaceImageWrite<T>,
   lockOptions: WorkspaceManifestLockOptions = {},
-  beforeRead?: (canonicalRoot: string) => Promise<void>,
+  beforeRead?: (canonicalRoot: string) => Promise<void | { legacyClaim: string }>,
 ): Promise<T> {
   const canonicalRoot = fs.realpathSync(actualRootPath);
   const limit = stagedTransactionLimits.get(canonicalRoot) ?? pLimit(1);

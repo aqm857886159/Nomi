@@ -10,7 +10,16 @@ export type LegacyDraftProof = {
   verifySource: () => void;
   verifySourceAsync: () => Promise<void>;
   verifyRegistration?: () => Promise<void>;
+  existingClaim?: fs.BigIntStats;
+  recordClaim?: (reserved: fs.BigIntStats) => Promise<void>;
+  complete?: () => Promise<void>;
 };
+
+/** Only an empty regular file with a usable, single directory entry can prove a claim. */
+export function legacyReservationStamp(stat: fs.BigIntStats | undefined) {
+  if (!stat?.isFile() || stat.size !== 0n || stat.nlink !== 1n || !stat.ino || !stat.dev || stat.birthtimeNs <= 0n) return;
+  return `${workspaceFileStamp(stat)}:${stat.birthtimeNs}`;
+}
 
 export function legacyJsonFingerprint(value: unknown): string {
   return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -25,7 +34,11 @@ export function createLegacyManifestPublication(proof: LegacyDraftProof, main: s
     if (legacyJsonFingerprint(raw) !== expected) stale();
   };
   const before = (target: string, mainEntry: fs.BigIntStats | undefined, backupEntry: fs.BigIntStats | undefined, claimed = false) => {
-    if (target === main && !publishedMain && !backupEntry && (claimed || !mainEntry)) return;
+    if (target === main && !publishedMain && !backupEntry) {
+      if (proof.existingClaim
+        ? legacyReservationStamp(mainEntry) === legacyReservationStamp(proof.existingClaim)
+        : claimed || !mainEntry) return;
+    }
     if (target !== backup || !publishedMain || (!claimed && backupEntry) || stamp(mainEntry) !== publishedMain.stamp) stale();
   };
   const verifyMain = (raw: unknown, observed: string | undefined) => {

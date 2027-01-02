@@ -488,7 +488,7 @@ export function withWorkspaceManifestStagedMutation<T>(
   callback: (context: WorkspaceManifestMutationContext) => T extends PromiseLike<unknown> ? never : T | WorkspaceImageWrite<T>,
   lockOptions: WorkspaceManifestLockOptions = {},
   mutationOptions: WorkspaceManifestMutationOptions = {},
-  beforeRead?: (canonicalRoot: string) => Promise<void>,
+  beforeRead?: (canonicalRoot: string) => Promise<void | { legacyClaim: string }>,
 ): Promise<T> {
   return withWorkspaceManifestStagedTransaction<T>(
     rootPath,

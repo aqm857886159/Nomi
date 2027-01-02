@@ -30,6 +30,8 @@ export type PublishStagedFileOptions = Readonly<{
   beforePublishAsync?: (phase: StagedPublishPhase) => Promise<void>;
   /** 改名落盘后复核目标仍是同一份已校验文件（仅非 keepStaged 路径）。 */
   verifyTarget?: VerifyStagedFile;
+  /** Only a caller that verified its durable claim may supply an existing reservation. */
+  reservation?: { existing?: fs.BigIntStats; record?: (reserved: fs.BigIntStats) => Promise<void> };
   /** 暂存件仍需留在原位（如外部子进程清理失败可能重开它）：先拷出同目录副本再原子发布。 */
   keepStaged?: boolean;
 }>;
@@ -70,13 +72,24 @@ async function claimAndRename(
   beforePublish?: () => void,
   verifyTarget?: VerifyStagedFile,
   beforePublishAsync?: PublishStagedFileOptions["beforePublishAsync"],
+  reservation?: PublishStagedFileOptions["reservation"],
 ): Promise<fs.BigIntStats> {
   beforePublish?.();
   if (beforePublishAsync) await beforePublishAsync("beforeClaim");
-  const claim = await fs.promises.open(target, "wx");
-  const reserved = await claim.stat({ bigint: true }).finally(() => claim.close());
-  let owned: fs.BigIntStats | undefined = reserved;
+  const reserved = reservation?.existing ?? await fs.promises.open(target, "wx").then(claim =>
+    claim.stat({ bigint: true }).finally(() => claim.close()));
+  if (!reserved || (reservation?.existing && (reserved.size !== 0n || !sameScratchFile(reserved, await lstatOrUndefined(target))))) {
+    throw eexistError(target);
+  }
+  let owned: fs.BigIntStats | undefined = reservation?.existing ? undefined : reserved;
+  let expectedReservation = reserved;
   try {
+    if (!reservation?.existing && reservation?.record) {
+      const observed = await lstatOrUndefined(target);
+      if (!observed || reserved.size !== 0n || !sameScratchFile(reserved, observed)) throw eexistError(target);
+      expectedReservation = observed;
+      await reservation.record(observed);
+    }
     // exFAT 跨目录改名时文件编号可能改变。始终拿住同一个源句柄，
     // 改名前后分别拿它核对所在路径，不用相同字节或相同时间猜测身份。
     const { file: held, stat: before } = await retryOnSharingViolationAsync(() => openAssetSource(sourcePath));
@@ -85,7 +98,11 @@ async function claimAndRename(
         beforePublish?.();
         if (beforePublishAsync) await beforePublishAsync("beforeRename");
         if (!sameScratchFile(before, await lstatOrUndefined(sourcePath))) throw new StagedPublishChangedError("Staged file changed");
-        if (reserved.size !== 0n || !sameScratchFile(reserved, await lstatOrUndefined(target))) throw eexistError(target);
+        const observed = await lstatOrUndefined(target);
+        if (expectedReservation.size !== 0n || !sameScratchFile(expectedReservation, observed)
+          || (reservation && (observed?.ctimeNs !== expectedReservation.ctimeNs || observed.nlink !== expectedReservation.nlink))) {
+          throw eexistError(target);
+        }
         await renameOnce(sourcePath, target);
       });
       // 改名已成，不能把随后的读取失败当成改名失败重做，也不能再用占位的编号清理。
@@ -113,9 +130,9 @@ export async function publishStagedFile(
   target: string,
   options: PublishStagedFileOptions = {},
 ): Promise<fs.BigIntStats> {
-  const { beforePublish, beforePublishAsync, verifyTarget, keepStaged } = options;
+  const { beforePublish, beforePublishAsync, verifyTarget, keepStaged, reservation } = options;
   if (!keepStaged) {
-    return claimAndRename(stagedPath, target, beforePublish, verifyTarget, beforePublishAsync);
+    return claimAndRename(stagedPath, target, beforePublish, verifyTarget, beforePublishAsync, reservation);
   }
   beforePublish?.();
   if (beforePublishAsync) await beforePublishAsync("beforeClaim");

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { lstatIfPresent, lstatIfPresentAsync } from "../fileIdentity";
 import { readJsonFile } from "../jsonFile";
+import { legacyJsonFingerprint } from "./legacyManifestPublication";
 import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
@@ -109,15 +110,26 @@ function legacyRecord(rootPath: string, raw: unknown, instance: string, projectI
 
 /** 手选文件夹或检查已登记项目的只读快照。移出标记只阻后台发现，不阻用户手选过的旧稿。 */
 export async function readLegacyProjectSnapshot(rootPath: string, projectId?: string) {
+  return (await readDraftSnapshot(rootPath, projectId, legacyDraftInstanceAsync))?.summary ?? null;
+}
+
+/** The source is read-only even when a modern path exists; only the migration owner can authorize using it. */
+export async function readLegacyMigrationSource(rootPath: string, projectId: string) {
+  const snapshot = await readDraftSnapshot(rootPath, projectId, legacyDraftSourceInstanceAsync);
+  return snapshot && { ...snapshot.summary, sourceHash: legacyJsonFingerprint(snapshot.raw) };
+}
+
+async function readDraftSnapshot(rootPath: string, projectId: string | undefined, instanceOf: typeof legacyDraftInstanceAsync) {
   try {
-    const instance = await legacyDraftInstanceAsync(rootPath);
+    const instance = await instanceOf(rootPath);
     if (!instance) return null;
     const bytes = await fs.promises.readFile(legacyProjectFile(rootPath));
-    if (await legacyDraftInstanceAsync(rootPath) !== instance) return null;
-    const record = legacyRecord(rootPath, JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), instance, projectId);
+    if (await instanceOf(rootPath) !== instance) return null;
+    const raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const record = legacyRecord(rootPath, raw, instance, projectId);
     if (!record) return null;
     const { payload: _payload, ...summary } = record;
-    return summary;
+    return { summary, raw };
   } catch {
     return null;
   }

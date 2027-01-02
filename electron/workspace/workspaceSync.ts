@@ -124,6 +124,10 @@ export async function inspectWorkspaceSync(
 // Dropbox、OneDrive 和 Syncthing 的名字只用于缩小候选范围。备份、坏件和其他域的原件不在其中。
 const sideCopy = /^project(?: \([^)]+\)|-[^.]+|\.sync-conflict-[^.]+)\.json$/i;
 const retained = /^project\.original-sync-([a-f0-9]{64})\.json$/;
+export function isWorkspaceConflictFile(name: string): boolean {
+  return sideCopy.test(name) || retained.test(name);
+}
+
 export const workspaceFingerprint = (bytes: Buffer) => crypto.createHash("sha256").update(bytes).digest("hex");
 
 type Candidate = { key: string; bytes: Buffer; raw: unknown };
@@ -148,7 +152,7 @@ export async function* workspaceConflictCopies(
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     const original = retained.exec(entry.name)?.[1];
-    if (original ? options.sidesOnly || (options.key && original !== options.key) : !sideCopy.test(entry.name)) continue;
+    if (!isWorkspaceConflictFile(entry.name) || (original && (options.sidesOnly || (options.key && original !== options.key)))) continue;
     try {
       const file = await fsp.realpath(path.join(dir, entry.name));
       if (path.dirname(file) !== dir) continue;

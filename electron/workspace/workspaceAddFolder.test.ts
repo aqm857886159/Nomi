@@ -19,6 +19,7 @@ import { registerOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSou
 import { legacyDraftInstance, legacyProjectFile, removedFromLibraryMarkerPath } from "./legacyProjectSnapshot";
 import { createWorkspacePicker } from "./workspaceIpc";
 import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
+import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { prepareOpenedWorkspaceIdentity } from "./workspaceProjectIdentity";
@@ -464,7 +465,7 @@ describe("老工程本身选得进来", () => {
     expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
     expect(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
     expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(false);
-    expect(fs.existsSync(path.join(deps.settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    expect(await readWorkspaceSyncBaselineAsync(deps.settingsRoot, draft.id, folder)).toBeNull();
   });
 
   it("加进来时一个字节不动，点开以后才补上备份和身份", async () => {

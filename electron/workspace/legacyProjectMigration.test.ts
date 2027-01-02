@@ -18,6 +18,7 @@ import {
 import { bindWorkspaceLocation } from "./workspaceRegistry";
 import { diagnoseWorkspaceProject, readWorkspaceProjectAsync, recoverWorkspaceProject } from "./workspaceRepository";
 import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
+import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { initializeWorkspace, readWorkspaceManifest, withWorkspaceManifestMutationSync } from "./workspaceManifest";
 import { workspaceAssetsGeneratedDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 
@@ -162,7 +163,7 @@ describe("migrateLegacyProjectFolderAsync", () => {
     expect(fs.readFileSync(legacyProjectFile(root), "utf8")).toBe(newer);
     expect(fs.existsSync(main)).toBe(false);
     const leftoverBackup = fs.existsSync(backup);
-    expect(fs.existsSync(path.join(settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    expect(await readWorkspaceSyncBaselineAsync(settingsRoot, draft.id, root)).toBeNull();
 
     // 从真实打开和诊断入口重试。如果它给出唯一显式恢复，模拟创作者按下确认。
     let reopened = await readWorkspaceProjectAsync(draft.id, deps).catch(() => null);
@@ -198,7 +199,7 @@ describe("migrateLegacyProjectFolderAsync", () => {
     expect(failed).toBe(true);
     expect(fs.readFileSync(legacyProjectFile(root))).toEqual(original);
     expect(fs.existsSync(backup)).toBe(false);
-    expect(fs.existsSync(path.join(settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    expect(await readWorkspaceSyncBaselineAsync(settingsRoot, draft.id, root)).toBeNull();
     expect(JSON.parse(fs.readFileSync(main, "utf8"))).toMatchObject({ revision: 2, payload: draft.payload });
     expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ revision: 2, payload: draft.payload });
     await ensureWorkspaceProjectIdentity(root, { settingsRoot });
@@ -237,7 +238,7 @@ describe("migrateLegacyProjectFolderAsync", () => {
     expect(fs.readFileSync(legacyProjectFile(folder))).toEqual(original);
     expect(fs.readFileSync(main, "utf8")).toBe(newer);
     expect(fs.readFileSync(backup, "utf8")).toBe(newer);
-    expect(fs.existsSync(path.join(deps.settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    expect(await readWorkspaceSyncBaselineAsync(deps.settingsRoot, draft.id, folder)).toBeNull();
     expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
   });
 
@@ -289,7 +290,7 @@ describe("migrateLegacyProjectFolderAsync", () => {
     expect(observedClaim).toBe(phase === "after claim");
     expect(fs.readFileSync(legacyProjectFile(folder))).toEqual(original);
     expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(false);
-    expect(fs.existsSync(path.join(settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    expect(await readWorkspaceSyncBaselineAsync(settingsRoot, draft.id, folder)).toBeNull();
     expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
   });
 

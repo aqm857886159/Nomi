@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -5,10 +6,15 @@ import { ensureWorkspaceFoldersAsync } from "./workspaceManifestInit";
 import { ensureWorkspaceFolders, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths } from "./workspaceRegistry";
-import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, openedWorkspaceDirectoryInstance, readLegacyMigrationReceipt, writeLegacyMigrationReceipt,
+  type LegacyMigrationReceipt, type WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
-import type { LegacyDraftProof } from "./legacyManifestPublication";
-import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstanceAsync, legacyDraftSourceInstance, legacyDraftSourceInstanceAsync, legacyProjectFile, readLegacyProjectSnapshot, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
+import { legacyReservationStamp, type LegacyDraftProof } from "./legacyManifestPublication";
+import { lstatIfPresentAsync } from "../fileIdentity";
+import { isDeepStrictEqual } from "node:util";
+import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { isWorkspaceConflictFile } from "./workspaceSync";
+import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstanceAsync, legacyDraftSourceInstance, legacyDraftSourceInstanceAsync, legacyProjectFile, readLegacyMigrationSource, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
 
 export { hasEverHadManifest, isLegacyProjectSuppressed, legacyProjectFile } from "./legacyProjectSnapshot";
 
@@ -74,10 +80,10 @@ function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecord
 }
 
 /** 旧稿变成清单只有这一处。锁内判断其他写者是否已放好清单。首次迁移以完整正本发表为提交点，随后同事务补备；提交前不能留下会挡住较新根稿的旧备份。 */
-function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext, proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash">, projectId?: string): WorkspaceProjectRecordV2 | null {
+function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext, proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash">, projectId?: string, sourceHash?: string): WorkspaceProjectRecordV2 | null {
   if (context.current) return context.current;
-  if (hasEverHadManifest(context.canonicalRootPath)) return null;
-  const raw = context.readLegacyDraft(legacyProjectFile(context.canonicalRootPath), proof);
+  if (!proof.existingClaim && hasEverHadManifest(context.canonicalRootPath)) return null;
+  const raw = context.readLegacyDraft(legacyProjectFile(context.canonicalRootPath), proof, sourceHash);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   // 先认登记里的编号，再准许发布暂存的旧稿和内嵌媒体。
   if (projectId !== undefined && (!("id" in raw) || raw.id !== projectId)) throw new Error("project_binding_stale");
@@ -102,62 +108,151 @@ type LegacyOpenTarget = { settingsRoot: string; projectId: string; instance?: st
 
 type LegacyRenameTarget = LegacyOpenTarget & { expectedName: string; expectedInstance: string };
 
+async function hasOtherModernCopy(main: string) {
+  const names = await fsp.readdir(path.dirname(main)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return [] as string[];
+  });
+  return names.some(name => isWorkspaceConflictFile(name) || /^project\.(?:original|corrupt)-.+\.json$/i.test(name));
+}
+
+function staleMigration(): never {
+  throw new Error("project_binding_stale");
+}
+
+async function prepareRegisteredMigration(rootPath: string, target: LegacyOpenTarget | LegacyRenameTarget) {
+  const canonical = await fsp.realpath(rootPath);
+  const main = workspaceProjectFile(canonical);
+  const backup = workspaceProjectBackupFile(canonical);
+  const existingClaim = await lstatIfPresentAsync(main);
+  const stamp = legacyReservationStamp(existingClaim);
+  if ((existingClaim && !stamp) || await lstatIfPresentAsync(backup)) return null;
+  const prior = await readLegacyMigrationReceipt(target.settingsRoot, target.projectId);
+  if (prior === undefined) return null;
+  if (existingClaim && (!prior?.claim || prior.claim.stamp !== stamp)) return null;
+  const source = await readLegacyMigrationSource(rootPath, target.projectId);
+  if (!source) return null;
+  const expected = "expectedInstance" in target ? target.expectedInstance : source.nativeDirectoryInstance;
+  if (expected !== source.nativeDirectoryInstance) return null;
+
+  let receipt: LegacyMigrationReceipt = { rootPath, draftInstance: expected, draftHash: source.sourceHash, attempt: crypto.randomUUID() };
+  if (existingClaim) {
+    if (!prior?.claim || prior.rootPath !== rootPath || prior.draftInstance !== expected || prior.draftHash !== source.sourceHash
+      || prior.claim.directory !== await openedWorkspaceDirectoryInstance(rootPath) || await hasOtherModernCopy(main)) return null;
+    receipt = prior;
+  }
+
+  const verifySource = () => {
+    if (legacyDraftSourceInstance(rootPath) !== expected
+      || (target.instance && nativeDirectoryInstance(rootPath) !== target.instance)) staleMigration();
+  };
+  const verifySourceAsync = async () => {
+    if (await legacyDraftSourceInstanceAsync(rootPath) !== expected
+      || (target.instance && await nativeDirectoryInstanceAsync(rootPath) !== target.instance)) staleMigration();
+  };
+  const verifyLocation = async () => {
+    if (await findRegisteredWorkspaceRootAsync(target.settingsRoot, target.projectId, target.instance) !== rootPath
+      || await fsp.realpath(rootPath) !== canonical) staleMigration();
+  };
+  const verifyRegistration = async () => {
+    await verifyLocation();
+    if (!isDeepStrictEqual(await readLegacyMigrationReceipt(target.settingsRoot, target.projectId), receipt)) staleMigration();
+    if (existingClaim && receipt.claim?.directory !== await openedWorkspaceDirectoryInstance(rootPath)) staleMigration();
+    if (await hasOtherModernCopy(main)) staleMigration();
+  };
+  const verifyUnpublished = async () => {
+    if (await lstatIfPresentAsync(backup)) staleMigration();
+    const mainEntry = await lstatIfPresentAsync(main);
+    if (existingClaim ? legacyReservationStamp(mainEntry) !== receipt.claim?.stamp : mainEntry) staleMigration();
+  };
+
+  if (!existingClaim) {
+    await verifyLocation();
+    await verifySourceAsync();
+    if (await lstatIfPresentAsync(main) || await lstatIfPresentAsync(backup) || await hasOtherModernCopy(main)) return null;
+    // The manifest lock itself may create .nomi. Persist the start before taking it.
+    if (!await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, prior, { receipt })) staleMigration();
+  }
+  return {
+    expected,
+    proof: {
+      existingClaim,
+      verifySource,
+      verifySourceAsync,
+      verifyRegistration,
+      async recordClaim(reserved: fs.BigIntStats) {
+        await verifyRegistration();
+        await verifySourceAsync();
+        const stamp = legacyReservationStamp(reserved);
+        const directory = await openedWorkspaceDirectoryInstance(rootPath);
+        // If the filesystem cannot identify the reservation, keep ordinary migration available.
+        if (!stamp || !directory) return;
+        const updated = { ...receipt, claim: { stamp, directory } };
+        if (!await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { receipt: updated })) staleMigration();
+        receipt = updated;
+      },
+    } satisfies Omit<LegacyDraftProof, "sourcePath" | "contentHash">,
+    async beforeRead(lockedRoot: string) {
+      await verifyRegistration();
+      await verifySourceAsync();
+      if (lockedRoot !== canonical) staleMigration();
+      await verifyUnpublished();
+      return existingClaim && receipt.claim ? { legacyClaim: receipt.claim.stamp } : undefined;
+    },
+    async beforeCommit() {
+      await verifyRegistration();
+      await verifySourceAsync();
+      await verifyUnpublished();
+      await ensureWorkspaceFoldersAsync(canonical);
+      await verifySourceAsync();
+    },
+    async finish(baseline: WorkspaceSyncBaseline) {
+      await verifyRegistration();
+      // A completed pair remains openable even when the final bookkeeping write fails.
+      await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { finished: baseline });
+    },
+    sourceHash: source.sourceHash,
+  };
+}
+
 export async function migrateLegacyProjectFolderAsync(rootPath: string, target?: LegacyOpenTarget | LegacyRenameTarget): Promise<(WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string }) | null> {
   if (!hasDraftToMigrate(rootPath, !!target)) return null;
   const rename = target && "expectedName" in target ? target : undefined;
-  // 首次打开之前先读旧稿的身份。已有新版凭据、文件换成别人的或登记不可读时，不再迁移根目录的旧稿。
-  const draft = target ? await readLegacyProjectSnapshot(rootPath, target.projectId) : undefined;
-  if (target && (!draft || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) return null;
-  const expected = rename?.expectedInstance ?? draft?.nativeDirectoryInstance ?? await legacyDraftInstanceAsync(rootPath);
-  const verifyDraft = () => {
-    if (!expected || legacyDraftSourceInstance(rootPath) !== expected || (target?.instance && nativeDirectoryInstance(rootPath) !== target.instance)) {
-      throw new Error("project_binding_stale");
+  const registered = target ? await prepareRegisteredMigration(rootPath, target) : undefined;
+  if (target && !registered) return null;
+  const expected = registered?.expected ?? await legacyDraftInstanceAsync(rootPath);
+  const verifySource = () => {
+    if (!expected || legacyDraftSourceInstance(rootPath) !== expected) staleMigration();
+  };
+  const verifySourceAsync = async () => {
+    if (!expected || await legacyDraftSourceInstanceAsync(rootPath) !== expected) staleMigration();
+  };
+  return withWorkspaceManifestStagedMutation(rootPath, (context) => {
+    const proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash"> = registered
+      ? { ...registered.proof } : { verifySource, verifySourceAsync };
+    let completedBaseline: WorkspaceSyncBaseline | undefined;
+    if (registered) {
+      registered.proof.verifySource();
+      proof.complete = async () => {
+        if (!completedBaseline) staleMigration();
+        await registered.finish(completedBaseline);
+      };
     }
-  };
-  const verifyDraftAsync = async () => {
-    if (!expected || await legacyDraftSourceInstanceAsync(rootPath) !== expected
-      || (target?.instance && await nativeDirectoryInstanceAsync(rootPath) !== target.instance)) throw new Error("project_binding_stale");
-  };
-  const verifyRegistration = async () => {
-    if (target && (await findRegisteredWorkspaceRootAsync(target.settingsRoot, target.projectId, target.instance) !== rootPath
-      || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) throw new Error("project_binding_stale");
-  };
-  let lockedRoot: string | undefined;
-  const beforeRead = async (canonicalRoot: string) => {
-    await verifyRegistration();
-    await verifyDraftAsync();
-    if (await fsp.realpath(rootPath) !== canonicalRoot || hasEverHadManifest(canonicalRoot)) {
-      throw new Error("project_binding_stale");
-    }
-    lockedRoot = canonicalRoot;
-  };
-  const beforeCommit = async () => {
-    await verifyRegistration();
-    await verifyDraftAsync();
-    // 此时还没有发布任何文件，包括迁入的媒体。
-    if (!lockedRoot) throw new Error("project_binding_stale");
-    await ensureWorkspaceFoldersAsync(lockedRoot);
-    await verifyDraftAsync();
-  };
-  if (target) await verifyDraftAsync();
-  const migrated = await withWorkspaceManifestStagedMutation(rootPath, (context) => {
-    if (target && hasEverHadManifest(context.canonicalRootPath)) throw new Error("project_binding_stale");
-    if (target) verifyDraft();
-    const record = applyLegacyMigration(rootPath, context, { verifySource: verifyDraft, verifySourceAsync: verifyDraftAsync, verifyRegistration }, target?.projectId);
-    if (!record || context.current) return { record };
+    const record = applyLegacyMigration(rootPath, context, proof, target?.projectId, registered?.sourceHash);
+    if (!record || context.current) return record;
     if (!target) ensureWorkspaceFolders(context.canonicalRootPath);
     const nativeInstance = nativeDirectoryInstance(rootPath);
     const contentHash = context.manifestContentHash();
     if (rename && (!contentHash || !nativeInstance || record.id !== rename.projectId || record.name !== rename.expectedName)) {
-      throw new Error("project_binding_stale");
+      staleMigration();
     }
-    return { record: { ...record, nativeDirectoryInstance: nativeInstance ?? nativeDirectoryInstance(context.canonicalRootPath) }, baseline: contentHash && { rootPath, revision: record.revision, contentHash, nativeInstance } };
-  }, {}, target ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit } } : {}, target ? beforeRead : undefined).catch(unreadableDraftIsNoDraft);
-  // 明确打开或改名完成旧稿首次迁移，当次发布的主清单就是第一份同步凭据。
-  if (target && migrated?.baseline && migrated.record) {
-    await writeWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, migrated.baseline, { created: true });
-  }
-  return migrated?.record ?? null;
+    if (registered && contentHash) {
+      completedBaseline = { rootPath, revision: record.revision, contentHash, ...(nativeInstance && { nativeInstance }) };
+    }
+    return { ...record, nativeDirectoryInstance: nativeInstance ?? nativeDirectoryInstance(context.canonicalRootPath) };
+  }, {},
+  target && registered ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit: registered.beforeCommit } } : {},
+  registered?.beforeRead).catch(unreadableDraftIsNoDraft);
 }
 
 export type LegacyDiscoveryOptions = {
