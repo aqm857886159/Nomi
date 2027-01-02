@@ -4,7 +4,7 @@
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-visual-feedback.walk.mjs [--out <截图目录>]
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
-import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectOverlayReachable, expectVisible, proveProbe } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { longTimeline, shotClipId } from './_longTimeline.mjs'
 import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
