@@ -52,6 +52,7 @@ export type WorkspaceManifestMutationContext = {
   currentRaw: Readonly<Record<string, unknown>> | null;
   currentBackup: WorkspaceProjectRecordV2 | null;
   currentBackupRaw: Readonly<Record<string, unknown>> | null;
+  backupDamaged: boolean;
   readLegacyDraft: WorkspaceManifestTransaction["readLegacyDraft"];
   replaceBackup: (record: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
   replace: (next: WorkspaceProjectRecordV2 | Record<string, unknown>, images?: PreparedImages) => WorkspaceProjectRecordV2;
@@ -61,6 +62,7 @@ export type WorkspaceManifestMutationContext = {
 export type WorkspaceManifestMutationOptions = {
   /** 仅显式迁移已打开的旧清单。一般写入只处理 replace 的新内容，空操作不改原件。 */
   migrateCurrent?: boolean;
+  allowDamagedBackup?: boolean;
   localizeEmbeddedMedia?: boolean;
   sync?: Omit<NonNullable<WorkspaceManifestTransaction["sync"]>, "id" | "revision">;
 };
@@ -230,6 +232,24 @@ function pairIdentity(main: Record<string, unknown> | null, backup: Record<strin
   return { problem: null, identity: primary.state === "complete" ? primary : secondary };
 }
 
+/** 损坏的备份仍可能带有能辨认的另一份项目身份，打开时也必须挡住。 */
+function ignoreDamagedBackup(main: Record<string, unknown>, backup: Record<string, unknown> | null): boolean {
+  if (backup && recoveryProjectIdDiffers(backup, String(main.id))) return false;
+  const primary = manifestIdentity(main);
+  const secondary = manifestIdentity(backup);
+  return secondary.state === "none"
+    || (secondary.state === "complete" && primary.state === "complete" && sameCompleteIdentity(primary, secondary));
+}
+
+function parseSnapshotJson(bytes: Buffer): Record<string, unknown> | null {
+  try {
+    return toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return null;
+  }
+}
+
 function assertCandidateIdentity(
   candidate: Record<string, unknown>,
   authoritativeIdentity: ManifestIdentity,
@@ -316,12 +336,29 @@ function createMutationContext(
     "Workspace manifest",
     "Workspace project identity is only partially present",
   );
-  const backupBaseline = readStoredState(
-    transaction,
-    workspaceProjectBackupFile(transaction.canonicalRootPath),
-    "Workspace project backup",
-    "Workspace project backup identity is only partially present",
-  );
+  const backupPath = workspaceProjectBackupFile(transaction.canonicalRootPath);
+  let backupDamaged = false;
+  const backupBaseline = (() => {
+    const main = rawMainBaseline?.raw ?? null;
+    if (options.allowDamagedBackup && isValidMainManifest(main)) {
+      let backup: unknown;
+      try {
+        backup = transaction.readJson(backupPath);
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        backupDamaged = true;
+        return null;
+      }
+      const raw = toProjectRecordObject(backup);
+      if (isValidMainManifest(raw)) return { raw, record: normalizeWorkspaceProjectRecord(raw) };
+      if (!ignoreDamagedBackup(main, raw)) {
+        throw new WorkspaceProjectIdentityUnavailableError("Workspace project and damaged backup identities do not match");
+      }
+      backupDamaged = backup !== null || transaction.originalBackupPresent === true;
+      return null;
+    }
+    return readStoredState(transaction, backupPath, "Workspace project backup", "Workspace project backup identity is only partially present");
+  })();
   const pair = pairIdentity(rawMainBaseline?.raw ?? null, backupBaseline?.raw ?? null);
   if (pair.problem) throw new WorkspaceProjectIdentityUnavailableError("Workspace project and backup identities do not match");
   const baselineIdentity = pair.identity;
@@ -367,6 +404,7 @@ function createMutationContext(
     currentRaw: mainRawBaseline,
     currentBackup: frozenBackup,
     currentBackupRaw: backupRawBaseline,
+    backupDamaged,
     readLegacyDraft(filePath, proof) {
       const raw = transaction.readLegacyDraft(filePath, proof);
       // 只给新主备本地化内容，不回写根目录的旧稿。
@@ -525,6 +563,7 @@ export async function readWorkspaceManifestAsync(rootPath: string, media?: {
       const original = transaction.originalManifest;
       const { current } = createMutationContext(transaction, {
         migrateCurrent: !media || !!original && media.accepts(original.contentHash, original.revision),
+        allowDamagedBackup: !!media,
       });
       if (media && current && transaction.writtenContentHash(transaction.manifestPath)) {
         if (current.id !== media.projectId) throw new WorkspaceProjectIdentityUnavailableError("Media project changed");
@@ -597,7 +636,9 @@ function snapshotFromRawManifest(
   purpose: "open" | "library" = "open",
 ): WorkspaceProjectRecordV2 | null {
   if (!rawRecord) return null;
-  const pair = inspectManifestPair(rawRecord, backup);
+  const usableBackup = purpose === "open" && backup && isValidMainManifest(rawRecord)
+    && !isValidMainManifest(backup.raw) && ignoreDamagedBackup(rawRecord, backup.raw) ? null : backup;
+  const pair = inspectManifestPair(rawRecord, usableBackup);
   if (pair.problem) {
     // 身份冲突要置灰。清单损坏则保留登记卡，点开才有机会从备份恢复。
     if (purpose === "library" && pair.identityConflict) throw new WorkspaceProjectIdentityUnavailableError(pair.problem);
@@ -634,8 +675,7 @@ export function createWorkspaceManifestSnapshotReader(rootPath: string) {
       const backup = readManifestBytes(workspaceProjectBackupFile(root));
       if (!main) return null;
       if (backup && last?.main.equals(main) && last.backup.equals(backup)) return last.record;
-      const raw = (bytes: Buffer) => toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
-      const record = snapshotFromRawManifest(raw(main), backup && { raw: raw(backup) });
+      const record = snapshotFromRawManifest(parseSnapshotJson(main), backup && { raw: parseSnapshotJson(backup) });
       if (record && backup) last = { main, backup, record };
       return record;
     } catch (error) {
@@ -662,7 +702,7 @@ export async function readWorkspaceManifestSnapshotAsync(
     const backup =
       backupFile === null
         ? null
-        : { raw: toProjectRecordObject(JSON.parse(await retryOnSharingViolationAsync(() => fsp.readFile(backupFile, "utf8")))) };
+        : { raw: parseSnapshotJson(await retryOnSharingViolationAsync(() => fsp.readFile(backupFile))) };
     // 恢复位置不能补写项目或猜测备份。对读取到的同一对文件同时判身份与可读快照。
     if (proof?.requireSettledIdentity && !settledManifestIdentity(rawRecord, backup?.raw ?? null)) return null;
     return snapshotFromRawManifest(rawRecord, backup, options === "library" ? "library" : "open");

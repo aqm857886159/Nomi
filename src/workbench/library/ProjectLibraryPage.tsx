@@ -144,14 +144,15 @@ export default function ProjectLibraryPage({
   const openProject = React.useCallback((projectId: string): void => {
     const attempt = ++openAttempt.current
     setOpenCheckFailedId(null)
+    const workspace = getDesktopBridge()?.workspace
+    const canChooseCopy = Boolean(workspace?.syncOpenConflict)
     const cached = syncInspectionByProject[projectId]
-    if (cached && syncStatusBlocksOpen(cached.status)) {
+    if (cached && syncStatusBlocksOpen(cached, canChooseCopy)) {
       setOpenSyncProjectId(projectId)
       return
     }
     // 角标只代表上次检查。加入后正本还可能变化，点卡只读复核，不替用户采纳。
     // 清单读不下去的卡仍由打开流程提供备份恢复。
-    const workspace = getDesktopBridge()?.workspace
     const project = projects.find((item) => item.id === projectId)
     if (project?.rootPath && workspace && (!cached || workspace.syncInspect)) {
       const check = workspace.syncInspect
@@ -169,7 +170,7 @@ export default function ProjectLibraryPage({
         }
         // 后台可能在点卡检查期间先发现分叉。未知不能撤掉它，也不能留下就绪徽标。
         const current = librarySyncInspect.snapshot()[projectId]
-        if (current && syncStatusBlocksOpen(current.status)) {
+        if (current && syncStatusBlocksOpen(current, canChooseCopy)) {
           setOpenSyncProjectId(projectId)
           return
         }
@@ -193,7 +194,7 @@ export default function ProjectLibraryPage({
           return
         }
         librarySyncInspect.set(project, inspection)
-        if (syncStatusBlocksOpen(inspection.status)) setOpenSyncProjectId(projectId)
+        if (syncStatusBlocksOpen(inspection, canChooseCopy)) setOpenSyncProjectId(projectId)
         else onOpenProject(projectId)
       }).catch(() => {
         if (attempt === openAttempt.current) setOpenCheckFailedId(projectId)

@@ -7,7 +7,7 @@ import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepa
 import { hasEverHadManifest, readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
 import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
-import { canMigrateWorkspaceMedia, hasWorkspaceReadTarget, nativeDirectoryInstanceAsync, readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
+import { canMigrateWorkspaceMedia, hasWorkspaceReadTarget, nativeDirectoryInstanceAsync, openedWorkspaceDirectoryInstance, readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
 import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
 import { workspaceNomiDirAsync } from "./workspacePaths";
 import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
@@ -55,13 +55,14 @@ export async function readWorkspaceProjectAsync(
     throw error;
   }
   instance ??= await nativeDirectoryInstanceAsync(rootPath);
+  const openedBefore = instance ?? await openedWorkspaceDirectoryInstance(rootPath);
   const manifest = await readManifestOrMigrateLegacyAsync(rootPath, { settingsRoot: deps.settingsRoot, projectId, instance });
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  const opened = verifiedOpenedInstance(instance, manifest.nativeDirectoryInstance);
+  const opened = verifiedOpenedInstance(openedBefore, manifest.nativeDirectoryInstance);
   const record = openedRecord(manifest, rootPath, phase);
-  return openedInDirectory(record, opened, opened && await nativeDirectoryInstanceAsync(rootPath));
+  return openedInDirectory(record, opened, opened && await openedWorkspaceDirectoryInstance(rootPath));
 }
 
 // 仅本次展示的目录凭据，不进入清单、备份或位置表。

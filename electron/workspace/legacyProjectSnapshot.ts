@@ -4,7 +4,6 @@ import path from "node:path";
 import { lstatIfPresent, lstatIfPresentAsync } from "../fileIdentity";
 import { readJsonFile } from "../jsonFile";
 import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { canonicalWorkspaceRoot } from "./workspaceManifestLock";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 const LEGACY_PROJECT_FILE = "project.json";
@@ -70,9 +69,8 @@ function draftStamp(root: fs.BigIntStats | undefined, draft: fs.BigIntStats | un
 /** 迁移期间只认目录实体与源稿，不受本次刚发布备份的影响。 */
 export function legacyDraftSourceInstance(rootPath: string): string | undefined {
   try {
-    const entry = lstatIfPresent(rootPath);
-    // 整目录链接沿用清单锁的真实目录校验；旧稿文件自身仍不能是链接。
-    const root = entry?.isSymbolicLink() ? lstatIfPresent(canonicalWorkspaceRoot(rootPath)) : entry;
+    // 与异步读取使用同一种 stat；整目录链接认目标实体，旧稿文件自身仍不能是链接。
+    const root = fs.statSync(rootPath, { bigint: true });
     return draftStamp(root, lstatIfPresent(legacyProjectFile(rootPath)));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;

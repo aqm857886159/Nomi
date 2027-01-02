@@ -329,6 +329,30 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(document.querySelector('[data-sync-popover]')).not.toBeNull()
   })
 
+  it('requires the existing copy chooser when a live check finds copies of the adopted version', async () => {
+    const project = makeProject('x')
+    state.projects = [project]
+    state.inspections = { x: { status: 'ready' } }
+    const conflictId = 'a'.repeat(64)
+    const ready = { status: 'ready', syncConflictIds: [conflictId] }
+    const syncInspect = vi.fn().mockResolvedValue(ready)
+    const syncOpenConflict = vi.fn().mockResolvedValue({ id: 'copy-x' })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect, syncOpenConflict } })
+    renderPage()
+    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="x"]')!.click() })
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: false })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(state.setInspection).toHaveBeenCalledExactlyOnceWith(project, ready)
+    state.inspections = { x: ready }
+    renderPage()
+    const option = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sync-popover] button'))
+      .find((item) => item.getAttribute('aria-label') === 'library.syncOpenConflict')
+    expect(option).toBeDefined()
+    await act(async () => { option!.click() })
+    expect(syncOpenConflict).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', conflictId })
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('copy-x')
+  })
+
   it('opens the selected saved copy, survives failure and keeps both copies accessible without adopting', async () => {
     const a = 'a'.repeat(64)
     const b = 'b'.repeat(64)
@@ -363,22 +387,23 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(options()).toHaveLength(2)
   })
 
-  it('does not block the original or let a late copy steal a newer open', async () => {
+  it('does not let a late copy steal a newer project open', async () => {
     const id = 'c'.repeat(64)
-    state.projects = [makeProject('x')]
+    state.projects = [makeProject('x'), makeProject('y')]
     state.inspections = { x: { status: 'ready', syncConflictIds: [id] } }
     let finish!: () => void
     const pending = new Promise<{ id: string }>((resolve) => { finish = () => resolve({ id: 'copy-c' }) })
     const syncOpenConflict = vi.fn().mockReturnValueOnce(pending)
-    vi.stubGlobal('nomiDesktop', { workspace: { syncOpenConflict } })
+    const syncInspect = vi.fn().mockResolvedValue({ status: 'ready' })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect, syncOpenConflict } })
     renderPage()
     const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
     await act(async () => { card.querySelector<HTMLButtonElement>('[data-sync-status]')!.click() })
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-sync-popover] button')!.click() })
     expect(syncOpenConflict).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', conflictId: id })
-    await act(async () => { card.click() })
+    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="y"]')!.click() })
     await act(async () => { finish() })
-    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('y')
   })
 
   it('ignores unsupported copies and keeps the normal external-change handoff', async () => {

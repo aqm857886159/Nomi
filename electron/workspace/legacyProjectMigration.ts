@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
+import { ensureWorkspaceFoldersAsync } from "./workspaceManifestInit";
+import { ensureWorkspaceFolders, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths } from "./workspaceRegistry";
 import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
@@ -121,18 +122,21 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
     if (target && (await findRegisteredWorkspaceRootAsync(target.settingsRoot, target.projectId, target.instance) !== rootPath
       || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) throw new Error("project_binding_stale");
   };
+  let lockedRoot: string | undefined;
   const beforeRead = async (canonicalRoot: string) => {
     await verifyRegistration();
     await verifyDraftAsync();
     if (await fsp.realpath(rootPath) !== canonicalRoot || hasEverHadManifest(canonicalRoot)) {
       throw new Error("project_binding_stale");
     }
+    lockedRoot = canonicalRoot;
   };
   const beforeCommit = async () => {
     await verifyRegistration();
     await verifyDraftAsync();
     // 此时还没有发布任何文件，包括迁入的媒体。
-    await ensureWorkspaceFoldersAsync(rootPath);
+    if (!lockedRoot) throw new Error("project_binding_stale");
+    await ensureWorkspaceFoldersAsync(lockedRoot);
     await verifyDraftAsync();
   };
   if (target) await verifyDraftAsync();
@@ -147,12 +151,11 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
     if (rename && (!contentHash || !nativeInstance || record.id !== rename.projectId || record.name !== rename.expectedName)) {
       throw new Error("project_binding_stale");
     }
-    return { record: { ...record, nativeDirectoryInstance: nativeInstance }, baseline: contentHash && { rootPath, revision: record.revision, contentHash, nativeInstance } };
-  }, {}, target ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit } } : {}, beforeRead).catch(unreadableDraftIsNoDraft);
+    return { record: { ...record, nativeDirectoryInstance: nativeInstance ?? nativeDirectoryInstance(context.canonicalRootPath) }, baseline: contentHash && { rootPath, revision: record.revision, contentHash, nativeInstance } };
+  }, {}, target ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit } } : {}, target ? beforeRead : undefined).catch(unreadableDraftIsNoDraft);
   // 明确打开或改名完成旧稿首次迁移，当次发布的主清单就是第一份同步凭据。
   if (target && migrated?.baseline && migrated.record) {
     await writeWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, migrated.baseline, { created: true });
-    return { ...migrated.record, nativeDirectoryInstance: migrated.baseline.nativeInstance };
   }
   return migrated?.record ?? null;
 }

@@ -27,6 +27,7 @@ export type WorkspaceManifestTransaction = {
   canonicalRootPath: string;
   manifestPath: string;
   originalManifest?: { contentHash: string; revision: number };
+  originalBackupPresent?: boolean;
   legacyMigration?: LegacyDraftProof;
   exists: (filePath: string) => boolean;
   readJson: (filePath: string) => unknown | null;
@@ -60,7 +61,7 @@ type WorkspaceManifestTransactionExecution = {
 type PreloadedJsonEntry =
   | { status: "missing" }
   | { status: "ok"; value: unknown; stamp: string; original?: { bytes: Buffer; key: string } }
-  | { status: "error"; error: unknown };
+  | { status: "error"; error: unknown; stamp?: string };
 
 function canonicalTransactionPath(lease: WorkspaceManifestLockLease, filePath: string): string {
   const resolved = path.resolve(filePath);
@@ -211,7 +212,7 @@ async function preloadJsonCandidate(lease: WorkspaceManifestLockLease, candidate
     }
     return [target, { status: "ok", stamp, value: await readJsonFileAsync(target) }];
   } catch (error) {
-    return [target, { status: "error", error }];
+    return [target, { status: "error", error, stamp }];
   }
 }
 
@@ -295,7 +296,8 @@ function createTransaction(
   const originalBackup = options.backupTarget && options.preloadedJson?.get(options.backupTarget);
   const verifyBackupTarget = async () => {
     // 修复身份或改名不能用旧备份顶掉同步刚带来的主副稿。复用预读的文件戳，不再反序列化整份备份。
-    if (!options.backupTarget || !originalBackup || originalBackup.status === "error" || initial?.status !== "ok") {
+    if (!options.backupTarget || !originalBackup || (originalBackup.status === "error" && !originalBackup.stamp)
+      || initial?.status !== "ok") {
       throw new Error("project_binding_stale");
     }
     const [main, backup] = await Promise.all([
@@ -305,7 +307,7 @@ function createTransaction(
         return null;
       }),
     ]);
-    const previous = originalBackup.status === "ok" ? originalBackup.stamp : null;
+    const previous = originalBackup.status === "missing" ? null : originalBackup.stamp;
     if (workspaceFileStamp(main) !== initial.stamp || (backup && workspaceFileStamp(backup)) !== previous) {
       throw new Error("project_binding_stale");
     }
@@ -316,6 +318,7 @@ function createTransaction(
     transaction: {
       canonicalRootPath: lease.canonicalRootPath,
       manifestPath,
+      originalBackupPresent: originalBackup && originalBackup.status !== "missing",
       originalManifest: initial?.status === "ok" && initial.original ? {
         contentHash: initial.original.key,
         revision: (initial.value as { revision?: number } | null)?.revision ?? 0,
@@ -406,6 +409,9 @@ function createTransaction(
                 if (backup) await persistJsonBytesAsync(lease, backup.target, backup.bytes, undefined, verifyBackupTarget);
                 await publish(async () => {
                   // 迁入媒体、补身份、写视角都只能替换本次读到的原稿。
+                  if (kind === "identity" && options.backupTarget && !stagedJsonBytes.has(options.backupTarget)) {
+                    await verifyBackupTarget();
+                  }
                   const current = workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true }));
                   if (current === stamp) return current;
                   const latest = await fs.promises.readFile(await canonicalTransactionPathAsync(lease, manifestPath));

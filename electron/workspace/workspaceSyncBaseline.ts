@@ -61,6 +61,18 @@ export async function nativeDirectoryInstanceAsync(root: string) {
   catch { return undefined; }
 }
 
+/** 显式打开的整目录链接可以绑定目标实体。同步基线仍只授予原生目录身份。 */
+export async function openedWorkspaceDirectoryInstance(rootPath: string) {
+  const instance = await nativeDirectoryInstanceAsync(rootPath);
+  if (instance) return instance;
+  try {
+    const canonical = await fs.promises.realpath(rootPath);
+    return canonical !== rootPath ? nativeDirectoryInstanceAsync(canonical) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 type BaselineStore = {
   schemaVersion: typeof SCHEMA_VERSION;
   projects: Record<string, WorkspaceSyncBaseline>;
