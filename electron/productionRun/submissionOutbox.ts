@@ -2,7 +2,7 @@ import { isStoppedRunStatus } from "../shared/productionRunStop";
 import { isSharingViolation } from "../sharingRetry";
 import { AnsweredScriptStall, definitiveAnsweredFailure, receiptQueryMapping, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { CustomCallScriptError } from "../catalog/customCallScriptError";
-import { createSubmissionLedger, dedupeSubmission } from "../submissionLedger";
+import { dedupeSubmission } from "../submissionLedger";
 import { answeredSubmissionFailure, providerExplicitlyRejected, rejectedForConcurrency, type NotDispatchedReason } from "../outboundDispatchEvidence";
 import { observeGenerationSubmission, ProviderBusyError } from "../tasks/generationSettlement";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
@@ -254,7 +254,7 @@ export function markProviderRejected(
 
 export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
   const now = deps.now ?? (() => new Date().toISOString());
-  const inflight = createSubmissionLedger<SubmissionOutboxResult>();
+  const inflight = new Map();
 
   function jobCommand(
     request: SubmissionOutboxRequest,

@@ -1,66 +1,79 @@
-// 进程内提交合并器：同幂等键进行中放 inflight（永不过期、永不被淘汰），已落定放有界 LRUCache（成功/失败 TTL 内重放，绝不二次下单）。
-import { LRUCache } from 'lru-cache'
+// 进程内提交合并器：把同一幂等键的并发调用 memo 化，避免当前进程重复执行提交内核。
+//
+// 这不是跨重启的 at-most-once 保证。ProductionRun 的持久化 outbox 才负责提交意图、预算负债、
+// provider 回执与 submission_unknown；本模块只缩小单进程并发窗口。
+//   · 进行中 → 等同一个 promise（拿到同一个 taskId，渲染层轮询同一个真任务）
+//   · 已成功 → 返回同一个结果（连「成功但回执丢了」也找回真任务，无需供应商支持）
+//   · 已失败 → 重放同一个 rejection → 绝不二次下单（控制器再重试也是同一个失败）
+// 无键则完全不介入（向后兼容 headless/测试路径）——这由调用方判断，本模块只处理「有键」。
 
-const DEFAULT_TTL_MS = 5 * 60 * 1000
-const MAX_SETTLED_ENTRIES = 1024
-
-export type SubmissionLedger<T = unknown> = {
-  readonly inflight: Map<string, Promise<T>>
-  readonly settled: LRUCache<string, Promise<T>>
+type LedgerEntry<T> = {
+  readonly promise: Promise<T>
+  /** settle 后到点清理的绝对时间戳（ms）；未 settle 前为 null（进行中不过期）。 */
+  expiresAt: number | null
 }
+
+const DEFAULT_TTL_MS = 5 * 60 * 1000 // settle 后保留 5min：覆盖控制器 ~2s 重试 burst，再清理 bound 内存。
 
 export type DedupeOptions = {
-  /** settle 后保留多久（ms）；<= 0 表示落定即清。 */
+  /** settle 后保留多久（ms）。期间同键重放，过后同键可重新执行。 */
   ttlMs?: number
+  /** 注入「现在」便于测试 TTL；默认 Date.now。 */
+  now?: () => number
 }
 
-export function createSubmissionLedger<T = unknown>(
-  options: { max?: number; now?: () => number } = {},
-): SubmissionLedger<T> {
-  return {
-    inflight: new Map<string, Promise<T>>(),
-    settled: new LRUCache<string, Promise<T>>({
-      max: Math.max(1, options.max ?? MAX_SETTLED_ENTRIES),
-      ttl: DEFAULT_TTL_MS,
-      ttlResolution: 0,
-      perf: { now: options.now ?? Date.now },
-    }),
-  }
-}
-
-/** 按 `key` memo 化提交内核 `fn`：进行中 + settle 后 ttl 内只执行一次，其余同键调用重放同一个 promise。 */
+/**
+ * 按 `key` memo 化提交内核 `fn`。同一个键在「进行中 + settle 后 ttl 内」只执行 fn 一次，
+ * 其余同键调用重放同一个 promise（成功/失败都重放）。返回 fn 的结果 promise。
+ *
+ * 纯模块、无单例：调用方持有一个 ledger Map 注入进来（runtime 持一个进程级 Map）。
+ */
 export function dedupeSubmission<T>(
-  ledger: SubmissionLedger<T>,
+  ledger: Map<string, LedgerEntry<T>>,
   key: string,
   fn: () => Promise<T>,
   options: DedupeOptions = {},
 ): Promise<T> {
+  const now = options.now ?? Date.now
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS
-  ledger.settled.purgeStale()
 
-  const existing = ledger.inflight.get(key) ?? ledger.settled.get(key)
-  if (existing) return existing
-
-  const promise = fn()
-  ledger.inflight.set(key, promise)
-  const onSettle = () => {
-    if (ledger.inflight.get(key) !== promise) return
-    ledger.inflight.delete(key)
-    if (ttlMs > 0) ledger.settled.set(key, promise, { ttl: ttlMs })
+  // 先清过期的（所有键，不只这一个：多数键跑完就不会再来，不清就一直留在内存里）。进行中的 expiresAt=null，永远不清。
+  const at = now()
+  for (const [settledKey, { expiresAt }] of ledger) {
+    if (expiresAt != null && expiresAt <= at) ledger.delete(settledKey)
   }
-  promise.then(onSettle, onSettle)
+  // 还在的 = 进行中，或已 settle 且没过期 → 重放。
+  const existing = ledger.get(key)
+  if (existing) return existing.promise
+
+  // 首次（或过期后重跑）：执行 fn，登记进行中（不过期），settle 后打 TTL 戳。
+  const promise = fn()
+  const entry: LedgerEntry<T> = { promise, expiresAt: null }
+  ledger.set(key, entry)
+
+  const stamp = () => {
+    // 仍是同一个 entry 才打戳（防过期重跑后被旧 settle 误伤）。
+    if (ledger.get(key) === entry) entry.expiresAt = now() + ttlMs
+  }
+  promise.then(stamp, stamp)
+
   return promise
 }
 
-const defaultLedger = createSubmissionLedger<unknown>()
+// 进程级默认台账 + 薄 helper：在旧 IPC 边界合并同键调用。
+const defaultLedger = new Map<string, LedgerEntry<unknown>>()
 
 function readIdempotencyKey(payload: unknown): string {
   const key = (payload as { request?: { extras?: { idempotencyKey?: unknown } } })?.request?.extras?.idempotencyKey
   return typeof key === 'string' ? key.trim() : ''
 }
 
-/** 在提交入口按 payload.request.extras.idempotencyKey 去重；无键则原样执行。 */
+/**
+ * 在提交入口包一层幂等：payload.request.extras.idempotencyKey 存在 → 同键的 `run` 最多执行一次
+ * （重试重放第一次的 promise，绝不二次下单）；无键 → 原样执行（向后兼容 headless/旧路径）。
+ */
 export function runTaskWithIdempotency<T>(payload: unknown, run: () => Promise<T>, options?: DedupeOptions): Promise<T> {
   const key = readIdempotencyKey(payload)
-  return key ? dedupeSubmission(defaultLedger as SubmissionLedger<T>, key, run, options) : run()
+  if (!key) return run()
+  return dedupeSubmission(defaultLedger as Map<string, LedgerEntry<T>>, key, run, options)
 }
