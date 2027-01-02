@@ -25,6 +25,8 @@ import { projectCacheFile } from "../assets/projectCacheFile";
 import { runTask, fetchTaskResult } from "../runtime";
 import * as runtimeModule from "../runtime";
 import { migrateReferenceImageUrlsToEdges } from "../../src/workbench/generationCanvas/model/referenceImageUrlsToEdges";
+import { priceCandidateOf } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { tryModel } from "../capabilityCore/modelOnboarding/tryModel";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { removeReferencePicture } from "../../src/workbench/generationCanvas/nodes/referencePicture";
@@ -34,7 +36,7 @@ import { claimAppTask } from "../productionRun/appOrder";
 import { registerBrowserPromptExtractionIpc } from "../browser/prompt/browserPromptExtractionRun";
 import { deconstructVideo } from "../video/deconstructVideo";
 import { analyzeComfyWorkflow, buildComfyImportModelMapping, buildImportedWorkflow } from "../catalog/comfyuiWorkflowImport";
-import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { installFetchCapture, driveEngineB } from "./generationParityTestUtils";
 
@@ -160,7 +162,7 @@ function picturesIn(value: unknown): string[] {
   return /^(https?|nomi-local):\/\/\S+$/.test(value) ? [value] : [];
 }
 
-type Got = { sent: string[]; shown?: number; prompt?: string; lines?: number[]; secondOpenChanged?: boolean };
+type Got = { sent: string[]; shown?: number; prompt?: string; lines?: number[]; secondOpenChanged?: boolean; quoted?: number; roles?: number };
 
 /** 一次入口调用期间供应商收到的东西：恰好一个发起请求。 */
 async function vendorGot(call: () => Promise<unknown>): Promise<{ sent: string[]; body: Record<string, unknown> }> {
@@ -213,13 +215,15 @@ const edges = (sources: GenerationCanvasNode[]): GenerationCanvasEdge[] => sourc
 const send = (request: Parameters<typeof approvedSend>[0]) => vendorGot(() => runTask(...approvedSend(request) as Parameters<typeof runTask>));
 
 /** 画布那条路：参考栏摆几张、批量出价那一份点头后原样交给 runTask。 */
-async function canvas(node: GenerationCanvasNode, sources: GenerationCanvasNode[] = []): Promise<Got> {
-  const graph = { nodes: [node, ...sources], edges: edges(sources) };
+async function canvas(node: GenerationCanvasNode, sources: GenerationCanvasNode[] = [], lines = edges(sources)): Promise<Got> {
+  const graph = { nodes: [node, ...sources], edges: lines };
   const shown = resolveReferencePlacement(node, graph.nodes, graph.edges).slots.flatMap(slot => slot.fills).length;
   const batch = await approveCanvasRequests({ plan: { waves: [[node.id]], edgesUsed: [] }, graph, projectTarget: project() });
   expect([...batch.unsendable.values()].map(error => error.message)).toEqual([]);
-  const { sent, body } = await send({ vendor: "apimart", request: batch.shots[0].approved.requests[0] });
-  return { shown, sent, ...(node.prompt?.includes("@") ? { prompt: String(body.prompt) } : {}) };
+  const request = batch.shots[0].approved.requests[0];
+  const roles = [request.extras?.characterReferenceImages ?? []].flat().length;
+  const { sent, body } = await send({ vendor: "apimart", request });
+  return { shown, sent, ...(node.prompt?.includes("@") ? { prompt: String(body.prompt) } : {}), ...(roles ? { roles } : {}) };
 }
 
 /** 单镜发送那条路（接力、圈一处）。 */
@@ -391,6 +395,30 @@ const written = (linked: boolean) => async (): Promise<Got> => {
     linked ? [card(name, { url: saved.url, assetId: saved.id, thumbnailUrl: viewOf(saved) })] : []);
 };
 
+/** 同一张来源卡到同一张卡有两条线（老版本盘上真有「角色参考」加「参考」）：两条都留着，摆、报、发都还是一张。 */
+const twoLines = (name: string, modes: readonly NonNullable<GenerationCanvasEdge["mode"]>[], make: (prompt: string) => GenerationCanvasNode) => async (): Promise<Got> => {
+  const saved = await save(name);
+  const source = card(`card-${name}`, { url: saved.url, assetId: saved.id, thumbnailUrl: viewOf(saved) });
+  const node = make(encodeMention(viewOf(saved)));
+  const lines = (wanted: typeof modes) => wanted.map((mode, order): GenerationCanvasEdge => ({ id: `edge-${order}`, source: source.id, target: node.id, mode, order }));
+  const stored = lines(modes);
+  const opened = migrateReferenceImageUrlsToEdges([node, source], stored);
+  expect(opened.edges, "打开项目不动他的线").toBe(stored);
+  const price = (wanted: GenerationCanvasEdge[]) => {
+    const asked = priceCandidateOf(node, { nodes: [node, source], edges: wanted }).request!;
+    return { pictures: [asked.request.extras?.referenceImages ?? []].flat().length, quote: quoteFinalRequest(asked, readCatalog()) };
+  };
+  expect(price(stored), "和只有一条线时同一个价").toEqual(price(lines(["character_ref"])));
+  return { ...await canvas(node, [source], stored), quoted: price(stored).pictures, lines: [opened.edges.length] };
+};
+const stillShot = (prompt: string) => shot({}, prompt);
+/** 参考格是「角色参考」（按角色编号）的视频型号。 */
+const characterShot = (prompt: string): GenerationCanvasNode => {
+  const node = createGenerationNode({ id: "shot", kind: "video", prompt });
+  node.meta = { modelKey: "doubao-seedance-2.0", modelVendor: "apimart", vendor: "apimart", archetype: { id: "seedance-2-apimart", modeId: "omni" }, modeChosenBy: "human", duration: 5 };
+  return node;
+};
+
 const ENTRIES: ReadonlyArray<{ entry: string; run: () => Promise<Got>; got: Got }> = [
   { entry: "导演台和白板的出图（带画布缩小视图地址）连进来", got: { shown: 2, sent: ["director", "board"], prompt: "@image2 then @image1" },
     run: async () => {
@@ -434,6 +462,9 @@ const ENTRIES: ReadonlyArray<{ entry: string; run: () => Promise<Got>; got: Got 
   { entry: "连两张、复制这张卡、重开（先红后绿）", got: { shown: 2, sent: ["red", "green"], prompt: "@image2 then @image1", lines: [2, 2] }, run: copied("forward", 1) },
   { entry: "连两张、复制这张卡、重开（先绿后红）", got: { shown: 2, sent: ["green", "red"], prompt: "@image1 then @image2", lines: [2, 2] }, run: copied("reverse", 1) },
   { entry: "上面那一步再重开一次：什么都不再变（盘也就不写）", got: { shown: 2, sent: ["red", "green"], prompt: "@image2 then @image1", lines: [2, 2], secondOpenChanged: false }, run: copied("forward", 2) },
+  { entry: "同一张来源卡两条线（角色参考在前）", got: { shown: 1, quoted: 1, roles: 1, sent: ["two-a"], prompt: "@image1", lines: [2] }, run: twoLines("two-a", ["character_ref", "reference"], stillShot) },
+  { entry: "同一张来源卡两条线（参考在前）", got: { shown: 1, quoted: 1, roles: 1, sent: ["two-b"], prompt: "@image1", lines: [2] }, run: twoLines("two-b", ["reference", "character_ref"], stillShot) },
+  { entry: "同一张来源卡两条线，型号的参考格按角色编号：角色那一格不送空", got: { shown: 1, quoted: 1, roles: 1, sent: ["two-c"], prompt: "@image1", lines: [2] }, run: twoLines("two-c", ["reference", "character_ref"], characterShot) },
   { entry: "试模型", got: { shown: 1, sent: ["tried"] }, run: () => trial("seedream-5-5", [dataUrl("tried")]) },
   { entry: "试模型：原图和缩小视图并排", got: { shown: 1, sent: ["again"] },
     run: async () => { const saved = await save("again"); return trial("gemini-3-pro-image-preview", [saved.url, viewOf(saved)]); } },

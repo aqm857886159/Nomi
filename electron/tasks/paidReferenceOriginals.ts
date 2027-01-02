@@ -19,6 +19,12 @@ const invalidReference = (address: string, nodeId: unknown): Error => referenceF
   message: name => desktopT("tasks.referenceOriginalRequired", { name }),
 });
 
+/** 一处都没换就交回原来那一个：发送前几道「手里这份和先前读过的还是不是同一份」的检查看的就是它，复制一份会让它们看不见改动。 */
+function keptUnlessChanged<T extends object>(before: T, after: T): T {
+  const keys = Object.keys(before) as Array<keyof T>;
+  return keys.length === Object.keys(after).length && keys.every(key => Object.is(before[key], after[key])) ? before : after;
+}
+
 /**
  * 付费前把参考图换成原件。是不是小图只认地址的来路：只有本机项目里的小图要找回原图，找不回才拦、点名第几张；
  * 别的地址（网图、供应商回来的网址、内联字节）自己就是原件，原样发。
@@ -65,7 +71,7 @@ export function resolvePaidReferenceOriginals(
       // 就是一张发两遍。角色清单里的项按整项比，首帧和尾帧用同一张图是两个用途。
       const givenAs = new Map<string, string>();
       const written = (item: unknown): string => typeof item === "string" ? item.trim() : JSON.stringify(item);
-      return value.flatMap(item => {
+      return keptUnlessChanged(value, value.flatMap(item => {
         const mapped = mapSlot(item, exact);
         const sent = written(mapped), given = written(item), prior = givenAs.get(sent);
         if (prior !== undefined && prior !== given) {
@@ -74,26 +80,27 @@ export function resolvePaidReferenceOriginals(
         }
         givenAs.set(sent, given);
         return [mapped];
-      });
+      }));
     }
-    if (isJsonRecord(value)) return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, mapSlot(item)]));
+    if (isJsonRecord(value)) return keptUnlessChanged(value, Object.fromEntries(Object.entries(value).map(([field, item]) => [field, mapSlot(item)])));
     return value;
   }
 
   // Only declared reference carriers are inspected. Parameter text and arbitrary URLs are left alone.
   const output = { ...extras };
   if (isJsonRecord(extras.archetypeInput)) {
-    output.archetypeInput = Object.fromEntries(Object.entries(extras.archetypeInput).map(([key, value]) =>
-      [key, GENERIC_REFERENCE_KEYS.has(key) ? mapSlot(value) : value]));
+    output.archetypeInput = keptUnlessChanged(extras.archetypeInput, Object.fromEntries(Object.entries(extras.archetypeInput).map(([key, value]) =>
+      [key, GENERIC_REFERENCE_KEYS.has(key) ? mapSlot(value) : value])));
   }
   for (const [key, value] of Object.entries(extras)) {
     if (exactKeys.has(key)) output[key] = mapSlot(value, true);
     else if (GENERIC_REFERENCE_KEYS.has(key) && key !== REFERENCE_PARKED_KEY) output[key] = mapSlot(value);
   }
   if (Array.isArray(extras.activeAssetUrls) && normalized.size) {
-    output.activeAssetUrls = [...new Set(extras.activeAssetUrls.map(value => typeof value === "string" ? normalized.get(value) ?? value : value))];
+    output.activeAssetUrls = keptUnlessChanged(extras.activeAssetUrls,
+      [...new Set(extras.activeAssetUrls.map(value => typeof value === "string" ? normalized.get(value) ?? value : value))]);
   }
-  return output;
+  return keptUnlessChanged(extras, output);
 }
 
 /** 主进程自己开的单（试模型、连接自检等）：冻结要他点头的那一份之前先并好，报几张就发几张。 */

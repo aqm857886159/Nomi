@@ -20,7 +20,7 @@ import { backfillShotIndexes, isShotNumberedNode } from '../generationCanvas/mod
  * 旧持久化数据中不存在的字段保持 undefined，让 zod schema 在解析时 fallback。
  */
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
-import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { migrateReferenceImageUrlsToEdges } from '../generationCanvas/model/referenceImageUrlsToEdges'
 import {
   BUILTIN_CATEGORIES,
@@ -64,7 +64,7 @@ function inferRenderKind(categoryId: string | undefined): NodeRenderKind | undef
 const isKnownMigratableNode = (node: GenerationCanvasNode): boolean =>
   isGenerationNodeKind(node.kind) || isLegacyScene3DNode(node)
 
-function recordNeedsV51ToV60Migration(nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): boolean {
+function recordNeedsV51ToV60Migration(nodes: readonly GenerationCanvasNode[]): boolean {
   const knownNodes = nodes.filter(isKnownMigratableNode)
   const derivedFromCandidates: GenerationCanvasNode[] = []
   for (const node of knownNodes) {
@@ -72,10 +72,9 @@ function recordNeedsV51ToV60Migration(nodes: readonly GenerationCanvasNode[], ed
     if (isShotNumberedNode(node) && typeof node.shotIndex !== 'number') return true
     if (node.derivedFrom && !node.regeneratedFrom) derivedFromCandidates.push(node)
   }
-  // 步骤 4 的目标数据：数组参考 → 边、重复的线并回一条。问步骤 4 自己改不改，不另写一份预判——
-  // 两份口径一分叉，记录就会被误判 alreadyMigrated、永不收敛。
-  const lines = migrateReferenceImageUrlsToEdges(knownNodes, edges)
-  if (lines.nodes !== knownNodes || lines.edges !== edges) return true
+  // 步骤 4 的目标数据：数组参考 meta.referenceImageUrls → 边。问步骤 4 自己改不改节点，不另写一份预判——
+  // 两份口径一分叉，记录就会被误判 alreadyMigrated、永不收敛。线在不在都一样：认得出来源的地址总要从列表里摘掉。
+  if (migrateReferenceImageUrlsToEdges(knownNodes, []).nodes !== knownNodes) return true
   if (!derivedFromCandidates.length) return false
 
   const categoryById = new Map<string, string | undefined>()
@@ -95,8 +94,7 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
   if (!canvas || !Array.isArray(canvas.nodes) || canvas.nodes.length === 0) {
     return { record, diagnostic: EMPTY_DIAGNOSTIC }
   }
-  const existingEdges = Array.isArray(canvas.edges) ? canvas.edges : []
-  if (!recordNeedsV51ToV60Migration(canvas.nodes as GenerationCanvasNode[], existingEdges)) {
+  if (!recordNeedsV51ToV60Migration(canvas.nodes as GenerationCanvasNode[])) {
     return { record, diagnostic: EMPTY_DIAGNOSTIC }
   }
 
@@ -165,6 +163,7 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
   })
 
   // 4. 数组参考 meta.referenceImageUrls → 有序 character_ref 边（反查不到源的 URL 保留 meta）。
+  const existingEdges = Array.isArray(canvas.edges) ? canvas.edges : []
   const refEdgeResult = migrateReferenceImageUrlsToEdges(upgradedKnown, existingEdges)
   const referenceEdgesCreated = refEdgeResult.edgesCreated
   // 节点 meta 被参考迁移改过（清掉已表达成边的 URL）——即便 edgesCreated=0（边已存在、纯去重）也算变化，
@@ -177,7 +176,7 @@ export function migrateProjectV51ToV60(record: WorkbenchProjectRecordV1): {
       derivedFromClearedOrphan +
       shotIndicesAssigned +
       referenceEdgesCreated >
-      0 || referenceMetaChanged || refEdgeResult.edges !== existingEdges
+      0 || referenceMetaChanged
 
   if (!anyChange) {
     return {

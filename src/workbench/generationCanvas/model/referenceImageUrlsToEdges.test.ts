@@ -94,14 +94,14 @@ describe('migrateReferenceImageUrlsToEdges', () => {
   })
 })
 
-describe('盘上早先补重了的线', () => {
-  it('同一张图的「参考」和「角色参考」只留他自己那条；角色加风格是两种用途，不动', () => {
+describe('盘上已有的线', () => {
+  it('同一张来源卡的「参考」和「角色参考」两条都留着，打开项目不改线', () => {
     const nodes = [imgNode('a', 'https://cdn/a.png'), imgNode('b', 'https://cdn/b.png'), { ...omni('dst', []), meta: {} }]
     const line = (source: string, mode: GenerationCanvasEdge['mode'], order: number) =>
       ({ id: `${source}-${order}`, source, target: 'dst', mode, order }) as GenerationCanvasEdge
     const edges = [line('a', 'reference', 0), line('b', 'style_ref', 1), line('a', 'character_ref', 2), line('b', 'character_ref', 3)]
     const record = { payload: { generationCanvas: { nodes, edges, groups: [] } } } as unknown as WorkbenchProjectRecordV1
     const opened = migrateProjectV51ToV60(record).record.payload.generationCanvas.edges
-    expect(opened).toEqual([edges[0], edges[1], edges[3]])
+    expect(opened).toBe(edges)
   })
 })

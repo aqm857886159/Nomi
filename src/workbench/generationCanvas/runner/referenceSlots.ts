@@ -18,6 +18,7 @@ import { effectiveArchetypeMode, type ModeGraph } from '../nodes/controls/archet
 import { referenceAssetKindForNode, validateReferenceEdge, } from '../agent/referenceEdgeCapability'
 import { DECLARED_ONLY_LAYOUT, genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from './nodeReferenceLayout'
 import { sortEdgesByOrder } from '../model/graphOps'
+import { isReferenceLine } from '../model/referenceImageUrlsToEdges'
 import { asUrl, findNodeResultUrl } from './referenceUrl'
 import { canvasReferenceAssets } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX } from '../agent/reconcile'
@@ -114,6 +115,26 @@ function storyboardFrameOf(meta: Record<string, unknown> | undefined): Pick<Refe
 /** 旧项目里已经存在的非法旧边不删用户数据，执行和显示时一律忽略；出处边（派生输出）不在此列。 */
 export function isAdmittedEdge(source: GenerationCanvasNode, target: GenerationCanvasNode, edge: GenerationCanvasEdge): boolean {
   return validateEdgeKinds(source, target, edge.mode).ok || isDerivedOutputPair(source, target.kind)
+}
+
+/**
+ * 参考栏上叉掉的是一张图，不是一条线：返回这条线，加上把同一张图接进同一张卡的其它参考线。
+ * 同一张来源卡连了两条、它的复制卡也连着，都算；分镜按画面排的卡各占各的一格（同一张图排两次就发两次），不连坐。
+ */
+export function referenceLinesOfPicture(edgeId: string, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): string[] {
+  const picked = edges.find((edge) => edge.id === edgeId)
+  if (!picked) return [edgeId]
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const sequenced = Array.isArray(byId.get(picked.target)?.meta?.storyboardFrameOrder)
+  const { ofNode } = canvasReferenceAssets(nodes)
+  const pictureOf = (sourceId: string) => {
+    const source = byId.get(sourceId)
+    return source && !(sequenced && storyboardFrameOf(source.meta).frame) ? ofNode(source) : undefined
+  }
+  const picture = pictureOf(picked.source)
+  const others = edges.filter((edge) => edge.id !== picked.id && edge.target === picked.target && isReferenceLine(edge)
+    && (edge.source === picked.source || (picture !== undefined && pictureOf(edge.source) === picture)))
+  return [picked.id, ...others.map((edge) => edge.id)]
 }
 
 /**
