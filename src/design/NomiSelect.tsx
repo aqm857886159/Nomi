@@ -506,6 +506,9 @@ export function NomiSelect({
   const combo = (
     <Combobox
       store={combobox}
+      // Mantine 在捕获阶段收起、不认组字，里面的输入框还没见到这个 Esc 就被挪走焦点交了值。
+      // 行内控件的下拉由下面冒泡阶段那一处收：输入框先处理（作罢 / 留给输入法）。
+      closeOnEscape={!inlineRows}
       withinPortal
       keepMounted={!searchable}
       portalProps={{ target: portalTarget?.current ?? undefined }}
@@ -550,6 +553,7 @@ export function NomiSelect({
         if (event.key === 'Escape' && !isImeComposing(event)) {
           event.stopPropagation()
           combobox.closeDropdown()
+          combobox.focusTarget()
         }
       } : undefined}>
         {heading ? <div data-nomi-select-heading className="px-2 pb-1 pt-1.5 text-micro leading-none text-nomi-ink-40">{heading}</div> : null}

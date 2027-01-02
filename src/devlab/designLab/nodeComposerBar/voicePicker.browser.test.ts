@@ -225,6 +225,11 @@ it('试听只听，点姓名才改选。本地音频、取消、键盘、自填�
       await custom.fill('file://voice-valid-custom')
       await custom.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true, isComposing: true })))
       expect(await commits.innerText()).toBe('1')
+      // 组字中的 Esc 是给输入法的：菜单不收，敲的字还在。
+      await custom.evaluate(el => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, isComposing: true })))
+      await page.waitForTimeout(200)
+      expect(await custom.inputValue()).toBe('file://voice-valid-custom')
+      expect(await menu.isVisible()).toBe(true)
       await custom.press('Escape')
       await menu.waitFor({ state: 'hidden' })
       expect(await voice.innerText()).toBe('Vivi')

@@ -34,14 +34,6 @@ function CustomVoice({ control, initial, focusRequest, canClear, onCommit, close
   const entry = useCommitOnLeave(text => {
     if (isValidCustomVoice(control, text)) onCommit(text.trim())
   })
-  // 浮层在自己的捕获阶段按 Esc 收起、把焦点挪走（输入框先 blur），输入框的按键处理轮不到前面：作罢要记在 window 捕获上。
-  React.useEffect(() => {
-    const dropOnEscape = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape' && !isImeComposing(ev) && editorRef.current?.contains(ev.target as Node)) entry.drop()
-    }
-    window.addEventListener('keydown', dropOnEscape, true)
-    return () => window.removeEventListener('keydown', dropOnEscape, true)
-  }, [entry])
   const apply = () => {
     if (composing || !valid) return
     entry.settle()
