@@ -87,7 +87,8 @@ const TYPING_TEXT = 'the rain keeps falling on the night street'
 const TEXT_NODE_ID = 'perf-text-node'
 const TEXT_NODE_PARAGRAPHS = 60
 // 「模型同时在写」：每 20ms 来一批 4 个字（每秒 50 批），够写半分钟，打完字之前写不完。
-const TEXT_NODE_WRITING = Object.freeze({ type: 'stream', text: '她把票翻到背面，上面多出一行没见过的字。\n\n'.repeat(280), chunkChars: 4, intervalMs: 20 })
+// 持续流式写入要撑过慢速 4 核 CI 机器上包含热身与录像的整段窗口（同速率 4 字/20ms，不降写入频度）。
+const TEXT_NODE_WRITING = Object.freeze({ type: 'stream', text: '她把票翻到背面，上面多出一行没见过的字。\n\n'.repeat(900), chunkChars: 4, intervalMs: 20 })
 // 写作区 AI 编辑场景：2000 段文稿，选中 180 段（约 8000 字）。
 const REWRITE_DOCUMENT_PARAGRAPHS = 2000
 const REWRITE_SELECTED_PARAGRAPHS = 180
@@ -817,6 +818,9 @@ async function dragDockEdgeAcrossToolbarFit(page, ctx) {
 async function textNodeTyping(page, ctx, { whileWriting = false } = {}) {
   const selector = `[data-node-id="${TEXT_NODE_ID}"] .ProseMirror`
   const editor = page.locator(selector).first()
+  // perf-text-node 在夹具最左列（x=-460）：先对焦把它带到画布中央，避免滚轮放大后 [data-preset="expand"] 被左侧栏挡住。
+  await page.evaluate((nodeId) => window.dispatchEvent(new CustomEvent('nomi-focus-generation-node', { detail: { nodeId } })), TEXT_NODE_ID)
+  await sleep(page, 250)
   // 适应视图下没选中的卡走轻量渲染（canvasNodeLevelOfDetail：缩放 <0.40，与节点数无关），没有编辑器。
   // 像人一样：指着这张文本节点滚轮放大到 ~1 倍，再写字。
   const zoomOf = () => page.evaluate(() => {
@@ -837,47 +841,61 @@ async function textNodeTyping(page, ctx, { whileWriting = false } = {}) {
   if (paragraphs < TEXT_NODE_PARAGRAPHS) return { skipped: `文本节点正文只有 ${paragraphs} 段，夹具里的长文本节点没有载入（要 ${TEXT_NODE_PARAGRAPHS} 段）` }
   const writing = page.locator(`[data-node-id="${TEXT_NODE_ID}"] [data-text-writing]`)
   const writtenChars = () => writing.evaluate((element) => element.textContent.length)
-  if (whileWriting) {
-    await editor.locator('p:visible').first().click()
-    await page.locator('[data-text-process-box] [data-preset="expand"]').click()
-    await page.waitForFunction((id) => (document.querySelector(`[data-node-id="${id}"] [data-text-writing]`)?.textContent.length ?? 0) > 20, TEXT_NODE_ID)
+  let raw
+  let keys
+  let skipped = null
+  try {
+    if (whileWriting) {
+      await editor.locator('p:visible').first().click()
+      await page.locator('[data-text-process-box] [data-preset="expand"]').click()
+      await page.waitForFunction((id) => (document.querySelector(`[data-node-id="${id}"] [data-text-writing]`)?.textContent.length ?? 0) > 20, TEXT_NODE_ID)
+    }
+    await page.evaluate((query) => document.querySelector(query).editor.commands.focus('end'), selector)
+    await sleep(page, 300)
+    await page.evaluate((query) => {
+      const root = document.querySelector(query)
+      const rec = { keys: [], pending: null }
+      rec.onKey = (event) => { if (event.key.length === 1) rec.pending = event.timeStamp }
+      rec.mo = new MutationObserver(() => {
+        if (rec.pending === null) return
+        const t0 = rec.pending
+        rec.pending = null
+        requestAnimationFrame(() => requestAnimationFrame((ts) => rec.keys.push(ts - t0)))
+      })
+      rec.mo.observe(root, { childList: true, subtree: true, characterData: true })
+      document.addEventListener('keydown', rec.onKey, true)
+      window.__nomiTypingProbe = rec
+    }, selector)
+    const writtenBefore = whileWriting ? await writtenChars() : 0
+    await ctx.startWindow(page)
+    await page.keyboard.type('the rain keeps falling on the night street', { delay: 60 })
+    await sleep(page, 200)
+    raw = await ctx.stopWindow(page)
+    if (whileWriting) {
+      // 量的那一段里模型得一直在写：还没写完，而且真的又长出来不少。
+      const grew = (await writing.count()) ? (await writtenChars()) - writtenBefore : 0
+      if (grew < 100) skipped = `打字的时候模型只写了 ${grew} 个字，没有同时在写`
+    }
+  } finally {
+    keys = await page.evaluate(() => {
+      const rec = window.__nomiTypingProbe
+      if (!rec) return []
+      rec.mo.disconnect()
+      document.removeEventListener('keydown', rec.onKey, true)
+      delete window.__nomiTypingProbe
+      return rec.keys
+    }).catch(() => [])
+    if (whileWriting) {
+      const stopBtn = page.locator('[data-text-node-footer="running"] button').first()
+      if (await stopBtn.isVisible().catch(() => false)) {
+        await stopBtn.click().catch(() => {})
+        await writing.waitFor({ state: 'detached' }).catch(() => {})
+      }
+    }
+    // 打完把光标挪出正文（失焦落盘），下一次采样从同样的「未编辑」状态开始。
+    await clearSelection(page).catch(() => {})
   }
-  await page.evaluate((query) => document.querySelector(query).editor.commands.focus('end'), selector)
-  await sleep(page, 300)
-  await page.evaluate((query) => {
-    const root = document.querySelector(query)
-    const rec = { keys: [], pending: null }
-    rec.onKey = (event) => { if (event.key.length === 1) rec.pending = event.timeStamp }
-    rec.mo = new MutationObserver(() => {
-      if (rec.pending === null) return
-      const t0 = rec.pending
-      rec.pending = null
-      requestAnimationFrame(() => requestAnimationFrame((ts) => rec.keys.push(ts - t0)))
-    })
-    rec.mo.observe(root, { childList: true, subtree: true, characterData: true })
-    document.addEventListener('keydown', rec.onKey, true)
-    window.__nomiTypingProbe = rec
-  }, selector)
-  const writtenBefore = whileWriting ? await writtenChars() : 0
-  await ctx.startWindow(page)
-  await page.keyboard.type('the rain keeps falling on the night street', { delay: 60 })
-  await sleep(page, 200)
-  const raw = await ctx.stopWindow(page)
-  if (whileWriting) {
-    // 量的那一段里模型得一直在写：还没写完，而且真的又长出来不少。
-    const grew = (await writing.count()) ? (await writtenChars()) - writtenBefore : 0
-    if (grew < 100) return { skipped: `打字的时候模型只写了 ${grew} 个字，没有同时在写` }
-    await page.locator('[data-text-node-footer="running"] button').first().click()
-    await writing.waitFor({ state: 'detached' })
-  }
-  const keys = await page.evaluate(() => {
-    const rec = window.__nomiTypingProbe
-    rec.mo.disconnect()
-    document.removeEventListener('keydown', rec.onKey, true)
-    return rec.keys
-  })
-  // 打完把光标挪出正文（失焦落盘），下一次采样从同样的「未编辑」状态开始。
-  await clearSelection(page)
+  if (skipped) return { skipped }
   if (keys.length < 30) return { skipped: `40 个字符只量到 ${keys.length} 次正文改动，键没打进文本节点` }
   return { raw, responseMs: quantile(keys, 0.95), keyMaxMs: round(Math.max(...keys)), keys: keys.length, paragraphs, path: `canvas text node（${paragraphs} 段）` }
 }

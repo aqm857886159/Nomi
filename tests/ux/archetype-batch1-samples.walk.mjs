@@ -3,8 +3,9 @@
 //   pnpm build && node tests/ux/archetype-batch1-samples.walk.mjs
 // 设计卡 docs/plan/2026-11-14-mode-input-check.md ★9 的反例，按创作者那一幕摆（中文浅色、英文暗色各一轮）：
 //   ① MiniMax H3-Max 多模态参考，只连一段声音：↑ 置灰、提示写着要配图或视频；夹具一笔都没收到。再连一张图，↑ 亮起（正对照）。
-//   ② 可灵 4.0 Flash 全能参考，连一张图、节点上存着「保留原声」（老工程 / Agent 写的）：存的值回到 auto，参数面板「声音」没有「保留原声」；
-//      点 ↑，夹具收到的请求体 audio_setting 不是 origin。再连一段参考视频，「保留原声」出现（正对照）；选上它再断开视频，存的值回到 auto。
+//   ② 可灵 4.0 Flash 全能参考，连一张图、节点上存着「保留原声」（老工程 / Agent 写的）：确认前不静默改写旧值，↑ 置灰拒发（零请求）；
+//      参数面板「声音」里没有「保留原声」选项、显示缺参考视频说明且「自动」未预选；创作者点「自动」后存值变为 auto，↑ 亮起，
+//      点 ↑ 夹具收到的请求体 audio_setting 不是 origin。再连一段参考视频，「保留原声」出现（正对照）；选上它再断开视频，存的值回到 auto。
 //   ③ 绕过界面直接给主进程一单（和 MCP / 旧批次一样走 tasks:run）：可灵 4.0 Flash 视频编辑没有源视频、H3-Max 只有参考音频——
 //      主进程在付费闸之前拒，拒收原话按槽名说清缺什么；夹具一笔都没收到。
 // 开跑前先核产物（构建戳 = 现在的源码、产物里有本修复的字面量），不在旧构建上白跑。
@@ -212,16 +213,51 @@ async function runRound({ locale, lang, scheme }) {
   await ensureMode(kling, lang, round)
   await sleep(600)
   {
-    const stored = await storedMeta(kling, 'audio_setting')
-    const { text, file } = await panelText(kling, round, '02-kling-ref-image-no-origin')
-    const result = await send(kling, `${round} 可灵全能参考（一张图）`, round)
+    const storedBefore = await storedMeta(kling, 'audio_setting')
+    const wantNotice = uiText(locale, 'generationCommon.parameters.originalNeedsVideo')
+    const autoLabel = uiText(locale, 'generationCommon.parameters.auto')
+    const summary = composerOf(kling).locator('[data-parameter-summary]').first()
+    await bringButtonIntoReach(win, summary, `${round}：02-kling-ref-image-no-origin 参数栏`)
+    await clickOrFail(summary, `${round}：02-kling-ref-image-no-origin 打开参数面板`)
+    await expectVisible(panel(), `${round}：02-kling-ref-image-no-origin 参数面板出现`)
+    await sleep(300)
+    const file = await shot(round, '02-kling-ref-image-no-origin')
+    const audioGroup = panel().locator('[data-agent-parameter-control="audio_setting"]').first()
+    const noticeText = (await audioGroup.locator('[data-parameter-notice="audio_setting"]').first().innerText().catch(() => '')).trim()
+    const optionStates = await audioGroup.locator('[role="radio"]').evaluateAll((els) => els.map((el) => ({
+      text: el.textContent?.trim() ?? '',
+      checked: el.getAttribute('aria-checked') === 'true',
+    })))
+    await win.keyboard.press('Escape')
+    await expectHidden(panel(), `${round}：02-kling-ref-image-no-origin 参数面板收起`, stationTimeout({ operations: 1 }))
+
+    const beforeVideos = walk.fixture.videos.length
+    const disabledBeforePick = await generateOf(kling).isDisabled()
+    const inlineStatusBeforePick = (await composerOf(kling).getByRole('status').first().innerText().catch(() => '')).trim()
+
+    // 创作者显式点「自动」后才改写旧值并允许发送。
+    await clickOrFail(summary, `${round}：02-kling-ref-image-no-origin 再次打开参数面板选自动`)
+    await expectVisible(panel(), `${round}：02-kling-ref-image-no-origin 参数面板再次出现`)
+    await clickOrFail(audioGroup.getByRole('radio', { name: autoLabel, exact: true }), `${round}：声音选「${autoLabel}」`)
+    await win.keyboard.press('Escape')
+    await expectHidden(panel(), `${round}：02-kling-ref-image-no-origin 选完自动收起面板`, stationTimeout({ operations: 1 }))
+    await sleep(300)
+    const storedAfter = await storedMeta(kling, 'audio_setting')
+    const result = await send(kling, `${round} 可灵全能参考（一张图，改选自动后）`, round)
+
     const problems = []
-    if (stored === 'origin') problems.push('节点上存的还是 origin')
-    if (text.includes(ORIGIN_LABEL[lang])) problems.push(`面板「声音」里还有「${ORIGIN_LABEL[lang]}」`)
-    if (!result.sent) problems.push(`没发出去（${result.reason ?? '—'}）`)
+    if (storedBefore !== 'origin') problems.push(`确认前旧值被静默改成了 ${storedBefore}`)
+    if (noticeText !== wantNotice) problems.push(`声音说明不是预期文案（实际：${noticeText || '无'}）`)
+    if (optionStates.some((opt) => opt.text.includes(ORIGIN_LABEL[lang]))) problems.push(`面板「声音」选项里还有「${ORIGIN_LABEL[lang]}」`)
+    if (optionStates.some((opt) => opt.checked)) problems.push(`确认前已有预选选项：${JSON.stringify(optionStates)}`)
+    if (!disabledBeforePick) problems.push('未选自动前 ↑ 没有置灰')
+    if (inlineStatusBeforePick !== wantNotice) problems.push(`收起面板后底栏状态说明不是预期文案（实际：${inlineStatusBeforePick || '无'}）`)
+    if (walk.fixture.videos.length !== beforeVideos + (result.sent ? 1 : 0)) problems.push('提交次数与预期不符')
+    if (storedAfter !== 'auto') problems.push(`点「${autoLabel}」后节点上存的是 ${storedAfter}，不是 auto`)
+    if (!result.sent) problems.push(`点「${autoLabel}」后没发出去（${result.reason ?? '—'}）`)
     else if (result.body.audio_setting === 'origin') problems.push('请求体 audio_setting = origin')
     record(round, '02-kling-ref-image-no-origin', {
-      stored, panelHasOrigin: text.includes(ORIGIN_LABEL[lang]), ...result.evidence, file,
+      storedBefore, storedAfter, noticeText, inlineStatusBeforePick, disabledBeforePick, optionStates, ...result.evidence, file,
       wire: result.sent ? {
         audio_setting: result.body.audio_setting ?? '（没有）',
         nsfw_check: result.body.nsfw_check ?? '（没有）',
