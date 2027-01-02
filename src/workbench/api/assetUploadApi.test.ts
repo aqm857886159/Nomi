@@ -12,6 +12,9 @@ const issued = (projectId: string, assertCurrent: () => void = () => undefined) 
   projectBinding: { projectId, immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 },
   assertCurrent,
 })
+const receipt = (id: string, name: string) => ({
+  id, projectId: 'p', data: { relativePath: `assets/${name}`, url: `nomi-local://asset/p/assets/${name}` },
+})
 
 afterEach(() => {
   Reflect.deleteProperty(globalThis, 'window')
@@ -19,7 +22,7 @@ afterEach(() => {
 
 describe('local asset upload transport', () => {
   it('mention admission: sends the agent surface only on assistant URL imports', async () => {
-    const importRemoteUrl = vi.fn(async () => ({ ok: true, asset: { id: 'stored' } }))
+    const importRemoteUrl = vi.fn(async () => ({ ok: true, asset: receipt('stored', 'short.wav') }))
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets: { importRemoteUrl } } } })
     const url = 'nomi-local://asset/p/short.wav'
     await importWorkbenchRemoteAssetUrl(url, 'short.wav', { ...issued('p'), surface: 'agent-composer' })
@@ -30,7 +33,7 @@ describe('local asset upload transport', () => {
 
   it('agent file boundary: both native-file and byte imports keep the assistant surface, ordinary imports do not', async () => {
     const importNativeFile = vi.fn(async () => null)
-    const importFile = vi.fn(async () => ({ ok: true, asset: { id: 'brief' } }))
+    const importFile = vi.fn(async () => ({ ok: true, asset: receipt('brief', 'brief.txt') }))
     const assets = { importNativeFile, importFile }
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets } } })
     const file = new File(['outline'], 'brief.txt')
@@ -91,7 +94,7 @@ describe('local asset upload transport', () => {
         event?.({ ...facts, projectId: 'other' })
         event?.({ ...facts, nodeId: 'canvas' })
         event?.(facts)
-        return { ok: true, asset: { id: 'item', data: { relativePath: 'assets/item.mov' } } }
+        return { ok: true, asset: receipt('item', 'item.mov') }
       }),
     }
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets } } })
@@ -112,7 +115,7 @@ describe('local asset upload transport', () => {
     const file = new File(['sample'], 'clip.mov')
     const cancelImport = vi.fn(async () => true)
     const importNativeFile = vi.fn()
-      .mockResolvedValueOnce({ ok: true, asset: { id: 'complete' } })
+      .mockResolvedValueOnce({ ok: true, asset: receipt('complete', 'clip.mov') })
       .mockResolvedValueOnce({ ok: false, failure: { code: 'capability_cancelled', reason: 'import-failed' } })
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets: { importNativeFile, cancelImport } } } })
     const pick = (signal: AbortSignal) => importWorkbenchLocalAssetFile(file, file.name, { ...issued('p'), signal })
@@ -182,7 +185,8 @@ describe('local asset upload transport', () => {
   })
 
   it('does not buffer a large file without the native method, but still accepts the exact budget', async () => {
-    const importFile = vi.fn(async () => ({ ok: true, asset: { id: 'within-budget' } }))
+    const stored = receipt('within-budget', 'exact.mp4')
+    const importFile = vi.fn(async () => ({ ok: true, asset: stored }))
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets: { importFile } } } })
     const pick = (file: File) => importWorkbenchLocalAssetFile(file, file.name, issued('p'))
     const large = new File(['x'], 'large.mp4', { type: 'video/mp4' })
@@ -194,13 +198,13 @@ describe('local asset upload transport', () => {
 
     const exact = new File(['x'], 'exact.mp4', { type: 'video/mp4' })
     Object.defineProperty(exact, 'size', { value: PROVIDER_MEDIA_BYTE_CAP })
-    await expect(pick(exact)).resolves.toEqual({ id: 'within-budget' })
+    await expect(pick(exact)).resolves.toEqual(stored)
     expect(importFile).toHaveBeenCalledOnce()
   })
 
   it('uses the Electron native-file bridge before reading bytes into renderer memory', async () => {
     const imported = {
-      id: 'asset-1', name: 'large-video.mp4', data: { url: 'nomi-local://asset/p/large-video.mp4' },
+      id: 'asset-1', name: 'large-video.mp4', data: { url: 'nomi-local://asset/project-1/large-video.mp4' },
       createdAt: '', updatedAt: '', userId: 'local', projectId: 'project-1',
     }
     const importNativeFile = vi.fn(async () => ({ ok: true, asset: imported }))
