@@ -247,6 +247,30 @@ export function isCertifiableMediaContentType(contentType: string): boolean {
 }
 
 /**
+ * 声明的 MIME 与魔数检测出的 MIME 在指定媒体类别下是否属于同容器/编解码兼容组合。
+ *
+ * 与 MEDIA_TYPES / contentTypeFromMagicBytes 同源，认证器等调用方不再在外头另写例外清单：
+ *   - MP4 / WebM 容器魔数报 video/mp4、video/webm，但纯音频流可声明 audio/mp4、audio/webm；
+ *   - Ogg 容器未带 Theora/OpusHead 时魔数报 audio/ogg，但视频流可声明 video/ogg；
+ *   - Ogg 容器装 Opus（OggS + OpusHead）时魔数报 audio/opus，供应商按容器声明 audio/ogg 仍相容。
+ *
+ * 仅表示声明与魔数相容、允许进入后续真实探测与解码，不跳过解码验证。
+ */
+export function isCompatibleDeclaredAndDetectedMediaType(
+  declaredType: string,
+  detectedType: string,
+  expectedKind: MediaKind,
+): boolean {
+  const declared = String(declaredType || '').toLowerCase().split(';', 1)[0].trim()
+  const detected = String(detectedType || '').toLowerCase().split(';', 1)[0].trim()
+  if (!declared || !detected) return false
+  return (expectedKind === 'audio' && declared === 'audio/mp4' && detected === 'video/mp4')
+    || (expectedKind === 'audio' && declared === 'audio/webm' && detected === 'video/webm')
+    || (expectedKind === 'audio' && declared === 'audio/ogg' && detected === 'audio/opus')
+    || (expectedKind === 'video' && declared === 'video/ogg' && detected === 'audio/ogg')
+}
+
+/**
  * 素材真实 contentType 的**唯一判定顺序**：有字节时先信文件头（字节事实优先于错误扩展名），
  * 文件头认不出再用扩展名，最后才 octet-stream。没有字节时走扩展名快路。
  */

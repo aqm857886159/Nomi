@@ -471,6 +471,8 @@ describe('self-check return navigation', () => {
   it('recovers a new workflow handoff by address alone after a restart', () => {
     const result = resolveSelfCheckBackNavigation(home, { ...context, origin: null, sessionBaseUrl: 'http://localhost:8190' })
     expect(currentModelSettingsPage(result)).toEqual({ type: 'connection', vendorKey: 'comfyui-2' })
+    const normalized = resolveSelfCheckBackNavigation(home, { ...context, origin: null, sessionBaseUrl: ' HTTP://LOCALHOST:8190/// ' })
+    expect(currentModelSettingsPage(normalized)).toEqual({ type: 'connection', vendorKey: 'comfyui-2' })
   })
 
   it('clears unrelated history for an unknown provider and never matches absent addresses', () => {

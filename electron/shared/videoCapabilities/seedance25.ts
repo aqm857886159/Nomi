@@ -55,9 +55,13 @@ const PARAMS: ModelParameterControl[] = [
   // key 对齐 kie input 键 generate_audio / return_last_frame，控件值直接流到请求体（避免键名漂移）。
   { key: "generate_audio", label: "生成音频", type: "boolean", options: [], defaultValue: true },
   { key: "return_last_frame", label: "返回尾帧", type: "boolean", options: [], defaultValue: false },
-  // 刻意不加 output_format（mp4/mov）：两家文档都支持，但 kie mapping 的 create.body 里没有这个键，
-  // 加了控件用户选 mov 也还是出 mp4 = 死控件（设计系统 C1「可点即有效」）。
-  // 要加得连 electron/catalog/kieSeedance25.ts 的 body 和存量用户的 mapping 一起改，另开一件。
+];
+
+// KIE 专属参数（B 分层 vendorParams）：kie input.output_format 支持 mp4/mov（默认 mp4），与 kieSeedance25.ts 模板一一对应；
+// 不放进共享基础 PARAMS，避免不含该键的 Runway / 第三方中转继承死控件。
+const KIE_PARAMS: ModelParameterControl[] = [
+  ...PARAMS,
+  { key: "output_format", label: "格式", type: "select", options: toOptions(["mp4", "mov"]), defaultValue: "mp4" },
 ];
 
 // fal 专属参数（B 分层 vendorParams）：fal `bytedance/seedance-2.5` 比例枚举为 `"auto"`（非 `"adaptive"`，发 `"adaptive"` 422）、
@@ -109,7 +113,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       slots: [],
       params: PARAMS,
-      vendorParams: { fal: FAL_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, fal: FAL_PARAMS },
       transportTaskKind: "text_to_video",
     },
     {
@@ -120,7 +124,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       slots: [{ kind: "first_frame", label: "首帧", min: 1, max: 1 }],
       params: PARAMS,
-      vendorParams: { fal: FAL_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, fal: FAL_PARAMS },
     },
     {
       id: "firstlast",
@@ -133,7 +137,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
         { kind: "last_frame", label: "尾帧", min: 1, max: 1 },
       ],
       params: PARAMS,
-      vendorParams: { fal: FAL_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, fal: FAL_PARAMS },
     },
     {
       // 多模态参考：kie 文档示例实证 reference_image_urls / reference_video_urls / reference_audio_urls
@@ -158,7 +162,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
       ],
       transportTaskKind: "image_to_video",
       params: PARAMS,
-      vendorParams: { fal: FAL_PARAMS },
+      vendorParams: { kie: KIE_PARAMS, fal: FAL_PARAMS },
     },
   ],
 };

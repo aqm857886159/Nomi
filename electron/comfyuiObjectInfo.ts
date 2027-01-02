@@ -169,10 +169,6 @@ export function parseObjectInfoIndex(json: unknown): ComfyObjectInfoIndex {
   return { classNames, enumsByClass, unknownComboShapes };
 }
 
-function normalizeBase(baseUrl: string): string {
-  return normalizeComfyuiBaseUrl(baseUrl);
-}
-
 async function fetchJson(url: string, timeoutMs: number): Promise<unknown | null> {
   try {
     const res = await appFetch(url, { signal: AbortSignal.timeout(timeoutMs) });
@@ -206,7 +202,7 @@ export function _resetComfyObjectInfoCacheForTest(): void {
  * 缓存不受影响（那边 60s 内多次提交共享一份没问题）。
  */
 export function bustComfyObjectInfoCache(baseUrl: string): void {
-  const prefix = normalizeBase(baseUrl);
+  const prefix = normalizeComfyuiBaseUrl(baseUrl);
   for (const key of [...cache.keys()]) {
     if (key.startsWith(prefix)) cache.delete(key);
   }

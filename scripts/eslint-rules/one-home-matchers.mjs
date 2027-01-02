@@ -96,6 +96,45 @@ export const imageAddress = (context, message) => ({
   },
 })
 
+const BASE_URL_NAME = /baseUrl/i
+const mentionsBaseUrl = (node) => {
+  const it = bare(node)
+  if (!it) return false
+  if (it.type === 'Identifier') return BASE_URL_NAME.test(it.name)
+  if (it.type === 'MemberExpression') return (!it.computed && BASE_URL_NAME.test(it.property.name)) || mentionsBaseUrl(it.object)
+  if (it.type === 'CallExpression') return mentionsBaseUrl(it.callee) || it.arguments.some(mentionsBaseUrl)
+  if (it.type === 'NewExpression') return it.arguments.some(mentionsBaseUrl)
+  if (it.type === 'LogicalExpression') return mentionsBaseUrl(it.left) || mentionsBaseUrl(it.right)
+  return false
+}
+const isEmptyOrLiteral = (node) => {
+  const it = bare(node)
+  return !it || it.type === 'Literal' || (it.type === 'Identifier' && it.name === 'undefined')
+}
+const isHostScopeCall = (node) => {
+  const it = bare(node)
+  return it?.type === 'CallExpression' && bare(it.callee)?.name === 'connectionHostScope'
+}
+const isBaseUrlOrigin = (node) => {
+  const it = bare(node)
+  return it?.type === 'MemberExpression' && !it.computed && it.property.name === 'origin'
+    && bare(it.object)?.type === 'NewExpression' && bare(it.object).callee?.name === 'URL'
+    && bare(it.object).arguments.some(mentionsBaseUrl)
+}
+
+/** 两个连接地址是不是同一个（原样比 / 去尾斜杠比 / 抽 origin 比 / 比 connectionHostScope）只归 builtinVendorIdentity。 */
+export const baseUrlCompare = (context, message) => ({
+  BinaryExpression(node) {
+    if (!/^[!=]==$/.test(node.operator)) return
+    if (isEmptyOrLiteral(node.left) || isEmptyOrLiteral(node.right)) return
+    if ((mentionsBaseUrl(node.left) && mentionsBaseUrl(node.right))
+      || isHostScopeCall(node.left) || isHostScopeCall(node.right)
+      || isBaseUrlOrigin(node.left) || isBaseUrlOrigin(node.right)) {
+      context.report({ node, message })
+    }
+  },
+})
+
 export const DESIGN = { 'src/design/**': '主人自己' }
 export const any = (files) => Object.fromEntries(Object.entries(files).map(([file, why]) => [file.includes('/') ? file : `**/${file}`, why]))
 export const WORKBENCH_CANVAS = 'src/workbench/generationCanvas'
@@ -114,5 +153,6 @@ export const FILMS = '剪辑'
 export const STORY = '分镜和剧本'
 export const STATE = '这一镜跑到哪了'
 export const VERIFY = '我们自己怎么验'
+export const CONNECT = '接一个模型'
 export const row = (id, block, name, owners, files, check, except) => ({ id, block, name, owners: [owners].flat(), files, except, ...(typeof check === 'function' ? { create: check } : { selectors: [check].flat() }) })
 export const inOwnerToo = (it, ...extra) => { if (extra.length) throw new Error(`one-home/${it.id} 后面的行被括号吞掉了`); return { ...it, checkOwner: true } }

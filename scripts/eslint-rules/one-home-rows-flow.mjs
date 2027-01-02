@@ -1,6 +1,6 @@
 // 规则行：真发、花钱、剪辑、分镜、这一镜、验证六块。写法说明见 one-home-rows.mjs。
 import {
-  call, identifiers, asksBoth, hardChinese, jobId, any, WORKBENCH_CANVAS, FILM, DONE_EXCEPT, DONE_OWNERS, ABOUT_ARTIFACT, SEND, PRICE, FILMS, STORY, STATE, VERIFY, row, inOwnerToo,
+  call, identifiers, asksBoth, hardChinese, jobId, baseUrlCompare, any, WORKBENCH_CANVAS, FILM, DONE_EXCEPT, DONE_OWNERS, ABOUT_ARTIFACT, SEND, PRICE, FILMS, STORY, STATE, VERIFY, CONNECT, row, inOwnerToo,
 } from './one-home-matchers.mjs'
 
 export const FLOW_ROWS = [
@@ -115,4 +115,22 @@ export const FLOW_ROWS = [
     { 'scripts/eslint-rules/**': '规则自己' }),
   row('dead-criteria', VERIFY, '该删的判据还留着', 'scripts/run-gates-contracts.mjs', ['scripts'],
     'ExportNamedDeclaration > FunctionDeclaration[id.name=/^(checkSelfWrittenLine|evaluateOwnership|collectDefinitions|evaluateDoorPolicy|collectDoors|evaluateHistory|evaluateExceptionDeadlines)$/]'),
+
+  row('own-base-url-compare', CONNECT, '是不是同一个连接地址自己比（原样 / 去尾斜杠 / origin / 主机名）', 'electron/shared/builtinVendorIdentity.ts', ['src', 'electron'],
+    baseUrlCompare,
+    any({
+      'comfyuiProgressSocket.ts': '同一个字符串做键，比的是自己',
+      'builtinVendorSeeds.ts': '内置种子含 local:// 非 http 地址',
+      'localTextEndpoints.ts': '本机探测候选地址精确对照',
+      'credentialBinding.ts': '凭据去向安全底线',
+      'submitDeclaration.ts': '凭据去向安全底线',
+      'customCallRunner.ts': '脚本恢复来源安全底线',
+      'paidSubmissionReceipt.ts': '付费回执来源安全底线',
+      'acceptedTaskResult.ts': '任务回执来源安全底线',
+      'apimartGenerationProvider.ts': '凭据去向与出站同源安全底线',
+    })),
+  row('own-media-type-match', CONNECT, '声明的媒体类型和魔数认出来的算不算一样，自己另写例外', 'electron/assets/mediaTypes.ts', ['electron'], [
+    "BinaryExpression[operator=/^[!=]==$/][left.name=/^(declaredType|detectedType)$/][right.value=/^(audio|video)\\//]",
+    "BinaryExpression[operator=/^[!=]==$/][right.name=/^(declaredType|detectedType)$/][left.value=/^(audio|video)\\//]",
+  ]),
 ]

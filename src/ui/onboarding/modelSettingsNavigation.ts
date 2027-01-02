@@ -1,5 +1,6 @@
 import type { PreparedComfyVerification } from './comfyuiVerification'
 import type { WorkflowBinding } from './comfyuiWorkflowBinding'
+import { sameConnectionBaseUrl } from '../../../electron/shared/builtinVendorIdentity'
 
 export type WorkflowResume = { sessionId: string; revision: number; name?: string; binding?: WorkflowBinding }
 
@@ -126,8 +127,7 @@ export function resolveSelfCheckBackNavigation(
   navigation: ModelSettingsNavigation,
   context: SelfCheckBackContext,
 ): ModelSettingsNavigation {
-  const normalize = (value = '') => value.trim().replace(/\/+$/, '')
-  const baseUrl = normalize(context.sessionBaseUrl)
+  const rawBaseUrl = (context.sessionBaseUrl ?? '').trim()
   const modelKey = (context.sessionModelKey || context.origin?.modelKey || '').trim() || undefined
   const source = context.workflowVendorKey || context.origin?.vendorKey
   let vendorKey: string | undefined
@@ -135,11 +135,11 @@ export function resolveSelfCheckBackNavigation(
     // A deleted connection must never hand its draft to a different instance at the same URL.
     vendorKey = context.vendors.find(vendor => vendor.vendorKey === source)?.vendorKey
   } else {
-    const candidates = context.vendors.filter(vendor => !baseUrl || normalize(vendor.baseUrl) === baseUrl)
+    const candidates = context.vendors.filter(vendor => !rawBaseUrl || sameConnectionBaseUrl(vendor.baseUrl, rawBaseUrl))
     const owners = new Set(context.models.filter(model => modelKey && model.modelKey === modelKey).map(model => model.vendorKey))
     const matches = candidates.filter(vendor => owners.has(vendor.vendorKey))
     if (matches.length === 1) vendorKey = matches[0].vendorKey
-    else if (baseUrl && candidates.length === 1) vendorKey = candidates[0].vendorKey
+    else if (rawBaseUrl && candidates.length === 1) vendorKey = candidates[0].vendorKey
   }
   if (!vendorKey) return currentModelSettingsPage(navigation).type === 'home' ? navigation : createModelSettingsNavigation()
   return openModelSettingsConnectionPage(

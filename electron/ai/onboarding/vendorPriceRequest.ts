@@ -23,7 +23,7 @@ import { FLUX_3_VIDEO_ARCHETYPE } from '../../shared/videoCapabilities/museFluxV
 import { isOmni12, resolutionFromPriceSize, videoPriceInput, videoPriceTemplate } from './channelPriceFacts'
 import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
-import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
+import { builtinVendorKeyOfKey, sameConnectionOrigin } from '../../shared/builtinVendorIdentity'
 
 const defaultSnapshotFile = parsePriceSnapshot(priceSnapshotJson)
 
@@ -409,7 +409,7 @@ export function renderSelectionForSnapshot(
   if (!compiled.ok) return { reason: 'auto-param' }
   try {
     const url = new URL(compiled.compiled.transport.url)
-    if (compiled.compiled.transport.method !== 'POST' || url.origin !== new URL(vendor.baseUrlHint!).origin) return null
+    if (compiled.compiled.transport.method !== 'POST' || !sameConnectionOrigin(compiled.compiled.transport.url, vendor.baseUrlHint)) return null
     const allowedEndpoints = shape.endpoints
     if (allowedEndpoints) {
       const paths = allowedEndpoints[kind]

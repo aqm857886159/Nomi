@@ -29,10 +29,6 @@ const IDLE_CLOSE_MS = 60_000;
 type Holder = { win: BrowserWindow; ready: Promise<boolean>; timer: NodeJS.Timeout | null };
 const windowsByBase = new Map<string, Holder>();
 
-function normalizeBase(baseUrl: string): string {
-  return normalizeComfyuiBaseUrl(baseUrl);
-}
-
 function scheduleIdleClose(base: string): void {
   const holder = windowsByBase.get(base);
   if (!holder) return;
@@ -42,9 +38,10 @@ function scheduleIdleClose(base: string): void {
 }
 
 function closeConverterWindow(base: string): void {
-  const holder = windowsByBase.get(normalizeBase(base));
+  const normalized = normalizeComfyuiBaseUrl(base);
+  const holder = windowsByBase.get(normalized);
   if (!holder) return;
-  windowsByBase.delete(normalizeBase(base));
+  windowsByBase.delete(normalized);
   if (holder.timer) clearTimeout(holder.timer);
   try {
     if (!holder.win.isDestroyed()) holder.win.destroy();
@@ -130,7 +127,7 @@ type GraphConvertResult =
  * 用户永远有一条能走通的路（P1：不是加逃生口，是这条转换本身就是尽力而为的增强）。
  */
 export async function convertUiWorkflowToApi(baseUrl: string, uiWorkflowText: string): Promise<GraphConvertResult> {
-  const base = normalizeBase(baseUrl);
+  const base = normalizeComfyuiBaseUrl(baseUrl);
   let parsed: unknown;
   try {
     parsed = JSON.parse(uiWorkflowText);

@@ -20,8 +20,8 @@ export const SEEDANCE_2_5_RUNWAY_ARCHETYPE: ModelArchetype = {
   modes: SEEDANCE_2_5_ARCHETYPE.modes.map((mode) => ({
     ...mode,
     ...(mode.id === "omni" ? { transportTaskKind: "text_to_video" as const } : {}),
-    // Runway /v1/{text,image}_to_video seedance2_5 union takes ratio/duration/audio only (no resolution or return_last_frame).
-    params: mode.params.filter((p) => p.key !== "resolution" && p.key !== "return_last_frame"),
+    // Runway /v1/{text,image}_to_video seedance2_5 union takes ratio/duration/audio only.
+    params: mode.params.filter((p) => p.key === "aspect_ratio" || p.key === "duration" || p.key === "generate_audio"),
     vendorParams: undefined,
   })),
 };

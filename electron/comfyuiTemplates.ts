@@ -36,14 +36,10 @@ function isRec(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function normalizeBase(baseUrl: string): string {
-  return normalizeComfyuiBaseUrl(baseUrl);
-}
-
 /** 纯解析（可单测）：官方 index.json → 扁平模板清单。任何异形字段都跳过、不抛。 */
 export function parseTemplateIndex(json: unknown, baseUrl = ""): ComfyTemplateEntry[] {
   if (!Array.isArray(json)) return [];
-  const base = normalizeBase(baseUrl);
+  const base = normalizeComfyuiBaseUrl(baseUrl);
   const out: ComfyTemplateEntry[] = [];
   for (const group of json) {
     if (!isRec(group) || !Array.isArray(group.templates)) continue;
@@ -77,7 +73,7 @@ export function _resetTemplateCacheForTest(): void {
 
 /** 拉模板清单。null = 连不上/这台 ComfyUI 没有模板包（UI 说「未连接」，不当错误报）。 */
 export async function fetchComfyuiTemplates(baseUrl: string): Promise<ComfyTemplateEntry[] | null> {
-  const base = normalizeBase(baseUrl);
+  const base = normalizeComfyuiBaseUrl(baseUrl);
   const hit = cache.get(base);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value;
   try {
@@ -108,7 +104,7 @@ type TemplateDetail = {
  * 一次问清「这条能不能在你机器上跑、缺什么」，用户点开就看到答案（不是点了启用才发现缺 13GB）。
  */
 export async function fetchComfyuiTemplateDetail(baseUrl: string, name: string): Promise<TemplateDetail | { error: string }> {
-  const base = normalizeBase(baseUrl);
+  const base = normalizeComfyuiBaseUrl(baseUrl);
   const safeName = String(name || "").trim();
   if (!safeName || !/^[\w.-]+$/.test(safeName)) return { error: "模板名不合法" };
   let uiText: string;

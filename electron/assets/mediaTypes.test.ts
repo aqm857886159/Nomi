@@ -6,6 +6,7 @@ import {
   contentTypeFromMagicBytes,
   extensionFromContentType,
   isCertifiableMediaContentType,
+  isCompatibleDeclaredAndDetectedMediaType,
   isMarkupMasquerade,
   mediaKindFromContentType,
   mediaKindFromExtension,
@@ -227,5 +228,22 @@ describe("markup masquerade boundary", () => {
     expect(isMarkupMasquerade(xmpJpeg)).toBe(false);
     expect(isMarkupMasquerade(Buffer.from("  <?xml version=\"1.0\"?>"))).toBe(true);
     expect(isMarkupMasquerade(Buffer.from("<!doctype html><html>"))).toBe(true);
+  });
+});
+
+describe("isCompatibleDeclaredAndDetectedMediaType（声明与魔数兼容总表）", () => {
+  it("accepts documented container/codec pairs including Ogg Opus declared as audio/ogg", () => {
+    expect(isCompatibleDeclaredAndDetectedMediaType("audio/mp4", "video/mp4", "audio")).toBe(true);
+    expect(isCompatibleDeclaredAndDetectedMediaType("audio/webm", "video/webm", "audio")).toBe(true);
+    expect(isCompatibleDeclaredAndDetectedMediaType("audio/ogg; codecs=opus", "audio/opus", "audio")).toBe(true);
+    expect(isCompatibleDeclaredAndDetectedMediaType("video/ogg", "audio/ogg", "video")).toBe(true);
+  });
+
+  it("rejects mismatched kinds, reversed Ogg/Opus claims, and unrelated formats", () => {
+    expect(isCompatibleDeclaredAndDetectedMediaType("audio/ogg", "audio/opus", "video")).toBe(false);
+    expect(isCompatibleDeclaredAndDetectedMediaType("audio/opus", "audio/ogg", "audio")).toBe(false);
+    expect(isCompatibleDeclaredAndDetectedMediaType("audio/ogg", "video/ogg", "audio")).toBe(false);
+    expect(isCompatibleDeclaredAndDetectedMediaType("audio/ogg", "video/mp4", "audio")).toBe(false);
+    expect(isCompatibleDeclaredAndDetectedMediaType("", "audio/opus", "audio")).toBe(false);
   });
 });

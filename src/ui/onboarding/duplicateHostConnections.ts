@@ -10,7 +10,7 @@
  *   · create  地址被占 + 名字不同 → 「此地址已有连接「X」：填不同名称会新建独立连接…」
  *   · update  地址被占 + 名字相同（或没填名字）→ 「保存会更新连接「X」的 Key」
  */
-import { builtinVendorKeyOfKey, connectionHostScope, slugifyConnectionName } from '../../../electron/shared/builtinVendorIdentity'
+import { builtinVendorKeyOfKey, sameConnectionHostScope, slugifyConnectionName } from '../../../electron/shared/builtinVendorIdentity'
 
 export type DuplicateHostConnection = { vendorKey: string; name: string; baseUrl: string }
 
@@ -30,10 +30,7 @@ export function duplicateHostVerdict(input: {
   name: string
   connections: readonly DuplicateHostConnection[]
 }): DuplicateHostVerdict {
-  const host = connectionHostScope(input.baseUrl)
-  if (!host) return { kind: 'none' }
-
-  const sameHost = input.connections.filter((connection) => connectionHostScope(connection.baseUrl) === host)
+  const sameHost = input.connections.filter((connection) => sameConnectionHostScope(connection.baseUrl, input.baseUrl))
   if (sameHost.length === 0) return { kind: 'none' }
 
   const slug = slugifyConnectionName(input.name)

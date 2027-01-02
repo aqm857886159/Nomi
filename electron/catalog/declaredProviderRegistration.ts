@@ -20,6 +20,7 @@
  * 于是一条**根本没有 key** 的连接被告知 "already holds a key"。
  */
 import { resolveConnectionVendorKey } from "./connectionVendorKey";
+import { connectionOrigin, sameConnectionOrigin } from "../shared/builtinVendorIdentity";
 import { mutateCatalog, readCatalog } from "./catalogStore";
 import { readCredentialBinding } from "./credentialBinding";
 import type { ProviderAdapterDraft } from "../providerAdapter/types";
@@ -109,9 +110,11 @@ function builtinConnectionMismatches(card: ProviderAdapterDraft, seed: VendorSee
     providerKind: existing?.providerKind ?? seed.providerKind ?? "openai-compatible",
   };
   const fields: Array<{ field: string; declared: string; connection: string }> = [];
-  let liveOrigin = "";
-  try { liveOrigin = originOf(live.baseUrl); } catch { /* 连接地址解析不出来：任何卡上地址都对不上 */ }
-  if (originOf(card.provider.baseUrl) !== liveOrigin) fields.push({ field: "provider.baseUrl", declared: originOf(card.provider.baseUrl), connection: liveOrigin || live.baseUrl });
+  const declaredOrigin = connectionOrigin(card.provider.baseUrl);
+  const liveOrigin = connectionOrigin(live.baseUrl);
+  if (!sameConnectionOrigin(card.provider.baseUrl, live.baseUrl)) {
+    fields.push({ field: "provider.baseUrl", declared: declaredOrigin || card.provider.baseUrl, connection: liveOrigin || live.baseUrl });
+  }
   const same = (left: unknown, right: unknown) => String(left ?? "").trim().toLowerCase() === String(right ?? "").trim().toLowerCase();
   if (!same(card.provider.authType, live.authType)) fields.push({ field: "provider.authType", declared: String(card.provider.authType), connection: String(live.authType ?? "") });
   for (const key of ["authHeader", "authScheme", "authQueryParam", "providerKind"] as const) {
@@ -123,8 +126,6 @@ function builtinConnectionMismatches(card: ProviderAdapterDraft, seed: VendorSee
 
 export { DeclaredRouteConflictError, type DeclaredRouteConflict } from "../providerAdapter/promotionMeta";
 
-const originOf = (url: string): string => new URL(url).origin;
-
 /**
  * 整份覆盖：这张卡列出的模型与模式就是这次登记的全部。**不做增量合并**——AI 最擅长的是重写
  * 整个文件，而「改一个字段」这种操作在这条路上根本不存在（方案 §10 的代价那一段）。
@@ -132,7 +133,7 @@ const originOf = (url: string): string => new URL(url).origin;
  */
 export function registerDeclaredProvider(input: DeclaredRegistrationInput): DeclaredRegistrationResult {
   const card = input.card;
-  const declaredOrigin = originOf(card.provider.baseUrl);
+  const declaredOrigin = connectionOrigin(card.provider.baseUrl);
   // #831：身份 = 域名 + 连接名。只按 hostname 推导会让同一中转站的第二条连接覆盖第一条
   // （用户那句「保存之后第一条连接的名字和 Key 没了」就是这么来的）。
   const vendorKey = resolveConnectionVendorKey({

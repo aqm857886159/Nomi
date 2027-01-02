@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { readCatalog } from "../catalog/catalogStore";
 import { COMFYUI_VENDOR_KEY, isComfyuiVendor } from "../catalog/types";
 import { candidateRevisionId, isCandidateVendor, resolvedVendorLineageRoot } from "../shared/vendorLineage";
+import { sameConnectionBaseUrl } from "../shared/builtinVendorIdentity";
 import { comfyOrigin } from "./integrationSessionComfyHistory";
 
 type WorkflowSource = { baseUrl?: string; workflowVendorKey?: string; modelKey?: string };
@@ -35,7 +36,7 @@ export function planComfySourceVendorKey(config: WorkflowSource) {
   const { baseUrl } = comfyOrigin(config.baseUrl);
   const catalog = readCatalog();
   const matches = catalog.vendors.filter((vendor) => isComfyuiVendor(vendor) && !isCandidateVendor(vendor)
-    && String(vendor.baseUrlHint || "").trim().replace(/\/+$/, "") === baseUrl);
+    && sameConnectionBaseUrl(vendor.baseUrlHint, baseUrl));
   const { workflowVendorKey: key, modelKey } = config;
   const eligible = key ? matches.filter((entry) => entry.key === key)
     : matches.length > 1 && modelKey ? matches.filter((entry) => ownsWorkflow(catalog, entry.key, modelKey))
@@ -55,7 +56,7 @@ export function findStagedComfyVendor(config: WorkflowSource, modelKey: string) 
   const catalog = readCatalog();
   const candidates = catalog.vendors.filter((vendor) =>
     isComfyuiVendor(vendor) && Boolean(candidateRevisionId(vendor.meta))
-    && String(vendor.baseUrlHint || "").trim().replace(/\/+$/, "") === baseUrl
+    && sameConnectionBaseUrl(vendor.baseUrlHint, baseUrl)
     && (!config.workflowVendorKey || resolvedVendorLineageRoot(catalog.vendors, vendor.key) === config.workflowVendorKey)
     && catalog.models.some((model) => model.vendorKey === vendor.key && model.modelKey === modelKey
       && (model.meta as { adapter?: { state?: unknown } } | undefined)?.adapter?.state === "testing"));

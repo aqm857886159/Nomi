@@ -21,6 +21,7 @@ import type { ProviderAdapterRun } from "./types";
 import type { VendorAuthType } from "../shared/catalog/vendorAuth";
 import { derivePublishedExecution } from "../shared/modelPublication";
 import { isTerminalAdapterRunStage } from "../shared/contracts/providerAdapterContract";
+import { sameConnectionBaseUrl } from "../shared/builtinVendorIdentity";
 
 
 export type ExistingConnectionModel = {
@@ -283,7 +284,7 @@ function guardRetryModels(
     if (!canSwitchRetryModel(state, key, previous[key] ?? source, connection.vendor)) return null;
     if (source.vendorKey !== connection.vendor.key) {
       const other = resolveConnection(source.vendorKey, dependencies, state);
-      if ("ok" in other || other.apiKey !== connection.apiKey || other.baseUrl !== connection.baseUrl) return null;
+      if ("ok" in other || other.apiKey !== connection.apiKey || !sameConnectionBaseUrl(other.baseUrl, connection.baseUrl)) return null;
     }
   }
   // A whole-model retry has no previous passing modes, but still switches a live row.

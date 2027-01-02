@@ -178,7 +178,7 @@ const FRAME_REFERENCE_KEYS: ReadonlyMap<string, ReferenceFrameKind> = (() => {
   const slotKindsByKey = new Map<string, Set<string>>();
   for (const archetype of everyBuiltInArchetype()) {
     for (const mode of archetype.modes) {
-      for (const slot of mode.slots) {
+      for (const slot of [...mode.slots, ...Object.values(mode.vendorSlots ?? {}).flat()]) {
         const key = slot.inputKey?.trim();
         if (!key || NON_FRAME_GENERIC_KEYS.has(key) || ROLE_OBJECT_REFERENCE_KEYS.has(key) || CONTENT_ITEM_REFERENCE_KEYS.has(key)) continue;
         let kinds = slotKindsByKey.get(key);
@@ -254,7 +254,7 @@ function declaredArchetypeReferenceKeyDeclarations(): Map<string, ReferenceKeyDe
       mergeDeclaration(declarations, key, declaration);
     }
     for (const mode of archetype.modes) {
-      for (const slot of mode.slots) {
+      for (const slot of [...mode.slots, ...Object.values(mode.vendorSlots ?? {}).flat()]) {
         if (!slot.inputKey) continue;
         const family = SLOT_REFERENCE_FAMILY[slot.kind];
         if (!family) throw new Error(`reference slot kind has no explicit media declaration: ${slot.kind}`);
