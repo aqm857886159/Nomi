@@ -50,6 +50,52 @@ export const BODY_GATES = Object.freeze(['check:pr-judgement'])
 
 export { parsePushRefs, pushDecision, TAG_IN_MAIN_NOTICE } from './lib/pushRound.mjs'
 
+export function readTreeSnapshot(cwd = repoRoot) {
+  const options = {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' },
+  }
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], options).trim()
+  const reflogRaw = execFileSync('git', ['reflog'], options)
+  const reflog = reflogRaw.split(/\r?\n/).filter(Boolean)
+  const status = execFileSync('git', ['-c', 'core.quotePath=false', 'status', '--porcelain'], options)
+  return { head, reflog, reflogCount: reflog.length, status }
+}
+
+export function diffTreeSnapshots(before, after) {
+  const lines = []
+  if (before.head !== after.head) {
+    lines.push(`  HEAD：${before.head} → ${after.head}`)
+  }
+  if (before.reflogCount !== after.reflogCount) {
+    lines.push(`  git reflog 条数：${before.reflogCount} → ${after.reflogCount}`)
+    if (after.reflogCount > before.reflogCount) {
+      const added = after.reflog.slice(0, after.reflogCount - before.reflogCount)
+      lines.push('  多出来的 reflog：')
+      for (const entry of added) lines.push(`    ${entry}`)
+    }
+  }
+  if (before.status !== after.status) {
+    const previous = new Set(before.status.split(/\r?\n/).filter(Boolean))
+    const current = new Set(after.status.split(/\r?\n/).filter(Boolean))
+    lines.push('  git status --porcelain 变了：')
+    for (const entry of previous) if (!current.has(entry)) lines.push(`    - ${entry}`)
+    for (const entry of current) if (!previous.has(entry)) lines.push(`    + ${entry}`)
+  }
+  return { ok: lines.length === 0, lines }
+}
+
+function formatTreeMutationError(diff) {
+  return [
+    '[pre-push] BLOCKED：检查自己动了树（整趟检查前后工作树状态不一致）：',
+    ...diff.lines,
+    '检查只许读树或另开临时树，不许原地 reset / checkout / 改工作区文件。',
+  ].join('\n')
+}
+
 function git(args, cwd = repoRoot) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 }
@@ -384,19 +430,27 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   }
 
   const started = Date.now()
+  const treeBefore = readTreeSnapshot(repoRoot)
+  const verifyTreeUnchanged = () => {
+    const diff = diffTreeSnapshots(treeBefore, readTreeSnapshot(repoRoot))
+    if (!diff.ok) console.error(formatTreeMutationError(diff))
+    return diff.ok
+  }
   const fast = entries.filter(({ name }) => isFastGate(name))
   if (fast.length) {
     const failed = await runPhase(fast, Math.min(hookTimeoutMs, FAST_GATES_BUDGET_MS), '快门岗')
     if (failed.length) {
-      blockContext.gates = failed.map((result) => result.name)
+      const treeOk = verifyTreeUnchanged()
+      blockContext.gates = [...failed.map((result) => result.name), ...(treeOk ? [] : ['pre-push:tree-mutated'])]
       return 1
     }
   }
   const remaining = entries.filter(({ name }) => !isFastGate(name))
   const failed = await runPhase(remaining, Math.max(0, hookTimeoutMs - (Date.now() - started)), '整个钩子')
-  blockContext.gates = failed.map((result) => result.name)
+  const treeOk = verifyTreeUnchanged()
+  blockContext.gates = [...failed.map((result) => result.name), ...(treeOk ? [] : ['pre-push:tree-mutated'])]
   console.error(`[pre-push] 共 ${((Date.now() - started) / 1000).toFixed(1)}s；ci: 开头的检查和 lint:ci 由云端跑。CI 才是最终裁判。`)
-  return failed.length === 0 ? 0 : 1
+  return failed.length === 0 && treeOk ? 0 : 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
