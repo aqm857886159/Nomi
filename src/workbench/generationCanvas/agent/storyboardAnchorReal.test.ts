@@ -56,14 +56,16 @@ describe('real character reference at the shared storyboard write boundary', () 
     input.shots[0].modelVendor = 'another-vendor'
     expect(() => normalizeStoryboardAnchorDefaults(input, entries)).toThrow()
   })
-  it('preserves no-image models: nothing is bound, nothing is sent, nothing to warn about', async () => {
+  // 收不了图的型号（D 规则：方案照收）：参考摆在这一镜上、点得出名，但一张也不发。
+  it('no-image models: the reference stays on the row, is named as unused, and is never sent', async () => {
     const input = fixture()
     input.shots = [{ ...input.shots[0], shotKind: 'image', durationSec: 0, modelKey: 'imagen-4', modelVendor: 'google', modeId: 't2i' }]
     const plan = await write(input)
-    expect(plan.shots[0].modeId).toBe('t2i')
-    expect(plan.shots[0].referenceBindings).toBeUndefined()
-    // 文生图模型：没有槽可放，行上就什么都没有——没有东西被发出去，也就没有东西可「被忽略」。
-    expect(validateAnchorModelFit(plan)).toEqual([])
+    const [shot] = plan.shots
+    expect(shot.modeId).toBe('t2i')
+    expect(shot.referenceBindings?.image_ref).toEqual([{ url: anchor.referenceUrl, name: anchor.name, anchorId: anchor.id }])
+    expect(Object.values(shotReferenceMetaPatch(autoReferencedMode(shot)!, shot.referenceBindings)).flat()).not.toContain(anchor.referenceUrl)
+    expect(validateAnchorModelFit(plan).flatMap(issue => issue.ignoredAnchors.map(ignored => ignored.name))).toEqual([anchor.name])
   })
   it('does not replace text anchors, unreferenced images, or a keyframe chain', async () => {
     for (const variant of ['text', 'unreferenced', 'keyframe'] as const) {

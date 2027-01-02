@@ -82,7 +82,7 @@ beforeEach(async () => {
 afterEach(() => { session.dispose(); vi.restoreAllMocks() })
 
 function seed(current: StoryboardPlan) {
-  useWorkbenchStore.setState({ activeDocumentId: 'doc', activeStoryboardId: 'design', storyboardDesignsByDocumentId: { doc: [{ id: 'design', plan: current, documentId: 'doc' } as never] } })
+  useWorkbenchStore.setState({ activeDocumentId: 'doc', activeStoryboardId: 'design', storyboardDesignsByDocumentId: { doc: [{ id: 'design', plan: current, documentId: 'doc', title: 'design', committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 } as never] } })
 }
 const rowsOf = (current: StoryboardPlan) => deriveStoryboardRowRuntimes({ plan: current, designId: 'design', nodes: nodes(), imageModelOptions: [], videoModelOptions: [] })
 const addShot = (shotId: string, extra: Record<string, unknown> = {}, kind: 'image' | 'video' = 'image') => store().addNode({ kind, prompt: shotId, meta: { storyboardDesignId: 'design', shotId, ...extra } })
@@ -101,8 +101,10 @@ function editor(current: StoryboardPlan) {
   return {
     runBatch: () => runStoryboardAction({ ...common, shotIds: current.shots.map(shot => shot.shotId!), actionKey: 'table', action: context => runStoryboardBatch(context, rowsOf(current)) }),
     clickRow: (shotId: string) => {
-      const shot = current.shots.find(value => value.shotId === shotId)!
-      return runStoryboardAction({ ...common, shotIds: [shotId], actionKey: `shot:${shotId}`, action: context => generateShotRow(context, shot, null) })
+      // 真表格画的是存着的那份方案（参考卡出图后行里已经多了绑定），点这一行拿的也是那份。
+      const latest = useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc[0].plan as StoryboardPlan
+      const shot = latest.shots.find(value => value.shotId === shotId)!
+      return runStoryboardAction({ ...common, plan: latest, shotIds: [shotId], actionKey: `shot:${shotId}`, action: context => generateShotRow(context, shot, null) })
     },
     clickAnchor: () => runStoryboardAction({ ...common, shotIds: [], actionKey: 'anchor:actor', action: context => generateAnchorCard(context, current.anchors[0]) }),
     retryRow: (shotId: string, node: GenerationCanvasNode) => {
