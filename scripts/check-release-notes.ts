@@ -10,6 +10,7 @@ import { digestReleaseNotesHtml } from "../electron/shared/releaseNotesDigest";
 import { auditReleaseHighlights, findPreviousReleaseTag, readShowcase, releaseManifest, resolveGitRef } from "./prepare-release-showcase.mjs";
 import { latestChangelog, requiresPrAudit } from "./lib/releaseHighlightAudit.mjs";
 import { compareVersions } from "../electron/shared/updateReminder";
+import { listOldProjectFiles } from "../tests/world/oldUserData.mjs";
 
 const FIRST_GATED_VERSION = "0.23.0";
 // 从这一版起，标题句和条目里不许出现内部用词（它们会原样显示在更新弹窗、横幅和「已更新」卡上）。0.23.1 已发布，标题里的旧写法追不回来。
@@ -17,6 +18,8 @@ const FIRST_PLAIN_WORDING_VERSION = "0.23.2";
 const INTERNAL_TERMS = /攒批|热修|hotfix|batch release|批量发版|灰度/i;
 // 0.25.1 已发布且不可变；从下一版起强制要求正式亮点清单覆盖全部新增内置供应商（防重演漏掉秘塔 AI）。
 const FIRST_VENDOR_AUDIT_VERSION = "0.25.2";
+// 从 0.26.0 起每个正式版必须保留至少一份用该版本真代码写出的项目样本（供合并前全量往返打开）。
+const FIRST_PROJECT_FIXTURE_VERSION = "0.26.0";
 const root = path.resolve(process.cwd(), "docs/release-notes");
 const problems: string[] = [];
 const changelog = fs.readFileSync(path.resolve("CHANGELOG.md"), "utf8");
@@ -75,6 +78,33 @@ for (const [version, showcase] of releases) {
   problems.push(...audit.prErrors);
   for (const missing of audit.missingVendors) {
     problems.push(`docs/release-notes/${tag}.showcase.json：漏掉 ${prevTag}..${targetRef} 新增内置供应商 ${missing.name}（${missing.key}），缺失语言：${missing.missingIn.join("/")}`);
+  }
+}
+
+const fixtureVersions = new Set<string>();
+if (latest && compareVersions(latest, FIRST_PROJECT_FIXTURE_VERSION) >= 0) fixtureVersions.add(latest);
+try {
+  const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8")) as { version?: unknown };
+  if (typeof pkg.version === "string" && /^\d+\.\d+\.\d+$/.test(pkg.version)
+    && compareVersions(pkg.version, FIRST_PROJECT_FIXTURE_VERSION) >= 0) {
+    fixtureVersions.add(pkg.version);
+  }
+} catch { /* test fixtures may omit package.json */ }
+
+if (fixtureVersions.size > 0) {
+  const fixturesRoot = path.resolve("tests/fixtures/old-user-data");
+  let oldProjects: Array<{ name: string; file: string }> = [];
+  if (fs.existsSync(path.join(fixturesRoot, "projects"))) {
+    oldProjects = listOldProjectFiles(fixturesRoot);
+  }
+  for (const version of fixtureVersions) {
+    const tag = `v${version}`;
+    const hasSample = oldProjects.some(
+      ({ name }) => name.startsWith(`${tag}-`) || name.startsWith(`${tag}/`) || name === tag,
+    );
+    if (!hasSample) {
+      problems.push(`缺少 ${tag} 的真实项目样本（tests/fixtures/old-user-data/projects/${tag}-*/.../.nomi/project.json）：请用该正式版真实代码生成并提交`);
+    }
   }
 }
 

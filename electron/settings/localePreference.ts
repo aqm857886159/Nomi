@@ -1,20 +1,23 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { quarantineUnreadableConfigFile, readConfigFile, writeConfigFileAtomic } from '../configFileStore'
 import { normalizeDesktopLocale, type DesktopLocale } from '../desktopLocale'
-import { ignoreExpectedError } from '../shared/expectedError'
 
 const PREFERENCES_FILE = 'preferences.json'
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
 function preferenceValue(payload: unknown): unknown {
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined
-  const record = payload as Record<string, unknown>
-  const nested = record.preferences
-  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
-    const language = (nested as Record<string, unknown>).language
+  if (!isPlainRecord(payload)) return undefined
+  const nested = payload.preferences
+  if (isPlainRecord(nested)) {
+    const language = nested.language
     if (typeof language === 'string' && language.trim()) return language
   }
-  return typeof record.language === 'string' && record.language.trim() ? record.language : undefined
+  return typeof payload.language === 'string' && payload.language.trim() ? payload.language : undefined
 }
 
 export function readPersistedLocale(settingsRoot: string | undefined = process.env.NOMI_SETTINGS_DIR): DesktopLocale | null {
@@ -32,18 +35,15 @@ export function readPersistedLocale(settingsRoot: string | undefined = process.e
 export function writePersistedLocale(settingsRoot: string, locale: DesktopLocale): void {
   const root = String(settingsRoot || '').trim()
   if (!root) return
-  fs.mkdirSync(root, { recursive: true })
   const target = path.join(root, PREFERENCES_FILE)
+  const outcome = readConfigFile<Record<string, unknown>>(target, isPlainRecord)
   let existing: Record<string, unknown> = {}
-  try {
-    const parsed = JSON.parse(fs.readFileSync(target, 'utf8'))
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existing = parsed as Record<string, unknown>
-  } catch (error) {
-    // A missing or malformed preferences file is replaced with a minimal valid one.
-    ignoreExpectedError('locale-preference-missing-or-malformed', error)
+  if (outcome.status === 'ok') {
+    existing = outcome.value
+  } else if (outcome.status === 'failed') {
+    // 语法损坏的留底再重建；只是临时打不开的不动原件，交给 writeConfigFileAtomic 拒写。
+    quarantineUnreadableConfigFile(target)
   }
-  const preferences = existing.preferences && typeof existing.preferences === 'object' && !Array.isArray(existing.preferences)
-    ? existing.preferences as Record<string, unknown>
-    : {}
-  fs.writeFileSync(target, `${JSON.stringify({ ...existing, preferences: { ...preferences, language: locale } }, null, 2)}\n`, { mode: 0o600 })
+  const preferences = isPlainRecord(existing.preferences) ? existing.preferences : {}
+  writeConfigFileAtomic(target, { ...existing, preferences: { ...preferences, language: locale } }, { mode: 0o600 })
 }

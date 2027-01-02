@@ -133,6 +133,7 @@ const timelineJs = `(() => {
   }
   const alternates = document.querySelectorAll('a[data-locale-choice]')
   for (const alternate of alternates) alternate.addEventListener('click', () => {
+    if (!player.dataset.alternate) return
     const url = new URL(alternate.href)
     if (player.currentTime > 0 && player.currentTime < player.duration) url.searchParams.set('t', correspondingTime(player.currentTime).toFixed(3))
     else url.searchParams.delete('t')
@@ -177,8 +178,13 @@ export const compareEntry = (locale) => ({ path: '/models/compare', label: local
 export function lessonIndex(base, detailed = false) {
   return lessons.map((item) => {
     const path = lessonPath(item)
-    const link = '- [' + item.en.title + '](' + base + '/en' + path + ') · [' + item['zh-CN'].title + '](' + base + path + ')'
-    return detailed ? link + '\n  ' + item.en.answer + ' ' + item.en.steps[2] : link
+    const parts = [
+      item.en && '[' + item.en.title + '](' + base + '/en' + path + ')',
+      item['zh-CN'] && '[' + item['zh-CN'].title + '](' + base + path + ')',
+    ].filter(Boolean)
+    const link = '- ' + parts.join(' · ')
+    const copy = item.en ?? item['zh-CN']
+    return detailed ? link + '\n  ' + copy.answer + ' ' + copy.steps[2] : link
   }).join('\n')
 }
 
@@ -186,10 +192,12 @@ function renderWatch(item, locale, runtimeFacts) {
   const zh = locale === 'zh-CN'
   const content = contentByLocale[locale]
   const copy = item[locale]
-  const other = lessons[(lessons.indexOf(item) + 1) % lessons.length]
+  const sameLocale = lessons.filter((row) => row[locale])
+  const other = sameLocale[(sameLocale.indexOf(item) + 1) % sameLocale.length]
   const { times, ends, duration, offsets } = lessonTimeline(item, locale)
-  const alternate = lessonTimeline(item, otherLocale(locale))
-  if (alternate.offsets.length !== offsets.length || (!offsets.length && duration !== alternate.duration)) {
+  const otherLang = otherLocale(locale)
+  const alternate = item[otherLang] ? lessonTimeline(item, otherLang) : null
+  if (alternate && (alternate.offsets.length !== offsets.length || (!offsets.length && duration !== alternate.duration))) {
     throw new Error('Missing corresponding chapters for ' + item.slug)
   }
   const { width, height } = item
@@ -221,10 +229,11 @@ function renderWatch(item, locale, runtimeFacts) {
     ...(breakdown ? {} : { transcript: copy.cues.join(zh ? '' : ' ') }), mainEntityOfPage: { '@id': siteUrl + path },
     ...(duration >= 30 && chapters.length ? { hasPart: chapters } : {}),
   }]
+  const availableAlternates = Object.fromEntries(lessonLocales(item).map((lang) => [lang, localizedPath(lang, lessonPath(item))]))
   const metadata = buildMetadata(locale, {
     path, htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: poster,
     meta: { title: copy.title + (zh ? '｜Nomi 分镜课' : ' | Nomi Storyboarding'), description: copy.description, imageAlt: copy.alt },
-    alternates: localizedRoutes(lessonPath(item)),
+    alternates: availableAlternates,
     breadcrumbs: crumbs.map((crumb) => ({ ...crumb, path: to(crumb.path) })), graph,
   }, runtimeFacts)
   const cueLink = (seconds, name, otherStart) => {
@@ -235,7 +244,7 @@ function renderWatch(item, locale, runtimeFacts) {
   }
   const chapterList = chapters.length
     ? '<div class="lesson-chapters jump" role="group" aria-label="' + (zh ? '跳到这一段' : 'Jump to a chapter') + '">' +
-      chapters.map((row, i) => cueLink(row.startOffset, row.name, alternate.offsets[i])).join('') + '</div>'
+      chapters.map((row, i) => cueLink(row.startOffset, row.name, alternate?.offsets[i])).join('') + '</div>'
     : ''
   const examples = item.examples ? `<section class="block">
   <div class="wrap">
@@ -276,8 +285,9 @@ function renderWatch(item, locale, runtimeFacts) {
     ? '<details class="lesson-reader" hidden><summary>' + (zh ? '在画面下方显示大字字幕' : 'Show large captions below the video') +
       '</summary><p aria-live="off" data-empty="' + (zh ? '播放时，字幕会出现在这里。' : 'Play the video to see captions here.') + '"></p></details>'
     : ''
+  const alternateDurationAttr = alternate ? ' data-alternate="' + alternate.duration + '"' : ''
   const reel = `<div class="lesson-reel">
-      <video id="lesson" class="shot" controls playsinline preload="${item.video ? 'none' : 'metadata'}" width="${width}" height="${height}" data-duration="${duration}" data-alternate="${alternate.duration}" poster="${poster}" src="${video}" aria-label="${escapeAttr(copy.title)}">
+      <video id="lesson" class="shot" controls playsinline preload="${item.video ? 'none' : 'metadata'}" width="${width}" height="${height}" data-duration="${duration}"${alternateDurationAttr} poster="${poster}" src="${video}" aria-label="${escapeAttr(copy.title)}">
         <track kind="${breakdown ? 'chapters' : 'captions'}" src="${stem}.vtt" srclang="${locale}" label="${zh ? '简体中文' : 'English'}" />
         <a href="${video}">${zh ? '观看视频' : 'Play video'}</a>
       </video>
@@ -332,7 +342,7 @@ ${body}
 </article>`.replace(/^[ \t]+$/gm, '')
   return renderDocument({
     locale, pageKey: 'watch', runtimeFacts, metadata, css: libraryCss() + lessonCss, main,
-    alternateHref: localizedPath(otherLocale(locale), lessonPath(item)),
+    alternateHref: alternate ? localizedPath(otherLang, lessonPath(item)) : localizedPath(otherLang, WATCH_INDEX),
     extraScripts: [timelineJs],
   })
 }

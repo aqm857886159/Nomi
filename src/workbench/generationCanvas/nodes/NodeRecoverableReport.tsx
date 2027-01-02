@@ -27,11 +27,14 @@ export function NodeRecoverableReport({
   onRecover,
   onReleaseRegenerate,
   onDismiss,
+  belowResult = false,
 }: {
   node: Pick<GenerationCanvasNode, 'id' | 'runs' | 'error' | 'meta'>
   onRecover: () => void
   onReleaseRegenerate?: () => void
   onDismiss?: () => void
+  /** 有旧成品时由外层提示行定位与量高，不覆盖预览。 */
+  belowResult?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
   const copy = recoverableCopyKeys(node)
@@ -101,7 +104,8 @@ export function NodeRecoverableReport({
       role="status"
       aria-label={t(copy.aria)}
       className={cn(
-        'absolute inset-0 z-[5] flex flex-col rounded-nomi p-4',
+        'flex flex-col rounded-nomi p-4',
+        belowResult ? 'relative' : 'absolute inset-0 z-[5]',
         // 不透明纸底盖住棋盘格占位；细描边用中性 line（非 danger）——一眼是「等待中/可找回」不是「失败」。
         'bg-nomi-paper border border-nomi-line',
       )}

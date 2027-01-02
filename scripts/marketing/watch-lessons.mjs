@@ -1,3 +1,4 @@
+import { firstCutLesson } from './watch-first-cut.mjs'
 import { nudgeOverLesson } from './watch-nudge.mjs'
 // First public date for each edit. Caption times are mm:ss.SSS in the corresponding video.
 export const lessons = [
@@ -542,4 +543,5 @@ export const lessons = [
     },
   },
   nudgeOverLesson,
+  firstCutLesson,
 ]

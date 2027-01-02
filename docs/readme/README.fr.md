@@ -112,7 +112,7 @@ Voici ce qu’ont coûté les images de la pub de crème pour les mains, faites 
 
 Les reprises sont en plus, et les échanges avec l’assistant aussi : ces cinq messages, avec Gemini 4 Neon, sont revenus à environ $1.50 au tarif affiché.
 
-Le tarif vidéo correspond au prix public d’APIMart au 25 décembre 2026. Pour la photo, il s’agit du montant qui nous a réellement été facturé. Les prix peuvent changer. Le montant final est celui facturé par le fournisseur.
+Le tarif vidéo correspond au prix public d’APIMart au 2 janvier 2027. Pour la photo, il s’agit du montant qui nous a réellement été facturé. Les prix peuvent changer. Le montant final est celui facturé par le fournisseur.
 
 Lorsqu’une estimation du coût est disponible pour un modèle, elle s’affiche à côté du bouton d’envoi. Par défaut, rien n’est dépensé sans votre accord, et ce que vous validez est exactement ce qui est envoyé.
 

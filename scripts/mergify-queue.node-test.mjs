@@ -155,7 +155,7 @@ test('Mergify 并车批次 PR Body 核验：仅信本仓 mergify[bot] 队列分�
   assert.match(cli.stderr, /无法读取 Mergify 批次成员/)
 })
 
-test('.mergify.yml 试车门闸钉死无 queue-trial 绝不自动合，底线路由改走提交级 CheckRun 并校验 pull_request_target 安全边界', () => {
+test('.mergify.yml 试车门闸钉死无 queue-trial 绝不自动合，底线路由改走提交级 CheckRun 并校验 workflow_run 安全边界', () => {
   const cfg = load(fs.readFileSync(path.join(repoRoot, '.mergify.yml'), 'utf8'))
   assert.equal(cfg.pull_request_rules, undefined, '不使用已废弃的 pull_request_rules.actions.queue')
   assert.equal(cfg.merge_queue?.mode, undefined, '不使用已废弃的 merge_queue.mode')
@@ -214,12 +214,20 @@ test('.mergify.yml 试车门闸钉死无 queue-trial 绝不自动合，底线路
     assert.ok(rule.merge_conditions.some((c) => Array.isArray(c?.or) && c.or.includes('check-success = Mac Package') && c.or.includes('check-skipped = Mac Package')))
   }
 
-  // 4) bottom-line-route.yml 安全边界：pull_request_target 只检出主线（不传 ref）、不给 pull-requests 写权限、只做 checks: write
+  // 4) bottom-line-route.yml 安全边界：改用 workflow_run（跟在 PR Body 的 completed 后），只检出默认分支、不给 pull-requests 写权限、只做 checks: write、跳过并车草稿与 fork
   const routeWf = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/bottom-line-route.yml'), 'utf8'))
-  assert.deepEqual(Object.keys(routeWf.on), ['pull_request_target'])
+  assert.deepEqual(Object.keys(routeWf.on), ['workflow_run'])
+  assert.deepEqual(routeWf.on.workflow_run.workflows, [PR_BODY_CHECK_NAME])
+  assert.deepEqual(routeWf.on.workflow_run.types, ['completed'])
   assert.deepEqual(routeWf.permissions, { checks: 'write', contents: 'read', 'pull-requests': 'read' })
+  assert.equal(routeWf.concurrency?.['cancel-in-progress'], false)
+  assert.match(String(routeWf.concurrency?.group ?? ''), /github\.event\.workflow_run\.head_sha/)
+  const routeIf = String(routeWf.jobs.route.if ?? '')
+  assert.match(routeIf, /mergify\/merge-queue\//)
+  assert.match(routeIf, /head_repository\.full_name == github\.repository/)
   const checkoutStep = routeWf.jobs.route.steps.find((s) => s.uses?.startsWith('actions/checkout@'))
-  assert.equal(checkoutStep?.with?.ref, undefined, 'pull_request_target 绝不能检出 PR 分支代码')
+  assert.equal(checkoutStep?.with?.ref, '${{ github.event.repository.default_branch }}', 'workflow_run 只能检出默认分支，绝不能检出 PR 分支代码')
+  assert.equal(checkoutStep?.with?.['persist-credentials'], false)
   assert.equal(routeWf.jobs.route.steps.find((s) => s.uses === './.github/actions/setup-env')?.with?.pnpm, 'false')
 
   // 5) bottomLineRoute.mjs 行为与反例：命中底线→neutral、未命中→success、重命名迁出底线→neutral、头已变→不落旧头、截断/报错→failure fail-closed
@@ -230,14 +238,26 @@ test('.mergify.yml 试车门闸钉死无 queue-trial 绝不自动合，底线路
     let headReads = 0
     const code = runBottomLineRoute({
       repo: 'aqm857886159/Nomi',
-      prNumber: '42',
-      headSha: head40,
+      workflowRun: {
+        id: 53279790821,
+        name: PR_BODY_CHECK_NAME,
+        event: 'pull_request',
+        head_branch: 'feat/demo',
+        head_sha: head40,
+        repository: { id: 1228890794, full_name: 'aqm857886159/Nomi' },
+        head_repository: { id: 1228890794, full_name: 'aqm857886159/Nomi', fork: false },
+        pull_requests: [{ number: 42, head: { ref: 'feat/demo', sha: head40, repo: { id: 1228890794 } } }],
+      },
       execRead: (args) => {
         if (readErr) throw new Error(readErr)
         const endpoint = args.at(-1)
         if (endpoint.endsWith('/pulls/42')) {
           headReads += 1
-          return JSON.stringify({ head: { sha: headReads === 1 ? headBefore : headAfter }, changed_files: changedFiles })
+          return JSON.stringify({
+            state: 'open',
+            head: { ref: 'feat/demo', sha: headReads === 1 ? headBefore : headAfter, repo: { full_name: 'aqm857886159/Nomi' } },
+            changed_files: changedFiles,
+          })
         }
         if (endpoint.includes('/pulls/42/files')) return JSON.stringify([files])
         throw new Error(`unexpected read: ${args.join(' ')}`)

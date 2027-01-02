@@ -12,6 +12,7 @@ import {
   deriveAnchorCardRuntimes,
   deriveShotRowExec,
   deriveStoryboardBatch,
+  isShotRowCompleted,
   SHOT_ROW_STATUSES,
   type StoryboardRowRuntime,
 } from './storyboardRowStatus'
@@ -324,14 +325,29 @@ describe('deriveStoryboardBatch（批量分桶 = footer 同一份）', () => {
   })
 
   it('ready/failed 进批；缺料/生成中/已锁各归各桶', () => {
-    const view = deriveStoryboardBatch([
+    const rows = [
       rowOf('ready'), rowOf('failed'), rowOf('missing-required'),
       rowOf('generating'), rowOf('locked'), rowOf('done'),
-    ])
+    ]
+    const view = deriveStoryboardBatch(rows)
     expect(view.runnable).toHaveLength(2)
     expect(view.excluded).toEqual({ missingRequired: 1, locked: 1, generating: 1, queued: 0, recoverable: 0 })
-    expect(view.doneCount).toBe(1)
+    expect(rows.filter((row) => isShotRowCompleted(row.exec))).toHaveLength(2)
     expect(view.countByStatus.ready).toBe(1)
+  })
+
+  it('isShotRowCompleted：已有成品重出中/失败/可找回不倒退；整版从图改视频后旧图不算', () => {
+    const imagePlan = planOf([shotOf({ index: 1, shotId: 's1', shotKind: 'image' }), shotOf({ index: 2, shotId: 's2', shotKind: 'image' })])
+    const imageNodes: GenerationCanvasNode[] = [
+      nodeOf({ id: 'n1', kind: 'image', status: 'running', result: { id: 'r1', type: 'image', url: 'nomi-local://1.png', createdAt: 1 }, meta: { storyboardDesignId: DESIGN, shotId: 's1' } }),
+      nodeOf({ id: 'n2', kind: 'image', status: 'error', error: 'HTTP 500', result: { id: 'r2', type: 'image', url: 'nomi-local://2.png', createdAt: 1 }, meta: { storyboardDesignId: DESIGN, shotId: 's2' } }),
+    ]
+    const imageDone = imagePlan.shots.filter((shot) => isShotRowCompleted(deriveShotRowExec({ plan: imagePlan, shot, designId: DESIGN, nodes: imageNodes, mode: null }))).length
+    expect(imageDone).toBe(2)
+
+    const videoPlan = { ...imagePlan, shots: imagePlan.shots.map((shot) => ({ ...shot, shotKind: 'video' as const })) }
+    const videoDone = videoPlan.shots.filter((shot) => isShotRowCompleted(deriveShotRowExec({ plan: videoPlan, shot, designId: DESIGN, nodes: imageNodes, mode: null }))).length
+    expect(videoDone).toBe(0)
   })
 
   /**
