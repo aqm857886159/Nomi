@@ -313,12 +313,15 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         '@tiptap/pm/model',
         '@xmldom/xmldom',
         'clsx',
+        'dompurify',
         'fast-deep-equal',
         'framer-motion',
         'i18next',
         'react-i18next',
         // 波形一次只解一个文件用它排队；它是纯 CJS，漏掉它 dev 服务器和设计实验室整页起不来。
         'p-limit',
+        // directorPreviewCapture 经 electron/shared/retryPolicy 引用 p-retry（纯 CJS），noDiscovery 下需预打包。
+        'p-retry',
         // 外壳 Agent 小球 / 浮窗（ShellAgentHost）：react-rnd 的 ESM 入口再 import 纯 CJS 的 react-draggable，
         // noDiscovery 下漏掉它们，dev 服务器里整个工作台起不来（卡在加载标，CI 画布验收 / 走查全红）。
         'react-rnd',

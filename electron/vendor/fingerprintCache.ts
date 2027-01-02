@@ -3,9 +3,11 @@
 // 路由字段不进指纹)。缓存与复现自动对齐——承诺"一模一样"的那条路只能是缓存命中
 // (同配方+seed 不保证 vendor bit 级复现)。
 // 键含 projectId:资产已本地化到项目目录,跨项目命中会引用别人项目的文件路径。
-// 纯内存(会话内),关闭即回(§8.1b 回滚阀);外挂模块,runtime.ts 巨壳每处只挂一行。
+// 纯内存有界 LRU(会话内,关闭即回,使用 lru-cache 限制条目上限防无限涨内存);外挂模块,runtime.ts 巨壳每处只挂一行。
 import crypto from "node:crypto";
+import { LRUCache } from "lru-cache";
 import { traceVendorCached } from "../events/vendorCallTrace";
+import { logWarn } from "../logging/logger";
 import type { NormalizedRecipe } from "./provenance";
 
 /** 结构兼容 runtime.TaskResult(该类型 runtime 私有,这里按形状对齐)。 */
@@ -43,7 +45,8 @@ function markProvenanceAsCached(result: TaskResultLike): void {
   delete prov.vendorRequestId;
 }
 
-const cache = new Map<string, TaskResultLike>();
+const MAX_FINGERPRINT_CACHE_ENTRIES = 512;
+const cache = new LRUCache<string, TaskResultLike>({ max: MAX_FINGERPRINT_CACHE_ENTRIES });
 
 export function recipeFingerprint(recipe: NormalizedRecipe): string {
   // params 在 buildNormalizedRecipe 已键排序;顶层字段按固定序列化,同配方恒同指纹。
@@ -61,6 +64,25 @@ export function recipeFingerprint(recipe: NormalizedRecipe): string {
 
 const key = (projectId: string, fingerprint: string) => `${projectId}\0${fingerprint}`;
 
+/**
+ * 缓存复制兜底：`raw` 是 unknown（自定义接法可能塞进函数、Response 等 structuredClone 复制不了的对象），
+ * 而 rememberTaskResult 跑在钱已付完、结果已拿到之后——存不进缓存只能少省一次，绝不许抛错让已付费订单失败；
+ * 读取命中时复制失败同理按未命中返回 null。
+ */
+function cloneTaskResult(
+  value: TaskResultLike,
+  op: "read" | "write",
+  projectId: string,
+  fingerprint: string,
+): TaskResultLike | null {
+  try {
+    return structuredClone(value);
+  } catch (error) {
+    logWarn("vendor", "fingerprint-cache-clone-failed", { op, projectId, fingerprint }, error);
+    return null;
+  }
+}
+
 /** 命中读取:forceRerun(强制重跑)/无 projectId(资产不落项目,缓存路径无意义)→ 不读。 */
 export function readCachedTaskResult(input: {
   projectId: string;
@@ -68,16 +90,16 @@ export function readCachedTaskResult(input: {
   nodeId?: string;
   extras?: Record<string, unknown> | null;
 }): TaskResultLike | null {
-  if (!input.projectId) return null;
-  if (input.extras && input.extras.forceRerun === true) return null;
+  if (!input.projectId || input.extras?.forceRerun === true) return null;
   const hit = cache.get(key(input.projectId, input.fingerprint));
   if (!hit) return null;
-  const result = JSON.parse(JSON.stringify(hit)) as TaskResultLike;
+  const result = cloneTaskResult(hit, "read", input.projectId, input.fingerprint);
+  if (!result) return null;
   // P3 修跨节点 provenance 泄漏:缓存键是 projectId:fingerprint(不含 nodeId,刻意如此——
   // 同配方跨节点要能复用资产、省 vendor 调用)。但被复用资产的 provenance.vendorRequestId 指向的是
   // **原始那次** vendor 调用;若原样返回,当前节点会冒称自己发过那次请求(张冠李戴)。资产可复用,
   // provenance 必须如实:抹掉 vendorRequestId、标 fromCache、把原始 runId 留在 cacheSourceRunId
-  // 供审计追溯。深拷贝已隔离,改的是返回副本,不污染缓存原件。
+  // 供审计追溯。structuredClone 已深拷贝隔离,改的是返回副本,不污染缓存原件。
   markProvenanceAsCached(result);
   // 审计投影:命中也入日志(零 vendor 调用的「秒回」必须可观测,不能与真调用混淆)。
   traceVendorCached(input.projectId, { runId: result.id, nodeId: input.nodeId, fingerprint: input.fingerprint });
@@ -88,7 +110,9 @@ export function readCachedTaskResult(input: {
 export function rememberTaskResult(projectId: string, fingerprint: string | undefined, result: TaskResultLike): void {
   if (!projectId || !fingerprint) return;
   if (result.status !== "succeeded" || !Array.isArray(result.assets) || result.assets.length === 0) return;
-  cache.set(key(projectId, fingerprint), JSON.parse(JSON.stringify(result)) as TaskResultLike);
+  const cloned = cloneTaskResult(result, "write", projectId, fingerprint);
+  if (!cloned) return;
+  cache.set(key(projectId, fingerprint), cloned);
 }
 
 /** @internal 只给测试用 */

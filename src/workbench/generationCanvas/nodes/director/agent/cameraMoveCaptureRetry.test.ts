@@ -1,38 +1,52 @@
-import { describe, expect, it } from 'vitest'
-import { canRetryCameraMoveCapture, decideCameraMoveRetry, DEFAULT_CAMERA_MOVE_RETRY, type CameraMoveRetryConfig } from './cameraMoveCaptureRetry'
+import { describe, expect, it, vi } from 'vitest'
+import { CAMERA_MOVE_RETRY, runCameraMoveCaptureWithRetry, type CameraMoveCaptureOutcome } from './directorPreviewCapture'
 
-const cfg: CameraMoveRetryConfig = { maxAttempts: 3, retryDelayMs: 800, attemptTimeoutMs: 30_000 }
+describe('runCameraMoveCaptureWithRetry（经 retryPolicy / p-retry）', () => {
+  it('默认 2 次重试（共 3 轮）、800ms 延迟、30s 看门狗；前两次失败第三次成功返回 done', async () => {
+    expect(CAMERA_MOVE_RETRY).toEqual({ retries: 2, retryDelayMs: 800, attemptTimeoutMs: 30_000 })
+    const attempts: number[] = []
+    const delays: number[] = []
+    const outcomes: CameraMoveCaptureOutcome[] = ['null', 'timeout', 'ok']
 
-describe('canRetryCameraMoveCapture', () => {
-  it('到上限前允许、到上限不再、maxAttempts<1 兜底为 1', () => {
-    expect(canRetryCameraMoveCapture(1, cfg)).toBe(true)
-    expect(canRetryCameraMoveCapture(2, cfg)).toBe(true)
-    expect(canRetryCameraMoveCapture(3, cfg)).toBe(false)
-    expect(canRetryCameraMoveCapture(1, { ...cfg, maxAttempts: 0 })).toBe(false)
-  })
-})
+    const result = await runCameraMoveCaptureWithRetry(async (attempt) => {
+      attempts.push(attempt)
+      return outcomes[attempt - 1]!
+    }, { sleep: async (ms) => { delays.push(ms) } })
 
-describe('decideCameraMoveRetry', () => {
-  it('ok → done；null / timeout 有次数 → retry（attempt+1、带延迟）；到上限 → giveUp', () => {
-    expect(decideCameraMoveRetry('ok', 3, cfg)).toEqual({ kind: 'done' })
-    expect(decideCameraMoveRetry('null', 1, cfg)).toEqual({ kind: 'retry', nextAttempt: 2, delayMs: 800 })
-    expect(decideCameraMoveRetry('timeout', 2, cfg)).toEqual({ kind: 'retry', nextAttempt: 3, delayMs: 800 })
-    expect(decideCameraMoveRetry('null', 3, cfg)).toEqual({ kind: 'giveUp' })
+    expect(result).toBe('done')
+    expect(attempts).toEqual([1, 2, 3])
+    expect(delays).toEqual([800, 800])
   })
 
-  it('两次都失败到底 → 最终 giveUp（首次 + 2 次重试）', () => {
-    let attempt = 1
-    let decision = decideCameraMoveRetry('timeout', attempt, cfg)
-    while (decision.kind === 'retry') {
-      attempt = decision.nextAttempt
-      decision = decideCameraMoveRetry('timeout', attempt, cfg)
-    }
-    expect(decision.kind).toBe('giveUp')
-    expect(attempt).toBe(3)
+  it('连续失败用尽重试返回 giveUp（首次 + 2 次重试 = 3 轮）', async () => {
+    const runAttempt = vi.fn(async (): Promise<CameraMoveCaptureOutcome> => 'timeout')
+    const delays: number[] = []
+
+    const result = await runCameraMoveCaptureWithRetry(runAttempt, { sleep: async (ms) => { delays.push(ms) } })
+
+    expect(result).toBe('giveUp')
+    expect(runAttempt).toHaveBeenCalledTimes(3)
+    expect(delays).toEqual([800, 800])
   })
 
-  it('默认 3 次 / 800ms；负延迟夹到 0', () => {
-    expect(DEFAULT_CAMERA_MOVE_RETRY).toMatchObject({ maxAttempts: 3, retryDelayMs: 800 })
-    expect(decideCameraMoveRetry('null', 1, { ...cfg, retryDelayMs: -50 })).toEqual({ kind: 'retry', nextAttempt: 2, delayMs: 0 })
+  it('retries=0 只跑一轮；负延迟夹到 0；signal 中止立刻停止不再重试', async () => {
+    const once = vi.fn(async (): Promise<CameraMoveCaptureOutcome> => 'null')
+    expect(await runCameraMoveCaptureWithRetry(once, { retries: 0, sleep: async () => undefined })).toBe('giveUp')
+    expect(once).toHaveBeenCalledTimes(1)
+
+    const delays: number[] = []
+    expect(await runCameraMoveCaptureWithRetry(async (attempt) => (attempt === 2 ? 'ok' : 'null'), {
+      retryDelayMs: -50,
+      sleep: async (ms) => { delays.push(ms) },
+    })).toBe('done')
+    expect(delays).toEqual([0])
+
+    const controller = new AbortController()
+    const runAbort = vi.fn(async (): Promise<CameraMoveCaptureOutcome> => 'timeout')
+    await expect(runCameraMoveCaptureWithRetry(runAbort, {
+      signal: controller.signal,
+      sleep: async () => { controller.abort(new Error('switched')) },
+    })).rejects.toThrow('switched')
+    expect(runAbort).toHaveBeenCalledTimes(1)
   })
 })

@@ -11,7 +11,6 @@
 > stagingBuilder.ts: 站位 spec → V1 形状场景（角色环形 / 直线 / 对峙布局、姿态别名 → 预设 id、机位由角度 / 高度 / 景别推）；auditStagingSpec 运行时自检（未知姿态 / 越界 → issues 人话）
 > cameraMoveBuilder.ts: buildCameraMoveProject 只建导演台工程，供画布示例和建节点入口共用，不启动采帧；运镜 spec → V1 形状场景（主体 + 机位路径绑定：推拉 / 环绕 / 升降 / 横移 / 弧线 / 变焦，速度决定绑定时长，fov 端点走 cameraMoveFovMath）
 > cameraMoveSchedule.ts: frameTimes(start, end, count)：采样时刻序列单一真相（首尾含端点、等距）
-> cameraMoveCaptureRetry.ts: 离屏出片重试纯逻辑：结局 ok / null / timeout × 轮次 → done / retry(延迟) / giveUp；默认 3 轮、30s 看门狗
 > attachCameraMoveToTarget.ts: 运镜小片 / 3D-BOX 预演喂入目标镜头的纯核（computeAttachCameraMove）：只接视频节点；「已挂好」按当前模型实际槽 + 实际发送的参考列表（含画布连线视频）+ 网址 + 提示词引用对账，一致才 noop，网址标记只用来认上一次挂的是哪条（对外只读口 lastAttachedCameraMoveUrl 只给删参考判断）；有 video_ref 槽则切全能参考模式 + 填参考视频 + 写一句 @[asset:url] 引用标记的参考句（发送时投影成 @videoN，编号不写死），槽被用户的片占满不删用户的片、预演退文字兜底并提示；无槽降级为提示词地板
 > directorPreviewReferenceLifecycle.ts: 预演退出事实的唯一 owner：directorPreviewReferenceRemoval（删的是不是此刻挂着的那份预演，挂着哪份由核的 lastAttachedCameraMoveUrl 给）、mark / clear / isDirectorPreviewDismissed（按网址记退出；只有显式挂接清除）
 > previewAttachReconciler.ts: 挂了预演的视频镜头换模型身份时经 attachCameraMoveForNode 自动重挂（直接点节点 ↑ 也带预演）；由画布壳 GenerationCanvasReactFlow 挂载；只盯供应商 / 模型键 / 档案 id，不盯方式、变体或参考列表

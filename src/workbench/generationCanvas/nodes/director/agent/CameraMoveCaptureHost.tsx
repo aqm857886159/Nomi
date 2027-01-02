@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 react、react-i18next、../../../store/generationCanvasStore、../../../model/generationCanvasTypes、../bridge/persistOutputs 的 persistDirectorFramesVideo、
  *          ../model/directorProject 的 normalizeDirectorProject、../model/directorIds 的 createOutputId、../model/directorNodeMeta 的 meta 键、../model/timeGrid 的 sceneContentEndSeconds、
- *          ./createCameraMoveReferenceNode（readCameraMoveAutoCapture / CAMERA_MOVE_CAPTURE_FPS）、./cameraMoveSchedule 的 frameTimes、./cameraMoveCaptureRetry、./attachCameraMoveForNode 的 attachCameraMoveForNode、
+ *          ./createCameraMoveReferenceNode（readCameraMoveAutoCapture / CAMERA_MOVE_CAPTURE_FPS）、./cameraMoveSchedule 的 frameTimes、electron/shared/retryPolicy（p-retry）、./attachCameraMoveForNode 的 attachCameraMoveForNode、
  *          ./DirectorHeadlessCapture、./hostNotice 的 notifyHostOutcome
  * [OUTPUT]: 对外提供 CameraMoveCaptureHost（常驻：扫到带 cameraMoveAutoCapture 的 director 节点 → 离屏沿机位 1 的路径片段采 N 帧 → 帧转视频桥拼 mp4 →
  *          写回节点 meta.cameraMoveVideo + 工程 outputs.videos → 喂目标镜头 video_ref → 清标志）、CameraMoveVideoResult
@@ -25,7 +25,6 @@ import { normalizeDirectorProject } from '../model/directorProject'
 import type { DirectorProject } from '../model/directorTypes'
 import { sceneContentEndSeconds } from '../model/timeGrid'
 import { attachCameraMoveForNode } from './attachCameraMoveForNode'
-import { decideCameraMoveRetry, DEFAULT_CAMERA_MOVE_RETRY, type CameraMoveCaptureOutcome } from './cameraMoveCaptureRetry'
 import { frameTimes } from './cameraMoveSchedule'
 import type { CameraMove } from '../../../../../../electron/shared/director/vocab'
 import { CAMERA_MOVE_CAPTURE_FPS, readCameraMoveAutoCapture } from './createCameraMoveReferenceNode'
@@ -34,7 +33,7 @@ import { persistPreview } from './directorPreviewPersist'
 import { notifyHostOutcome } from './hostNotice'
 import { readDirectorPreview } from '../model/directorPreviewState'
 import { addDirectorOutput } from '../directorSessionRegistry'
-import { markPreviewFailed, previewAttemptTimeoutMs, previewCapturePlan } from './directorPreviewCapture'
+import { CAMERA_MOVE_RETRY, markPreviewFailed, previewAttemptTimeoutMs, previewCapturePlan, runCameraMoveCaptureWithRetry, type CameraMoveCaptureOutcome } from './directorPreviewCapture'
 
 const CAMERA_MOVE_VIDEO_META_KEY = 'cameraMoveVideo'
 
@@ -143,20 +142,20 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
     return null
   })
   const pendingNode = pendingKey ? useGenerationCanvasStore.getState().nodes.find((node) => pendingRequestKey(node) === pendingKey) ?? null : null
+  const pendingNodeId = pendingNode?.id ?? null
   // 正在处理的请求 + 尝试轮次（1=首次）；attempt 也当挂载 key：变一次就整棵离屏画布卸载重挂
   const [processing, setProcessing] = React.useState<{ nodeId: string; key: string; attempt: number } | null>(null)
   const watchdogRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const retryTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+  const attemptResolveRef = React.useRef<((outcome: CameraMoveCaptureOutcome) => void) | null>(null)
+  const originProjectRef = React.useRef<ProjectExecutionContext | null>(null)
   const settledRef = React.useRef(false)
   const currentFpsRef = React.useRef(CAMERA_MOVE_CAPTURE_FPS)
   const currentRevisionRef = React.useRef<string | null>(null)
-  const currentTimeoutRef = React.useRef(DEFAULT_CAMERA_MOVE_RETRY.attemptTimeoutMs)
+  const currentTimeoutRef = React.useRef<number>(CAMERA_MOVE_RETRY.attemptTimeoutMs)
 
-  const clearTimers = React.useCallback(() => {
+  const clearWatchdog = React.useCallback(() => {
     if (watchdogRef.current) clearTimeout(watchdogRef.current)
-    if (retryTimerRef.current) clearTimeout(retryTimerRef.current)
     watchdogRef.current = null
-    retryTimerRef.current = null
   }, [])
 
   const clearFlag = React.useCallback((nodeId: string) => {
@@ -167,15 +166,18 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
     useGenerationCanvasStore.getState().updateNode(nodeId, { meta })
   }, [])
 
-  // 某次尝试的结局（ok / null / timeout）→ 纯逻辑决定 done / retry / giveUp；只有 done / giveUp 才清标志
+  // 某次尝试的结局（ok / null / timeout）→ 落盘并交回 retryPolicy 决定结束 / 重试 / 放弃
   const settleAttempt = React.useCallback(
-    (nodeId: string, key: string, attempt: number, fps: number, outcome: CameraMoveCaptureOutcome, capture: HeadlessCaptureResult | null, revision: string | null, sourceFingerprint?: string, capturedProject?: DirectorProject) => {
+    (nodeId: string, attempt: number, fps: number, outcome: CameraMoveCaptureOutcome, capture: HeadlessCaptureResult | null, revision: string | null, sourceFingerprint?: string, capturedProject?: DirectorProject) => {
       if (settledRef.current) return // watchdog 与 onResult 竞态：先到者定结局
       settledRef.current = true
-      clearTimers()
+      clearWatchdog()
+      const resolveAttempt = attemptResolveRef.current
+      attemptResolveRef.current = null
       const effectiveOutcome = coerceOutcomeForE2E(attempt, outcome)
       // 这一轮结局到达即动作起点：签发原项目，拼片落盘与写回只认它；换了项目就放弃，不在新项目写 meta。
       const originProject = withProjectAction((issued) => issued) ?? null
+      originProjectRef.current = originProject
       void (async () => {
         let done = effectiveOutcome === 'ok'
         if (effectiveOutcome === 'ok' && capture) {
@@ -188,51 +190,54 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
           }
         }
         if (originProject && !isProjectExecutionContextCurrent(originProject)) return
-        const decision = decideCameraMoveRetry(done ? 'ok' : effectiveOutcome === 'ok' ? 'null' : effectiveOutcome, attempt, DEFAULT_CAMERA_MOVE_RETRY)
-        if (decision.kind === 'retry') {
-          retryTimerRef.current = setTimeout(() => {
-            setProcessing((prev) => (prev && prev.key === key ? { ...prev, attempt: decision.nextAttempt } : prev))
-          }, decision.delayMs)
-          return
-        }
-        // 运镜小片：结局一到就清标志。预演：成功已写回 ready；用尽重试判 failed（标志不清，挡着这一镜的生成）。
-        if (revision === null) clearFlag(nodeId)
-        else if (decision.kind === 'giveUp') markPreviewFailed(nodeId, revision)
-        setProcessing(null)
+        resolveAttempt?.(done ? 'ok' : effectiveOutcome === 'ok' ? 'null' : effectiveOutcome)
       })()
     },
-    [clearFlag, clearTimers, t],
+    [clearWatchdog, t],
   )
 
-  // 认领待处理节点：无人处理时锁定它并从第 1 轮起；已在处理别的节点则不抢
+  // 认领待处理节点并交给 retryPolicy（p-retry）驱动最多 3 轮重试；切请求或卸载即中止
   React.useEffect(() => {
-    if (!pendingNode) {
-      if (processing) {
-        clearTimers()
-        setProcessing(null)
-      }
+    if (!pendingKey || !pendingNodeId) {
+      clearWatchdog()
+      attemptResolveRef.current = null
+      setProcessing(null)
       return
     }
-    if (!processing || processing.key !== pendingKey) {
-      clearTimers()
-      setProcessing({ nodeId: pendingNode.id, key: pendingKey!, attempt: 1 })
+    const controller = new AbortController()
+    void runCameraMoveCaptureWithRetry(
+      (attempt) => new Promise<CameraMoveCaptureOutcome>((resolve) => {
+        if (controller.signal.aborted) return
+        attemptResolveRef.current = resolve
+        settledRef.current = false
+        setProcessing({ nodeId: pendingNodeId, key: pendingKey, attempt })
+      }),
+      { signal: controller.signal },
+    ).then((outcome) => {
+      if (controller.signal.aborted) return
+      const originProject = originProjectRef.current
+      if (originProject && !isProjectExecutionContextCurrent(originProject)) return
+      // 运镜小片：结局一到就清标志。预演：成功已写回 ready；用尽重试判 failed（标志不清，挡着这一镜的生成）。
+      if (currentRevisionRef.current === null) clearFlag(pendingNodeId)
+      else if (outcome === 'giveUp') markPreviewFailed(pendingNodeId, currentRevisionRef.current)
+      setProcessing(null)
+    }).catch(() => undefined)
+    return () => {
+      controller.abort()
+      clearWatchdog()
+      attemptResolveRef.current = null
     }
-  }, [pendingNode, pendingKey, processing, clearTimers])
+  }, [pendingKey, pendingNodeId, clearFlag, clearWatchdog])
 
   // 每轮尝试装看门狗：到点仍无 onResult → 判 timeout 走重试
   React.useEffect(() => {
     if (!processing) return
     settledRef.current = false
     watchdogRef.current = setTimeout(() => {
-      settleAttempt(processing.nodeId, processing.key, processing.attempt, currentFpsRef.current, 'timeout', null, currentRevisionRef.current)
+      settleAttempt(processing.nodeId, processing.attempt, currentFpsRef.current, 'timeout', null, currentRevisionRef.current)
     }, currentTimeoutRef.current)
-    return () => {
-      if (watchdogRef.current) clearTimeout(watchdogRef.current)
-      watchdogRef.current = null
-    }
-  }, [processing, settleAttempt])
-
-  React.useEffect(() => () => clearTimers(), [clearTimers])
+    return () => clearWatchdog()
+  }, [processing, settleAttempt, clearWatchdog])
 
   const nodeId = pendingNode?.id ?? null
   const attempt = processing?.attempt ?? 0
@@ -254,7 +259,7 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
   const onResult = React.useCallback(
     (result: HeadlessCaptureResult | null) => {
       if (!nodeId || !plan || !processing) return
-      settleAttempt(nodeId, processing.key, attempt, plan.fps, result && result.frames.length >= MIN_FRAME_COUNT ? 'ok' : 'null', result, plan.revision, plan.sourceFingerprint, plan.project)
+      settleAttempt(nodeId, attempt, plan.fps, result && result.frames.length >= MIN_FRAME_COUNT ? 'ok' : 'null', result, plan.revision, plan.sourceFingerprint, plan.project)
     },
     [attempt, nodeId, plan, processing, settleAttempt],
   )
@@ -262,7 +267,7 @@ export function CameraMoveCaptureHost(): JSX.Element | null {
   if (!pendingNode || !processing || processing.key !== pendingKey || !plan) return null
   currentFpsRef.current = plan.fps
   currentRevisionRef.current = plan.revision
-  currentTimeoutRef.current = plan.revision === null ? DEFAULT_CAMERA_MOVE_RETRY.attemptTimeoutMs : previewAttemptTimeoutMs(plan.times.length)
+  currentTimeoutRef.current = plan.revision === null ? CAMERA_MOVE_RETRY.attemptTimeoutMs : previewAttemptTimeoutMs(plan.times.length)
   return (
     <DirectorHeadlessCapture
       key={`${processing.key}:${processing.attempt}`}

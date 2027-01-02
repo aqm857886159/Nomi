@@ -27,6 +27,7 @@ import { describeOutboundRefusal } from "./networkOutboundMessage";
 import { appFetch } from "./appFetch";
 import { getAppDispatcher, isApplicationProxyActive } from "./systemProxy";
 import { guardTestNetworkUrl } from "./testNetworkGuard";
+import { BoundedResponseError, readBoundedResponseBytes } from "./vendor/boundedResponse";
 
 export type HardenedFetchOptions = {
   /** 总时限（毫秒，从发请求算起）。默认 20 秒。给了 `timeoutForDeclaredSize` 时，它只管到响应头到达为止。 */
@@ -461,49 +462,23 @@ export async function hardenedFetch(
       totalTimer = setTimeout(() => expire("total"), Math.max(0, startedAt + totalLimitMs - Date.now()));
     }
 
-    // 流式累计 — 超 maxBytes 立刻断
-    if (!response.body) {
-      throw new Error("Response has no body");
-    }
+    // 流式累计 — 复用唯一有界读取器 readBoundedResponseBytes，超 maxBytes 立刻断
+    if (!response.body) throw new Error("Response has no body");
     const sink = options.onChunk;
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    const reader = response.body.getReader();
-    let truncated = false;
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      progressed();
-      total += value.byteLength;
-      diagnostics.receivedBytes = total;
-      if (total > maxBytes) {
-        truncated = true;
-        abandonResponse(response, reader);
-        throw new Error(`Response exceeded ${maxBytes} bytes`);
-      }
-      if (sink) {
-        try {
-          await sink(value, total, declaredTotal);
-        } catch (sinkError) {
-          abandonResponse(response, reader);
-          throw sinkError;
-        }
-      } else {
-        chunks.push(value);
-      }
-    }
-
-    return {
-      bytes: sink ? Buffer.alloc(0) : Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength)), total),
-      contentType: reportedContentType(contentType),
-      status: response.status,
-      finalUrl: currentUrl.toString(),
-      truncated,
-    };
+    const bytes = await readBoundedResponseBytes(response, {
+      maxBytes,
+      signal: controller.signal,
+      onProgress: (total) => { progressed(); diagnostics.receivedBytes = total; },
+      ...(sink ? { onChunk: (value, total) => sink(value, total, declaredTotal) } : {}),
+    }).catch((error: unknown) => {
+      if (error instanceof BoundedResponseError && error.code === "response_too_large") throw new Error(`Response exceeded ${maxBytes} bytes`);
+      throw error;
+    });
+    return { bytes, contentType: reportedContentType(contentType), status: response.status, finalUrl: currentUrl.toString(), truncated: false };
   } catch (error) {
     diagnostics.elapsedMs = Date.now() - startedAt;
-    if (error instanceof Error && error.name === "AbortError") {
+    if ((error instanceof Error && error.name === "AbortError")
+      || (error instanceof BoundedResponseError && (error.code === "response_cancelled" || error.code === "response_timeout"))) {
       const timeoutError = new Error(expired === "idle"
         ? `Fetch stalled: no data for ${idleTimeoutMs}ms`
         : `Fetch timed out after ${totalLimitMs}ms`);

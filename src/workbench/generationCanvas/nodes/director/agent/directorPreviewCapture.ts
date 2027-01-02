@@ -1,10 +1,10 @@
 /**
  * [INPUT]: 依赖 ../model/directorPreviewState、../model/programCamera 的 programCameraIdAt、../model/timeGrid 的 sceneContentEndSeconds、
  *          ../model/directorShotSummaries、../model/directorProject、./cameraMoveSchedule 的 frameTimes、./attachCameraMoveForNode 的 attachCameraMoveForNode、
- *          画布 store、../../../events/canvasGestureContext
+ *          electron/shared/retryPolicy（p-retry）、画布 store、../../../events/canvasGestureContext
  * [OUTPUT]: 对外提供 previewCapturePlan（整段预演的采帧计划，带渲染源工程指纹）、applyPreviewCaptured（挂到视频节点 + 写回 ready）、markPreviewFailed、
  *           requestDirectorPreviewRender（请求重渲：节点卡「重试」与导演视图「出成片」共用的唯一写口）、
- *           previewAttemptTimeoutMs
+ *           previewAttemptTimeoutMs、CAMERA_MOVE_RETRY / runCameraMoveCaptureWithRetry / CameraMoveCaptureOutcome
  * [POS]: 3D-BOX 预演出片的纯逻辑那一半（常驻 CameraMoveCaptureHost 的预演请求调它；React / 计时器 / 落盘留在 Host）。
  *        按时刻取节目机位（programCameraIdAt）、等动作片段就绪；挂接只走唯一入口 attachCameraMoveForNode。
  *        Host 事后的写入沿用写下这次预演的那笔提议的事务身份（txn_<proposalId>）：撤销 stage_shot 时它们算同一笔改动，
@@ -26,7 +26,29 @@ import { sceneContentEndSeconds } from '../model/timeGrid'
 import { attachCameraMoveForNode } from './attachCameraMoveForNode'
 import { buildPreviewAttachDirective } from './attachCameraMoveToTarget'
 import { frameTimes } from './cameraMoveSchedule'
+import { retryWithBackoff } from '../../../../../../electron/shared/retryPolicy'
 import { DIRECTOR_PREVIEW_DISMISSED_URL_KEY } from './directorPreviewReferenceLifecycle'
+
+export type CameraMoveCaptureOutcome = 'ok' | 'null' | 'timeout'
+export const CAMERA_MOVE_RETRY = { retries: 2, retryDelayMs: 800, attemptTimeoutMs: 30_000 } as const
+
+/** 经仓内 retryPolicy（p-retry）驱动离屏出片重试：ok 结束，null/timeout 延迟重试，耗尽返回 giveUp。 */
+export async function runCameraMoveCaptureWithRetry(
+  runAttempt: (attempt: number) => Promise<CameraMoveCaptureOutcome>,
+  options: { retries?: number; retryDelayMs?: number; signal?: AbortSignal; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<'done' | 'giveUp'> {
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? CAMERA_MOVE_RETRY.retryDelayMs)
+  try {
+    await retryWithBackoff(async (attempt) => {
+      const outcome = await runAttempt(attempt)
+      if (outcome !== 'ok') throw new Error(`camera_move_capture_${outcome}`)
+    }, { retries: Math.max(0, options.retries ?? CAMERA_MOVE_RETRY.retries), initialDelayMs: retryDelayMs, maxDelayMs: retryDelayMs, delayAfterFailure: () => retryDelayMs, signal: options.signal, sleep: options.sleep })
+    return 'done'
+  } catch (error) {
+    if (options.signal?.aborted) throw error
+    return 'giveUp'
+  }
+}
 
 const MAX_PREVIEW_FRAMES = DIRECTOR_PREVIEW_FPS * DIRECTOR_PREVIEW_MAX_SECONDS
 
