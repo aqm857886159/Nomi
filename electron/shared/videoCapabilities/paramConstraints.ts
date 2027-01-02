@@ -158,6 +158,39 @@ export function autoTierCeiling(modes: readonly Pick<ArchetypeMode, "params">[],
   return ceilings.length > 0 ? Math.max(...ceilings) : undefined;
 }
 
+/**
+ * 参考视频未测出时长时，从档案的参考视频 / 源视频槽读出最长能收的总秒数上限（用于 `-input` 档给「最多约 X」）。
+ * 优先取 `maxTotalSeconds`；仅声明单段 `maxSeconds` 时按条数（至少 1 条，不超过槽 `max`）算上限。档案没写上限 → undefined。
+ */
+export function referenceVideoDurationCeiling(
+  modes: readonly Pick<ArchetypeMode, "id" | "slots" | "fixedParams">[],
+  options?: { modeId?: string; clipCount?: number; omniTaskType?: string },
+): number | undefined {
+  const modeId = options?.modeId;
+  const matching = modeId
+    ? modes.filter((mode) => mode.id === modeId)
+    : options?.omniTaskType
+      ? modes.filter((mode) => mode.fixedParams?.omni_reference_task_type === options.omniTaskType)
+      : modes;
+  const pool = matching.length > 0 ? matching : modes;
+  const clips = Math.max(1, options?.clipCount ?? 1);
+  const ceilings: number[] = [];
+  for (const mode of pool) {
+    for (const slot of mode.slots) {
+      if (slot.kind !== "video_ref" && slot.kind !== "source_video") continue;
+      const limits = slot.durationLimits;
+      if (!limits) continue;
+      if (isFiniteNumber(limits.maxTotalSeconds) && limits.maxTotalSeconds > 0) {
+        ceilings.push(limits.maxTotalSeconds);
+      } else if (isFiniteNumber(limits.maxSeconds) && limits.maxSeconds > 0) {
+        const boundedCount = slot.max !== undefined ? Math.min(clips, slot.max) : clips;
+        ceilings.push(limits.maxSeconds * Math.max(1, boundedCount));
+      }
+    }
+  }
+  return ceilings.length > 0 ? Math.max(...ceilings) : undefined;
+}
+
 /** 把想要的数值钳进合法集合：枚举取最近档，区间取四舍五入后 clamp。 */
 export function clampToRange(wanted: number, range: ParamRange): { value: number; changed: boolean } {
   const raw = Number.isFinite(wanted) ? wanted : range.min;

@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url'
 import { shared } from './marketing/content.mjs'
 import { alternatesOf, canonicalOf, decodeEntities, h1TextOf, htmlLangOf, listIndexableHtmlFiles, metaContent, proseText, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
 import { baseRoute, localeOfOutput, outputPathFromRoute, routeFromOutputPath } from './marketing/routes.mjs'
+import { lessons } from './marketing/watch-lessons.mjs'
+
+const SINGLE_LOCALE_ROUTES = new Set(lessons.filter((item) => item['zh-CN'] && !item.en).map((item) => '/watch/' + item.slug))
 
 const HAN = /\p{Script=Han}/u
 const RUN_TOGETHER = /[a-z0-9)’”][.!?][A-Z][a-z]/g
@@ -56,15 +59,17 @@ function japaneseCopyProblems(html, originals) {
   return problems
 }
 
-export function findLocaleProblems({ pages, siteUrl, sitemapXml = null }) {
+export function findLocaleProblems({ pages, siteUrl, sitemapXml = null, singleLocaleRoutes = SINGLE_LOCALE_ROUTES }) {
   const problems = []
   for (const [file, html] of pages) {
     const report = (message) => problems.push(file + ': ' + message)
     const locale = localeOfOutput(file)
     const route = routeFromOutputPath(file)
     const base = baseRoute(route)
-    const variants = { 'zh-CN': base, en: '/en' + base }
-    if (pages.has(outputPathFromRoute('/ja' + base))) variants.ja = '/ja' + base
+    const singleZh = singleLocaleRoutes.has(base)
+    const variants = singleZh ? { 'zh-CN': base } : { 'zh-CN': base, en: '/en' + base }
+    if (!singleZh && pages.has(outputPathFromRoute('/ja' + base))) variants.ja = '/ja' + base
+    if (singleZh && locale !== 'zh-CN') report('单语中文页不应存在 ' + locale + ' 译本')
     const originals = []
     for (const [language, target] of Object.entries(variants)) {
       const counterpart = outputPathFromRoute(target)
@@ -77,7 +82,8 @@ export function findLocaleProblems({ pages, siteUrl, sitemapXml = null }) {
     const alternates = alternatesOf(html)
     const expected = { ...variants, 'x-default': base }
     if (alternates.length !== Object.keys(expected).length) {
-      report('hreflang 应该恰好' + (variants.ja ? '四' : '三') + '条，现在是 ' + alternates.length + ' 条')
+      const countLabel = { 2: '两', 3: '三', 4: '四' }[Object.keys(expected).length] ?? String(Object.keys(expected).length)
+      report('hreflang 应该恰好' + countLabel + '条，现在是 ' + alternates.length + ' 条')
     }
     const table = asTable(alternates)
     for (const [key, target] of Object.entries(expected)) {

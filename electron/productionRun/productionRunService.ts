@@ -3,6 +3,7 @@ import { applyJobReconcile } from './productionRunReconcile'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { writeJsonFileAtomic } from '../jsonFile'
 import { createProductionRunRepository, type ProductionRunRepository } from './productionRunRepository'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
 import { getWorkspaceRepositoryDeps } from '../runtimePaths'
@@ -204,8 +205,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     const target = path.resolve(root, relativePath)
     const rootWithSep = `${path.resolve(root)}${path.sep}`
     if (target !== path.resolve(root) && !target.startsWith(rootWithSep)) throw new Error('Production artifact path escapes project')
-    fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.writeFileSync(target, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+    writeJsonFileAtomic(target, value)
   }
 
   function executeInternal(projectId: string, runId: string, current: ProductionRun, type: string, payload: Record<string, unknown>, commandId: string) {

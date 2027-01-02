@@ -50,7 +50,7 @@ export const KLING_4_FLASH_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "image_to_video", maxTotalReferences: 15,
       slots: [
         { kind: "image_ref", label: "参考图", min: 0, max: 10, characterIndexed: true, inputKey: "image_urls" },
-        { kind: "video_ref", label: "参考视频", min: 0, max: 5, inputKey: "video_urls" },
+        { kind: "video_ref", label: "参考视频", min: 0, max: 5, durationLimits: { maxTotalSeconds: 20 }, inputKey: "video_urls" },
       ],
       fixedParams: { omni_reference_task_type: "reference" },
       params: [ASPECT_FOLLOW, DURATION, AUDIO_SETTING, NSFW_CHECK],

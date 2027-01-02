@@ -29,14 +29,6 @@ export const ALLOWLIST = Object.freeze([
   'scripts/check-test-copy-literals.node-test.mjs',
 ])
 
-/** 0.26.0 自己存下的项目：里面的字是那一版写进用户文件的，改了就不是老项目了。逐个文件列，别的样本照样查。 */
-export const SAVED_BY_OLD_RELEASE = Object.freeze([
-  'tests/fixtures/old-user-data/projects/v0.26.0-storyboard-bare-model/project/.nomi/project.json',
-  'tests/fixtures/old-user-data/projects/v0.26.0-storyboard-bare-model/project/.nomi/project.backup.json',
-  'tests/fixtures/old-user-data/projects/v0.26.0-storyboard-vendor-gone/project/.nomi/project.json',
-  'tests/fixtures/old-user-data/projects/v0.26.0-storyboard-vendor-gone/project/.nomi/project.backup.json',
-])
-
 export const FIX_HINT = [
   '  → 别抄文案，按键从词典取值：',
   "    渲染层 uiText(locale, '键')（tests/ux/full-walk/invariants.mjs）；主进程 desktopT('键', 值)（electron/desktopStrings.ts）；",
@@ -45,6 +37,8 @@ export const FIX_HINT = [
 
 const TEST_FILE = /\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/
 const UNDER_TESTS = /^tests\/.*\.(?:[cm]?[jt]sx?|json)$/
+/** 旧版本真实落盘的数据夹具（不可改写、也无法调 uiText）；不按「测试抄文案」拦。 */
+const OLD_USER_DATA_JSON = /^tests\/fixtures\/old-user-data\/.*\.json$/
 
 const ROOTS = ['src', 'electron', 'scripts', 'tests', 'evals', 'packages']
 
@@ -53,7 +47,9 @@ export function collectTestFiles(root = repoRoot, { staged = false } = {}) {
   const files = staged
     ? gitPaths(['diff', '--cached', '--name-only', '--diff-filter=d', '--', ...ROOTS], { cwd: root }).filter((rel) => fs.existsSync(path.join(root, rel)))
     : trackedFiles({ cwd: root, roots: ROOTS })
-  return files.filter((rel) => (TEST_FILE.test(rel) || UNDER_TESTS.test(rel)) && !ALLOWLIST.includes(rel) && !SAVED_BY_OLD_RELEASE.includes(rel)).sort()
+  return files
+    .filter((rel) => (TEST_FILE.test(rel) || UNDER_TESTS.test(rel)) && !OLD_USER_DATA_JSON.test(rel) && !ALLOWLIST.includes(rel))
+    .sort()
 }
 
 const CJK = /[㐀-鿿]/

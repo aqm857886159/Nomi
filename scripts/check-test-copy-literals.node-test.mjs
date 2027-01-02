@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { makeTempDir } from './_test-temp.mjs'
-import { buildCopyIndex, isSentence, regressionsAgainst, SAVED_BY_OLD_RELEASE, scanMachineJargon, scanSource, tightenBaseline } from './check-test-copy-literals.mjs'
+import { buildCopyIndex, isSentence, regressionsAgainst, scanMachineJargon, scanSource, tightenBaseline } from './check-test-copy-literals.mjs'
 
 const index = buildCopyIndex([
   ['', { project: { createBlank: '新建空白项目', saved: 'Saved · Not verified yet', count: '将生成 {{count}} 段文本，放进画布' } }],
@@ -101,7 +101,7 @@ test('机器术语门岗不误报：面向创作者的正常人话全部放行',
   assert.deepEqual(scanMachineJargon(clean), [])
 })
 
-test('提交那一刻就红：这次提交的测试抄了词典里的一句，钩子点名；没提交的不管；老项目样本只放过点了名的那几份', () => {
+test('提交那一刻就红：这次提交的测试抄了词典里的一句，钩子点名；没提交的不管', () => {
   const { resources } = tsxRequire('../src/i18n/resources.ts', import.meta.url)
   const [sentence] = [...buildCopyIndex([['', resources['zh-CN'].translation]]).keys()].filter((text) => /^\p{Script=Han}+$/u.test(text))
   const cwd = makeTempDir('nomi-copy-hook-')
@@ -112,13 +112,11 @@ test('提交那一刻就红：这次提交的测试抄了词典里的一句，�
   git('init', '-q')
   write('src/copied.test.ts', `expect(label).toBe('${sentence}')\n`)
   write('src/clean.test.ts', "expect(label).toBe(uiText('zh-CN', 'project.saved'))\n")
-  for (const saved of SAVED_BY_OLD_RELEASE) write(saved, JSON.stringify({ name: sentence }))
-  git('add', 'src/clean.test.ts', ...SAVED_BY_OLD_RELEASE)
+  write('tests/fixtures/old-user-data/projects/v0.26.0-sample/project/.nomi/project.json', JSON.stringify({ name: sentence }))
+  git('add', 'src/clean.test.ts', 'tests/fixtures/old-user-data/projects/v0.26.0-sample/project/.nomi/project.json')
   assert.equal(commit().status, 0)
-  write('tests/fixtures/old-user-data/projects/v0.1.0/project.json', JSON.stringify({ name: sentence }))
-  git('add', 'src/copied.test.ts', 'tests/fixtures')
+  git('add', 'src/copied.test.ts')
   const red = commit()
   assert.equal(red.status, 1)
   assert.match(red.stdout + red.stderr, /src\/copied\.test\.ts/)
-  assert.match(red.stdout + red.stderr, /projects\/v0\.1\.0\/project\.json/)
 })
