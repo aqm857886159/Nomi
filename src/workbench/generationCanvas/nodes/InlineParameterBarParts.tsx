@@ -6,6 +6,7 @@ import type { ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import {
   NOMI_OVERLAY_Z_INDEX,
   NomiSelect,
+  NomiSkeleton,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -201,10 +202,11 @@ export function EmptyModelCatalogControl({
   switch (status) {
     case 'loading':
       return (
-        <span
+        <NomiSkeleton
           aria-hidden="true"
           data-model-chip-loading="true"
-          className="inline-flex h-7 w-28 items-center rounded-full border border-nomi-line bg-nomi-ink-05 animate-pulse"
+          radius="xl"
+          className="inline-flex h-7 w-28 rounded-full border border-nomi-line"
         />
       )
     case 'catalog_empty':

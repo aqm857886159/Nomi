@@ -27,6 +27,7 @@ vi.mock('../../../design', async () => ({
   WorkbenchButton: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: string; size?: string }) =>
     React.createElement('button', { type: 'button', ...props }, children),
   NomiSegmented: () => null,
+  NomiSkeleton: (props: Record<string, unknown>) => React.createElement('span', props),
   DesignSwitch: () => null,
   DesignSearchInput: () => null,
   // 底栏图标排（提示词工具 + 高级设置）用到的气泡：静态渲染里只要把孩子画出来。

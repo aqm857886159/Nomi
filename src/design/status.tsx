@@ -1,7 +1,8 @@
 import type { JSX } from 'react'
-import { Badge, Progress, type BadgeProps, type ProgressProps } from '@mantine/core'
+import { Badge, Progress, Skeleton, type BadgeProps, type ProgressProps, type SkeletonProps } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
+import { usePrefersReducedMotion } from './motion'
 
 type StatusBadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
@@ -74,28 +75,60 @@ export function DesignProgress({ className, radius = 'sm', ...props }: DesignPro
   return <Progress {...props} className={className} radius={radius} />
 }
 
-export type NomiSkeletonProps = {
+export type NomiSkeletonProps = Omit<SkeletonProps, 'animate' | 'visible'> & {
   /** 占位条数(列表/多行用);默认 1。 */
   lines?: number
   /** 每条高度 token class,默认 h-4。 */
   className?: string
+  'aria-hidden'?: boolean | 'true' | 'false'
+  'aria-label'?: string
+  [key: `data-${string}`]: string | number | boolean | undefined
 }
 
 /**
  * 内容骨架屏(pending 规范 #3):列表/面板数据 async 加载期的占位,替代「空白色块 /
- * return null / 空态文字」。token-only pulse 块;motion-reduce 不闪。
+ * return null / 空态文字」。底层走 Mantine `Skeleton`,系统开启「减弱动态效果」时不闪。
  */
-export function NomiSkeleton({ lines = 1, className }: NomiSkeletonProps): JSX.Element {
+export function NomiSkeleton({
+  lines = 1,
+  className,
+  radius = 'xs',
+  'aria-hidden': ariaHidden,
+  'aria-label': ariaLabel,
+  ...props
+}: NomiSkeletonProps): JSX.Element {
   const { t } = useTranslation()
+  const reducedMotion = usePrefersReducedMotion()
+  const animate = !reducedMotion
+  const hidden = ariaHidden === true || ariaHidden === 'true'
+  const a11yProps = hidden
+    ? { 'aria-hidden': true as const }
+    : { role: 'status' as const, 'aria-label': ariaLabel ?? t('common.loading'), 'aria-busy': true as const }
+
+  if (lines <= 1) {
+    return (
+      <Skeleton
+        {...props}
+        {...a11yProps}
+        animate={animate}
+        radius={radius}
+        className={cn('h-4 w-full rounded-nomi-sm', className)}
+      />
+    )
+  }
+
   return (
-    <div className={cn('flex flex-col gap-2')} role="status" aria-label={t('common.loading')} aria-busy="true">
-      {Array.from({ length: Math.max(1, lines) }).map((_, index) => (
-        <div
+    <div className={cn('flex flex-col gap-2')} {...a11yProps}>
+      {Array.from({ length: lines }).map((_, index) => (
+        <Skeleton
+          {...props}
           key={index}
+          animate={animate}
+          radius={radius}
           className={cn(
-            'h-4 rounded-nomi-sm bg-nomi-ink-10 animate-pulse motion-reduce:animate-none',
+            'h-4 rounded-nomi-sm',
             // 多行时末行短一截,更像真实文本块
-            lines > 1 && index === lines - 1 ? 'w-3/5' : 'w-full',
+            index === lines - 1 ? 'w-3/5' : 'w-full',
             className,
           )}
         />

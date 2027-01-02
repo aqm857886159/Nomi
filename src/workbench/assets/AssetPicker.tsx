@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconSearch, IconUpload } from '@tabler/icons-react'
-import { NomiLoadingMark } from '../../design'
+import { NomiLoadingMark, NomiSkeleton } from '../../design'
 import { cn } from '../../utils/cn'
 import { AssetThumb } from './AssetTile'
 import { useAssetPool } from './useAssetPool'
@@ -115,7 +115,7 @@ export default function AssetPicker({ projectId, accept, onPick, onUpload, onBro
       {loading && !canvasAssets.length && !projectAssets.length ? (
         <div className={cn('grid grid-cols-[repeat(5,48px)] gap-[6px] py-[6px]')} aria-label={t('assetLibrary.picker.loading')}>
           {Array.from({ length: 5 }).map((_, index) => (
-            <div key={index} className={cn('size-12 rounded-nomi-sm bg-nomi-ink-10 animate-pulse motion-reduce:animate-none')} />
+            <NomiSkeleton key={index} className="size-12 rounded-nomi-sm" aria-hidden="true" />
           ))}
         </div>
       ) : !canvasAssets.length && !projectAssets.length ? (
