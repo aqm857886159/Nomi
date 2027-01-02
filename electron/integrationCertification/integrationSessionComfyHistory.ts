@@ -115,15 +115,30 @@ export async function observeComfyPrompt(address: string | undefined, id: string
   throw new ComfyHistoryUndeterminedError("comfy_history_incomplete");
 }
 
+export type ComfyRetryBilling = "local" | "partner" | "unknown";
+
 export type ComfyHistoryObservation = {
   code: ComfyRecoveryReason;
   canRetry: boolean;
+  retryBilling?: ComfyRetryBilling;
   recovered?: IntegrationSession["childRunRef"];
   recoveryRunId?: string;
   previousComfyBaseUrl?: string;
   previousResultCompleted?: true;
   retryGroup?: readonly CertificationOperationRecord[];
 };
+
+const RECOVERY_PRIORITY: readonly ComfyRecoveryReason[] = [
+  "comfy_previous_finished",
+  "comfy_previous_not_found_local",
+  "comfy_previous_unknown",
+  "comfy_previous_partner",
+  "comfy_certification_recovery_required",
+  "comfy_previous_connection_changed",
+  "comfy_previous_import_failed",
+  "comfy_previous_result_unavailable",
+  "comfy_previous_running",
+];
 
 export class ComfyHistoryRecovery {
   private readonly active = new Set<string>();
@@ -132,47 +147,82 @@ export class ComfyHistoryRecovery {
   }>({ maxEntries: 100 });
 
   private readonly retryOffers = new BoundedCache<string, {
-    token: string; revision: number; configDigest: string; runId: string; promptId: string;
-    code: ComfyRecoveryReason;
+    token: string; revision: number; configDigest: string; runId: string; promptId?: string;
+    code: ComfyRecoveryReason; retryBilling: ComfyRetryBilling; previousResultCompleted?: true;
     operations: ReturnType<typeof submissionRevision>[];
   }>({ maxEntries: 100 });
 
   constructor(private readonly deps: {
     findSession: (owner: IntegrationSession["ownerClientId"], runId: string) => IntegrationSession | undefined;
     isActive: (id: string) => boolean;
+    isOperationActive?: (runId: string) => boolean;
     getOperation: (runId: string) => CertificationOperationRecord | undefined;
     getUnresolved: (root: string) => CertificationOperationRecord[];
     recover: (session: IntegrationSession, operation: CertificationOperationRecord) => Promise<boolean>;
-    billing: (session: IntegrationSession) => Promise<"local" | "partner" | "unknown"> | undefined;
+    billing: (session: IntegrationSession) => Promise<ComfyRetryBilling> | undefined;
   }) {}
+
+  private async retryBilling(session: IntegrationSession): Promise<ComfyRetryBilling> {
+    return (await this.deps.billing(session)) ?? "unknown";
+  }
+
+  private mergeObservation(
+    current: ComfyHistoryObservation | undefined,
+    next: ComfyHistoryObservation,
+  ): ComfyHistoryObservation {
+    if (!current) return next;
+    return RECOVERY_PRIORITY.indexOf(next.code) > RECOVERY_PRIORITY.indexOf(current.code) ? next : current;
+  }
 
   async observePrior(session: IntegrationSession, operations: readonly CertificationOperationRecord[]) {
     let outcome: ComfyHistoryObservation | undefined;
-    const priority: ComfyRecoveryReason[] = ["comfy_previous_finished", "comfy_previous_not_found_local", "comfy_previous_unknown", "comfy_previous_partner",
-      "comfy_previous_running", "comfy_previous_import_failed", "comfy_previous_result_unavailable", "comfy_previous_connection_changed", "comfy_certification_recovery_required"];
     for (const operation of [...operations].reverse()) {
       const observed = await this.observe(session, operation);
       if (observed.recovered) return observed;
-      if (!outcome || priority.indexOf(observed.code) > priority.indexOf(outcome.code)) outcome = observed;
+      outcome = this.mergeObservation(outcome, observed);
     }
-    return outcome?.canRetry ? { ...outcome, retryGroup: operations } : outcome ?? { code: "comfy_previous_finished", canRetry: false };
+    if (!outcome) return { code: "comfy_previous_finished" as const, canRetry: false };
+    if (!outcome.canRetry) return outcome;
+    const remaining = operations.length ? this.deps.getUnresolved(operations[0].lineageRootVendorKey) : [];
+    return remaining.length ? { ...outcome, retryGroup: remaining } : { code: "comfy_previous_finished" as const, canRetry: false };
   }
 
   async observe(session: IntegrationSession, operation: CertificationOperationRecord): Promise<ComfyHistoryObservation> {
+    const completed = hasObservedComfyCompletion(operation);
+    const currentBaseUrl = comfyOrigin(session.config.baseUrl).baseUrl;
     const previous = this.deps.findSession(session.ownerClientId, operation.runId);
+    const runningLocally = this.active.has(operation.runId)
+      || Boolean(previous && this.deps.isActive(previous.id))
+      || Boolean(this.deps.isOperationActive?.(operation.runId));
+    if (runningLocally) {
+      const previousComfyBaseUrl = previous ? comfyOrigin(previous.config.baseUrl).baseUrl : undefined;
+      return {
+        code: completed ? "comfy_previous_import_failed" : "comfy_previous_running",
+        canRetry: false,
+        recoveryRunId: operation.runId,
+        ...(previousComfyBaseUrl ? { previousComfyBaseUrl } : {}),
+        ...(completed && { previousResultCompleted: true as const }),
+      };
+    }
     if (!previous?.startIdempotencyKey) {
-      return { code: "comfy_certification_recovery_required", canRetry: false };
+      if (!completed && operation.remoteTaskId && await comfyPromptInQueue(currentBaseUrl, operation.remoteTaskId).catch(() => false)) {
+        return { code: "comfy_previous_running", canRetry: false, recoveryRunId: operation.runId };
+      }
+      const billing = await this.retryBilling(session);
+      const code = completed ? "comfy_previous_result_unavailable"
+        : billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown";
+      return {
+        code, canRetry: true, retryBilling: billing, recoveryRunId: operation.runId,
+        ...(completed && { previousResultCompleted: true as const }),
+      };
     }
     const previousComfyBaseUrl = comfyOrigin(previous.config.baseUrl).baseUrl;
-    const completed = hasObservedComfyCompletion(operation);
+    const connectionChanged = previousComfyBaseUrl !== currentBaseUrl;
     const receipt = { recoveryRunId: operation.runId, previousComfyBaseUrl, ...(completed && { previousResultCompleted: true as const }) };
-    if (this.deps.isActive(previous.id) || this.active.has(operation.runId)) {
-      return { code: completed ? "comfy_previous_import_failed" : "comfy_previous_running", canRetry: false, ...receipt };
-    }
     const comparable = (config: IntegrationSession["config"]) => createHash("sha256").update(JSON.stringify([
       config.workflow, config.uiWorkflow, config.workflowBinding, config.workflowEnumOptions, config.name,
     ])).digest("hex");
-    const sameWorkflow = previousComfyBaseUrl === comfyOrigin(session.config.baseUrl).baseUrl && comparable(previous.config) === comparable(session.config) && (!session.config.modelKey
+    const sameWorkflow = !connectionChanged && comparable(previous.config) === comparable(session.config) && (!session.config.modelKey
       || previous.config.modelKey === session.config.modelKey
       || Object.values(operation.modeOperations).some((mode) => mode.modelKey === session.config.modelKey));
     this.active.add(operation.runId);
@@ -190,97 +240,119 @@ export class ComfyHistoryRecovery {
       if (!previousResultCompleted && error instanceof ComfyHistoryUndeterminedError && error.message === "comfy_previous_running") {
         return { code: "comfy_previous_running", canRetry: false, ...fact };
       }
-      if (error instanceof ComfyRecoveryConnectionChangedError) {
-        return { code: "comfy_previous_connection_changed", canRetry: false, ...fact };
+      const billing = await this.retryBilling(session);
+      if (error instanceof ComfyRecoveryConnectionChangedError || connectionChanged) {
+        return { code: "comfy_previous_connection_changed", canRetry: true, retryBilling: billing, ...fact };
       }
       if (error instanceof ComfyPromptNotFoundError) {
-        if (previousResultCompleted) return { code: "comfy_previous_result_unavailable", canRetry: false, ...fact };
+        if (previousResultCompleted) return { code: "comfy_previous_result_unavailable", canRetry: true, retryBilling: billing, ...fact };
         if (hasComfyOutputEvidence(operation) || hasComfyOutputEvidence(current)) {
-          return { code: "comfy_certification_recovery_required", canRetry: false, ...fact };
+          return { code: "comfy_certification_recovery_required", canRetry: true, retryBilling: billing, ...fact };
         }
-        const billing = await this.deps.billing(session);
         const code = billing === "local" ? "comfy_previous_not_found_local"
           : billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown";
-        return { code, canRetry: true, ...fact };
+        return { code, canRetry: true, retryBilling: billing, ...fact };
       }
-      return { code: previousResultCompleted ? "comfy_previous_import_failed" : "comfy_certification_recovery_required", canRetry: false, ...fact };
+      return {
+        code: previousResultCompleted ? "comfy_previous_import_failed" : "comfy_certification_recovery_required",
+        canRetry: true, retryBilling: billing, ...fact,
+      };
     } finally {
       this.active.delete(operation.runId);
     }
-    return { code: "comfy_certification_recovery_required", canRetry: false, ...receipt };
+    const billing = await this.retryBilling(session);
+    const code = connectionChanged ? "comfy_previous_connection_changed"
+      : completed ? "comfy_previous_result_unavailable"
+        : billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown";
+    return { code, canRetry: true, retryBilling: billing, ...receipt };
   }
+
   bind(session: IntegrationSession, observed: Omit<ComfyHistoryObservation, "canRetry">) {
-    const { code, recoveryRunId, previousComfyBaseUrl, previousResultCompleted } = observed;
+    const { code, recoveryRunId, previousComfyBaseUrl, previousResultCompleted, retryBilling } = observed;
     this.clearRetry(session.id);
-    const projection = { blockingReason: { code }, previousComfyBaseUrl, previousResultCompleted };
-    const operation = recoveryRunId && this.deps.getOperation(recoveryRunId);
-    if (!operation || !operation.remoteTaskId) return projection;
+    const projection = {
+      blockingReason: { code },
+      previousComfyBaseUrl,
+      previousResultCompleted,
+      ...(retryBilling ? { comfyRetryBilling: retryBilling } : {}),
+    };
+    const operation = recoveryRunId ? this.deps.getOperation(recoveryRunId) : undefined;
+    const hasRetryGroup = Boolean(observed.retryGroup?.length && this.retryGroupExists(observed.retryGroup));
+    const hasReceipt = Boolean(operation?.remoteTaskId);
+    if (!hasRetryGroup && !hasReceipt) return projection;
     const comfyRecoveryToken = randomUUID();
-    if (observed.retryGroup) {
-      if (previousResultCompleted || !this.retryGroupHasNoOutputEvidence(observed.retryGroup)) {
-        return { ...projection, blockingReason: { code: "comfy_certification_recovery_required" } };
-      }
+    if (hasRetryGroup && observed.retryGroup) {
       this.retryOffers.set(session.id, {
-        token: comfyRecoveryToken, revision: session.revision, configDigest: session.configDigest,
-        runId: operation.runId, promptId: operation.remoteTaskId, code, operations: observed.retryGroup.map(submissionRevision),
+        token: comfyRecoveryToken,
+        revision: session.revision,
+        configDigest: session.configDigest,
+        runId: operation?.runId ?? observed.retryGroup[0].runId,
+        promptId: operation?.remoteTaskId,
+        code,
+        retryBilling: retryBilling ?? "unknown",
+        previousResultCompleted,
+        operations: observed.retryGroup.map(submissionRevision),
       });
-      return { ...projection, comfyRecoveryToken };
     }
-    this.offers.set(comfyRecoveryToken, { sessionId: session.id, sessionRevision: session.revision,
-      runId: operation.runId, revision: operation.revision, promptId: operation.remoteTaskId, baseUrl: previousComfyBaseUrl });
+    if (hasReceipt && operation) {
+      this.offers.set(comfyRecoveryToken, {
+        sessionId: session.id,
+        sessionRevision: session.revision,
+        runId: operation.runId,
+        revision: operation.revision,
+        promptId: operation.remoteTaskId!,
+        baseUrl: previousComfyBaseUrl,
+      });
+    }
     return { ...projection, comfyRecoveryToken };
   }
 
   async recoverReceipt(session: IntegrationSession, token: string): Promise<ComfyHistoryObservation> {
     const offer = this.offers.get(token);
+    this.offers.delete(token);
+    this.clearRetry(session.id);
     if (!offer || offer.sessionId !== session.id || offer.sessionRevision !== session.revision) {
       return { code: "comfy_recovery_receipt_changed", canRetry: false };
     }
-    this.offers.delete(token);
     const operation = this.deps.getOperation(offer.runId);
     if (!operation || operation.revision !== offer.revision || operation.remoteTaskId !== offer.promptId) {
       return { code: "comfy_recovery_receipt_changed", canRetry: false, previousComfyBaseUrl: offer.baseUrl };
     }
     const group = this.deps.getUnresolved(operation.lineageRootVendorKey);
-    const observed = await this.observe(session, operation);
-    if (!observed.canRetry) return observed;
+    let outcome = await this.observe(session, operation);
+    if (outcome.recovered || !outcome.canRetry) return outcome;
     for (const peer of group) {
-      if (peer.runId !== operation.runId && !await this.peerIsMissing(session, peer)) {
-        return { ...observed, code: "comfy_retry_group_pending", canRetry: false };
-      }
+      if (peer.runId === operation.runId) continue;
+      const peerObserved = await this.observe(session, peer);
+      if (peerObserved.recovered) return peerObserved;
+      outcome = this.mergeObservation(outcome, peerObserved);
+      if (!outcome.canRetry && outcome.code !== "comfy_previous_finished") return outcome;
     }
-    return { ...observed, retryGroup: group };
-  }
-
-  /** Read siblings only for the retry gate. A save action still owns just its displayed receipt. */
-  private async peerIsMissing(session: IntegrationSession, peer: CertificationOperationRecord): Promise<boolean> {
-    if (hasComfyOutputEvidence(peer)) return false;
-    const previous = this.deps.findSession(session.ownerClientId, peer.runId);
-    if (!previous || !peer.remoteTaskId || this.deps.isActive(previous.id) || this.active.has(peer.runId)) return false;
-    if (comfyOrigin(previous.config.baseUrl).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) return false;
-    const result = await observeComfyPrompt(previous.config.baseUrl, peer.remoteTaskId).catch(() => undefined);
-    return result?.notFound === true && this.deps.getOperation(peer.runId)?.revision === peer.revision;
+    const remaining = this.deps.getUnresolved(operation.lineageRootVendorKey);
+    if (!remaining.length) return { code: "comfy_previous_finished", canRetry: false };
+    return outcome.canRetry ? { ...outcome, retryGroup: remaining } : outcome;
   }
 
   takeRetry(session: IntegrationSession, token: string | undefined) {
     const offer = this.retryOffers.get(session.id);
     if (!offer || offer.token !== token || offer.revision !== session.revision || offer.configDigest !== session.configDigest) return undefined;
     this.retryOffers.delete(session.id);
-    return this.retryGroupHasNoOutputEvidence(offer.operations) ? offer : undefined;
+    if (token) this.offers.delete(token);
+    return this.retryGroupExists(offer.operations) ? offer : undefined;
   }
 
   retryStillMatches(offer: NonNullable<ReturnType<ComfyHistoryRecovery["takeRetry"]>>, observed: ComfyHistoryObservation): boolean {
-    return observed.canRetry && observed.code === offer.code && observed.recoveryRunId === offer.runId
-      && !observed.previousResultCompleted && this.retryGroupHasNoOutputEvidence(offer.operations)
+    return observed.canRetry
+      && observed.code === offer.code
+      && observed.recoveryRunId === offer.runId
+      && observed.retryBilling === offer.retryBilling
+      && observed.previousResultCompleted === offer.previousResultCompleted
       && this.deps.getOperation(offer.runId)?.remoteTaskId === offer.promptId
       && JSON.stringify(offer.operations) === JSON.stringify(observed.retryGroup?.map(submissionRevision));
   }
 
-  private retryGroupHasNoOutputEvidence(group: readonly Pick<CertificationOperationRecord, "runId">[]): boolean {
-    return group.length > 0 && group.every(({ runId }) => {
-      const current = this.deps.getOperation(runId);
-      return current !== undefined && !hasComfyOutputEvidence(current);
-    });
+  private retryGroupExists(group: readonly Pick<CertificationOperationRecord, "runId">[]): boolean {
+    return group.length > 0 && group.every(({ runId }) => this.deps.getOperation(runId) !== undefined);
   }
 
   clearRetry(sessionId: string): void {

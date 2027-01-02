@@ -9,7 +9,6 @@ import {
   CERTIFICATION_LEDGER_VERSION,
   COMFY_COMPLETED_OUTPUT_TO_SAVE,
   COMFY_OBSERVED_OUTPUT_TO_RETRIEVE,
-  hasComfyOutputEvidence,
   isComfyOutputAction,
   CERTIFICATION_SUBMISSION_STATES,
   type CertificationArchiveRef,
@@ -301,7 +300,9 @@ function validateOperation(raw: unknown): CertificationOperationRecord {
   if (!checkpoints.has(operation.checkpoint) || !CERTIFICATION_SUBMISSION_STATES.includes(operation.submissionState)) throw new CertificationPersistenceError("invalid_state", "Invalid operation state");
   if (SUBMISSION_CHECKPOINTS.has(operation.checkpoint)) assertSubmissionSemantics(operation);
   else {
-    if (!["idle", "settled"].includes(operation.submissionState)) throw new CertificationPersistenceError("invalid_state", "Lifecycle checkpoint has unresolved submission state");
+    if (operation.checkpoint !== "superseded" && !["idle", "settled"].includes(operation.submissionState)) {
+      throw new CertificationPersistenceError("invalid_state", "Lifecycle checkpoint has unresolved submission state");
+    }
     if (operation.submissionState === "idle" && (operation.remoteTaskId || operation.artifactEvidence.length || operation.settledResult)) throw new CertificationPersistenceError("invalid_state", "Idle lifecycle cannot contain submission evidence");
     if (operation.submissionState === "settled" && !operation.settledResult) throw new CertificationPersistenceError("invalid_state", "Settled lifecycle requires its exact result");
     if (operation.settledResult && !operation.settledResult.ok && operation.artifactEvidence.length) throw new CertificationPersistenceError("invalid_state", "Failed lifecycle cannot contain artifact evidence");
@@ -498,7 +499,7 @@ export class OperationLedger {
       const approved = input.acknowledgedComfySubmissions;
       if (approved && !unresolved.length) throw new Error("comfy_retry_offer_changed");
       if (unresolved.length && (!approved || approved.length !== unresolved.length
-        || unresolved.some((item, index) => hasComfyOutputEvidence(item) || item.runId !== approved[index].runId || item.revision !== approved[index].revision))) {
+        || unresolved.some((item, index) => item.runId !== approved[index].runId || item.revision !== approved[index].revision))) {
         throw new UnresolvedCertificationSubmissionError(clone(unresolved));
       }
       const operation = validateOperation({

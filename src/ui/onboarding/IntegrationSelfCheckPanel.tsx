@@ -27,6 +27,81 @@ type Props = {
   onBack: (payload: SelfCheckBackPayload) => void
 }
 
+type FooterProps = {
+  canStart: boolean
+  busy: boolean
+  backBusy: boolean
+  stopping: boolean
+  isRunning: boolean
+  canStop: boolean
+  canViewPrevious: boolean
+  previousOrigin: string
+  actionLabel: string | null
+  confirmRetry: boolean
+  recoverOnly: boolean
+  secondaryAction: { label: string; confirmRetry: boolean; recoverOnly: boolean } | null
+  onBack: () => void
+  onStop: () => void
+  onStart: (decision: { confirmRetry: boolean; recoverOnly: boolean }) => void
+}
+
+function SelfCheckFooter({
+  canStart, busy, backBusy, stopping, isRunning, canStop, canViewPrevious, previousOrigin,
+  actionLabel, confirmRetry, recoverOnly, secondaryAction, onBack, onStop, onStart,
+}: FooterProps): JSX.Element {
+  const { t } = useTranslation()
+  const viewPreviousLabel = t('modelSetup.integrationComfyOpenResults')
+  const actionDisabled = !canStart || busy || backBusy
+  return (
+    <div className="flex justify-end gap-2">
+      <DesignButton
+        data-self-check-back
+        size="xs"
+        variant={canStart ? 'subtle' : 'filled'}
+        disabled={busy || backBusy}
+        loading={backBusy}
+        onClick={onBack}
+      >
+        {t('modelSetup.integrationSelfCheckBack')}
+      </DesignButton>
+      {canViewPrevious && previousOrigin && <IconActionButton
+        data-self-check-view-previous
+        aria-label={viewPreviousLabel}
+        title={viewPreviousLabel}
+        icon={<IconExternalLink size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
+        onClick={() => window.open(previousOrigin, '_blank', 'noopener')}
+      />}
+      {isRunning && canStop && <DesignButton
+        data-self-check-stop
+        size="xs"
+        variant="subtle"
+        disabled={stopping}
+        loading={stopping}
+        onClick={onStop}
+      >{t('modelSetup.integrationComfyStop')}</DesignButton>}
+      {!isRunning && secondaryAction && <DesignButton
+        data-self-check-secondary
+        size="xs"
+        variant="subtle"
+        disabled={actionDisabled}
+        onClick={() => onStart(secondaryAction)}
+      >
+        {t(secondaryAction.label)}
+      </DesignButton>}
+      {!isRunning && actionLabel && <DesignButton
+        data-self-check-start
+        size="xs"
+        variant="filled"
+        disabled={actionDisabled}
+        loading={busy}
+        onClick={() => onStart({ confirmRetry, recoverOnly })}
+      >
+        {t(actionLabel)}
+      </DesignButton>}
+    </div>
+  )
+}
+
 /** HTTP 只检查调用格式。ComfyUI 会用测试输入实际试跑，说明和启动按钮必须同时出现。 */
 export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): JSX.Element {
   const { t } = useTranslation()
@@ -74,7 +149,8 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const isWorkflow = session?.kind === 'comfyui-workflow'
   const isRunning = isWorkflow && isComfyVerificationRunning(session, handoff)
   const reasonCode = (session?.blockingReason as { code?: string } | undefined)?.code
-  const { label: actionLabel, confirmRetry, canViewPrevious, recoverOnly } = comfyVerificationAction(reasonCode, sessionStage, isWorkflow)
+  const { label: actionLabel, confirmRetry, canViewPrevious, recoverOnly, secondary: secondaryAction } =
+    comfyVerificationAction(reasonCode, sessionStage, isWorkflow, session?.comfyRetryBilling)
   const comfyNotice = isWorkflow ? comfyVerificationNotice(sessionStage, reasonCode, isRunning, session?.previousResultCompleted) : ''
 
   React.useEffect(() => {
@@ -105,7 +181,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
     }
   }
 
-  const startSelfCheck = React.useCallback(async (confirmRetry = false) => {
+  const startSelfCheck = React.useCallback(async (decision: { confirmRetry: boolean; recoverOnly: boolean }) => {
     const run = bridge?.onboarding?.integrationSessionStartSelfCheck
     if (!run || !session || !canStart || busy || backBusy || checkingRequest.current) return
     checkingRequest.current = true
@@ -126,7 +202,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
         }
       }
       const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision,
-        ...comfySelfCheckDecision(session.comfyRecoveryToken, confirmRetry, recoverOnly) })
+        ...comfySelfCheckDecision(session.comfyRecoveryToken, decision.confirmRetry, decision.recoverOnly) })
       if (session.kind === 'comfyui-workflow' && (isComfyVerificationReady(projection, handoff) || isComfyVerificationRecovery(projection, handoff))) {
         setSession(projection as Record<string, unknown>)
         return
@@ -157,7 +233,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       checkingRequest.current = false
       setBusy(false)
     }
-  }, [backBusy, bridge, busy, canStart, handoff, onDone, recoverOnly, session, t])
+  }, [backBusy, bridge, busy, canStart, handoff, onDone, session, t])
 
   const config =
     session?.config && typeof session.config === 'object' ? (session.config as Record<string, unknown>) : {}
@@ -165,7 +241,6 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const displayName = String(config.name || handoff.display?.name || '')
   const origin = String(config.baseUrl || handoff.display?.origin || '')
   const previousOrigin = comfyPreviousOrigin(origin, session?.previousComfyBaseUrl, reasonCode)
-  const viewPreviousLabel = t('modelSetup.integrationComfyOpenResults')
   const models = selections.map((item) => String(item.modelKey || '')).filter(Boolean).join('、')
     || (isWorkflow ? String(config.modelKey || '') : t('modelSetup.integrationPending'))
 
@@ -204,43 +279,23 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       onBack={() => void backToSettings()}
       backDisabled={busy || backBusy}
       footer={
-        <div className="flex justify-end gap-2">
-          <DesignButton
-            data-self-check-back
-            size="xs"
-            variant={canStart ? 'subtle' : 'filled'}
-            disabled={busy || backBusy}
-            loading={backBusy}
-            onClick={() => void backToSettings()}
-          >
-            {t('modelSetup.integrationSelfCheckBack')}
-          </DesignButton>
-          {canViewPrevious && previousOrigin && <IconActionButton
-            data-self-check-view-previous
-            aria-label={viewPreviousLabel}
-            title={viewPreviousLabel}
-            icon={<IconExternalLink size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
-            onClick={() => window.open(previousOrigin, '_blank', 'noopener')}
-          />}
-          {isRunning && bridge?.onboarding?.integrationSessionStopComfySelfCheck && <DesignButton
-            data-self-check-stop
-            size="xs"
-            variant="subtle"
-            disabled={stopping}
-            loading={stopping}
-            onClick={() => void stopSelfCheck()}
-          >{t('modelSetup.integrationComfyStop')}</DesignButton>}
-          {!isRunning && actionLabel && <DesignButton
-            data-self-check-start
-            size="xs"
-            variant="filled"
-            disabled={!canStart || busy || backBusy}
-            loading={busy}
-            onClick={() => void startSelfCheck(confirmRetry)}
-          >
-            {t(actionLabel)}
-          </DesignButton>}
-        </div>
+        <SelfCheckFooter
+          canStart={canStart}
+          busy={busy}
+          backBusy={backBusy}
+          stopping={stopping}
+          isRunning={isRunning}
+          canStop={Boolean(bridge?.onboarding?.integrationSessionStopComfySelfCheck)}
+          canViewPrevious={canViewPrevious}
+          previousOrigin={previousOrigin}
+          actionLabel={actionLabel}
+          confirmRetry={confirmRetry}
+          recoverOnly={recoverOnly}
+          secondaryAction={secondaryAction}
+          onBack={() => void backToSettings()}
+          onStop={() => void stopSelfCheck()}
+          onStart={(decision) => void startSelfCheck(decision)}
+        />
       }
     >
       <div className="flex flex-col gap-4">

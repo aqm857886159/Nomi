@@ -30,7 +30,7 @@ import { listIntegrationHandoffs } from "./handoffQueue";
 import { mutateCatalog, readCatalog, normalizeProviderKind } from "../catalog/catalogStore";
 import { sessionVendorKey } from "./sessionVendorKey";
 import { ComfyTaskFailedError } from "./comfyuiConnector";
-import type { OperationLedger } from "./operationLedger";
+import type { OperationLedger, submissionRevision } from "./operationLedger";
 import type { CertificationModeOperation, CertificationOperationRecord } from "./types";
 import type { WorkflowBinding, WorkflowEnumOption } from "../catalog/comfyuiWorkflowImport";
 import {
@@ -202,12 +202,17 @@ export class IntegrationSessionService {
   /** 会话层看门狗：过了认证 deadline 还非终态的会话由它强制收掉（见 integrationSessionTerminal.ts）。 */
   private readonly reaper: TerminalReaper;
   private readonly comfyActive = new Map<string, AbortController>();
+  private readonly acknowledgedComfyRetries = new Map<string, ReturnType<typeof submissionRevision>[]>();
   private readonly comfyHistory = new ComfyHistoryRecovery({
     findSession: (owner, runId) => this.state.sessions.find((entry) => entry.kind === "comfyui-workflow"
       && entry.ownerClientId === owner && entry.startIdempotencyKey
       && runId.startsWith(`integration-${entry.id}-`) && /^[a-f0-9]{24}$/.test(runId.slice(-24))
       && runId.length === `integration-${entry.id}-`.length + 24),
     isActive: (sessionId) => this.comfyActive.has(sessionId),
+    isOperationActive: (runId) => this.state.sessions.some((entry) => entry.kind === "comfyui-workflow"
+      && this.comfyActive.has(entry.id)
+      && runId.startsWith(`integration-${entry.id}-`) && /^[a-f0-9]{24}$/.test(runId.slice(-24))
+      && runId.length === `integration-${entry.id}-`.length + 24),
     getOperation: (runId) => this.deps.comfyOperationLedger?.getByRunId(runId),
     getUnresolved: (root) => this.deps.comfyOperationLedger?.unresolvedAtRoot(root) ?? [],
     recover: (session, operation) => this.recoverComfyOperation(session, operation),
@@ -377,6 +382,7 @@ export class IntegrationSessionService {
         now: (this.deps.now || (() => new Date().toISOString()))(),
       });
     }
+    this.supersedeAcknowledgedComfyOperations(operation);
     if (this.comfySubmissionOf(session)?.runId !== operation.runId || session.childRunRef?.runId === operation.runId) return true;
     session.childRunRef = operation.childRunRef;
     session.stage = "completed";
@@ -387,6 +393,29 @@ export class IntegrationSessionService {
     this.persist();
     return true;
   }
+  /** 确认重跑的新单做完后，把当时点过头的旧单收成 superseded（保留原回执事实），避免下一次再问。 */
+  private supersedeAcknowledgedComfyOperations(completed: CertificationOperationRecord): void {
+    const ledger = this.deps.comfyOperationLedger;
+    if (!ledger) return;
+    const now = (this.deps.now || (() => new Date().toISOString()))();
+    const exact = this.acknowledgedComfyRetries.get(completed.runId);
+    this.acknowledgedComfyRetries.delete(completed.runId);
+    const unresolved = ledger.unresolvedAtRoot(completed.lineageRootVendorKey);
+    const completedAt = Date.parse(completed.createdAt);
+    for (const prior of unresolved) {
+      if (prior.runId === completed.runId) continue;
+      const matchedExact = exact?.some((item) => item.runId === prior.runId && item.revision === prior.revision);
+      const precededCreation = !exact && Object.values(prior.modeOperations).some((mode) =>
+        ["submitting", "submitted", "unknown"].includes(mode.submissionState)
+        && Date.parse(mode.createdAt) < completedAt);
+      if (!matchedExact && !precededCreation) continue;
+      const latest = ledger.getByRunId(prior.runId);
+      if (!latest || ["finalized", "cancelled", "superseded"].includes(latest.checkpoint)) continue;
+      if (exact && latest.revision !== prior.revision) continue;
+      ledger.markCheckpoint(latest.runId, { checkpoint: "superseded", expectedRevision: latest.revision, now });
+    }
+  }
+
   /** ComfyUI 说这一单跑失败了：两本账都结案，会话按失败收尾；想再试是新的一单。 */
   private closeFailedComfyOperation(session: IntegrationSession, operation: CertificationOperationRecord): boolean {
     const now = (this.deps.now || (() => new Date().toISOString()))();
@@ -902,6 +931,9 @@ export class IntegrationSessionService {
         }
         if (!offer || !this.comfyHistory.retryStillMatches(offer, previous)) return this.comfyRecoveryProjection(session, previous);
         comfyReservation = this.deps.comfyOperationLedger.begin({ ...reservation, acknowledgedComfySubmissions: offer.operations });
+        if (comfyReservation.status === "created" && comfyReservation.operation) {
+          this.acknowledgedComfyRetries.set(comfyReservation.operation.runId, offer.operations);
+        }
         previousOutcomeUnknown = true;
       }
       if (comfyReservation.status === "duplicate") {
@@ -985,7 +1017,7 @@ export class IntegrationSessionService {
         try {
           callbackRef = await this.deps.certifyComfy(session, normalizedIdempotencyKey, {
             signal: controller.signal, previousOutcomeUnknown,
-            ...(previousOutcomeUnknown && offer?.code === "comfy_previous_not_found_local" ? { locallyConfirmedRetry: true } : {}),
+            ...(previousOutcomeUnknown && offer?.retryBilling === "local" ? { locallyConfirmedRetry: true } : {}),
           });
         } finally {
           this.comfyActive.delete(session.id);
@@ -1047,6 +1079,7 @@ export class IntegrationSessionService {
             expectedRevision: current.revision,
             now: (this.deps.now || (() => new Date().toISOString()))(),
           });
+          this.supersedeAcknowledgedComfyOperations(current);
         } else if (["submitting", "submitted"].includes(current.submissionState)) {
           this.deps.comfyOperationLedger.markUnknown(comfyReservation.operation.runId, {
             expectedRevision: current.revision,
@@ -1055,6 +1088,7 @@ export class IntegrationSessionService {
             ...(current.remoteTaskId ? { remoteTaskId: current.remoteTaskId } : {}),
           });
         } else if (current.submissionState !== "unknown") {
+          this.acknowledgedComfyRetries.delete(comfyReservation.operation.runId);
           this.deps.comfyOperationLedger.cancel(comfyReservation.operation.runId, {
             expectedRevision: current.revision,
             leaseToken: current.lease.token,
