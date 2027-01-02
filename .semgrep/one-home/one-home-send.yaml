@@ -1,0 +1,83 @@
+rules:
+  - id: one-home-own-vendor-request
+    languages: [typescript]
+    severity: ERROR
+    message: '绕开唯一的装配入口，自己拼请求自己发：这件事归 electron/catalog/profileHttpRequest.ts、electron/vendor/vendorHttp.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/catalog/profileHttpRequest.ts
+        - electron/vendor/vendorHttp.ts
+    pattern-either:
+      - pattern: buildProfileHttpRequest(...)
+      - pattern: requestBinary(...)
+      - pattern: requestMultipart(...)
+
+  - id: one-home-expand-params-again
+    languages: [typescript]
+    severity: ERROR
+    message: '参数自己又展开一遍：这件事归 electron/catalog/taskParams.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/catalog/taskParams.ts
+        - electron/catalog/profileHttpRequest.ts
+    pattern: taskTemplateParams(...)
+
+  - id: one-home-fixed-params-again
+    languages: [typescript]
+    severity: ERROR
+    message: '固定参数自己又盖一遍：这件事归 electron/shared/modelArchetypes/modeParams.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/modelArchetypes/modeParams.ts
+    pattern-either:
+      - pattern: Object.entries(<... mode.fixedParams ...>)
+      - pattern: Object.entries(<... declaration.fixedParams ...>)
+      - pattern: '{ ..., ...declared.fixedParams, ... }'
+      - pattern: '{ ..., ...params, ..., ...mode.fixedParams, ... }'
+      - pattern: '{ ..., ...mode.fixedParams, ..., ...params, ... }'
+
+  - id: one-home-reference-url-regex
+    languages: [typescript]
+    severity: ERROR
+    message: '这串是不是参考图的地址各抄一份：这件事归 electron/catalog/taskParamsReferences.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/catalog/taskParamsReferences.ts
+    pattern-either:
+      - pattern: const REF_URL_RE = ...
+      - pattern: const REFERENCE_URL_RE = ...
+      - pattern: let REF_URL_RE = ...
+      - pattern: let REFERENCE_URL_RE = ...
+
+  - id: one-home-own-job-id
+    languages: [typescript]
+    severity: ERROR
+    message: '同一笔的编号自己又拼一遍：这件事归 electron/productionRun/productionGenerationAuthorization.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/productionRun/productionGenerationAuthorization.ts
+    pattern: '`generation:${$A}:${$B}:${$C}:attempt-${$D}`'
+
+  - id: one-home-no-mapping-fallback
+    languages: [typescript]
+    severity: ERROR
+    message: '没写请求模板时的旧路（张数写死 1）：这件事归 electron/catalog/profileHttpRequest.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+    pattern-either:
+      - pattern: sendNoMappingImageFallback
+      - pattern: function sendNoMappingImageFallback(...) { ... }
+      - pattern: NO_MAPPING_FALLBACK_BODY
+      - pattern: const NO_MAPPING_FALLBACK_BODY = ...
