@@ -74,6 +74,8 @@ describe('single-shot observation outlives the provider', () => {
   })
 
   it('主进程观察里查询连续查不到三次再恢复 → 作业不落 needs_attention 也不写 retry_wait、恢复后拿回成片、提交次数恰好 1', async () => {
+    // 生产默认观察窗 300s；本套件 beforeEach 为慢视频测试压到 5s，这里给足 60s 让 3 次退避重试（0/3s/9s → 21s 恢复）落在同一在线预算内。
+    vi.stubEnv('NOMI_POLL_TIMEOUT_MS', '60000')
     let current: ProductionRun = {
       ...pollingRun('polling'),
       generationPlan: {
@@ -143,6 +145,57 @@ describe('single-shot observation outlives the provider', () => {
     expect(seenRunStatuses).not.toContain('needs_attention')
     expect(current.status).toBe('completed')
     expect(submission.materialize).toHaveBeenCalledTimes(1)
+    expect(submission.start).not.toHaveBeenCalled()
+    drivers.stop()
+  })
+
+  it('系统有网但供应商整个观察窗持续连不上 → 重试走满预算后落待取回（needs_attention），不再无限转圈且绝不重发', async () => {
+    let current: ProductionRun = {
+      ...pollingRun('polling'),
+      generationPlan: {
+        operationId: 'run-1',
+        state: 'submitted',
+        candidate: { candidateId: 'c1', revision: 1, moduleId: 'm', providerId: 'apimart', modelId: 'kling-v3', mode: 'i2v', prompt: '', parameters: {}, references: [] },
+        updatedAt: '2026-09-25T00:00:00.000Z',
+      },
+    }
+    const repository = {
+      read: () => current,
+      execute: vi.fn((_projectId: string, _runId: string, command: { type: string; payload: Record<string, unknown> }) => {
+        if (command.type === 'job.status') {
+          const patch = (command.payload.patch ?? {}) as Record<string, unknown>
+          current = {
+            ...current,
+            revision: current.revision + 1,
+            jobs: current.jobs.map((job) => job.jobId === command.payload.jobId
+              ? { ...job, status: command.payload.status as ProductionRun['jobs'][number]['status'], ...patch }
+              : job),
+          }
+        } else if (command.type === 'run.status') {
+          current = { ...current, revision: current.revision + 1, status: command.payload.status as ProductionRun['status'] }
+        }
+        return { run: current }
+      }),
+    }
+    const submission = {
+      start: vi.fn(),
+      poll: vi.fn(async () => {
+        throw Object.assign(new TypeError('fetch failed'), {
+          cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), { code: 'ECONNREFUSED', syscall: 'connect' }),
+        })
+      }),
+      materialize: vi.fn(),
+    }
+    const drivers = createRunObservationDrivers({
+      repository: repository as never,
+      buildSchedulerForRun: () => null,
+    })
+    drivers.observeSingleShotRun(submission as never, 'proj-1', 'run-1')
+    await vi.advanceTimersByTimeAsync(HORIZON_MS + 1_000)
+    expect(submission.poll.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(current.jobs[0].status).toBe('needs_attention')
+    expect(current.jobs[0].errorCode).toBe('output_retrieval_failed')
+    expect(current.status).toBe('needs_attention')
     expect(submission.start).not.toHaveBeenCalled()
     drivers.stop()
   })

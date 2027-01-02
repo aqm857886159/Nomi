@@ -20,7 +20,7 @@ import type { MultiShotBatchScheduler } from '../productionRun/multiShotBatchSch
 import type { ProductionRun } from '../productionRun/productionRunTypes'
 import type { createProductionGenerationSubmission } from '../productionRun/productionGenerationSubmission'
 import type { ProductionRunRepository } from '../productionRun/productionRunRepository'
-import { observeSingleShotGeneration } from '../productionRun/singleShotGenerationObserver'
+import { observeSingleShotGeneration, type SingleShotGenerationObserverInput } from '../productionRun/singleShotGenerationObserver'
 import { createSingleShotObservationLifecycle } from '../productionRun/singleShotObservationLifecycle'
 import {
   isObservationContention,
@@ -52,8 +52,10 @@ export function createRunObservationDrivers(deps: {
   buildSchedulerForRun: (projectId: string, runId: string, run: ProductionRun) => Pick<MultiShotBatchScheduler, 'runToQuiescence'> | null;
   /** 单镜 Run 被「重新取回」放回轮询之后，由它造观察者要用的提交门面。不给 = 这个驱动只管多镜。 */
   buildSubmissionForRun?: (run: ProductionRun) => ReturnType<typeof createProductionGenerationSubmission> | null;
+  /** 可选注入单镜观察者时序（仅测试压缩等待窗用；生产沿用默认 300s 观察窗与 3s/15s 退避）。 */
+  observerTiming?: Pick<SingleShotGenerationObserverInput, 'pollHorizonMs' | 'initialDelayMs' | 'maxDelayMs'>;
 }): RunObservationDrivers {
-  const { repository, buildSchedulerForRun, buildSubmissionForRun } = deps
+  const { repository, buildSchedulerForRun, buildSubmissionForRun, observerTiming } = deps
   // 单镜与多镜共用的「过一会儿再来问一次」定时器。**两半必须是同一条规则**：
   // 供应商在观察窗（默认 300s）内没给结论，就歇一歇再接着问，直到它给出终态。
   // 2026-09-25 之前只有多镜这一半——单镜观察窗一过就静静退出、没有人再问，
@@ -200,6 +202,7 @@ export function createRunObservationDrivers(deps: {
           input: { projectId, operationId: runId },
           signal,
           isCurrent,
+          ...observerTiming,
           // 出片落盘之后画布怎么跟上，不归观察者管：物化写进 Run 的那一下经过仓库 execute 的事件旁路，
           // 画布落地的跟随者（canvasLandingHost.followRunChange）据此把结果投到节点上——多镜、单镜、
           // 恢复、返工都走那一条，这里不再另投一次。
@@ -217,7 +220,7 @@ export function createRunObservationDrivers(deps: {
             ...(result.materialized?.artifactId ? { artifactId: result.materialized.artifactId } : {}),
           })
         } else if (result.nextAction === 'attention') {
-          settleSingleShotAttention(projectId, runId, result.lastPoll?.jobId ?? activeSingleShotJobId(projectId, runId))
+          settleSingleShotAttention(projectId, runId, result.lastPoll?.jobId ?? activeSingleShotJobId(projectId, runId), result.lastError)
         }
       } catch (error) {
         // 撞上别的观察者或写者不是这笔任务的失败，记成「待取回」反而会打断正在写的那一方。

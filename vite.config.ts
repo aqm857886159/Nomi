@@ -319,6 +319,11 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         'react-i18next',
         // 波形一次只解一个文件用它排队；它是纯 CJS，漏掉它 dev 服务器和设计实验室整页起不来。
         'p-limit',
+        // electron/shared/* 被渲染层相对路径值导入（retryPolicy.ts → p-retry、boundedCache.ts → lru-cache、
+        // releaseNotesDigest.ts → parse5）；p-retry 4.x 是纯 CJS，noDiscovery 下漏掉它 dev 工作台与设计实验室整页起不来。
+        'lru-cache',
+        'p-retry',
+        'parse5',
         // 外壳 Agent 小球 / 浮窗（ShellAgentHost）：react-rnd 的 ESM 入口再 import 纯 CJS 的 react-draggable，
         // noDiscovery 下漏掉它们，dev 服务器里整个工作台起不来（卡在加载标，CI 画布验收 / 走查全红）。
         'react-rnd',

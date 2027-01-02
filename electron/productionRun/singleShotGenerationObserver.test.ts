@@ -266,11 +266,47 @@ describe("single-shot generation observation", () => {
     }
   });
 
-  it("keeps ticking horizon when online but provider is unreachable, then yields observe for 15s rekick", async () => {
+  it("keeps ticking horizon when online and provider stays unreachable, then exits to attention with lastError", async () => {
     let clock = 0;
+    const sleep = vi.fn(async (ms: number) => { clock += ms; });
+    const unreachable = Object.assign(new TypeError("fetch failed"), {
+      cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:443"), { code: "ECONNREFUSED", syscall: "connect" }),
+    });
+    const submission = {
+      poll: vi.fn(async () => {
+        throw unreachable;
+      }),
+      materialize: vi.fn(),
+    };
+    const result = await observeSingleShotGeneration({
+      submission,
+      input: { projectId: "project-1", operationId: "op-1" },
+      isOnline: () => true,
+      now: () => clock,
+      sleep,
+      pollHorizonMs: 25,
+      initialDelayMs: 10,
+      maxDelayMs: 10,
+    });
+    expect(result.nextAction).toBe("attention");
+    expect(result.lastError).toBe(unreachable);
+    expect(clock).toBe(25);
+    expect(submission.poll).toHaveBeenCalledTimes(4);
+  });
+
+  it("still yields observe for rekick when a healthy slow task hits a brief transient error near horizon", async () => {
+    let clock = 0;
+    let calls = 0;
     const sleep = vi.fn(async (ms: number) => { clock += ms; });
     const submission = {
       poll: vi.fn(async () => {
+        calls += 1;
+        if (calls <= 2) {
+          return {
+            operationId: "op-1", runId: "op-1", jobId: "job-1", providerTaskId: "task-1",
+            providerStatus: "processing", nextAction: "poll" as const,
+          };
+        }
         throw Object.assign(new TypeError("fetch failed"), {
           cause: Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:443"), { code: "ECONNREFUSED", syscall: "connect" }),
         });
@@ -288,8 +324,8 @@ describe("single-shot generation observation", () => {
       maxDelayMs: 10,
     });
     expect(result.nextAction).toBe("observe");
+    expect(result.polls).toBe(2);
     expect(clock).toBe(25);
-    expect(submission.poll).toHaveBeenCalledTimes(4);
   });
 
   it("stops immediately when provider explicitly reports HTTP 404 task not found", async () => {

@@ -43,6 +43,8 @@ export type SingleShotGenerationObservation = {
   polls: number;
   lastPoll?: GenerationSubmissionPollResult;
   materialized?: GenerationSubmissionMaterializeResult;
+  /** Last error when continuous online transient failures exhaust the observation horizon. */
+  lastError?: unknown;
   /** True when the observer was stopped by its owner rather than by provider state. */
   aborted?: boolean;
 };
@@ -60,7 +62,10 @@ function isObserverCurrent(deps: SingleShotGenerationObserverInput): boolean {
  * Observe one already-submitted single-shot task until it settles or the
  * bounded horizon expires.  A pending return is honest: the durable Run still
  * owns the provider task and a later resume/re-kick can call this function
- * again.  No submission is attempted from this path.
+ * again.  When the system is online yet the provider remains unreachable or
+ * returns transient errors across the entire horizon, the observer exits with
+ * `nextAction: "attention"` so the creator gets an explicit "retrieve again"
+ * button instead of spinning forever.  No submission is attempted from this path.
  */
 export async function observeSingleShotGeneration(
   deps: SingleShotGenerationObserverInput,
@@ -71,6 +76,8 @@ export async function observeSingleShotGeneration(
   const wallNow = deps.now ?? Date.now;
   let polls = 0;
   let lastPoll: GenerationSubmissionPollResult | undefined;
+  let lastTransientError: unknown;
+  let transientFailureStartedAt: number | null = null;
   let offlinePausedAt: number | null = null;
   let pausedTotalMs = 0;
   const pauseClock = () => {
@@ -82,11 +89,19 @@ export async function observeSingleShotGeneration(
       offlinePausedAt = null;
     }
   };
-  // 只有系统明确断网期间的时间不计入观察窗；系统有网但连不上供应商时照常走表，观察窗过完按既有 15s 重踢。
+  // 只有系统明确断网期间的时间不计入观察窗；系统有网但连不上供应商时照常走表，走满观察窗（默认 5 分钟）落待取回给用户出口。
   const activeNow = (): number => {
     const current = wallNow();
     const activePause = offlinePausedAt === null ? 0 : Math.max(0, current - offlinePausedAt);
     return current - pausedTotalMs - activePause;
+  };
+  const recordTransientFailure = (error: unknown) => {
+    lastTransientError = error;
+    if (transientFailureStartedAt === null) transientFailureStartedAt = activeNow();
+  };
+  const clearTransientFailure = () => {
+    lastTransientError = undefined;
+    transientFailureStartedAt = null;
   };
   const aborted = (): SingleShotGenerationObservation => ({ nextAction: "observe", polls, lastPoll, aborted: true });
 
@@ -107,6 +122,7 @@ export async function observeSingleShotGeneration(
       }
       if (connectivity === "provider_unreachable" || isTransientPollError(error)) {
         resumeClock();
+        recordTransientFailure(error);
         return { nextAction: "observe", polls, lastPoll };
       }
       throw error;
@@ -131,22 +147,25 @@ export async function observeSingleShotGeneration(
           }
           if (connectivity === "provider_unreachable" || isTransientPollError(error)) {
             resumeClock();
+            recordTransientFailure(error);
             return { nextAction: "observe", polls, lastPoll };
           }
         }
         throw error;
       }
+      clearTransientFailure();
       if (!isObserverCurrent(deps)) return aborted();
       await deps.onMaterialized?.(materialized);
       if (!isObserverCurrent(deps)) return aborted();
       return { nextAction: "completed", polls, lastPoll, materialized };
     }
+    clearTransientFailure();
     if (lastPoll.nextAction === "attention") return { nextAction: "attention", polls, lastPoll };
     return { nextAction: "observe", polls, lastPoll };
   };
 
   try {
-    return await pollWithBackoff(
+    const outcome = await pollWithBackoff(
       read,
       (value) => value.nextAction === "observe" && !value.aborted,
       {
@@ -160,6 +179,17 @@ export async function observeSingleShotGeneration(
         subscribeWake: deps.subscribeWake,
       },
     );
+    // 系统有网但整个观察窗内（默认 300_000ms = 5 分钟）持续查不到供应商：到点落待取回，给创作者「重新取回」按钮，不再无限重踢。
+    // 慢视频仍正常回 in_progress、或临近窗口结束偶发一次抖动则照旧返回 observe 交 15s 重踢。
+    if (
+      !outcome.aborted
+      && outcome.nextAction === "observe"
+      && lastTransientError !== undefined
+      && (polls === 0 || (transientFailureStartedAt !== null && activeNow() - transientFailureStartedAt >= pollHorizonMs))
+    ) {
+      return { nextAction: "attention", polls, lastPoll, lastError: lastTransientError };
+    }
+    return outcome;
   } catch (error) {
     if (deps.signal?.aborted && Object.is(error, deps.signal.reason)) return aborted();
     throw error;
