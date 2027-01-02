@@ -45,6 +45,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 
+import { desktopT } from "../desktopStrings";
 import { downloadAssetToDisk, fetchAssetBytes } from "./downloadAsset";
 
 let dir: string;
@@ -300,5 +301,25 @@ describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支"
     expect(fs.readdirSync(outDir)).toEqual(["已有.mp4"]);
 
     await expect(fetchAssetBytes("https://x.com/huge3.mp4")).rejects.toThrow(/truncated/i);
+  });
+
+  it("不支持的资源地址与本地非文件源统一走 desktopT 报错", async () => {
+    await expect(fetchAssetBytes("ftp://example.com/a.png")).rejects.toThrow(desktopT("assets.unsupportedAddress"));
+    await expect(downloadAssetToDisk({ url: "ftp://example.com/a.png", suggestedName: "bad" }))
+      .resolves.toEqual({ ok: false });
+    expect(mocks.logCrash).toHaveBeenCalledWith(
+      "assets:download",
+      expect.objectContaining({ message: desktopT("assets.unsupportedAddress") }),
+    );
+
+    const folderAsAsset = path.join(dir, "proj", "p", "assets", "generated", "dir-not-file");
+    fs.mkdirSync(folderAsAsset, { recursive: true });
+    mocks.logCrash.mockClear();
+    await expect(downloadAssetToDisk({ url: "nomi-local://asset/p/assets/generated/dir-not-file", suggestedName: "dir" }))
+      .resolves.toEqual({ ok: false });
+    expect(mocks.logCrash).toHaveBeenCalledWith(
+      "assets:download",
+      expect.objectContaining({ message: desktopT("assets.sourceMissing") }),
+    );
   });
 });

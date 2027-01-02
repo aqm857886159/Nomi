@@ -7,6 +7,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { PassThrough } from "node:stream";
 import { lstatIfPresent } from "../fileIdentity";
+import { desktopT } from "../desktopStrings";
 import { USER_FILE_MODE, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { resolveProjectRelativePath } from "../projects/repository";
 import { logBreadcrumb, logCrash } from "../crashLog";
@@ -37,23 +38,28 @@ function resolveLocalAssetPath(rawUrl: string): string {
   return resolveProjectRelativePath(projectId, relativeParts.join("/"));
 }
 
+type AssetSourceKind = "local" | "remote";
+
+function classifyAssetUrl(rawUrl: string): AssetSourceKind {
+  if (rawUrl.startsWith("nomi-local://")) return "local";
+  if (/^https?:/i.test(rawUrl)) return "remote";
+  throw new Error(desktopT("assets.unsupportedAddress"));
+}
+
 /** 取资产字节（本地 nomi-local 读盘 / 远端 http(s) 下载）。下载与自动另存共用单一真相，不各抄一份。 */
 export async function fetchAssetBytes(rawUrl: string): Promise<Buffer> {
-  if (rawUrl.startsWith("nomi-local://")) {
+  if (classifyAssetUrl(rawUrl) === "local") {
     return readFile(resolveLocalAssetPath(rawUrl));
   }
-  if (/^https?:/i.test(rawUrl)) {
-    // Provider result URLs must use the same proxy-aware, bounded
-    // route as generation localization. Electron's net.fetch follows the
-    // Chromium session, while production generation uses the app-owned
-    // undici route; splitting them made a result downloadable in one path but
-    // unreachable in auto-save/manual download when a fake-IP proxy was active.
-    // Keep the URL policy and byte limits identical for every remote asset:
-    // one owner (`fetchProviderMedia`) instead of a copied pair of numbers.
-    const fetched = await fetchProviderMedia(rawUrl, { allowContentTypes: "any" });
-    return fetched.bytes;
-  }
-  throw new Error("不支持的资源地址");
+  // Provider result URLs must use the same proxy-aware, bounded
+  // route as generation localization. Electron's net.fetch follows the
+  // Chromium session, while production generation uses the app-owned
+  // undici route; splitting them made a result downloadable in one path but
+  // unreachable in auto-save/manual download when a fake-IP proxy was active.
+  // Keep the URL policy and byte limits identical for every remote asset:
+  // one owner (`fetchProviderMedia`) instead of a copied pair of numbers.
+  const fetched = await fetchProviderMedia(rawUrl, { allowContentTypes: "any" });
+  return fetched.bytes;
 }
 
 async function resolveDownloadTarget(selected: string): Promise<string> {
@@ -146,14 +152,13 @@ async function saveDownloadedAsset(
   rawUrl: string,
   requestedName: unknown,
 ): Promise<{ ok: boolean; canceled?: boolean; path?: string }> {
-  const isLocal = rawUrl.startsWith("nomi-local://");
-  if (!isLocal && !/^https?:/i.test(rawUrl)) throw new Error("不支持的资源地址");
+  const kind = classifyAssetUrl(rawUrl);
   let result: Electron.SaveDialogReturnValue;
   saveDialogInFlight = true;
   try {
-    if (isLocal) {
+    if (kind === "local") {
       const info = await stat(resolveLocalAssetPath(rawUrl));
-      if (!info.isFile()) throw new Error("源文件不存在");
+      if (!info.isFile()) throw new Error(desktopT("assets.sourceMissing"));
     }
     const fallbackExt = (() => {
       try {
