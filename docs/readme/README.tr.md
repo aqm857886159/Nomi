@@ -112,7 +112,7 @@ El kremi reklamındaki görüntülerin baştan sona bir kez yapılması şu kada
 
 Yeniden çekimler ayrıca ücretlidir, asistanla sohbet de öyle: o beş mesaj Gemini 4 Neon ile liste fiyatından yaklaşık $1.50 tuttu.
 
-Video birim fiyatı APIMart’ın 25 Aralık 2026 tarihli açık fiyatıdır. Fotoğraf için yazan tutar bizden gerçekten kesildi. Fiyatlar değişebilir. Son tutar, sağlayıcının gerçek faturasına göre belirlenir.
+Video birim fiyatı APIMart’ın 2 Ocak 2027 tarihli açık fiyatıdır. Fotoğraf için yazan tutar bizden gerçekten kesildi. Fiyatlar değişebilir. Son tutar, sağlayıcının gerçek faturasına göre belirlenir.
 
 Model için fiyat tahmini yapılabiliyorsa tahmini tutar gönder düğmesinin yanında gösterilir. Varsayılan olarak siz onaylamadan hiçbir şey harcanmaz ve tam olarak onayladığınız şey gönderilir.
 

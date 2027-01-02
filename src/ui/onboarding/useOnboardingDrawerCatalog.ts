@@ -51,7 +51,7 @@ export type OnboardingVendorMeta = {
 
 const DREAMINA_UNCHECKED_STATUS: DreaminaStatus = {
   installed: false,
-  loggedIn: false,
+  loggedIn: null,
   totalCredit: null,
   vipLevel: '',
   notMaestroVip: false,
@@ -137,7 +137,7 @@ export function useOnboardingDrawerCatalog(): {
     setDreaminaStatus((current) => current ?? DREAMINA_UNCHECKED_STATUS)
     dreamina.status()
       .then((status) => {
-        if (alive) setDreaminaStatus(status as DreaminaStatus)
+        if (alive) setDreaminaStatus(status)
       })
       .catch((error: unknown) => {
         void error

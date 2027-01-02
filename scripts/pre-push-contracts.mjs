@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
+import { makeTempDir, reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { comparisonTarget, prMergeBase } from './check-fresh-base.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
@@ -18,7 +18,7 @@ import { startTreeGuard } from './lib/processTree.mjs'
 import { TYPECHECK_ENTRY } from './lib/typecheckProjects.mjs'
 import { contractGates } from './run-gates-contracts.mjs'
 import { RELATED_TESTS_GATE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
-import { failedGuardSummary, structureTests, SCAN_GUARDS_GATE, VITEST_ENTRY } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, readVitestJsonReport, scanGuardVitestArgs, structureTests, SCAN_GUARDS_GATE, VITEST_ENTRY } from './pre-push-scan-guards.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 这一次被拦在哪一档、哪几道（main 一路填，命令行入口在阻断出口写一条本机记录，见 scripts/lib/blockEvents.mjs）。 */
@@ -49,6 +49,52 @@ export function localChecks(scripts) {
 export const BODY_GATES = Object.freeze(['check:pr-judgement'])
 
 export { parsePushRefs, pushDecision, TAG_IN_MAIN_NOTICE } from './lib/pushRound.mjs'
+
+export function readTreeSnapshot(cwd = repoRoot) {
+  const options = {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C' },
+  }
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], options).trim()
+  const reflogRaw = execFileSync('git', ['reflog'], options)
+  const reflog = reflogRaw.split(/\r?\n/).filter(Boolean)
+  const status = execFileSync('git', ['-c', 'core.quotePath=false', 'status', '--porcelain'], options)
+  return { head, reflog, reflogCount: reflog.length, status }
+}
+
+export function diffTreeSnapshots(before, after) {
+  const lines = []
+  if (before.head !== after.head) {
+    lines.push(`  HEAD：${before.head} → ${after.head}`)
+  }
+  if (before.reflogCount !== after.reflogCount) {
+    lines.push(`  git reflog 条数：${before.reflogCount} → ${after.reflogCount}`)
+    if (after.reflogCount > before.reflogCount) {
+      const added = after.reflog.slice(0, after.reflogCount - before.reflogCount)
+      lines.push('  多出来的 reflog：')
+      for (const entry of added) lines.push(`    ${entry}`)
+    }
+  }
+  if (before.status !== after.status) {
+    const previous = new Set(before.status.split(/\r?\n/).filter(Boolean))
+    const current = new Set(after.status.split(/\r?\n/).filter(Boolean))
+    lines.push('  git status --porcelain 变了：')
+    for (const entry of previous) if (!current.has(entry)) lines.push(`    - ${entry}`)
+    for (const entry of current) if (!previous.has(entry)) lines.push(`    + ${entry}`)
+  }
+  return { ok: lines.length === 0, lines }
+}
+
+function formatTreeMutationError(diff) {
+  return [
+    '[pre-push] BLOCKED：检查自己动了树（整趟检查前后工作树状态不一致）：',
+    ...diff.lines,
+    '检查只许读树或另开临时树，不许原地 reset / checkout / 改工作区文件。',
+  ].join('\n')
+}
 
 function git(args, cwd = repoRoot) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -262,9 +308,17 @@ async function runPhase(entries, deadlineMs, label) {
 async function runStructureTests(files) {
   const name = SCAN_GUARDS_GATE
   if (files.length === 0) return { name, status: 1, output: '没有找到 .structure.test 守卫测试', ms: 0 }
-  const result = await runNode([VITEST_ENTRY, 'run', '--testTimeout=' + GUARD_BUDGET_MS, ...files], {}, { name, timeoutMs: GUARD_BUDGET_MS })
-  if (result.status === 0) return { name, ...result, note: `${files.length} 个扫描型守卫测试一个进程批量跑` }
-  return { name, ...result, output: [result.output, failedGuardSummary(result.output, files)].join('\n') }
+  const reportDir = makeTempDir('nomi-scan-guards-')
+  const reportFile = path.join(reportDir, 'vitest-report.json')
+  try {
+    const argv = scanGuardVitestArgs(files, { timeoutMs: GUARD_BUDGET_MS, reportFile })
+    const result = await runNode(argv, {}, { name, timeoutMs: GUARD_BUDGET_MS })
+    if (result.status === 0) return { name, ...result, note: `${files.length} 个扫描型守卫测试一个进程批量跑` }
+    const report = readVitestJsonReport(reportFile)
+    return { name, ...result, output: [result.output, failedGuardSummary(result.output, files, { report, repoRoot })].join('\n') }
+  } finally {
+    fs.rmSync(reportDir, { recursive: true, force: true })
+  }
 }
 
 // Windows 原有的整批相关测试单跑 293 / 332 秒，超过 75 秒预算，交给云端。整套 Node 和结构测试不受这个平台差异影响。
@@ -384,19 +438,27 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   }
 
   const started = Date.now()
+  const treeBefore = readTreeSnapshot(repoRoot)
+  const verifyTreeUnchanged = () => {
+    const diff = diffTreeSnapshots(treeBefore, readTreeSnapshot(repoRoot))
+    if (!diff.ok) console.error(formatTreeMutationError(diff))
+    return diff.ok
+  }
   const fast = entries.filter(({ name }) => isFastGate(name))
   if (fast.length) {
     const failed = await runPhase(fast, Math.min(hookTimeoutMs, FAST_GATES_BUDGET_MS), '快门岗')
     if (failed.length) {
-      blockContext.gates = failed.map((result) => result.name)
+      const treeOk = verifyTreeUnchanged()
+      blockContext.gates = [...failed.map((result) => result.name), ...(treeOk ? [] : ['pre-push:tree-mutated'])]
       return 1
     }
   }
   const remaining = entries.filter(({ name }) => !isFastGate(name))
   const failed = await runPhase(remaining, Math.max(0, hookTimeoutMs - (Date.now() - started)), '整个钩子')
-  blockContext.gates = failed.map((result) => result.name)
+  const treeOk = verifyTreeUnchanged()
+  blockContext.gates = [...failed.map((result) => result.name), ...(treeOk ? [] : ['pre-push:tree-mutated'])]
   console.error(`[pre-push] 共 ${((Date.now() - started) / 1000).toFixed(1)}s；ci: 开头的检查和 lint:ci 由云端跑。CI 才是最终裁判。`)
-  return failed.length === 0 ? 0 : 1
+  return failed.length === 0 && treeOk ? 0 : 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

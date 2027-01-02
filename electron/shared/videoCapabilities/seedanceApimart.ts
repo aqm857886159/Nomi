@@ -73,7 +73,7 @@ const MODES: ModelArchetype["modes"] = [
     transportTaskKind: "image_to_video",
     slots: [
       { kind: "image_ref", label: "角色参考", min: 0, max: 9, characterIndexed: true, inputKey: "image_urls" },
-      { kind: "video_ref", label: "参考视频", min: 0, max: 3, inputKey: "video_urls" },
+      { kind: "video_ref", label: "参考视频", min: 0, max: 3, durationLimits: { maxTotalSeconds: 15 }, inputKey: "video_urls" },
       { kind: "audio_ref", label: "参考音频", min: 0, max: 3, inputKey: "audio_urls", requiresAnyOf: ["image_ref", "video_ref"] },
     ],
     expressionChannels: [PROMPT_CAMERA_CHANNEL, MOTION_REFERENCE_CHANNEL],

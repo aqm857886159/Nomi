@@ -40,6 +40,7 @@ export type AssetLibraryToolbarProps = {
   selectedProjectAssetCount: number
   onDeleteSelected: () => void
   newFolderOpen: boolean
+  foldersReadOnly?: boolean
   onOpenNewFolder: () => void
   onCreateFolder: (label: string) => void
   filterButtonRef: React.MutableRefObject<HTMLButtonElement | null>
@@ -140,6 +141,7 @@ export function AssetLibraryToolbar({
   selectedProjectAssetCount,
   onDeleteSelected,
   newFolderOpen,
+  foldersReadOnly = false,
   onOpenNewFolder,
   onCreateFolder,
   filterButtonRef,
@@ -304,22 +306,30 @@ export function AssetLibraryToolbar({
         {deleteSelectedButton}
         {categoryFilterButton}
         {projectSelectionEnabled ? (
-          newFolderOpen ? (
+          newFolderOpen && !foldersReadOnly ? (
             <NewFolderInput onCreate={onCreateFolder} onCancel={onCloseNewFolder} />
           ) : (
-            <button
-              type="button"
-              className={cn(
-                'inline-flex h-8 shrink-0 items-center justify-center rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5',
-                'cursor-pointer text-nomi-ink-60 transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast',
-                'hover:border-nomi-ink-20 hover:bg-nomi-ink-05 hover:text-nomi-ink',
-              )}
-              aria-label={t('assetLibrary.newFolder')}
-              title={t('assetLibrary.newFolder')}
-              onClick={onOpenNewFolder}
+            <span
+              title={foldersReadOnly ? t('assetLibrary.foldersUnreadableTitle') : t('assetLibrary.newFolder')}
+              style={{ display: 'contents' }}
             >
-              <IconFolderPlus size={15} stroke={1.8} aria-hidden="true" />
-            </button>
+              <button
+                type="button"
+                className={cn(
+                  'inline-flex h-8 shrink-0 items-center justify-center rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5',
+                  'text-nomi-ink-60 transition-[background,color,border-color] duration-nomi-fast ease-nomi-fast',
+                  foldersReadOnly
+                    ? 'cursor-not-allowed opacity-50'
+                    : 'cursor-pointer hover:border-nomi-ink-20 hover:bg-nomi-ink-05 hover:text-nomi-ink',
+                )}
+                disabled={foldersReadOnly}
+                aria-disabled={foldersReadOnly}
+                aria-label={t('assetLibrary.newFolder')}
+                onClick={onOpenNewFolder}
+              >
+                <IconFolderPlus size={15} stroke={1.8} aria-hidden="true" />
+              </button>
+            </span>
           )
         ) : null}
       </div>

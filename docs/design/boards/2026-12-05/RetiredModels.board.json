@@ -323,7 +323,7 @@
     {
       "place": "画布已有成品下方的结果不明卡（共用单行操作栏，主操作为再发一次）",
       "files": [
-        "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx"
+        "src/workbench/generationCanvas/nodes/NodeBelowFailureStrip.tsx"
       ],
       "board": "RetiredModels",
       "element": "retired.fail-footer-overflow"

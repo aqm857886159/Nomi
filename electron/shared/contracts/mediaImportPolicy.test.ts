@@ -83,6 +83,16 @@ describe('上限从磁盘派生', () => {
     expect(admitMediaImport('asset-library', { kind: 'image', sizeBytes: 600 }, capacity).ok).toBe(true)
   })
 
+  it('小图在 571 MiB 的盘上可以导入，刚够本次写入加 100 MiB 也可以', () => {
+    const file = { kind: 'image', sizeBytes: 2_007_761 } as const
+    const needed = 100 * 1024 ** 2 + file.sizeBytes
+    expect(admitMediaImport('project-storage', file, { freeBytes: 571 * 1024 ** 2 }).ok).toBe(true)
+    expect(admitMediaImport('project-storage', file, { freeBytes: needed }).ok).toBe(true)
+    expect(admitMediaImport('project-storage', file, { freeBytes: needed - 1 })).toMatchObject({
+      ok: false, reason: 'no-disk-space', fileBytes: file.sizeBytes, freeBytes: needed - 1, neededBytes: needed,
+    })
+  })
+
   it('盘已经满到预留线以下 → 要新写的一个字节都不收', () => {
     expect(admitMediaImport('asset-library', { kind: 'image', sizeBytes: 1 }, { freeBytes: 10 }).ok).toBe(false)
   })

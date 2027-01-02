@@ -95,7 +95,7 @@ export function ListCardMedia({
   const failed = node?.status === 'error'
   const fitClass = fit === 'cover' ? 'object-cover' : 'object-contain'
   const framed = !preview || fit === 'contain'
-  const placeholder = execution === 'text' || execution === 'audio' ? null : running ? 'running' : failed ? 'failed' : null
+  const placeholder = execution === 'text' || execution === 'audio' ? null : running ? 'running' : failed && !preview ? 'failed' : null
   const transcriptText = node?.result?.type === 'text' ? (node.result.text || '').trim() : ''
   const textSummary = node && (node.kind === 'text' || execution === 'text')
     ? (docToPlainText(node.contentJson) || node.result?.text || '').trim()
@@ -152,7 +152,7 @@ export function ListCardMedia({
         </span>
       ) : null}
       {placeholder === 'failed' ? (
-        <span className={cn('absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1.5 px-4 text-center text-nomi-danger', preview && 'bg-nomi-paper/90', reserveRetry && 'pb-8')} data-list-media-failed>
+        <span className={cn('absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1.5 px-4 text-center text-nomi-danger', reserveRetry && 'pb-8')} data-list-media-failed>
           <IconAlertTriangle size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden />
           {node?.error ? <span className="line-clamp-2 text-caption">{generationFailureActions(node.error, node.runs?.[0]).reason}</span> : null}
         </span>

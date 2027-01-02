@@ -1,0 +1,126 @@
+{
+  "id": "workspace-3e80d03b-fd53-436f-b5d9-726887eb2d07",
+  "name": "v0.26.0 release project",
+  "version": 2,
+  "createdAt": 1760000000011,
+  "updatedAt": 1760000000011,
+  "savedAt": 1760000000011,
+  "revision": 0,
+  "immutableProjectUuid": "12f68253-7bae-46d3-9359-e1934baab219",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.26.0 release project-mgj6k3cx-503e55c6",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "doc-a7873793-bac8-4a50-8040-84cdccd832f5",
+        "version": 1,
+        "title": "",
+        "contentJson": {
+          "type": "doc",
+          "content": []
+        },
+        "updatedAt": 1798872611828
+      }
+    ],
+    "activeDocumentId": "doc-a7873793-bac8-4a50-8040-84cdccd832f5",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "aspect": "16:9",
+      "aspectAuthority": "default",
+      "resolution": "1080p",
+      "quality": "standard",
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [],
+      "workflowTemplates": []
+    },
+    "generationCanvasScopeStamp": {
+      "epoch": "f68e9fe7-6e2b-40d1-bb2e-7222077b920f",
+      "seq": 0
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "产品 / 道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "generationCanvasLastSeq": 0,
+    "categoryViewports": {},
+    "editingPanelLayout": {
+      "sourceWidth": 332,
+      "assistantWidth": 390,
+      "timelineHeight": 300,
+      "visibility": {
+        "source": true
+      }
+    }
+  }
+}

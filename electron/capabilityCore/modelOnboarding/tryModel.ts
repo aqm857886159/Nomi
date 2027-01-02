@@ -120,6 +120,13 @@ function unusableTrialFailure(
   availability: Extract<ModelAvailability, { usable: false }>,
 ): OnboardingFailure {
   switch (availability.reason) {
+    case "connection_required":
+      return {
+        ok: false, code: "needs_input",
+        message: `${vendorName} requires a local account connection to run ${modelKey}.`,
+        needs: ["an eligible signed-in account"],
+        nextAction: "Open Model Access in Nomi to check sign-in and membership, then retry nomi_try_model.",
+      };
     case "credential_missing":
       return {
         ok: false, code: "needs_input",

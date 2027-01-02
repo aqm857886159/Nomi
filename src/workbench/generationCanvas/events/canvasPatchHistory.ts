@@ -30,6 +30,7 @@ type Step = {
   landings: Landing[]
   signals: ProductionCanvasSignal[]
   receipts: string[]
+  undone?: boolean
 }
 
 const undo: Step[] = []
@@ -56,6 +57,14 @@ export function registerUndoHistoryEvictionHandler(handler: (eviction: UndoHisto
   evictionHandlers.add(handler)
   return () => evictionHandlers.delete(handler)
 }
+
+// 撤销记录的头（generation + position）真挪了才通知。画布 store 的通知发生在记账之前，订它问到的还是旧头。
+const headListeners = new Set<() => void>()
+export function subscribeUndoHead(listener: () => void): () => void {
+  headListeners.add(listener)
+  return () => { headListeners.delete(listener) }
+}
+function headMoved() { for (const listener of headListeners) listener() }
 
 function discard(steps: Step[]) {
   if (!steps.length) return
@@ -87,7 +96,17 @@ export function pushUndoSnapshot(state?: CanvasProjection): object | undefined {
   const discarded = redo.splice(0)
   if (undo.length > 80) discarded.push(undo.shift()!)
   discard(discarded)
+  headMoved()
   return active
+}
+
+/** Resume a progressive user action. Its next patch starts from the live graph after intervening edits. */
+export function continueCanvasUndoStep(token: object): boolean {
+  const step = token as Step
+  if (!undo.includes(step)) return false
+  active = step
+  previous = read()
+  return true
 }
 
 function recordEdit(step: Step, before: CanvasProjection, after: CanvasProjection) {
@@ -149,6 +168,7 @@ export function observeCanvasHistoryGesture(events: readonly HistoryEvent[]): vo
     const landing = { nodeId: id, landed: landed as Record<string, unknown> }
     for (const step of affectedSteps.get(id) ?? []) step.landings.push(landing)
   }
+  if (events.length) headMoved()
 }
 
 /** 系统挪的东西（结果长高后让位）不算任何一步：同步进「上一步之后」的基准，下一次记账就看不到它。 */
@@ -183,6 +203,9 @@ export function recordPrimaryChange(nodeId: string, result: GenerationNodeResult
 }
 
 export function recordProductionCanvasSignal(signal: ProductionCanvasSignal) { active?.signals.push(signal) }
+/** 这一步此刻是被撤掉的（重做回来就不算）。撤掉后别的操作清了重做栈，答案仍是「撤掉过」。 */
+export const isCanvasUndoStepUndone = (token: object): boolean => (token as Step).undone === true
+
 export function getHistoryFlags() { return { canUndo: undo.length > 0, canRedo: redo.length > 0 } }
 
 function travel(from: Step[], to: Step[], direction: PatchDirection): UndoRestore | undefined {
@@ -192,6 +215,7 @@ function travel(from: Step[], to: Step[], direction: PatchDirection): UndoRestor
   while (boxReplayed && step && isIdle(live, step, direction)) { to.push(step); step = from.pop() }
   if (!step) return
   active = previous = undefined
+  step.undone = direction === 'inverse'
   to.push(step)
   for (const batch of step.batches) for (const change of batch) {
     if (change.domain !== 'nodes') continue
@@ -219,7 +243,7 @@ export const getActiveCanvasEditPosition = () => active?.position
 export const getUndoJournalPosition = () => position
 export const getLatestUndoBarrierAbsolutePosition = () => undo.at(-1)?.position
 export const getUndoHeadToken = () => `${generation}:${position}`
-export const getOldestReachableUndoPosition = () => Math.min(undo[0]?.position ?? position, redo.at(-1)?.position ?? position)
+export const getOldestReachableUndoPosition = () => Math.min(position, ...undo.map(step => step.position), ...redo.map(step => step.position))
 export const getUndoJournalGeneration = () => generation
 
 /** Only the asset owner enumerates reachable states. Neither travel direction calls this. */
@@ -253,6 +277,7 @@ export function clearHistory() {
   generation++; position = 0; active = previous = undefined
   undo.length = redo.length = 0
   boxReplayed = false; affectedSteps.clear(); promptRestores.clear(); changes.clear(); changesByObject.clear(); lastRestore = -1
+  headMoved()
 }
 
 /** Read-only view for byte accounting and access probes outside the input path. @internal 只给测试用 */

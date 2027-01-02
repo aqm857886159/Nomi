@@ -5,7 +5,7 @@ import { IconAlertTriangle, IconExternalLink, IconShieldCheck } from '@tabler/ic
 import { DecisionBar, DesignModal, DesignProgress, ICON_TIERS, WorkbenchButton } from '../../design'
 import { ErrorDetailsDisclosure } from '../../workbench/observability/ErrorDetailsDisclosure'
 import { FeedbackButton } from '../community/FeedbackButton'
-import { showcaseForRelease, type UpdaterErrorStage, type UpdaterErrorReason } from '../../../electron/shared/updateReminder'
+import { showcaseForRelease, updaterFailureSurface, type UpdaterErrorStage, type UpdaterErrorReason } from '../../../electron/shared/updateReminder'
 import { showcaseCover, type ShowcaseContent } from '../../../electron/shared/releaseShowcase'
 import { FullNotesLink, ReleaseShowcaseView } from './ReleaseShowcaseView'
 import { ReleaseHero } from './ReleaseShowcaseMedia'
@@ -34,7 +34,7 @@ const INSTALL_AWAY_SECONDS = 20
 
 /** 失败话术：先说原因，再说下一步（不承诺「会接着下」）。 */
 function failureKey(stage: UpdaterErrorStage | null | undefined, reason: UpdaterErrorReason | null | undefined): string {
-  if (stage === 'install') return 'updateReminder.dialog.failedInstall'
+  if (updaterFailureSurface(stage) === 'install') return 'updateReminder.dialog.failedInstall'
   if (reason === 'offline') return 'updateReminder.dialog.failedOffline'
   if (reason === 'interrupted') return 'updateReminder.dialog.failedInterrupted'
   return 'updateReminder.dialog.failedOther'
@@ -95,12 +95,13 @@ export function UpdateDialogCard({
   const locale = useUpdateLocale()
   const shown = showcase.version
   const resolve = useReleaseAsset(shown, localMedia)
+  const isInstallFailure = updaterFailureSurface(errorStage) === 'install'
   const title = view === 'ready'
     ? t('updateReminder.dialog.readyTitle', { version: shown })
     : view === 'downloading'
       ? t('updateReminder.dialog.downloadingTitle', { version: shown })
       : view === 'failed'
-        ? t(errorStage === 'install' ? 'updateReminder.dialog.installFailedTitle' : 'updateReminder.dialog.failedTitle')
+        ? t(isInstallFailure ? 'updateReminder.dialog.installFailedTitle' : 'updateReminder.dialog.failedTitle')
         : view === 'mac-steps'
           ? t('updateReminder.dialog.macTitle', { version: shown })
           : t('updateReminder.dialog.availableTitle', { version: shown })
@@ -145,7 +146,7 @@ export function UpdateDialogCard({
 
   const hasTeaser = view === 'ready' && !!showcase.hero.media && !!showcaseCover(showcase.hero.media)
   const subtitle = view === 'failed' || hasTeaser ? null : showcase.hero[locale].headline
-  const guarded = blocked && (view === 'ready' || (view === 'failed' && errorStage === 'install'))
+  const guarded = blocked && (view === 'ready' || (view === 'failed' && isInstallFailure))
   const macSteps = [
     t('updateReminder.dialog.macSteps.open'),
     t('updateReminder.dialog.macSteps.replace'),

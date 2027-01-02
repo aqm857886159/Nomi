@@ -54,6 +54,7 @@ describe('更新弹窗显示条件（后台状态从不主动弹窗）', () => {
     expect(deriveDialogView({ ...base, phase: 'downloading' })).toBe('downloading')
     expect(deriveDialogView({ ...base, phase: 'downloaded' })).toBe('ready')
     expect(deriveDialogView({ ...base, phase: 'error', errorStage: 'download' })).toBe('failed')
+    expect(deriveDialogView({ ...base, phase: 'error', errorStage: 'open-download', canAutoInstall: false })).toBe('failed')
     expect(deriveDialogView({ ...base, phase: 'available', canAutoInstall: false })).toBe('available')
     expect(deriveDialogView({ ...base, phase: 'available', canAutoInstall: false, macStepsShown: true })).toBe('mac-steps')
   })
