@@ -2,34 +2,31 @@
 // pnpm run pr:open -- [create | edit <PR>] [--title ...] [--draft] --body-file <草稿>
 // pnpm run pr:open -- --print-template
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { mergeBase } from './lib/baseRevision.mjs'
 import { PR_BODY_TEMPLATE } from './lib/prBodyBlockers.mjs'
-import { execGhWriteSync } from './lib/transientRetry.mjs'
+import { execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
 import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
 
-export { PR_BODY_TEMPLATE }
+function remoteBranchSha(cwd, branch) {
+  const ref = `refs/heads/${branch}`
+  const out = retryTransientSync(
+    () => execFileSync('git', ['ls-remote', '--heads', 'origin', ref], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
+    { retryTimeouts: true },
+  ).trim()
+  return out.split('\n').find((line) => line.endsWith(`\t${ref}`))?.split(/\s+/)[0] ?? ''
+}
 
-export function buildPrBody({
-  what = '',
-  creatorFeel = '',
-  verified = '',
-  moneyAndOldProjects = '',
-  deleted = '',
-  reviewLine = '',
-} = {}) {
-  const lines = [
-    `1. 做了什么：${what}`,
-    `2. 创作者感觉到什么：${creatorFeel}`,
-    `3. 怎么验的（带图）：${verified}`,
-    `4. 碰没碰钱和老项目：${moneyAndOldProjects}`,
-    `5. 删了什么：${deleted}`,
-  ]
-  if (reviewLine) lines.push('', reviewLine)
-  return `${lines.join('\n')}\n`
+function hasPrePushHook(cwd) {
+  try {
+    const hook = path.resolve(cwd, execFileSync('git', ['rev-parse', '--git-path', 'hooks/pre-push'], { cwd, encoding: 'utf8' }).trim())
+    if (process.platform !== 'win32' && (statSync(hook).mode & 0o111) === 0) return false
+    const text = readFileSync(hook, 'utf8')
+    return text.includes('pre-push-contracts.mjs') || (text.includes('git-hook.mjs') && existsSync(path.join(cwd, 'scripts/git-hook.mjs')))
+  } catch { return false }
 }
 
 /** 现在还有谁在改同样的文件：只告诉开请求的人，不拦；算不出来也照开。 */
@@ -43,10 +40,7 @@ async function showOthers() {
 
 async function open(argv) {
   if (argv[0] === '--') argv.shift()
-  if (argv.includes('--print-template')) {
-    process.stdout.write(PR_BODY_TEMPLATE)
-    return
-  }
+  if (argv.includes('--print-template')) return void process.stdout.write(PR_BODY_TEMPLATE)
   const operation = argv[0] === 'edit' ? 'edit' : 'create'
   if (argv[0] === operation) argv.shift()
   const number = operation === 'edit' ? argv.shift() : null
@@ -95,30 +89,33 @@ async function open(argv) {
     return result.status
   }
   if (check('push') !== 0) throw new Error('本地判据未通过，未调用 gh。请改完草稿重试。')
-  // 没开请求时第一次推只查缩减版；这一开云端就按正式的全跑，所以先在本机跑整套（2026-12-30 起云端 Contracts 红的 41 轮里 27 轮红在这一版）。
+  // 远端还没有这个提交时直接由 git push 推上去，pre-push 钩子自带整套检查，一趟只跑一遍（红了就没推也没开）；
+  // 远端已是这个提交、跨仓 --head 或本机没装推送钩子时，原地跑一遍整套检查。
   if (localHeadSha !== null) {
     const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
     // 整套检查里有拿临时仓跑判据的测试：PR_JUDGEMENT_* 都指着本仓这次校验，一律不能往下传（01-01 漏滤 PR_JUDGEMENT_BASE_REF 导致带 --base 开请求必红）。
     const gateEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('PR_JUDGEMENT_')))
-    const full = spawnSync(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], { cwd: root, env: gateEnv, stdio: ['ignore', 'inherit', 'inherit'] })
-    if (full.error) throw full.error
-    if (full.status !== 0) throw new Error('本机整套检查没过，没开请求。照上面点名的改完、推上去，再开。')
+    const runStep = (cmd, cmdArgs, fail) => {
+      const res = spawnSync(cmd, cmdArgs, { cwd: root, env: gateEnv, stdio: ['ignore', 'inherit', 'inherit'] })
+      if (res.error) throw res.error
+      if (res.status !== 0) throw new Error(fail)
+    }
+    const runFullSuite = () => runStep(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], '本机整套检查没过，没开请求。照上面点名的改完、推上去，再开。')
+    if (values.head?.includes(':') || remoteBranchSha(root, branch) === localHeadSha) {
+      runFullSuite()
+    } else {
+      if (!hasPrePushHook(root)) runFullSuite()
+      runStep('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], '推送没过（本机整套检查没过或远端拒收），没推也没开请求。照上面点名的改完再开。')
+    }
   }
   if (operation === 'edit' && check('merge') !== 0) console.log('[pr:open] 上面是合并前还差的，这次正文照样改上去。')
   if (readFileSync(file, 'utf8') !== body) throw new Error('校验期间草稿已变更，请重试。')
   const args = ['pr', operation]
   if (number) args.push(number)
   if (values.draft) args.push('--draft')
-  for (const key of ['base', 'head', 'title', 'body-file']) {
-    if (values[key] !== undefined) args.push(`--${key}`, values[key])
-  }
-
+  for (const key of ['base', 'head', 'title', 'body-file']) if (values[key] !== undefined) args.push(`--${key}`, values[key])
   if (operation === 'create') await showOthers()
-
-  if (localHeadSha === null) {
-    execGhWriteSync(args, { stdio: 'inherit' })
-    return
-  }
+  if (localHeadSha === null) return void execGhWriteSync(args, { stdio: 'inherit' })
 
   const createdStdout = String(execGhWriteSync(args, { stdio: ['ignore', 'pipe', 'inherit'] }) ?? '')
   if (createdStdout) process.stdout.write(createdStdout)
