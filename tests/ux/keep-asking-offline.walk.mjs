@@ -117,7 +117,7 @@ async function runScenario(locale, mode) {
     const durationMs = mode === 'offline' ? OFFLINE_DURATION_MS : UNREACHABLE_DURATION_MS
     const expectedText = mode === 'offline'
       ? uiText(locale, 'generationCommon.observability.progress.waitingForNetwork')
-      : uiText(locale, 'generationCommon.observability.progress.providerUnreachable', { provider: 'APIMart' })
+      : uiText(locale, 'generationCommon.observability.progress.providerUnreachable').replace('{{provider}}', 'APIMart')
     const duringShot = path.join(out, mode === 'offline' ? `01-offline.${tag}.png` : `03-unreachable.${tag}.png`)
     const recoveredShot = path.join(out, mode === 'offline' ? `02-offline-recovered.${tag}.png` : `04-unreachable-recovered.${tag}.png`)
 
