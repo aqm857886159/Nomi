@@ -80,6 +80,7 @@ export type DesktopAssetsSurface = {
     /** 被准入闸挡下的文件，带机器可读原因与数字（渲染层据此说人话）。 */
     rejected: Array<{ fileName: string; rejection: MediaImportRejection }>
     failedCount: number
+    lowStorageFreeBytes?: number
   }>
   /** 这批文件进项目实际要新写多少（同盘能直接复用的记 0）；没有本机路径的回 null。 */
   importWriteBytes?: (files: File[], projectId: string) => Promise<(number | null)[]>

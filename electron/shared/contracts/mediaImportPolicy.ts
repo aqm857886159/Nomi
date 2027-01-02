@@ -25,6 +25,10 @@ import { acceptAttrForKinds, mediaKindFromContentType, mediaKindFromExtension, t
 export type { MediaKind }
 export { acceptAttrForKinds }
 
+export function isWebPageContentType(contentType: string | null | undefined): boolean {
+  return /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/i.test(contentType?.trim() ?? '')
+}
+
 /** 文件预检和入库共用。先认扩展名，未知才看 MIME。入库前由主进程按实际字节校正文件名。 */
 export function mediaKindForImport(fileName: string, contentType: string): MediaKind | null {
   return mediaKindFromExtension(fileName) ?? mediaKindFromContentType(contentType)
@@ -119,13 +123,10 @@ export const MEDIA_IMPORT_SURFACES: Readonly<Record<MediaImportSurfaceId, MediaI
 }
 
 /** 项目盘的容量事实（主进程 statfs 量到，渲染层经 IPC 取快照）。null = 还没量到。 */
-export type StorageCapacity = { freeBytes: number }
+export type StorageCapacity = { freeBytes: number; reservedBytes?: number }
 
-/**
- * 落盘预留：写一份拷贝之外，还要给系统留喘气空间（Spotlight、交换、日志）。
- * 这是**磁盘现实**派生出来的，不是拍脑袋的导入上限。
- */
-export const IMPORT_DISK_RESERVE_BYTES = 2 * 1024 * 1024 * 1024
+/** 素材入库后留给项目元数据和撤销记录的硬预留。 */
+export const IMPORT_DISK_RESERVE_BYTES = 100 * 1024 * 1024
 
 /**
  * 视频最坏情况在盘上同时存在两份（原片 + 可播产物），所以要按两倍算得下才放行。
@@ -143,10 +144,12 @@ export class MediaImportRejectedError extends Error {
   }
 }
 
+export type ImportDiskSpace = { fileBytes: number; freeBytes: number; neededBytes: number }
+
 export type MediaImportRejection =
   | { reason: 'decode-failed' }
   | { reason: 'unsupported-kind'; kind: MediaKind | null; accepted: readonly MediaKind[]; narrowedBecause: string | null }
-  | { reason: 'no-disk-space'; fileBytes: number; freeBytes: number; neededBytes: number }
+  | ({ reason: 'no-disk-space'; waitingForImports?: true } & (ImportDiskSpace | Partial<Record<keyof ImportDiskSpace, never>>))
   | { reason: 'over-hard-cap'; fileBytes: number; capBytes: number; because: string }
   | { reason: 'unreadable-photo' }
 
@@ -217,7 +220,8 @@ export function admitMediaImport(
   if (oversized) return oversized
   const needed = importDiskBytes(kind, { sizeBytes, writeBytes: candidate.writeBytes })
   // 什么都不用新写，就不拿预留空间挡它。
-  if (capacity && Number.isFinite(capacity.freeBytes) && needed > 0 && needed > capacity.freeBytes - IMPORT_DISK_RESERVE_BYTES) {
+  if (capacity && Number.isFinite(capacity.freeBytes) && needed > 0 && needed > capacity.freeBytes - IMPORT_DISK_RESERVE_BYTES - (capacity.reservedBytes ?? 0)) {
+    if (needed <= capacity.freeBytes - IMPORT_DISK_RESERVE_BYTES) return { ok: false, reason: 'no-disk-space', waitingForImports: true };
     return {
       ok: false,
       reason: 'no-disk-space',

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
+import { AssetImportError } from '../../../../../electron/shared/contracts/assetImportResult'
 
 const fixture = vi.hoisted(() => ({
   controller: new AbortController(),
-  capture: vi.fn(), persist: vi.fn(), feedback: vi.fn(),
+  capture: vi.fn(), persist: vi.fn(), feedback: vi.fn(), failureText: vi.fn<typeof import('../../../observability/userText').userFailureText>(),
   update: vi.fn(), add: vi.fn(), connect: vi.fn(), select: vi.fn(), size: vi.fn(),
   removeBackground: vi.fn(), fallback: vi.fn(), setters: [] as ReturnType<typeof vi.fn>[],
   callbacks: [] as Promise<unknown>[],
@@ -27,7 +28,8 @@ vi.mock('react', async original => {
     },
     useRef: (current: unknown) => ({ current: current ?? { captureViewportFile: fixture.capture, getState: () => fixture.boardState, isBusy: () => false, getSceneTransforms: () => ({ offsets: {}, assetTransforms: {}, flips: {} }) } }),
     useMemo: (compute: () => unknown) => compute(), useEffect: (callback: () => void | (() => void)) => { if (fixture.captureEffects) fixture.effects.push(() => { const cleanup = callback(); if (typeof cleanup === 'function') fixture.cleanups.push(cleanup) }) }, useLayoutEffect: () => {}, useImperativeHandle: (_ref: unknown, create: () => typeof fixture.drawingHandle) => { if (fixture.captureEffects) fixture.drawingHandle = create() },
-    forwardRef: (component: unknown) => component,
+    forwardRef: (component: unknown) => component, memo: (component: unknown) => component,
+    useContext: (context: { _currentValue: unknown }) => context._currentValue,
   } }
 })
 vi.mock('@mantine/hooks', async () => {
@@ -55,12 +57,18 @@ vi.mock('./whiteboardSession', async (original) => {
 })
 vi.mock('react-dom', () => ({ createPortal: (element: unknown) => element }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('../../../../i18n', () => ({ default: { t: (key: string) => key } }))
-vi.mock('../../../../design', () => ({ WorkbenchButton: 'button' }))
+vi.mock('../../../../i18n', () => ({ default: { t: (key: string) => key, exists: () => true, language: 'zh-CN' } }))
+vi.mock('../../../../design', () => ({ WorkbenchButton: 'button', ICON_TIERS: { bar: { size: 16, stroke: 1 } } }))
 vi.mock('../../../../ui/notificationPolicy', () => ({ notify: fixture.feedback }))
+vi.mock('../../../observability/userText', async original => {
+  const actual = await original<typeof import('../../../observability/userText')>()
+  fixture.failureText.mockImplementation(actual.userFailureText)
+  return { userFailureText: fixture.failureText }
+})
 vi.mock('../../../../ui/app-shell/windowChrome', () => ({ currentFullscreenOverlayTopOffset: () => 0 }))
 vi.mock('../../../project/projectCanvasReadSurface', () => ({
   isProjectImportCancellation: () => false,
+  isProjectExecutionContextCurrent: (project: { signal: AbortSignal }) => !project.signal.aborted,
   // The single issuance point hands the originating project to the action.
   withProjectAction: (run: (project: unknown) => unknown) => run(screenshotProject()),
 }))
@@ -70,7 +78,8 @@ vi.mock('../../store/generationCanvasStore', () => {
   return { useGenerationCanvasStore: Object.assign((selector: (state: ReturnType<typeof getState>) => unknown) => selector(getState()), { getState }) }
 })
 vi.mock('../../adapters/persistNodeImage', () => ({
-  persistNodeImageFile: fixture.persist, dataUrlToFile: () => new File(['png'], 'screenshot.png', { type: 'image/png' }),
+  persistNodeImageFile: fixture.persist, persistRequiredNodeImageFile: fixture.persist, persistNodeImageBlob: fixture.persist, persistNodeMediaFile: fixture.persist,
+  dataUrlToFile: () => new File(['png'], 'screenshot.png', { type: 'image/png' }),
 }))
 vi.mock('./WhiteboardLeaferCanvas', () => ({ LeaferCanvas: 'leafer' }))
 vi.mock('./WhiteboardLibraryPanel', () => ({ WhiteboardLibraryPanel: 'library' }))
@@ -80,6 +89,10 @@ vi.mock('../../../../lib/removeBackground', () => ({ removeBackgroundBlob: fixtu
 import InlineWhiteboard from './InlineWhiteboard'
 import WhiteboardDrawingTool from './WhiteboardDrawingTool'
 import { createDefaultWhiteboardState } from './whiteboardState'
+import { buildContactSheetNode } from '../buildContactSheetNode'
+import AudioStripNode from '../render/AudioStripNode'
+import { useNodePanoramaHandlers } from '../useNodePanoramaHandlers'
+import type { ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 
 function find(tree: ReactNode, predicate: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> {
   for (const element of Array.isArray(tree) ? tree : [tree]) {
@@ -206,6 +219,83 @@ it('handles a failed screenshot save after switching projects without stale erro
   expect(onClose).not.toHaveBeenCalled()
 })
 
+it('reports a typed import failure from each actual drawing and media action', async () => {
+  const image = { ...source, result: { id: 'original', type: 'image', url: 'nomi-local://original' } } as GenerationCanvasNode
+  fixture.nodes = [image, { ...image, id: 'neighbor' }]
+  fixture.boardState = createDefaultWhiteboardState()
+  const initialState = createDefaultWhiteboardState()
+  initialState.canvasAssets = [{ id: 'asset', layerId: 'layer', url: 'nomi-local://source', name: 'image', source: 'upload', x: 0, y: 0, width: 100, height: 100 }]
+  fixture.removeBackground.mockResolvedValue(new Blob(['png'], { type: 'image/png' }))
+  vi.stubGlobal('Image', class {
+    onload?: () => void
+    naturalWidth = 100
+    naturalHeight = 100
+    set src(_value: string) { this.onload?.() }
+  })
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext() { return { fillRect() {}, fillText() {}, drawImage() {} } }
+    async convertToBlob() { return new Blob(['png'], { type: 'image/png' }) }
+  })
+
+  const report = (message: string) => fixture.feedback({ message })
+  const panorama = useNodePanoramaHandlers(source, { width: 300, height: 200 }, report)
+  const takePanorama = () => panorama.handlePanoramaScreenshot({
+    blob: new Blob(['png']), dimensions: { width: 100, height: 100 },
+  }, screenshotProject() as ProjectExecutionContext)
+  const choose = (tree: ReactNode, file: File) => {
+    const input = find(tree, element => element.type === 'input' && element.props.type === 'file')
+    ;(input.props.onChange as (event: unknown) => unknown)({ currentTarget: { files: [file], value: file.name } })
+  }
+  const imageFile = new File(['png'], '分镜.png', { type: 'image/png' })
+  const entries = [
+    ['whiteboard upload', () => choose(WhiteboardDrawingTool({ ownerNodeId: source.id }), imageFile)],
+    ['whiteboard remove background', () => {
+      const tree = WhiteboardDrawingTool({ ownerNodeId: source.id, initialState })
+      const remove = find(tree, element => typeof element.props.onRemoveBackground === 'function').props.onRemoveBackground as (target: unknown) => unknown
+      return remove({ kind: 'asset', id: 'asset' })
+    }],
+    ['whiteboard screenshot', () => {
+      const tree = InlineWhiteboard({ nodeId: source.id, sourceKind: 'whiteboard', onClose: vi.fn() })
+      ;(find(tree, element => typeof element.props.onScreenshot === 'function').props.onScreenshot as () => void)()
+    }],
+    ['audio upload', () => choose(AudioStripNode({ node: { ...source, kind: 'audio' } }), new File(['audio'], '声音.wav', { type: 'audio/wav' }))],
+    ['contact sheet', () => buildContactSheetNode([source.id, 'neighbor'], report)],
+    ['panorama upload', () => panorama.handlePanoramaFileChange({ currentTarget: { files: [imageFile], value: imageFile.name } } as unknown as Parameters<typeof panorama.handlePanoramaFileChange>[0])],
+    ['panorama screenshot', takePanorama],
+  ] as const
+  const reasons = [
+    ['project-not-writable', 'assetLibrary.importProjectNotWritable'],
+    ['source-unreadable', 'assetLibrary.importSourceUnreadable'],
+    ['media-write-failed', 'assetLibrary.importWriteFailed'],
+  ] as const
+  for (const [entry, invoke] of entries) {
+    for (const [reason, reasonKey] of reasons) {
+      fixture.persist.mockReset().mockRejectedValue(new AssetImportError({ code: 'capability_execution_failed', reason }))
+      fixture.feedback.mockClear()
+      fixture.update.mockClear()
+      fixture.add.mockClear()
+      fixture.callbacks = []
+      await invoke()
+      await Promise.allSettled(fixture.callbacks)
+      const message = fixture.feedback.mock.lastCall?.[0].message
+      expect(message, `${entry}: ${reason}`).toContain(reasonKey)
+      expect(message).not.toContain(reason)
+      expect(fixture.persist).toHaveBeenCalledOnce()
+      if (entry === 'panorama screenshot') {
+        expect(fixture.update).toHaveBeenCalledWith('created', { status: 'error', error: message })
+      } else {
+        expect(fixture.add).not.toHaveBeenCalled()
+      }
+    }
+  }
+
+  fixture.persist.mockRejectedValue(new Error('cannot encode or persist image'))
+  fixture.feedback.mockClear()
+  await takePanorama()
+  expect(fixture.update).toHaveBeenCalledWith('created', { status: 'error', error: 'generationCommon.panorama.captureFailed' })
+  expect(fixture.feedback).toHaveBeenCalledOnce()
+})
+
 // User 2026-10-22 (replaces board O40): Done leaves a picture on a board node that has something on it.
 describe('board Done', () => {
   const board = { id: 'source', kind: 'whiteboard', title: 'Board', position: { x: 0, y: 0 } } as GenerationCanvasNode
@@ -257,6 +347,28 @@ describe('board Done', () => {
     expect(fixture.feedback.mock.calls[0][0].message).toBe('generationCommon.whiteboard.drawingSaveFailed')
     expect(onClose).not.toHaveBeenCalled()
     expect(fixture.update.mock.calls.every(([, patch]) => !('result' in patch))).toBe(true)
+  })
+
+  it('passes the exact write rejection to the drawing feedback and can finish the same stroke on retry', async () => {
+    const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
+    fixture.persist.mockRejectedValueOnce(failure)
+    fixture.boardState = drawn()
+    fixture.nodes = [board]
+    const onClose = vi.fn()
+    const tree = InlineWhiteboard({ nodeId: 'source', sourceKind: 'whiteboard', onClose })
+    const finish = find(tree, node => typeof node.props.onDone === 'function').props.onDone as () => void
+    finish()
+    await Promise.allSettled(fixture.callbacks)
+    expect(fixture.failureText).toHaveBeenCalledWith('generationCommon.whiteboard.drawingSaveFailed', failure, null)
+    expect(fixture.update.mock.calls.every(([, patch]) => !('result' in patch))).toBe(true)
+    expect(onClose).not.toHaveBeenCalled()
+    finish()
+    await Promise.allSettled(fixture.callbacks)
+    expect(fixture.update).toHaveBeenCalledWith('source', expect.objectContaining({
+      result: expect.objectContaining({ url: 'nomi-local://stored' }),
+      meta: expect.objectContaining({ whiteboardState: expect.objectContaining({ strokes: drawn().strokes }) }),
+    }))
+    expect(onClose).toHaveBeenCalledOnce()
   })
 })
 

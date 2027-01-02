@@ -19,7 +19,9 @@ const context = () => ({
   binding: { projectId: 'cut', immutableProjectUuid: '795aa327-02bc-465a-81c9-6b1afacde5d3', projectGeneration: 1 },
 })
 const image = (n: number) => new File(['bytes'], n + '.png', { type: 'image/png' })
-const receipt = (n: number) => ({ data: { relativePath: 'project/' + n + '.png' } })
+const receipt = (n: number) => ({
+  id: `asset-${n}`, projectId: 'cut', data: { relativePath: `project/${n}.png`, url: `nomi-local://asset/cut/project/${n}.png` },
+})
 
 it('asks for the original large file when preload returns null and imports the small neighbor', async () => {
   const api = await vi.importActual<typeof import('../api/assetUploadApi')>('../api/assetUploadApi')

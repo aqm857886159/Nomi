@@ -93,7 +93,9 @@ describe('interactive asset IPC publication authority', () => {
       reason: 'no-disk-space', fileBytes: 16, freeBytes: 0, neededBytes: 16,
     }, 'note.txt'))
     await expect(mocks.handlers.get(channel)!(event, { projectId: 'a' })).resolves.toEqual({
-      ok: false, failure: { code: 'capability_execution_failed', reason: 'no-disk-space' },
+      ok: false,
+      failure: { code: 'capability_execution_failed', reason: 'no-disk-space',
+        diskSpace: { fileBytes: 16, freeBytes: 0, neededBytes: 16 } },
     })
   })
 

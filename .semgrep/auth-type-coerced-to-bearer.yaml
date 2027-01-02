@@ -1,0 +1,16 @@
+rules:
+  - id: auth-type-coerced-to-bearer
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      不要把非 none 的鉴权类型一律改写成 bearer（会把 header / query 鉴权悄悄写坏）。
+      保留完整的 VENDOR_AUTH_TYPES（bearer / header / query / none）校验。
+    paths:
+      include:
+        - src/**
+        - electron/**
+    pattern-either:
+      - pattern: '$X === "none" ? "none" : "bearer"'
+      - pattern: '$X !== "none" ? "bearer" : "none"'
+      - pattern: '$X === "bearer" ? "bearer" : "none"'
+      - pattern: '$X !== "bearer" ? "none" : "bearer"'
