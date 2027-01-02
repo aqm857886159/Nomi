@@ -1,7 +1,9 @@
 import { isGenerationNodeBusy, useGenerationQueueKey } from '../../components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useModelOptionsState } from '../../../../config/useModelOptions'
 import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import type { VendorPriceRequest } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import { WorkbenchButton } from '../../../../design/actions'
 import { cn } from '../../../../utils/cn'
 import { sendCostTotalsText, type SendCostPrinted } from '../../spend/sendCostFormat'
@@ -48,25 +50,36 @@ function CutSummary({ summary }: { summary: RemadeSummary }): JSX.Element | null
   </>
 }
 
+/** 读原片一镜问的是哪份请求：表上选了模型就是它，没选就是自动读图的那个。 */
+function useReadingRequest(source: DeconstructionShotTableDocument['source']): VendorPriceRequest | null {
+  const options = useModelOptionsState('text').options
+  const { vendorKey, modelKey } = source.visionModel ?? {}
+  return React.useMemo(() => {
+    const auto = modelKey ? undefined : options.find((option) => (option.meta as { autoImageReader?: unknown } | undefined)?.autoImageReader === true)
+    const vendor = vendorKey ?? auto?.vendor
+    const model = modelKey ?? auto?.modelKey
+    return vendor && model ? { vendorKey: vendor, request: { kind: 'image_to_prompt', prompt: '', extras: { modelKey: model } } } : null
+  }, [modelKey, options, vendorKey])
+}
+
 /** 表底那一行：拍完一共约多少，分开写是哪几笔。划掉一镜当场跟着变。 */
 function FilmCostLine({ remade, source, shots }: { remade: readonly RemadeShot[]; source: DeconstructionShotTableDocument['source']; shots: number }): JSX.Element | null {
   const { t } = useTranslation()
-  // 这里的 shots 是已经写进表的原片事实行，切换助手偏好或目录价不能替历史重报一笔。
-  const readingUnknown = source.status === 'ready' || shots > 0
-  const cost = useFilmCost(remade, readingUnknown)
+  const request = useReadingRequest(source)
+  const cost = useFilmCost(remade, React.useMemo(() => ({ request, shots, paidTranscript: Boolean(source.transcribeModel) }), [request, shots, source.transcribeModel]))
   const kept = remade.filter((shot) => !shot.dropped)
   const done = kept.length > 0 && kept.every((shot) => shot.node.result)
   const speaks = React.useMemo(() => remade.some((shot) => !shot.dropped && splitSpokenLines(shot.text, []).lines.length > 0), [remade])
   const priced = (label: string, parts: readonly SendCostPrinted[]): JSX.Element | null => parts.length ? <span className="inline-flex items-center gap-1">{label}<b className="inline-flex items-center font-medium text-nomi-ink-80">{sendCostTotalsText(parts)}</b></span> : null
   // 拍完了却一笔都不知道花了多少：照实说，不当成没花钱。还没拍、又没有要念的词：没话说，不留一条空的。
-  const unknown = (done || readingUnknown) && cost?.atLeast && !cost.total.length
+  const unknown = done && cost?.atLeast && !cost.total.length
   if (cost && !cost.total.length && !unknown && !speaks) return null
   return <div data-testid="remade-cost" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-3.5 gap-y-0.5 border-t border-nomi-line px-3 py-1.5 text-caption leading-5 tabular-nums text-nomi-ink-60">
     {cost && (cost.total.length > 0 || unknown) && <strong className="mr-auto inline-flex items-center gap-1 text-body-sm font-semibold leading-5 text-nomi-ink [@container_(max-width:699px)]:basis-full">
       {unknown ? t('shotTable.remade.spentUnknown') : t(done ? (cost.atLeast ? 'shotTable.remade.spentAtLeast' : 'shotTable.remade.spent') : (cost.atLeast ? 'shotTable.remade.wholeAtLeast' : 'shotTable.remade.whole'), { price: sendCostTotalsText(cost.total) })}
     </strong>}
     {cost && <>
-      {readingUnknown && <span>{t('shotTable.remade.costReading')} <b className="font-medium text-nomi-ink-80">{t('generationCommon.production.batch.unknown')}</b></span>}
+      {priced(t('shotTable.remade.costReading'), cost.reading)}
       {priced(t('shotTable.remade.costReferences'), cost.references)}
       {priced(t('shotTable.remade.costShots', { count: kept.length }), cost.shots)}
       {priced(t('shotTable.remade.costReshoots'), cost.reshoots)}

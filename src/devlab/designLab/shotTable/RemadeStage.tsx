@@ -126,7 +126,6 @@ function seedReading(tableId: string, rows: readonly ShotTableFactRow[], { to, l
 }
 
 const SEEDANCE = 'doubao-seedance-2.0'
-const REMADE_READER = { vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' }
 
 /** 只替价目主人回数（同一个取数口）：拍一秒、画一张、读一镜各多少美元，1 积分 = 0.1 美元。 */
 const PER_SECOND: Record<string, Record<string, number>> = { mini: { '480p': 0.0182, '720p': 0.039 }, fast: { '480p': 0.0398, '720p': 0.0856 }, standard: { '480p': 0.066, '720p': 0.142, '1080p': 0.354, '4k': 1.4 } }
@@ -144,12 +143,12 @@ export function installRemadePrices(): void {
   const vendorPricePreview = async ({ request, vendorKey }: VendorPriceRequest): Promise<VendorPricePreview | null> => {
     const extras = request.extras ?? {}
     const variant = String((extras.archetype as { variantId?: unknown } | undefined)?.variantId ?? 'fast')
-    const usd = request.kind.includes('image') && !request.kind.includes('video') ? 0.04
+    const usd = request.kind === 'image_to_prompt' ? 0.0042
+      : request.kind.includes('image') && !request.kind.includes('video') ? 0.04
         : (PER_SECOND[variant]?.[String(extras.resolution ?? '480p')] ?? 0) * Number(extras.duration ?? 4)
     return usd ? { kind: 'estimate', origin: 'catalog', unit: 'usd', usd, credits: usd * CREDITS_PER_USD.apimart.rate, creditsConversionAsOf: CREDITS_PER_USD.apimart.asOf, source: `catalog:${vendorKey}` } : null
   }
-  const bridge = (window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop
-  bridge.onboarding = { vendorPricePreview }
+  ;(window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop.onboarding = { vendorPricePreview }
 }
 
 export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, filmed = 0, making, stopped, revised, painted = filmed > 0, dropped, bare, unread, retaken, shots = NEW_SHOTS.length, silent, far, reading }: RemadeLabScene): void {
@@ -158,7 +157,7 @@ export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, filmed
   table.updatedAt = '2026-12-27T00:00:00.000Z'
   table.view.density = far ? 'card' : 'full'
   table.source.status = reading ? 'running' : 'ready'
-  table.source.visionModel = REMADE_READER
+  table.source.visionModel = { vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' }
   resetDeconstructionRuns()
   table.rows = reading ? [] : filmRows(locale, unread)
   if (reading) seedReading('table-specimen', filmRows(locale), reading, say)
