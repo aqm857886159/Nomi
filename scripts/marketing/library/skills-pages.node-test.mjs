@@ -73,7 +73,8 @@ test('中、英、日三语技能列表与详情页都按真实总数渲染，�
   // 中文长文技能已翻译（不再残留 "A previs here"）
   const previs = findSkill('camera-previs-guide')
   const previsZh = renderSkillDetail('zh-CN', runtimeFacts, siteData, previs.group, previs.item)
-  assert.doesNotMatch(previsZh, /A previs here/i)
+  // 「拿这份技能」的剪贴板内容是仓库里的原文，不是页面上读的字。
+  assert.doesNotMatch(previsZh.replace(/ data-copy-text="[^"]*"/g, ''), /A previs here/i)
   assert.match(previsZh, /灰模小人|灰模渲染/)
   const previsJa = renderSkillDetail('ja', runtimeFacts, siteData, previs.group, previs.item)
   assert.match(previsJa, /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
@@ -107,7 +108,9 @@ test('技能附属资料在页内阅读、共用 noindex 小页、正文互引�
   assert.match(previsZh, /id="资料-1"/)
   assert.match(previsZh, /英文原文/)
   assert.match(previsZh, /href="\/skills\/camera-previs-guide\/files\/previs\/rulebook"/)
-  assert.doesNotMatch(previsZh, /github\.com\/aqm857886159\/Nomi\/tree\/main\/skills\//)
+  // 读资料不跳出去；只有「拿走整个文件夹」那一个链接去 GitHub。
+  const readable = previsZh.replace(/ data-copy-text="[^"]*"/g, '')
+  assert.deepEqual(readable.match(/<a [^>]*github\.com\/aqm857886159\/Nomi\/tree\/main\/skills\/[^>]*>/g)?.map((link) => link.includes('id="skill-folder"')), [true])
   // 原作者署名链接保留
   assert.match(previsZh, /github\.com\//)
 

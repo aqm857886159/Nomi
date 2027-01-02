@@ -6,6 +6,7 @@
 // 宫格变了也只有真的被压住 / 不再被压住的那几个节点重渲。
 import React from 'react'
 import { isNodeLabelCoveredByGrid } from './versionGridLayout'
+import { isImeComposing, isShortcutTextTarget } from '../../../../design/textEntry'
 
 type Rect = Readonly<{ x: number; y: number; width: number; height: number }>
 type Coverage = Readonly<{ origin: Readonly<{ x: number; y: number }>; cells: readonly Rect[] }>
@@ -77,10 +78,10 @@ export function lastOpenedVersionGrid(): string | null {
  * 已经被别人处理掉（defaultPrevented）的不管。焦点在画布空白处、角标、宫格里都算。
  */
 export function escapeBelongsToVersionGrid(event: Pick<KeyboardEvent, 'key' | 'defaultPrevented' | 'isComposing' | 'target'>): boolean {
-  if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return false
+  if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return false
   const target = event.target
   if (!target || typeof (target as Element).closest !== 'function') return true
   const element = target as Element
-  if (element.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return false
+  if (isShortcutTextTarget(element)) return false
   return !element.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')
 }

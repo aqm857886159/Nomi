@@ -89,7 +89,9 @@ function selectModel(preference: LaneComposerContext['model']): ResolvedModelSel
   }
   const selected = chooseTextModel(modelKey, false, vendorKey)
   const { vendor, model, apiKey } = selected
-  const config = nomiModelConfigFor(vendor, model, apiKey)
+  const connection = nomiModelConfigFor(vendor, model, apiKey)
+  // 只有对话这一路带这个结论：图会留在对话历史里，型号不收就每句都报错（规矩在 laneModelPictures.mts）。
+  const config = { ...connection, imageInput: modelImageInputSupport(model, connection.kind) }
   const result: ResolvedModelSelection = { model, kind: config.kind, config }
   cachedModelSelection = { catalogToken, vendorKey, modelKey, result }
   return result
@@ -211,7 +213,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           modelPreview: peekModelConfig(composer.model),
           // 给函数不给快照（下同）：用户在 Agent 面板旁边导入一个技能包、或者让 Agent 自己写一个落盘，
           // 都发生在这条 lane 活着的时候。传数组时那条技能要关掉项目重开才出现（2026-09-11 走查）。
-          native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isCreatorVisibleSkill) },
+          native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isCreatorVisibleSkill),
+            readingModel: () => selected?.config },
           // 可用模型清单与可用性均在主进程单源派生，不再经渲染层 IPC 回传 263KB 数组。
           availableModels: readLaneAvailableModels,
           // 可用性三件由这一层给：它本来就持有目录，而 lane 模块不许 import 目录（分层）。

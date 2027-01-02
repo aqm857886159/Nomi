@@ -1,6 +1,6 @@
 import { canvasWindowInput } from '../../../../../shortcutSurface'
 /**
- * [INPUT]: 依赖 react、../../useDirectorHotkeys 的 isTextTarget、../../../../../generation/pageLayerContext 的 useGenerationPageLayerActive
+ * [INPUT]: 依赖 react、design/textEntry 的 isTextEntryTarget、../../../../../generation/pageLayerContext 的 useGenerationPageLayerActive
  * [OUTPUT]: 对外提供 useDismissOnEscape(active, onDismiss)：精修里按需出现的面板（场景设置卡、资产库抽屉）按 Esc 收起
  * [POS]: director/panels/context 的 Esc 归属件。壳的 Esc 链（DirectorEditor）见到任何 data-nomi-escape-layer 就让路，
  *        所以挂了这个标记的面板必须自己把 Esc 吃掉，否则那一下 Esc 谁都不管。浮层（Popover，标记 director-popover）开着时先让浮层收，
@@ -10,8 +10,8 @@ import { canvasWindowInput } from '../../../../../shortcutSurface'
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import React from 'react'
-import { isTextTarget } from '../../useDirectorHotkeys'
 import { useGenerationPageLayerActive } from '../../../../../generation/pageLayerContext'
+import { isTextEntryTarget } from '../../../../../../design/textEntry'
 
 export function useDismissOnEscape(active: boolean, onDismiss: () => void): void {
   const dismissRef = React.useRef(onDismiss)
@@ -20,7 +20,7 @@ export function useDismissOnEscape(active: boolean, onDismiss: () => void): void
   React.useEffect(() => {
     if (!active || !layerActive) return undefined
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || isTextTarget(event.target)) return
+      if (event.key !== 'Escape' || isTextEntryTarget(event.target)) return
       if (document.querySelector('[data-nomi-escape-layer="director-popover"]')) return
       // 创建模式（放角色 / 画方块 / 画路径）开着时那一下 Esc 归创建模式，面板等下一下
       if (document.querySelector('[data-nomi-director-creation-mode]')) return

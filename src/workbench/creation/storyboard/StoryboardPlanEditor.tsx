@@ -475,7 +475,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
           {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
         </WorkbenchButton>
-        <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
+        <StoryboardBatchButton label={batchMode.generateLabel} busy={busy} batch={batch} onGenerate={onRunBatch} />
       </StoryboardPlanEditorHeader>
 
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，

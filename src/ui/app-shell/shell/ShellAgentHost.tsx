@@ -59,6 +59,7 @@ import {
 import { BarTooltip } from './BarTooltip'
 import { nomiEntryShortcutPrefix } from './nomiEntryLook'
 import { useNomiEntry } from './useNomiEntry'
+import { FORM_CONTROL_SELECTOR } from '../../../design/textEntry'
 
 const DRAG_HANDLE = 'shell-agent-drag-handle'
 const DOCK_HEADER_DRAG_HINT_DURATION_MS = 5000
@@ -216,7 +217,7 @@ function AgentFloat({
       minWidth={Math.min(FLOAT_MIN.width, area.width)}
       minHeight={Math.min(FLOAT_MIN.height, effectiveHeight, area.height)}
       dragHandleClassName={DRAG_HANDLE}
-      cancel="button, input, textarea, [contenteditable='true'], [role='menu'], [role='group'], [role='radiogroup']"
+      cancel={`${FORM_CONTROL_SELECTOR}, button, [role='menu'], [role='group'], [role='radiogroup']`}
       onDragStop={(_event, data) => setFloatRect(surface, { ...baseRect, x: data.x, y: data.y })}
       onResizeStop={(_event, _direction, element, _delta, position) => setFloatRect(surface, {
         x: position.x, y: position.y, width: element.offsetWidth, height: element.offsetHeight,

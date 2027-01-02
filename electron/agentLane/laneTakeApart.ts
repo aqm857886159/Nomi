@@ -4,6 +4,7 @@
 //   · 找切点 + 看报价（`preparing`）在准备期等，没有时限——报价卡等的是人，和付费卡同一个道理；
 //   · 读画面（`reading`）在执行期等，一次最多陪 `READING_SLICE_MS`，到点回「读到 12/40 镜」让它再叫一次。
 //     一条 60 镜的片子要读几分钟，一口气等到底，他中途说的话就递不进来。
+import { laneNextAction } from '../shared/agentLane/laneToolNextAction'
 import { requestRenderer } from '../capabilityCore/rendererBridge'
 import { desktopT } from '../desktopStrings'
 import { specsForCapability } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -86,11 +87,11 @@ function outcomeOf(state: TakeApartVideoState) {
   switch (state.status) {
     case 'ready':
       return { ok: true as const, details: state,
-        nextAction: { kind: 'none' as const, outcome: 'done' as const, userSees: 'The shot table on the canvas is filled in.' },
+        nextAction: laneNextAction({ outcome: 'done', undo: { by: 'none' }, userSees: 'The shot table on the canvas is filled in.' }),
         text: `The film is taken apart: ${state.shots} shots in ${table}.${state.unreadShots ? ` ${state.unreadShots} of them could not be read; their rows say why.` : ''} Read the table with look_at_canvas before you write anything from it. The film is only for study: never put it or its frames in a shot's references.` }
     case 'running':
       return { ok: true as const, details: state,
-        nextAction: { kind: 'job_running' as const, outcome: 'started' as const, userSees: 'The shot table on the canvas is filling in as shots are read.' },
+        nextAction: laneNextAction({ kind: 'job_running', outcome: 'started', userSees: 'The shot table on the canvas is filling in as shots are read.' }),
         text: `Still reading the film into ${table}${state.detail ? ` (${state.detail})` : ''}. Nothing went wrong. Call take_apart_video again with the same nodeId to keep waiting; do not write shots from it yet.` }
     case 'idle':
     case 'cancelled':

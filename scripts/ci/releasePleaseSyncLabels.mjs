@@ -32,7 +32,7 @@ export function extractVersionFromTitle(title) {
 }
 
 function defaultGhRead(route) {
-  return JSON.parse(execGhReadSync(['api', route], { timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }))
+  return JSON.parse(execGhReadSync(['api', route], { timeout: 30_000 }))
 }
 
 function defaultGhWrite(route, method, body) {

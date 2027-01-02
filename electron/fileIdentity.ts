@@ -14,6 +14,16 @@ export function sameFileIdentity(left: fs.BigIntStats, right: Pick<fs.BigIntStat
   return left.dev === 0n || right.dev === 0n || left.dev === right.dev;
 }
 
+/** ino 为 0 = 这个文件系统不给文件编号，sameFileIdentity 会把两个不同的文件认成一个；要靠身份做事的先拒。 */
+export function hasFileIdentity(stat: Pick<fs.BigIntStats, 'ino'>): boolean {
+  return stat.ino !== 0n;
+}
+
+/** 移动前挡跨卷。dev 缺值（见上）不当不同，漏过的真跨卷由 rename 的 EXDEV 兜住。 */
+export function mayShareVolume(left: Pick<fs.BigIntStats, 'dev'>, right: Pick<fs.BigIntStats, 'dev'>): boolean {
+  return left.dev === 0n || right.dev === 0n || left.dev === right.dev;
+}
+
 /** 同一位置的文件是否换过，原子替换即使保留大小和修改时间也要认出来。 */
 export function fileVersionStamp(stat: fs.BigIntStats): string {
   return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;

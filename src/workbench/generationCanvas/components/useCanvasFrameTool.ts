@@ -38,6 +38,7 @@ import {
 import type { CanvasNodeRectProbe } from './useCanvasFrameMembership'
 import type { CanvasGroupBox } from './GroupFrame'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 type UseCanvasFrameToolArgs = {
   readOnly: boolean
@@ -98,7 +99,7 @@ export function useCanvasFrameTool({
       if (event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target
       // 正在文本框里打字时 F 就是字母 F。
-      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return
+      if (isShortcutTextTarget(target)) return
       if (event.key === 'Escape') {
         setArmed(false)
         drawRef.current = null

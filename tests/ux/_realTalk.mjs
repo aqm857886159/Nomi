@@ -19,6 +19,7 @@ import { lastAssistantText } from './agent-param-eval-collect.mjs'
 import { answerRehearsalChat } from './agent-runtime-fixture.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_MODEL, INTERVENTION_CONFIRM, chooseAssistantModel, closeSpendCard, createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
+import { refuseCommandCard } from './_commandCard.mjs'
 
 /** 看得了图里最便宜的那一个。 */
 export const BRAIN = { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }
@@ -147,6 +148,7 @@ export async function realTalk({ open, title, lines, capUsd, profileDir, film, e
           await walk.snap(`${record.id}-${kind}`)
           if (kind === 'question') { await say(win, [line.whenAsked ?? '你来定']); await send(win) }
           else if (kind === 'spend') await closeSpendCard(card, `${record.id}：到此为止，不点生成`)
+          else if (await refuseCommandCard(card)) record.cards.push('command:declined')
           else await clickOrFail(card.locator(INTERVENTION_CONFIRM), `${record.id}：点头改时间轴`)
           return false
         }

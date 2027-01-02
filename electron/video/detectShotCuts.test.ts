@@ -53,9 +53,9 @@ describe("thumbnail geometry & filtergraph", () => {
     expect(planShotTrack(1920, 1080, 0).width).toBe(96);
   });
 
-  it("Pass 1 解码参数固定 0:V:0 + passthrough + noautorotate + rgb24", () => {
+  it("Pass 1 解码参数固定 0:V:0 + passthrough + rgb24，画面照旋转标记转正", () => {
     const args = buildThumbDecodeArgs("/clip.mp4", 96, 54);
-    expect(args).toContain("-noautorotate");
+    expect(args).not.toContain("-noautorotate");
     expect(args).toContain("scale=96:54:flags=area,showinfo=checksum=0");
     expect(args).toContain("-fps_mode");
     expect(args).toContain("passthrough");

@@ -11,6 +11,8 @@ import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 // 转圈没有时间感，秒数才告诉用户「没死」。它是助手文本的一个状态，不是第九个积木。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { openComposerModelPickerFrom } from '../../observability/failureActionPorts'
+import { V4BlindModelNotice } from './AgentPanelV4SandboxNotice'
 import { cn } from '../../../utils/cn'
 import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -127,9 +129,12 @@ export function V4AssistantMessage({
   onCopy,
   onRetry,
   onContinue,
+  picturesUnseen,
 }: {
   text: string
   status: V4AssistantStatus
+  /** 这一轮有图它没看到。 */
+  picturesUnseen?: 'refused' | 'unsupported'
   /**
    * 这一轮挂着的技能名。有它就在气泡头上印一行凭据——**选了技能之后对话里看不到它**，
    * 用户只能猜到底用上没有（2026-09-10 反馈 #6）。缺席 = 这一轮没挂技能，那一行整行不渲染。
@@ -174,6 +179,7 @@ export function V4AssistantMessage({
         <MessageResponse>
           <AgentPanelV4Markdown answer text={text} status={status} />
         </MessageResponse>
+        {picturesUnseen ? <V4BlindModelNotice reason={picturesUnseen} onSwitch={openComposerModelPickerFrom} /> : null}
         {/* 完成态才有动作，且 **hover 才显**——定稿 ②「hover 出复制/重来两个图标」。 */}
         {status === 'complete' && (onCopy || onRetry) ? (
           <MessageActions className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">

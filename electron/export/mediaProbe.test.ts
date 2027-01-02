@@ -47,6 +47,17 @@ function expectMediaProbeError(error: unknown, code: MediaProbeError["code"]): v
 }
 
 describe("parseFfprobeJson", () => {
+  it("reports the size the player shows when a phone clip carries a rotation mark", () => {
+    const size = (extra: Record<string, unknown>) => {
+      const probe = parseFfprobeJson(JSON.stringify({ streams: [{ codec_type: "video", codec_name: "h264", width: 1920, height: 1080, ...extra }], format: { duration: "3" } }));
+      return [probe.width, probe.height];
+    };
+    expect(size({ side_data_list: [{ side_data_type: "Display Matrix", rotation: 90 }] })).toEqual([1080, 1920]);
+    expect(size({ side_data_list: [{ side_data_type: "Display Matrix", rotation: -90 }] })).toEqual([1080, 1920]);
+    expect(size({ tags: { rotate: "270" } })).toEqual([1080, 1920]);
+    expect(size({ side_data_list: [{ side_data_type: "Display Matrix", rotation: 180 }] })).toEqual([1920, 1080]);
+  });
+
   it("parses video metadata including dimensions, duration, rational fps, codecs, and audio details", () => {
     expect(parseFfprobeJson(videoProbeJson)).toEqual({
       kind: "video",

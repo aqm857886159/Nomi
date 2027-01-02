@@ -36,6 +36,7 @@ import { assertElectronBuildArtifacts } from '../../scripts/electron-build-artif
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
 import { registerWalkProcess } from './_walkInstances.mjs'
 import { isIssuedWorld } from '../world/issued.mjs'
+import { installCommandCardGuard } from './_commandCard.mjs'
 
 const require = createRequire(import.meta.url)
 const catalogVersionManifest = require('../../electron/catalog/catalogVersion.json')
@@ -506,7 +507,7 @@ export function withoutInheritedProviderSecrets(env, ...inheritedFrom) {
  * （见 _launchApp.test.mjs）：**必需 env 排在 extraEnv 之后，调用方覆盖不掉**。
  * 隔离起 App（给了任一 Nomi 目录）就必须同时给 hostConfigDir：宿主配置不隔离，App 读到的是本机真配置。
  */
-export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, fixtureCredentials = false, foreground = false, requireSingleInstance = false, baseEnv = process.env }) {
+export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, shellHomeDir, fixtureCredentials = false, foreground = false, requireSingleInstance = false, baseEnv = process.env }) {
   if (requireSingleInstance && !(userDataDir && settingsDir && projectsDir && hostConfigDir)) {
     throw new Error('requireSingleInstance requires an isolated Nomi profile')
   }
@@ -533,6 +534,9 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
     // 安静仪表（_quietWalk.cjs）只看这一条决定放不放前台：声明了 foreground 的走查才是 '1'。没声明写空串、不是不写——
     // 跑走查的终端里 export 过它，不写就会被继承下去，没声明的走查也起成前台模式，仪表整个失效。
     NOMI_WALK_FOREGROUND_OK: foreground ? '1' : '',
+    // 助手命令行的家目录 = 这一趟自己的隔离夹，开发机的真家目录读不到（产品侧 `walkShellHome`）。走查里助手读到什么，
+    // 什么就会发给模型；以前只隔离了 Nomi 自己的目录，一条 `find ~` 就把真实文件名带出去了。
+    ...(shellHomeDir ? { NOMI_WALK_SHELL_HOME: shellHomeDir } : {}),
     // ↓ 三隔离：不碰用户真实的 userData/设置/项目库。
     //   传 null（isolate:false）时整条不设——写进 env 的 undefined 会变成字符串 "undefined"，
     //   主进程当成真路径去建目录，比不设更糟。
@@ -892,6 +896,8 @@ export async function launchNomiApp(rawOptions = {}) {
   // 想要干净 profile 的脚本自己在调用前 rmSync——语义留在看得见的地方。
   if (isolate) for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
   if (isolate) prepareHostConfigDir(hostConfigDir, extraEnv)
+  const shellHomeDir = isolate ? path.join(tempRoot, 'shell-home') : null
+  if (shellHomeDir) fs.mkdirSync(shellHomeDir, { recursive: true })
   const credential = prepareCredentialSource({
     args: extraArgs, env: extraEnv, explicit: options.syntheticCredentialStorage,
     isolate, userDataDir, settingsDir,
@@ -926,7 +932,7 @@ export async function launchNomiApp(rawOptions = {}) {
     // 网络闸仍只认原有显式夹具声明；凭据来源不授予出网或花钱许可。
     env: buildNomiLaunchEnv({
       extraEnv,
-      userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir,
+      userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, shellHomeDir,
       fixtureCredentials: options.syntheticCredentialStorage === true,
       requireSingleInstance: options.requireSingleInstance === true,
       foreground: Boolean(foreground),
@@ -1006,6 +1012,8 @@ export async function launchNomiApp(rawOptions = {}) {
       throw new Error(diagnoseLaunchFailure(`等了 ${timeout}ms 没等到窗口`, name, error, logTail))
     }
     await win.waitForLoadState('domcontentloaded')
+    // 走查里命令卡一律不按「运行」（要按的先逐字写明）：闸装在这里，哪个脚本都绕不过。
+    await installCommandCardGuard(win)
     // 这里原先等过一次启动路由改写（09-12「热启动时 browserWindow 句柄随页面导航失效」）。那个归因不成立：
     // `app.browserWindow(win)` 的句柄活在主进程，不绑页面上下文。当时那句「Execution context was destroyed」
     // 与 10-18 起打包冒烟的间歇红是同一类——主进程正忙时 Playwright 的 evaluate 结果被 GC 收掉

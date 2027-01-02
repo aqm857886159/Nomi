@@ -121,6 +121,13 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
     if (target && (await findRegisteredWorkspaceRootAsync(target.settingsRoot, target.projectId, target.instance) !== rootPath
       || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) throw new Error("project_binding_stale");
   };
+  const beforeRead = async (canonicalRoot: string) => {
+    await verifyRegistration();
+    await verifyDraftAsync();
+    if (await fsp.realpath(rootPath) !== canonicalRoot || hasEverHadManifest(canonicalRoot)) {
+      throw new Error("project_binding_stale");
+    }
+  };
   const beforeCommit = async () => {
     await verifyRegistration();
     await verifyDraftAsync();
@@ -141,7 +148,7 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
       throw new Error("project_binding_stale");
     }
     return { record: { ...record, nativeDirectoryInstance: nativeInstance }, baseline: contentHash && { rootPath, revision: record.revision, contentHash, nativeInstance } };
-  }, {}, target ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit } } : {}).catch(unreadableDraftIsNoDraft);
+  }, {}, target ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit } } : {}, beforeRead).catch(unreadableDraftIsNoDraft);
   // 明确打开或改名完成旧稿首次迁移，当次发布的主清单就是第一份同步凭据。
   if (target && migrated?.baseline && migrated.record) {
     await writeWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, migrated.baseline, { created: true });

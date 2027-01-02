@@ -24,9 +24,10 @@ import {
   evaluatePrBody,
   isGrandfathered,
   mergeReport,
+  checkNewUiShortWordsLine,
 } from './pr-body-criteria.mjs'
 import { BOTTOM_LINE_PATHS_FILE, PERMISSION_FILES, permissionListDrift } from './lib/bottomLinePaths.mjs'
-import { detectNewUiShortWords } from './lib/uiShortWords.mjs'
+import { detectNewUiShortWords, repoPicturesMissing } from './lib/uiShortWords.mjs'
 import { checkHeadAncestry, isNonProductReviewPath } from './lib/prEvidenceInputs.mjs'
 
 const FIVE_LINE = [
@@ -1287,4 +1288,22 @@ test('样张锁格快照路径：改或删已有 .snap 走底线非作者「通�
   })
   assert.equal(selfNod.blocked, true)
   assert.match(selfNod.lines.join('\n'), /不能自批/)
+})
+
+test('点名的图文件在这份代码里找不到：不算数，要非作者「通过」（01-01 复跑 missing.png 能过）', () => {
+  const missingPictures = (text) => repoPicturesMissing(text, ['docs/design/真有.png'])
+  const words = ['加入']
+  assert.equal(checkNewUiShortWordsLine('图：missing.png → 加入', { words, missingPictures }).needsReview, true)
+  for (const found of ['真有.png', 'docs/design/真有.png', 'https://example.com/a.png']) {
+    assert.equal(checkNewUiShortWordsLine(`图：${found} → 加入`, { words, missingPictures }).needsReview, false, found)
+  }
+  const nod = evaluatePrBody({
+    body: `${FIVE_LINE}\n批过的图：designs/missing.png · 点头：用户\n`,
+    files: [{ path: 'src/devlab/designLab/v4/__snapshots__/v4-composer-permission-request.snap', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+    missingPictures,
+  })
+  assert.equal(nod.blocked, true)
+  assert.match(nod.lines.join('\n'), /designs\/missing\.png），核不了/)
 })

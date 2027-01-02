@@ -237,12 +237,13 @@ function extractClaimedWords(raw, targetWords) {
  * - 无图但写了「图：没有，因为<原因>」→ 放过本条，但返回 needsReview: true，交由非作者在「通过」里点头；
  * - 否则合并档阻断，直接列出漏掉的词和该写的那一行。
  */
-export function checkUiShortWordsLine(proseLines, { words = [], stage = 'merge' } = {}) {
+export function checkUiShortWordsLine(proseLines, { words = [], stage = 'merge', missingPictures = () => [] } = {}) {
   if (!Array.isArray(words) || words.length === 0) {
     return { ok: true, applicable: false, needsReview: false, missing: [], lines: [] }
   }
   const covered = new Set()
   let noPictureReason = null
+  const gone = new Set()
 
   for (const raw of proseLines ?? []) {
     const line = String(raw ?? '').replace(/[`*]/g, '').trim()
@@ -259,6 +260,9 @@ export function checkUiShortWordsLine(proseLines, { words = [], stage = 'merge' 
     if (pic) {
       const picture = pic[1].trim()
       if (picture.replace(/\s+/g, '').length < 2 || PLACEHOLDER_RE.test(picture)) continue
+      const absent = missingPictures(picture)
+      for (const path of absent) gone.add(path)
+      if (absent.length) continue
       for (const word of extractClaimedWords(pic[2], words)) covered.add(word)
     }
   }
@@ -271,6 +275,15 @@ export function checkUiShortWordsLine(proseLines, { words = [], stage = 'merge' 
       needsReview: false,
       missing: [],
       lines: [`✅ 新增界面短词（${words.join('、')}）：正文已写明出处图`],
+    }
+  }
+  if (gone.size && !noPictureReason) {
+    return {
+      ok: true,
+      applicable: true,
+      needsReview: true,
+      missing,
+      lines: [`· 新增界面短词（${words.join('、')}）：写的图不在仓里（${[...gone].join('、')}），核不了，须非作者在「通过」里点头`],
     }
   }
   if (noPictureReason) {
@@ -290,6 +303,15 @@ export function checkUiShortWordsLine(proseLines, { words = [], stage = 'merge' 
   return { ok: false, applicable: true, needsReview: false, missing, lines: [`✖ ${message}`] }
 }
 
+/**
+ * 图那一栏里点了名、这份代码里却没有的图文件（01-01 复跑：missing.png 能过）。
+ * 裸名按文件名在整棵树里找；链接不在这里核。找不到不等于是假的（走查截图不进仓），所以只是「核不了」：交给非作者「通过」。
+ */
+export function repoPicturesMissing(text, files) {
+  const names = String(text ?? '').replace(/https?:\/\/\S+/g, ' ').match(/[\w.\-/\u4e00-\u9fff]+\.(?:png|jpe?g|webp|gif)/gi) ?? []
+  return names.filter((name) => !files.some((file) => file === name || file.endsWith(`/${name}`)))
+}
+
 const APPROVED_PIC_PLACEHOLDER = /[<＜>＞]|^(?:待填|待定|待补|无|没有|tbd|todo|n\/a|…+|\.+|某图|图名|某人|谁)$/i
 const APPROVED_PIC_REF_RE = /(?:designs\/[^\s，,；;。()（）]+|https?:\/\/[^\s，,；;。()（）]+|design-lab\.html[^\s，,；;。()（）]*|[\w-]+\/[\w-]+)/i
 const APPROVED_PIC_LINE_RE = /^(?:[-*>\s]*)(?:批过的图|新批的图|批的图|照批过的图|图)\s*[:：]\s*(.+)$/
@@ -298,7 +320,7 @@ const normIdentity = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@�
 /**
  * 跟着新批的图走：改了已有样张文本快照（.snap）且正文写了批过的图和点头人（非作者、非占位词）就直接放行，不再二次卡住。
  */
-export function checkApprovedPictureNod(proseLines, body) {
+export function checkApprovedPictureNod(proseLines, body, { missingPictures = () => [] } = {}) {
   const author = /(?:^|\n)\s*(?:[-*]\s*)?(?:作者|实现线|线\/负责人)\s*[:：]\s*([^，,；;|\r\n]+)/.exec(String(body ?? ''))?.[1]?.trim() ?? null
   for (const raw of proseLines ?? []) {
     const line = String(raw ?? '').replace(/[`*]/g, '').trim()
@@ -315,6 +337,8 @@ export function checkApprovedPictureNod(proseLines, body) {
     if (author && normIdentity(author) && normIdentity(author) === normIdentity(nodder)) {
       return { ok: false, matched: true, reason: `批过的图点头人 ${nodder} 与作者 ${author} 相同，不能自批` }
     }
+    const absent = missingPictures(picturePart)
+    if (absent.length) return { ok: false, matched: false, reason: null, unverified: absent }
     return { ok: true, matched: true, picture: picturePart, nodder }
   }
   return { ok: false, matched: false, reason: null }

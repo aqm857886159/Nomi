@@ -171,7 +171,9 @@ export interface OpenLaneOptions {
    * 给函数时每个回合重读一次（`laneInstalledSkills.mts` 的 `LaneSkillIndexSource`），
    * 模型看到的索引与 `read` 允许越出项目的技能根始终是同一份。
    */
-  native?: { settingsRoot: string; skills: readonly SkillRecord[] | (() => readonly SkillRecord[] | Promise<readonly SkillRecord[]>) }
+  native?: { settingsRoot: string; skills: readonly SkillRecord[] | (() => readonly SkillRecord[] | Promise<readonly SkillRecord[]>)
+    /** 现在用的是哪个型号：读工具凭它说「看不了图」。 */
+    readingModel?: () => import('../shared/agentLane/laneModelConfig').NomiModelConfig | undefined }
   /**
    * 主进程目录投影出的可用模型清单（只读来源函数，理由同 `modelDefaults` / `modelAvailability`）：
    * 正常桌面回合不再把数百 KB 的 `availableModels` 经 IPC 回传或写进 pi 转录 JSONL；

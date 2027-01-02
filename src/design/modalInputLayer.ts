@@ -17,6 +17,7 @@
  * 灯箱自己不碰 inert（2026-12-17：灯箱打开时记下、关闭时写回，从列表开、在画布关，把画布写死成点不动）。
  */
 import React from 'react'
+import { FORM_CONTROL_SELECTOR, isImeComposing } from './textEntry'
 
 type ModalInputLayer = {
   readonly covers: Element | null
@@ -52,7 +53,7 @@ const dispatchingEvent = (): Event | null => (typeof window === 'undefined' ? nu
 
 // 只判断按键是否属于控件。弹层是否打开、谁在上面始终看登记表。
 const KEYBOARD_CONTROL_SELECTOR = [
-  'input', 'textarea', 'select', '[contenteditable]:not([contenteditable="false"])', '[role="textbox"]',
+  FORM_CONTROL_SELECTOR, '[role="textbox"]',
   '[role="combobox"]', '[role="menu"]', '[role="listbox"]', '[aria-haspopup]:not([aria-haspopup="dialog"]):not([aria-haspopup="false"])[aria-expanded="true"]',
   '[data-nomi-select-dropdown]', '[data-mantine-stop-propagation="true"]',
 ].join(',')
@@ -69,7 +70,7 @@ function topLayer(event?: KeyboardEvent): ModalInputLayer | undefined {
 
 function activeKeydownTop(event: KeyboardEvent): ModalInputLayer | undefined {
   if (event.key !== 'Escape' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-  if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
+  if (isImeComposing(event) || event.defaultPrevented) return
   const top = topLayer(event)
   return top?.handlers && !top.closedDuring ? top : undefined
 }

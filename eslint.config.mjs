@@ -45,11 +45,17 @@ import {
   RESIDENT_SELECTION_SELECTORS,
   RESIDENT_SELECTION_TEST_FILES,
 } from './scripts/resident-selection-owner.mjs'
+import {
+  TEXT_ENTRY_FILES,
+  TEXT_ENTRY_IGNORES,
+  TEXT_ENTRY_SELECTORS,
+} from './scripts/text-entry-owner.mjs'
 import { t8StructuralGuardBlocks } from './scripts/t8-structural-guards.mjs'
 import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristate-guards.mjs'
 import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
 import { testWaitBlocks } from './scripts/eslint-rules/test-waits.mjs'
 import { w2FoldedGuardBlocks } from './scripts/eslint-rules/w2-folded-guards.mjs'
+import { oneHomeBlocks } from './scripts/eslint-rules/one-home.mjs'
 
 // 用例 / 钩子不许单独设比 vitest 全局更短的超时（全局值见 vitest.config.ts 的 testTimeout / hookTimeout，都是 30_000；
 // 两处同值由 scripts/vitest-timeout-floor.test.mjs 核对）。超时被放弃的用例仍在后台跑完，把任务或半初始化模块留给下一个用例
@@ -146,6 +152,14 @@ const PRE_SEND_GUARD_FILES = [
 const preSendReasonPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const PRE_SEND_REASON_MESSAGE = 'Refuse before sending with PreSendError(code, message, params) so the card can name the reason; a bare Error only shows "not sent".'
 
+// 撤销按哪个键只有一处说（laneToolNextAction.undoShortcut 按系统给 Cmd+Z / Ctrl+Z）：手写一个键名，Windows 上就按不出来。
+const failureCodePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const undoKeyPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const UNDO_KEY_MESSAGE = 'Do not hand-write the undo key: use undoShortcut(process.platform), or declare undo on laneNextAction (electron/shared/agentLane/laneToolNextAction.ts).'
+const undoKeySelectors = [
+  { selector: 'Literal[value=/(Cmd|Ctrl)[+]Z/]', message: UNDO_KEY_MESSAGE },
+  { selector: 'TemplateElement[value.raw=/(Cmd|Ctrl)[+]Z/]', message: UNDO_KEY_MESSAGE },
+]
 const hotPathSyncFsPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const HOT_PATH_SYNC_FS_MESSAGE = '保存 / 项目 / 目录这些热路径上不再新增同步文件读写（主进程上一次慢盘 / 杀毒占用就冻住所有 IPC）：改 fs/promises（await），或登记进 eslint-suppressions.json 并写清为什么只能同步。方向检查 2026-11-13-main-thread-sync-wait。'
 // 认 6 种写法：fs.xxxSync()（原有）、具名导入、整体导入 / 默认导入换名、解构、方括号取属性、require 直接链式或换名。
@@ -290,6 +304,35 @@ const timelineStampSelectors = [
   ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
   'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
 ].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
+// 后台（runner、各个 Bridge、回执）写节点不是谁的一步编辑：走 applyRunOutcome 的 writeback（撤销时和出图落地一样叠回）。
+// updateNode / updateNodes 是「用户编辑」那一路，会开撤销步、撤销时整份退回。
+const backgroundWritebackPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const backgroundWritebackSelectors = [
+  'MemberExpression[property.name=/^updateNodes?$/]',
+  'ObjectPattern > Property[key.name=/^updateNodes?$/]',
+].map((selector) => ({ selector, message: "后台写回不走「用户编辑」那一路：用 applyRunOutcome(nodeId, { kind: 'writeback', patch })（store/nodeWriteback.ts）。" }))
+
+// 导演台节点上的工程只经登记处写（directorSessionRegistry 的 addDirectorOutput / replaceDirectorProject）：编辑器开着时它的 store 才是真相，
+// 拿节点 meta 上的旧工程整份写回，会把用户没落盘的手改冲掉、撤销也找不回。
+const directorProjectWritePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const directorProjectWriteSelectors = [
+  'ObjectExpression > Property[computed=true][key.name="DIRECTOR_PROJECT_META_KEY"]',
+  'AssignmentExpression > MemberExpression.left[computed=true][property.name="DIRECTOR_PROJECT_META_KEY"]',
+].map((selector) => ({ selector, message: '不要自己往节点上写导演工程：后台产物走 addDirectorOutput，整份换工程走 replaceDirectorProject（directorSessionRegistry.ts）。' }))
+const directorProjectReplacePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const directorProjectReplaceSelectors = [
+  { selector: 'ImportSpecifier[imported.name="replaceDirectorProject"]', message: '整份换导演工程只给 director.write（applyDirectorWrite.ts）。后台产物走 addDirectorOutput。' },
+]
+const DIRECTOR_PROJECT_WRITERS = [
+  'src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts',
+  // 开着的编辑器自己落盘
+  'src/workbench/generationCanvas/nodes/director/DirectorNode.tsx',
+  // 建一个还没有编辑器的新节点
+  'src/workbench/generationCanvas/nodes/director/agent/createCameraMoveReferenceNode.ts',
+  'src/workbench/generationCanvas/nodes/director/agent/createStagingReferenceNode.ts',
+  'src/workbench/generationCanvas/components/canvasExampleAssets.ts',
+  'src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts',
+]
 // 生成底栏「窄了谁先让」只有一个量的人：InlineParameterBar（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md）。
 // 以前量的不是屏上画的、何时重量是手写清单；底栏里别的组件再自己量宽来挑样子，就又多一处会量错的地方。
 // 两目录内的尺寸读取默认禁止；与底栏无关的存量量法逐个列明用途，只豁免这些文件。
@@ -514,6 +557,9 @@ const uiMoneyPlugin = { rules: {
 // 同 ② 的做法独立注册内置规则，只有下面一个块配置这个规则 id。
 const residentSelectionPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const focusOwnerPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+
+// 键打给谁、输入法在不在组字只问 design/textEntry（见 scripts/text-entry-owner.mjs）。独立注册，理由同 ⑥。
+const textEntryOwnerPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 
 // ⑥ 渲染层直调主进程的任务口 `nomi:tasks:run` 只有一扇门（2026-10-28）：src/workbench/api/taskApi.ts 的 runWorkbenchTaskByVendor。
 // 令牌路普查（scripts/spend-token-doors.mjs）按符号名数门，数不到 `desktop.tasks.run(...)` 这种成员调用：渲染层新文件直接调它，
@@ -1028,6 +1074,24 @@ export default tseslint.config(
     rules: { 'node-lock-removed/no-restricted-syntax': ['error', ...nodeLockRemovedSelectors] },
   },
   {
+    files: ['src/**/runner/**/*.{ts,tsx}', 'src/**/*Bridge.{ts,tsx}', 'src/**/*Receipt*.{ts,tsx}', 'src/**/*receipt*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { 'background-writeback': backgroundWritebackPlugin },
+    rules: { 'background-writeback/no-restricted-syntax': ['error', ...backgroundWritebackSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [...DIRECTOR_PROJECT_WRITERS, '**/*.test.{ts,tsx}', 'src/devlab/**'],
+    plugins: { 'director-project-write': directorProjectWritePlugin },
+    rules: { 'director-project-write/no-restricted-syntax': ['error', ...directorProjectWriteSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts', '**/*.test.{ts,tsx}'],
+    plugins: { 'director-project-replace': directorProjectReplacePlugin },
+    rules: { 'director-project-replace/no-restricted-syntax': ['error', ...directorProjectReplaceSelectors] },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/workbench/timeline/kernel/**'],
     plugins: { 'timeline-kernel-stamp': timelineStampPlugin },
@@ -1280,6 +1344,12 @@ export default tseslint.config(
     ignores: [...FOCUS_LOOKUP_TEST_FILES, ...Object.keys(FOCUS_BY_INPUT_IMPL_EXITS)],
     plugins: { 'focus-owner': focusOwnerPlugin },
     rules: { 'focus-owner/no-restricted-syntax': ['error', ...FOCUS_BY_INPUT_IMPL_SELECTORS] },
+  },
+  {
+    files: TEXT_ENTRY_FILES,
+    ignores: TEXT_ENTRY_IGNORES,
+    plugins: { 'text-entry-owner': textEntryOwnerPlugin },
+    rules: { 'text-entry-owner/no-restricted-syntax': ['error', ...TEXT_ENTRY_SELECTORS] },
   },
   {
     // 助手面板里读原始选区字段只经选区主人（见上面 ⑤b）。
@@ -1756,11 +1826,24 @@ export default tseslint.config(
     plugins: { 'pre-send-reason': preSendReasonPlugin },
     rules: { 'pre-send-reason/no-restricted-syntax': ['error', { selector: ':matches(ThrowStatement, ReturnStatement) > NewExpression[callee.name="Error"]', message: PRE_SEND_REASON_MESSAGE }] },
   },
+  {
+    files: ['electron/agentLane/**/*.{ts,mts}', 'electron/shared/agentLane/**/*.ts'],
+    ignores: ['**/*.test.{ts,mts}', 'electron/shared/agentLane/laneToolNextAction.ts'],
+    plugins: { 'undo-key': undoKeyPlugin },
+    rules: { 'undo-key/no-restricted-syntax': ['error', ...undoKeySelectors] },
+  },
+  {
+    files: ['electron/**/*.{ts,mts}'],
+    ignores: ['**/*.test.{ts,mts}'],
+    plugins: { 'failure-code': failureCodePlugin },
+    rules: { 'failure-code/no-restricted-syntax': ['error', { selector: 'CallExpression[callee.name="foreignFailureCode"] > Literal', message: '自己写的失败码直接写成字面量，让类型查它登记过、有中英两句话；foreignFailureCode 只收外面传来的值。' }] },
+  },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,
   ...modelFactsSingleSourceBlocks,
   ...testWaitBlocks,
   ...w2FoldedGuardBlocks,
+  ...oneHomeBlocks,
   prettier,
   {
     // B2-1（替代已退役的 check:mjs-parse）：拒绝 UTF-8 BOM（Node 遇 \uFEFF + #! 加载即 SyntaxError，ESLint 默认剥离 BOM，须显式开启，置于 prettier 之后防覆盖）。

@@ -67,11 +67,11 @@ describe('权限两档映射仓库合同', () => {
 
 describe('Enter 语义', () => {
   it('Enter 发送 · Shift+Enter 换行 · IME composition 期间不发送', () => {
-    expect(shouldSubmitComposer({ key: 'Enter', shiftKey: false, isComposing: false })).toBe(true)
-    expect(shouldSubmitComposer({ key: 'Enter', shiftKey: true, isComposing: false })).toBe(false)
+    expect(shouldSubmitComposer({ key: 'Enter', shiftKey: false, composing: false })).toBe(true)
+    expect(shouldSubmitComposer({ key: 'Enter', shiftKey: true, composing: false })).toBe(false)
     // 这一条是真坑：不判 isComposing 的话，中文选字时按 Enter 会把半截拼音发出去。
-    expect(shouldSubmitComposer({ key: 'Enter', shiftKey: false, isComposing: true })).toBe(false)
-    expect(shouldSubmitComposer({ key: 'a', shiftKey: false, isComposing: false })).toBe(false)
+    expect(shouldSubmitComposer({ key: 'Enter', shiftKey: false, composing: true })).toBe(false)
+    expect(shouldSubmitComposer({ key: 'a', shiftKey: false, composing: false })).toBe(false)
   })
 })
 

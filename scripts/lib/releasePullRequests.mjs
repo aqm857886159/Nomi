@@ -21,7 +21,7 @@ function query(repoRoot, text, cursor, number) {
   if (cursor) args.push('-f', `cursor=${cursor}`)
   if (number) args.push('-F', `number=${number}`)
   const json = execGhReadSync(args, {
-    cwd: repoRoot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: 'pipe', timeout: 60_000,
+    cwd: repoRoot, encoding: 'utf8', stdio: 'pipe', timeout: 60_000,
   })
   const { data, errors } = JSON.parse(json)
   if (errors?.length || !data?.repository) throw new Error(`无法读取 GitHub 请求：${errors?.[0]?.message ?? 'repository unavailable'}`)

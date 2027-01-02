@@ -41,7 +41,7 @@ import {
 } from './laneContracts.js';
 import { laneToolNextActionOf } from './laneToolNextAction.js';
 import { laneToolFailureOf, type LaneToolPublicFailure } from './laneToolFailureEnvelope.js';
-import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText, type LaneAssistantFault } from './laneAssistantFault.js';
+import { LANE_PICTURES_REFUSED_DIAGNOSTIC, laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText, type LaneAssistantFault } from './laneAssistantFault.js';
 
 const faultField = (fault: LaneAssistantFault | undefined): { fault?: LaneAssistantFault } => (fault ? { fault } : {});
 
@@ -398,6 +398,9 @@ export function projectLaneSnapshot(
     }
     if (message.role === 'assistant') {
       pushAssistantParts(message, entry.seq, false, runningToolCallIds, parts, toolIndexById, draftCards, entry.id, inputEntryId);
+      if (message.diagnostics?.some((diagnostic) => diagnostic.type === LANE_PICTURES_REFUSED_DIAGNOSTIC)) {
+        parts.push({ kind: 'pictures-unseen', reason: 'refused', sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: message.content.length + 1 });
+      }
       if (message.stopReason === 'error' && message.errorMessage) {
         // 文字先取上游失败的结构化载荷（主进程按这次调用的传输事实铸的，见 laneVendorFailureText）；
         // 没有才用 pi 的展示串。瞬时 / 故障两样事实照旧读 pi 的 errorMessage、溢出判据与输出截断诊断。
@@ -414,6 +417,9 @@ export function projectLaneSnapshot(
       continue;
     }
     if (message.role === 'toolResult') {
+      if (message.details && typeof message.details === 'object' && 'imageUnsupportedByModel' in message.details) {
+        parts.push({ kind: 'pictures-unseen', reason: 'unsupported', sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0 });
+      }
       collectDraftCardLinks(draftCards, message);
       // 正文与信封合并回同一次 toolCallId 的那一行（ACP ToolCall 一行语义，无双轨成对段）。
       const nextAction = laneToolNextActionOf(message.details);
