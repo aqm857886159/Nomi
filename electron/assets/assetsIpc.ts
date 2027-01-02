@@ -5,7 +5,7 @@ import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
-import { currentAutoSaveRevision, setAutoSavePrefs } from "./downloadPrefs";
+import { currentAutoSaveOffGeneration, setAutoSavePrefs } from "./downloadPrefs";
 import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset } from "./projectAssetStore";
@@ -336,10 +336,10 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   // 自动另存：生成完成时渲染层调这里，把生成物静默复制一份到用户目录（best-effort，关/失败不打断生成）。
   ipcMain.handle("nomi:assets:auto-save", async (event, payload) => {
     assertTrustedSender(event);
-    const revision = currentAutoSaveRevision();
+    const offGeneration = currentAutoSaveOffGeneration();
     const { autoSaveAssetToDisk } = await import("./autoSaveAsset");
     const p = (payload || {}) as { url?: unknown; suggestedName?: unknown };
-    return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""), revision);
+    return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""), offGeneration);
   });
   // 集中设置页「文件与保存」：读/写自动另存开关+目录、选目录。
   ipcMain.handle("nomi:settings:auto-save-get", async (event) => {
