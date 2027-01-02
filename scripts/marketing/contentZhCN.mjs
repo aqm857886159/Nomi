@@ -38,7 +38,7 @@ export const zhCN = {
     posterAlt: '黄昏山坡上，穿红裙子的小女孩抬头朝天上的巨船挥手',
     play: '看 2 分钟片子',
     filmMetaTitle: '第一版 · Nomi 2 分钟宣传片',
-    filmMetaDesc: '客户只给一句话：“拍小女孩向天上的客人挥手，一小时后要。”看 Nomi 从接活、写故事、拆镜头、锁角色、看报价、只改一镜到一键退回第一版，一个人把片子做完。',
+    filmMetaDesc: '客户只给一句话：“拍小女孩向天上的客人挥手，一小时后要。”看 Nomi 从接活、写故事、拆镜头、锁角色、看报价、只改一镜到退回第一版，一个人把片子做完。',
   },
   films: { title: '先看片子', body: '前面看怎么做的，后面看成片。' },
   stepLabels: { script: '剧本', storyboard: '分镜', reference: '画面', layer: '改图', sound: '声音', formats: '交片' },

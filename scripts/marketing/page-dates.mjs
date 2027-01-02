@@ -75,7 +75,7 @@ export function sourcePathsForRoute(route, repoRoot = root) {
     const slug = base.slice('/alternatives/'.length)
     return ['scripts/marketing/alternatives-page.mjs', `scripts/marketing/alternatives/${slug}.mjs`]
   }
-  if (base.startsWith('/watch/')) return ['scripts/marketing/watch-pages.mjs', 'scripts/marketing/watch-lessons.mjs']
+  if (base.startsWith('/watch/')) return ['scripts/marketing/watch-pages.mjs', 'scripts/marketing/watch-lessons.mjs', 'scripts/marketing/watch-first-cut.mjs']
   if (base === '/models') return ['scripts/marketing/library/models-pages.mjs', 'marketing/data/site-data.json', 'marketing/content/models']
   if (base === '/models/compare') return ['scripts/marketing/library/compare-page.mjs', 'marketing/content/benchmarks', 'marketing/data/site-data.json']
   if (base.startsWith('/models/')) {
