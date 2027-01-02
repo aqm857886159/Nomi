@@ -2,7 +2,8 @@ import { ipcMain } from "electron";
 import { assertTrustedUiSender } from "../../ipcSenderGuard";
 import fs from "node:fs";
 import path from "node:path";
-import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../../jsonFile";
+import { clearConfigReadFailure, recordConfigReadFailure, writeConfigFileAtomicAsync } from "../../configFileStore";
+import { readJsonFileAsync } from "../../jsonFile";
 import { projectDirById } from "../../projects/repository";
 import { workspaceNomiDir } from "../../workspace/workspacePaths";
 import { issueWindowProject } from "../../assets/windowProjectCapture";
@@ -38,9 +39,16 @@ export function registerBrowserPromptExtractionSettingsIpc(): void {
     const filePath = await browserPromptExtractionSettingsFile(project.binding.projectId);
     try {
       const parsed = await readJsonFileAsync(filePath, { retrySharingViolation: true });
-      return { ok: true, settings: normalizeSettingsPayload(parsed) };
+      const normalized = normalizeSettingsPayload(parsed);
+      clearConfigReadFailure(filePath);
+      return { ok: true, settings: normalized };
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { ok: true, settings: null };
+      recordConfigReadFailure(
+        filePath,
+        error instanceof SyntaxError ? "corrupt" : "unreadable",
+        error instanceof Error ? error.message : String(error),
+      );
       throw error;
     }
   });
@@ -52,7 +60,7 @@ export function registerBrowserPromptExtractionSettingsIpc(): void {
     const settings = normalizeSettingsPayload(payload?.settings);
     const filePath = await browserPromptExtractionSettingsFile(project.binding.projectId);
     project.assertCurrent();
-    await writeJsonFileAtomicAsync(filePath, settings);
+    await writeConfigFileAtomicAsync(filePath, settings);
     return { ok: true, settings };
   });
 }
