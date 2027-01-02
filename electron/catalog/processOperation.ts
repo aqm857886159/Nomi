@@ -154,15 +154,14 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
     // （包括网络中断）、首用合规拦截（AigcComplianceConfirmationRequired）等；旧判定只拦
     // exit≠0，这类被 taskStatusFromResponse 兜成 queued → 节点「仍在生成」空转到 20 分钟硬超时
     // （群用户报「扣了积分一直生成不出来」的 Nomi 侧根因）。describeDreaminaFailure 按输出签名给
-    // 人话指引（会员/首用授权/登录态/网络），其余原话透传。非会员静默失败（exit=1、输出全空）同样
-    // 落在这里（旧 case 的超集）。
+    // 明确的拒绝给对应指引，其他缺少回执的提交交给对账流程。非会员静默失败也同样缺少回执。
     const hasAnySignal = Boolean(
       normalized.submitId || normalized.genStatus || normalized.remoteUrls.length || normalized.localPaths.length,
     );
     if (!hasAnySignal) {
       const diagnostic = [ran.stdout, ran.stderr].join("\n");
       if (isLoginExpired(diagnostic) || isNotMaestroVip(diagnostic)) invalidateDreaminaConnection();
-      throw new Error(describeDreaminaFailure(ran.code, ran.stdout, ran.stderr));
+      throw new Error(describeDreaminaFailure(ran.code, ran.stdout, ran.stderr, input.stage));
     }
 
     // 本地下载文件导入项目素材 → nomi-local://；远端 URL 直接交给现有 buildProfileTaskResult 下载。

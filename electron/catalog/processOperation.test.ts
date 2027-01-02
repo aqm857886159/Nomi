@@ -58,9 +58,9 @@ import type { ProcessOperationInput } from "./processOperation";
 const writeAsset = vi.fn(async () => ({ data: { url: "nomi-local://asset/proj/assets/v.mp4" } }));
 const proc = (args: string[], appendDownloadDir = false) => ({ bin: "dreamina", parser: "dreamina-cli" as const, appendDownloadDir, args });
 // 进程类的结果只能写进项目（没项目号执行器直接拒，见文末），所以默认带项目号。
-const call = (args: string[], opts: { projectId?: string; appendDownloadDir?: boolean } = {}) =>
+const call = (args: string[], opts: { projectId?: string; appendDownloadDir?: boolean; stage?: ProcessOperationInput["stage"] } = {}) =>
   executeProcessOperation({ process: proc(args, opts.appendDownloadDir), context: {}, projectId: opts.projectId ?? "project", writeAsset,
-    identity: { vendorKey: "dreamina", taskKind: "text_to_video" } });
+    identity: { vendorKey: "dreamina", taskKind: "text_to_video" }, stage: opts.stage });
 
 beforeEach(() => {
   runDreaminaCli.mockReset();
@@ -256,18 +256,20 @@ describe("executeProcessOperation", () => {
 
   it("静默失败（exit≠0 + 输出全空，现役 CLI 非会员行为）→ 抛会员/网页授权两条原因，不甩 exit=1", async () => {
     runDreaminaCli.mockResolvedValue({ code: 1, stdout: "", stderr: "" });
-    await expect(call(["text2video", "--prompt=cat"])).rejects.toThrow(/会员.*授权|授权.*会员|开通即梦会员/);
+    await expect(call(["text2video", "--prompt=cat"], { stage: "create" })).rejects.toThrow(/会员.*授权|授权.*会员|开通即梦会员/);
   });
 
-  it("exit=0 的传输报错不能撤销登录，明确拒绝时才撤下渠道", async () => {
+  it("exit=0 的传输报错无受理回执，提交先核对，查询不撤销登录", async () => {
     runDreaminaCli.mockResolvedValueOnce({ code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 8 }), stderr: "" });
     await dreaminaStatus();
     expect(isDreaminaConnected()).toBe(true);
-    runDreaminaCli.mockResolvedValue({ code: 0, stdout: "", stderr: "authsdk: refresh failed: protocol transport: do request" });
-    await expect(call(["text2video", "--prompt=cat"])).rejects.toThrow(/网络|连接/);
+    const stderr = "authsdk: refresh failed: protocol transport: do request";
+    runDreaminaCli.mockResolvedValue({ code: 0, stdout: "", stderr });
+    await expect(call(["text2video", "--prompt=cat"], { stage: "create" })).rejects.toThrow("NOMI_ERR::submission-unknown::");
+    await expect(call(["query_result"], { stage: "query" })).rejects.toThrow(`即梦 CLI 调用失败：${stderr}`);
     expect(isDreaminaConnected()).toBe(true);
-    runDreaminaCli.mockResolvedValue({ code: 0, stdout: "", stderr: "please login first" });
-    await expect(call(["text2video", "--prompt=cat"])).rejects.toThrow(/登录/);
+    runDreaminaCli.mockResolvedValue({ code: 0, stdout: "", stderr: "未检测到有效登录态，请先执行 dreamina login" });
+    await expect(call(["text2video", "--prompt=cat"], { stage: "create" })).rejects.toThrow(/^即梦登录态失效或未登录/);
     expect(isDreaminaConnected()).toBe(false);
   });
 
