@@ -7,10 +7,10 @@
 //   ③ 回合内改口——同一个回合里两次模型请求看到不同的技能集/语言，模型自相矛盾。
 // 对偶的那一条同样要钉：**没变就不许重算**，否则每个回合都要付一次 pi 的 ESM 渲染。
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { tmpdir } from 'node:os';
 import { test } from 'node:test';
+import { makeTempDirAsync } from '../../scripts/_test-temp.mjs';
 import { createLaneSkillIndexSource, laneSkillUnlockReason } from '../../electron/agentLane/laneSkillCatalog.mjs';
 import { createLaneCodingPaths } from '../../electron/agentLane/laneCodingPaths.mjs';
 import { createLaneCodingTools, loadPiCodingToolFactories } from '../../electron/agentLane/laneCodingTools.mjs';
@@ -32,7 +32,7 @@ async function landSkill(root: string, name: string, extra: { scripts?: boolean;
 }
 
 async function skillsRoot(t: { after(fn: () => unknown): void }): Promise<string> {
-  const root = await mkdtemp(path.join(tmpdir(), 'nomi-live-skills-'));
+  const root = await makeTempDirAsync('nomi-live-skills-');
   t.after(() => rm(root, { recursive: true, force: true }));
   return root;
 }
@@ -101,7 +101,7 @@ test('索引源：第一个技能是半路导入的，渲染器那时才加载�
 
 test('可信读根跟着索引源走：根变了，pin 过的那份不许留着', async (t) => {
   const root = await skillsRoot(t);
-  const project = await mkdtemp(path.join(tmpdir(), 'nomi-live-project-'));
+  const project = await makeTempDirAsync('nomi-live-project-');
   t.after(() => rm(project, { recursive: true, force: true }));
   await landSkill(root, 'alpha');
   await landSkill(root, 'beta');
@@ -123,9 +123,9 @@ test('可信读根跟着索引源走：根变了，pin 过的那份不许留着'
 
 test('根的集合是活的，但已经认下的那个根不许被重新解析成别处', async (t) => {
   const root = await skillsRoot(t);
-  const project = await mkdtemp(path.join(tmpdir(), 'nomi-live-project-'));
+  const project = await makeTempDirAsync('nomi-live-project-');
   t.after(() => rm(project, { recursive: true, force: true }));
-  const outside = await mkdtemp(path.join(tmpdir(), 'nomi-live-outside-'));
+  const outside = await makeTempDirAsync('nomi-live-outside-');
   t.after(() => rm(outside, { recursive: true, force: true }));
   await writeFile(path.join(outside, 'secret.txt'), '不该被读到');
   await landSkill(root, 'alpha');
@@ -147,7 +147,7 @@ test('根的集合是活的，但已经认下的那个根不许被重新解析�
 
 test('原生装配：技能给函数时，会话中途导入的技能下一个回合既进索引也读得到', async (t) => {
   const fixture = await createLaneFixture(t, []);
-  const settingsRoot = await mkdtemp(path.join(tmpdir(), 'nomi-live-settings-'));
+  const settingsRoot = await makeTempDirAsync('nomi-live-settings-');
   t.after(() => rm(settingsRoot, { recursive: true, force: true }));
   const root = path.join(settingsRoot, 'skills');
   await mkdir(root, { recursive: true });
@@ -174,7 +174,7 @@ test('原生装配：技能给函数时，会话中途导入的技能下一个�
 
 test('内置、用户自装、带脚本三种技能：开场白只含逻辑位置，按该位置读正文与脚本并解锁 coding 均正常', async (t) => {
   const fixture = await createLaneFixture(t, []);
-  const settingsRoot = await mkdtemp(path.join(tmpdir(), 'nomi-live-three-kinds-'));
+  const settingsRoot = await makeTempDirAsync('nomi-live-three-kinds-');
   t.after(() => rm(settingsRoot, { recursive: true, force: true }));
   const builtinRoot = path.join(settingsRoot, 'builtin-skills');
   const userRoot = path.join(settingsRoot, 'skills');
@@ -213,7 +213,7 @@ test('内置、用户自装、带脚本三种技能：开场白只含逻辑位�
 });
 
 test('带脚本技能（路径含 Application Support 空格）在 bash 里按 skill:// 跑得动：未引号/单引号/双引号全对，输出与报错不漏真路径', async (t) => {
-  const base = await mkdtemp(path.join(tmpdir(), 'nomi-live-script-run-'));
+  const base = await makeTempDirAsync('nomi-live-script-run-');
   t.after(() => rm(base, { recursive: true, force: true }));
   const projectDir = path.join(base, 'project');
   const outsideDir = path.join(base, 'outside');

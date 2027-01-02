@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { makeTempDirAsync } from '../../scripts/_test-temp.mjs';
 import { createLaneCodingTools, loadPiCodingToolFactories } from '../../electron/agentLane/laneCodingTools.mjs';
 import { redactSkillLocationsInText, rewriteSkillLocationsInShellCommand } from '../../electron/shared/skillKey.js';
 
@@ -158,7 +159,7 @@ test('logical skill:// handles resolve safely for read while preserving write, t
 });
 
 test('truncated bash output does not leak host temp file paths into model-visible results', async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), 'nomi-bash-trunc-'));
+  const root = await makeTempDirAsync('nomi-bash-trunc-');
   t.after(() => rm(root, { recursive: true, force: true }));
   const tools = await createLaneCodingTools({
     projectDir: root,
@@ -235,7 +236,7 @@ test('Windows PowerShell command rewriting and output redaction handle spaces, q
   assert.match(scrubbed, /URL: skill:\/\/spaced\/scripts\/helper\.mjs:3:1/);
 
   // Integration check through createLaneCodingTools(platform: 'win32') powershell tool.
-  const root = await mkdtemp(path.join(tmpdir(), 'nomi-ps-skill-'));
+  const root = await makeTempDirAsync('nomi-ps-skill-');
   t.after(() => rm(root, { recursive: true, force: true }));
   const projectDir = path.join(root, 'project');
   const skillDir = path.join(root, 'Application Support', 'Nomi', 'skills', 'ps-skill');
