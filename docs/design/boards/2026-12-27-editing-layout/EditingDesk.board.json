@@ -179,6 +179,14 @@
       "element": "right.head"
     },
     {
+      "place": "设计实验室 editing 屏：点两镜之间的接缝，右边出转场",
+      "files": [
+        "src/devlab/designLab/editing/states/01-transition-picker.tsx"
+      ],
+      "board": "EditingDesk",
+      "element": "right.head"
+    },
+    {
       "place": "设计实验室 editing 屏：片库平时与悬停出加号",
       "files": [
         "src/devlab/designLab/editing/states/06-editing-library-add.tsx"

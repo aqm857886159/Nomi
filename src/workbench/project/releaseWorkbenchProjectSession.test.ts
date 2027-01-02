@@ -54,6 +54,7 @@ describe('releaseWorkbenchProjectRuntimeState', () => {
       activeStoryboardId: 'storyboard-a',
       timeline: withTimelineView(createDefaultTimeline(), { playheadFrame: 24 }),
       selectedTimelineClipIds: ['clip1'],
+      selectedTimelineSeam: { fromClipId: 'clip1', toClipId: 'clip2' },
       timelineHistory: createTimelineHistory(),
     })
     useWorkbenchStore.getState().captureTimelineUndo()
@@ -77,6 +78,7 @@ describe('releaseWorkbenchProjectRuntimeState', () => {
     expect(canvas.addNode).toBe(addNode)
 
     const workbench = useWorkbenchStore.getState()
+    expect(workbench.selectedTimelineSeam).toBeNull()
     expect(workbench.storyboardDesignsByDocumentId).toEqual({})
     expect(workbench.storyboardDesignsByDocumentId).toEqual({})
     expect(workbench.activeStoryboardId).toBeNull()

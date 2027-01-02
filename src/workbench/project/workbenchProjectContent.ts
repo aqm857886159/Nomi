@@ -60,7 +60,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, storyboardFollow: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
     timelineVersionsOpen: { none: '正在看的那一版是从盘上的历史版本读出来的，它用着的文件已经记在 useTimelineVersionStore.files' },
-    selectedTimelineClipIds: UI_STATE, timelineSnapGuide: UI_STATE, timelineTrimFrame: UI_STATE, timelineCaptionRowsHeld: UI_STATE, timelineSplitMode: UI_STATE,
+    selectedTimelineClipIds: UI_STATE, selectedTimelineSeam: UI_STATE, timelineSnapGuide: UI_STATE, timelineTrimFrame: UI_STATE, timelineCaptionRowsHeld: UI_STATE, timelineSplitMode: UI_STATE,
     editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingSourceOpenedNow: UI_STATE, editingLegacyCustom: UI_STATE, previewAssetKinds: UI_STATE,
   },
   sessionFrameStore: {

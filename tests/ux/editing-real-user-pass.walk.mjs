@@ -352,10 +352,11 @@ try {
   await snap('04-inspector-clip')
   note('改属性', '点哪一镜右边就是哪一镜，不用去别处找；音量是百分比，淡入淡出是秒，读得懂。')
 
-  // ══ 第 6 步：属性面板不再保留旧「转场」组，直接在第 2、3 镜接缝上加叠化 ═══════════════
-  check('属性面板不再出现旧「转场 · 入/出」组', (await fields.locator('[data-inspector-transition]').count()) === 0)
+  // ══ 第 6 步：转场只在接缝上改，直接在第 2、3 镜接缝上加叠化 ═══════════════
   const secondSeam = timelinePanel.locator('[data-timeline-seam="add"]').first()
   await chooseDissolve(secondSeam, '选中第 2 镜时直接点第 2、3 镜接缝打开右侧转场视图', 1)
+  await expect(picker.locator('[data-seam-transition-option]')).toHaveCount(3)
+  check('点接缝，右边换成接缝视图：直接切 / 叠化 / 闪黑三选一，叠化已选中', true)
   await expect.poll(async () => (await persisted()).transitions?.length ?? 0,
     { message: '第 2、3 镜之间没有真的加上转场', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const savedTransitions = (await persisted()).transitions
