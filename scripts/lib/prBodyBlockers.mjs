@@ -450,6 +450,13 @@ export function runBodyBlockers({
   const infoLines = []
   if (selfWrittenGrowth > 0) infoLines.push(`ℹ 自写登记范围净增 +${selfWrittenGrowth} 行（仅供参考，登记表由 check:self-written 守，不拦正文）`)
   if (newDependencyNames.length > 0) infoLines.push(`ℹ 新引进依赖：${newDependencyNames.join('、')}（仅供参考，不拦正文）`)
+  const modifiedLabTiles = (files ?? [])
+    .filter((f) => f && f.status !== 'A' && f.status !== 'added')
+    .map((f) => /^src\/devlab\/designLab\/.*\/__snapshots__\/([^/]+)\.snap$/i.exec(String(f.path ?? '').replaceAll('\\', '/'))?.[1] ?? null)
+    .filter(Boolean)
+  if (modifiedLabTiles.length > 0) {
+    infoLines.push(`ℹ 改了 ${modifiedLabTiles.length} 格批过的样子：${modifiedLabTiles.slice(0, 3).join('、')}`)
+  }
 
   const hasHardFailure = (!review.ok && !review.waitingForReview) || (!commentVeto.ok && !commentVeto.waitingForReview) || !secrets.ok
   const ok = review.ok && commentVeto.ok && secrets.ok

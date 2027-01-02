@@ -8,42 +8,87 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { PR_BODY_CHECK_NAME, PR_BODY_RUNNER_JOB_NAME, prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
-import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
+import { PR_BODY_RUNNER_JOB_NAME, isPrBodyCheckEntry, prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
+import { execGhReadSync, execGhWriteSync, isTransientGitFetchError, retryTransientSync } from './lib/transientRetry.mjs'
 import { changesBetween, judgeGreen, touchesCode, trialMerge } from './stale-green.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SHA_RE = /^[0-9a-f]{40,64}$/i
 const HEAD_ARG_RE = /^[0-9a-f]{7,64}$/i
+const ACTIONS_RUN_ID_RE = /\/actions\/runs\/(\d+)(?:\/|$)/
 export const PR_VIEW_FIELDS = 'baseRefName,headRefOid,isDraft,state,statusCheckRollup'
 export const PR_LIST_FIELDS = 'number,baseRefName,createdAt,headRefOid,isDraft,statusCheckRollup'
 const QUIET_MS = 4 * 3600_000
-const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+const defaultGit = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
-/** 最新一轮有没有红（PR Body 不算）。同一个工作流只看最后那一轮：转正式时取消的旧一轮不算数。 */
-function round(checks) {
-  const run = (check) => Number(/\/runs\/(\d+)/.exec(check.detailsUrl ?? '')?.[1] ?? 0)
+/**
+ * 最新一轮有没有红（PR Body 不算）。同一个工作流只看最后那一轮：转正式时取消的旧一轮不算数。
+ * 轮号只认 `/actions/runs/<轮号>`；Checks API 写入的 `/runs/<格子号>` 等取不到轮号的条目不参与「哪轮最新」，
+ * 防止格子号大于轮号时把同一 workflowName 下真正的失败作业滤掉。
+ */
+export function round(checks) {
+  const runOf = (check) => {
+    const match = ACTIONS_RUN_ID_RE.exec(check?.detailsUrl ?? '')
+    return match ? BigInt(match[1]) : null
+  }
   const latest = new Map()
-  for (const check of checks) latest.set(check.workflowName, Math.max(latest.get(check.workflowName) ?? 0, run(check)))
-  const now = checks.filter((check) => run(check) === latest.get(check.workflowName) && check.name !== PR_BODY_CHECK_NAME && check.name !== PR_BODY_RUNNER_JOB_NAME)
+  for (const check of checks ?? []) {
+    const r = runOf(check)
+    if (r === null) continue
+    const prev = latest.get(check.workflowName)
+    if (prev === undefined || r > prev) latest.set(check.workflowName, r)
+  }
+  const now = (checks ?? []).filter((check) => {
+    if (!check || isPrBodyCheckEntry(check) || check.name === PR_BODY_RUNNER_JOB_NAME) return false
+    const r = runOf(check)
+    return r === null || r === latest.get(check.workflowName)
+  })
   return {
     red: now.some((check) => ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'].includes(check.conclusion || check.state)),
     running: now.some((check) => (check.status && check.status !== 'COMPLETED') || check.state === 'PENDING'),
   }
 }
 
-/** 本机 git 里问的两件事：一份请求自己改了什么、上了哪几把锁；它最后一次提交在什么时候。 */
-function looker(cwd) {
-  const fetched = new Set()
-  const need = (sha) => {
-    if (fetched.has(sha)) return
-    git(cwd, 'fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main', sha)
-    fetched.add(sha)
+/**
+ * 本机 git 里问的两件事：一份请求自己改了什么、上了哪几把锁；它最后一次提交在什么时候。
+ * 用到的提交一次取齐（本机已有的不再取），拉取走仓里统一的 transientRetry（认 git 瞬断并重试）。
+ */
+export function looker(cwd, { execGit = defaultGit, retryOptions = {} } = {}) {
+  const known = new Set()
+  let mainFetched = false
+  const hasCommit = (sha) => {
+    if (known.has(sha)) return true
+    try {
+      execGit(cwd, ['cat-file', '-e', `${sha}^{commit}`])
+      known.add(sha)
+      return true
+    } catch {
+      return false
+    }
   }
+  const prefetch = (shas = []) => {
+    const missing = []
+    for (const sha of new Set(shas)) {
+      if (sha && !hasCommit(sha)) missing.push(sha)
+    }
+    const refs = mainFetched ? missing : ['+refs/heads/main:refs/remotes/origin/main', ...missing]
+    if (refs.length === 0) return
+    retryTransientSync(
+      () => execGit(cwd, ['fetch', '-q', '--no-tags', 'origin', ...refs]),
+      { retryTimeouts: true, isTransient: isTransientGitFetchError, ...retryOptions },
+    )
+    mainFetched = true
+    for (const sha of missing) known.add(sha)
+  }
+  const need = (sha) => prefetch([sha])
   return {
-    changes: (head) => { need(head); return changesBetween(cwd, git(cwd, 'merge-base', 'origin/main', head), head) },
-    committedAt: (head) => { need(head); return Date.parse(git(cwd, 'show', '-s', '--format=%cI', head)) },
-    contains: (head, other) => { need(head); need(other); try { git(cwd, 'merge-base', '--is-ancestor', other, head); return true } catch (error) { if (error.status === 1) return false; throw error } },
+    prefetch,
+    changes: (head) => { need(head); return changesBetween(cwd, execGit(cwd, ['merge-base', 'origin/main', head]), head) },
+    committedAt: (head) => { need(head); return Date.parse(execGit(cwd, ['show', '-s', '--format=%cI', head])) },
+    contains: (head, other) => {
+      prefetch([head, other])
+      try { execGit(cwd, ['merge-base', '--is-ancestor', other, head]); return true } catch (error) { if (error.status === 1) return false; throw error }
+    },
   }
 }
 
@@ -52,16 +97,22 @@ function looker(cwd) {
  * （2027-01-01 一晚三次：只有一台机器知道要让，另一台自己合了进去）。返回要等的原因，不用等是空字串。
  * 有冲突不算放行：作者正要并主线，这时候放别的进去，他又白并一次。开了四小时没新提交、也没在跑的不再让。
  */
-export function yieldReason({ pr, head, open, changes, committedAt, contains, now = Date.now() }) {
+export function yieldReason({ pr, head, open, changes, committedAt, contains, prefetch, now = Date.now() }) {
+  prefetch?.([head])
   const own = changes(head)
   if (!touchesCode(own)) return ''
   const self = open.find((item) => String(item.number) === pr)
+  const candidates = []
   for (const other of [...open].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     if (String(other.number) === pr || other.isDraft || other.baseRefName !== 'main') continue
     // 两份都上锁时先开的先走，不互相等。
     if (own.locks.length && self && self.createdAt.localeCompare(other.createdAt) < 0) continue
     const { red, running } = round(other.statusCheckRollup ?? [])
     if (red) continue
+    candidates.push({ other, running })
+  }
+  if (candidates.length > 0) prefetch?.(candidates.map(({ other }) => other.headRefOid))
+  for (const { other, running } of candidates) {
     const { locks } = changes(other.headRefOid)
     if (!locks.length || contains(head, other.headRefOid)) continue
     if (!running && now - Math.max(Date.parse(other.createdAt), committedAt(other.headRefOid)) > QUIET_MS) continue
@@ -77,6 +128,13 @@ function errorTextOf(error) {
     .filter((part) => part !== undefined && part !== null)
     .map((part) => (Buffer.isBuffer(part) ? part.toString('utf8') : String(part)))
     .join('\n')
+}
+
+function formatErrorSummary(error) {
+  const lines = errorTextOf(error).split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (lines.length === 0) return String(error)
+  if (lines.length === 1) return lines[0]
+  return `${lines[0]} | ${lines.at(-1)}`
 }
 
 /** 严格解析 CLI 参数：只允许 <PR 号>、[--head <sha>]、[--repo owner/name]、[--dry-run]，拒绝危险合并参数。 */
@@ -138,7 +196,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     prView = JSON.parse(raw)
     if (!prView || typeof prView !== 'object') throw new Error('gh pr view 返回非对象 JSON')
   } catch (error) {
-    err(`✖ 读取 PR #${pr} 信息失败：${errorTextOf(error).split('\n')[0]}`)
+    err(`✖ 读取 PR #${pr} 信息失败：${formatErrorSummary(error)}`)
     return 1
   }
 
@@ -180,7 +238,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
         return 4
       }
     } catch (error) {
-      err(`✖ PR #${pr} 没查成要不要给别人让道：${errorTextOf(error).split('\n')[0]}`)
+      err(`✖ PR #${pr} 没查成要不要给别人让道：${formatErrorSummary(error)}`)
       return 1
     }
   }
@@ -194,7 +252,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
       return 1
     }
   } catch (error) {
-    err(`✖ PR #${pr} 没查成它能不能合：${errorTextOf(error).split('\n')[0]}`)
+    err(`✖ PR #${pr} 没查成它能不能合：${formatErrorSummary(error)}`)
     return 1
   }
 
@@ -207,7 +265,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   try {
     execWrite(args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
   } catch (error) {
-    err(`✖ PR #${pr} 合并失败：${errorTextOf(error).split('\n').find((line) => line.trim()) || String(error)}`)
+    err(`✖ PR #${pr} 合并失败：${formatErrorSummary(error)}`)
     return 1
   }
   log(`✅ PR #${pr} 已合并（精确提交 ${headSha}）`)

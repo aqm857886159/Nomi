@@ -22,7 +22,7 @@ const ACTIONS_RUN_PATH_RE = /^\/([^/]+\/[^/]+)\/actions\/runs\/([1-9]\d*)(?:\/|$
 
 const checkTimestamp = (value) => {
   const ms = Date.parse(value ?? '')
-  return Number.isFinite(ms) ? ms : 0
+  return Number.isFinite(ms) && ms > 0 ? ms : 0
 }
 
 /** 识别 Quality Gate 工作流的聚合 job（不接受 StatusContext 或其他工作流同名检查）。 */

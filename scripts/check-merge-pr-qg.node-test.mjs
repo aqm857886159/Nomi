@@ -116,6 +116,23 @@ test('Quality Gate 为 NEUTRAL / CANCELLED / TIMED_OUT / FAILURE / 缺失 → �
   ]
   assert.equal(verifyChecksGreen(untimed).ok, false)
 
+  // 程序经 Checks API 写的 PR Body 挂到 Quality Gate / Desktop Preview 名下（detailsUrl 为 /runs/<格子号>）：
+  // 绿时放行且不污染 Quality Gate；queued 等签时仍阻断
+  for (const driftedWorkflow of ['Quality Gate', 'Desktop Preview']) {
+    const greenWithDriftedPrBody = [
+      check('Quality Gate', 'Quality Gate', 100, 'SUCCESS'),
+      { __typename: 'CheckRun', name: 'PR Body', workflowName: driftedWorkflow, status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2027-01-02T13:38:46Z', completedAt: '2027-01-02T13:38:46Z', detailsUrl: 'https://github.com/o/r/runs/165079245506' },
+    ]
+    assert.equal(verifyChecksGreen(greenWithDriftedPrBody).ok, true, driftedWorkflow)
+    const waitingWithDriftedPrBody = [
+      check('Quality Gate', 'Quality Gate', 100, 'SUCCESS'),
+      { __typename: 'CheckRun', name: 'PR Body', workflowName: driftedWorkflow, status: 'QUEUED', conclusion: '', startedAt: '2027-01-02T13:38:46Z', completedAt: '0001-01-01T00:00:00Z', detailsUrl: 'https://github.com/o/r/runs/165079245506' },
+    ]
+    const vWait = verifyChecksGreen(waitingWithDriftedPrBody)
+    assert.equal(vWait.ok, false, driftedWorkflow)
+    assert.ok(vWait.pending.includes('PR Body / PR Body'), driftedWorkflow)
+  }
+
   // name 为 'Quality Gate / Quality Gate' 的形式也能识别并按严格规则裁决
   assert.equal(verifyChecksGreen([
     { __typename: 'CheckRun', workflowName: 'Quality Gate', name: 'Quality Gate / Quality Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-25T07:05:39Z' },

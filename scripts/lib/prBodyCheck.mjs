@@ -20,14 +20,20 @@ const GH_TIMEOUT_MS = 20_000
 
 const time = (value) => {
   const ms = Date.parse(value ?? '')
-  return Number.isFinite(ms) ? ms : 0
+  return Number.isFinite(ms) && ms > 0 ? ms : 0
 }
 
-/** 与 `prBodyCheckVerdict` 共用同一份过滤条件，兼容 workflowName 为空或为 PR Body 的 CheckRun。 */
+const appSlugOf = (entry) => entry?.app?.slug ?? entry?.appSlug ?? null
+
+/**
+ * 与 `prBodyCheckVerdict` 共用同一份过滤条件：只认检查名（加能拿到 app 时认 `github-actions`）。
+ * 不看 `workflowName`：GitHub 会把 `GITHUB_TOKEN` 经 Checks API 写的 CheckRun 挂到同一提交上任意工作流名下
+ * （真数据里同为程序写的「Bottom Line Route」分别挂在 Quality Gate / PR Body / Desktop Preview 下）。
+ */
 export const isPrBodyCheckEntry = (entry) => Boolean(entry)
   && entry.__typename !== 'StatusContext'
   && entry.name === PR_BODY_CHECK_NAME
-  && (!entry.workflowName || entry.workflowName === PR_BODY_WORKFLOW_NAME)
+  && (appSlugOf(entry) === null || appSlugOf(entry) === 'github-actions')
 
 /**
  * @param {unknown[]} rollup `gh pr view --json statusCheckRollup` 的 statusCheckRollup（PR 当前 head 上的全部检查）
@@ -100,13 +106,14 @@ export function reportPrBodyCheckRun({
   const post = (payload) => execWrite(['api', '-X', 'POST', `repos/${repoSlug}/check-runs`, '--input', '-'], JSON.stringify(payload))
   const patch = (id, payload) => execWrite(['api', '-X', 'PATCH', `repos/${repoSlug}/check-runs/${id}`, '--input', '-'], JSON.stringify(payload))
 
+  const startedAt = now()
   if (outcome === 'waiting' || outcome === 'draft') {
     if (openRuns.length > 0) {
       const latest = openRuns.at(-1)
       patch(latest.id, { status: 'queued', output })
       return { action: 'patched', id: latest.id, status: 'queued', conclusion: null }
     }
-    post({ name: PR_BODY_CHECK_NAME, head_sha: sha, status: 'queued', output })
+    post({ name: PR_BODY_CHECK_NAME, head_sha: sha, status: 'queued', started_at: startedAt, output })
     return { action: 'created', status: 'queued', conclusion: null }
   }
 
@@ -118,6 +125,6 @@ export function reportPrBodyCheckRun({
     }
     return { action: 'patched', ids: openRuns.map((r) => r.id), status: 'completed', conclusion }
   }
-  post({ name: PR_BODY_CHECK_NAME, head_sha: sha, status: 'completed', conclusion, completed_at: completedAt, output })
+  post({ name: PR_BODY_CHECK_NAME, head_sha: sha, status: 'completed', conclusion, started_at: startedAt, completed_at: completedAt, output })
   return { action: 'created', status: 'completed', conclusion }
 }

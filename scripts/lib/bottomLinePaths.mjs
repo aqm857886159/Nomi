@@ -91,9 +91,9 @@ export const PERMISSION_FILES = Object.freeze([
 export const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
   /^\.mergify\.yml$/i,
   /^\.github\/workflows\/(?:bottom-line-route|pr-body|pr-veto)\.yml$/i,
-  /^scripts\/(?:check-pr-judgement|pr-body-criteria|merge-pr)\.mjs$/i,
+  /^scripts\/(?:check-pr-judgement|pr-body-criteria|merge-pr|stale-green)\.mjs$/i,
   /^scripts\/ci\/bottomLineRoute\.mjs$/i,
-  /^scripts\/lib\/(?:bottomLinePaths|mergifyQueue|prBody|prBodyBlockers|prBodyCheck|prEvidenceInputs)\.mjs$/i,
+  /^scripts\/lib\/(?:bottomLinePaths|mergifyQueue|prBody|prBodyBlockers|prBodyCheck|prChanges|prEvidenceInputs|statusCheckRollup)\.mjs$/i,
 ])
 
 export const BOTTOM_LINE_RULES = Object.freeze([

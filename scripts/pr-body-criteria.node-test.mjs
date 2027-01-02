@@ -168,7 +168,7 @@ test('目录优先底线分类（只留四类底线，收窄放行权限，去�
     assert.equal(isNonProductReviewPath(nonBottomLineFile), true, `${nonBottomLineFile} 属于非底线别处`)
   }
 
-  // 6) 「放行权限」只圈真放行/合入门岗代码，不再把只改 CI 测试流水线或辅助脚本的 PR 圈进来
+  // 6) 「放行权限」只圈真放行/合入门岗代码，不再把只改 CI 测试流水线或开单脚本的 PR 圈进来
   for (const govFile of [
     '.github/workflows/pr-body.yml',
     '.github/workflows/pr-veto.yml',
@@ -177,8 +177,11 @@ test('目录优先底线分类（只留四类底线，收窄放行权限，去�
     'scripts/lib/prBodyBlockers.mjs',
     'scripts/lib/bottomLinePaths.mjs',
     'scripts/lib/prBodyCheck.mjs',
+    'scripts/lib/prChanges.mjs',
     'scripts/lib/prEvidenceInputs.mjs',
+    'scripts/lib/statusCheckRollup.mjs',
     'scripts/merge-pr.mjs',
+    'scripts/stale-green.mjs',
   ]) {
     const bl = classifyBottomLine([{ path: govFile, status: 'M' }])
     assert.equal(bl.hit, true, `${govFile} should hit permission`)
@@ -191,11 +194,26 @@ test('目录优先底线分类（只留四类底线，收窄放行权限，去�
     '.github/workflows/quality-gate.yml',
     'scripts/pr-open.mjs',
     'scripts/check-board-parity.mjs',
-    'scripts/stale-green.mjs',
     'scripts/pr-body-criteria.node-test.mjs',
   ]) {
     assert.equal(classifyBottomLine([{ path: nonGateScript, status: 'M' }]).hit, false, `${nonGateScript} 不应被放行权限误圈`)
   }
+
+  // 改了已有样张格时，由机器数出来展示一行「ℹ 改了 N 格批过的样子：<前三格的名字>」，只显示不拦人；新增格不计入
+  const snapRes = evaluatePrBody({
+    body: FIVE_LINE,
+    files: [
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-01.snap', status: 'M' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-02.snap', status: 'M' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-03.snap', status: 'D' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-04.snap', status: 'M' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-new.snap', status: 'A' },
+    ],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  })
+  assert.equal(snapRes.blocked, false)
+  assert.ok(snapRes.lines.includes('ℹ 改了 4 格批过的样子：frame-01、frame-02、frame-03'), snapRes.lines.join('\n'))
 
   // 7) 算不了提交历史时合并档 fail-closed（报红）
   const unknown = evaluatePrBody({
