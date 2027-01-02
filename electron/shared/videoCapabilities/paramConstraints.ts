@@ -145,11 +145,11 @@ export function modeDurationRange(mode: ArchetypeMode): ParamRange | null {
 }
 
 /**
- * 「自动」档按最长时长估：这组方式里键为 `key` 的数字控件，声明的 `autoValue` 正是 `value`（时长 -1）时，
+ * 「自动」档按最长时长估：这组方式里键为 `key` 的数字控件，声明的 `autoValue` 正是 `value`（时长 -1 或字符串 "auto"）时，
  * 返回它们 `max` 里最大的那个——估价按它给上限「≤」。不是自动档、或没声明 max → undefined。
  */
 export function autoTierCeiling(modes: readonly Pick<ArchetypeMode, "params">[], key: string, value: unknown): number | undefined {
-  const wanted = admitNumber(value);
+  const wanted = value === "auto" ? value : admitNumber(value);
   if (wanted === undefined) return undefined;
   const ceilings = modes.flatMap((mode) => mode.params)
     .filter((control) => control.key === key && control.type === "number" && Object.is(control.autoValue, wanted))

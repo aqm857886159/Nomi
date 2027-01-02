@@ -102,6 +102,7 @@ describe("paramConstraints · 「自动」档", () => {
   it("prices the auto tier at the longest declared seconds; no auto tier means no ceiling", () => {
     expect(autoTierCeiling([{ params: [duration] }, { params: [{ ...duration, max: 15 }] }], "duration", -1)).toBe(30);
     expect(autoTierCeiling([{ params: [duration] }], "duration", "-1")).toBe(30);
+    expect(autoTierCeiling([{ params: [durationInSeconds(4, 30, 10, "auto")] }], "duration", "auto")).toBe(30);
     expect(autoTierCeiling([{ params: [duration] }], "duration", 5)).toBeUndefined();
     expect(autoTierCeiling([{ params: [plain] }], "duration", -1)).toBeUndefined();
   });
