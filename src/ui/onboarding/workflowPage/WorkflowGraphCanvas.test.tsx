@@ -451,7 +451,15 @@ describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
     expect(unsaved()).toBe(false)
   })
 
-  it.each(['back', 'close', 'escape', 'backend'])('guards %s until discard', async (action) => {
+  it('keeps only the top-right close button in the header (no duplicate left back button)', () => {
+    renderCatalog(true, draft)
+    const headerButtons = [...document.querySelectorAll('header button')]
+    expect(headerButtons).toHaveLength(1)
+    expect(headerButtons[0]?.getAttribute('aria-label')).toBe(i18n.t('comfyuiWorkflowPage.close'))
+    expect(headerButtons[0]?.getAttribute('title')).toBe(i18n.t('comfyuiWorkflowPage.close'))
+  })
+
+  it.each(['close', 'escape', 'backend'])('guards %s until discard', async (action) => {
     const onClose = vi.fn()
     renderCatalog(true, draft, { onClose })
     rename('draft')
@@ -461,7 +469,7 @@ describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
       } else if (action === 'backend') {
         click(element('[data-backend-key="remote"] button'))
       } else {
-        click(element(action === 'back' ? 'header button' : 'header button[aria-label]'))
+        click(element('header button[aria-label]'))
       }
     }
     leave()

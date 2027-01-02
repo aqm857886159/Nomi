@@ -66,6 +66,19 @@ describe('outliner shows a crowd group as one folded row', () => {
     expect(html).toContain('>G<')
     expect(html).not.toContain('>M 1<')
   })
+
+  it.each(languages)('%s: group fold arrow button exposes hover title, aria-label, and aria-expanded', async (lng, dict) => {
+    const { render } = await directorRenderer(lng, dict)
+    const store = createDirectorStore({ defaultSceneName: 'S1' })
+    store.getState().batchCreateCrowd(crowdSpec)
+    const html = render(tab(store))
+    const outliner = dict.outliner as Record<string, string>
+    expect(outliner.expandGroup).toBeTruthy()
+    expect(outliner.collapseGroup).toBeTruthy()
+    expect(html).toContain(`aria-label="${outliner.expandGroup}"`)
+    expect(html).toContain(`title="${outliner.expandGroup}"`)
+    expect(html).toContain('aria-expanded="false"')
+  })
 })
 
 describe('outliner keeps the selection visible (every fold state)', () => {
