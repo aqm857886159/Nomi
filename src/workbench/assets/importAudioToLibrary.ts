@@ -1,3 +1,4 @@
+import type { MediaImportRejection } from '../../../electron/shared/contracts/mediaImportPolicy'
 // 剪辑片库的图、视频和音频，以及画布素材库的音频，只写入当前项目，不创建画布节点。
 import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
 import { importWorkbenchLocalAssetFile, LocalFileReselectionRequired, type WorkbenchAssetDto, type LocalFileProgress } from '../api/assetUploadApi'
@@ -68,7 +69,7 @@ export async function importFilesToLibrary(
     if (rejection.reason === 'no-disk-space') noRoom++
     onSettled?.({ name: fileName, reason: rejection.reason })
   }
-  const { claimedBytes, originalBytes } = filtered
+  const { confirmationBytes: claimedBytes = filtered.claimedBytes, originalBytes } = filtered
   // Before starting any work, confirm a large estimate or an incomplete selection once.
   if (confirmCopy && filtered.files.length > 0 && (claimedBytes >= LARGE_IMPORT_BYTES || noRoom > 0)) {
     const agreed = await confirmCopy({
@@ -82,6 +83,7 @@ export async function importFilesToLibrary(
     if (!position.has(file)) position.set(file, index)
   })
   let failedCount = 0
+  const rejected = [...filtered.rejected]
   const queue = filtered.files.values()
   const worker = async () => {
     for (const file of queue) {
@@ -94,8 +96,14 @@ export async function importFilesToLibrary(
         })
       } catch (error) {
         if (signal.aborted || isProjectImportCancellation(error)) throw error
-        failedCount += 1
-        onSettled?.({ name: label(file), reason: skipReason(error) })
+        const reason = skipReason(error)
+        if (reason === 'no-disk-space' && error instanceof AssetImportError) {
+          const rejection = { reason, waitingForImports: error.waitingForImports, ...error.diskSpace } as Extract<MediaImportRejection, { reason: 'no-disk-space' }>
+          rejected.push({ fileName: label(file), rejection })
+        } else {
+          failedCount += 1
+        }
+        onSettled?.({ name: label(file), reason })
         logRendererError('asset-import-failed', error)
         continue
       } finally {
@@ -111,9 +119,9 @@ export async function importFilesToLibrary(
     if (result.status === 'rejected') throw result.reason
   }
   return {
-    uploadedCount: filtered.files.length - failedCount,
+    uploadedCount: filtered.files.length - failedCount - (rejected.length - filtered.rejected.length),
     skippedDuplicateCount: filtered.skippedDuplicateCount,
-    rejected: filtered.rejected,
+    rejected,
     failedCount,
   }
 }

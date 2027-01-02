@@ -1,0 +1,21 @@
+rules:
+  - id: video-rotation-encoded-dimensions
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      带旋转标记的视频宽高统一由 electron/export/mediaProbe.ts（probeMediaMetadata）按转正后的显示宽高报告：
+      不要传 -noautorotate 解码未转正画面，不要在 mediaProbe 之外另跑 ffprobe 读宽高，也不要自己再认一次旋转把宽高互换两次。
+    paths:
+      include:
+        - electron/**
+        - src/**
+      exclude:
+        - electron/export/mediaProbe.ts
+    pattern-either:
+      # 1. 解码参数里写 -noautorotate（f41a30fd10 修前 detectShotCuts.ts）
+      - pattern: '"-noautorotate"'
+      # 2. 在 mediaProbe 之外自己拼 ffprobe -show_entries 读流宽高（f41a30fd10 修前 depthVideoPipeline.ts）
+      - pattern-regex: '["\x27]stream=[^"\x27\n]*(?:width|height)[^"\x27\n]*["\x27]'
+      # 3. 在 mediaProbe 之外自己用正则认 ffmpeg stderr 里的旋转角度再互换宽高（68d15dafee 修前 filmMeasure.ts）
+      - pattern-regex: '/rotation of[^/\n]*/'
+      - pattern: '{ width: $SIZE.height, height: $SIZE.width }'

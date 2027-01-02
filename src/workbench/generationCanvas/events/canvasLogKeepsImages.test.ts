@@ -25,10 +25,11 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { clearHistory as __resetGenerationCanvasHistoryForTests } from './canvasPatchHistory'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
 import { useNodeImageUpload } from '../adapters/useNodeImageUpload'
+import { useAssetImportProgressStore } from '../store/assetImportProgressStore'
 import { initResultMediaBackfillBridge } from '../resultMediaBackfillBridge'
 
-const PICTURE = 'data:image/png;base64,eA=='
-const project = { binding: { projectId: 'p' }, assertCurrent() {} } as unknown as ProjectExecutionContext
+const PICTURE = 'blob:temporary-image-preview'
+const project = { binding: { projectId: 'p' }, signal: new AbortController().signal, assertCurrent() {} } as unknown as ProjectExecutionContext
 const store = () => useGenerationCanvasStore.getState()
 const card = () => store().nodes[0]
 let logged: CanvasShadowEvent[] = []
@@ -38,14 +39,18 @@ function open(partial: Partial<GenerationCanvasNode> = {}): void {
   __resetGenerationCanvasHistoryForTests()
   logged = []
 }
-beforeEach(() => { vi.stubGlobal('window', globalThis); setCanvasEventSinkForTests((batch) => logged.push(...batch)) })
-afterEach(() => { setCanvasEventSinkForTests(null); vi.unstubAllGlobals() })
+beforeEach(() => {
+  vi.stubGlobal('window', globalThis)
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue(PICTURE)
+  setCanvasEventSinkForTests((batch) => logged.push(...batch))
+})
+afterEach(() => { setCanvasEventSinkForTests(null); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe('卡片上传一张图', () => {
   const upload = () => {
     let run!: ReturnType<typeof useNodeImageUpload>
     renderToString(createElement(() => { run = useNodeImageUpload('card', 'test'); return null }))
-    run(PICTURE, new File(['x'], 'a.png', { type: 'image/png' }), project)
+    run(new File(['x'], 'a.png', { type: 'image/png' }), project)
   }
 
   it('先看到图，存好才记日志；⌘Z 一步回到上传前', async () => {
@@ -54,24 +59,28 @@ describe('卡片上传一张图', () => {
     fixture.store.mockReturnValue(new Promise((resolve) => { done = resolve }))
     const revision = store().persistRevision
     upload()
-    expect(card().result?.url).toBe(PICTURE)
+    expect(useAssetImportProgressStore.getState().byNode.card?.previewUrl).toBe(PICTURE)
+    expect(card().result).toBeUndefined()
     expect([logged.length, store().persistRevision]).toEqual([0, revision])
     done({ url: 'nomi-local://asset/p/a.png' })
     await vi.waitFor(() => expect(card().result?.url).toBe('nomi-local://asset/p/a.png'))
     expect(JSON.stringify(logged)).toContain('nomi-local://asset/p/a.png')
+    expect(JSON.stringify(logged)).not.toContain(PICTURE)
     expect(JSON.stringify(logged)).not.toContain('base64')
     store().undo()
     expect(card().result).toBeUndefined()
   })
 
-  it.each([['回说没存成', () => Promise.resolve(null)], ['直接报错', () => Promise.reject(new Error('disk'))]])('图存不成（%s）：图留在卡上，也进日志和存盘', async (_name, outcome) => {
+  it.each([['回说没存成', () => Promise.resolve(null)], ['直接报错', () => Promise.reject(new Error('disk'))]])('图存不成（%s）：原卡可重试，预览不进日志和存盘', async (_name, outcome) => {
     open()
     fixture.store.mockImplementation(outcome)
     const revision = store().persistRevision
     upload()
-    await vi.waitFor(() => expect(card().meta?.uploadStatus).toBe('local-only'))
+    await vi.waitFor(() => expect(card().meta?.uploadStatus).toBe('failed'))
     expect(store().persistRevision).toBeGreaterThan(revision)
-    expect(JSON.stringify(logged)).toContain(PICTURE)
+    expect(card()).toMatchObject({ status: 'error', meta: { retryableImport: true } })
+    expect(card().result).toBeUndefined()
+    expect(JSON.stringify(logged)).not.toContain(PICTURE)
   })
 })
 

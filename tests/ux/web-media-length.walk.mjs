@@ -87,9 +87,14 @@ async function exportFromClipNode(win) {
 }
 const clipNodeSays = (win) => node(win, 'cut').getByRole('status')
 
-/** 这几张图真画得出来，而且读的是本机那份。 */
+/** 这几张图或视频画面真画得出来，而且读的是本机那份。 */
 async function picturesShow(label, win, selector, count) {
   const read = () => win.locator(selector).evaluateAll((all) => Promise.all(all.map(async (el) => {
+    if (el instanceof HTMLVideoElement && !el.poster) {
+      const url = el.currentSrc || el.getAttribute('src') || ''
+      const wide = !el.error && el.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? el.videoWidth : 0
+      return { from: url.split('/assets/')[0], wide }
+    }
     const url = el.poster || el.currentSrc || /url\("?([^")]+)/.exec(el.style.backgroundImage)?.[1] || ''
     const image = new Image()
     image.src = url
@@ -382,7 +387,7 @@ try {
     await picturesShow('链接死了重开：时间轴两段都有小图', win(), '.workbench-generation__timeline [data-clip-layer="picture"] > :first-child', 2)
     for (const [index, who] of ['来源还在', '来源已删'].entries()) {
       await node(win(), 'cut').locator('[data-testid="clip-node-clip"]').nth(index).click()
-      await picturesShow(`链接死了重开：剪辑节点预览有画面（${who}）`, win(), '[data-testid="clip-node-preview"] video', 1)
+      await picturesShow(`链接死了重开：剪辑节点预览有画面（${who}）`, win(), '[data-testid="clip-node-preview"] video[data-preview-stage-role="visible"]', 1)
       await shot(`preview-${index}`)
     }
     check(taken.length === 0, '链接死了重开：一遍都不取', taken)

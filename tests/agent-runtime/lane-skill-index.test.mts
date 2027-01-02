@@ -12,19 +12,23 @@ import { test } from 'node:test';
 
 import { composeLaneSystemPrompt } from '../../electron/agentLane/lanePromptSections.js';
 import {
+  createLaneSkillIndexSource,
   laneSkillRequiresCodingTools,
   laneSkillUnlockReason,
   loadPiSkillFormatter,
   renderLaneSkillSection,
   toPiSkills,
 } from '../../electron/agentLane/laneSkillCatalog.mjs';
+import { renderSelectedSkillPrompt } from '../../electron/agentLane/laneSkillPrompt.mjs';
 import type { LaneSkillIndexEntry } from '../../electron/shared/agentLane/laneContracts.js';
+import type { SkillRecord } from '../../electron/skills/skillStore.js';
 
 function entry(overrides: Partial<LaneSkillIndexEntry> & { name: string }): LaneSkillIndexEntry {
   return {
     description: `${overrides.name} 的用途说明。`,
-    filePath: `/Users/nobody/Documents/Nomi Skills/${overrides.name}/SKILL.md`,
+    location: `skill://${overrides.name}`,
     origin: 'user',
+    packageOrigin: 'package',
     disableModelInvocation: false,
     requiresCodingTools: false,
     ...overrides,
@@ -44,7 +48,7 @@ test('索引里只有 name/description/location——正文一个字都不进系
   assert.match(section, /<available_skills>/);
   assert.match(section, /<name>shuohao-storyboard<\/name>/);
   assert.match(section, /<description>把一段小说改写成说号风格的分镜表。<\/description>/);
-  assert.match(section, /<location>[^<]*shuohao-storyboard[^<]*SKILL\.md<\/location>/);
+  assert.match(section, /<location>skill:\/\/shuohao-storyboard<\/location>/);
   // 正文的替身：没有任何一处 <body>/<content>，且整段短得不可能装得下一个技能。
   assert.doesNotMatch(section, /<body>|<content>/);
   assert.ok(section.length < 1200, `技能索引段 ${section.length} 字符——它应该是目录不是正文`);
@@ -66,13 +70,18 @@ test('没有技能 = 那一段整个不出现，不是一段空的 <available_sk
   assert.equal(renderLaneSkillSection(await loadPiSkillFormatter(), []), '');
 });
 
-test('映射到 pi 的 Skill 时 baseDir 是技能目录、source 是发现来源，不是编出来的空值或常量', () => {
+test('映射到 pi 的 Skill 时使用逻辑位置、source 是发现来源，拒绝传入本机路径', () => {
   const [skill] = toPiSkills([SHUOHAO]);
-  assert.equal(skill.baseDir, '/Users/nobody/Documents/Nomi Skills/shuohao-storyboard');
+  assert.equal(skill.filePath, 'skill://shuohao-storyboard');
+  assert.equal(skill.baseDir, 'skill://shuohao-storyboard');
   assert.equal(skill.sourceInfo.path, skill.filePath);
   assert.equal(skill.sourceInfo.source, 'user');
   assert.equal(skill.sourceInfo.origin, 'package');
   assert.equal(skill.disableModelInvocation, false);
+  assert.throws(
+    () => toPiSkills([{ ...SHUOHAO, location: '/Users/nobody/skills/shuohao-storyboard/SKILL.md' as never }]),
+    /logical skill:\/\/<id> handle/,
+  );
 });
 
 test('要不要 coding 工具：盘上的 scripts/ 与 frontmatter 的 tools: 两条来源任一即真', () => {
@@ -108,4 +117,66 @@ test('系统提示词是 身份 → 技能，工具不在里面；空技能不�
   assert.doesNotMatch(without, /available_skills/);
   // 前缀是 prompt cache 的本体：没有技能时，这段必须和「从来没有过技能索引」逐字相同。
   assert.equal(without.includes('\n\n\n'), false, '空技能段留下了一段空白，前缀就抖了');
+});
+
+test('开场白与选中技能块只写逻辑位置 skill://<id>，绝不泄露账户名或本机路径（macOS + Windows + 带脚本 + 单文件）', async () => {
+  const mkRecord = (overrides: Partial<SkillRecord> & Pick<SkillRecord, 'name' | 'directoryName' | 'filePath' | 'packageDir'>): SkillRecord => ({
+    description: `${overrides.name} 说明`,
+    content: '正文：参考 references/notes.md。',
+    body: `---\nname: ${overrides.name}\ndescription: ${overrides.name} 说明\n---\n正文：参考 references/notes.md。`,
+    manifest: null,
+    origin: 'user',
+    audience: 'internal',
+    packageVersion: 'nomi-skill-v1',
+    contentHash: `hash-${overrides.directoryName}`,
+    requiresCodingTools: false,
+    ...overrides,
+  });
+  const records: SkillRecord[] = [
+    mkRecord({
+      name: 'user-mac-skill',
+      directoryName: 'user-mac-skill',
+      filePath: '/Users/canary_alice/Library/Application Support/Nomi/skills/user-mac-skill/SKILL.md',
+      packageDir: '/Users/canary_alice/Library/Application Support/Nomi/skills/user-mac-skill',
+      origin: 'user',
+    }),
+    mkRecord({
+      name: 'builtin-win-skill',
+      directoryName: 'builtin-win-skill',
+      filePath: 'C:\\Users\\canary_bob\\AppData\\Local\\Programs\\Nomi\\resources\\skills\\builtin-win-skill\\SKILL.md',
+      packageDir: 'C:\\Users\\canary_bob\\AppData\\Local\\Programs\\Nomi\\resources\\skills\\builtin-win-skill',
+      origin: 'builtin',
+    }),
+    mkRecord({
+      name: 'script-skill',
+      directoryName: 'script-skill',
+      filePath: '/Users/canary_alice/Library/Application Support/Nomi/skills/script-skill/SKILL.md',
+      packageDir: '/Users/canary_alice/Library/Application Support/Nomi/skills/script-skill',
+      origin: 'user',
+      requiresCodingTools: true,
+    }),
+    mkRecord({
+      name: 'loose-skill',
+      directoryName: 'loose-skill',
+      filePath: '/Users/canary_alice/Library/Application Support/Nomi/skills/loose-skill.md',
+      packageDir: '/Users/canary_alice/Library/Application Support/Nomi/skills',
+      origin: 'user',
+    }),
+  ];
+
+  const index = await createLaneSkillIndexSource(() => records).refresh();
+  for (const dir of ['user-mac-skill', 'builtin-win-skill', 'script-skill', 'loose-skill']) {
+    assert.match(index.promptSection, new RegExp(`<location>skill://${dir}</location>`));
+  }
+  for (const secret of ['canary_alice', 'canary_bob', '/Users/', 'C:\\Users\\', 'Application Support', 'AppData']) {
+    assert.equal(index.promptSection.includes(secret), false, `开场白泄露了本机路径片段: ${secret}`);
+  }
+  assert.equal(laneSkillUnlockReason(index.entries, ['script-skill']), 'skill-requires-scripts');
+
+  const selectedPrompt = renderSelectedSkillPrompt(records[0]!);
+  assert.match(selectedPrompt, /location="skill:\/\/user-mac-skill"/);
+  assert.match(selectedPrompt, /References are relative to skill:\/\/user-mac-skill\./);
+  for (const secret of ['canary_alice', '/Users/', 'Application Support']) {
+    assert.equal(selectedPrompt.includes(secret), false, `选中技能提示词泄露了本机路径片段: ${secret}`);
+  }
 });

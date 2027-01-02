@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import type { LocalImportCapacity } from './storageCapacity'
 import type { captureAgentAdmission } from './assetImportAdmission'
 import { sameFileIdentity } from '../fileIdentity'
 import { projectDirById } from '../projects/repository'
@@ -12,6 +13,7 @@ export type AssetWriteContext = Readonly<{
   binding: ProjectBinding
   signal?: AbortSignal
   checkUpload?: ReturnType<typeof captureAgentAdmission>
+  importCapacity?: LocalImportCapacity
   /** 主进程读取本次本机原件的文件头与身份，不从载荷取。 */
   nativeSource?: Readonly<{ stat: fs.BigIntStats; header: Buffer }>
   assertCurrent(): void

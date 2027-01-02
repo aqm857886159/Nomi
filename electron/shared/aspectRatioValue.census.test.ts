@@ -90,9 +90,11 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   //   - PixVerse V6 补齐多图融合 reference 模式（img_references 1–7 + size 比例）：+1 有比例；
   //   - Grok Imagine 2.0 Ext（grok-imagine-image-2/apimart/i2i）改接 APIMart size 7 档比例，不再借 Runway 像素 ratio（+1 共享比例判据，-1 像素档）。
   // MAGI-2.5 新增 3 个模式，均可选比例。
-  it("总数与「有比例控件」的数和验收线对得上：527 个组合，按共享判据 369 个有比例控件", () => {
-    expect(combos).toHaveLength(527);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(369);
+  // 2027-01-02（KIE Seedance 2.5 补齐 output_format 控件）：seedance-2.5 新增 kie 供应商分层 vendorParams（4 个模式均带比例控件），
+  // 总计 527+4=531，有比例 369+4=373，无比例 146 不变。
+  it("总数与「有比例控件」的数和验收线对得上：531 个组合，按共享判据 373 个有比例控件", () => {
+    expect(combos).toHaveLength(531);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(373);
   });
 
   it("宿主翻译多认 12 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），146 个没有比例选择，没有一个组合有两个比例控件", () => {

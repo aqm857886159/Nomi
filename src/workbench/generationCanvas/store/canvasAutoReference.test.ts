@@ -304,6 +304,23 @@ describe('反过来：线、格子没了，字里的头像也没', () => {
     expect(now().prompt).toBe(`小张看着林夏${encodeMention(LIN)}`)
     expect(reoffered()).toEqual([])
   })
+  it.each([
+    ['同一张来源卡连着「参考」和「角色参考」两条', 'src'],
+    ['同一张图的复制卡也连着', 'twin'],
+  ])('%s：那一排叉一次，图就没了；⌘Z 一次全回来', (_, second) => {
+    const line = (id: string, from: string, mode: GenerationCanvasEdge['mode'], order: number) => ({ id, source: from, target: 'tgt', mode, order }) as GenerationCanvasEdge
+    const edges = [line('e1', 'src', 'reference', 0), line('e2', 'lin', 'reference', 1), line('e3', second, 'character_ref', 2)]
+    store.getState().restoreSnapshot({ nodes: [source(), source({ id: 'twin' }), named('lin', '林夏'), target({ prompt: written })], edges, groups: [] })
+    removeFromArray({
+      node: now(), archMode: null, latestNode: () => now(), updateNode: store.getState().updateNode,
+      getLatestMeta: () => now().meta ?? {}, storeDisconnectEdge: store.getState().disconnectEdge,
+    }, 'referenceImageUrls', 0)
+    expect(store.getState().edges.map(item => item.id)).toEqual(['e2'])
+    expect(now().prompt).toBe(`小张看着林夏${encodeMention(LIN)}`)
+    store.getState().undo()
+    expect(store.getState().edges.map(item => item.id)).toEqual(['e1', 'e2', 'e3'])
+    expect(now().prompt).toBe(written)
+  })
   it('字里没写它的名字：删了线不记账，以后写到照样提', () => {
     disconnectByHand([open('在雨里奔跑')])
     expect(now().meta?.[CANVAS_AUTO_REFERENCED_META_KEY]).toBeUndefined()

@@ -1508,7 +1508,7 @@
     },
     {
       "path": "electron/catalog/catalogModelAvailability.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
+      "reason": "把目录中的请求格式、凭据与本机账号状态接入共享的模型可用性判据。目录与新任务派发共用连接结论，即梦账号事实由官方 CLI 提供。"
     },
     {
       "path": "electron/catalog/catalogPackageFormat.ts",
@@ -2946,6 +2946,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/NodeComposerFeedback.tsx",
+      "reason": "画布生成节点呈现当前参考文件的导入失败原因，并用该节点保留的原文件原地重试。"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/NodeDerivedCopyBadge.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3984,6 +3988,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/layerSplitComposerState.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/localImageBitmap.ts",
+      "reason": "图片本地编辑里碰位图的那几步，从 useNodeImageEditing.ts 原样搬出：解码、裁、旋转翻转、编码都是浏览器自带的 createImageBitmap 和 OffscreenCanvas，这里只写裁哪一格"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/localImageOpPhase.ts",
@@ -7784,6 +7792,34 @@
     {
       "path": "src/workbench/generationCanvas/nodes/NodeStatusPill.tsx",
       "reason": "画布节点顶上的状态小条（从拆层状态抽出，与尾帧状态共用同一份），画布节点领域。"
+    },
+    {
+      "path": "electron/shared/referenceFailure.ts",
+      "reason": "认不回原件的那张参考图怎么点名、记在哪张卡上：画布参考与花钱语义。"
+    },
+    {
+      "path": "electron/tasks/paidReferenceOriginals.ts",
+      "reason": "付费发出前把参考换成原件、同一张只发一次：花钱语义。"
+    },
+    {
+      "path": "src/media/measuredReferenceDurations.ts",
+      "reason": "参考视频/音频时长记录对不上时量原件，量到的数决定报价和能不能发：素材与花钱语义。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeReferenceFailure.tsx",
+      "reason": "画布卡上参考认不回原件的失败态，画布节点领域。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/referencePicture.ts",
+      "reason": "按参考栏上的那张图点名和删除（连线、列表、@ 一起走）：画布参考领域。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogReferenceSelection.ts",
+      "reason": "看见几张就按几张报价和发送、「第几张」对得上：参考编号与花钱语义。"
+    },
+    {
+      "path": "src/workbench/observability/failureReferenceName.ts",
+      "reason": "失败句里的参考图名字按那张卡的参考栏现算：画布参考领域。"
     }
   ],
   "genericZones": [
@@ -9610,6 +9646,30 @@
       "revisitWhen": "Starlight 提供无 .html 的 file 格式链接，或官网整体迁到 Astro 时，胶水可以删"
     },
     {
+      "id": "canvas-image-grid-split-hook",
+      "capability": "一张图切成几格：逐张落卡，失败从缺的那张接着切，撤销、重做后重新数还差几张",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/useImageGridSplit.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "画布自己的撤销步（续写同一步、封口、撤掉的标记）：直接用，不另记一份历史",
+          "source": "src/workbench/generationCanvas/events/canvasPatchHistory.ts"
+        },
+        {
+          "name": "素材入库那条路（落盘后给回执）：直接用，这里不写文件",
+          "source": "src/workbench/generationCanvas/adapters/persistNodeImage.ts"
+        },
+        {
+          "name": "解码、裁格、编码：浏览器自带的 createImageBitmap 和 OffscreenCanvas",
+          "source": "https://developer.mozilla.org/docs/Web/API/OffscreenCanvas"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：哪几格算切好了，要看画布上那几张切片卡还在不在、那一步是不是被撤掉了、用户有没有单独删掉其中一张。这是画布卡和撤销步之间的事实，通用的任务队列只知道任务跑没跑完。从 useNodeImageEditing.ts 搬出来，没有新增第二条切图的路。",
+      "revisitWhen": "画布上再出现一种「一批卡逐张落、断了接着做」的动作时，把进度和撤销的对应抽成一份共用"
+    },
+    {
       "id": "canvas-source-video-session-hooks",
       "capability": "原视频卡共享会话的React消费接口和播放器时钟投影",
       "status": "justified",
@@ -11333,6 +11393,26 @@
       ],
       "whyNotIntegrated": "领域约束：创作者的素材文件不能被盖，半个文件不能冒充素材。",
       "revisitWhen": "Node 提供不覆盖的改名时。"
+    },
+    {
+      "id": "reference-removal-notice",
+      "capability": "分镜行和画布卡共用的「这张参考用不了」一句话加「去掉这张」",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/ReferenceRemovalNotice.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "WorkbenchButton（按钮直接用它）",
+          "source": "src/design/actions.tsx:226"
+        },
+        {
+          "name": "NodeErrorReport（画布卡的通用失败面）",
+          "source": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx:60"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：这句话要按参考栏上的名字点名那一张参考，键删的是画布连线、参考列表、@ 或分镜绑定；分镜行没有节点失败面可用。组件只有一句话和一颗键，按钮用现成的。",
+      "revisitWhen": "设计系统提供带一颗动作键的行内提示组件时。"
     },
     {
       "id": "project-autosave-binding",
