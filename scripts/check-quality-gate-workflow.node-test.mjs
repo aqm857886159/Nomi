@@ -19,7 +19,7 @@ import { CI_E2E_CHAIN } from './run-ci-e2e-chain.mjs'
 import { assertPartition, E2E_UNITS, listShardItems, planShards } from './lib/e2eShardPlan.mjs'
 import { CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_CHECK_NAMES, CORE_SMOKE_FIXTURES, coreSmokeCheckName } from './validation-policy.mjs'
 import { mergedCheckRequirement, REQUIRED_MERGED_CHECKS } from './git-delivery.mjs'
-import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_FILE, PR_BODY_WORKFLOW_NAME } from './lib/prBodyCheck.mjs'
+import { PR_BODY_CHECK_NAME, PR_BODY_RUNNER_JOB_NAME, PR_BODY_WORKFLOW_FILE, PR_BODY_WORKFLOW_NAME } from './lib/prBodyCheck.mjs'
 import { CHROMIUM_INSTALL_STEP as PLAYWRIGHT_INSTALL_STEP } from './ci-browser-install.mjs'
 import { CORE_SMOKE_SCENARIOS } from '../tests/ux/core-smoke/scenarios.mjs'
 import { PROFILES, STAGES } from '../tests/system/profiles.mjs'
@@ -1265,13 +1265,13 @@ const readPrBodyWorkflow = () => {
   return { text, definition: load(text) }
 }
 
-test('PR Body check reruns the merge-stage body criteria on every body edit, with read-only permissions', () => {
+test('PR Body check reruns the merge-stage body criteria on every body edit, reporting the PR Body check run', () => {
   const { text, definition } = readPrBodyWorkflow()
   assert.equal(definition.name, PR_BODY_WORKFLOW_NAME)
   // edited = 改标题 / 正文 / 基线分支；ready_for_review = 与 Quality Gate 对齐，GITHUB_TOKEN 草稿 PR（如 release-please）转待审即触发，无需新密钥。
   assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } })
-  // 只读：判正文要读 PR（gh pr view）、仓库内容（git diff）和 Mergify 批次原 PR 的检查结论（check-runs），别的一概不要。
-  assert.deepEqual(definition.permissions, { checks: 'read', contents: 'read', 'pull-requests': 'read' })
+  // 写 Checks 仅用于更新同名 CheckRun（等签 = queued 黄灯，通过 = success，真坏 = failure），不碰仓库内容或 PR 写权限。
+  assert.deepEqual(definition.permissions, { checks: 'write', contents: 'read', 'pull-requests': 'read' })
   // 旧 run 的复评可以晚于正文编辑进组，不能挤掉同头的新检查，排队中的也要保留。
   assert.deepEqual(definition.concurrency, {
     group: 'pr-body-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}',
@@ -1279,9 +1279,9 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
     queue: 'max',
   })
   const jobs = Object.values(definition.jobs)
-  assert.equal(jobs.length, 1, 'PR Body 只有一个 job：检查名就是合并前扫描认的那个名字')
+  assert.equal(jobs.length, 1, 'PR Body 只有一个 runner job：同名 CheckRun 由脚本精确写入')
   const [job] = jobs
-  assert.equal(job.name, PR_BODY_CHECK_NAME, '检查名改了合并前扫描就找不到它（会一直拒合并）：两边都从 scripts/lib/prBodyCheck.mjs 取')
+  assert.equal(job.name, PR_BODY_RUNNER_JOB_NAME, 'runner 作业名从 scripts/lib/prBodyCheck.mjs 取，避免与脚本写入的 PR Body CheckRun 同名冲突')
   const cmds = runCommands(job)
   assert.equal(cmds.length, 2)
   assert.equal(job.env.PR_JUDGEMENT_HEAD_REF, '${{ github.event.pull_request.head.sha }}')
@@ -1289,6 +1289,8 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(job.env.PR_AUTHOR_LOGIN, '${{ github.event.pull_request.user.login }}')
   assert.equal(job.env.PR_HEAD_REF, '${{ github.event.pull_request.head.ref }}')
   assert.equal(job.env.PR_HEAD_REPO, '${{ github.event.pull_request.head.repo.full_name }}')
+  assert.equal(job.env.PR_IS_DRAFT, '${{ github.event.pull_request.draft }}')
+  assert.equal(job.env.PR_BODY_REPORT_CHECK_RUN, '1')
   assert.equal(job.env.PR_TARGET_SHA, undefined)
   assert.doesNotMatch(cmds.join('\n'), /\$\{\{/, 'PR 字段不能插进 shell 命令')
   assert.match(job.steps[1].run, /git check-ref-format "refs\/heads\/\$PR_TARGET_BRANCH"/)

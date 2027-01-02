@@ -12,13 +12,11 @@ import {
 } from './lib/governanceRatchets.mjs'
 
 export { boardApprovalSubject, detectBoardContractChanges, detectGovernanceRatchets, suppressionApprovalSubject }
-import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
-export { checkDeferredPromises, checkSingleOwner, DEFERRED_PROMISE, PROMISE_RULE_EFFECTIVE_AT } from './lib/prBodyLines.mjs'
 import { runBodyBlockers } from './lib/prBodyBlockers.mjs'
-export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkCommentVeto, checkNewDependencyLine, checkNewUiShortWordsLine, checkPaidRunId, checkSaveFormatEvidence, classifyBottomLine } from './lib/prBodyBlockers.mjs'
+export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkCommentVeto, classifyBottomLine } from './lib/prBodyBlockers.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, evidenceJudgementEnforced, extractSection, inferRoutes, loadRoutingTable, processTieringEnforced } from './pr-judgement-lib.mjs'
+import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, extractSection, inferRoutes, loadRoutingTable, processTieringEnforced } from './pr-judgement-lib.mjs'
 
 /** 四类（花钱 / 长跑 / 可打断 / 新界面）——路由表里 pathRules.legacy 的那部分；files: [{ path, status }]，status 'A' = 新增。 */
 export function classifyChange(files, addedLines = '', table = undefined) {
@@ -363,24 +361,19 @@ export function mergeReport(pr, { lines, blocked }) {
 export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines(rest))
 
 /**
- * 正文判据的总入口（推送前与云端 PR Body 检查都从这里判）：
- *   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）、改了样张合同（docs/design/boards/**）或命中云端治理棘轮（性能场景政策 / ESLint 抑制上涨 / 白名单放宽）
- *      必须有一份非作者「通过」+ 提交号（支持基于内容的复验免除）；均未命中时零人工直接放行；
- *   2. 真花过钱必须有具体运行号（合并档严格拒「未验证」占位词）；
- *   3. 改了存盘格式必须有老项目打开/迁移的实证；
- *   4. 正文严禁明文密钥、API key、token、私钥或本机个人路径；
- *   5. 自写登记范围里的行数净增了，须写一行「自写多 N 行：比过谁，为什么接不了」；
- *   6. 新引进了库，须写一行「新依赖 名字：」列它和另外两家各多少人用；
- *   7. 机器产出文件体积（checkGeneratedWeight）。
+ * 正文判据总入口（推送前与云端 PR Body 共用）：
+ *   1. 底线四样（扣钱、放行权限、改存盘格式、动用户文件）须非作者在评论或正文写「通过 <提交号>」；
+ *      没签 / 签后又改底线文件 → waiting（黄）；不通过 / 签错提交 / 作者自签 → failure（红）；
+ *   2. 可信成员的「不通过」留言挡住合入；
+ *   3. 正文严禁明文密钥或本机个人路径；
+ *   4. 机器产出文件体积（checkGeneratedWeight）。
+ * 其余纯形式/补行项一律不拦；自写净增、新依赖只算出展示。
  */
-export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [], newUiShortWords = [], missingPictures = undefined }) {
+export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', table = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [] }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
-  const policy = table ?? loadRoutingTable()
-  const strictEvidence = evidenceJudgementEnforced(policy, enforce ? null : createdAt)
-  const inputs = evidence ?? (strictEvidence ? localEvidenceInputs() : {})
-  const effectivePaidStrict = paidStrict ?? (stage === 'merge')
+  const inputs = evidence ?? localEvidenceInputs()
   const processTier = evaluateProcessTier({
     body,
     files: normalized,
@@ -390,57 +383,24 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
     shortAllowed: processTieringEnforced(createdAt, enforce),
   })
   const judgement = { inferred: classification, routing: { ok: true, blocking: false, lines: [], gaps: [], categories: [] }, scope: { ok: true, lines: [] }, blocked: false }
-  const touchesBoards = normalized.some((file) => String(file.path).replaceAll('\\', '/').startsWith('docs/design/boards/'))
-  const touchesSuppressions = normalized.some((file) => String(file.path).replaceAll('\\', '/') === 'eslint-suppressions.json')
-  const touchesPerfScenarios = normalized.some((file) => /^tests\/perf\/scenarios\/[^/]+\.json$/i.test(String(file.path).replaceAll('\\', '/')))
-  const explicitEvidence = evidence !== undefined
-  const boardContracts = strictEvidence
-    ? detectBoardContractChanges({
-        files: normalized,
-        ...(touchesBoards || (explicitEvidence && (evidence.boards !== undefined || evidence.baseBoards !== undefined))
-          ? { boards: inputs.boards, baseBoards: inputs.baseBoards }
-          : {}),
-      })
-    : { hit: false, labels: [], hits: [], lines: [] }
-  const ratchets = strictEvidence
-    ? detectGovernanceRatchets({
-        files: normalized,
-        selfWritten: inputs.selfWritten,
-        ...(touchesPerfScenarios || scenarios !== null
-          ? { scenarios }
-          : {}),
-        ...(touchesSuppressions || (explicitEvidence && (evidence.suppressions !== undefined || evidence.baseSuppressions !== undefined))
-          ? { suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions }
-          : {}),
-        baseAllowlist,
-        headAllowlist,
-      })
-    : { hit: false, labels: [], hits: [], lines: [] }
   const core = runBodyBlockers({
     body,
     files: normalized,
     comments,
     selfWrittenGrowth,
     newDependencyNames,
-    newUiShortWords,
-    missingPictures,
     stage,
-    paidStrict: effectivePaidStrict,
     headSha: inputs.headSha ?? null,
-    readReport: inputs.readReport,
     headRelation: inputs.headRelation,
-    boardContracts,
-    ratchets,
   })
-  const reviewApproved = stage === 'merge' && core.blockers.review.ok && core.blockers.review.applicable
-  const pinned = strictEvidence && scenarios ? pinScenarioPolicy(scenarios, { approved: reviewApproved }) : { known: scenarios, lines: [], blocked: false }
   const effectiveAllowlist = baseAllowlist !== undefined || headAllowlist !== undefined
-    ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approved: reviewApproved })
+    ? resolveEffectiveAllowlist({ files: normalized, baseAllowlist, headAllowlist, fallbackAllowlist: allowlist, approved: false })
     : { allowlist, headAllowlist: undefined, unapprovedGlobs: [] }
   const weight = checkGeneratedWeight(normalized, effectiveAllowlist.allowlist, { headAllowlist: effectiveAllowlist.headAllowlist, unapprovedGlobs: effectiveAllowlist.unapprovedGlobs })
-  const lines = [...core.lines, ...pinned.lines, ...weight.lines]
-  const extraBlock = !weight.ok || pinned.blocked
+  const lines = [...core.lines, ...weight.lines]
+  const extraBlock = !weight.ok
   const blocked = !core.ok || extraBlock
   const waitingForReview = core.waitingForReview && !extraBlock
-  return { lines, blocked, waitingForReview, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
+  const status = !blocked ? 'pass' : (waitingForReview ? 'waiting' : 'failure')
+  return { lines, blocked, waitingForReview, status, bottomLine: core.bottomLine, blockers: core.blockers, classification, judgement, processTier, weight }
 }

@@ -1,51 +1,29 @@
-// PR 正文 6 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
-//   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）、改了样张合同（docs/design/boards/**）或命中云端治理棘轮（性能场景政策 / ESLint 抑制上涨 / 白名单放宽）
-//      要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；不认模型、不认机器、不要编号格式；
-//      基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、或验收后仅改非棘轮文档/测试均照算）。
-//      没碰底线、没改样张合同且没碰治理棘轮的，零人工直接放行。
-//   2. 真花过钱必须有具体运行号（禁止占位词）。
-//   3. 改了存盘格式必须有老项目打开/迁移的实证（测试文件路径或运行/截图凭据，禁止空白或占位词）。
-//   4. 严禁明文密钥、API key、token、私钥或本机个人路径（/Users/、/private/tmp/、C:\Users\）。
-//   5. 自写登记范围里的行数净增了，要有一行「自写多 N 行：比过谁，为什么接不了」。
-//   6. 新引进了一个库，要有一行「新依赖 名字：」写它和另外两家各多少人用。
-// 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
-import { detectBoardContractChanges, detectGovernanceRatchets } from './governanceRatchets.mjs'
-import { checkPaidRunEvidence, PLACEHOLDER_FIELD } from './prBodyLines.mjs'
+// PR 正文与底线签字判据（唯一实现；零 npm 依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
+//   1. 底线四样（扣钱、放行权限、改存盘格式、动用户文件）须由非作者在 PR 评论或正文写「通过 <提交号>」；
+//      只判三句：是不是底线文件、签的是不是这个头（之后只动非底线文件继续算数；动了底线文件变回等待）、是不是作者自己；
+//      没签 / 底线改动后待重签 → 等待（黄，不是红），照样合不进去；不通过 / 签错提交 / 作者自签 → 红。
+//   2. 留言否决：可信成员的「不通过」挡住合入，直到同一头或新代码被重新「通过」。
+//   3. 密钥与本机个人路径防泄露：不要求写任何字，只在公开正文真出现密钥或个人目录路径时判红。
+// 其余纯形式/补行要求（自写行数、新依赖星数、运行号写法、老项目写法、新词/样张/棘轮）一律不拦，有用的信息由机器算出展示。
 import { bottomLineRulesOf } from './bottomLinePaths.mjs'
-import { checkApprovedPictureNod, checkUiShortWordsLine } from './uiShortWords.mjs'
 
 export const PR_BODY_TEMPLATE = [
-  '1. 做了什么：',
-  '2. 创作者感觉到什么：',
-  '3. 怎么验的（带图）：',
-  '4. 碰没碰钱和老项目：',
-  '5. 删了什么：',
+  '1. 创作者感觉到什么：',
+  '2. 怎么验的：',
   '',
-  '<!-- 碰到钱、权限放行、存盘、用户文件这几类底线时追加一行非作者「通过」+ 提交号；没碰底线不用写：',
-  '通过：<一句话> <提交号>（可选附 PR 评论链接）',
-  '自写登记范围里的行数变多了再写一行（N 不小于实测，红灯里会报这个数）：',
-  '自写多 N 行：比过谁，为什么接不了',
-  '新引进一个库再写一行（三家同一种数：星或周下载；没有第二家就写「没有第二家：原因 + 网址」）：',
-  '新依赖 甲：甲 N 星（网址）；乙 N 星（网址）；丙 N 星（网址）；查的日期',
-  '新增了尚未进样张页的界面短词（中文 6 个字以内、键值皆新）再写一行（纯修 bug 无图写「图：没有，因为<原因>」并由非作者「通过」点头；已有样张格的组件改快照走上面「通过」，不重复写）：',
-  '图：<哪张批过的图> → <哪几个词>',
-  '-->',
+  '<!-- 碰到钱、存盘、权限、删用户文件时，由非作者在评论或正文写一行「通过 <提交号>」；其余不用补行。 -->',
   '',
 ].join('\n')
 
 const norm = (value) => String(value ?? '').replaceAll('\\', '/')
 
-/**
- * 判定改动是否碰到底线四样（扣钱、放行权限、改存盘格式、动用户文件）。
- * 纯 UI 样式/布局、重构、文档、测试、脚本、devlab、只读视图均不命中底线。
- */
+/** 判定改动是否碰到底线四样（扣钱、放行权限、改存盘格式、动用户文件）。 */
 export function classifyBottomLine(files = []) {
   const hits = []
   const byCategory = new Map()
   for (const file of files) {
     const p = norm(typeof file === 'string' ? file : file?.path)
-    const status = typeof file === 'string' ? 'M' : (file?.status ?? 'M')
-    for (const rule of bottomLineRulesOf(p, status)) {
+    for (const rule of bottomLineRulesOf(p)) {
       hits.push({ category: rule.category, label: rule.label, path: p })
       if (!byCategory.has(rule.category)) byCategory.set(rule.category, { label: rule.label, paths: [] })
       byCategory.get(rule.category).paths.push(p)
@@ -62,30 +40,24 @@ export function classifyBottomLine(files = []) {
     touchesPermission: byCategory.has('permission'),
     touchesSaveFormat: byCategory.has('save-format'),
     touchesUserFiles: byCategory.has('user-files'),
-    touchesApprovedAppearance: byCategory.has('approved-appearance'),
   }
 }
 
-/** 剥离 HTML 注释和围栏代码块，返回散文行数组（供语义判据使用，避免代码块/模板注释误触发）。 */
+/** 剥离 HTML 注释和围栏代码块，返回散文行数组。 */
 export function extractProseLines(body) {
   const stripped = String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '')
   const out = []
   let inFence = false
   for (const raw of stripped.split(/\r?\n/)) {
-    if (/^\s*```/.test(raw)) {
-      inFence = !inFence
-      continue
-    }
+    if (/^\s*```/.test(raw)) { inFence = !inFence; continue }
     if (!inFence) out.push(raw)
   }
   return out
 }
 
-const VERDICT_FORMAT_HINT = '请写「通过」开头加提交号（如 `通过：核对完成 abc1234` 或 `【审核人】通过：核对完成（<提交号>）`）'
 const OPEN_BLOCKER_RE = /(?:仍有|尚有|还有|存在|未解除的?|未关闭的?)\s*阻断|阻断\s*[:：]\s*(?!无|0|没有)\S/
 
 export function classifyVerdictLine(text) {
-  // 允许行首带可选署名标签如 `【Mac-Claude】通过：...`
   const first = String(text ?? '')
     .split(/\r?\n/, 1)[0]
     .replace(/^[\s#>*「`\-*]+/u, '')
@@ -97,13 +69,15 @@ export function classifyVerdictLine(text) {
 }
 
 const HEX_SHA_RE = /\b([0-9a-fA-F]{7,40})\b/g
-const EXPLICIT_HEAD_RE = /(?:合车)?(?:验收\s*HEAD|验收头|提交号|commit)\s*[:：=]\s*([^\r\n]+)/gi
-const REPORT_LINK_RE = /https?:\/\/[^\s)>\]"'，,；;）]+|(?:^|[\s:：（(「`])((?:docs|tests|reports?|artifacts)\/[^\s)>\]"'，,；;）`]+\.md)\b/i
-const REPORT_LINK_GLOBAL_RE = /https?:\/\/[^\s)>\]"'，,；;）]+|(?:^|[\s:：（(「`])((?:docs|tests|reports?|artifacts)\/[^\s)>\]"'，,；;）`]+\.md)\b/gi
-// AI 工具自动追加的署名链接（如 Claude Code 页脚）不是独立验收报告链接，隐式扫描必须跳过（#216）
-const SIGNATURE_LINK_RE = /^https?:\/\/(?:www\.)?(?:claude\.com\/claude-code|anthropic\.com|openai\.com|chatgpt\.com|cursor\.com|github\.com\/features\/copilot)(?:[/?#]|$)/i
-const KEY_ONLY_LINE = /^\s*(?:[-*]\s*)?(?:验收\s*HEAD|合车验收\s*HEAD|提交号|验收线|实现线|线\/负责人|作者|报告链接|报告地址|报告)\s*[:：]/i
-const LINE_ID_KEY = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@【]+|[`'"】]/g, '').trim().normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}]/gu, '').replace(/^\p{P}+|\p{P}+$/gu, '')
+const EXPLICIT_HEAD_RE = /(?:合车)?(?:验收\s*HEAD|验收头|提交号|看的提交|commit)\s*[:：=]\s*([^\r\n]+)/gi
+const KEY_ONLY_LINE = /^\s*(?:[-*]\s*)?(?:验收\s*HEAD|合车验收\s*HEAD|提交号|看的提交|验收线|实现线|线\/负责人|作者|报告链接|报告地址|报告)\s*[:：]/i
+const LINE_ID_KEY = (text) => String(text ?? '')
+  .replace(/[（(·].*$|^[\s`'"@【]+|[`'"】]/g, '')
+  .trim()
+  .normalize('NFKC')
+  .toLowerCase()
+  .replace(/[\s\p{Cf}]/gu, '')
+  .replace(/^\p{P}+|\p{P}+$/gu, '')
 
 const shaPrefixMatches = (a, b) => {
   const x = String(a || '').toLowerCase()
@@ -111,255 +85,287 @@ const shaPrefixMatches = (a, b) => {
   return x.length >= 7 && y.length >= 7 && (x.startsWith(y) || y.startsWith(x))
 }
 
-function extractSectionLoose(body, heading) {
-  const lines = String(body ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/)
-  const start = lines.findIndex((line) => new RegExp(`^#{2,3}\\s+${heading}\\s*$`).test(line.trim()))
-  if (start < 0) return null
-  const level = /^#+/.exec(lines[start].trim())[0].length
-  const out = []
-  for (const line of lines.slice(start + 1)) {
-    const m = /^(#{1,6})\s+/.exec(line)
-    if (m && m[1].length <= level) break
-    out.push(line)
-  }
-  return out.join('\n').trim()
-}
-
 function extractHexShas(text) {
   const out = []
   for (const m of String(text ?? '').matchAll(HEX_SHA_RE)) {
     const token = m[1].toLowerCase()
-    // 排除纯数字或纯字母单词（如 `deadbeef` 之外常见英文词；7 位以上 hex 若含字母或 >= 8 位）
-    if (token.length >= 7 && (/[0-9]/.test(token) || token.length >= 40)) {
-      if (!/^\d{7,12}$/.test(token)) out.push(token)
+    if (token.length >= 7 && (/[0-9]/.test(token) || token.length >= 40) && !/^\d{7,12}$/.test(token)) {
+      out.push(token)
     }
   }
   return out
 }
 
-function parseReviewBlock(body) {
-  const section = extractSectionLoose(body, '独立验收')
-  const searchLines = section !== null ? extractProseLines(section) : extractProseLines(body)
-  const searchText = searchLines.join('\n')
+function extractHeadsFromText(text, verdictLine = null) {
+  const heads = []
+  for (const match of String(text ?? '').matchAll(EXPLICIT_HEAD_RE)) {
+    for (const m of match[1].matchAll(HEX_SHA_RE)) heads.push(m[1].toLowerCase())
+  }
+  if (heads.length === 0 && verdictLine) heads.push(...extractHexShas(verdictLine))
+  return [...new Set(heads)]
+}
 
-  // 1. 结论行：认 `报告首行：...` / `结论原文：...` / `验收：...` / `复核：...`，或独立的 `[【署名】]通过...` / `不通过...` 行
+function extractReviewerFromText(text, verdictLine = null) {
+  const tag = /^[-*>\s`「]*【([^】\r\n]{1,32})】/u.exec(String(verdictLine ?? '').trim())?.[1]?.trim() ?? null
+  const parenRaw = /(?:不?通过)\s*[（(]([^）)\r\n]{1,32})[）)]/u.exec(String(verdictLine ?? ''))?.[1]?.trim() ?? null
+  const paren = parenRaw && !/^(?:复验|二次复验|重验)$/u.test(parenRaw) ? parenRaw : null
+  const explicit = /(?:^|\n)\s*(?:[-*]\s*)?(?:审核人|复核人|验收人|验收线(?:\s*编号)?)\s*[:：]\s*([^，,；;|\r\n]+)/.exec(String(text ?? ''))?.[1]?.trim() ?? null
+  return { primary: tag ?? paren ?? explicit, all: [tag, paren, explicit].filter(Boolean) }
+}
+
+function parseAuthors(body) {
+  const raw = []
+  for (const line of extractProseLines(body)) {
+    const m = /^(?:[ \t]*[-*])?[ \t]*(?:作者|实现线|线\/负责人)\s*[:：][ \t]*([^\r\n]+)/.exec(line)
+    if (!m) continue
+    for (const item of m[1].split(/[，,、；;|＋+&]|\s+\/\s+/)) {
+      const trimmed = item.trim()
+      if (trimmed) raw.push(trimmed)
+    }
+  }
+  return { raw, keys: raw.map(LINE_ID_KEY).filter(Boolean) }
+}
+
+function parseBodyVerdict(body) {
+  const proseLines = extractProseLines(body)
+  const text = proseLines.join('\n')
   let verdictLine = null
-  let verdictTag = null
-  for (const raw of searchLines) {
+  for (const raw of proseLines) {
     const trimmed = raw.trim()
     if (!trimmed) continue
     const explicit = /^(?:[-*]\s*)?(?:报告首行|报告第一行|结论原文|复核|独立验收|验收结论)\s*[:：]\s*(.+)$/.exec(trimmed)
-    if (explicit) {
-      verdictLine = explicit[1].trim()
-      verdictTag = /^【([^】\r\n]{1,32})】/.exec(verdictLine)?.[1]?.trim() ?? null
-      break
-    }
+    if (explicit) { verdictLine = explicit[1].trim(); break }
     if (KEY_ONLY_LINE.test(trimmed)) continue
-    const tagMatch = /^[-*>\s`「]*【([^】\r\n]{1,32})】\s*(.+)$/u.exec(trimmed)
-    const candidate = tagMatch ? tagMatch[2].trim() : trimmed.replace(/^[-*>\s`「]+/, '')
-    if (/^(?:通过(?=$|[\s\p{P}`])|不通过)/u.test(candidate)) {
-      verdictLine = trimmed
-      verdictTag = tagMatch?.[1]?.trim() ?? null
-      break
-    }
+    const stripped = trimmed.replace(/^[-*>\s`「]*【[^】\r\n]{1,32}】\s*/u, '').replace(/^[-*>\s`「]+/, '')
+    if (/^(?:通过(?=$|[\s\p{P}`])|不通过|有条件通过)/u.test(stripped)) { verdictLine = trimmed; break }
   }
+  if (!verdictLine) return null
+  const { verdict, blocked } = classifyVerdictLine(verdictLine)
+  const reviewer = extractReviewerFromText(text, verdictLine)
+  const heads = extractHeadsFromText(text, verdictLine)
+  return { source: 'body', verdictLine, verdict, blocked, reviewer: reviewer.primary, reviewers: reviewer.all, heads }
+}
 
-  // 2. 提交号（7–40 位 hex）：优先读显式 `验收 HEAD：` / `提交号：` / `commit：`，其次从结论行本身提取（如 `通过：核对完成 abc1234`）
-  const heads = []
-  for (const match of searchText.matchAll(EXPLICIT_HEAD_RE)) {
-    for (const m of match[1].matchAll(HEX_SHA_RE)) {
-      heads.push(m[1].toLowerCase())
-    }
-  }
-  if (heads.length === 0 && verdictLine) {
-    heads.push(...extractHexShas(verdictLine))
-  }
-  const uniqueHeads = [...new Set(heads)]
+export const TRUSTED_COMMENT_ASSOCIATIONS = Object.freeze(new Set(['OWNER', 'MEMBER', 'COLLABORATOR']))
 
-  // 3. 可选报告链接（不再强制要求；若贴了且环境支持读取报告本体，仍会读回核对首行与提交号）
-  let link = null
-  for (const raw of searchLines) {
-    const explicit = /^(?:[-*]\s*)?(?:报告链接|报告地址|报告)\s*[:：]\s*(.+)$/.exec(raw.trim())
-    if (explicit) {
-      const m = REPORT_LINK_RE.exec(explicit[1])
-      if (m) {
-        link = (m[1] ?? m[0]).trim()
-        break
-      }
-    }
-  }
-  if (!link && section !== null) {
-    for (const m of searchText.matchAll(REPORT_LINK_GLOBAL_RE)) {
-      const candidate = (m[1] ?? m[0]).trim()
-      if (!SIGNATURE_LINK_RE.test(candidate)) {
-        link = candidate
-        break
-      }
-    }
-  }
+export function isTrustedReviewerAssociation(association, { allowMissing = false } = {}) {
+  if (association == null || association === '') return Boolean(allowMissing)
+  return TRUSTED_COMMENT_ASSOCIATIONS.has(String(association).trim().toUpperCase())
+}
 
-  // 4. 非作者校验（不要求模型名、机器名或编号格式；仅当正文显式标了作者与审核人且相同时拦截自验）
-  const authors = [...String(body ?? '').matchAll(/^(?:[ \t]*[-*])?[ \t]*(?:作者|实现线|线\/负责人)\s*[:：][ \t]*([^\r\n]+)/gm)]
-    .flatMap((m) => m[1].split(/[，,、；;|＋+&]|\s+\/\s+/)).map(LINE_ID_KEY).filter(Boolean)
-  const reviewer = /(?:^|\n)\s*(?:[-*]\s*)?(?:审核人|复核人|验收人|验收线(?:\s*编号)?)\s*[:：]\s*([^，,；;|\r\n]+)/.exec(searchText)?.[1]?.trim()
-    ?? verdictTag
-    ?? null
+const effectiveTimestamp = (comment) => comment?.updatedAt || comment?.updated_at || comment?.createdAt || comment?.created_at || ''
 
-  return { sectionPresent: section !== null, verdictLine, heads: uniqueHeads, link, authors, reviewer, verdictTag }
+function parseCommentVerdicts(comments) {
+  if (!Array.isArray(comments) || comments.length === 0) return { ok: true, entries: [] }
+  const missingEditTs = comments.find((c) => c?.includesCreatedEdit === true && !c?.updatedAt && !c?.updated_at)
+  if (missingEditTs) {
+    return { ok: false, reason: 'PR 留言已被编辑但缺少最后编辑时间 updatedAt，无法核实评审先后（fail-closed）', entries: [] }
+  }
+  const entries = []
+  for (const comment of comments) {
+    if (!comment || typeof comment.body !== 'string') continue
+    const firstLine = comment.body.split(/\r?\n/, 1)[0].trim()
+    const { verdict, blocked } = classifyVerdictLine(firstLine)
+    if (verdict === 'unknown') continue
+    const reviewer = extractReviewerFromText(comment.body, firstLine)
+    const heads = extractHeadsFromText(comment.body, firstLine)
+    entries.push({
+      source: 'comment',
+      comment,
+      ts: Date.parse(effectiveTimestamp(comment)),
+      when: effectiveTimestamp(comment) || '最新留言',
+      authorAssociation: comment.authorAssociation,
+      verdictLine: firstLine,
+      verdict,
+      blocked,
+      reviewer: reviewer.primary,
+      reviewers: reviewer.all,
+      heads,
+    })
+  }
+  return { ok: true, entries }
 }
 
 /**
- * 阻断 1：碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位），一份就够；
- * 不认模型、不认机器、不要编号格式。没碰底线的，这一格直接没有。
- * 支持基于内容的复验免除（干净合 main / rebase 产品代码未变、合车 merge-tree 自动合并、验收后仅改文档/测试/登记表）。
+ * 留言否决判据：同一个提交头上，可信成员后写的「不通过」拦住合入；同秒平手 fail-closed。
  */
-export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headSha = null, readReport = undefined, headRelation = undefined } = {}) {
-  if (!bottomLine?.hit) {
-    return { ok: true, applicable: false, lines: ['· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件），无需独立验收'] }
-  }
-  const parsed = parseReviewBlock(bottomLine.selfWritten ? extractProseLines(body).join('\n') : body)
-  const lines = []
-  let blockedBy = null
-  const flag = (message, { hardAlways = false, pending = false } = {}) => {
-    if (!hardAlways && stage === 'push') lines.push(`⚠ ${message}（推送档只提醒，合并档必过）`)
-    else {
-      // A pending signature never hides a wrong head, veto, or invalid report.
-      if (!pending || !blockedBy) blockedBy = pending ? 'review' : 'invalid'
-      lines.push(`✖ ${message}`)
-    }
-  }
+export function checkCommentVeto(comments, { body = '', headSha = null, headRelation = undefined } = {}) {
+  const parsed = parseCommentVerdicts(comments)
+  if (!parsed.ok) return { ok: false, status: 'failure', waitingForReview: false, applicable: true, lines: [`✖ ${parsed.reason}`] }
+  if (parsed.entries.length === 0) return { ok: true, status: 'pass', waitingForReview: false, applicable: false, lines: [] }
 
-  if (bottomLine.selfWritten) {
-    if (bottomLine.selfWritten.category === 'missing-registry') flag('请先取齐登记表的基线和 PR 头再核对')
-    const reviewer = LINE_ID_KEY(parsed.reviewer)
-    if (!parsed.authors.length || !reviewer || parsed.authors.some((id) => PLACEHOLDER_FIELD.test(id)) || PLACEHOLDER_FIELD.test(reviewer)) {
-      flag('新增或扩大自写登记，请写作者和实际复核人，如「作者：甲」与「【乙】通过：核对登记范围 加提交号」', {
-        pending: !parsed.verdictLine && !reviewer && parsed.authors.length > 0 && !parsed.authors.some((id) => PLACEHOLDER_FIELD.test(id)),
-      })
-    }
-    if (parsed.verdictTag && LINE_ID_KEY(parsed.verdictTag) !== reviewer && parsed.authors.includes(LINE_ID_KEY(parsed.verdictTag))) {
-      flag('自写登记的通过由作者本人署名，须由非作者复核', { hardAlways: true })
-    }
-  }
-
-  // 非作者自验拦截（仅在双方身份均写明且相同时触发；不要求写模型名、机器名或编号）
-  if (parsed.authors.includes(LINE_ID_KEY(parsed.reviewer))) {
-    flag(`审核人 ${parsed.reviewer} 也在作者名单中——碰底线改动须由非作者给出「通过」`, { hardAlways: true })
-  }
-
-  // 1) 必须有明确的「通过」结论（无未解除阻断）
-  if (!parsed.verdictLine) {
-    flag(`碰底线（${bottomLine.labels.join('、')}）需要一份非作者「通过」+ 提交号（如 \`通过：<一句话> <提交号>\`）`, { pending: true })
-  } else {
-    const { verdict, blocked } = classifyVerdictLine(parsed.verdictLine)
-    const excerpt = parsed.verdictLine.slice(0, 60)
-    if (verdict === 'fail') flag(`验收结论为不通过（${excerpt}）`, { hardAlways: true })
-    else if (blocked) flag(`验收结论仍带未解除阻断（${excerpt}）`, { hardAlways: true })
-    else if (verdict !== 'pass') flag(`认不出「通过」结论（${excerpt}）：${VERDICT_FORMAT_HINT}`)
-    else lines.push('✅ 碰底线验收：通过')
-  }
-
-  // 2) 提交号（7–40 位）匹配 PR 当前 head 或通过基于内容的历史核验
-  const checkHeadMatch = (label, heads) => {
-    if (!headSha) {
-      flag('拿不到 PR 当前 head，无法核对提交号（fail-closed）')
-      return
-    }
-    const normalizedHead = String(headSha).toLowerCase()
-    if (heads.some((sha) => shaPrefixMatches(sha, normalizedHead))) {
-      lines.push(`✅ ${label} ${normalizedHead.slice(0, 12)} = PR 当前 head`)
-      return
-    }
+  const normalizedHead = headSha ? String(headSha).toLowerCase() : null
+  const matchesHead = (shas, mode = 'veto') => {
+    if (!normalizedHead) return shas.length > 0
+    if (shas.some((sha) => shaPrefixMatches(sha, normalizedHead))) return true
     if (typeof headRelation === 'function') {
-      let lastFailure = null
-      let lastUnknown = null
-      for (const sha of heads) {
-        const relation = headRelation(sha, normalizedHead, { acceptedHeads: heads })
-        if (relation?.ok) {
-          lines.push(`✅ ${label} ${sha.slice(0, 12)}：${relation.note}`)
-          return
-        }
-        if (relation && relation.ok === false) lastFailure = relation.reason
-        else if (relation?.unknown) lastUnknown = relation.reason
-      }
-      if (lastFailure) {
-        flag(`${label} ${heads[0].slice(0, 12)} 与 PR 当前 head ${normalizedHead.slice(0, 12)} 对不上：${lastFailure}`)
-        return
-      }
-      flag(`${label} ${heads[0].slice(0, 12)} 不等于 PR 当前 head ${normalizedHead.slice(0, 12)}，且当前环境算不了提交历史（${lastUnknown ?? '无完整历史'}，fail-closed）`)
-      return
+      return shas.some((sha) => headRelation(sha, normalizedHead, { acceptedHeads: shas, mode })?.ok === true)
     }
-    flag(`${label} ${heads[0].slice(0, 12)} 与 PR 当前 head ${normalizedHead.slice(0, 12)} 不一致（产品代码变更后需按新 HEAD 重验）`)
+    return false
   }
 
-  if (parsed.heads.length === 0) {
-    flag('碰底线改动缺少验收提交号（写 `验收 HEAD：<提交号>` 或在「通过」同行附 7–40 位提交号）')
-  } else {
-    checkHeadMatch('验收 HEAD', parsed.heads)
-    if (bottomLine.selfWritten && parsed.verdictLine) {
-      const signed = extractHexShas(parsed.verdictLine)
-      // 正文列出多次提交时，不能拿另一行的新号替代复核人签的旧号。
-      if (signed.length && !(parsed.heads.length === 1 && signed.includes(parsed.heads[0]))) checkHeadMatch('自写登记复核行', signed)
+  const activeVetoes = []
+  const priorHeadVetoes = []
+  const passes = []
+  for (const entry of parsed.entries) {
+    if (entry.verdict === 'fail' || entry.blocked) {
+      if (!isTrustedReviewerAssociation(entry.authorAssociation, { allowMissing: true })) continue
+      if (entry.heads.length === 0 || matchesHead(entry.heads, 'veto')) activeVetoes.push(entry)
+      else priorHeadVetoes.push(entry)
+    } else if (entry.verdict === 'pass' && !entry.blocked) {
+      if (!isTrustedReviewerAssociation(entry.authorAssociation, { allowMissing: false })) continue
+      if (!normalizedHead || (entry.heads.length > 0 && matchesHead(entry.heads, 'approval'))) passes.push(entry)
     }
   }
 
-  // 3) 若贴了报告链接且环境支持读取报告本体，则一并核对报告内容（不强制要求贴链接）
-  if (parsed.link && typeof readReport === 'function') {
-    const reportText = readReport(parsed.link)
-    if (reportText === null) {
-      flag(`独立验收的报告读不到（${parsed.link}）：读不到不能当通过`)
-    } else if (typeof reportText === 'string') {
-      const firstLine = reportText.split(/\r?\n/, 1)[0]
-      const { verdict, blocked } = classifyVerdictLine(firstLine)
-      if (verdict === 'fail' || blocked) flag(`报告本体结论未通过（${firstLine.slice(0, 60)}）`, { hardAlways: true })
-      else if (verdict !== 'pass') flag(`报告本体认不出结论（${firstLine.slice(0, 60)}）：${VERDICT_FORMAT_HINT}`)
-      const reportHeads = []
-      for (const m of reportText.matchAll(EXPLICIT_HEAD_RE)) {
-        for (const h of m[1].matchAll(HEX_SHA_RE)) reportHeads.push(h[1].toLowerCase())
-      }
-      if (reportHeads.length > 0) checkHeadMatch('报告里的验收 HEAD', [...new Set(reportHeads)])
+  const latestOf = (list) => list.reduce((best, cur) => (Number.isFinite(cur.ts) && (!Number.isFinite(best.ts) || cur.ts >= best.ts) ? cur : best))
+  const isClearedByComment = (v) => Number.isFinite(v.ts) && passes.some((p) => Number.isFinite(p.ts) && p.ts > v.ts)
+
+  const unclearedActive = activeVetoes.filter((v) => !isClearedByComment(v))
+  if (unclearedActive.length > 0) {
+    const latest = latestOf(unclearedActive)
+    return {
+      ok: false,
+      status: 'failure',
+      waitingForReview: false,
+      applicable: true,
+      veto: { comment: latest.comment, firstLine: latest.verdictLine.slice(0, 80) },
+      lines: [`✖ PR 留言存在未解除的「不通过」（${latest.when}）：${latest.verdictLine.slice(0, 80)}`],
     }
   }
 
-  return { ok: !blockedBy, waitingForReview: blockedBy === 'review', applicable: true, lines }
+  const bodyPass = body ? parseBodyVerdict(body) : null
+  const bodyPassMatchesHead = Boolean(
+    bodyPass?.verdict === 'pass'
+    && !bodyPass.blocked
+    && evaluateHeads(bodyPass.heads, headSha, headRelation).state === 'valid',
+  )
+  const unclearedPrior = priorHeadVetoes.filter((v) => !isClearedByComment(v) && !bodyPassMatchesHead)
+  if (unclearedPrior.length > 0) {
+    const latest = latestOf(unclearedPrior)
+    return {
+      ok: false,
+      status: 'waiting',
+      waitingForReview: true,
+      applicable: true,
+      veto: { comment: latest.comment, firstLine: latest.verdictLine.slice(0, 80) },
+      lines: [`⏳ 上次「不通过」（${latest.when}）后已推新提交，等非作者复核并在评论或正文写「通过 <提交号>」`],
+    }
+  }
+  return { ok: true, status: 'pass', waitingForReview: false, applicable: false, lines: [] }
 }
 
-export function checkPaidRunId(body, { paidStrict = false } = {}) {
-  return checkPaidRunEvidence(extractProseLines(body), paidStrict)
+function evaluateHeads(heads, headSha, headRelation) {
+  if (!heads.length) return { state: 'mismatch', reason: '签字缺少提交号（在「通过」同行或下写 `验收 HEAD：<提交号>`）' }
+  if (!headSha) return { state: 'unknown', reason: '拿不到 PR 当前 head，无法核对提交号（fail-closed）' }
+  const normalizedHead = String(headSha).toLowerCase()
+  if (heads.some((sha) => shaPrefixMatches(sha, normalizedHead))) {
+    return { state: 'valid', note: `签字提交 ${normalizedHead.slice(0, 12)} = PR 当前 head` }
+  }
+  if (typeof headRelation === 'function') {
+    let outdated = null
+    let mismatch = null
+    let unknown = null
+    for (const sha of heads) {
+      const relation = headRelation(sha, normalizedHead, { acceptedHeads: heads })
+      if (relation?.ok) return { state: 'valid', note: `签字提交 ${sha.slice(0, 12)}：${relation.note}` }
+      if (relation?.state === 'outdated') outdated = relation
+      else if (relation?.unknown) unknown = relation
+      else if (relation) mismatch = relation
+    }
+    if (outdated) return { state: 'outdated', changedFiles: outdated.changedFiles ?? [], reason: outdated.reason }
+    if (mismatch) return { state: 'mismatch', reason: mismatch.reason }
+    return { state: 'unknown', reason: unknown?.reason ?? '算不了提交历史（fail-closed）' }
+  }
+  return { state: 'mismatch', reason: `签字提交 ${heads[0].slice(0, 12)} 与 PR 当前 head ${normalizedHead.slice(0, 12)} 对不上` }
 }
-
-const SAVE_EVIDENCE_CONTEXT_RE = /(?:老项目|旧项目|旧数据|旧版|老用户|老模型|迁移|存盘|upgrade-path|old-user-data|oldUser|legacy|4\.\s*碰没碰钱和老项目|3\.\s*怎么验的)/i
-const SAVE_CONCRETE_PROOF_RE = [
-  /(?:electron|src|scripts|tests|docs|artifacts|evals)\/[\w@./+-]+\.(?:[cm]?[jt]sx?|mjs|cjs|json|md|txt|log|png|jpe?g|webp|mp4)\b/i,
-  /tests\/fixtures\/old-user-data\/[\w@./+-]*/i,
-  /https?:\/\/[^\s)>\]"'，,；;）]+/i,
-  /(?:actions\/runs\/\d{5,}|(?:运行号|run[\s_-]*id)\s*[:：=#]?\s*`?[A-Za-z0-9._-]*\d[A-Za-z0-9._-]{3,})/i,
-  /[\w@./+-]+\.(?:png|jpe?g|webp|mp4)\b/i,
-]
-const SAVE_PLACEHOLDER_RE = /(?:未验证|待填|待定|待补|待跑|tbd|todo|跳过|省略)/i
 
 /**
- * 阻断 3：改了存盘格式（schema / 迁移 / 持久化）必须有老项目打开/迁移的实证（测试文件引用或运行/截图凭据，禁空或占位词）。
+ * 底线签字判据（只判三句：是不是底线文件、签的是不是这个头、是不是作者自己）：
+ *   · 接受可信成员在 PR 评论里的「通过 <提交号>」，也兼容 PR 正文里的「通过 <提交号>」；
+ *   · 没签、或签了旧提交后又改了底线文件 → waiting（黄，不是红）；
+ *   · 不通过、作者自己签、签错提交、算不了提交历史 → failure（红）。
  */
-export function checkSaveFormatEvidence(body, { bottomLine } = {}) {
-  if (!bottomLine?.touchesSaveFormat) return { ok: true, applicable: false, lines: [] }
-  const prose = extractProseLines(body)
-  const contextLines = prose.filter((line) => SAVE_EVIDENCE_CONTEXT_RE.test(line))
-  const candidates = contextLines.length > 0 ? contextLines : prose
+export function checkBottomLineReview(body, { bottomLine, comments = undefined, stage = 'merge', headSha = null, headRelation = undefined } = {}) {
+  if (!bottomLine?.hit) {
+    return { ok: true, status: 'pass', waitingForReview: false, applicable: false, lines: ['· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件），无需签字'] }
+  }
 
-  for (const line of candidates) {
-    if (SAVE_PLACEHOLDER_RE.test(line)) continue
-    if (SAVE_CONCRETE_PROOF_RE.some((re) => re.test(line))) {
-      return { ok: true, applicable: true, lines: ['✅ 存盘格式改动：已附老项目打开/迁移实证'] }
+  const authors = parseAuthors(body)
+  const fileList = (bottomLine.hits ?? []).slice(0, 4).map((h) => h.path).join('、')
+  const fileSuffix = (bottomLine.hits?.length ?? 0) > 4 ? ` 等 ${bottomLine.hits.length} 份` : ''
+  const whoHint = authors.raw.length ? `（作者 ${authors.raw.join('、')} 不能自签）` : ''
+  const waitingTarget = `${bottomLine.labels.join('、')}${fileList ? `（${fileList}${fileSuffix}）` : ''}${whoHint}`
+
+  const candidates = []
+  const commentVerdicts = parseCommentVerdicts(comments)
+  if (!commentVerdicts.ok) {
+    return { ok: false, status: 'failure', waitingForReview: false, applicable: true, lines: [`✖ ${commentVerdicts.reason}`] }
+  }
+  const trustedComments = commentVerdicts.entries
+    .filter((entry) => entry.verdict === 'pass' && !entry.blocked && isTrustedReviewerAssociation(entry.authorAssociation, { allowMissing: false }))
+    .sort((a, b) => (Number.isFinite(b.ts) ? b.ts : 0) - (Number.isFinite(a.ts) ? a.ts : 0))
+  candidates.push(...trustedComments)
+
+  const bodyVerdict = parseBodyVerdict(body)
+  if (bodyVerdict) {
+    if (bodyVerdict.verdict === 'fail' || bodyVerdict.blocked || /^有条件通过/u.test(bodyVerdict.verdictLine.replace(/^[-*>\s`「]*【[^】\r\n]{1,32}】\s*/u, '').replace(/^[-*>\s`「]+/, ''))) {
+      const msg = bodyVerdict.verdict === 'fail'
+        ? `评审结论为不通过（${bodyVerdict.verdictLine.slice(0, 60)}）`
+        : bodyVerdict.blocked
+          ? `评审结论仍带未解除阻断（${bodyVerdict.verdictLine.slice(0, 60)}）`
+          : `评审结论不是明确通过（${bodyVerdict.verdictLine.slice(0, 60)}）`
+      return { ok: false, status: 'failure', waitingForReview: false, applicable: true, lines: [`✖ ${msg}`] }
+    }
+    if (bodyVerdict.verdict === 'pass') candidates.push(bodyVerdict)
+  }
+
+  if (candidates.length === 0) {
+    const line = `⏳ 等非作者核对：${waitingTarget}；在评论或正文写「通过 <提交号>」后自动变绿`
+    return { ok: stage === 'push', status: 'waiting', waitingForReview: stage !== 'push', applicable: true, lines: [line] }
+  }
+
+  let selfApprovedBy = null
+  let outdatedResult = null
+  let hardError = null
+  for (const candidate of candidates) {
+    const selfMatch = candidate.reviewers.find((r) => authors.keys.includes(LINE_ID_KEY(r)))
+    if (selfMatch) {
+      selfApprovedBy ??= selfMatch
+      continue
+    }
+    const check = evaluateHeads(candidate.heads, headSha, headRelation)
+    if (check.state === 'valid') {
+      return {
+        ok: true,
+        status: 'pass',
+        waitingForReview: false,
+        applicable: true,
+        lines: [`✅ 底线已核对通过（${bottomLine.labels.join('、')}，${check.note}）`],
+      }
+    }
+    if (check.state === 'outdated') outdatedResult ??= check
+    else hardError ??= check
+  }
+
+  if (outdatedResult) {
+    const line = `⏳ ${outdatedResult.reason}，等非作者重新核对当前提交（${waitingTarget}）`
+    return { ok: stage === 'push', status: 'waiting', waitingForReview: stage !== 'push', applicable: true, lines: [line] }
+  }
+  if (selfApprovedBy && !hardError) {
+    return {
+      ok: false,
+      status: 'failure',
+      waitingForReview: false,
+      applicable: true,
+      lines: [`✖ 审核人 ${selfApprovedBy} 也在作者名单中——作者自己签不算，须由非作者给出「通过 <提交号>」`],
     }
   }
-  return {
-    ok: false,
-    applicable: true,
-    lines: [
-      `✖ 改动了存盘格式（${bottomLine.hits.filter((h) => h.category === 'save-format').slice(0, 3).map((h) => h.path).join('、')}），必须在正文附老项目打开/迁移实证（如测试文件 \`electron/projects/v0251LegacyRoundtrip.oldUser.test.ts\`、\`tests/ux/core-a-old-project.packaged.mjs\` 或运行/截图凭据，不接受空白或占位词）`,
-    ],
+  const msg = hardError?.reason ?? '签字提交与当前 head 对不上'
+  if (stage === 'push' && hardError?.state !== 'unknown') {
+    return { ok: true, status: 'waiting', waitingForReview: false, applicable: true, lines: [`⚠ ${msg}（推送档只提醒，合并档必过）`] }
   }
+  return { ok: false, status: 'failure', waitingForReview: false, applicable: true, lines: [`✖ ${msg}`] }
 }
 
 function shannonEntropy(text) {
@@ -397,279 +403,68 @@ const LOCAL_PATH_RULES = [
   { name: 'Windows 个人目录路径', re: /(?:^|[\s(`'"[：:（「])[A-Za-z]:[\\/]Users[\\/][^\s)'"`\]，,；;）>]+/gi },
 ]
 
-/**
- * 阻断 4：PR 正文严禁明文密钥、API key、token、私钥或本机个人路径（含代码块内，公开仓直接泄露）。
- */
+/** PR 正文严禁明文密钥、API key、token、私钥或本机个人路径（含代码块内，公开仓直接泄露）。 */
 export function checkBodySecrets(body) {
   const text = String(body ?? '')
   const findings = []
-
   if (PRIVATE_KEY_RE.test(text)) findings.push('明文私钥块（PRIVATE KEY）')
   if (WECHAT_DBKEY_RE.test(text)) findings.push('明文微信 db_key')
   if (WXID_RE.test(text)) findings.push('个人 wxid 标识')
-
   for (const rule of VENDOR_SECRET_RULES) {
     for (const match of text.matchAll(rule.re)) {
-      if (shannonEntropy(match[0]) >= rule.minEntropy) {
-        findings.push(`${rule.name}（已脱敏，长度 ${match[0].length}）`)
-        break
-      }
+      if (shannonEntropy(match[0]) >= rule.minEntropy) { findings.push(`${rule.name}（已脱敏，长度 ${match[0].length}）`); break }
     }
   }
-
   for (const match of text.matchAll(BEARER_TOKEN_RE)) {
-    const token = match[1]
-    if (!FAKE_SECRET_WORD_RE.test(token) && shannonEntropy(token) >= 3.0) {
-      findings.push(`Bearer token（已脱敏，长度 ${token.length}）`)
-      break
-    }
+    if (!FAKE_SECRET_WORD_RE.test(match[1]) && shannonEntropy(match[1]) >= 3.0) { findings.push(`Bearer token（已脱敏，长度 ${match[1].length}）`); break }
   }
-
   for (const match of text.matchAll(KEYWORD_SECRET_RE)) {
-    const value = match[2]
-    if (FAKE_SECRET_WORD_RE.test(value)) continue
-    if (shannonEntropy(value) >= 3.0 && !/^[a-z]+(?:-[a-z]+){2,}$/i.test(value)) {
-      findings.push(`明文凭证赋值 ${match[1]}（已脱敏，长度 ${value.length}）`)
+    if (!FAKE_SECRET_WORD_RE.test(match[2]) && shannonEntropy(match[2]) >= 3.0 && !/^[a-z]+(?:-[a-z]+){2,}$/i.test(match[2])) {
+      findings.push(`明文凭证赋值 ${match[1]}（已脱敏，长度 ${match[2].length}）`)
       break
     }
   }
-
   for (const rule of LOCAL_PATH_RULES) {
-    if (rule.re.test(text)) {
-      findings.push(`${rule.name}（请改用仓库相对路径或链接，勿暴露本机路径）`)
-    }
+    if (rule.re.test(text)) findings.push(`${rule.name}（请改用仓库相对路径或链接，勿暴露本机路径）`)
   }
-
   if (findings.length === 0) return { ok: true, lines: [] }
-  return {
-    ok: false,
-    lines: findings.map((item) => `✖ 正文疑似泄露敏感信息：${item}`),
-  }
+  return { ok: false, lines: findings.map((item) => `✖ 正文疑似泄露敏感信息：${item}`) }
 }
 
-const GROWTH_LINE_RE = /^\s*(?:[-*]\s*)?自写多\s*(\d+)\s*行\s*[:：]\s*(.*)$/
-const EMPTY_REASON_RE = /[<＜>＞]|^(?:待填|待定|待补|无|tbd|todo)|为什么接不了$/i
-
-/**
- * 阻断 5：这份请求让自写登记范围里的行数净增了，正文要有一行「自写多 N 行：比过谁，为什么接不了」。
- * growth = 本请求实测净增（head 减 merge-base），按每份请求算：和别人谁先进主干无关。净减、持平、没算（null）都不要求。
- */
-export function checkSelfWrittenLine(body, { growth = null, stage = 'merge' } = {}) {
-  if (!(growth > 0)) return { ok: true, applicable: false, lines: [] }
-  const said = extractProseLines(body).map((line) => GROWTH_LINE_RE.exec(line)).filter(Boolean)
-    .filter((m) => m[2].trim().length >= 8 && !EMPTY_REASON_RE.test(m[2].trim()))
-  const claimed = said.reduce((sum, m) => sum + Number(m[1]), 0) // 合车的正文一份一行，加起来
-  if (claimed >= growth) return { ok: true, applicable: true, lines: [`✅ 自写多 ${growth} 行：正文写了比过谁`] }
-  const problem = claimed ? `正文写的是 ${claimed} 行，实测多了 ${growth} 行` : `自写登记范围里的行数多了 ${growth} 行，正文没有写比过谁`
-  const fix = `${problem}。加一行「自写多 ${growth} 行：比过谁，为什么接不了」，或把行数删回去`
-  if (stage === 'push') return { ok: true, applicable: true, lines: [`⚠ ${fix}（推送档只提醒，合并档必过）`] }
-  return { ok: false, applicable: true, lines: [`✖ ${fix}`] }
-}
-
-const USAGE_RE = /(\d[\d,.]*)\s*(万|亿|k|m)?\s*(星|stars?|周下载)/gi
-const USAGE_SCALE = { 万: 1e4, 亿: 1e8, k: 1e3, m: 1e6 }
-
-/** 一个新库那一行缺什么：头一家是它自己，后面至少两家，同一种数、带网址和日期；它不是人最多的要写为什么。 */
-function dependencyProblem(name, rows) {
-  const rest = rows.find(({ label }) => label.includes(name))?.rest
-  if (rest === undefined) return `${name} 没有「新依赖 ${name}：」这一行`
-  if (/没有第二家\s*[:：]\s*(?!https?:)[^\s（(]{4,}/.test(rest) && /https?:\/\//.test(rest)) return null
-  const counts = rest.split(/[;；]/).filter((part) => /https?:\/\//.test(part)).map((part) => new Map([...part.replace(/https?:\/\/[^\s）)]+/g, '').matchAll(USAGE_RE)]
-    .map(([, number, scale, unit]) => [unit === '周下载' ? unit : '星', Number(number.replace(/,/g, '')) * (USAGE_SCALE[scale?.toLowerCase()] ?? 1)])))
-  const unit = ['星', '周下载'].find((one) => counts[0]?.has(one) && counts.filter((count) => count.has(one)).length >= 3)
-  if (!unit) return `${name} 那一行要有它自己和另外两家的人数（星或周下载，三家同一种），每家带网址；真没有第二家就写「没有第二家：原因 + 网址」`
-  if (!/20\d\d-\d\d-\d\d/.test(rest)) return `${name} 那一行没写哪天查的`
-  const [mine, ...others] = counts.filter((count) => count.has(unit)).map((count) => count.get(unit))
-  if (Math.max(...others) > mine && !/不用人多的\s*[:：]\s*\S{4,}/.test(rest)) return `${name} 不是这几家里用的人最多的：写一句「不用人多的：原因」`
-  return null
-}
-
-/**
- * 阻断 6：这份请求新引进了库（names，见 prChanges 的 newDependencies），正文每个库要有一行写它和另外两家各多少人用。
- */
-export function checkNewDependencyLine(body, { names = [], stage = 'merge' } = {}) {
-  if (!names.length) return { ok: true, applicable: false, lines: [] }
-  const rows = extractProseLines(body).map((line) => /新依赖([^:：\n]*)[:：](.*)/.exec(line.replace(/[`*]/g, ''))).filter(Boolean)
-    .map(([, label, rest]) => ({ label: label.split(/[\s、,，]+/), rest }))
-  const problems = names.map((name) => dependencyProblem(name, rows)).filter(Boolean)
-  if (!problems.length) return { ok: true, applicable: true, lines: [`✅ 新引进的库 ${names.join('、')}：写了各有多少人用`] }
-  const fix = '一个库一行：「新依赖 甲：甲 12,951 星（网址）；乙 2,963 星（网址）；丙 1.8 万星（网址）；2026-12-23 查」，甲不是人最多的再加「不用人多的：原因」'
-  if (stage === 'push') return { ok: true, applicable: true, lines: [...problems.map((p) => `⚠ ${p}（推送档只提醒，合并档必过）`), `  → ${fix}`] }
-  return { ok: false, applicable: true, lines: [...problems.map((p) => `✖ 新引进的库：${p}`), `  → ${fix}`] }
-}
-
-export const TRUSTED_COMMENT_ASSOCIATIONS = Object.freeze(new Set(['OWNER', 'MEMBER', 'COLLABORATOR']))
-
-export function isTrustedReviewerAssociation(association, { allowMissing = false } = {}) {
-  if (association == null || association === '') return Boolean(allowMissing)
-  return TRUSTED_COMMENT_ASSOCIATIONS.has(String(association).trim().toUpperCase())
-}
-
-function extractCommentHeads(body) {
-  const text = String(body ?? '')
-  const heads = []
-  for (const match of text.matchAll(EXPLICIT_HEAD_RE)) {
-    for (const m of match[1].matchAll(HEX_SHA_RE)) {
-      heads.push(m[1].toLowerCase())
-    }
-  }
-  if (heads.length === 0) {
-    const firstLine = text.split(/\r?\n/, 1)[0] ?? ''
-    heads.push(...extractHexShas(firstLine))
-  }
-  return [...new Set(heads)]
-}
-
-/**
- * 留言否决判据（#358 / #2455 事故根因防呆）：
- * 同一个提交头上，仓库成员后写的「不通过」必须拦住已经挂上的自动合并，即使正文里还写着之前的「通过」。
- * 按时间顺序重放可信成员（OWNER/MEMBER/COLLABORATOR）留言：
- *   · 命中当前 head（或干净合主干后产品代码一致）的「不通过」生效；
- *   · 之后出现命中当前 head 且无未解除阻断的「通过」留言才解除否决；
- *   · 推送新产品代码后（旧 head 与新 head 产品代码不同），旧 head 的「不通过」不再污染新 head。
- */
-export function checkCommentVeto(comments, { headSha = null, headRelation = undefined } = {}) {
-  if (!Array.isArray(comments) || comments.length === 0) {
-    return { ok: true, applicable: false, lines: [] }
-  }
-  const missingEditTimestamp = comments.find(
-    (comment) => comment?.includesCreatedEdit === true && !comment?.updatedAt && !comment?.updated_at,
-  )
-  if (missingEditTimestamp) {
-    return {
-      ok: false,
-      applicable: true,
-      lines: ['✖ PR 留言已被编辑但缺少最后编辑时间 updatedAt，无法核实评审先后（fail-closed）'],
-    }
-  }
-  const effectiveTimestamp = (comment) =>
-    comment?.updatedAt || comment?.updated_at || comment?.createdAt || comment?.created_at || ''
-
-  const normalizedHead = headSha ? String(headSha).toLowerCase() : null
-  const matchesCurrentHead = (shas) => {
-    if (!normalizedHead) return shas.length > 0
-    if (shas.some((sha) => shaPrefixMatches(sha, normalizedHead))) return true
-    if (typeof headRelation === 'function') {
-      return shas.some((sha) => headRelation(sha, normalizedHead, { acceptedHeads: shas })?.ok === true)
-    }
-    return false
-  }
-
-  // 与数组顺序无关的严格时间序判据：同一秒（含无时间戳）无法证明「通过」晚于「不通过」，必须保持拦住（fail-closed）。
-  const vetoes = []
-  const passes = []
-  for (const comment of comments) {
-    if (!comment || typeof comment.body !== 'string') continue
-    const { verdict, blocked } = classifyVerdictLine(comment.body)
-    if (verdict === 'unknown') continue
-    const shas = extractCommentHeads(comment.body)
-    const ts = Date.parse(effectiveTimestamp(comment))
-    if (verdict === 'fail' || blocked) {
-      // 拦的时候宁可偏严：缺身份字段仍按可信拦住；明确的非成员（NONE/CONTRIBUTOR 等）忽略。
-      if (!isTrustedReviewerAssociation(comment.authorAssociation, { allowMissing: true })) continue
-      if (shas.length === 0 || matchesCurrentHead(shas)) {
-        vetoes.push({
-          comment,
-          ts,
-          firstLine: comment.body.split(/\r?\n/, 1)[0].trim().slice(0, 80),
-        })
-      }
-    } else if (verdict === 'pass' && !blocked) {
-      // 放的时候必须带真实成员身份：缺 authorAssociation 不许解除已有「不通过」。
-      if (!isTrustedReviewerAssociation(comment.authorAssociation, { allowMissing: false })) continue
-      const clears = normalizedHead ? (shas.length > 0 && matchesCurrentHead(shas)) : true
-      if (clears) passes.push({ comment, ts })
-    }
-  }
-
-  const unclearedVetoes = vetoes.filter(
-    (veto) => !(Number.isFinite(veto.ts) && passes.some((pass) => Number.isFinite(pass.ts) && pass.ts > veto.ts)),
-  )
-
-  if (unclearedVetoes.length > 0) {
-    const latest = unclearedVetoes.reduce((best, cur) =>
-      Number.isFinite(cur.ts) && (!Number.isFinite(best.ts) || cur.ts >= best.ts) ? cur : best,
-    )
-    const activeVeto = { comment: latest.comment, firstLine: latest.firstLine }
-    const when = effectiveTimestamp(activeVeto.comment) || '最新留言'
-    return {
-      ok: false,
-      applicable: true,
-      veto: activeVeto,
-      lines: [`✖ PR 留言存在未解除的「不通过」（${when}）：${activeVeto.firstLine}`],
-    }
-  }
-  return { ok: true, applicable: false, lines: [] }
-}
-
-export function checkNewUiShortWordsLine(body, { words = [], stage = 'merge', missingPictures } = {}) {
-  return checkUiShortWordsLine(extractProseLines(body), { words, stage, missingPictures })
-}
-
-/** 7 条正文硬阻断 + 样张合同变更 + 云端治理棘轮 + 留言否决的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
+/** 底线签字 + 留言否决 + 敏感信息防泄露汇总（机器算得出的自写净增、新依赖只展示、不拦人）。 */
 export function runBodyBlockers({
   body,
   files,
   comments = undefined,
   selfWrittenGrowth = null,
   newDependencyNames = [],
-  newUiShortWords = [],
   stage = 'merge',
-  paidStrict = stage === 'merge',
   headSha = null,
-  readReport = undefined,
   headRelation = undefined,
-  boardContracts = undefined,
-  ratchets = undefined,
-  boards = undefined,
-  baseBoards = undefined,
-  scenarios = undefined,
-  suppressions = undefined,
-  baseSuppressions = undefined,
-  baseAllowlist = undefined,
-  headAllowlist = undefined,
-  missingPictures = undefined,
 }) {
   const bottomLine = classifyBottomLine(files)
-  const resolvedBoardContracts = boardContracts ?? detectBoardContractChanges({ files, boards, baseBoards })
-  const resolvedRatchets = ratchets ?? detectGovernanceRatchets({ files, scenarios, suppressions, baseSuppressions, baseAllowlist, headAllowlist })
-  const uiShortWords = checkNewUiShortWordsLine(body, { words: newUiShortWords, stage, missingPictures })
-  const approvedPictureNod = bottomLine.touchesApprovedAppearance ? checkApprovedPictureNod(extractProseLines(body), body, { missingPictures }) : { ok: false, matched: false, reason: null }
-  const appearanceCoveredByNod = bottomLine.touchesApprovedAppearance && approvedPictureNod.ok
-  const reviewLabels = [
-    ...bottomLine.labels.filter((label) => !(appearanceCoveredByNod && label === '改批过的样子')),
-    ...resolvedBoardContracts.labels,
-    ...resolvedRatchets.labels,
-    ...(uiShortWords.needsReview ? ['无图新词'] : []),
-  ]
-  const reviewRequirement = {
-    hit: reviewLabels.length > 0,
-    labels: [...new Set(reviewLabels)],
-    selfWritten: resolvedRatchets.hits?.find(({ category }) => category === 'self-written' || category === 'missing-registry'),
-  }
-  const review = checkBottomLineReview(body, { bottomLine: reviewRequirement, stage, headSha, readReport, headRelation })
-  const appearanceNodLines = appearanceCoveredByNod
-    ? [`✅ 改批过的样子：正文已写批过的图（${approvedPictureNod.picture}）与点头人（${approvedPictureNod.nodder}），直接放行`]
-    : approvedPictureNod.matched && approvedPictureNod.reason ? [`✖ ${approvedPictureNod.reason}`] : []
-  if (approvedPictureNod.unverified) appearanceNodLines.push(`· 改批过的样子：批过的图不在仓里（${approvedPictureNod.unverified.join('、')}），核不了，不直接放行，照常要非作者「通过」`)
-  const appearanceNodOk = !(approvedPictureNod.matched && !approvedPictureNod.ok)
-  const commentVeto = checkCommentVeto(comments, { headSha, headRelation })
-  const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
-  const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
+  const review = checkBottomLineReview(body, { bottomLine, comments, stage, headSha, headRelation })
+  const commentVeto = checkCommentVeto(comments, { body, headSha, headRelation })
   const secrets = checkBodySecrets(body)
-  const selfWritten = checkSelfWrittenLine(body, { growth: selfWrittenGrowth, stage })
-  const dependencies = checkNewDependencyLine(body, { names: newDependencyNames, stage })
-  const otherChecksOk = appearanceNodOk && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok && dependencies.ok && uiShortWords.ok
+
+  const infoLines = []
+  if (selfWrittenGrowth > 0) infoLines.push(`ℹ 自写登记范围净增 +${selfWrittenGrowth} 行（仅供参考，登记表由 check:self-written 守，不拦正文）`)
+  if (newDependencyNames.length > 0) infoLines.push(`ℹ 新引进依赖：${newDependencyNames.join('、')}（仅供参考，不拦正文）`)
+
+  const hasHardFailure = (!review.ok && !review.waitingForReview) || (!commentVeto.ok && !commentVeto.waitingForReview) || !secrets.ok
+  const ok = review.ok && commentVeto.ok && secrets.ok
+  const waitingForReview = !hasHardFailure && Boolean(review.waitingForReview || commentVeto.waitingForReview)
+  const status = ok ? 'pass' : (waitingForReview ? 'waiting' : 'failure')
   const headerLine = bottomLine.hit
     ? `· 底线命中：${bottomLine.labels.join('、')}（${bottomLine.hits.slice(0, 4).map((h) => h.path).join('、')}${bottomLine.hits.length > 4 ? ' …' : ''}）`
     : '· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件）'
+
   return {
     bottomLine,
-    boardContracts: resolvedBoardContracts,
-    ratchets: resolvedRatchets,
-    blockers: { review, commentVeto, paidRun, saveFormat, secrets, selfWritten, dependencies, uiShortWords },
-    ok: review.ok && otherChecksOk,
-    waitingForReview: Boolean(review.waitingForReview && otherChecksOk),
-    lines: [headerLine, ...resolvedBoardContracts.lines, ...resolvedRatchets.lines, ...uiShortWords.lines, ...appearanceNodLines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines, ...dependencies.lines],
+    blockers: { review, commentVeto, secrets },
+    ok,
+    waitingForReview,
+    status,
+    lines: [headerLine, ...review.lines, ...commentVeto.lines, ...secrets.lines, ...infoLines],
   }
 }

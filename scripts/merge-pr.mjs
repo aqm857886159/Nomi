@@ -8,13 +8,14 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { PR_BODY_CHECK_NAME, PR_BODY_RUNNER_JOB_NAME, prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { changesBetween, judgeGreen, touchesCode, trialMerge } from './stale-green.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SHA_RE = /^[0-9a-f]{40,64}$/i
 const HEAD_ARG_RE = /^[0-9a-f]{7,64}$/i
-export const PR_VIEW_FIELDS = 'baseRefName,headRefOid,isDraft,state'
+export const PR_VIEW_FIELDS = 'baseRefName,headRefOid,isDraft,state,statusCheckRollup'
 export const PR_LIST_FIELDS = 'number,baseRefName,createdAt,headRefOid,isDraft,statusCheckRollup'
 const QUIET_MS = 4 * 3600_000
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
@@ -24,7 +25,7 @@ function round(checks) {
   const run = (check) => Number(/\/runs\/(\d+)/.exec(check.detailsUrl ?? '')?.[1] ?? 0)
   const latest = new Map()
   for (const check of checks) latest.set(check.workflowName, Math.max(latest.get(check.workflowName) ?? 0, run(check)))
-  const now = checks.filter((check) => run(check) === latest.get(check.workflowName) && check.name !== 'PR Body')
+  const now = checks.filter((check) => run(check) === latest.get(check.workflowName) && check.name !== PR_BODY_CHECK_NAME && check.name !== PR_BODY_RUNNER_JOB_NAME)
   return {
     red: now.some((check) => ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'].includes(check.conclusion || check.state)),
     running: now.some((check) => (check.status && check.status !== 'COMPLETED') || check.state === 'PENDING'),
@@ -158,6 +159,15 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   if (head && !headSha.toLowerCase().startsWith(head)) {
     err(`✖ PR #${pr} 当前 head（${headSha}）与指定 --head（${head}）不一致，拒绝合并`)
     return 1
+  }
+
+  // PR Body 为等待（黄）或失败（红）或缺失时直接拦住，不等到 gh pr merge 才报错。
+  if (Array.isArray(prView.statusCheckRollup)) {
+    const prBody = prBodyCheckVerdict(prView.statusCheckRollup)
+    if (!prBody.ok) {
+      err(`${prBody.state === 'pending' ? '⏳' : '✖'} PR #${pr} 先不合：${prBody.line}`)
+      return 1
+    }
   }
 
   // 退出码 4 = 在让道：不是这份有毛病，过会儿再来。放在试合前面，等的时候不白跑类型检查。

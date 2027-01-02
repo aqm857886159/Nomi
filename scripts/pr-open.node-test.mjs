@@ -159,10 +159,10 @@ if (args[0] === 'pr' && args[1] === 'create') {
   return run
 }
 
-test('pr:open --print-template outputs the 5-line PR template', () => {
+test('pr:open --print-template outputs the 2-line PR template', () => {
   const res = spawnSync(process.execPath, [path.join(import.meta.dirname, 'pr-open.mjs'), '--', '--print-template'], { encoding: 'utf8' })
   assert.equal(res.status, 0, res.stderr)
-  for (const line of ['1. 做了什么：', '2. 创作者感觉到什么：', '3. 怎么验的（带图）：', '4. 碰没碰钱和老项目：', '5. 删了什么：']) {
+  for (const line of ['1. 创作者感觉到什么：', '2. 怎么验的：']) {
     assert.ok(res.stdout.includes(line), `missing template line: ${line}`)
   }
 })
@@ -185,8 +185,9 @@ test('pr:open 明确给出目标时优先按该分支判断，缺目标不调用
   const run = fixture('electron/workspace/workspaceManifest.ts', 'export const schema = 1\n')
   run.git('update-ref', 'refs/remotes/origin/release/1', 'HEAD')
   const main = run(FIVE_LINE_BODY, ['create', '--base', 'main'])
+  assert.equal(main.status, 0, main.output)
   assert.match(main.output, /底线命中 = 改存盘格式/)
-  assert.deepEqual(main.calls, [])
+  assert.deepEqual(main.order, ['整套检查', 'gh pr create'])
   const release = run(FIVE_LINE_BODY, ['create', '--base', 'release/1'])
   assert.equal(release.status, 0, release.output)
   assert.match(release.output, /底线命中 = （无）/)
@@ -233,7 +234,7 @@ test('pr:open lets a bottom-line body without 通过 be created or edited, and e
   const edited = run(FIVE_LINE_BODY, ['edit', '2134'])
   assert.equal(edited.status, 0, edited.output)
   assert.deepEqual(edited.calls, [['pr', 'edit', '2134', '--body-file', 'draft file.md']])
-  assert.match(edited.output, /碰底线（扣钱）[\s\S]*这次正文照样改上去/)
+  assert.match(edited.output, /等非作者核对：扣钱[\s\S]*这次正文照样改上去/)
 })
 
 test('pr:open create says who else is changing the same files and still opens the PR; edit stays quiet', () => {

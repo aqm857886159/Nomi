@@ -168,3 +168,36 @@ test('让道：上新锁的那份开着，别的代码不合；两份都上锁�
   const old = Date.now() - 5 * 3600_000
   assert.equal(run({ other: item(7, LOCKER, new Date(old).toISOString()), committed: old }).code, 0, '四小时没动静')
 })
+
+test('反例：碰花钱没人签（PR Body 为 QUEUED 等待中）→ 合不进去，不调 gh pr merge；签了变绿才合', () => {
+  const waitingRollup = [
+    { __typename: 'CheckRun', name: 'PR Body', workflowName: 'PR Body', status: 'QUEUED', conclusion: null, startedAt: '2027-01-02T00:00:00Z', completedAt: null },
+  ]
+  const greenRollup = [
+    { __typename: 'CheckRun', name: 'PR Body', workflowName: 'PR Body', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2027-01-02T00:00:00Z', completedAt: '2027-01-02T00:05:00Z' },
+  ]
+  const makeWithRollup = (statusCheckRollup) => {
+    const writes = []
+    return {
+      writes,
+      execRead: (args) => {
+        if (args[0] === 'pr' && args[1] === 'view') {
+          return JSON.stringify({ baseRefName: 'main', headRefOid: HEAD40, isDraft: false, state: 'OPEN', statusCheckRollup })
+        }
+        if (args[0] === 'pr' && args[1] === 'list') return '[]'
+        throw new Error(`unexpected gh read: ${args.join(' ')}`)
+      },
+      execWrite: (args) => { writes.push(args); return '' },
+    }
+  }
+  const waitingGh = makeWithRollup(waitingRollup)
+  const waitingOut = captureLogs()
+  assert.equal(mergePrMain(['42'], { execRead: waitingGh.execRead, execWrite: waitingGh.execWrite, judge, trial, look, log: waitingOut.log, err: waitingOut.err }), 1)
+  assert.deepEqual(waitingGh.writes, [], 'PR Body 等待签字时绝不能调用 gh pr merge')
+  assert.match(waitingOut.text(), /PR Body.*等|还在/)
+
+  const greenGh = makeWithRollup(greenRollup)
+  const greenOut = captureLogs()
+  assert.equal(mergePrMain(['42'], { execRead: greenGh.execRead, execWrite: greenGh.execWrite, judge, trial, look, log: greenOut.log, err: greenOut.err }), 0, greenOut.text())
+  assert.deepEqual(greenGh.writes, [['pr', 'merge', '42', '--merge', '--match-head-commit', HEAD40]])
+})

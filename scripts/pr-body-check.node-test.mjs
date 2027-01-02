@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_NAME, prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
+import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_NAME, prBodyCheckVerdict, reportPrBodyCheckRun } from './lib/prBodyCheck.mjs'
 
 const QUEUED_AT = '0001-01-01T00:00:00Z'
 const run = (overrides = {}) => ({
@@ -45,7 +45,7 @@ test('a run that has not finished blocks even when an older run is green (queued
     const verdict = prBodyCheckVerdict([run(), pending])
     assert.equal(verdict.ok, false)
     assert.equal(verdict.state, 'pending')
-    assert.match(verdict.line, /还在跑/)
+    assert.match(verdict.line, /等非作者核对|还在/)
   }
 })
 
@@ -68,4 +68,49 @@ test('no PR Body check at all blocks and says how to trigger one; other workflow
     assert.equal(verdict.state, 'missing')
     assert.match(verdict.line, /gh pr edit/)
   }
+})
+
+test('reportPrBodyCheckRun：等签与草稿写 queued 黄灯，通过与不通过收掉旧黄灯写 completed', () => {
+  const headSha = 'a'.repeat(40)
+  const makeHarness = (existingRuns = []) => {
+    const writes = []
+    return {
+      writes,
+      execRead: () => JSON.stringify([{ check_runs: existingRuns }]),
+      execWrite: (args, input) => { writes.push({ method: args[2], endpoint: args[3], body: JSON.parse(input) }); return '' },
+    }
+  }
+  const h1 = makeHarness([])
+  const createdWait = reportPrBodyCheckRun({
+    repo: 'o/r', headSha, outcome: 'waiting', title: '等非作者核对：扣钱', summary: '详情',
+    execRead: h1.execRead, execWrite: h1.execWrite,
+  })
+  assert.equal(createdWait.action, 'created')
+  assert.equal(createdWait.status, 'queued')
+  assert.equal(h1.writes[0].method, 'POST')
+  assert.equal(h1.writes[0].body.status, 'queued')
+  assert.equal(h1.writes[0].body.name, PR_BODY_CHECK_NAME)
+
+  const openRun = { id: 77, name: PR_BODY_CHECK_NAME, head_sha: headSha, status: 'queued', app: { slug: 'github-actions' } }
+  const h2 = makeHarness([openRun])
+  const patchedPass = reportPrBodyCheckRun({
+    repo: 'o/r', headSha, outcome: 'pass', title: '通过：非作者已核对底线', summary: '详情',
+    now: () => '2027-01-02T12:00:00Z',
+    execRead: h2.execRead, execWrite: h2.execWrite,
+  })
+  assert.equal(patchedPass.action, 'patched')
+  assert.equal(patchedPass.conclusion, 'success')
+  assert.equal(h2.writes[0].method, 'PATCH')
+  assert.equal(h2.writes[0].endpoint, 'repos/o/r/check-runs/77')
+  assert.equal(h2.writes[0].body.status, 'completed')
+  assert.equal(h2.writes[0].body.conclusion, 'success')
+
+  const h3 = makeHarness([openRun])
+  const patchedFail = reportPrBodyCheckRun({
+    repo: 'o/r', headSha, outcome: 'failure', title: '不通过', summary: '详情',
+    now: () => '2027-01-02T12:00:00Z',
+    execRead: h3.execRead, execWrite: h3.execWrite,
+  })
+  assert.equal(patchedFail.conclusion, 'failure')
+  assert.equal(h3.writes[0].body.conclusion, 'failure')
 })

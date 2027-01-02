@@ -19,7 +19,7 @@ on:
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
-  checks: read
+  checks: write
   contents: read
   pull-requests: read
 
@@ -37,8 +37,8 @@ env:
 
 jobs:
   pr-body:
-    # 检查名 = 分支保护与状态汇总认的名字，两边都从 scripts/lib/prBodyCheck.mjs 取，改名先改那里。
-    name: PR Body
+    # runner 作业退出 0 不挂红叉；真正的「PR Body」CheckRun 由脚本用 GITHUB_TOKEN 写入 exact head_sha（等签 = queued 黄灯，通过 = success，真坏 = failure）。
+    name: PR Body (runner)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -50,6 +50,8 @@ jobs:
       PR_AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
       PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
       PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+      PR_IS_DRAFT: ${{ github.event.pull_request.draft }}
+      PR_BODY_REPORT_CHECK_RUN: '1'
       GITHUB_EVENT_NAME: ${{ github.event_name }}
     steps:
       # PR 头和目标提交的共同祖先需要完整历史。检出的 HEAD 是临时合并提交。
