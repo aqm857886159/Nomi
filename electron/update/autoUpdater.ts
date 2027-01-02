@@ -16,7 +16,17 @@ import { createInstallOnQuit, type UpdaterInstaller } from "./installOnQuit";
 import { isUpdateHeld, onPausedChange } from "./pausedFeatures";
 import { createUpdateBusyGate } from "./updateBusyGate";
 import { digestReleaseNotesHtml } from "../shared/releaseNotesDigest";
-import { currentUpdaterState, publishUpdateEvent } from "./updateHub";
+import {
+  beginUpdaterRun,
+  currentUpdaterEventPolicy,
+  currentUpdaterRuntime,
+  currentUpdaterState,
+  finishUpdaterRun,
+  isAutoCheckBlocked,
+  isUpdaterRunWithdrawnNow,
+  publishUpdateEvent,
+  withdrawUpdaterRun,
+} from "./updateHub";
 import { openUpdateReminderStore, type UpdateReminderStore } from "./updateReminderStore";
 import { isQuitRequested, quitStartProbeResult, registerQuitStartProbe, requestQuit, setQuitFinalStep } from "../quitTeardown";
 import type { UpdateInfo } from "electron-updater";
@@ -40,7 +50,7 @@ type AppInfo = {
 };
 
 // 未签名 mac 无法就地自动安装；其余平台（Windows NSIS）可以。
-const CAN_AUTO_INSTALL = process.platform !== "darwin";
+const canAutoInstallOnCurrentPlatform = (): boolean => process.platform !== "darwin";
 const CAN_CHECK_UPDATES = app.getName().trim().toLowerCase() === "nomi";
 
 function trackUpdate(action: "check" | "download" | "install", result: Exclude<TelemetryResult, "cancel">, startedAt: number, problem = projectDomainProblem("update", "unknown") as NomiProblemIdentity): void {
@@ -51,12 +61,6 @@ function trackUpdate(action: "check" | "download" | "install", result: Exclude<T
   recordTelemetryEvent({ eventName: "update.action", props }, app.getVersion());
 }
 
-// 自动检查是「静默」的：不闪「检查中」、不报错、没有新版不吭声，只有发现新版才走现有角标。
-// 手动检查（点按钮）行为不变。silentCheck 只在自动检查进行时为 true。
-let silentCheck = false;
-let manualCheckInFlight = false;
-// 下载已开始或已下载完：自动检查不再插手（再广播 checking 会冲掉「已下载」状态）。
-let downloadStarted = false;
 const notifyGate = createVersionNotifyGate();
 
 function describeError(error: unknown): string {
@@ -65,18 +69,11 @@ function describeError(error: unknown): string {
   return String(error);
 }
 
-// 当前正在做的是哪一步：错误事件带上它，界面的「重试」才能直接重做失败的那一步（一次点击生效）。
-let stage: UpdaterErrorStage = "check";
-let downloadInFlight = false;
-// 点了「重启以更新」、正在核对安装包：连点只算一次。
-let installPreparing = false;
-// 正在下的那一版被停住了：不再报进度、不报错、下完也不装。
-let downloadWithdrawn = false;
 let loadedUpdater: Awaited<ReturnType<typeof loadAutoUpdater>> | null = null;
 let updateSources: UpdateSources | null = null;
 let reminderStore: UpdateReminderStore | null = null;
 
-function publishError(error: unknown, at: UpdaterErrorStage = stage): void {
+function publishError(error: unknown, at: UpdaterErrorStage): void {
   publishUpdateEvent({ type: "error", message: describeError(error), stage: at, reason: describeUpdateFailure(error) });
 }
 
@@ -118,18 +115,16 @@ const installOnQuit = createInstallOnQuit({
   onAttempt: (started) => trackUpdate("install", started ? "success" : "failure", Date.now()),
 });
 
-let eventsWired = false;
-// 启动时从磁盘恢复「上次没装上」的更新时，后台静默地重新核对缓存包，这期间库的事件不广播给界面。
-let quietPrepare = false;
 let autoUpdaterPromise: Promise<typeof import("electron-updater")["autoUpdater"]> | null = null;
 
 function wireUpdaterEvents(autoUpdater: typeof import("electron-updater")["autoUpdater"]): void {
-  if (eventsWired) return;
-  eventsWired = true;
-  autoUpdater.on("checking-for-update", () => { if (!silentCheck) publishUpdateEvent({ type: "checking" }); });
+  autoUpdater.on("checking-for-update", () => {
+    if (currentUpdaterEventPolicy().broadcastCheckLifecycle) publishUpdateEvent({ type: "checking" });
+  });
   autoUpdater.on("update-available", (info) => {
-    if (quietPrepare) return;
-    if (!notifyGate.shouldNotify(info.version, silentCheck)) return;
+    const policy = currentUpdaterEventPolicy();
+    if (!policy.broadcastAvailable) return;
+    if (!notifyGate.shouldNotify(info.version, policy.silentAvailable)) return;
     publishUpdateEvent({
       type: "available",
       version: info.version,
@@ -138,20 +133,26 @@ function wireUpdaterEvents(autoUpdater: typeof import("electron-updater")["autoU
       releaseUrl: buildReleaseNotesUrl(info.version),
     });
   });
-  autoUpdater.on("update-not-available", () => { if (!silentCheck) publishUpdateEvent({ type: "up-to-date" }); });
-  autoUpdater.on("download-progress", (progress) =>
-    quietPrepare || downloadWithdrawn ? undefined : publishUpdateEvent({ type: "progress", percent: Math.max(0, Math.min(100, Math.round(progress.percent))) }));
+  autoUpdater.on("update-not-available", () => {
+    if (currentUpdaterEventPolicy().broadcastCheckLifecycle) publishUpdateEvent({ type: "up-to-date" });
+  });
+  autoUpdater.on("download-progress", (progress) => {
+    if (!currentUpdaterEventPolicy().broadcastProgress) return;
+    publishUpdateEvent({ type: "progress", percent: Math.max(0, Math.min(100, Math.round(progress.percent))) });
+  });
   autoUpdater.on("update-downloaded", (info) => {
-    if (downloadWithdrawn) return;
+    const policy = currentUpdaterEventPolicy();
+    if (!policy.acceptDownloaded) return;
     installOnQuit.markDownloaded();
     // 同意 + 已下载的目标版本和缓存路径落盘：进程退出后「退出时安装」的意愿不会跟着内存一起丢。
     reminderStore?.rememberDownloaded({ version: info.version, file: (info as { downloadedFile?: string }).downloadedFile ?? "" });
-    if (!quietPrepare) publishUpdateEvent({ type: "downloaded", version: info.version });
+    if (policy.broadcastDownloaded) publishUpdateEvent({ type: "downloaded", version: info.version });
   });
   autoUpdater.on("error", (error) => {
-    // 下载失败由等着它的那一步来报：从我们的域名下不动时还要换 GitHub 再下，那时还不算失败。
-    if (silentCheck || stage === "download") return;
-    publishError(error);
+    // 后台任务与切源下载期间由策略表静音，避免后台报错或可恢复切源报错泄漏到界面。
+    const { errorStage } = currentUpdaterEventPolicy();
+    if (!errorStage) return;
+    publishError(error, errorStage);
   });
 }
 
@@ -176,22 +177,22 @@ async function loadAutoUpdater(): Promise<typeof import("electron-updater")["aut
   return autoUpdaterPromise;
 }
 
-async function downloadUpdate(): Promise<void> {
+async function downloadUpdate(runId: number): Promise<void> {
   await loadAutoUpdater();
-  await updateSources?.download(() => downloadWithdrawn);
+  await updateSources?.download(() => isUpdaterRunWithdrawnNow(runId));
 }
 
 /** 打包的正式版才自动检查；开发版、RC / 预览并行版、自动化启动都不查。 */
 const autoCheckScheduler = createAutoCheckScheduler({
   enabled: () => app.isPackaged && CAN_CHECK_UPDATES && !isAutomatedLaunch(),
-  busy: () => manualCheckInFlight || downloadStarted,
+  busy: isAutoCheckBlocked,
   run: async () => {
-    silentCheck = true;
+    const runId = beginUpdaterRun("silent-check");
     try {
       const autoUpdater = await loadAutoUpdater();
       await autoUpdater.checkForUpdates();
     } finally {
-      silentCheck = false;
+      finishUpdaterRun(runId);
     }
   },
 });
@@ -203,9 +204,11 @@ const autoCheckScheduler = createAutoCheckScheduler({
  */
 type PrepareResult = { kind: "ready" } | { kind: "superseded" } | { kind: "failed"; error: unknown };
 
-async function prepareCachedInstall(version: string): Promise<PrepareResult> {
-  quietPrepare = true;
-  silentCheck = true;
+async function prepareCachedInstall(version: string, ownerRunId?: number): Promise<PrepareResult> {
+  if (ownerRunId === undefined && currentUpdaterRuntime().activity.kind !== "idle") {
+    return { kind: "superseded" };
+  }
+  const runId = ownerRunId ?? beginUpdaterRun("prepare-cached");
   try {
     const updater = await loadAutoUpdater();
     const result = await updater.checkForUpdates();
@@ -228,17 +231,15 @@ async function prepareCachedInstall(version: string): Promise<PrepareResult> {
       return { kind: "superseded" };
     }
     installOnQuit.consent();
-    downloadWithdrawn = false;
-    await downloadUpdate();
-    if (downloadWithdrawn) return { kind: "superseded" };
+    await downloadUpdate(runId);
+    if (isUpdaterRunWithdrawnNow(runId)) return { kind: "superseded" };
     installOnQuit.markDownloaded();
     return { kind: "ready" };
   } catch (error) {
     installOnQuit.revoke();
     return { kind: "failed", error };
   } finally {
-    quietPrepare = false;
-    silentCheck = false;
+    if (ownerRunId === undefined) finishUpdaterRun(runId);
   }
 }
 
@@ -266,8 +267,7 @@ function withdrawHeldUpdate(): void {
   if (!versions.some((version) => version && isUpdateHeld(version))) return;
   installOnQuit.revoke();
   reminderStore?.clearPendingInstall();
-  downloadStarted = false;
-  downloadWithdrawn = true;
+  withdrawUpdaterRun();
   notifyGate.forget();
   publishUpdateEvent({ type: "up-to-date" });
 }
@@ -293,7 +293,7 @@ export function registerUpdaterIpc(): void {
     version: app.getVersion(),
     platform: process.platform,
     arch: process.arch,
-    canAutoInstall: CAN_AUTO_INSTALL,
+    canAutoInstall: canAutoInstallOnCurrentPlatform(),
     canCheckUpdates: CAN_CHECK_UPDATES,
   }));
 
@@ -345,11 +345,21 @@ export function registerUpdaterIpc(): void {
     assertTrustedSender(event);
     try {
       await shell.openExternal(buildDownloadPageUrl(process.platform, process.arch));
+      const state = currentUpdaterState();
+      if (state.phase === "error" && state.latestVersion) {
+        publishUpdateEvent({
+          type: "available",
+          version: state.latestVersion,
+          notes: state.notes,
+          sizeBytes: state.sizeBytes,
+          releaseUrl: state.releaseUrl,
+        });
+      }
       const pending = pendingFromState();
       if (pending) reminderStore?.rememberPending(pending);
       return { ok: true };
     } catch (error) {
-      publishError(error, "download");
+      publishError(error, "open-download");
       return { ok: false };
     }
   });
@@ -363,8 +373,7 @@ export function registerUpdaterIpc(): void {
       return { ok: false, reason: "not-packaged" };
     }
     if (!CAN_CHECK_UPDATES) return { ok: false, reason: "non-stable-build" };
-    manualCheckInFlight = true;
-    stage = "check";
+    const runId = beginUpdaterRun("manual-check");
     const startedAt = Date.now();
     try {
       const autoUpdater = await loadAutoUpdater();
@@ -376,18 +385,17 @@ export function registerUpdaterIpc(): void {
       trackUpdate("check", "failure", startedAt, classifyUpdateError(error));
       return { ok: false };
     } finally {
-      manualCheckInFlight = false;
+      finishUpdaterRun(runId);
     }
   });
 
   ipcMain.handle("nomi:update:download", async (event) => {
     assertTrustedSender(event);
+    if (!canAutoInstallOnCurrentPlatform()) return { ok: false, reason: "auto-install-unsupported" };
     // 连点「下载更新」只开一次下载。
-    if (downloadInFlight) return { ok: true };
-    downloadInFlight = true;
-    downloadStarted = true;
-    downloadWithdrawn = false;
-    stage = "download";
+    const active = currentUpdaterRuntime().activity;
+    if (active.kind === "download" && !active.withdrawn) return { ok: true };
+    const runId = beginUpdaterRun("download");
     // 点下载 = 同意更新：下好后下次退出时自动装；同时记下「从哪版到哪版 + 说明」，装好后第一次打开出「已更新」卡。
     installOnQuit.consent();
     const pending = pendingFromState();
@@ -395,17 +403,16 @@ export function registerUpdaterIpc(): void {
     const startedAt = Date.now();
     publishUpdateEvent({ type: "progress", percent: 0 });
     try {
-      await downloadUpdate();
+      await downloadUpdate(runId);
       trackUpdate("download", "success", startedAt);
       return { ok: true };
     } catch (error) {
-      downloadStarted = false;
       installOnQuit.revoke();
-      if (!downloadWithdrawn) publishError(error, "download");
+      if (!isUpdaterRunWithdrawnNow(runId)) publishError(error, "download");
       trackUpdate("download", "failure", startedAt, classifyUpdateError(error));
       return { ok: false };
     } finally {
-      downloadInFlight = false;
+      finishUpdaterRun(runId);
     }
   });
 
@@ -416,12 +423,12 @@ export function registerUpdaterIpc(): void {
     const state = currentUpdaterState();
     const restored = !installOnQuit.isDownloaded() ? reminderStore?.pendingInstall() ?? null : null;
     const retryingInstall = state.phase === "error" && state.errorStage === "install" && (installOnQuit.isDownloaded() || restored !== null);
-    if (installPreparing || isQuitRequested() || (state.phase !== "downloaded" && !retryingInstall)) return { ok: false };
-    installPreparing = true;
+    if (currentUpdaterRuntime().activity.kind === "install-preparing" || isQuitRequested() || (state.phase !== "downloaded" && !retryingInstall)) return { ok: false };
+    const runId = beginUpdaterRun("install-preparing");
     try {
       // 上个进程留下的「没装上」：这个进程还没核对过缓存包，先核对（命中缓存不重下）。
       if (restored) {
-        const prepared = await prepareCachedInstall(restored.version);
+        const prepared = await prepareCachedInstall(restored.version, runId);
         if (prepared.kind === "superseded") return { ok: false, reason: "superseded" };
         if (prepared.kind === "failed") {
           publishError(prepared.error, "download");
@@ -433,7 +440,7 @@ export function registerUpdaterIpc(): void {
       requestQuit({ reopen: true });
       return { ok: true };
     } finally {
-      installPreparing = false;
+      finishUpdaterRun(runId);
     }
   });
 }
