@@ -16,7 +16,7 @@ import { localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
 import { runBodyBlockers } from './lib/prBodyBlockers.mjs'
 export { PR_BODY_TEMPLATE, checkBodySecrets, checkBottomLineReview, checkCommentVeto, classifyBottomLine } from './lib/prBodyBlockers.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, extractSection, inferRoutes, loadRoutingTable, processTieringEnforced } from './pr-judgement-lib.mjs'
+import { checkGeneratedWeight, deriveUiVerification, evaluateProcessTier, extractSection, inferRoutes, processTieringEnforced } from './pr-judgement-lib.mjs'
 
 /** 四类（花钱 / 长跑 / 可打断 / 新界面）——路由表里 pathRules.legacy 的那部分；files: [{ path, status }]，status 'A' = 新增。 */
 export function classifyChange(files, addedLines = '', table = undefined) {
