@@ -20,10 +20,11 @@ import { legacyDraftInstance, legacyProjectFile, removedFromLibraryMarkerPath } 
 import { createWorkspacePicker } from "./workspaceIpc";
 import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
 import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import * as workspaceSyncBaseline from "./workspaceSyncBaseline";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { prepareOpenedWorkspaceIdentity } from "./workspaceProjectIdentity";
-import { bindWorkspaceLocation, listRecentWorkspaces, recentWorkspacesPath } from "./workspaceRegistry";
+import { bindWorkspaceLocation, listRecentWorkspaces, listRegisteredWorkspaceRoots, recentWorkspacesPath } from "./workspaceRegistry";
 import { inspectWorkspaceRecovery, prepareWorkspaceRegistration, type RegistrationRefusal } from "./workspaceRegistryRecovery";
 import { createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProject, readWorkspaceProjectAsync, resolveWorkspaceProjectDir } from "./workspaceRepository";
 
@@ -347,6 +348,104 @@ describe("老工程本身选得进来", () => {
 
     fs.writeFileSync(path.join(path.dirname(file), "project (other copy).json"), JSON.stringify({ ...prior, payload: { cut: 3 } }));
     expect(await inspect()).toMatchObject({ status: "ready", syncConflictIds: [expect.stringMatching(/^[a-f0-9]{64}$/)] });
+  });
+
+  it("把「仅加入」的第二笔写卡住时，后台同步检查绝不能在两笔之间看到「有新版本」", async () => {
+    const folder = path.join(base, "before-race-move");
+    const moved = path.join(base, "after-race-move");
+    const { id } = await createWorkspaceProjectAsync(
+      { rootPath: folder, record: { name: "剪辑", payload: { cut: 1 } }, origin: { source: "folder" } }, deps);
+    await deleteProject(id, "unbind");
+    fs.renameSync(folder, moved);
+    const file = workspaceProjectFile(moved);
+    const prior = JSON.parse(fs.readFileSync(file, "utf8"));
+    await overwrite(moved, workspaceProjectFile, JSON.stringify({ ...prior, revision: prior.revision + 1, payload: { cut: 2 } }));
+
+    const realWrite = workspaceSyncBaseline.writeWorkspaceSyncBaselineAsync;
+    let reachedBaseline!: () => void;
+    let releaseBaseline!: () => void;
+    const baselineEntered = new Promise<void>(resolve => { reachedBaseline = resolve; });
+    const baselineHold = new Promise<void>(resolve => { releaseBaseline = resolve; });
+    const spy = vi.spyOn(workspaceSyncBaseline, "writeWorkspaceSyncBaselineAsync").mockImplementation(async (...args) => {
+      if (args[1] === id) {
+        reachedBaseline();
+        await baselineHold;
+      }
+      return realWrite(...args);
+    });
+    const registryFile = recentWorkspacesPath(deps.settingsRoot);
+    const realRenameSync = fs.renameSync;
+    let inspectedBeforeRegistry = false;
+    let registeredBeforeRegistryWrite: string | undefined;
+    const renameSpy = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (String(to) === registryFile && !inspectedBeforeRegistry) {
+        inspectedBeforeRegistry = true;
+        registeredBeforeRegistryWrite = listRegisteredWorkspaceRoots(deps.settingsRoot).get(id);
+      }
+      return realRenameSync(from, to);
+    });
+
+    try {
+      const picking = pick(moved);
+      await baselineEntered;
+      const midBatch = await inspectProjectsSyncBatch(deps.settingsRoot, [id], {
+        rootPathOf: pid => listRegisteredWorkspaceRoots(deps.settingsRoot).get(pid) ?? null,
+        libraryView: true,
+      });
+      expect(midBatch[id]?.status).not.toBe("external-change");
+      expect(listRegisteredWorkspaceRoots(deps.settingsRoot).get(id)).toBeUndefined();
+      releaseBaseline();
+      expect((await picking).result).toEqual({ registeredOnly: true });
+      expect(inspectedBeforeRegistry).toBe(true);
+      expect(registeredBeforeRegistryWrite).toBeUndefined();
+    } finally {
+      releaseBaseline();
+      spy.mockRestore();
+      renameSpy.mockRestore();
+    }
+
+    const afterBatch = await inspectProjectsSyncBatch(deps.settingsRoot, [id], {
+      rootPathOf: pid => listRegisteredWorkspaceRoots(deps.settingsRoot).get(pid) ?? null,
+      libraryView: true,
+    });
+    expect(afterBatch[id]).toMatchObject({ status: "ready" });
+  });
+
+  it("异步新建把基线写卡住时，后台查新项目也不会误报「有新版本」", async () => {
+    const folder = path.join(base, "fresh-order");
+    const id = "fresh-order-project";
+    const realWrite = workspaceSyncBaseline.writeWorkspaceSyncBaselineAsync;
+    let reached!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>(resolve => { reached = resolve; });
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    const spy = vi.spyOn(workspaceSyncBaseline, "writeWorkspaceSyncBaselineAsync").mockImplementation(async (...args) => {
+      if (args[1] === id) {
+        reached();
+        await hold;
+      }
+      return realWrite(...args);
+    });
+    try {
+      const creating = createWorkspaceProjectAsync(
+        { rootPath: folder, record: { id, name: "新片", payload: { cut: 1 } }, origin: { source: "folder" } },
+        deps,
+      );
+      await entered;
+      const midBatch = await inspectProjectsSyncBatch(deps.settingsRoot, [id], {
+        rootPathOf: pid => listRegisteredWorkspaceRoots(deps.settingsRoot).get(pid) ?? null,
+        readOnly: true,
+        libraryView: true,
+      });
+      expect(midBatch[id]?.status).not.toBe("external-change");
+      release();
+      await creating;
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+    expect(listRegisteredWorkspaceRoots(deps.settingsRoot).get(id)).toBe(folder);
+    expect(await readWorkspaceSyncBaselineAsync(deps.settingsRoot, id, folder)).toMatchObject({ rootPath: folder, revision: 0 });
   });
 
   it("does not treat an empty modern manifest as a first-migration claim in another settings directory", async () => {

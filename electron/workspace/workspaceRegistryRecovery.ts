@@ -8,8 +8,8 @@ import { legacyProjectFile, readLegacyProjectSnapshot } from "./legacyProjectSna
 import { inspectManifestPair, readWorkspaceManifestSnapshotAsync, type WorkspaceManifestProblem } from "./workspaceManifest";
 import { resolveWorkspaceReadFile } from "./workspacePaths";
 import type { WorkspaceProjectRecordV2 } from "./workspaceTypes";
-import { workspaceFingerprint } from "./workspaceSync";
-import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
+import { inspectWorkspaceSync, workspaceFingerprint } from "./workspaceSync";
+import { nativeDirectoryInstanceAsync, nativeOrigins, writeWorkspaceSyncBaselineAsync, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { verifiedWorkspaceSnapshot } from "./workspaceRegistryOrigins";
 import { registeredLocationPath } from "./workspaceRegistryFile";
 import { inspectRegistryForRecovery, type WorkspaceLocationBinding } from "./workspaceRegistry";
@@ -380,8 +380,31 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
           // 只复核所选的还是刚才那个。库里多出一条由登记表自己比出来；别的工程这时保存了、拔盘了，都不作废这一次。
           const verify = async () => isSafe() === true && isDeepStrictEqual(chosen, await identifyFolder(selected))
             && (!move || isDeepStrictEqual(move, await relocation(snapshot, deps.settingsRoot, id, selected))) && isSafe() === true;
+          // 未在库里的新加项：把同步基线（含换址和已确认的新版本）在写登记表之前一次性落完，避免两笔之间被后台查成「有新版本」。
+          const beforeRegister = !registered && prior && (move || item.changedVersion) ? async () => {
+            let revision = prior.revision;
+            let contentHash = prior.contentHash;
+            if (item.changedVersion) {
+              const check = await inspectWorkspaceSync(selected, id, { revision: prior.revision, contentHash: prior.contentHash });
+              if (check.status === "external-change" && check.observedRevision !== null
+                && check.contentHash === item.changedVersion.selectedHash && !check.syncConflictIds?.length) {
+                revision = check.observedRevision;
+                contentHash = check.contentHash;
+              } else if (!move) {
+                return true;
+              }
+            }
+            if (!await verify()) return false;
+            return await writeWorkspaceSyncBaselineAsync(
+              deps.settingsRoot,
+              id,
+              { rootPath: selected, revision, contentHash },
+              { relocated: { prior, ...(move ? { instance: move.instance } : {}) } },
+            );
+          } : undefined;
           const status = await snapshot.publish([{ id, name: owner.name, rootPath: selected,
-            origin: source === "native" ? { source, nativeRootPath: deps.defaultProjectsRoot } : { source } }], null, verify, isSafe, move);
+            origin: source === "native" ? { source, nativeRootPath: deps.defaultProjectsRoot } : { source } }],
+          null, verify, isSafe, registered ? move : undefined, beforeRegister);
           return status === "committed"
             ? { status, ids: [...snapshot.entries.map(row => row.id).filter(other => other !== id), id] } : { status };
         } catch { return { status: "unavailable" }; }

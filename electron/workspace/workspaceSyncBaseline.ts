@@ -584,12 +584,38 @@ export async function writeLegacyMigrationReceipt(
   }));
 }
 
+type RelocatedBaselineOperation = { relocated: { prior: WorkspaceSyncBaseline; instance?: string } };
+
+async function applyRelocatedBaseline(
+  store: BaselineStore,
+  writable: boolean,
+  id: string,
+  target: string,
+  rootPath: string,
+  baseline: WorkspaceSyncBaseline,
+  { prior, instance }: RelocatedBaselineOperation["relocated"],
+  concurrentSync: Map<string, WorkspaceSyncBaseline>,
+  persist: (entry: WorkspaceSyncBaseline) => Promise<boolean>,
+): Promise<boolean> {
+  if (!writable || prior.pending || unrecorded.has(publicationKey(target, id))) return false;
+  const current = concurrentSync.get(id) ?? registeredProject(store, id, undefined);
+  if (!isDeepStrictEqual(current, prior)) return false;
+  const nativeInstance = instance ?? prior.nativeInstance;
+  if (nativeInstance && await nativeDirectoryInstanceAsync(rootPath) !== nativeInstance) return false;
+  return persist({
+    rootPath,
+    revision: baseline.revision,
+    contentHash: baseline.contentHash,
+    ...(nativeInstance ? { nativeInstance } : {}),
+  });
+}
+
 export async function writeWorkspaceSyncBaselineAsync(
   settingsRoot: string,
   projectId: string,
   baseline: WorkspaceSyncBaseline,
   operation?: WorkspacePublication
-    | { inspected: WorkspaceSyncBaseline | null } | { created: true },
+    | { inspected: WorkspaceSyncBaseline | null } | { created: true } | RelocatedBaselineOperation,
 ): Promise<boolean> {
   const id = String(projectId || "").trim();
   if (!id) throw new Error("projectId is required");
@@ -598,6 +624,7 @@ export async function writeWorkspaceSyncBaselineAsync(
   const inspection = operation && "inspected" in operation ? operation : null;
   if (inspection && activeAsyncBaselineWrites.get(target)?.id === id) return false;
   const publication = operation && "publish" in operation ? operation : null;
+  const relocated = operation && "relocated" in operation ? operation.relocated : null;
   const limit = baselineAsyncQueues.get(target) ?? pLimit(1);
   baselineAsyncQueues.set(target, limit);
   return trackBaselineWrite((async () => {
@@ -612,18 +639,7 @@ export async function writeWorkspaceSyncBaselineAsync(
           });
           const key = publicationKey(target, id);
           const rootPath = path.resolve(baseline.rootPath);
-          const observed = registeredProject(store, id, undefined)?.nativeInstance || baseline.nativeInstance
-            ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
-          const local = unrecorded.get(key);
-          const registered = located(concurrentSync.get(id) ?? registeredProject(store, id, local), rootPath, observed);
-          if (operation && "created" in operation && registered
-            && (registered.pending || registered.nativeInstance || baseline.nativeInstance)) return false;
-          const nativeInstance = registered?.nativeInstance ?? baseline.nativeInstance;
-          if (nativeInstance && observed !== nativeInstance) throw new Error("Workspace folder changed");
-          const { revision, contentHash } = baseline;
-          if (inspection && !writable && !registered) throw new Error("Workspace sync registration unavailable");
-          if (inspection && !isDeepStrictEqual(inspection.inspected, registered?.rootPath === rootPath ? content(registered) : null)) return false;
-          const persist = async (entry: WorkspaceSyncBaseline): Promise<boolean> => {
+          const persist = async (entry: WorkspaceSyncBaseline, allowWriteFailure = false): Promise<boolean> => {
             if (!writable) return false;
             store.projects[id] = entry;
             const mergeSync = () => {
@@ -636,7 +652,7 @@ export async function writeWorkspaceSyncBaselineAsync(
                 await writeJsonFileAtomicAsync(target, store);
               } catch (error) {
                 if (publication?.kind === "rename" && entry.pending) throw error;
-                if (publication || (inspection && registered) || (operation && "created" in operation)) return false;
+                if (allowWriteFailure) return false;
                 throw error;
               }
               if (concurrentSync.size === 0) break;
@@ -649,9 +665,25 @@ export async function writeWorkspaceSyncBaselineAsync(
             unrecorded.delete(key);
             return store.projects[id] === entry;
           };
+          if (relocated) {
+            return await applyRelocatedBaseline(store, writable, id, target, rootPath, baseline, relocated, concurrentSync, entry => persist(entry, true));
+          }
+          const observed = registeredProject(store, id, undefined)?.nativeInstance || baseline.nativeInstance
+            ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
+          const local = unrecorded.get(key);
+          const registered = located(concurrentSync.get(id) ?? registeredProject(store, id, local), rootPath, observed);
+          const allowWriteFailure = Boolean(publication || (inspection && registered) || (operation && "created" in operation));
+          const writeBaseline = (entry: WorkspaceSyncBaseline) => persist(entry, allowWriteFailure);
+          if (operation && "created" in operation && registered
+            && (registered.pending || registered.nativeInstance || baseline.nativeInstance)) return false;
+          const nativeInstance = registered?.nativeInstance ?? baseline.nativeInstance;
+          if (nativeInstance && observed !== nativeInstance) throw new Error("Workspace folder changed");
+          const { revision, contentHash } = baseline;
+          if (inspection && !writable && !registered) throw new Error("Workspace sync registration unavailable");
+          if (inspection && !isDeepStrictEqual(inspection.inspected, registered?.rootPath === rootPath ? content(registered) : null)) return false;
           const proof = nativeInstance ? { nativeInstance } : {};
           const confirmed = { rootPath, revision, contentHash, ...proof };
-          if (!publication) return await persist(confirmed);
+          if (!publication) return await writeBaseline(confirmed);
 
           // 仍在同一登记队列内，先保全、预记，再发布。等待确认或回滚结束才释放活动写入标记。
           const publishManifest = async () => {
@@ -680,14 +712,14 @@ export async function writeWorkspaceSyncBaselineAsync(
             // 冷启后必须先写过正文，退出视角才可接续本进程那次发布，且仍须重新核验盘上凭据。
             const continuation = priorPublished && (publication.kind === "content" || localBefore?.requiresProof);
             if (divergent && !continuation) await publication.preserve?.();
-            const staged = prepared && await persist(prepared);
+            const staged = prepared && await writeBaseline(prepared);
             if (mustStage && !staged) throw new Error("project_binding_stale");
             const finish = async (entry: WorkspaceSyncBaseline) => {
               // 发布过程中若整表已损坏、升级或被别处更新，不用过时的副本作确认或回滚。
               const latest = await readStoreAsync(settingsRoot).catch(() => null);
               if (!latest?.writable || !isDeepStrictEqual(latest.store.projects[id], prepared)) return false;
               store.projects = latest.store.projects;
-              return persist(entry);
+              return writeBaseline(entry);
             };
             try {
               await publication.publish();
@@ -700,7 +732,7 @@ export async function writeWorkspaceSyncBaselineAsync(
             await publication.verifyOwnership?.();
             if ((divergent && !preserved && !continuation) || concurrentSync.has(id)) return false;
             if (staged) return await finish(confirmed);
-            if (!prior && writable) return publication.kind === "content" ? await persist(confirmed) : false;
+            if (!prior && writable) return publication.kind === "content" ? await writeBaseline(confirmed) : false;
             if (before) {
               // 冷启旁证绝不升格为通用登记，保留原有进程内发布依据的范围。
               if (!divergent || preserved) {

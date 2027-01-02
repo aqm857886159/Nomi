@@ -380,9 +380,33 @@ try {
   await expectAbsent(win.locator('[data-sync-popover]'), { provenBy: popoverProof, message: '站 4：没有弹出同步拦截浮层' })
   await expectVisible(win.locator('[data-shell-project-menu]').filter({ hasText: movedGoodName }), '站 4：打开的是挪位后的新版内容')
   await snap(win, '04b-moved-one-click-opened')
+
+  // ── 站 5：项目文件在外面被改、写坏、弄丢，角标浮层点名是哪一个文件、下一步做什么 ─────
+  const troubles = [
+    { shot: '05a-changed-outside', title: 'library.syncDetailsExternal', hint: 'library.syncDetailsExternalHint',
+      make: () => fs.writeFileSync(movedManifestPath, JSON.stringify({ ...JSON.parse(fs.readFileSync(movedManifestPath, 'utf8')), revision: movedNext.revision + 50, updatedAt: Date.now(), savedAt: Date.now() }, null, 2) + '\n') },
+    { shot: '05b-damaged-with-backup', title: 'library.syncMainDamaged', hint: 'library.syncTryBackup',
+      make: () => fs.writeFileSync(movedManifestPath, '{"id":') },
+    { shot: '05c-damaged-no-backup', title: 'library.syncMainDamaged', hint: 'library.syncReplaceDamaged',
+      make: () => fs.rmSync(movedBackupPath) },
+    { shot: '05d-missing-no-backup', title: 'library.syncMainMissing', hint: 'library.syncPutBack',
+      make: () => fs.rmSync(movedManifestPath) },
+  ]
+  await backToLibrary(win, { label: '站 5：回到项目库' })
+  for (const { shot, title, hint, make } of troubles) {
+    make()
+    await win.reload()
+    const badge = card(win, goodSeed.projectId).locator('[data-sync-status]')
+    await clickOrFail(badge, `站 5：点角标（${shot}）`)
+    const popover = win.locator('[data-sync-popover]')
+    await expectVisible(popover.getByText(uiText(locale, title), { exact: true }).first(), `站 5：点名是哪一个文件（${shot}）`)
+    await expectVisible(popover.getByText(uiText(locale, hint), { exact: true }), `站 5：说清下一步（${shot}）`)
+    await snap(win, shot)
+  }
 } catch (error) {
   failures.push(String(error?.stack || error))
   console.error(error)
+  if (session) await snap(session.win, '99-failed-here').catch(() => {})
 } finally {
   await session?.close().catch(() => {})
   world.cleanup()

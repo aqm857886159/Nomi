@@ -329,6 +329,36 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(document.querySelector('[data-sync-popover]')).not.toBeNull()
   })
 
+  it('uses the fresh live check when clicking a card even if the cached badge still says external-change', async () => {
+    const project = makeProject('x')
+    state.projects = [project]
+    state.inspections = { x: { status: 'external-change', contentHash: 'a'.repeat(64) } }
+    const fresh = { status: 'ready', contentHash: 'b'.repeat(64) }
+    const syncInspect = vi.fn().mockResolvedValue(fresh)
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
+    renderPage()
+
+    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="x"]')!.click() })
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: false })
+    expect(state.setInspection).toHaveBeenCalledExactlyOnceWith(project, fresh)
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+    expect(document.querySelector('[data-sync-popover]')).toBeNull()
+
+    // 后台批次在点卡检查飞在半路时塞进过期的「有新版本」，仍以这次刚查到的「已就绪」为准。
+    onOpenProject.mockClear()
+    state.setInspection.mockClear()
+    state.inspections = {}
+    syncInspect.mockImplementationOnce(async () => {
+      state.inspections = { x: { status: 'external-change', contentHash: 'a'.repeat(64) } }
+      return fresh
+    })
+    renderPage()
+    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="x"]')!.click() })
+    expect(state.setInspection).toHaveBeenCalledExactlyOnceWith(project, fresh)
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+    expect(document.querySelector('[data-sync-popover]')).toBeNull()
+  })
+
   it('requires the existing copy chooser when a live check finds copies of the adopted version', async () => {
     const project = makeProject('x')
     state.projects = [project]
@@ -408,21 +438,23 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
 
   it('ignores unsupported copies and keeps the normal external-change handoff', async () => {
     state.projects = [makeProject('x')]
-    state.inspections = { x: { status: 'external-change', syncConflictIds: ['d'.repeat(64)] } }
-    const syncInspect = vi.fn().mockResolvedValue({ status: 'ready' })
+    const external = { status: 'external-change', syncConflictIds: ['d'.repeat(64)] }
+    state.inspections = { x: external }
+    const syncInspect = vi.fn().mockImplementation(async ({ adopt }: { adopt?: boolean }) => (adopt ? { status: 'ready' } : external))
     vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
     renderPage()
     const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
     expect(card.querySelector('[data-sync-status]')?.textContent).toBe('library.syncBadgeExternalChange')
     await act(async () => { card.click() })
     expect(onOpenProject).not.toHaveBeenCalled()
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: false })
     const popover = document.querySelector('[data-sync-popover]')!
     expect(popover.textContent).not.toContain('library.syncOpenConflict')
     const recheck = Array.from(popover.querySelectorAll('button'))
       .find((button) => button.textContent === 'library.syncRecheck')
     expect(recheck).toBeDefined()
     await act(async () => { recheck!.click() })
-    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: true })
+    expect(syncInspect).toHaveBeenLastCalledWith({ projectId: 'x', adopt: true })
     expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
     expect(document.querySelector('[data-sync-popover]')).toBeNull()
   })
@@ -440,7 +472,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
       .mockResolvedValueOnce(unreadable).mockResolvedValueOnce(missing)
     vi.stubGlobal('nomiDesktop', { workspace: { syncInspect } })
     renderPage()
-    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="x"]')!.click() })
+    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="x"] [data-sync-status]')!.click() })
     await act(async () => { recheckButton().click() })
     expect(document.querySelector('[data-sync-popover] [role="alert"]')?.textContent).toBe('library.syncRecheckFailed')
     expect(state.setInspection).not.toHaveBeenCalled()
@@ -463,7 +495,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     const syncInspect = vi.fn().mockReturnValueOnce(pending)
     vi.stubGlobal('nomiDesktop', { workspace: { syncInspect, syncOpenConflict: vi.fn() } })
     renderPage()
-    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="x"]')!.click() })
+    await act(async () => { container.querySelector<HTMLElement>('[data-project-id="x"] [data-sync-status]')!.click() })
     await act(async () => { recheckButton().click() })
     expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: true })
     if (reason === 'dismiss') {

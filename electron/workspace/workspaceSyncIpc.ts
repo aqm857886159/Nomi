@@ -6,7 +6,6 @@ import pLimit from "p-limit";
 import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRootsAsync } from "./workspaceRegistry";
-import type { RecoveryItem } from "./workspaceRegistryRecovery";
 import { inspectWorkspaceSync } from "./workspaceSync";
 import { openWorkspaceConflict } from "../projects/repository";
 import {
@@ -40,19 +39,6 @@ function confirmedInspection(inspection: WorkspaceSyncInspection): WorkspaceSync
 // 项目库的提示可以认本机上次发布。采纳、重新登记和另有冲突副本时不能借它消除外改。
 function canCheckLocalPublication(purpose: InspectionPurpose, adopt: boolean, inspection: WorkspaceSyncInspection) {
   return purpose === "library" && !adopt && inspection.status === "external-change" && !inspection.syncConflictIds?.length;
-}
-
-/** 「仅加入」只认弹框指出的那份差异。检查期间换了登记、正文或另有冲突副本，都留给点卡时处理。 */
-export async function adoptConfirmedFolder(item: RecoveryItem): Promise<void> {
-  const { id, rootPath, changedVersion, previousRoot } = item;
-  if (!changedVersion || previousRoot) return;
-  const settingsRoot = getSettingsRoot();
-  const inspected = { rootPath, ...changedVersion.previous };
-  const check = await inspectWorkspaceSync(rootPath, id, inspected);
-  if (check.status !== "external-change" || check.observedRevision === null || check.contentHash !== changedVersion.selectedHash
-    || check.syncConflictIds?.length || await findRegisteredWorkspaceRootAsync(settingsRoot, id) !== rootPath) return;
-  await writeWorkspaceSyncBaselineAsync(settingsRoot, id,
-    { rootPath, revision: check.observedRevision, contentHash: check.contentHash }, { inspected });
 }
 
 /**

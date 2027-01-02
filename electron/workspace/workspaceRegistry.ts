@@ -561,8 +561,9 @@ export async function bindWorkspaceLocations(
     const { entries: next, conflicts, changed } = applyWorkspaceBindingsBatch(scan.entries, accepted);
     if (changed || scan.entries !== entries) {
       checkLock(owner, await fsp.lstat(registryLockDir(settingsRoot), { bigint: true }));
-      await writeRecentWorkspacesAsync(settingsRoot, next);
+      // 先迁基线再写登记表：后台按登记表查同步状态时绝不撞见「新路径配旧基线」的半截态。
       if (scan.upgrades.length && !relocateWorkspaceBaselines(settingsRoot, scan.upgrades)) throw new Error("Workspace folder changed");
+      await writeRecentWorkspacesAsync(settingsRoot, next);
       // 写入登记成功后才消费线索。若两步间退出，下次发现跳过已经登记的项目。
       if (restoredIds.size) {
         try { await updateTrashReceipts(settingsRoot, restoredIds); }
@@ -674,7 +675,14 @@ export async function inspectRegistryForRecovery(settingsRoot: string, allowExis
   return {
     entries: entries.map(entry => ({ ...entry })), damaged, rejected, readOnly,
     missingNames: missingNames.map(row => ({ ...row })),
-    async publish(bindings: WorkspaceLocationBinding[], backupPath: string | null, verify: () => Promise<boolean>, isSafe: () => boolean, move?: WorkspaceRelocation) {
+    async publish(
+      bindings: WorkspaceLocationBinding[],
+      backupPath: string | null,
+      verify: () => Promise<boolean>,
+      isSafe: () => boolean,
+      move?: WorkspaceRelocation,
+      beforeRegister?: () => Promise<boolean>,
+    ) {
       let next: RecentWorkspaceEntry[] | undefined;
       let attempted = false;
       try {
@@ -709,11 +717,17 @@ export async function inspectRegistryForRecovery(settingsRoot: string, allowExis
           }
           if (!await verify() || !await unchanged()) return "changed" as const;
           if (backupPath && bytes && !await archiveMatches(backupPath, bytes)) return "backup-failed" as const;
-          // 异步复核后最后一次问授权，再由旧写口验锁、原子发布。两者之间不能交还事件循环。
           if (!isSafe()) return "changed" as const;
+          if (beforeRegister) {
+            if (!await beforeRegister()) return "changed" as const;
+            if (!await unchanged()) return "changed" as const;
+            checkLock(owner, await fsp.lstat(lockDir, { bigint: true }));
+            if (!isSafe()) return "changed" as const;
+          }
+          // 异步复核后最后一次问授权，再由旧写口验锁、原子发布。两者之间不能交还事件循环。
           attempted = true;
           writeRecentWorkspaces(settingsRoot, merged, owner);
-          // 位置写成后才迁移凭据。失败时旧凭据仍拦住写入，再选同一个目录可以重试。
+          // 已在库内换址的登记保持先落登记再迁凭据；失败时旧凭据仍拦住写入，再选同一个目录可以重试。
           if (move && !relocateWorkspaceBaselines(settingsRoot, [move])) return "unverified" as const;
           next = merged;
           return "committed" as const;
