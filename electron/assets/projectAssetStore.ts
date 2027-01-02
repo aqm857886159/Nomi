@@ -405,6 +405,39 @@ export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]
   };
 }
 
+type ProjectReferenceOriginal = Readonly<{ id: string; url: string }>;
+
+/** The project's original-file index also recognizes unambiguous saved provider aliases. */
+export function readProjectReferenceOriginals(projectId: string): Readonly<{
+  byId: ReadonlyMap<string, ProjectReferenceOriginal>;
+  byAddress: ReadonlyMap<string, ProjectReferenceOriginal | null>;
+}> {
+  const byId = new Map<string, ProjectReferenceOriginal>();
+  const byAddress = new Map<string, ProjectReferenceOriginal | null>();
+  const index = projectId ? projectAssetPathsById(projectId) : null;
+  if (!index) return { byId, byAddress };
+  const remember = (address: unknown, asset: ProjectReferenceOriginal) => {
+    if (typeof address !== "string" || !address.trim()) return;
+    const key = address.trim();
+    const prior = byAddress.get(key);
+    byAddress.set(key, prior === undefined || prior?.id === asset.id ? asset : null);
+  };
+  for (const [id, file] of index.paths) {
+    if (projectAssetPath(index.projectDir, file).split("/").includes(".preview")) continue;
+    try {
+      const { data } = projectAssetRecord(projectId, index.projectDir, file);
+      if (typeof data.url !== "string" || typeof data.size !== "number" || data.size <= 0) continue;
+      const asset = { id, url: data.url };
+      byId.set(id, asset);
+      remember(data.url, asset);
+      remember(data.originalUrl, asset);
+    } catch {
+      // One missing file cannot prevent looking up the remaining originals.
+    }
+  }
+  return { byId, byAddress };
+}
+
 /**
  * 一份项目素材的**可引用身份**（内容哈希 + 版本）。全仓只此一处算它。
  *

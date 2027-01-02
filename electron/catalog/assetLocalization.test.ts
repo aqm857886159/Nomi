@@ -800,6 +800,14 @@ describe("localizeAssetsForVendor —— 窗内临时链接发之前先试一下
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  it("同一条来源网址对上两份内容不同的本机文件：不发网址，各自传本机那份", async () => {
+    const sharedLink = (url: string): LocalAsset => ({ ...fakeAsset(url.split("/").pop()!), originalUrl: "https://cdn.example.com/same.png" });
+    let uploads = 0;
+    const post = vi.fn(async () => ({ u: `https://fresh.example.com/${++uploads}.png` }));
+    const out = await localizeAssetsForVendor({ input_urls: [localUrl("a.png"), localUrl("b.png")] }, resolver, sharedLink, post, noMultipart, { linkPolicy: policy("alive") });
+    expect(urlsOf(out)).toEqual(["https://fresh.example.com/1.png", "https://fresh.example.com/2.png"]);
+  });
+
   it("没有 linkPolicy（老调用方）→ 和以前一样直接发窗内链接", async () => {
     const post = vi.fn();
     const out = await localizeAssetsForVendor({ input_urls: [localUrl("a.png")] }, resolver, readFresh, post, noMultipart);

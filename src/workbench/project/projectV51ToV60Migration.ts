@@ -21,7 +21,7 @@ import { backfillShotIndexes, isShotNumberedNode } from '../generationCanvas/mod
  */
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { hasMigratableReferenceImageUrls, migrateReferenceImageUrlsToEdges } from '../generationCanvas/model/referenceImageUrlsToEdges'
+import { migrateReferenceImageUrlsToEdges } from '../generationCanvas/model/referenceImageUrlsToEdges'
 import {
   BUILTIN_CATEGORIES,
   type NodeRenderKind,
@@ -72,9 +72,9 @@ function recordNeedsV51ToV60Migration(nodes: readonly GenerationCanvasNode[]): b
     if (isShotNumberedNode(node) && typeof node.shotIndex !== 'number') return true
     if (node.derivedFrom && !node.regeneratedFrom) derivedFromCandidates.push(node)
   }
-  // 步骤 4 的目标数据：数组参考 meta.referenceImageUrls → 边。旧闸漏查它，导致
-  // 「其余字段干净、只剩数组参考」的记录被误判 alreadyMigrated、永不收敛成边。
-  if (hasMigratableReferenceImageUrls(knownNodes)) return true
+  // 步骤 4 的目标数据：数组参考 meta.referenceImageUrls → 边。问步骤 4 自己改不改节点，不另写一份预判——
+  // 两份口径一分叉，记录就会被误判 alreadyMigrated、永不收敛。线在不在都一样：认得出来源的地址总要从列表里摘掉。
+  if (migrateReferenceImageUrlsToEdges(knownNodes, []).nodes !== knownNodes) return true
   if (!derivedFromCandidates.length) return false
 
   const categoryById = new Map<string, string | undefined>()
