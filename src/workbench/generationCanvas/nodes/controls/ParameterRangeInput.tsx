@@ -5,6 +5,7 @@ import { textEntryKey } from '../../../../design/textEntry'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { displayedAmount, fitsRange, nearestInRange, rawRangeValue, type ParameterRange } from './parameterPresentation'
 import { isCompleteNumericDraft } from './numericDraft'
+import { useCommitOnLeave } from './useCommitOnLeave'
 
 /**
  * 拖动时只改本地读数，松手只存一次。手敲的数怎么离开都算数（回车、移开焦点、参数面板或浮层在外面被按下时整个卸掉），
@@ -22,8 +23,6 @@ export function ParameterRangeInput({ name, label, detail, range, value, onCommi
   const [drag, setDrag] = React.useState<number | null>(null)
   const [draft, setDraft] = React.useState<number | string | null>(null)
   const remembered = React.useRef<number | undefined>(undefined)
-  // 敲了还没存的那一串。存或作罢都清掉，所以离开焦点和卸掉两条路只会有一条写进去。
-  const pending = React.useRef<number | string | null>(null)
   const { min, max, step, auto, initial } = range
   const automatic = auto !== undefined && value === auto
   const autoLabel = auto === '' ? translateModelDisplayText('跟随原片') : t('generationCommon.parameters.auto')
@@ -39,15 +38,9 @@ export function ParameterRangeInput({ name, label, detail, range, value, onCommi
     const raw = rawRangeValue(range, n)
     if (!automatic && n !== current && raw !== undefined) onCommit(raw)
   }
-  const settle = () => {
-    const text = pending.current === null ? '' : String(pending.current)
-    pending.current = null
+  const entry = useCommitOnLeave(text => {
     if (isCompleteNumericDraft(text)) save(nearestInRange(range, Number(text)))
-  }
-  // 容器在外面 pointerdown 那一刻卸掉输入框，浏览器来不及发 blur：卸掉时补存。要赶在随后的 click 读值之前，所以用 layout。
-  const settleOnLeave = React.useRef(settle)
-  settleOnLeave.current = settle
-  React.useLayoutEffect(() => () => settleOnLeave.current(), [])
+  })
   return (
     <div className="min-w-0" data-parameter-range={name}
       data-parameter-auto-tier={auto === undefined ? undefined : name}
@@ -97,7 +90,7 @@ export function ParameterRangeInput({ name, label, detail, range, value, onCommi
           clampBehavior="none"
           onFocus={event => event.currentTarget.select()}
           onChange={next => {
-            pending.current = next
+            entry.type(String(next))
             setDraft(next)
           }}
           onKeyDown={event => {
@@ -105,11 +98,11 @@ export function ParameterRangeInput({ name, label, detail, range, value, onCommi
             if (!action) return
             event.stopPropagation()
             event.preventDefault()
-            if (action === 'cancel') pending.current = null
+            if (action === 'cancel') entry.drop()
             event.currentTarget.blur()
           }}
           onBlur={() => {
-            settle()
+            entry.settle()
             setDraft(null)
           }}
         />

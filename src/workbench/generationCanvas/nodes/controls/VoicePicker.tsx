@@ -9,10 +9,11 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import type { DynamicParameterControl } from './parameterControlModel'
 import type { ParameterNotice } from './ParameterControlBody'
 import { ParameterHelpMark } from './AdvancedSettings'
+import { useCommitOnLeave } from './useCommitOnLeave'
 import { isValidCustomVoice, voiceMenu } from './voiceControlModel'
 import { useVoicePreview, VoicePreviewSampleContext } from './voicePreview'
 
-/** 草稿只活在这一次打开的菜单中。点确认或回车才改卡上的选择，取消时保留旧音色。 */
+/** 自填的音色号和手敲的数同一个规矩：能用就算数，不管怎么离开菜单；Esc 作罢，空着或填错保留旧音色。 */
 function CustomVoice({ control, initial, focusRequest, canClear, onCommit, close }: {
   control: DynamicParameterControl
   initial: string
@@ -30,9 +31,20 @@ function CustomVoice({ control, initial, focusRequest, canClear, onCommit, close
   }, [focusRequest])
   const valid = isValidCustomVoice(control, draft)
   const invalid = !!draft.trim() && !valid
+  const entry = useCommitOnLeave(text => {
+    if (isValidCustomVoice(control, text)) onCommit(text.trim())
+  })
+  // 浮层在自己的捕获阶段按 Esc 收起、把焦点挪走（输入框先 blur），输入框的按键处理轮不到前面：作罢要记在 window 捕获上。
+  React.useEffect(() => {
+    const dropOnEscape = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && !isImeComposing(ev) && editorRef.current?.contains(ev.target as Node)) entry.drop()
+    }
+    window.addEventListener('keydown', dropOnEscape, true)
+    return () => window.removeEventListener('keydown', dropOnEscape, true)
+  }, [entry])
   const apply = () => {
     if (composing || !valid) return
-    onCommit(draft.trim())
+    entry.settle()
     close()
   }
   return (
@@ -45,7 +57,8 @@ function CustomVoice({ control, initial, focusRequest, canClear, onCommit, close
         rightSectionPointerEvents={canClear ? 'all' : undefined}
         placeholder={t('generationCommon.parameters.ownVoiceId')}
         title={invalid ? t('generationCommon.parameters.invalidVoiceId') : control.placeholder || t('generationCommon.parameters.ownVoiceId')}
-        value={draft} onChange={ev => setDraft(ev.currentTarget.value)}
+        value={draft} onChange={ev => { entry.type(ev.currentTarget.value); setDraft(ev.currentTarget.value) }}
+        onBlur={entry.settle}
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)}
         onKeyDown={ev => {
@@ -58,7 +71,7 @@ function CustomVoice({ control, initial, focusRequest, canClear, onCommit, close
           if (composing) return
           ev.preventDefault()
           if (action === 'submit') apply()
-          else close()
+          else { entry.drop(); close() }
         }}
       />
       <WorkbenchIconButton size="sm" className={draft.trim() ? 'shrink-0' : 'shrink-0 invisible group-focus-within:visible'}
@@ -89,7 +102,10 @@ export function VoicePicker(props: Props): React.JSX.Element {
   const { control, meta } = props
   // Switching provider/model or replacing its available voices ends this instance's menu, draft and preview.
   const identity = JSON.stringify([meta.modelKey, meta.modelVendor, control.key, control.type, (control.presets?.length ? control.presets : control.options).map(row => row.value)])
-  return <VoicePickerMenu key={identity} {...props} />
+  const shown = React.useRef(identity)
+  shown.current = identity
+  // 型号换掉时旧菜单带着敲到一半的字卸掉：那串字属于旧型号，不写到新型号上。
+  return <VoicePickerMenu key={identity} {...props} onCommit={next => { if (shown.current === identity) props.onCommit(next) }} />
 }
 
 function VoicePickerMenu({ control, meta, notice, onCommit }: Props): React.JSX.Element {

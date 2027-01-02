@@ -22,3 +22,22 @@ it('every built-in numeric parameter has its bounds and default on the step grid
   }
   expect([...off]).toEqual([])
 })
+
+// 连续强度（上下限都不超过 1）要是一格吃掉整段，滑杆就剩两个按钮。
+it('every built-in unit-interval parameter has at least ten steps', () => {
+  const coarse = new Set<string>()
+  for (const archetype of everyBuiltInArchetype()) {
+    for (const mode of archetype.modes) {
+      for (const params of [mode.params, ...Object.values(mode.vendorParams ?? {})]) {
+        for (const param of params) {
+          const { min, max } = param
+          if (param.type !== 'number' || param.options.length || min === undefined || max === undefined) continue
+          if (Math.abs(min) > 1 || Math.abs(max) > 1) continue
+          const step = declaredStep(param)
+          if (step === undefined || (max - min) / step < 10 - 1e-8) coarse.add(`${archetype.id}.${param.key} ${min}..${max} step ${String(step)}`)
+        }
+      }
+    }
+  }
+  expect([...coarse]).toEqual([])
+})
