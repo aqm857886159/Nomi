@@ -9,6 +9,7 @@ import { narrateErrorActionLabel } from '../../observability/narrate'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { confirmAndRunNode } from '../runner/generationRunController'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { BoundNodeRecoverableReport, NodeErrorReport } from './NodeErrorReport'
@@ -217,6 +218,7 @@ export function NodeBelowFailureStrip({
           variant="text"
           size="sm"
           data-board={action.boardAnchor}
+          onKeyDown={inlineFailure?.onRetry || regenActions?.primary === 'retry' ? guardConfirmButtonKey : undefined}
           onClick={(event) => { event.stopPropagation(); action.onClick() }}
           className="h-auto shrink-0 whitespace-nowrap bg-transparent px-1 py-0 text-caption font-medium text-nomi-accent hover:bg-transparent hover:underline"
         >

@@ -55,7 +55,7 @@ import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useCom
 import type { ComposerMode, ComposerPopover, ContextUsage, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
-import { isConfirmEnter } from '../../generationCanvas/spend/confirmEnter'
+import { guardConfirmButtonKey, isConfirmEnter } from '../../generationCanvas/spend/confirmEnter'
 import { isImeComposing } from '../../../design/textEntry'
 export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
@@ -250,6 +250,7 @@ export function AgentPanelV4Composer({
       title={stopping ? undefined : blockedReason}
       aria-describedby={!stopping && blockedReason ? reasonId : undefined}
       aria-busy={admitting || undefined}
+      onKeyDown={stopping ? undefined : guardConfirmButtonKey}
       onClick={stopping ? onStop : () => { if (canSend) onSubmit?.() }}
       aria-label={stopping ? t('agentPanelV4.stop') : t('agentPanelV4.send')}
       className={cn(

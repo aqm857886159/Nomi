@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconPlayerPlay } from '@tabler/icons-react'
 import { ICON_TIERS, WorkbenchButton } from '../../../design'
 import { BatchCounts } from '../../generationCanvas/components/BatchCounts'
+import { guardConfirmButtonKey } from '../../generationCanvas/spend/confirmEnter'
 import { useProjectStep } from '../../ai/v4/useProjectStep'
 import { toast } from '../../../ui/toast'
 
@@ -29,7 +30,7 @@ export function StoryboardBatchButton({ label, busy, batch, onGenerate }: {
   }
   return (
     <WorkbenchButton
-      variant="primary" onClick={onClick} disabled={next ? cutting : busy || batch.runnable.length === 0}
+      variant="primary" onKeyDown={next ? undefined : guardConfirmButtonKey} onClick={onClick} disabled={next ? cutting : busy || batch.runnable.length === 0}
       data-storyboard-batch={next ? undefined : 'true'} data-storyboard-next={next ?? undefined}
     >
       <IconPlayerPlay aria-hidden />

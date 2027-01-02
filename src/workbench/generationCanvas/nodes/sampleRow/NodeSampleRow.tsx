@@ -23,6 +23,7 @@ import { useGenerationFeedbackClockValue } from '../../../observability/useGener
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
+import { guardConfirmButtonKey } from '../../spend/confirmEnter'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
 import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
@@ -233,6 +234,7 @@ function RowButton({ label, ariaLabel, cost, note, disabled, disabledReason, onC
       aria-description={cost.description}
       title={disabledReason}
       disabled={disabled}
+      onKeyDown={guardConfirmButtonKey}
       onClick={(event) => { event.stopPropagation(); onClick() }}
       {...attrs}
     >

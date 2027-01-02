@@ -1,6 +1,7 @@
 import { userFailureText } from '../../observability/userText'
 import type { GenerationCanvasNode, TextWriting } from '../model/generationCanvasTypes'
 import { confirmAndRunNode } from '../runner/generationRunController'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import { dismissRecoverableNode, recoverNodeResult } from '../runner/recoverTaskActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { localStepRedoOf } from './localStepRedo'
@@ -319,7 +320,7 @@ export function NodeErrorReport({
       ...(secondaryAction && secondaryHandler ? [{
         id: 'secondary',
         node: (
-          <button type="button" onClick={secondaryHandler} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-60 hover:text-nomi-ink">
+          <button type="button" onKeyDown={secondaryAction === 'retry' || secondaryAction === 'release-regenerate' ? guardConfirmButtonKey : undefined} onClick={secondaryHandler} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-60 hover:text-nomi-ink">
             {secondaryLabel}
           </button>
         ),
@@ -446,7 +447,10 @@ export function NodeErrorReport({
                 </TooltipProvider>
               }
               primaryLabel={<><PrimaryIcon />{importFailed && primaryAction === 'retry' ? t(retainedImport ? 'generationCommon.clipNode.retryUpload' : 'generationCommon.localProcessing.replaceFile') : narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)}</>}
-              primaryProps={{ 'data-board': successorTarget ? 'retired.fail-switch-successor' : undefined }}
+              primaryProps={{
+                'data-board': successorTarget ? 'retired.fail-switch-successor' : undefined,
+                onKeyDown: primaryAction === 'retry' || primaryAction === 'release-regenerate' ? guardConfirmButtonKey : undefined,
+              }}
               onPrimary={(event) => actionHandlers[primaryAction]?.(event)}
             />
           )

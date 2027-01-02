@@ -396,6 +396,35 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       if (!label.includes('APIMart')) expect(container.innerHTML).not.toContain('APIMart')
     }
   })
+
+  it('带价发送键（画布圆钮与分镜带字钮）拦下 Shift/Ctrl/Alt/⌘+空格及连按，单按空格与回车仍放行', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    try {
+      for (const element of [
+        <ComposerSendButton {...round} cost={priced} />,
+        <ComposerSendButton {...props} labelCost={{ text: '约 12 积分', description: '估算' }} />,
+      ]) {
+        await act(() => root.render(element))
+        const button = host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')!
+        for (const key of [' ', 'Enter'] as const) {
+          for (const extra of [{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { repeat: true }, { isComposing: true }]) {
+            const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra })
+            await act(() => { button.dispatchEvent(event) })
+            expect(event.defaultPrevented, `${key} ${JSON.stringify(extra)}`).toBe(true)
+          }
+          const plain = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+          await act(() => { button.dispatchEvent(plain) })
+          expect(plain.defaultPrevented, `plain ${key}`).toBe(false)
+        }
+      }
+    } finally {
+      await act(() => root.unmount())
+      host.remove()
+      vi.unstubAllGlobals()
+    }
+  })
 })
 
 /**

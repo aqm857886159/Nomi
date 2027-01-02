@@ -8,6 +8,7 @@ import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { ComposerBarYieldContext, STATUS_GLYPH_SIZE } from './composerBarYield'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design/tooltip'
 import { SendCostUnitMenuButton, type SendCostUnitMenuOption } from '../spend/SendCostUnitMenuButton'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import type { SendCostLabel } from '../spend/sendCostFormat'
 
 // 钮里的字和图标不接指针：按下的落点永远是钮自己。约价到了 / 撤了、转圈换箭头都会换掉里面的节点，
@@ -206,6 +207,7 @@ export function ComposerSendButton({
       type="button"
       data-bar-segment="generate"
       {...(sendIconOnly ? { 'data-icon-only': '' } : {})}
+      onKeyDown={guardConfirmButtonKey}
       onClick={event => busy ? event.stopPropagation() : onClick(event)}
       disabled={disabled && !busy}
       aria-disabled={busy || undefined}
@@ -319,6 +321,7 @@ export function ComposerSendButton({
               aria-description={usesCostTooltip ? cost?.description : undefined}
               aria-busy={busy}
               disabled={disabled}
+              onKeyDown={guardConfirmButtonKey}
               onClick={onClick}
               {...attrs}
               data-composer-action="generate"

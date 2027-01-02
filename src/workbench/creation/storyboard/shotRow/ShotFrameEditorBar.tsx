@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { jumpQueuedNode, useQueuedSendState } from '../../../generationCanvas/runner/queueJump'
+import { guardConfirmButtonKey } from '../../../generationCanvas/spend/confirmEnter'
 import { useTranslation } from 'react-i18next'
 import {
   IconArrowLeft,
@@ -486,6 +487,7 @@ export default function ShotFrameEditorBar({
             loading={generating && !jump && queuedSend !== 'send'}
             disabled={blocked && !jump}
             title={jump ? t('generationCommon.queueJump.hint') : blockedReason}
+            onKeyDown={jump ? undefined : guardConfirmButtonKey}
             onClick={jump ? () => jumpQueuedNode(queuedNodeId!) : onGenerateImage}
             data-shot-frame-generate={frame.id}
             className="h-7 shrink-0 px-2.5 text-caption"

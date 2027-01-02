@@ -233,7 +233,7 @@ export function FindReferencePanel({
             ariaLabel={t('assetLibrary.findReference.entry')}
             onKeyDown={onEnter}
           />
-          <WorkbenchButton variant="primary" size="sm" loading={running} onClick={() => void runSearch()}
+          <WorkbenchButton variant="primary" size="sm" loading={running} onKeyDown={guardConfirmButtonKey} onClick={() => void runSearch()}
             disabled={translating || !!disabledReason} title={disabledReason || undefined}>
             {t(isLink ? 'assetLibrary.findReference.importLink' : 'assetLibrary.findReference.search')}
           </WorkbenchButton>
@@ -294,7 +294,7 @@ export function FindReferencePanel({
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <WorkbenchButton onClick={focusKeyword}>{t('assetLibrary.findReference.changeTerm')}</WorkbenchButton>
                 {canWiden && (
-                  <WorkbenchButton variant="primary" data-reference-widen disabled={translating} onClick={() => void runSearch(180)}>
+                  <WorkbenchButton variant="primary" data-reference-widen disabled={translating} onKeyDown={guardConfirmButtonKey} onClick={() => void runSearch(180)}>
                     {t('assetLibrary.findReference.widen', { price })}
                   </WorkbenchButton>
                 )}
@@ -389,6 +389,7 @@ function ReferenceCard({
               ? 'cursor-default bg-nomi-ink-05 text-nomi-ink-40'
               : 'bg-nomi-ink text-nomi-paper hover:enabled:bg-nomi-accent disabled:opacity-60',
           )}
+          onKeyDown={guardConfirmButtonKey}
           onClick={onAdd}
         >
           {added ? t('assetLibrary.findReference.added') : (

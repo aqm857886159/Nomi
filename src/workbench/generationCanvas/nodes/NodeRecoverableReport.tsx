@@ -6,6 +6,7 @@ import { DecisionBar, NomiOverflowRow, TooltipProvider, WorkbenchButton, type No
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { recoverableCopyKeys } from '../model/recoverableCopy'
 import { classifyGenerationError } from '../runner/generationRunController'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
 import { CopyDetailsButton, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
@@ -76,7 +77,7 @@ export function NodeRecoverableReport({
     ...(onReleaseRegenerate ? [{
       id: 'regenerate',
       node: (
-        <WorkbenchButton size="sm" variant="default" onClick={handleRegenerate} aria-label={regenerateLabel} className="shrink-0 whitespace-nowrap">
+        <WorkbenchButton size="sm" variant="default" onKeyDown={guardConfirmButtonKey} onClick={handleRegenerate} aria-label={regenerateLabel} className="shrink-0 whitespace-nowrap">
           {regenerateLabel}
         </WorkbenchButton>
       ),

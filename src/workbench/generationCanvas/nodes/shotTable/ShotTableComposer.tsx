@@ -10,6 +10,7 @@ import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
 import { ComposerAnchor } from '../composerAnchor'
 import type { DeconstructionQuote } from '../../../../../electron/shared/contracts/spendQuote'
 import { useSendCostUnit } from '../../spend/sendCostUnitStore'
+import { guardConfirmButtonKey } from '../../spend/confirmEnter'
 import { DeconstructModelPicker } from './DeconstructModelPicker'
 import { useDeconstructActions } from './deconstructLegChoice'
 import { cancelDeconstruction, deconstructToShotTable, quoteRemainingShots } from './factBridge'
@@ -102,7 +103,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
               <span className={`flex max-w-full grow flex-wrap items-center justify-end gap-2${priceChanged ? ' basis-full' : ''}`}>
                 {/* 本地离线转写挂了时的出口：用户点的一下才走云端，代码不许失败时自己切（那样会在不知情时花钱）。 */}
                 {table.source.failureKind === 'local-speech' && !running && !vision.noModel
-                  && <WorkbenchButton size="sm" variant="default" data-testid="shot-table-retry-cloud" disabled={!sourceAvailable || cloudBlocked} title={cloudBlocked ? blockedReason : undefined} onClick={() => run('cloud')}>{t('shotTable.retryWithCloud')}</WorkbenchButton>}
+                  && <WorkbenchButton size="sm" variant="default" data-testid="shot-table-retry-cloud" disabled={!sourceAvailable || cloudBlocked} title={cloudBlocked ? blockedReason : undefined} onKeyDown={guardConfirmButtonKey} onClick={() => run('cloud')}>{t('shotTable.retryWithCloud')}</WorkbenchButton>}
                 {running
                   ? <WorkbenchButton size="sm" variant="default" data-testid="shot-table-cancel-deconstruction" onClick={() => { cancelDeconstruction(nodeId) }}>{t('shotTable.cancel')}</WorkbenchButton>
                   : canRestartDeconstruction(table.source.status)
@@ -160,7 +161,7 @@ function StartButton({ nodeId, resumeTable: table, disabled, title, onStart, has
   const button = (
     <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction"
       aria-describedby={action?.warning ? warningId : undefined}
-      disabled={disabled || Boolean(table && !current)} title={title || current?.error} onClick={start}>
+      disabled={disabled || Boolean(table && !current)} title={title || current?.error} onKeyDown={guardConfirmButtonKey} onClick={start}>
       {label}
     </WorkbenchButton>
   )

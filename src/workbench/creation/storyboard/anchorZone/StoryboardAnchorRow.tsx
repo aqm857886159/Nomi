@@ -25,6 +25,7 @@ import { shotAspectOverride, withOwnAspect } from '../../../generationCanvas/age
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
+import { guardConfirmButtonKey } from '../../../generationCanvas/spend/confirmEnter'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import { cardPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
@@ -82,10 +83,11 @@ type Props = {
   onFilterByAnchor?: (() => void) | undefined
 }
 
-function ActButton({ label, onClick, disabled, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }): JSX.Element {
+function ActButton({ label, onClick, onKeyDown, disabled, children }: { label: string; disabled?: boolean; onClick: () => void; onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>; children: React.ReactNode }): JSX.Element {
   return (
     <button
       type="button"
+      onKeyDown={onKeyDown}
       onClick={onClick}
       disabled={disabled}
       title={label}
@@ -206,7 +208,7 @@ export default function StoryboardAnchorRow({
           />
           {runtime.visual && runtime.node && runtime.displayUrl ? (
             <div className="mt-1 flex items-center gap-0.5" data-storyboard-actbar="anchor">
-              <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={runtime.locked || actionBusy}><IconRefresh size={14} stroke={1.8} /></ActButton>
+              <ActButton label={t('storyboardEditor.frame.regenerate')} onKeyDown={guardConfirmButtonKey} onClick={onRegenerate} disabled={runtime.locked || actionBusy}><IconRefresh size={14} stroke={1.8} /></ActButton>
               {runtime.locked ? (
                 <ActButton label={t('storyboardEditor.frame.unfreeze')} onClick={onToggleFrozen}><IconLockOpen size={14} stroke={1.8} /></ActButton>
               ) : (

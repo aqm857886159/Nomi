@@ -11,6 +11,7 @@ import { resolveLightweightNodePreview } from '../../generationCanvas/components
 import { GroupBatchCounts } from '../../generationCanvas/components/BatchCounts'
 import { batchPlacement } from '../../generationCanvas/components/batchPlacement'
 import { runGroupGenerate, useGroupGenerateDisabledReason } from '../../generationCanvas/components/groupGenerate'
+import { guardConfirmButtonKey } from '../../generationCanvas/spend/confirmEnter'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { GenerationListAnchor, GenerationListSection } from './generationListModel'
@@ -103,6 +104,7 @@ export function GenerationListSectionHeader({
             disabled={!canGenerate}
             className="shrink-0 whitespace-nowrap"
             data-section-generate={section.key}
+            onKeyDown={guardConfirmButtonKey}
             onClick={() => { runGroupGenerate(ids, batchPlacement(origin)) }}
           >
             <IconPlayerPlay aria-hidden /> {t('generationList.generateAll')}

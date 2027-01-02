@@ -23,6 +23,7 @@ import { DesignSlider, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchButton, Workb
 import { ICON_TIERS } from '../../design/iconTiers'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { getGenerationNodeExecutionKind } from '../generationCanvas/model/generationNodeKinds'
+import { guardConfirmButtonKey } from '../generationCanvas/spend/confirmEnter'
 import { useWorkbenchStore } from '../workbenchStore'
 import { isLookingBack, shownTimeline } from './timelineCommit'
 import { arrangeMenuItem } from './arrangeableShots'
@@ -110,6 +111,7 @@ function ShotSlot({ clip, onRegenerate }: { clip: TimelineClip; onRegenerate: (c
             className="gap-1 rounded-full px-2.5 text-caption text-nomi-ink-80 [@container_(max-width:788px)]:px-1.5"
             aria-label={t('timelineEditor.toolbar.regenerate', { clip: name })}
             data-toolbar-item="regenerate"
+            onKeyDown={guardConfirmButtonKey}
             onClick={() => onRegenerate(clip.id)}
           >
             <IconRefresh className="flex-none" aria-hidden="true" />

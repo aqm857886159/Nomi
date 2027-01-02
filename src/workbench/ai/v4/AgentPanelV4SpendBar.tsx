@@ -15,6 +15,7 @@
 import React, { type JSX } from 'react'
 import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
+import { guardConfirmButtonKey } from '../../generationCanvas/spend/confirmEnter'
 import { IconAlertTriangle, IconChevronRight, IconExternalLink, IconFocus2, StatusSpinner } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
@@ -152,6 +153,7 @@ export function V4SpendBar({
             ref={waiting ? confirmRef : undefined}
             variant="primary"
             size="md"
+            onKeyDown={guardConfirmButtonKey}
             onClick={onConfirm}
             disabled={data.actionsDisabled === true}
             data-v4-control="confirm"

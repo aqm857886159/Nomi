@@ -24,6 +24,7 @@ import { FOCUS_GENERATION_NODE_EVENT } from '../nodes/nodeSizing'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
 import { useBatchPlanCost } from './useBatchPlanCost'
 import { PriceTotalsEstimate } from '../spend/PriceTotalsEstimate'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 
 /** 等待类 blocked（在等一个还没做的前置，非失败）→ 中性/accent-soft 徽标；结构错误（环）→ danger。 */
 function isWaitingReason(reason: GenerationScopeBlockReason): boolean {
@@ -135,6 +136,7 @@ function BatchPlanOverlayBody({ plan }: { plan: GenerationScopePlan }) {
           cancelLabel={t('generationCommon.batchPlan.cancel')}
           onCancel={cancel}
           primaryLabel={t('generationCommon.batchPlan.generate')}
+          primaryProps={{ onKeyDown: guardConfirmButtonKey }}
           onPrimary={() => void confirm()}
           primaryDisabled={planCount === 0}
         />

@@ -23,6 +23,7 @@ import { useGenerationQueueStore } from '../generationCanvas/runner/generationQu
 import { requestTaskCancel } from '../generationCanvas/runner/localTaskControl'
 // 重试与出高清复用既有链路（单发 confirmAndRunNode / 批量 confirmAndRunPlan），不另起一套付费路径。
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
+import { guardConfirmButtonKey } from '../generationCanvas/spend/confirmEnter'
 // 重新拉取与节点上那颗按钮同一条路（查询，不花钱），项目身份在点击这一刻签发。
 import { recoverNodeResult } from '../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
@@ -521,6 +522,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
                             size="sm"
                             aria-label={t('taskCenter.retryFailed', { count: batch.retryableFailedCount })}
                             data-task-batch-retry-failed={batch.batchId}
+                            onKeyDown={guardConfirmButtonKey}
                             onClick={() => { void retryFailedGroup(batch.rows) }}
                             className="shrink-0"
                           >

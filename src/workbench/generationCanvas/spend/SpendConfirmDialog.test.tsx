@@ -333,6 +333,39 @@ it('新按下的一下单独的回车 = 确认这一张', () => withTwoQueuedCar
   expect(await answers()).toEqual([true, 'waiting'])
 }))
 
+it('焦点在确认键或助手付费条确认键上时，组合键/连按/输入法空格都被拦下，单按空格照旧放行', async () => {
+  await withTwoQueuedCards(async ({ press, answers }) => {
+    for (const extra of [{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { repeat: true }, { isComposing: true }]) {
+      expect((await press({ key: ' ', ...extra }, 'confirm')).defaultPrevented, JSON.stringify(extra)).toBe(true)
+    }
+    expect((await press({ key: ' ' }, 'confirm')).defaultPrevented).toBe(false)
+    expect(await answers()).toEqual(['waiting', 'waiting'])
+  })
+
+  const outlet = document.body.appendChild(document.createElement('div'))
+  try {
+    await withTwoQueuedCards(async ({ answers }) => {
+      await act(() => { useSpendConfirmStore.setState({ agentOutlet: { projectId: 'film', element: outlet } }) })
+      const confirm = outlet.querySelector<HTMLButtonElement>('[data-v4-control="confirm"]')!
+      for (const extra of [{ shiftKey: true }, { ctrlKey: true }, { altKey: true }, { metaKey: true }, { repeat: true }, { isComposing: true }]) {
+        const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true, ...extra })
+        await act(() => { confirm.dispatchEvent(event) })
+        expect(event.defaultPrevented, `V4SpendBar ${JSON.stringify(extra)}`).toBe(true)
+      }
+      const plain = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+      await act(() => { confirm.dispatchEvent(plain) })
+      expect(plain.defaultPrevented).toBe(false)
+      expect(await answers()).toEqual(['waiting', 'waiting'])
+    }, {
+      agentDeconstruction: { projectId: 'film', shots: 12 },
+      quoted: [{ vendorKey: 'fixture', modelKey: 'unknown', price: null }],
+    })
+  } finally {
+    await act(() => { useSpendConfirmStore.setState({ agentOutlet: undefined }) })
+    outlet.remove()
+  }
+})
+
 it.each(['zh-CN', 'en'] as const)('#81 (%s): MCP multi-shot card shows batch total (with anchor), batch max spend, every amount in points, and never 0 on all-unknown', async (locale) => {
   const previous = i18n.language
   await i18n.changeLanguage(locale)

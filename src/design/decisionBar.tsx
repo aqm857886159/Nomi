@@ -1,4 +1,4 @@
-import { type JSX, type MouseEvent, type ReactNode } from 'react'
+import { type JSX, type KeyboardEventHandler, type MouseEvent, type ReactNode } from 'react'
 import { cn } from '../utils/cn'
 import { WorkbenchButton } from './actions'
 
@@ -48,7 +48,7 @@ export type DecisionBarProps = {
    * 走查 / 测试锚点（原样落在两颗按钮上）；`aria-busy` = 正在做、字已经换成「生成中」，不用转圈盖住字；
    * `autoFocus` = 打开浮层就停在主动作上（浮层里它前面没有别的控件、不是危险动作时才给）。
    */
-  primaryProps?: { [anchor: `data-${string}`]: string | undefined; 'aria-busy'?: boolean; autoFocus?: boolean }
+  primaryProps?: { [anchor: `data-${string}`]: string | undefined; 'aria-busy'?: boolean; autoFocus?: boolean; onKeyDown?: KeyboardEventHandler<HTMLButtonElement> }
   cancelProps?: Record<`data-${string}`, string | undefined>
   primaryClassName?: string
   /** 主动作被禁用时给用户看的原因（禁用的 button 自己不触发 title，所以包一层）。 */

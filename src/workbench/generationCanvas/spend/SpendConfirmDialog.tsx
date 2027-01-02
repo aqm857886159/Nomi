@@ -18,7 +18,7 @@ import { ProductionContractSummary } from './ProductionContractSummary'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
 import type { MultiShotContractProjection } from './productionContractView'
-import { isConfirmEnter } from './confirmEnter'
+import { guardConfirmButtonKey, isConfirmEnter } from './confirmEnter'
 import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
 import { approvalPointsText, priceTotalsForDisplay } from './sendCostFormat'
@@ -84,7 +84,6 @@ function DeconstructionBar({ pending, shots, confirm, decline }: {
   const amount = funds && payee ? t('agentPanelV4.spendCard.account.balance', { vendor: payee.vendorName, amount: funds.left }) : null
   return (
     <section aria-label={pending.title} className="px-2.5 pb-1" onKeyDownCapture={(event) => {
-      if (event.key === 'Enter' && !isConfirmEnter(event)) event.preventDefault()
       if (event.key === 'Escape' && !event.repeat) {
         event.preventDefault()
         event.stopPropagation()
@@ -214,11 +213,16 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       // 回车 = 主动作，但只在焦点停在对话框本体（或卡里非控件处）时：焦点在按钮 / 输入框上时回车归那个控件。
       // 挂在弹窗根上（Modal 把其余属性给根），卡里冒上来的键都经过这里，和迁移前挂在卡上同一个判据。
       onKeyDown={(event) => {
-        if (event.key !== 'Enter') return
-        // 上一下没松手的回车不算点头（isConfirmEnter）。焦点在「确认」键上也一样：按住会连着点它，把排在后面的下一张也点掉。
-        if (!isConfirmEnter(event)) return event.preventDefault()
         const target = event.target as HTMLElement | null
-        if (target?.closest('button') || isShortcutTextTarget(target)) return
+        // 焦点在按钮上时，回车与空格的组合键、连按和输入法选字都归同一个按钮守卫（含普通确认、多镜确认与形象卡）。
+        if (target?.closest('button')) {
+          guardConfirmButtonKey(event)
+          return
+        }
+        if (event.key !== 'Enter') return
+        // 上一下没松手的回车不算点头（isConfirmEnter）。
+        if (!isConfirmEnter(event)) return event.preventDefault()
+        if (isShortcutTextTarget(target)) return
         event.preventDefault()
         onEnter()
       }}

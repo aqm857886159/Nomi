@@ -5,6 +5,7 @@ import { NomiLoadingMark } from '../../../design/identity'
 import { requestTextModelPrewarm } from '../../api/textActionIntent'
 import { isContinuation } from '../../creation/aiRewrite/rewriteSession'
 import { useRewriteCost } from '../spend/useRewriteCost'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import { NodePromptToolIconButton } from './NodePromptToolCluster'
 import type { NodePromptAssist } from './nodePromptRewrite'
 
@@ -32,6 +33,7 @@ export function NodePromptOptimizer({ assist }: { assist: NodePromptAssist }) {
       tip={cost && !running ? `${label} · ${cost}` : label}
       disabled={!controller}
       onMouseDown={(event) => event.preventDefault()}
+      onKeyDown={running ? undefined : guardConfirmButtonKey}
       onClick={() => running ? controller?.discard() : assist.write()}
       onPointerEnter={point}
       onPointerLeave={leave}

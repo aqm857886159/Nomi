@@ -278,6 +278,28 @@ it('组合键回车既不确认翻译也不替用户搜索', async () => {
   expect(search).not.toHaveBeenCalled()
 })
 
+it('组合键空格在翻译确认与付费检索键上都被拦下，单按空格和回车仍可确认', async () => {
+  const { input, runTextStream } = await translationPanel()
+  type(input, '冬天的街道')
+  await clickTranslation()
+  const confirm = translationButton()
+  confirm.focus()
+  for (const modifier of ['shiftKey', 'ctrlKey', 'altKey', 'metaKey'] as const) {
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true, [modifier]: true })
+    expect(confirm.dispatchEvent(event), `modifier ${modifier} + Space should be prevented`).toBe(false)
+  }
+  expect(confirm.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))).toBe(true)
+  expect(confirm.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(true)
+  type(englishWord(), 'winter street')
+  const searchButton = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
+    (button) => button.textContent?.trim() === i18n.t('assetLibrary.findReference.search'),
+  )!
+  expect(searchButton.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', shiftKey: true, bubbles: true, cancelable: true }))).toBe(false)
+  expect(searchButton.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }))).toBe(true)
+  expect(runTextStream).not.toHaveBeenCalled()
+  expect(search).not.toHaveBeenCalled()
+})
+
 it('无模型、无价、换供应商、同显示价下原值变动或项目重开都不能沿用旧确认', async () => {
   const { input, project, price, textBrain, runTextStream } = await translationPanel()
   type(input, '素材 @[asset:private]')
@@ -324,7 +346,7 @@ it('无模型、无价、换供应商、同显示价下原值变动或项目重�
   expect(search).not.toHaveBeenCalled()
 })
 
-it('停止后说明可能计费，不重发，截断和手填后的迟到结果都不能覆盖输入', async () => {
+it('停止后说明结果不明，不重发，截断和手填后的迟到结果都不能覆盖输入', async () => {
   const { input, runTextStream, cancelTextStream, done } = await translationPanel()
   type(input, '日出')
   const cancel = async () => act(async () => { host.querySelector<HTMLButtonElement>('[data-reference-translate-cancel]')!.click() })
