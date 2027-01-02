@@ -1,0 +1,22 @@
+rules:
+  - id: duplicate-redaction-key-list
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      脱敏敏感键名单不要在多处各自手抄一份（漏同步一方会把提示词、脚本或密钥漏进诊断包）。
+      统一收口到 electron/shared/redaction/ 维护唯一名单。
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/redaction/**
+    pattern-either:
+      # 创作正文/脚本脱敏键集副本（同时列出 prompt 与 script）
+      - pattern: new Set([..., "prompt", ..., "script", ...])
+      - pattern: new Set([..., "script", ..., "prompt", ...])
+      # 密钥字段脱敏键集副本
+      - pattern: new Set([..., "authorization", ..., "apiKey", ...])
+      - pattern: new Set([..., "apiKey", ..., "authorization", ...])
+      - pattern: new Set([..., "password", ..., "token", ...])
+      - pattern: new Set([..., "token", ..., "password", ...])
