@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { installLabCatalog } from '../labCatalog'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
 import StoryboardShotRow from '../../../workbench/creation/storyboard/shotRow/StoryboardShotRow'
@@ -41,6 +42,7 @@ export function TableStage({
   clip?: boolean
   children: React.ReactNode
 }): JSX.Element {
+  React.useState(() => installLabCatalog({ image: LAB_IMAGE_MODELS, video: LAB_VIDEO_MODELS }))
   return (
     <StoryboardRowsBox
       className={`rounded-nomi border border-nomi-line bg-nomi-paper${clip ? ' overflow-hidden' : ''}`}

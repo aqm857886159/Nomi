@@ -11,6 +11,8 @@ import { designLabHoldCount } from '../labReadyHold'
 import { pendingSuspenseBoundaryCount } from '../labSuspenseProbe'
 import type { LabState } from '../labScreen'
 import { serializeTileDom } from './serializeTileDom.testkit'
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
+import { assertRecommendationsShown } from '../labCatalog'
 
 const FROZEN_LAB_NOW = Date.UTC(2026, 11, 29, 12, 0, 0)
 const nextMacrotask = (): Promise<void> => new Promise((resolve) => { setImmediate(resolve) })
@@ -266,6 +268,7 @@ export async function renderLabTileToText(screenId: string, state: LabState): Pr
   vi.useFakeTimers({ now: FROZEN_LAB_NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
 
   const prevBridge = (window as unknown as { nomiDesktop?: unknown }).nomiDesktop
+  resetCatalogStoreForTests() // 目录是全局缓存：上一格装的不许漏到这一格。
   localStorage.clear()
   sessionStorage.clear()
   setAppLocale('zh-CN')
@@ -329,6 +332,7 @@ export async function renderLabTileToText(screenId: string, state: LabState): Pr
       throw new Error(`样张格 ${screenId}/${state.id} 尚未加载完成，不能把占位内容锁进快照`)
     }
     const bodyText = serializeTileDom(shot, document.body)
+    assertRecommendationsShown(bodyText, `${screenId}/${state.id}`)
     if (!bodyText.trim()) {
       throw new Error(`样张格 ${screenId}/${state.id} 在 jsdom 里未渲染出可见内容`)
     }

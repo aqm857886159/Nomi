@@ -681,6 +681,11 @@ export function seedModelCatalogForTests(
   })
 }
 
+/** 只种推荐快照：离线面手里没有渠道 mapping，不能顺带把它记成「读到了、是空的」。 @internal 离线面与测试用 */
+export function seedGenerationRecommendationsForTests(generationRecommendations: GenerationRecommendationSnapshot): void {
+  mergePartialIntoSnapshot({ revision: Math.max(store.lastAppliedMainRevision, 1), generationRecommendations })
+}
+
 export function peekCatalogModelOptions(
   kind?: NodeKind,
   requiredMode?: ModelQueryMode,
