@@ -105,4 +105,122 @@ describe('sanitizePastedHtml — 正常排版、表格与图片保真', () => {
     expect(sanitizePastedHtml('')).toBe('')
     expect(sanitizePastedHtml('<p>&nbsp;</p><p>   </p>')).toBe('')
   })
+
+  it('真实 Excel 框选剪贴板（CF_HTML + 合并单元格 + mso 样式）原样保留表格与合并结构', () => {
+    const excelClipboard = `
+      <html xmlns:v="urn:schemas-microsoft-com:vml"
+            xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:x="urn:schemas-microsoft-com:office:excel"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta name=ProgId content=Excel.Sheet>
+        <style>
+          tr { mso-height-source:auto; }
+          col { mso-width-source:auto; }
+          .xl65 { mso-style-parent:style0; font-weight:700; text-align:center; border:.5pt solid windowtext; }
+          .xl66 { mso-number-format:"\\@"; vertical-align:middle; }
+        </style>
+      </head>
+      <body>
+        <!--StartFragment-->
+        <table border=0 cellpadding=0 cellspacing=0 width=360 style='border-collapse:collapse;table-layout:fixed;width:270pt'>
+          <colgroup>
+            <col width=80 style='mso-width-source:userset;width:60pt'>
+            <col width=140 style='mso-width-source:userset;width:105pt'>
+            <col width=140 style='mso-width-source:userset;width:105pt'>
+          </colgroup>
+          <thead>
+            <tr height=24 style='height:18.0pt'>
+              <th colspan="3" colwidth="360" class="xl65" style="background:#D9E1F2">第一幕分镜表</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr height=21 style='height:15.75pt'>
+              <td rowspan="2" class="xl66" style="mso-ignore:colspan">镜头 01</td>
+              <td class="xl65">雨夜街道全景</td>
+              <td class="xl66">3s</td>
+            </tr>
+            <tr height=21 style='height:15.75pt'>
+              <td class="xl66">人物推门特写</td>
+              <td class="xl66">2s</td>
+            </tr>
+          </tbody>
+        </table>
+        <!--EndFragment-->
+      </body>
+      </html>
+    `
+    const out = sanitizePastedHtml(excelClipboard)
+    const doc = new DOMParser().parseFromString(out, 'text/html')
+    expect(out).not.toMatch(/mso-|xl65|xl66|style=|class=|border-collapse/i)
+    expect(doc.querySelector('style')).toBeNull()
+    expect(doc.querySelectorAll('table')).toHaveLength(1)
+    expect(doc.querySelectorAll('colgroup col')).toHaveLength(3)
+    const th = doc.querySelector('thead th')
+    expect(th?.getAttribute('colspan')).toBe('3')
+    expect(th?.getAttribute('colwidth')).toBe('360')
+    expect(th?.textContent?.trim()).toBe('第一幕分镜表')
+    const rows = Array.from(doc.querySelectorAll('tbody tr'))
+    expect(rows).toHaveLength(2)
+    expect(rows[0]?.querySelector('td')?.getAttribute('rowspan')).toBe('2')
+    expect(rows[0]?.textContent).toContain('镜头 01')
+    expect(rows[0]?.textContent).toContain('雨夜街道全景')
+    expect(rows[1]?.textContent).toContain('人物推门特写')
+  })
+
+  it('真实 Word 剪贴板（CF_HTML + 标题 + 列表 + Office 条件注释与空段）原样保留语义结构', () => {
+    const wordClipboard = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:w="urn:schemas-microsoft-com:office:word"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta name=Generator content="Microsoft Word 15">
+        <!--[if gte mso 9]><xml><w:WordDocument><w:View>Normal</w:View></w:WordDocument></xml><![endif]-->
+        <style>
+          p.MsoNormal { margin:0cm; font-size:10.5pt; font-family:"Calibri",sans-serif; }
+          h1 { mso-style-link:"Heading 1 Char"; color:#2F5496; }
+        </style>
+      </head>
+      <body lang=ZH-CN>
+        <!--StartFragment-->
+        <div class=WordSection1>
+          <h1 style='mso-outline-level:1'><span lang=ZH-CN style='font-family:宋体'>第一场：雨夜开场</span><o:p></o:p></h1>
+          <p class=MsoNormal><o:p>&nbsp;</o:p></p>
+          <p class=MsoNormal style='text-indent:21.0pt'>
+            <span style='mso-bidi-font-weight:normal'>霓虹倒映在积水里，<strong>主角</strong><em>推门而入</em>。</span><o:p></o:p>
+          </p>
+          <h2 style='mso-outline-level:2'>机位要点<o:p></o:p></h2>
+          <ul style='margin-top:0cm' type=disc>
+            <li class=MsoListParagraphCxSpFirst style='mso-list:l0 level1 lfo1'>低机位贴近地面水洼<o:p></o:p></li>
+            <li class=MsoListParagraphCxSpLast style='mso-list:l0 level1 lfo1'>逆光勾出雨丝轮廓<o:p></o:p></li>
+          </ul>
+          <ol start=1 type=1>
+            <li class=MsoNormal>定场远景 3 秒</li>
+            <li class=MsoNormal>推门近景 2 秒</li>
+          </ol>
+          <p class=MsoNormal><span>&nbsp;</span></p>
+        </div>
+        <!--EndFragment-->
+      </body>
+      </html>
+    `
+    const out = sanitizePastedHtml(wordClipboard)
+    const doc = new DOMParser().parseFromString(out, 'text/html')
+    expect(out).not.toMatch(/MsoNormal|WordSection1|mso-|font-family|style=|class=|<o:p|<w:/i)
+    expect(doc.querySelector('style, xml')).toBeNull()
+    expect(doc.querySelector('h1')?.textContent?.trim()).toBe('第一场：雨夜开场')
+    expect(doc.querySelector('h2')?.textContent?.trim()).toBe('机位要点')
+    expect(doc.querySelector('p strong')?.textContent).toBe('主角')
+    expect(doc.querySelector('p em')?.textContent).toBe('推门而入')
+    expect(Array.from(doc.querySelectorAll('ul li')).map((li) => li.textContent?.trim())).toEqual([
+      '低机位贴近地面水洼',
+      '逆光勾出雨丝轮廓',
+    ])
+    expect(Array.from(doc.querySelectorAll('ol li')).map((li) => li.textContent?.trim())).toEqual([
+      '定场远景 3 秒',
+      '推门近景 2 秒',
+    ])
+    // 空段落与 <o:p>&nbsp;</o:p> 已被移除，只剩一条正文段落
+    expect(doc.querySelectorAll('p')).toHaveLength(1)
+  })
 })

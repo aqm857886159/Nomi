@@ -10,7 +10,12 @@ export class BoundedResponseError extends Error {
   }
 }
 
-/** 唯一有界响应体读取器（hardenedFetch 与 vendorHttp 共用）：限 Content-Length、流式计字节、超限或中止即 cancel。 */
+/**
+ * 唯一有界响应体读取器（hardenedFetch 与 vendorHttp 共用）：
+ * 限 Content-Length、流式计字节、超限或中止即发起 cancel。
+ * 注意：取消只发出去、不 await——同 hardenedFetch 的 abandonResponse，没人读的响应体在断连/背压下可能永远收不完，
+ * await reader.cancel() 会让超限报错本身卡死。
+ */
 export async function readBoundedResponseBytes(
   response: Response,
   options: {
@@ -25,16 +30,18 @@ export async function readBoundedResponseBytes(
   if (options.signal?.aborted) throw new BoundedResponseError(abortedCode());
   if (!response.body) throw new BoundedResponseError("response_read_failed");
   const reader = response.body.getReader();
-  const cancelReader = (tag: string) => Promise.resolve().then(() => reader.cancel()).catch((error) => ignoreExpectedError(tag, error));
+  const fireCancel = (tag: string) => {
+    void Promise.resolve().then(() => reader.cancel()).catch((error) => ignoreExpectedError(tag, error));
+  };
   const declared = Number(response.headers.get("content-length") || "0");
   if (Number.isFinite(declared) && declared > options.maxBytes) {
-    await cancelReader("bounded-response:cancel-oversize-declared");
+    fireCancel("bounded-response:cancel-oversize-declared");
     throw new BoundedResponseError("response_too_large");
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
   let sinkError: unknown;
-  const abort = () => { void cancelReader("bounded-response:cancel-on-abort"); };
+  const abort = () => fireCancel("bounded-response:cancel-on-abort");
   options.signal?.addEventListener("abort", abort, { once: true });
   try {
     while (true) {
@@ -45,11 +52,11 @@ export async function readBoundedResponseBytes(
       total += value.byteLength;
       options.onProgress?.(total);
       if (total > options.maxBytes) {
-        await cancelReader("bounded-response:cancel-oversize-stream");
+        fireCancel("bounded-response:cancel-oversize-stream");
         throw new BoundedResponseError("response_too_large");
       }
       if (options.onChunk) {
-        try { await options.onChunk(value, total); } catch (error) { sinkError = error; await cancelReader("bounded-response:cancel-on-sink"); throw error; }
+        try { await options.onChunk(value, total); } catch (error) { sinkError = error; fireCancel("bounded-response:cancel-on-sink"); throw error; }
       } else {
         chunks.push(value);
       }

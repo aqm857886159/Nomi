@@ -78,4 +78,29 @@ describe("readBoundedResponseBytes", () => {
       code: "response_too_large",
     });
   });
+
+  it("rejects immediately when oversized even if reader.cancel never settles", async () => {
+    const neverCancel = vi.fn(() => new Promise<void>(() => {}));
+    const declaredOversize = {
+      headers: new Headers({ "Content-Length": "999" }),
+      body: { getReader: () => ({ read: vi.fn(), cancel: neverCancel }) },
+    } as unknown as Response;
+    const streamedOversize = {
+      headers: new Headers(),
+      body: { getReader: () => ({ read: async () => ({ done: false, value: new Uint8Array(16) }), cancel: neverCancel }) },
+    } as unknown as Response;
+
+    const settleFast = async (promise: Promise<unknown>) => Promise.race([
+      promise.then(() => "resolved", (error) => error),
+      new Promise((resolve) => setTimeout(() => resolve("hung"), 150)),
+    ]);
+
+    expect(await settleFast(readBoundedResponseBytes(declaredOversize, { maxBytes: 10 }))).toMatchObject({
+      code: "response_too_large",
+    });
+    expect(await settleFast(readBoundedResponseBytes(streamedOversize, { maxBytes: 10 }))).toMatchObject({
+      code: "response_too_large",
+    });
+    expect(neverCancel).toHaveBeenCalledTimes(2);
+  });
 });
