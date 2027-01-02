@@ -1,0 +1,130 @@
+rules:
+  - id: one-home-own-framing
+    languages: [typescript]
+    severity: ERROR
+    message: '取景重抄、剪辑节点写死 object-contain、小窗丢画面尺寸：这件事归 src/workbench/timeline/clipFraming.ts、src/workbench/preview/previewMediaFraming.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/timeline/**
+        - src/workbench/preview/**
+        - src/workbench/generationCanvas/nodes/ClipNodePreview.tsx
+        - electron/export/**
+      exclude:
+        - src/workbench/timeline/clipFraming.ts
+        - src/workbench/preview/previewMediaFraming.ts
+    pattern-either:
+      - pattern: function readManifestFraming(...) { ... }
+      - pattern: $M.min(4, $N.max(0.25, ...))
+      - pattern: "const pick = fit === 'cover' ? $A : $B"
+      - pattern: "let pick = fit === 'cover' ? $A : $B"
+      - pattern: '<$EL className="block size-full object-contain" />'
+      - pattern: '<$EL className="block size-full object-contain">...</$EL>'
+      - pattern: '<$EL stageSize={null} />'
+      - pattern: '<$EL stageSize={null}>...</$EL>'
+
+  - id: one-home-own-transition-rule
+    languages: [typescript]
+    severity: ERROR
+    message: '转场在导出端另判合法性、另写默认 15 帧：这件事归 src/workbench/timeline/timelineVisualFeedback.ts、electron/shared/timeline/transitionTypes.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/export/ffmpegFiltergraph.ts
+    pattern-either:
+      - pattern: const DEFAULT_TRANSITION_FRAMES = 15
+      - pattern: function collectVisualTransitionGroups(...) { ... }
+      - pattern: const overlayTrackIndices = <... basePlan.canConcatSequentially ...>
+
+  - id: one-home-own-clip-default-length
+    languages: [typescript]
+    severity: ERROR
+    message: '剪辑节点另写默认时长 4 秒 / 6 秒：这件事归 src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts、src/workbench/timeline/buildClipFromAssetRef.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/generationCanvas/nodes/clipNodeDrop.ts
+        - src/workbench/generationCanvas/nodes/clipNodeModel.ts
+        - src/workbench/generationCanvas/nodes/ClipNode.tsx
+    pattern-either:
+      - pattern: const imageSeconds = 4
+      - pattern: function $FN(..., imageSeconds = 4, ...) { ... }
+      - pattern: readVideoDurationSeconds(...) || 6
+      - pattern: '$COND ? 4 : $ALT'
+      - pattern: clipNodeSourceFromGenerationNode($A, 6, ...)
+      - pattern: '$COND ? $CONS : 6'
+
+  - id: one-home-own-frame-rounding
+    languages: [typescript]
+    severity: ERROR
+    message: '素材可用帧数取整分叉：这件事归 src/workbench/timeline/timelineMath.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/preview/usePreviewBgmPlayback.ts
+    pattern-either:
+      - pattern: '$M.floor(cut ? pictureSeconds : $ALT)'
+      - pattern: '$M.round(entry.seconds * $RHS)'
+      - pattern: '$M.round(entry.seconds / $RHS)'
+
+  - id: one-home-own-total-frames
+    languages: [typescript]
+    severity: ERROR
+    message: '片尾总时长自己算：这件事归 src/workbench/timeline/timelineMath.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/timeline/timelineMath.ts
+        - src/workbench/timeline/kernel/timelineGeometry.ts
+    pattern-either:
+      - pattern: $ARR.reduce(($ACC, $ITEM) => Math.max($ACC, $ITEM.endFrame), ...)
+      - pattern: '{ ..., totalFrames: lastEndOf(itemsOf(...)), ... }'
+
+  - id: one-home-own-db-gain
+    languages: [typescript]
+    severity: ERROR
+    message: '音频分贝换算自己写：这件事归 src/workbench/timeline/clipAudio.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/timeline/clipAudio.ts
+    pattern-either:
+      - pattern: 10 ** ($X.gainDb / $D)
+      - pattern: 10 ** ($X.gainDb * $D)
+
+  - id: one-home-preview-frame-fork
+    languages: [typescript]
+    severity: ERROR
+    message: '预览末帧、首镜封面、多层透明口径分叉：这件事归 src/workbench/preview/previewVideoStagePlan.ts、src/workbench/timeline/clipFraming.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/preview/previewVideoStagePlan.ts
+        - src/workbench/timeline/clipFraming.ts
+        - electron/shared/timeline/transitionRules.ts
+    pattern-either:
+      - pattern: resolveActiveClipsAtFrame(timeline, playheadFrame, ...)
+      - pattern: 'resolveClipFraming({ $K: firstReadyShot.mediaType })'
+      - pattern: const clear = $X.over === true
+      - pattern: '{ ..., over: track !== main, ... }'
+
+  - id: one-home-swap-version-fork
+    languages: [typescript]
+    severity: ERROR
+    message: '换版时人手和助手两个入口各写各的：这件事归 src/workbench/timeline/kernel/timelineOperationRules.ts、src/workbench/timeline/clipFraming.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/timeline/**
+        - src/workbench/adoption/**
+        - src/workbench/generationCanvas/model/**
+      exclude:
+        - src/workbench/timeline/kernel/timelineOperationRules.ts
+        - src/workbench/timeline/clipFraming.ts
+    pattern-either:
+      - pattern: const { ..., sourceStartFrame = $DEF, ..., clipId, ... } = operation
+      - pattern: const { ..., clipId, ..., sourceStartFrame = $DEF, ... } = operation
+      - pattern: '{ ..., insert: placement.insert, ... }'
+      - pattern: keepFilled(clips.$METHOD(...), ...)
+      - pattern: 'const { ..., thumbnailUrl: _oldPoster, ... } = $X'
