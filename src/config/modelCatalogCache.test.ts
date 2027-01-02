@@ -21,6 +21,7 @@ vi.mock('../workbench/api/modelCatalogApi', () => ({
 import {
   applyPushedCatalogSnapshot,
   getCatalogStoreState,
+  hydrateModelCatalog,
   keepUsableModelRows,
   notifyModelOptionsRefresh,
   peekCatalogModelOptions,
@@ -452,6 +453,38 @@ it('同模型原始 ID 和别名由现有身份归并收成一行，保留两条
 })
 
 describe('applyPushedCatalogSnapshot monotonic revision & single-store tri-state', () => {
+  it('keeps the last connected model through a read failure only until a newer snapshot confirms disconnection', async () => {
+    resetCatalogStoreForTests()
+    const connectedRow = { ...row('dreamina-image', ['text_to_image', 'image_edit']), vendorKey: 'dreamina' }
+    const connected = {
+      revision: 1,
+      vendors: [{ key: 'dreamina', name: 'Dreamina', enabled: true, authType: 'none' }],
+      models: [connectedRow],
+      mappings: [],
+    }
+    expect(applyPushedCatalogSnapshot(connected)).toBe('applied')
+    expect(selectModelOptionsState('image').options).toMatchObject([{ vendor: 'dreamina', value: 'dreamina-image' }])
+    expect(selectModelOptionsState('imageEdit').options).toMatchObject([{ vendor: 'dreamina', value: 'dreamina-image' }])
+
+    const failRefresh = async () => {
+      mocks.listModels.mockRejectedValueOnce(new Error('models:list exploded'))
+      await expect(hydrateModelCatalog({ force: true })).resolves.toBeNull()
+    }
+    await failRefresh()
+    expect(selectModelOptionsState('image').status).toBe('stale_kept')
+    expect(selectModelOptionsState('imageEdit').status).toBe('stale_kept')
+
+    const disconnectedRow = { ...connectedRow, availability: { usable: false, reason: 'connection_required' } }
+    expect(applyPushedCatalogSnapshot({ ...connected, revision: 2, models: [disconnectedRow] })).toBe('applied')
+    expect(selectModelOptionsState('image').options).toEqual([])
+    expect(applyPushedCatalogSnapshot(connected)).toBe('stale_ignored')
+
+    await failRefresh()
+    expect(selectModelOptionsState('image').options).toEqual([])
+    expect(selectModelOptionsState('imageEdit').options).toEqual([])
+    resetCatalogStoreForTests()
+  })
+
   it('applies newer revision snapshots directly into ready state and ignores stale out-of-order revisions', () => {
     resetCatalogStoreForTests()
     expect(getCatalogStoreState().status).toBe('uninitialized')

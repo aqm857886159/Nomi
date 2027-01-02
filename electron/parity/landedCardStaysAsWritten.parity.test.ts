@@ -16,6 +16,7 @@ vi.mock("electron", async () => {
   const { electronStub } = await import("./parityElectronMock");
   return electronStub(rootDir);
 });
+vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock")).dreaminaCliStub());
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
@@ -53,6 +54,7 @@ import { buildWorld } from "../../tests/world";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
 import { BUILTIN_VENDOR_SEEDS } from "../catalog/builtinVendorSeeds";
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { notifyModelOptionsRefresh, peekCatalogModelOptions, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { createReactTestRenderer } from "../../src/workbench/ai/v4/testReactRenderer";
@@ -111,6 +113,7 @@ const world = buildWorld({
     [key, { ...makeApiKeyRecordFromPlain(`sk-parity-${key}`, key, true, NOW, NOW) }])),
 });
 const leaveWorld = world.activate();
+await dreaminaStatus();
 catalogRows.models = listModelCatalogModels();
 catalogRows.vendors = listModelCatalogVendors();
 

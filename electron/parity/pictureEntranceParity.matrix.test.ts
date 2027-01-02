@@ -25,6 +25,7 @@ vi.mock("electron", async () => {
   const { electronStub } = await import("./parityElectronMock");
   return electronStub(nodeFs.mkdtempSync(path.join(os.tmpdir(), "nomi-picture-entrance-")));
 });
+vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock")).dreaminaCliStub());
 
 // 渲染层读目录走桌面桥；这里接到同一份真目录上，往上的清单投影、默认模型、缓存全走真的。
 const bridge = vi.hoisted(() => ({ models: [] as Array<{ kind: string; vendorKey: string }>, vendors: [] as unknown[], entries: [] as readonly unknown[], vendorOrder: [] as string[] }));
@@ -62,6 +63,7 @@ import type { ProjectLeaseV2 } from "../capabilityCore/projectLease";
 import { admitShotIdentity, semanticCandidateFromParams } from "../capabilityCore/semanticGenerationCandidate";
 import { deriveUsableVideoModelCandidates } from "../capabilityCore/usableVideoModelCandidates";
 import { listModelCatalogModels, listModelCatalogVendors, getModelCatalogSnapshot, readCatalog } from "../catalog/catalogStore";
+import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
@@ -136,6 +138,7 @@ const world = buildWorld({
   },
 });
 const leaveWorld = world.activate();
+await dreaminaStatus();
 installCatalogRowLookup(); // 生产里装配期装一次（appIntegration）：只靠目录行认档案的模型要它。
 const rowLookup = catalogRowSnapshot(); // 目录全程不变：拿它装好的那一份反复用，不为每一格重拷一遍整本目录。
 setCatalogRowLookup(() => rowLookup);

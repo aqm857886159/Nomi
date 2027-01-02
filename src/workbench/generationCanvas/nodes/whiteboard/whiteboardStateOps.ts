@@ -277,15 +277,6 @@ export function clampCanvasPosition(value: number, itemSize: number, canvasSize:
   return Math.min(Math.max(0, canvasSize - itemSize), Math.max(0, value))
 }
 
-export function fileToDataUrl(file: File, errorMessage: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error(errorMessage)))
-    reader.onerror = () => reject(reader.error || new Error(errorMessage))
-    reader.readAsDataURL(file)
-  })
-}
-
 export function getInitialWhiteboardState(
   initialState: WhiteboardState | undefined,
   initialImage: WhiteboardInitialImage | undefined,

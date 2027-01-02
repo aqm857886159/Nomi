@@ -10,6 +10,10 @@ import { createRequire } from 'node:module'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { PassThrough } from 'node:stream'
+import { closeNomiApp, networkGuardLogFailure, observeNetworkGuardStderr } from '../tests/ux/_launchApp.mjs'
+import { fullWalkExitCode } from '../tests/ux/full-walk/egress.mjs'
+
 const guard = path.join(path.dirname(fileURLToPath(import.meta.url)), 'walkthrough-network-guard.cjs')
 const { scrubText } = createRequire(import.meta.url)('./walkthrough-url-shape.cjs')
 const temps = []
@@ -64,6 +68,26 @@ afterEach(() => {
 })
 
 describe('walkthrough network guard', () => {
+  it('reports the first log write failure on stderr after recording startup', () => {
+    const { status, stderr, entries } = runGuarded(`
+      const fs = require('node:fs')
+      const append = fs.appendFileSync
+      fs.appendFileSync = (file, ...args) => {
+        if (file === process.env.NOMI_WALK_NET_LOG) throw Object.assign(new Error('private path'), { code: 'ENOSPC' })
+        return append(file, ...args)
+      }
+      process.once('beforeExit', () => {
+        void fetch('https://shutdown-check.invalid/1').catch(() => undefined)
+        void fetch('https://shutdown-check.invalid/2').catch(() => undefined)
+      })
+    `, { NOMI_WALK_ALLOW_ORIGINS: '' })
+    expect(status).toBe(0)
+    expect(entries.map(({ kind }) => kind)).toEqual(['guard-loaded'])
+    const failures = stderr.trim().split('\n').filter((line) => line.startsWith('{"kind":"guard-error"')).map(JSON.parse)
+    expect(failures).toEqual([expect.objectContaining({ kind: 'guard-error', layer: 'log-write', code: 'ENOSPC' })])
+    expect(stderr).not.toContain('private path')
+  })
+
   it('reports which layers it installed', () => {
     const { entries } = runGuarded('0')
     const loaded = entries.filter((entry) => entry.kind === 'guard-loaded')
@@ -383,5 +407,37 @@ describe('walkthrough network guard', () => {
     `)
     expect(stdout).toContain('LOCAL ok')
     expect(entries.filter((entry) => entry.kind === 'blocked')).toEqual([])
+  })
+})
+
+describe('walkthrough guard verdict through shutdown', () => {
+  it('keeps the first stderr guard failure when lines are split and later diagnostics follow', async () => {
+    const stderr = new PassThrough()
+    const app = { async close() { stderr.end() } }
+    observeNetworkGuardStderr(app, stderr)
+    const first = { kind: 'guard-error', layer: 'log-write', code: 'ENOSPC' }
+    const line = JSON.stringify(first)
+    stderr.write(line.slice(0, 15))
+    expect(networkGuardLogFailure(app)).toBeNull()
+    stderr.write(line.slice(15) + '\r\n')
+    stderr.write('ordinary diagnostic\n'.repeat(500))
+    stderr.write(JSON.stringify({ ...first, code: 'EIO' }) + '\n')
+    await expect(closeNomiApp(app)).rejects.toThrow('ENOSPC')
+    expect(networkGuardLogFailure(app)).toEqual(first)
+  })
+
+  it('makes a guard error arriving during close a harness failure without changing old clean reports', async () => {
+    const stderr = new PassThrough()
+    const failure = { kind: 'guard-error', layer: 'log-write', code: 'EIO' }
+    const app = { async close() { stderr.end(JSON.stringify(failure) + '\n') } }
+    observeNetworkGuardStderr(app, stderr)
+    const oldReport = () => ({ completed: true, violations: [], egress: { guardReady: true } })
+    expect(fullWalkExitCode(oldReport())).toBe(0)
+    expect(networkGuardLogFailure(app)).toBeNull()
+    await expect(closeNomiApp(app)).rejects.toThrow('EIO')
+    const report = oldReport()
+    expect(fullWalkExitCode(report, null, networkGuardLogFailure(app))).toBe(2)
+    expect(report.egress).toEqual({ guardReady: false, guardErrors: [failure] })
+    expect(report.completed).toBe(false)
   })
 })

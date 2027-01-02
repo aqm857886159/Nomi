@@ -76,7 +76,7 @@ export function filterImportableMediaFiles(
     const admission = admitMediaImport(
       surface,
       { kind: dropKindFromFile(file), sizeBytes, writeBytes: writeBytes?.get(file) },
-      capacity && { ...capacity, freeBytes: capacity.freeBytes - claimedBytes },
+      capacity && { ...capacity, reservedBytes: (capacity.reservedBytes ?? 0) + claimedBytes },
     )
     if (!admission.ok) {
       rejected.push({ fileName: names?.get(file) || file.name || '', rejection: admission })

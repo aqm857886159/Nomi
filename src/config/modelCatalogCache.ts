@@ -7,7 +7,7 @@ import {
 import type { ModelOption, NodeKind } from './models'
 import { toCatalogModelOptions, vendorNameMapFrom } from './modelOptionMappers'
 import {
-  deriveCatalogCollectionState, isCatalogKindConfirmedEmpty, normalizeCatalogLoadError, resolveCatalogKind,
+  deriveCatalogCollectionState, isCatalogKindConfirmedEmpty, normalizeCatalogLoadError, resolveCatalogKind, sameCollectionState,
   type CollectionRemoteState, type EmptyCatalogReason, type ModelCatalogStatus,
 } from './modelCatalogStatus'
 import { rowServesMode } from '../../electron/shared/modelPublication'
@@ -179,6 +179,17 @@ function commitReadySnapshot(
   store.state = { status: 'ready', data: frozen, revision: frozen.revision }
   store.lastGoodSnapshot = frozen
   invalidateComputedOptions(invalidatedScope)
+  if (frozen.fullModelsLoaded && invalidatedScope === 'all') {
+    // A complete catalog can confirm that a previously populated picker is now empty.
+    // A later read failure must not bring back options excluded by that snapshot.
+    for (const cacheKey of store.lastGoodOptionsByKey.keys()) {
+      const [catalogKind, mode] = cacheKey.split(':') as [BillingModelKind, ModelQueryMode]
+      const rows = snapshotModelsForKind(frozen, catalogKind)
+      if (getOrComputeOptions(rows, frozen.vendors, mode, cacheKey).length === 0) {
+        store.lastGoodOptionsByKey.delete(cacheKey)
+      }
+    }
+  }
   if (frozen.vendors.length > 0 && frozen.models.length > 0) {
     for (const kind of RESIDENT_CATALOG_KINDS) {
       const mode = defaultPublishedMode(kind)
@@ -716,21 +727,6 @@ export function peekLastGoodModelOptions(
   const { cacheKey } = catalogOptionsKey(kind, mode)
   const kept = store.lastGoodOptionsByKey.get(cacheKey)
   return (kept as ModelOption[] | undefined) ?? null
-}
-
-function sameCollectionState(
-  a: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
-  b: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
-): boolean {
-  if (a === b) return true
-  if (a.status !== b.status) return false
-  switch (a.status) {
-    case 'uninitialized': return true
-    case 'loading': return a.stale === (b as typeof a).stale
-    case 'ready': return a.items === (b as typeof a).items && a.revision === (b as typeof a).revision
-    case 'confirmed_empty': return a.reason === (b as typeof a).reason && a.revision === (b as typeof a).revision
-    case 'failed': return a.error === (b as typeof a).error && a.stale === (b as typeof a).stale
-  }
 }
 
 export function selectModelOptionsState(

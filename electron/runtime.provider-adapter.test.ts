@@ -27,11 +27,60 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
 describe("executeProfileOperation adapter verification seam", () => {
+  async function dreaminaCreate(kind: "text_to_video" | "image_to_video", stdout: string, stderr = "") {
+    const [{ executeProfileOperation }, cli, { DREAMINA_CURATED_MAPPINGS, DREAMINA_CURATED_MODELS }, { DREAMINA_VENDOR_SEED }] =
+      await Promise.all([import("./runtime"), import("./catalog/dreaminaCli"), import("./catalog/dreaminaVideos"), import("./catalog/dreaminaVendor")]);
+    vi.spyOn(cli, "isDreaminaInstalled").mockReturnValue(true);
+    vi.spyOn(cli, "resolveDreaminaBin").mockReturnValue("fake-dreamina");
+    const run = vi.spyOn(cli, "runDreaminaCli").mockResolvedValueOnce({ code: 0, stdout, stderr })
+      .mockResolvedValue({ code: 0, stdout: '{"submit_id":"old","gen_status":"querying"}', stderr: "" });
+    const mapping = DREAMINA_CURATED_MAPPINGS.find(m => m.taskKind === kind)!;
+    const seed = DREAMINA_CURATED_MODELS.find(m => m.modelKey === mapping.modelKey)!;
+    const now = "2026-08-27T00:00:00.000Z";
+    const enabled = { enabled: true, createdAt: now, updatedAt: now };
+    const input: Parameters<typeof executeProfileOperation>[0] = {
+      vendor: { ...DREAMINA_VENDOR_SEED, ...enabled }, apiKey: "",
+      model: { ...seed, vendorKey: DREAMINA_VENDOR_SEED.key, ...enabled },
+      request: { kind, prompt: "crane", extras: { projectId: "p" } },
+      operation: mapping.create, stage: "create",
+    };
+    return { executeProfileOperation, run, mapping, input };
+  }
+
+  it.each([
+    ["已登录", '{"user_id":7,"total_credit":8}', "", true],
+    ["传输失败", "", "authsdk: refresh failed: protocol transport: do request", true],
+    ["明确未登录", "", "please login first", false],
+  ] as const)("没有窗口焦点时新建即梦任务，先确认一次连接 · %s", async (_, stdout, stderr, allowed) => {
+    const { executeProfileOperation, run, input } = await dreaminaCreate("text_to_video", stdout, stderr);
+    const created = executeProfileOperation(input);
+    if (allowed) await created;
+    else await expect(created).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(run.mock.calls.map(([args]) => args[0])).toEqual(allowed ? ["user_credit", "text2video"] : ["user_credit"]);
+  });
+
+  it("退出发生在参考素材准备中时不启动即梦新任务，旧任务仍能查结果", async () => {
+    const { executeProfileOperation, run, input, mapping } = await dreaminaCreate("image_to_video", '{"user_id":7,"total_credit":8}');
+    const [login, files] = await Promise.all([import("./catalog/dreaminaLoginIpc"), import("./catalog/dreaminaInputFiles")]);
+    await login.dreaminaStatus();
+    const inputFiles = vi.spyOn(files, "materializeInputFiles").mockImplementationOnce(async () => {
+      expect(login.isDreaminaConnected()).toBe(true);
+      login.invalidateDreaminaConnection();
+      return [];
+    });
+    await expect(executeProfileOperation(input)).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(inputFiles).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledOnce();
+    await executeProfileOperation({ ...input, stage: "query", operation: mapping.query, providerMeta: { task_id: "old" } });
+    expect(run.mock.calls.map(([args]) => args[0])).toEqual(["user_credit", "query_result"]);
+  });
+
   it("rejects a polluted Antigravity operation envelope at the full-operation runtime boundary", async () => {
     const [{ executeProfileOperation }, { antigravityImageMappings }] = await Promise.all([
       import("./runtime"),

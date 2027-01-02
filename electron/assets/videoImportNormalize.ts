@@ -25,7 +25,7 @@ import { registerInflightProbe } from "../inflightProbe";
 import { logWarn } from "../logging/logger";
 import { createPreviewScratchDir, createUploadStagingDir, prepareVideoOutput, removeScratchAfterUse, VIDEO_OUTPUT } from "./scratchCleanup";
 import { playableVideoCodecs } from "./videoPlaybackSupport";
-import { inspectMediaDecode } from "./generatedMediaDecode";
+import { ffmpegWriteFailure, inspectMediaDecode } from "./generatedMediaDecode";
 import { readAssetHeader } from "./assetBytes";
 import { resolveContentType } from "./mediaTypes";
 
@@ -144,6 +144,7 @@ export function playableMp4FileName(fileName: string): string {
 
 type VideoNormalizeOptions = {
   signal?: AbortSignal;
+
   /**
    * 转换进度（0..1）。一开始报一次 0（= 开始转换）；之后只有探到片长才报比例、跑完报 1。
    * 片长未知时只有开头那个 0——不编一个比例，界面据此显示不带百分比的「转换格式」。
@@ -289,7 +290,7 @@ export async function normalizeToPlayableMp4(
     const output = await prepareVideoOutput(outputDir);
     const releasePartial = async () => {
       try {
-        await output.closed();
+        await output.closed(true);
       } catch (error) {
         logWarn("assets", "video-scratch-cleanup-deferred", undefined, error);
       }
@@ -315,7 +316,7 @@ export async function normalizeToPlayableMp4(
     if (result.code !== 0) {
       // -n can refuse a name claimed after our preflight. A refusal cannot confer ownership.
       if (!/already exists|not overwriting|file exists/i.test(result.stderr)) await releasePartial();
-      throw new Error(ffmpegFailureMessage(result.stderr, result.code));
+      throw ffmpegWriteFailure(ffmpegFailureMessage(result.stderr, result.code), result.stderr);
     }
     const stat = await output.closed();
     if (signal.aborted) throw new BoundedProcessError("cancelled");

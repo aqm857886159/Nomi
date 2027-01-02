@@ -83,6 +83,7 @@ export function NodeBelowFailureStrip({
   const stripRef = React.useRef<HTMLDivElement>(null)
   const regenFailure = nodePreservedResultFailure(node)
   const inlineFailure = failure?.message.trim() ? failure : null
+  const liveMessage = useGenerationCanvasStore(() => inlineFailure?.currentMessage?.())
   const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
   const retiredSuccessor = useRetiredSuccessor(regenActions?.kind === 'model-retired' ? node.id : undefined)
   const hasFailure = Boolean(inlineFailure || regenFailure)
@@ -157,12 +158,12 @@ export function NodeBelowFailureStrip({
       ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
       : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
     : null
-  const message = inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
+  const message = liveMessage ?? inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
   const action = readOnly
     ? null
     : inlineFailure
       ? inlineFailure.onRetry
-        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
+        ? { label: inlineFailure.retryLabel ?? t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
         : null
       : retiredSuccessor
         ? {
