@@ -72,7 +72,15 @@ export function normalizeAssetFoldersState(input: unknown): AssetFoldersState {
   return { version: 1, folders, assignments };
 }
 
-export function getAssetFolders(payload: { projectId?: unknown }): { ok: boolean; state: AssetFoldersState; error?: string } {
+export type AssetFoldersGetResult = {
+  ok: boolean;
+  state: AssetFoldersState;
+  error?: string;
+  reason?: "corrupt" | "unreadable";
+  filePath?: string;
+};
+
+export function getAssetFolders(payload: { projectId?: unknown }): AssetFoldersGetResult {
   const projectId = typeof payload?.projectId === "string" ? payload.projectId.trim() : "";
   if (!projectId) return { ok: false, state: { ...EMPTY_ASSET_FOLDERS_STATE }, error: "projectId required" };
   const file = foldersFilePath(projectId);
@@ -83,7 +91,13 @@ export function getAssetFolders(payload: { projectId?: unknown }): { ok: boolean
   if (outcome.status === "missing") {
     const prior = configReadFailure(file);
     if (prior) {
-      return { ok: false, state: { ...EMPTY_ASSET_FOLDERS_STATE }, error: `asset_folders_${prior.reason}: ${prior.message}` };
+      return {
+        ok: false,
+        state: { ...EMPTY_ASSET_FOLDERS_STATE },
+        error: `asset_folders_${prior.reason}: ${prior.message}`,
+        reason: prior.reason === "corrupt" ? "corrupt" : "unreadable",
+        filePath: file,
+      };
     }
     return { ok: true, state: { ...EMPTY_ASSET_FOLDERS_STATE } };
   }
@@ -93,6 +107,8 @@ export function getAssetFolders(payload: { projectId?: unknown }): { ok: boolean
       ok: false,
       state: { ...EMPTY_ASSET_FOLDERS_STATE },
       error: `asset_folders_${outcome.reason}: ${outcome.message}`,
+      reason: outcome.reason === "corrupt" ? "corrupt" : "unreadable",
+      filePath: file,
     };
   }
   return { ok: true, state: normalizeAssetFoldersState(outcome.value) };

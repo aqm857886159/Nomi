@@ -1,4 +1,5 @@
 import { EditingDropZone } from './EditingDropZone'
+import { CatalogNoticeBanner } from '../../ui/onboarding/ModelCatalogNotices'
 /**
  * 素材库内容（唯一素材面 · 挂在左侧栏「素材库」tab）。
  *
@@ -192,7 +193,7 @@ export function AssetLibraryContent({
     sourceFilter === 'project' ? 'project' : 'all',
   )
   const projectSelectionEnabled = itemAction === 'select'
-  const folderManagementEnabled = canManageAssetFolders(usageContext)
+  const folderManagementEnabled = canManageAssetFolders(usageContext) && !folderApi.readOnly
   // 文件夹作用域：项目素材 tab + 无搜索词时生效（root=未分类;夹内=归属素材;搜索=全量平铺）。
   const folderViewActive = sourceFilter === 'project' && query.trim() === ''
   const { scopedAssets, importedCount } = React.useMemo(() => {
@@ -575,7 +576,8 @@ export function AssetLibraryContent({
           onDeleteSelected={() => {
             void deleteSelectedProjectAssets()
           }}
-          newFolderOpen={newFolderOpen}
+          newFolderOpen={newFolderOpen && !folderApi.readOnly}
+          foldersReadOnly={folderApi.readOnly}
           onOpenNewFolder={() => setNewFolderOpen(true)}
           onCreateFolder={folderApi.createFolder}
           filterButtonRef={filterButtonRef}
@@ -635,6 +637,15 @@ export function AssetLibraryContent({
             </div>
           ) : null}
           {aboveFolders ? compactGrid(scopedAssets.slice(0, aboveFolders)) : null}
+          {folderViewActive && !activeFolderId && folderApi.readError ? (
+            <CatalogNoticeBanner
+              className="mb-2.5 mt-0"
+              marker="asset-folders-unreadable"
+              title={t('assetLibrary.foldersUnreadableTitle')}
+              body={t('assetLibrary.foldersUnreadableBody', { path: folderApi.readError.filePath || '' })}
+              action={{ label: t('common.reload'), onClick: folderApi.reload }}
+            />
+          ) : null}
           {visibleFolders.length > 0 ? (
             <div
               className="grid gap-2.5 pb-2.5"
