@@ -79,10 +79,10 @@ async function compileCandidateContract(
   candidate: PlanCandidate,
   projectId: string,
 ) {
-  // 停住的模型不编新合同；已经封好的合同不重编，照常跑完。摆卡那一步不编合同，由账本的 `present` 自己拒。
   refusePausedCandidate(candidate);
-  const referenceSourceUrls = hasMentions(candidate.prompt) && deps.resolveStoryboardReferenceUrl
-    ? await Promise.all(candidate.references.map((reference) => deps.resolveStoryboardReferenceUrl!(projectId, reference)))
+  const resolveUrl = hasMentions(candidate.prompt) ? deps.resolveStoryboardReferenceUrl : undefined;
+  const referenceSourceUrls = resolveUrl
+    ? await Promise.all(candidate.references.map((ref) => resolveUrl(projectId, ref)))
     : undefined;
   return compileExecutionContract(candidate, deps.registry, {
     ...videoCompileOptions(candidate, deps.videoModelCandidates),
@@ -225,10 +225,6 @@ async function handlePlanPatchOperation(
   addresses?: ShotAddress[],
 ): Promise<unknown> {
   const { projectId } = lease, { operations, registry } = ctx.deps;
-  if (ctx.deps.warmAssetReferenceIdentities && current.shots?.length) {
-    const existingIds = current.shots.flatMap((shot) => shot.candidate.references.map((ref) => ref.assetId));
-    if (existingIds.length) await ctx.deps.warmAssetReferenceIdentities(projectId, existingIds);
-  }
   const { params, added } = withStillEdits(current.shots ?? [], input.params, assetKindIn(ctx, projectId));
   const stills = added.length ? (await ctx.admitDraftShots(projectId, { shots: added }, registry, undefined, current.shots))!.shots : [];
   let write: Parameters<DraftStage>[0] | undefined;

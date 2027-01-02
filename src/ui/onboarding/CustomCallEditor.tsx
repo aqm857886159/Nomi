@@ -1,7 +1,6 @@
 /** 自定义调用编辑器：材料辅助生成，脚本与供应商配置才是持久化内容。 */
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
-import { mediaKindFromUrl } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCheck, IconCopy, IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
@@ -20,7 +19,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { getTextBrain } from '../../workbench/api/promptLibraryApi'
 import { runWorkbenchTextTaskStream, textTaskFailureText } from '../../workbench/api/taskApi'
 import { useSettingsDiscard } from '../../workbench/settings/settingsUnsavedChanges'
-import { stripCodeFences } from './customCallIntent'
+import { isCustomCallImageAsset, stripCodeFences } from './customCallIntent'
 import { configPatchFromRows, configRowsFromMaskedEntries, hasCustomConfig, type CustomConfigRow } from './customCallConfig'
 import {
   customCallScriptPatch,
@@ -520,20 +519,20 @@ export function CustomCallEditor({
                         })
                     : t('onboardingProviders.customCall.testFailed')}
                 </div>
-                {test.ok && test.text !== undefined ? (
+                {test.ok && test.text !== undefined && (
                   <div className="select-text whitespace-pre-wrap break-words rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro text-nomi-ink-80">
                     {test.text}
                   </div>
-                ) : null}
-                {!test.ok && test.errorMessage ? (
+                )}
+                {!test.ok && test.errorMessage && (
                   <div className="select-text break-words rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro text-nomi-ink-80">
                     {test.errorMessage}
                   </div>
-                ) : null}
+                )}
                 {test.ok && test.assets.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {test.assets.slice(0, 4).map((asset, i) =>
-                      mediaKindFromUrl(asset) === 'image' ? (
+                      isCustomCallImageAsset(asset) ? (
                         <img
                           key={i}
                           src={asset}

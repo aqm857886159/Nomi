@@ -1,5 +1,5 @@
 import { refuseArgument } from "./transportFailure";
-import { createDocumentPlanAuthoring } from './generationDocumentPlan';
+import { createDocumentPlanAuthoring, readOperationAllowMissing } from './generationDocumentPlan';
 import { planningForCall } from "./mcpGenerationPlanning";
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext';
 import type { GenerationCallCatalog, GenerationCatalogSource } from "./liveGenerationRuntime";
@@ -258,7 +258,21 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
     } : undefined;
     const subjects = input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host" ? input.canvasSubjects : undefined;
     if (input.lease?.projectId && warmBatch) {
-      await warmBatch(input.lease.projectId, collectReferencedAssetIds(input.params));
+      const ids = collectReferencedAssetIds(input.params);
+      if (input.capability === "plan") {
+        const opId = typeof input.params.operationId === "string" ? input.params.operationId.trim() : "";
+        const opIds = Array.isArray(input.params.items)
+          ? input.params.items.flatMap((item) => {
+            const id = asPlainRecord(item)?.operationId;
+            return typeof id === "string" && id.trim() ? [id.trim()] : [];
+          })
+          : opId ? [opId] : [];
+        for (const id of new Set(opIds)) {
+          const existing = await readOperationAllowMissing(shared.operations.read, input.lease.projectId, id);
+          for (const shot of existing?.shots ?? []) for (const ref of shot.candidate.references) ids.push(ref.assetId);
+        }
+      }
+      if (ids.length) await warmBatch(input.lease.projectId, ids);
     }
     const params = input.lease?.projectId && CANVAS_ID_CAPABILITIES.has(input.capability) && (subjects?.length || (warmOne && shared.requestRenderer))
       ? await resolveCanvasReferencesInParams(input.lease.projectId, input.params, shared.requestRenderer, warmOne, subjects ?? [])
