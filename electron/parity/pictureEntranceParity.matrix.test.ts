@@ -98,7 +98,7 @@ import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canva
 import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
 import { priceCandidateOf } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
-import { applyPushedCatalogSnapshot, hydrateModelCatalog } from "../../src/config/modelCatalogCache";
+import { applyPushedCatalogSnapshot, hydrateModelCatalog, peekGenerationRecommendations } from "../../src/config/modelCatalogCache";
 import { buildGenerationRecommendations } from "../catalog/generationRecommendationPolicy";
 import { readGenerationRecommendationInputs } from "../catalog/generationRecommendations";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
@@ -290,14 +290,19 @@ async function onStoryboardRow(subject: Subject, modeId: string | undefined, { p
 
 /** 他在设置里存的默认模型：渲染层读到的是主进程按这份默认签好的推荐快照，这里用主进程同一个签发函数。 */
 let pushedRevision = 1_000_000;
+/** 上一次推进界面目录的那一份：默认没变、界面里还是它，就不用重算。每格都重算一遍要读盘、投影整份目录，几千格就超时。 */
+let pushedDefault: { key: string; shown: unknown } | undefined;
 async function saveDefaultModel(subject: Subject | null): Promise<void> {
   const byKind = subject ? { [subject.kind]: { vendorKey: subject.vendorKey, modelKey: subject.modelKey } } : {};
   resetGenerationModelDefaultsForTest({ loaded: true, defaults: byKind });
+  const key = JSON.stringify(byKind);
+  if (pushedDefault?.key === key && peekGenerationRecommendations() === pushedDefault.shown) return;
   const loaded = await hydrateModelCatalog(); // 先让目录装满，后面推的这一份不会被懒加载盖掉。
   expect(applyPushedCatalogSnapshot({ ...loaded, revision: ++pushedRevision, generationRecommendations: buildGenerationRecommendations({
     rows: getModelCatalogSnapshot().models.filter((row) => row.enabled), mappings: readCatalog().mappings,
     ...readGenerationRecommendationInputs(), defaults: { schemaVersion: 2, byKind },
   }) })).toBe("applied");
+  pushedDefault = { key, shown: peekGenerationRecommendations() };
 }
 
 /** 分镜表里的一行：它写着什么、报价按什么算、单行发和整份方案落画布各拼出什么。 */
