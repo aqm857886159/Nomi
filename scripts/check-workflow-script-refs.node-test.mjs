@@ -8,6 +8,7 @@ import {
   assertScanCoverage,
   extractScriptRefs,
   findFloatingRunners,
+  findForbiddenTriggers,
   findMissingRefs,
   findUnexercisedRunners,
   findWindowsCheckoutsWithoutLongpaths,
@@ -290,7 +291,76 @@ test('端到端：Windows 检出缺 core.longpaths 时 main() 回 1，补在 che
   })
 })
 
-test('真实仓库的 .github/workflows 四条都成立', () => {
+test('禁用 pull_request_target：三种 on: 写法全拦，注释与 workflow_run 不误报', () => {
+  withRepo((root) => {
+    writeWorkflow(root, 'str.yml', 'on: pull_request_target\njobs: {}\n')
+    writeWorkflow(root, 'arr.yml', 'on: [push, pull_request_target]\njobs: {}\n')
+    writeWorkflow(root, 'obj.yml', [
+      '# 注释提到 pull_request_target 不算代码行',
+      'on:',
+      '  pull_request_target:',
+      '    types: [opened, synchronize]',
+      'jobs: {}',
+    ].join('\n'))
+    writeWorkflow(root, 'ok.yml', [
+      '# 不用 pull_request_target，改用 workflow_run',
+      'on:',
+      '  workflow_run:',
+      '    workflows: [PR Body]',
+      '    types: [completed]',
+      'jobs:',
+      '  route:',
+      '    steps:',
+      '      - run: echo "migrated from pull_request_target"',
+    ].join('\n'))
+    const offenders = findForbiddenTriggers(listWorkflowFiles(root), { root })
+    assert.deepEqual(
+      offenders.map((item) => `${item.file}:${item.line} ${item.trigger}`),
+      [
+        `${WORKFLOW_DIR}/arr.yml:1 pull_request_target`,
+        `${WORKFLOW_DIR}/obj.yml:3 pull_request_target`,
+        `${WORKFLOW_DIR}/str.yml:1 pull_request_target`,
+      ],
+    )
+  })
+})
+
+test('端到端：workflow 用了 pull_request_target 时 main() 回 1，改用 workflow_run 后回 0', () => {
+  withRepo((root) => {
+    writePackage(root, { gates: 'node gates.mjs' })
+    writeWorkflow(root, 'quality-gate.yml', ['on: [push]', 'jobs:', '  unit:', '    runs-on: ubuntu-24.04', '    steps:', '      - run: pnpm run gates'].join('\n'))
+    writeWorkflow(root, 'bottom-line-route.yml', [
+      'on:',
+      '  pull_request_target:',
+      '    types: [opened, synchronize]',
+      'jobs:',
+      '  route:',
+      '    runs-on: ubuntu-24.04',
+      '    steps:',
+      '      - run: node scripts/ci/bottomLineRoute.mjs',
+    ].join('\n'))
+    const red = []
+    assert.equal(main({ root, log: (line) => red.push(line) }), 1, 'pull_request_target 必须报红')
+    assert.match(red.join('\n'), /bottom-line-route\.yml:2\s+pull_request_target/)
+
+    writeWorkflow(root, 'bottom-line-route.yml', [
+      'on:',
+      '  workflow_run:',
+      '    workflows: [PR Body]',
+      '    types: [completed]',
+      'jobs:',
+      '  route:',
+      '    runs-on: ubuntu-24.04',
+      '    steps:',
+      '      - run: node scripts/ci/bottomLineRoute.mjs',
+    ].join('\n'))
+    const green = []
+    assert.equal(main({ root, log: (line) => green.push(line) }), 0, '改用 workflow_run 后必须回绿')
+    assert.match(green.join('\n'), /无被禁触发器/)
+  })
+})
+
+test('真实仓库的 .github/workflows 五条都成立', () => {
   const lines = []
   assert.equal(main({ log: (line) => lines.push(line) }), 0, lines.join('\n'))
 })

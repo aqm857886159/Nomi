@@ -8,12 +8,26 @@ name: Bottom Line Route
 #     · 命中底线 → conclusion = neutral（进 bottom-line 队列，batch_size: 1）
 #     · 新提交尚未算完 / 算失败 → 缺失或 failure（两条队列都不放行，fail-closed）
 #
-# 安全边界：使用 pull_request_target 固定执行主线工作流与主线 scripts/lib/bottomLinePaths.mjs，
-# 只检出主线代码、只经 GitHub API 读 PR 文件清单，绝不检出也不运行 PR 中的任何代码。
+# 为什么用 workflow_run（跟在 PR Body 的 completed 后），不用 pull_request_target：
+#   1. GitHub 公开仓默认禁止 pull_request_target（运行直接 startup_failure），不放开仓库安全策略。
+#   2. 为什么选 PR Body 而不是 Quality Gate：
+#      PR Body 的 pull_request 触发类型 [opened, edited, synchronize, reopened, ready_for_review] 严格覆盖 Quality Gate
+#      的全部 PR 触发且无路径/分支过滤，每个 PR 新提交必跑；它不监听 push / merge_group / workflow_dispatch（零非 PR 噪音），
+#      且不装依赖通常 1–5 分钟结束（远早于 20–60 分钟的 Quality Gate，且 Mergify 入队本身也要等 PR Body 绿）。
+#   3. 为什么选 completed 而不是 requested：
+#      GitHub 官方文档（https://docs.github.com/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run）
+#      明写 "The `requested` activity type does not occur when a workflow is re-run."，而
+#      "A workflow run is triggered regardless of the conclusion of the previous workflow."。
+#      选 completed：无论 PR Body 绿、红还是取消都会触发，重跑（含旧 PR 补判与 pr-veto 重跑）也不漏；
+#      配合轻量 PR Body 又不拖慢入队。
+#
+# 安全边界：workflow_run 固定执行默认分支（main）的工作流与主线 scripts/lib/bottomLinePaths.mjs，
+# 只检出默认分支代码、只经 GitHub API 读 PR 文件清单，绝不检出也不运行 PR 中的任何代码；fork PR 不上报（队列保持关着）。
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: [PR Body]
+    types: [completed]
 
 permissions:
   checks: write
@@ -21,7 +35,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: bottom-line-route-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  group: bottom-line-route-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 env:
@@ -32,19 +46,20 @@ env:
 jobs:
   route:
     name: Bottom Line Route (runner)
-    if: ${{ !startsWith(github.event.pull_request.head.ref, 'mergify/merge-queue/') }}
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && !startsWith(github.event.workflow_run.head_branch, 'mergify/merge-queue/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      NOMI_WORKFLOW_RUN: ${{ toJSON(github.event.workflow_run) }}
     steps:
-      # pull_request_target 默认检出目标主线（绝不检出 PR 代码）。
+      # workflow_run 只检出默认分支（main），绝不检出 PR 代码。
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
+          persist-credentials: false
       - uses: ./.github/actions/setup-env
         with:
           pnpm: 'false'
