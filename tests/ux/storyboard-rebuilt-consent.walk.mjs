@@ -32,6 +32,8 @@ const DESIGN = 'sb-consent'
 const PROJECT = 'project-rebuild-consent'
 const OLD_NODE = 'old-shot-two'
 const PROMPT = 'Consent proof shot two white sailboat'
+const FRAME_ONE = 'Actor walks, Opening frame one'
+const FRAME_TWO = 'Actor walks, Opening frame two'
 const timeout = stationTimeout({ operations: 5 })
 
 async function runScenario(scenario) {
@@ -47,9 +49,10 @@ async function runScenario(scenario) {
   let app, win
   const anchors = [{ id: 'actor', name: 'Actor', kind: 'character', carrier: 'visual', description: 'Reference proof actor', modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR }]
   // 首帧那一波要等参考卡出来：压住参考卡，就是「点了头、首帧还没发出去」的窗口。
+  // 行只在提示词里提到「Actor」时才依赖它的卡（anchorIds 不起作用），所以两段首帧词都提它。
   const videoShot = (index, prompt, framePrompt) => ({ index, shotId: `shot-${index}`, shotKind: 'video', durationSec: 5, anchorIds: ['actor'], prompt, modelKey: 'doubao-seedance-2.0', modelVendor: FIXTURE_APIMART_VENDOR, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: framePrompt } }] })
   const plan = scenario.keyframeEdit
-    ? { title: 'Keyframe edit proof', anchors, shots: [videoShot(1, 'Keyframe proof shot one', 'Opening frame one'), videoShot(2, PROMPT, 'Opening frame two')] }
+    ? { title: 'Keyframe edit proof', anchors, shots: [videoShot(1, 'Keyframe proof shot one', FRAME_ONE), videoShot(2, PROMPT, FRAME_TWO)] }
     : {
         title: 'Consent proof', anchors,
         shots: [
@@ -124,6 +127,7 @@ async function runScenario(scenario) {
     }
     const firstText = await card.innerText()
     record('first-card', firstText)
+    if (scenario.keyframeEdit) expect(firstText, '首帧提到了 Actor：第一张确认卡要列出它，首帧才会等它').toContain('Actor')
     const totals = card.locator('[data-batch-plan-cost]').first()
     if (scenario.known) await expect(totals.locator('[data-batch-plan-cost-amount]')).toBeVisible()
     else await expect(totals).toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'))
@@ -133,6 +137,8 @@ async function runScenario(scenario) {
     if (scenario.keyframeEdit) {
       await expect.poll(() => fixture.images.length, { timeout, message: '参考卡已真发到本机供应商' }).toBe(1)
       const framePosts = text => fixture.images.filter(row => String(row.body?.prompt).includes(text))
+      expect([...framePosts('Opening frame one'), ...framePosts('Opening frame two')], '参考卡没出好，首帧还没发').toHaveLength(0)
+      record('frames-held', fixture.images.map(row => row.body?.prompt))
       const row2 = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="2"]')
       await clickOrFail(row2.locator('[data-shot-frame-item="frame-1"]'), '打开第 2 镜的首帧')
       const editorBox = row2.getByRole('textbox', { name: uiTextWith(locale, 'storyboardEditor.frames.framePromptAria', { index: 2, position: 1 }) })
@@ -141,10 +147,10 @@ async function runScenario(scenario) {
       await editorBox.click()
       await win.keyboard.press('End')
       await win.keyboard.type(added)
-      await expect.poll(savedFramePrompt, { timeout, message: '改过的图片提示词落入方案' }).toBe(`Opening frame two${added}`)
+      await expect.poll(savedFramePrompt, { timeout, message: '改过的图片提示词落入方案' }).toBe(`${FRAME_TWO}${added}`)
       if (scenario.revert) {
         for (let i = 0; i < added.length; i += 1) await win.keyboard.press('Backspace')
-        await expect.poll(savedFramePrompt, { timeout, message: '改回原样落入方案' }).toBe('Opening frame two')
+        await expect.poll(savedFramePrompt, { timeout, message: '改回原样落入方案' }).toBe(FRAME_TWO)
       }
       await snap('02-shot2-image-prompt')
       fixture.holdTasks(false)
