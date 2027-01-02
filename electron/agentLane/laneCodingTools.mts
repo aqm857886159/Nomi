@@ -7,11 +7,21 @@ import { isLaneCommand, laneExecutionFields, type LaneToolEffect } from '../shar
 // 与 `bash` 共用同一份 `laneBashSpawnHook`（摘密钥环境变量 + 锁项目根 `cwd`）、超时上限与审批闸策略。
 import { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES } from '../shared/agentLane/laneToolGroupNames.js';
 import path from 'node:path';
+import { realpath } from 'node:fs/promises';
 import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import { MODEL_IMAGE_LIMITS } from './laneModelImages.mjs';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
-import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
+import {
+  formatSkillLogicalLocation,
+  isSkillLogicalLocation,
+  parseSkillLogicalLocation,
+  redactSkillHostPath,
+  redactSkillHostPathText,
+  redactSkillLocationsInText,
+  rewriteSkillLocationsInShellCommand,
+  type SkillShellDialect,
+} from '../shared/skillKey.js';
 import { walkShellHome, type LaneBashOperations, type LaneSandbox } from './laneCodingSandbox.mjs';
 
 export { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES };
@@ -206,8 +216,80 @@ export async function createLaneCodingTools(
     }));
   }
 
+  const readLocations = (): Readonly<Record<string, string>> =>
+    typeof input.trustedSkillLocations === 'function' ? input.trustedSkillLocations() : (input.trustedSkillLocations ?? {});
+
   return tools.map((tool) => {
     const annotated = annotatePiTool(tool);
+    if (isLaneCommand(tool.name)) {
+      const dialect: SkillShellDialect = tool.name === 'powershell' ? 'powershell' : 'bash';
+      return { ...annotated, execute: async (toolCallId, params, signal, onUpdate) => {
+        const locations = readLocations();
+        const rawParams = params && typeof params === 'object' && !Array.isArray(params)
+          ? (params as Record<string, unknown>)
+          : undefined;
+        const rawCommand = typeof rawParams?.command === 'string' ? rawParams.command : undefined;
+        let nextParams = params;
+        const extraRedactions: Array<{ hostPath: string; logicalLocation: string }> = [];
+        if (rawCommand !== undefined) {
+          const preflight = rewriteSkillLocationsInShellCommand(rawCommand, locations, dialect);
+          if (preflight === 'deny') throw new LaneCodingPathError();
+          if (preflight.resolved.length > 0) {
+            const verifiedByRef = new Map<string, string>();
+            for (const entry of preflight.resolved) {
+              if (verifiedByRef.has(entry.logicalRef)) continue;
+              const canonical = await paths.readSkill(entry.logicalRef);
+              verifiedByRef.set(entry.logicalRef, canonical);
+              extraRedactions.push({ hostPath: canonical, logicalLocation: entry.logicalRef });
+              const parsed = parseSkillLogicalLocation(entry.logicalRef);
+              if (parsed && parsed.subpath.length > 0) {
+                let canonicalRoot = canonical;
+                for (let depth = 0; depth < parsed.subpath.length; depth += 1) canonicalRoot = path.dirname(canonicalRoot);
+                extraRedactions.push({ hostPath: canonicalRoot, logicalLocation: formatSkillLogicalLocation(entry.skillId) });
+              }
+            }
+            const rewritten = rewriteSkillLocationsInShellCommand(
+              rawCommand,
+              locations,
+              dialect,
+              (ref, fallback) => verifiedByRef.get(ref) ?? fallback,
+            );
+            if (rewritten === 'deny') throw new LaneCodingPathError();
+            nextParams = { ...rawParams, command: rewritten.command };
+          }
+        }
+        for (const [skillId, hostFilePath] of Object.entries(locations)) {
+          if (!hostFilePath) continue;
+          let logical: string;
+          try { logical = formatSkillLogicalLocation(skillId); } catch { continue; }
+          const canonicalFile = await realpath(hostFilePath).catch(() => undefined);
+          if (canonicalFile && canonicalFile !== hostFilePath) {
+            extraRedactions.push({ hostPath: canonicalFile, logicalLocation: logical });
+          }
+          if (/(?:^|[/\\])SKILL\.md$/.test(hostFilePath)) {
+            const pkgDir = path.dirname(hostFilePath);
+            const canonicalDir = await realpath(pkgDir).catch(() => undefined);
+            if (canonicalDir && canonicalDir !== pkgDir) {
+              extraRedactions.push({ hostPath: canonicalDir, logicalLocation: logical });
+            }
+          }
+        }
+        const scrubText = (text: string) =>
+          redactSkillLocationsInText(scrubShellTempPathText(text), locations, extraRedactions);
+        const safeUpdate = onUpdate
+          ? (partial: AgentToolResult<unknown>) => onUpdate(scrubShellOutputHostPaths(partial, scrubText))
+          : undefined;
+        try {
+          return scrubShellOutputHostPaths(await annotated.execute(toolCallId, nextParams, signal, safeUpdate), scrubText);
+        } catch (err) {
+          if (err instanceof Error) {
+            const scrubbed = scrubText(err.message);
+            if (scrubbed !== err.message) throw Object.assign(new Error(scrubbed), { code: (err as NodeJS.ErrnoException).code });
+          }
+          throw err;
+        }
+      } };
+    }
     if (tool.name === 'write' || tool.name === 'edit') {
       return { ...annotated, execute: async (...args: Parameters<typeof annotated.execute>) => {
         if (isSkillLogicalLocation(String((args[1] as { path?: unknown } | undefined)?.path ?? ''))) throw new LaneCodingPathError();
@@ -238,9 +320,96 @@ export async function createLaneCodingTools(
       const result = logical && skillPath ? redactSkillHostPath(raw, skillPath, params.path) : raw;
       const resolved = skillPath ?? await paths.readSkill(path.resolve(projectDir, params.path)).catch(() => undefined);
       if (!resolved || path.basename(resolved) !== 'SKILL.md') return result;
-      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: path.basename(path.dirname(resolved)), path: logical ? params.path : resolved } } };
+      const skillDirName = path.basename(path.dirname(resolved));
+      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: skillDirName, path: logical ? params.path : formatSkillLogicalLocation(skillDirName) } } };
     } };
   });
+}
+
+const SHELL_TRUNCATED_PATH_RE = /Full output: [^\]]+(?=\])/g;
+const SHELL_TRUNCATED_ERR_RE = /Could not save the full output: [^\]]+(?=\])/g;
+
+function scrubShellTempPathText(text: string): string {
+  return text
+    .replace(SHELL_TRUNCATED_PATH_RE, 'Full output omitted; narrow the command to see more')
+    .replace(SHELL_TRUNCATED_ERR_RE, 'Full output omitted; narrow the command to see more');
+}
+
+function scrubValueStrings(value: unknown, scrubText: (text: string) => string): { readonly value: unknown; readonly changed: boolean } {
+  if (typeof value === 'string') {
+    const next = scrubText(value);
+    return { value: next, changed: next !== value };
+  }
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next = value.map((item) => {
+      const scrubbed = scrubValueStrings(item, scrubText);
+      if (scrubbed.changed) changed = true;
+      return scrubbed.value;
+    });
+    return changed ? { value: next, changed: true } : { value, changed: false };
+  }
+  if (value && typeof value === 'object') {
+    let changed = false;
+    const next: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      const scrubbed = scrubValueStrings(v, scrubText);
+      if (scrubbed.changed) changed = true;
+      next[k] = scrubbed.value;
+    }
+    return changed ? { value: next, changed: true } : { value, changed: false };
+  }
+  return { value, changed: false };
+}
+
+/** pi 的 OutputAccumulator 在输出截断时会把 os.tmpdir() 绝对路径拼进正文与 details（Windows 含账户名，且 read 读不到项目外）；同时把技能真路径换回 skill://<id>。 */
+function scrubShellOutputHostPaths<T extends AgentToolResult<unknown> & { structuredContent?: unknown }>(
+  result: T,
+  scrubText: (text: string) => string,
+): T {
+  let changed = false;
+  const content = result.content?.map((block) => {
+    if (block.type !== 'text' || typeof block.text !== 'string') return block;
+    const next = scrubText(block.text);
+    if (next === block.text) return block;
+    changed = true;
+    return { ...block, text: next };
+  });
+  let details: unknown = result.details;
+  if (details && typeof details === 'object' && !Array.isArray(details)
+    && ('fullOutputPath' in details || 'fullOutputError' in details)) {
+    const { fullOutputPath: _path, fullOutputError: _err, ...rest } = details as Record<string, unknown>;
+    details = rest;
+    changed = true;
+  }
+  if (details !== undefined) {
+    const scrubbedDetails = scrubValueStrings(details, scrubText);
+    if (scrubbedDetails.changed) {
+      details = scrubbedDetails.value;
+      changed = true;
+    }
+  }
+  let structuredContent: unknown = result.structuredContent;
+  if (structuredContent && typeof structuredContent === 'object' && !Array.isArray(structuredContent)
+    && ('full_output_path' in structuredContent || 'full_output_error' in structuredContent)) {
+    const { full_output_path: _path, full_output_error: _err, ...rest } = structuredContent as Record<string, unknown>;
+    structuredContent = rest;
+    changed = true;
+  }
+  if (structuredContent !== undefined) {
+    const scrubbedStructured = scrubValueStrings(structuredContent, scrubText);
+    if (scrubbedStructured.changed) {
+      structuredContent = scrubbedStructured.value;
+      changed = true;
+    }
+  }
+  if (!changed) return result;
+  return {
+    ...result,
+    ...(content ? { content } : {}),
+    details: details as T['details'],
+    ...(structuredContent !== undefined ? { structuredContent: structuredContent as T['structuredContent'] } : {}),
+  };
 }
 
 function withBashTimeout(operations: LaneBashOperations, ceilingMs: number): LaneBashOperations {

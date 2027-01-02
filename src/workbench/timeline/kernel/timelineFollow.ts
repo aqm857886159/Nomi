@@ -77,13 +77,6 @@ export function shotsOf(timeline: TimelineState): Shots {
 const speakersOf = ({ main, apart, sounds }: Shots, item: Item): TimelineClip[] => 'type' in item || !item.spoken ? []
   : [main, apart, sounds].flatMap((lane) => under(lane, item)).filter((clip) => clip.sourceNodeId === item.sourceNodeId).sort((left, right) => overlapOf(right, item) - overlapOf(left, item))
 
-/** 原位换文件不删片段，排在首位的说话者就是 followShots 会认的那一段。 */
-export function hasSpokenCaptions(timeline: TimelineState, clip: TimelineClip): boolean {
-  if (clip.type === 'image' || !timeline.textClips.length) return false
-  const shots = shotsOf(timeline)
-  return timeline.textClips.some(caption => speakersOf(shots, caption)[0]?.id === clip.id)
-}
-
 /** 归哪一镜。听出来的字幕见上一条；别的字幕看开头落在哪，那一刻上下有好几段时，认它自己记着的那份素材（见 signed），没记就是主行那一镜。别的行上的归它压着一半以上的那一镜；把「它压着一半以上的那一镜」和「它盖住一半或以上的镜头」放在一起，里面只要有两镜前后不重叠，就算铺底，不跟着任何一镜走。主行自己就是镜头，从不归谁；垫在底下的图片只归主行。第一行以外的声音，整段在上面下面另外放的那一段里，就归那一段：提上去的镜头带着自己的配音。 */
 export function shotUnder(shots: Shots, item: Item): TimelineClip | undefined {
   const { main, stills, apart, inMain, inBackdrop, inSpareSound } = shots, [speaker] = speakersOf(shots, item)
@@ -117,7 +110,12 @@ export function captionsRidingWith(timeline: TimelineState, clipIds: readonly st
 /** 连着这一段、接着放同一份素材的那几帧也算上：切一刀不算断。 */
 function playedThrough(clips: readonly TimelineClip[], clip: TimelineClip): Span {
   const joined = (left: TimelineClip, right: TimelineClip) => left.sourceNodeId === right.sourceNodeId && left.endFrame === right.startFrame && left.offsetStartFrame + lengthOf(left) === right.offsetStartFrame
-  return { startFrame: clips.find((other) => joined(other, clip))?.startFrame ?? clip.startFrame, endFrame: clips.find((other) => joined(clip, other))?.endFrame ?? clip.endFrame }
+  let { startFrame, endFrame } = clip
+  for (const other of clips) {
+    if (joined(other, clip)) startFrame = Math.min(startFrame, other.startFrame)
+    if (joined(clip, other)) endFrame = Math.max(endFrame, other.endFrame)
+  }
+  return { startFrame, endFrame }
 }
 /** 听出来的字幕跟着话走：话在素材的第几帧，它就在第几帧；话被裁掉的那截跟着裁，剩不下四分之一秒就没了。原来就被拖出这一段的那头不收。 */
 function followWords<T extends Item>(caption: T, owner: TimelineClip, shot: TimelineClip, was: Span, now: Span, fps: number): T | null {
@@ -126,6 +124,32 @@ function followWords<T extends Item>(caption: T, owner: TimelineClip, shot: Time
   const endFrame = Math.min(caption.endFrame + shift, caption.endFrame <= was.endFrame ? now.endFrame : Infinity)
   if (endFrame - startFrame < Math.min(lengthOf(caption), Math.round(fps / 4))) return null
   return startFrame === caption.startFrame && endFrame === caption.endFrame ? caption : { ...caption, startFrame, endFrame }
+}
+
+function followSpoken<T extends Item>(
+  caption: T, owner: TimelineClip, shot: TimelineClip, speakers: readonly TimelineClip[], playing: readonly TimelineClip[], fps: number,
+): T | null {
+  // 换了说话者的素材：原来那些话已经没人说了。
+  if (shot.sourceNodeId !== owner.sourceNodeId || shot.url !== owner.url) return null
+  return followWords(caption, owner, shot, playedThrough(speakers, owner), playedThrough(playing, shot), fps)
+}
+
+/** 换新文件会拿掉这一段的原声，也可能截短相邻片段上跨过切口的一句话。 */
+export function spokenCaptionsAffectedByReplacement(timeline: TimelineState, clip: TimelineClip): TimelineTextClip[] {
+  if (clip.type === 'image' || !timeline.textClips.length) return []
+  const shots = shotsOf(timeline)
+  const playing = timeline.tracks.flatMap(track => track.clips).filter(part => part.sourceNodeId === clip.sourceNodeId)
+  const remaining = playing.filter(part => part.id !== clip.id)
+  return timeline.textClips.filter(caption => {
+    if (caption.sourceNodeId !== clip.sourceNodeId) return false
+    const speakers = speakersOf(shots, caption), [owner] = speakers
+    if (!owner) return false
+    if (owner.id === clip.id) return true
+    const after = followSpoken(caption, owner, owner, speakers, remaining, timeline.fps)
+    if (after === caption) return false
+    const before = followSpoken(caption, owner, owner, speakers, playing, timeline.fps)
+    return before?.startFrame !== after?.startFrame || before?.endFrame !== after?.endFrame
+  })
 }
 
 /** 跟着走的一段：原来的样子、现在的样子、原来归哪一镜、现在归哪一镜；keeps 是自己没被动过、还该归着的那一镜。 */
@@ -189,8 +213,7 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
         const caption = owner.id === relinkedClipId ? { ...item, sourceNodeId: shot.sourceNodeId } : item
         return [{ was: old, now: caption, owner, shot }]
       }
-      // 换了素材、重新生成了：原来那些话已经没人说了。
-      const next = shot.sourceNodeId === owner.sourceNodeId && shot.url === owner.url && followWords(item, owner, shot, playedThrough(speakers, owner), playedThrough([...now.values()], shot), after.fps)
+      const next = followSpoken(item, owner, shot, speakers, [...now.values()], after.fps)
       return next ? [{ was: old, now: next, owner, shot }] : []
     }
     const backdrop = 'type' in item && !stills.has(item.id)

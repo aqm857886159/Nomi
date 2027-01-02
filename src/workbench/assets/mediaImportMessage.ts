@@ -6,8 +6,10 @@
 // 翻成一句能行动的话，所有入口调它。
 import i18n from '../../i18n'
 import type { TranslationKey } from '../../i18n/translationKey'
+import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
 import {
   formatMediaBytes,
+  type ImportDiskSpace,
   type MediaImportRejection,
   type MediaKind,
 } from '../../../electron/shared/contracts/mediaImportPolicy'
@@ -38,6 +40,36 @@ function acceptedKindsText(accepted: readonly MediaKind[]): string {
   return accepted.map((kind) => i18n.t(KIND_LABEL_KEY[kind])).join(i18n.t('assetLibrary.listSeparator'))
 }
 
+export function mediaImportDiskSpaceMessage(space?: Partial<ImportDiskSpace> & { waitingForImports?: true }, fileName?: string): string {
+  const { fileBytes, freeBytes, neededBytes } = space ?? {}
+  const subject = fileName ? i18n.t('assetLibrary.importDiskFileSubject', { name: fileName }) : ''
+  if (space?.waitingForImports) return subject + i18n.t('assetLibrary.importWaitForOtherWrites')
+  if (fileBytes === undefined || freeBytes === undefined || neededBytes === undefined || neededBytes <= freeBytes) {
+    return subject + i18n.t('assetLibrary.importFreeProjectDiskThenRetry')
+  }
+  return i18n.t('assetLibrary.rejectedNoDiskSpace', {
+    subject, size: formatMediaBytes(fileBytes), free: formatMediaBytes(freeBytes),
+    shortage: formatMediaBytes(neededBytes - freeBytes),
+  })
+}
+
+export function mediaImportFailureMessage(error: unknown, fileName?: string): string | undefined {
+  if (!(error instanceof AssetImportError)) return undefined
+  switch (error.reason) {
+    case 'no-disk-space': {
+      const detail = mediaImportDiskSpaceMessage({ ...error.diskSpace, waitingForImports: error.waitingForImports }, fileName)
+      if (fileName !== undefined || error.waitingForImports) return detail
+      const separator = i18n.language?.startsWith('en') ? '. ' : '。'
+      return i18n.t('assetLibrary.importNoRoom') + separator + detail
+    }
+    case 'project-not-writable': return i18n.t('assetLibrary.importProjectNotWritable')
+    case 'source-unreadable': return i18n.t('assetLibrary.importSourceUnreadable')
+    case 'media-write-failed': return i18n.t('assetLibrary.importWriteFailed')
+    case 'decode-failed': return mediaImportRejectionMessage(fileName ?? '', { reason: 'decode-failed' })
+    case 'unreadable-photo': return mediaImportRejectionMessage(fileName ?? '', { reason: 'unreadable-photo' })
+  }
+}
+
 export function mediaImportRejectionMessage(fileName: string, rejection: MediaImportRejection): string {
   const name = fileName || i18n.t('assetLibrary.unnamedFile')
   switch (rejection.reason) {
@@ -49,11 +81,7 @@ export function mediaImportRejectionMessage(fileName: string, rejection: MediaIm
         ? i18n.t('assetLibrary.rejectedUnsupportedKind', { name, accepted: acceptedKindsText(rejection.accepted) })
         : i18n.t('assetLibrary.rejectedUnsupportedUnknown', { name })
     case 'no-disk-space':
-      return i18n.t('assetLibrary.rejectedNoDiskSpace', {
-        name,
-        size: formatMediaBytes(rejection.fileBytes),
-        free: formatMediaBytes(rejection.freeBytes),
-      })
+      return mediaImportDiskSpaceMessage(rejection, name)
     case 'decode-failed':
       return i18n.t('assetLibrary.rejectedDecode', { name })
     case 'over-hard-cap':

@@ -1,0 +1,95 @@
+rules:
+  - id: one-home-number-for-unboarded
+    languages: [typescript]
+    severity: ERROR
+    message: '没进分镜的也写「镜 0N」：这件事归 electron/shared/canvas/storyboardShotLabel.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/canvas/storyboardShotLabel.ts
+    pattern: '{ ..., number: node.shotIndex, ... }'
+
+  - id: one-home-canvas-number-as-order
+    languages: [typescript]
+    severity: ERROR
+    message: '拿画布号当先后（分镜里换了顺序它不跟着变）：这件事归 electron/shared/canvas/shotOrder.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/canvas/shotOrder.ts
+        - '**/shotNumbering.ts'
+        - '**/remadeShots.ts'
+    pattern-either:
+      - pattern: $X.shotIndex ?? Infinity
+      - pattern: $X.shotIndex ?? 0
+      - pattern: $X.shotIndex ?? Number.$P
+      - pattern: $X?.shotIndex ?? Infinity
+      - pattern: $X?.shotIndex ?? 0
+      - pattern: $X?.shotIndex ?? Number.$P
+      - pattern: shotIndex ?? Infinity
+      - pattern: shotIndex ?? 0
+      - pattern: shotIndex ?? Number.$P
+      - pattern: '$X.ShotIndex ?? Infinity'
+      - pattern: 'isValidShotIndex(...) ? $X.shotIndex : $ALT'
+      - pattern: '($A && isValidShotIndex(...)) ? $X.shotIndex : $ALT'
+      - pattern: '(isValidShotIndex(...) && $A) ? $X.shotIndex : $ALT'
+      - pattern: $M.get(...)?.shotIndex ?? null
+      - pattern: identity?.shotIndex ?? null
+
+  - id: one-home-own-shot-label
+    languages: [typescript]
+    severity: ERROR
+    message: '「镜 03」这行字自己拼：这件事归 src/workbench/generation/list/storyboardLabels.ts、electron/shared/canvas/storyboardShotLabel.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/generation/list/storyboardLabels.ts
+        - electron/shared/canvas/storyboardShotLabel.ts
+        - '**/canvasReadShotTable.ts'
+    pattern-either:
+      - pattern-regex: '["\x27](?:[^"\x27\n]*)(?:generationList\.shot(?:Scoped)?|batch\.shotNo)["\x27]'
+      - pattern-regex: '`[^`\n]*镜 \$\{'
+
+  - id: one-home-stale-saved-name
+    languages: [typescript]
+    severity: ERROR
+    message: '把当初存下的旧名字直接交出去：这件事归 src/workbench/generation/list/storyboardLabels.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/**
+      exclude:
+        - src/workbench/generation/list/storyboardLabels.ts
+        - '**/director/**'
+        - '**/timelinePlanSummary.ts'
+    pattern-either:
+      - pattern: '{ ..., label: clip.label, ... }'
+      - pattern: clip.label || $ALT
+      - pattern-regex: '`[^`\n]*\(\$\{clip\.label\}'
+      - pattern: displayTitle(clip.label, id, ...)
+      - pattern: displayTitle(node.title, id, ...)
+
+  - id: one-home-own-untitled-card-name
+    languages: [typescript]
+    severity: ERROR
+    options:
+      constant_propagation: false
+    message: '没起名的卡叫什么各写各的：这件事归 src/workbench/generation/list/nodeFallbackName.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/**
+      exclude:
+        - src/workbench/generation/list/nodeFallbackName.ts
+        - '**/GenerationListDetail.tsx'
+        - '**/GenerationListSectionHeader.tsx'
+    pattern-either:
+      - pattern: '"nodePointer.untitled"'
+      - pattern: '"generationList.untitled"'
+      - pattern: node.title || node.id
+      - pattern: node.title || node.kind
+      - pattern: node.title || result.type

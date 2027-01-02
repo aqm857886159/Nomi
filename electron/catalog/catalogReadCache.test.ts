@@ -122,6 +122,30 @@ describe("catalog read cache", () => {
   });
 });
 
+it("刷新只查启用的即梦，首窗无需等待外部登录页返回，会员切回窗口不再查", async () => {
+  const cli = await import("./dreaminaCli");
+  const installed = vi.spyOn(cli, "isDreaminaInstalled").mockReturnValue(true);
+  const run = vi.spyOn(cli, "runDreaminaCli").mockResolvedValue({
+    code: 0, stdout: JSON.stringify({ total_credit: 1, user_id: 7 }), stderr: "",
+  });
+  try {
+    const store = await import("./catalogStore");
+    const { installCatalogBroadcaster } = await import("./catalogBroadcast");
+    const refresh = installCatalogBroadcaster();
+    store.upsertModelCatalogVendor({ key: "dreamina", name: "Dreamina", enabled: false });
+    await refresh();
+    expect(run).not.toHaveBeenCalled();
+    store.upsertModelCatalogVendor({ key: "dreamina", name: "Dreamina", enabled: true });
+    await refresh();
+    expect(run).toHaveBeenCalledWith(["user_credit"], expect.anything());
+    await refresh();
+    expect(run).toHaveBeenCalledTimes(1);
+  } finally {
+    run.mockRestore();
+    installed.mockRestore();
+  }
+});
+
 it("publishes only successful changes and tolerates a windowless writer", async () => {
   const store = await import("./catalogStore");
   store.upsertModelCatalogVendor({ key: "relay", name: "Relay" });
