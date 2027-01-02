@@ -4,7 +4,7 @@
 # 关键设计（全按现行非废弃语法）：
 #   1. 试车门闸：`auto_merge_conditions` 与全部 `queue_rules[].queue_conditions` 均要求 `label = queue-trial`；
 #      本配置进主线后，没有任何普通 PR 会被意外自动合并。试车走通后另开一份 PR 摘除 `queue-trial`。
-#   2. 底线单源分流（零旧标签空当）：由 .github/workflows/bottom-line-route.yml（pull_request_target，
+#   2. 底线单源分流（零旧标签空当）：由 .github/workflows/bottom-line-route.yml（PR Body 跑完后由 workflow_run 触发，
 #      只检出主线代码、只读文件清单）直接调用 scripts/lib/bottomLinePaths.mjs，按精确提交号上报 CheckRun
 #      「Bottom Line Route」：
 #        · 命中底线 → conclusion = neutral → 进 `bottom-line` 队列（batch_size: 1）
