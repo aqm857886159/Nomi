@@ -13,9 +13,9 @@
 // · 正在发出 / 没成两态（ask.sending / card.failure）：标题前转圈或警示、外框换警示色、「先不发了」「去改镜 N」。
 // 标题行、卡体、拒绝原因的渐进披露和审批卡是同一份（`AgentPanelV4SlotShell.tsx` 的卡族零件），不各写一份。
 import React, { type JSX } from 'react'
-import { WorkbenchButton } from '../../../design'
+import { NomiLoadingMark, WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
-import { IconAlertTriangle, IconChevronRight, IconExternalLink, IconFocus2, StatusSpinner } from './AgentPanelV4Icons'
+import { IconAlertTriangle, IconChevronRight, IconExternalLink, IconFocus2 } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import type { InterventionData } from './agentPanelV4Types'
@@ -115,7 +115,7 @@ export function V4SpendBar({
   )
   // 标题前的图标只在两种时候有（板 card.progress / card.failure）：正在发出（转圈）、没成（警示）。
   const titleIcon = data.progress
-    ? <span className="shrink-0 self-center text-nomi-accent" data-v4-block="slot-title-icon"><StatusSpinner size={14} /></span>
+    ? <span className="shrink-0 self-center text-nomi-accent" data-v4-block="slot-title-icon"><NomiLoadingMark size={14} decorative /></span>
     : data.failed
       ? <span className="shrink-0 self-center text-nomi-danger-ink" data-v4-block="slot-title-icon"><IconAlertTriangle size={14} aria-hidden="true" /></span>
       : null
@@ -128,7 +128,7 @@ export function V4SpendBar({
         // 条上没有标题时转圈挪到这一行。这一句是条上唯一的一句话：正文字号、加粗、墨色（样张的 `.st` / `.spin`）。
         <>
           <span className="flex min-w-0 items-center gap-1.5 text-body-sm font-semibold text-nomi-ink" data-v4-block="slot-progress">
-            {title ? null : <span className="shrink-0 text-nomi-ink" data-v4-block="slot-title-icon"><StatusSpinner size={12} /></span>}
+            {title ? null : <span className="shrink-0 text-nomi-ink" data-v4-block="slot-title-icon"><NomiLoadingMark size={12} decorative /></span>}
             {data.progress.hint}
           </span>
           <span className="flex-1" />

@@ -39,7 +39,7 @@ const STATUS_BODY_KEY = {
 } as const satisfies Record<ModelStatusState, string>
 
 function StatusIcon({ state }: { state: ModelAdapterDetailState }): JSX.Element {
-  if (state.state === 'adapting') return <NomiLoadingMark size={16} />
+  if (state.state === 'adapting') return <NomiLoadingMark size={16} decorative />
   if (state.state === 'needsCapability' || state.state === 'needsTransport') {
     return <IconSettings size={16} stroke={1.8} aria-hidden="true" />
   }

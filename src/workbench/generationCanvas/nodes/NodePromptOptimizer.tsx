@@ -1,7 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPencil } from '@tabler/icons-react'
-import { NomiLoadingMark } from '../../../design/identity'
+import { NomiLoadingMark } from '../../../design/loadingMark'
 import { requestTextModelPrewarm } from '../../api/textActionIntent'
 import { isContinuation } from '../../creation/aiRewrite/rewriteSession'
 import { useRewriteCost } from '../spend/useRewriteCost'
@@ -27,7 +27,7 @@ export function NodePromptOptimizer({ assist }: { assist: NodePromptAssist }) {
     <NodePromptToolIconButton
       toolId="optimize"
       data-board="write.n"
-      icon={running ? <NomiLoadingMark size={16} /> : <PromptAssistIcon />}
+      icon={running ? <NomiLoadingMark size={16} decorative /> : <PromptAssistIcon />}
       label={label}
       tip={cost && !running ? `${label} · ${cost}` : label}
       disabled={!controller}

@@ -1,7 +1,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
-import { IconDownload, IconLoader2, IconX } from '@tabler/icons-react'
+import { IconDownload, IconX } from '@tabler/icons-react'
+import { NomiLoadingMark } from '../../design'
 import { WorkbenchButton } from '../../design/actions'
 import { NomiImage } from '../../design/media'
 import { useModalInputLayer } from '../../design/modalInputLayer'
@@ -184,7 +185,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0,
           disabled={downloading}
           onClick={downloadModel}
         >
-          {downloading ? <IconLoader2 size={18} stroke={1.8} className="animate-spin" /> : <IconDownload size={18} stroke={1.8} />}
+          {downloading ? <NomiLoadingMark size={18} /> : <IconDownload size={18} stroke={1.8} />}
         </button>
       ) : null}
 
@@ -202,7 +203,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0,
           <React.Suspense
             fallback={
               <div className="grid h-full w-full place-items-center text-nomi-ink-40">
-                <IconLoader2 size={24} stroke={1.6} className="animate-spin" aria-label={t('assetLibrary.loadingModel3d')} />
+                <NomiLoadingMark size={24} label={t('assetLibrary.loadingModel3d')} />
               </div>
             }
           >

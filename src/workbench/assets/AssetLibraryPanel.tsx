@@ -649,7 +649,7 @@ export function AssetLibraryContent({
           />
           {sourceFilter === 'all' && allProjectAssetsLoading && allProjectAssets.length === 0 ? (
             <div className="grid min-h-32 place-items-center gap-2 py-8 text-caption text-nomi-ink-40" role="status" aria-busy="true">
-              <NomiLoadingMark size={24} label={t('assetLibrary.loading')} />
+              <NomiLoadingMark size={24} decorative />
               <span>{t('assetLibrary.loading')}</span>
             </div>
           ) : isEmpty ? (

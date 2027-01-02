@@ -206,13 +206,13 @@ export async function walkWorkflowZoom(win, snap, readCatalog) {
     await expect.poll(async () => (await state()).zoom).toBeCloseTo(initial.zoom * 1.24, 4)
     await clickOrFail(graph.getByRole('button', { name: '节点列表', exact: true }), '回到完整列表')
   }
-  await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '关闭工作流页')
+  await clickOrFail(page.getByRole('button', { name: uiText('zh-CN', 'comfyuiWorkflowPage.close'), exact: true }), '关闭工作流页')
   await open()
   await fit()
   const reopened = await state()
   await wheel(-120)
   await expect.poll(async () => (await state()).zoom).toBeCloseTo(reopened.zoom * 1.24, 4)
-  await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '回到既有反馈走查')
+  await clickOrFail(page.getByRole('button', { name: uiText('zh-CN', 'comfyuiWorkflowPage.close'), exact: true }), '回到既有反馈走查')
   console.log('PASS: workflow canvas wheel anchor, drag+zoom, limits, delta modes, Ctrl-wheel, menu/sidebar/list isolation, 5/48/80 nodes, list remount, close/reopen, persisted field edit.')
 }
 
@@ -237,7 +237,7 @@ export async function verifySavedWorkflowZoom(win, snap) {
   await clickOrFail(node, '缩放后核对保存的字段')
   await expect(graph.getByRole('menuitemcheckbox').filter({ hasText: 'height' })).toHaveAttribute('aria-checked', 'true')
   await snap('zoom-03-saved-field-light')
-  await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '关闭工作流设置')
+  await clickOrFail(page.getByRole('button', { name: uiText('zh-CN', 'comfyuiWorkflowPage.close'), exact: true }), '关闭工作流设置')
   await clickOrFail(settings.getByRole('button', { name: '关闭', exact: true }), '返回生成画布')
   console.log('PASS: light theme wheel zoom and exposed field retained after cold restart.')
 }

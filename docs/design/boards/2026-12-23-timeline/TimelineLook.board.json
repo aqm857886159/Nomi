@@ -221,6 +221,10 @@
     {
       "file": "src/workbench/timeline/TimelineShotGap.tsx",
       "reason": "只借 TimelineClipLayers 的悬停提示 ClipHint；空档框自己登记在 gap.missing"
+    },
+    {
+      "file": "src/devlab/nodeTimelineInteraction.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，挂的就是同一个时间轴组件"
     }
   ],
   "functionCensus": [

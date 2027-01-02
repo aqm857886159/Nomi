@@ -1354,6 +1354,11 @@
       "count": 1
     }
   },
+  "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx": {
+    "design-loading-one-home/no-restricted-syntax": {
+      "count": 1
+    }
+  },
   "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx": {
     "complexity": {
       "count": 1
@@ -1377,6 +1382,9 @@
   "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx": {
     "complexity": {
       "count": 1
+    },
+    "design-loading-one-home/no-restricted-syntax": {
+      "count": 3
     }
   },
   "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx": {
@@ -1396,6 +1404,11 @@
   },
   "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx": {
+    "design-loading-one-home/no-restricted-syntax": {
       "count": 1
     }
   },

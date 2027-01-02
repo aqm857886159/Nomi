@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MantineProvider } from '@mantine/core'
 import React from 'react'
 import '../../../../i18n'
 import ArtifactBody from './ArtifactBody'
@@ -31,14 +32,15 @@ const baseProps = (artifact: AgentArtifactMeta) => ({
   height: 240,
 })
 
+const renderArtifact = (artifact: AgentArtifactMeta) =>
+  renderToStaticMarkup(React.createElement(MantineProvider, null, React.createElement(ArtifactBody, baseProps(artifact))))
+
 describe('ArtifactBody · 真实产物渲染契约', () => {
   it('SVG：内嵌 <img> 指向 nomi-local 资产 URL', () => {
-    const html = renderToStaticMarkup(
-      React.createElement(ArtifactBody, baseProps({
-        fileType: 'svg',
-        url: 'nomi-local://asset/p/assets/generated/composition-guide.svg',
-      })),
-    )
+    const html = renderArtifact({
+      fileType: 'svg',
+      url: 'nomi-local://asset/p/assets/generated/composition-guide.svg',
+    })
     expect(html).toContain('nomi-local://asset/p/assets/generated/composition-guide.svg')
     expect(html).toContain('<img')
   })
@@ -46,12 +48,10 @@ describe('ArtifactBody · 真实产物渲染契约', () => {
   // HTML 产物走 srcdoc（不是 src 导航——跨源隔离下那条路一律被挡，见 artifactSandboxDocument 头注），
   // 所以 server-render 阶段只出加载态；iframe 属性与「真的跑起来了」由走查在真机上证。
   it('HTML：server-render 先出加载态（产物文本在 effect 里取）', () => {
-    const html = renderToStaticMarkup(
-      React.createElement(ArtifactBody, baseProps({
-        fileType: 'html',
-        url: 'nomi-local://asset/p/assets/generated/opening-beats.html',
-      })),
-    )
+    const html = renderArtifact({
+      fileType: 'html',
+      url: 'nomi-local://asset/p/assets/generated/opening-beats.html',
+    })
     expect(html).toContain('data-artifact-file-type="html"')
     expect(html).not.toContain('allow-same-origin')
   })
@@ -65,7 +65,7 @@ describe('ArtifactBody · 真实产物渲染契约', () => {
     ['svg', 'SVG', 'nomi-local://asset/p/assets/generated/composition-guide.svg'],
     ['html', 'HTML', 'nomi-local://asset/p/assets/generated/opening-beats.html'],
   ] as const)('%s：壳标出类型 + 角标文本 + 标题', (fileType, chip, url) => {
-    const html = renderToStaticMarkup(React.createElement(ArtifactBody, baseProps({ fileType, url })))
+    const html = renderArtifact({ fileType, url })
     expect(html).toContain(`data-artifact-file-type="${fileType}"`)
     expect(html, '类型角标（没有它，手绘线稿和生图在画布上长得一样）').toContain(chip)
     expect(html, '标题（没有它，一批产物落下来只能靠内容认）').toContain('开场构图线稿')
@@ -76,12 +76,10 @@ describe('ArtifactBody · 真实产物渲染契约', () => {
   // （srcdoc 继承宿主策略，方案 §6.5）。标注是这个缺口在界面上的唯一说话方式，所以它
   // **必须只在 html 出现**：漏了 html = 用户自己撞；串到别的类型 = 平白说了句不成立的限制。
   it('HTML 产物卡带「暂不支持点击交互」标注（缺口明着标，不让用户自己撞）', () => {
-    const html = renderToStaticMarkup(
-      React.createElement(ArtifactBody, baseProps({
-        fileType: 'html',
-        url: 'nomi-local://asset/p/assets/generated/opening-beats.html',
-      })),
-    )
+    const html = renderArtifact({
+      fileType: 'html',
+      url: 'nomi-local://asset/p/assets/generated/opening-beats.html',
+    })
     expect(html).toContain('data-artifact-interaction-note="true"')
     expect(html, '标注读的是 i18n 词条，不是硬编码文案').toContain('可动，暂不支持点击交互')
   })
@@ -89,9 +87,7 @@ describe('ArtifactBody · 真实产物渲染契约', () => {
   it.each(['svg', 'markdown', 'table', 'text'] as const)(
     '%s 产物卡没有交互标注（它们本来就不是活内容，标了是噪音）',
     (fileType) => {
-      const html = renderToStaticMarkup(
-        React.createElement(ArtifactBody, baseProps({ fileType, url: `nomi-local://asset/p/assets/generated/x.${fileType}` })),
-      )
+      const html = renderArtifact({ fileType, url: `nomi-local://asset/p/assets/generated/x.${fileType}` })
       expect(html).not.toContain('data-artifact-interaction-note')
       expect(html).not.toContain('暂不支持点击交互')
     },

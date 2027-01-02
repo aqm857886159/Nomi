@@ -1,29 +1,28 @@
-// 实验室交互编排：真实视频/选段预览，分析与输出为临时演示数据，不接 IPC 或项目落盘。
+// 实验室交互编排：真实视频/选段预览（挂真 NextVideoToolbar + EditFilmstrip/VideoTrimFilmstrip + DesignProgress）。
+// 挂不动的真组件卡点（不另包假壳）：
+//   · NodeVideoClipPanel：依赖画布 React Flow useViewportStore 与主进程/画布抽帧 useFilmstrip；
+//   · NodeShotCutPanel：依赖主进程 IPC video.detectShotCuts、项目仓库 withProjectAction 与画布视口 Portal。
 import React from 'react'
 import { IconCamera, IconCheck, IconPlayerPause, IconPlayerPlay, IconX, IconVolume, IconVolumeOff, IconAdjustmentsHorizontal, IconArrowBackUp } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton, NomiLoadingMark } from '../../../design'
+import { DesignProgress, WorkbenchButton, WorkbenchIconButton, NomiLoadingMark } from '../../../design'
 import { NomiSegmented } from '../../../design/NomiSegmented'
 import { NomiImage } from '../../../design/media'
 import { evenFrameSeconds } from '../../../workbench/generationCanvas/nodes/shotCutSelection'
 import { frameTimecode } from '../../../workbench/generationCanvas/nodes/frameTimecode'
 import { holdDesignLabReady } from '../labReadyHold'
 import { LabStage, NextVideoToolbar, useLocaleHold, useSeededSource, videoSourceNode } from './videoNodeNextToolbarKit'
-import type { VnLocale } from './videoNodeNextCopy'
+import { COPY, type VnLocale } from './videoNodeNextCopy'
 import { EditFilmstrip } from './videoEditFilmstrip'
-import { VIDEO, THUMBS } from './videoNodeNextFixtures'
+import { EDIT_SEGMENTS as SEGMENTS, seedEditOutputs as seed, thumbAtSeconds as thumb, THUMBS, VIDEO, type EditOutput as Output, type EditSegment as Segment } from './videoNodeNextFixtures'
 
 const INK = 'text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink'
-const SEGMENTS = [{ start: 0, end: 1.3 }, { start: 1.3, end: 3.1 }, { start: 3.1, end: 5 }]
-type Segment = { start: number; end: number }
-type Output = Segment & { id: number; type: 'image' | 'video'; image: string }
 type Phase = 'idle' | 'analyzing' | 'review' | 'running' | 'error' | 'empty' | 'partial' | 'unavailable'
 type EditInitial = 'capture' | 'capture-done' | 'capture-error' | 'open' | 'selected' | 'preview' | 'done' | 'running' | 'error' | 'analyzing' | 'review' | 'split-done' | 'empty' | 'partial' | 'unavailable' | 'loading' | 'capped'
 type Props = { locale: VnLocale; initial?: EditInitial; mode?: 'image' | 'video'; narrow?: boolean; zoom?: number }
-const thumb = (seconds: number): string => THUMBS[Math.min(7, Math.floor(seconds / 5 * 8))] ?? THUMBS[0]!
-const seed = (segments: Segment[], type: Output['type']): Output[] => segments.map((segment, id) => ({ ...segment, id, type, image: thumb(segment.start) }))
 
 export function VideoEditStage({ locale, initial = 'open', mode: initialMode = 'video', narrow = false, zoom = 1 }: Props): React.JSX.Element {
   const zh = locale === 'zh-CN'
+  const copy = COPY[locale]
   const c = (cn: string, en: string): string => zh ? cn : en
   const node = React.useMemo(() => ({ ...videoSourceNode(locale), title: zh ? '雨中来客' : 'Visitor in the rain' }), [locale, zh])
   const seeded = useSeededSource(node)
@@ -166,7 +165,7 @@ export function VideoEditStage({ locale, initial = 'open', mode: initialMode = '
             onLoadedData={() => { setReady(true); if (initial === 'preview') void videoRef.current?.play().catch(() => setPlaying(false)) }} onSeeking={() => setSeeking(true)} onSeeked={() => { setSeeking(false); if (initial === 'capture-done' && serial.current === 100) capture() }}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
             onError={() => { setBroken(true); setPhase('unavailable'); setReady(true) }} />
-          {initial === 'loading' && <div role="status" className="absolute inset-0 grid place-content-center bg-nomi-media-veil/60 text-nomi-media-ink"><NomiLoadingMark size={24} /><span className="mt-2 text-caption">{c('正在读取视频', 'Loading video')}</span></div>}
+          {initial === 'loading' && <div role="status" className="absolute inset-0 grid place-content-center bg-nomi-media-veil/60 text-nomi-media-ink"><NomiLoadingMark size={24} decorative /><span className="mt-2 text-caption">{c('正在读取视频', 'Loading video')}</span></div>}
           <WorkbenchIconButton className={`absolute left-2 top-2 bg-nomi-overlay-chip ${INK}`} icon={muted ? <IconVolumeOff /> : <IconVolume />} label={c(muted ? '取消静音' : '静音', muted ? 'Unmute' : 'Mute')} onClick={() => setMuted(!muted)} />
           <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-nomi-media-veil to-transparent px-2 pb-2 pt-8 text-nomi-media-ink" data-frame-controls style={{ width: `${zoom * 100}%`, transform: `scale(${1 / zoom})`, transformOrigin: 'bottom left' }}>
             <WorkbenchIconButton icon={playing ? <IconPlayerPause /> : <IconPlayerPlay />} label={c(playing ? '暂停' : '播放', playing ? 'Pause' : 'Play')} className={INK} onClick={togglePlay} disabled={!enabled || busy} />
@@ -181,8 +180,8 @@ export function VideoEditStage({ locale, initial = 'open', mode: initialMode = '
             <div className="flex flex-col gap-2">
               <EditFilmstrip thumbs={THUMBS} duration={duration} range={activeRange} time={time} disabled={!enabled || busy || phase === 'review'} locale={locale} onChange={changeRange} onSeek={seek} />
             </div>
-            {busy && <div className="flex items-center justify-end gap-1" role="status"><span className="text-caption text-nomi-ink-60">{phase === 'analyzing' ? c('正在分析', 'Analyzing') : c('正在处理', 'Processing')} {progress}%</span><WorkbenchIconButton icon={<IconX />} label={c('取消处理', 'Cancel processing')} onClick={cancel} /></div>}
-            {busy && <progress className="h-1 w-full accent-nomi-accent" max={100} value={progress} aria-label={c('处理进度', 'Processing progress')} />}
+            {busy && <div className="flex items-center justify-end gap-1" role="status"><span className="text-caption text-nomi-ink-60">{phase === 'analyzing' ? copy.analyzing : copy.processing} {progress}%</span><WorkbenchIconButton icon={<IconX />} label={c('取消处理', 'Cancel processing')} onClick={cancel} /></div>}
+            {busy && <DesignProgress value={progress} size={4} radius="xl" color="var(--nomi-accent)" aria-label={copy.processingProgress} />}
             {phase === 'review' && <div className="space-y-3 rounded-nomi border border-nomi-line bg-nomi-paper p-3 shadow-nomi-sm" data-shot-review>
               <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-caption text-nomi-ink-60">{c('选择保留的镜头', 'Choose shots to keep')}</span><WorkbenchIconButton icon={<IconAdjustmentsHorizontal />} label={c('检测设置', 'Detection settings')} onClick={() => setAdvanced(!advanced)} /></div>
               <NomiSegmented value={mode} options={[{ value: 'video', label: c('视频片段', 'Video clips') }, { value: 'image', label: c('镜头图片', 'Shot images') }]} onChange={(value) => { setMode(value as 'image' | 'video'); setUniform(false); setPreviewSegment(detected[value === 'image' ? 1 : 0]!); seek(detected[value === 'image' ? 1 : 0]!.start); setSelected([0, 1, 2, 3]) }} ariaLabel={c('输出类型', 'Output type')} density="compact" />

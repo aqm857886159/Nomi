@@ -4,7 +4,7 @@
 字：Queued
 按钮 「Shot 02 Past the leaves Queued · 1/3 Seedance 2 · 16:9 · 480p · 5s」 语义名：Shot 02 Past the leaves, Queued · 1/3. Opens it on the canvas 图标：clock
 字：Generating
-按钮 「Shot 02 Past the leaves Generating Seedance 2 · 16:9 · 480p · 5s」 语义名：Shot 02 Past the leaves, Generating. Opens it on the canvas 图标：loader-2
+按钮 「Shot 02 Past the leaves Generating Seedance 2 · 16:9 · 480p · 5s」 语义名：Shot 02 Past the leaves, Generating. Opens it on the canvas 图标：nomi-logo
 字：Done
 按钮 「Shot 01 Paper boat departs Located Seedance 2 · 16:9 · 480p · 4s」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：focus-2
 字：Failed
@@ -13,7 +13,7 @@
 按钮 「Shot 05 Sunrise Deleted No longer on the canvas」 语义名：Shot 05 Sunrise, deleted 图标：link-off 不能点
 字：Group · mixed states
 按钮 「Shot 01 Paper boat departs Located」 语义名：Shot 01 Paper boat departs. Opens it on the canvas 图标：focus-2
-按钮 「Shot 02 Past the leaves Generating」 语义名：Shot 02 Past the leaves, Generating. Opens it on the canvas 图标：loader-2
+按钮 「Shot 02 Past the leaves Generating」 语义名：Shot 02 Past the leaves, Generating. Opens it on the canvas 图标：nomi-logo
 按钮 「Shot 03 Drifting away Cannot reach the provider」 语义名：Shot 03 Drifting away, Cannot reach the provider. Opens it on the canvas 图标：alert-triangle
 字：5 shots: 3 tiles, the 3rd says “2 more”
 按钮 「Shot 01 Paper boat departs」 语义名：Shot 01 Paper boat departs. Opens it on the canvas

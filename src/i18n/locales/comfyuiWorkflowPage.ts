@@ -6,7 +6,6 @@
 export const zhComfyuiWorkflowPage = {
   title: '工作流设置',
   aria: 'ComfyUI 工作流设置',
-  back: '返回设置',
   open: '工作流',
   openAria: '打开「{{name}}」的工作流设置',
   close: '关闭工作流设置',
@@ -134,7 +133,6 @@ type TranslationShape<T> = {
 export const enComfyuiWorkflowPage = {
   title: 'Workflow settings',
   aria: 'ComfyUI workflow settings',
-  back: 'To Settings',
   open: 'Workflow settings',
   openAria: 'Open workflow settings for “{{name}}”',
   close: 'Close workflow settings',

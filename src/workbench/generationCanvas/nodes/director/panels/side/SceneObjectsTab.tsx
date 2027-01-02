@@ -229,7 +229,14 @@ export function SceneObjectsTab(): JSX.Element {
                         data-testid="director-outliner-row"
                       >
                         {row.type === 'group' ? (
-                          <button type="button" className="rounded-nomi-sm p-0.5 hover:bg-workbench-hover" onClick={(event) => { event.stopPropagation(); setOpened((current) => { const next = new Set(current); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next }) }}>
+                          <button
+                            type="button"
+                            className="rounded-nomi-sm p-0.5 hover:bg-workbench-hover"
+                            aria-label={folded.has(row.id) ? t('director.outliner.expandGroup') : t('director.outliner.collapseGroup')}
+                            title={folded.has(row.id) ? t('director.outliner.expandGroup') : t('director.outliner.collapseGroup')}
+                            aria-expanded={!folded.has(row.id)}
+                            onClick={(event) => { event.stopPropagation(); setOpened((current) => { const next = new Set(current); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next }) }}
+                          >
                             {folded.has(row.id) ? <IconChevronRight size={12} stroke={2} /> : <IconChevronDown size={12} stroke={2} />}
                           </button>
                         ) : (

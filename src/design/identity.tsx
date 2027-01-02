@@ -1,6 +1,6 @@
 import brandFigureBodyUrl from './assets/brand-figure-body.webp'
 import { resolveBrandFigureSize, type NomiAgentPose, type NomiFigurePlace } from './brandPlaces.mjs'
-import { type JSX, type CSSProperties, type HTMLAttributes } from 'react'
+import { type JSX, type HTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
 
@@ -13,12 +13,6 @@ type NomiBrandProps = {
 type NomiLogoMarkProps = {
   size?: number
   className?: string
-}
-
-type NomiLoadingMarkProps = {
-  size?: number
-  className?: string
-  label?: string
 }
 
 type NomiStepperProps = {
@@ -215,25 +209,6 @@ export function NomiAgentFigure({ place, pose = 'idle', facing = 'right', classN
           <circle cx="8" cy="12" r="1.35" fill="var(--nomi-paper)" />
         </svg>
       ) : null}
-    </span>
-  )
-}
-
-export function NomiLoadingMark({ size = 18, className, label }: NomiLoadingMarkProps): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <span
-      className={cn(
-        'nomi-loading-mark',
-        'inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none',
-        className,
-      )}
-      aria-label={label ?? t('common.loading')}
-      role="status"
-      aria-busy="true"
-      style={{ '--nomi-loading-size': `${size}px`, width: `${size}px`, height: `${size}px` } as CSSProperties}
-    >
-      <NomiLogoMark size={size} className={cn('nomi-loading-mark__logo', 'block')} />
     </span>
   )
 }

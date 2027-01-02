@@ -22,7 +22,8 @@
 | tooltip | `Tooltip`, `TooltipContent`, `TooltipProvider`, `TooltipTrigger` | |
 | hoverCard | `HoverCard`, `HoverCardContent`, `HoverCardTrigger` | |
 | menu | `WORKBENCH_MENU_PANEL_CLASS`, `WORKBENCH_MENU_SEPARATOR_CLASS`, `WORKBENCH_MENU_TRIGGER_OPEN_CLASS`, `WorkbenchContextMenu`, `WorkbenchMenu` | `WorkbenchMenuAction`, `WorkbenchMenuCheckbox`, `WorkbenchMenuIcon`, `WorkbenchMenuNode` |
-| identity | `NomiBrand`, `NomiWordmark`, `NomiAgentFigure`, `NomiLoadingMark`, `NomiLogoMark`, `NomiStepper` | |
+| identity | `NomiBrand`, `NomiWordmark`, `NomiAgentFigure`, `NomiLogoMark`, `NomiStepper` | |
+| loadingMark | `NomiLoadingMark` | 全仓唯一的加载动画 |
 | NomiSelect | `NomiSelect` | `NomiSelectOption` |
 | NomiIdentityIcon | `NomiIdentityIcon` | `NomiIdentityIconSource` |
 | vendorLogoImage | `VendorLogoImage` | |

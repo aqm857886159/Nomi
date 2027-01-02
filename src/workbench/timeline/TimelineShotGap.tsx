@@ -95,7 +95,7 @@ function ShotGap({ gap, scale, height, onFailure }: { gap: MissingShotGap; scale
         {...(Frame === 'button' ? { type: 'button', disabled: pending, onClick: start } : {})}
       >
         <span className={cn('absolute inset-y-0 flex items-center justify-center gap-1.5 whitespace-nowrap text-micro font-semibold leading-4 text-nomi-ink', stacked && 'flex-col')} style={{ left: hiddenLeft, right: hiddenRight }}>
-          <span className="flex items-center justify-center gap-1 whitespace-normal text-center [word-break:keep-all]" style={{ maxWidth: room }} aria-hidden="true">{active ? <NomiLoadingMark size={12} /> : null}{label}</span>
+          <span className="flex items-center justify-center gap-1 whitespace-normal text-center [word-break:keep-all]" style={{ maxWidth: room }} aria-hidden="true">{active ? <NomiLoadingMark size={12} decorative /> : null}{label}</span>
           {button && !plain ? <WorkbenchButton size="xs" className="rounded-full px-2.5 text-micro" disabled={pending} aria-label={action} onClick={start}>{button}</WorkbenchButton>
             : plain ? <span className="font-medium underline underline-offset-2" aria-hidden="true">{button}</span> : null}
         </span>

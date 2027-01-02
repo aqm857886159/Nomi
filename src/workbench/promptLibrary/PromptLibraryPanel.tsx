@@ -258,7 +258,7 @@ export function PromptLibraryContent({ host, toolbarHost, className }: PromptLib
   const publicPending = !items.length && effectiveCategory !== LIBRARY_SECTION_MINE
   const status = mine === 'loading' || (publicPending && (!loaded || loading)) ? (
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-nomi-ink-40" data-library-loading>
-      <NomiLoadingMark size={28} />
+      <NomiLoadingMark size={28} decorative />
       <span className="text-caption">{t('libraries.prompt.fetching')}</span>
     </div>
   ) : mineFailed || (publicPending && (failed || error != null)) ? (

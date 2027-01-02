@@ -61,7 +61,7 @@ function StepIcon({ state, outcome }: { state: AssistedProgressRowState; outcome
         />
       )
     }
-    return <NomiLoadingMark size={16} className="mt-0.5 shrink-0 text-nomi-accent" />
+    return <NomiLoadingMark size={16} decorative className="mt-0.5 shrink-0 text-nomi-accent" />
   }
   return <IconCircleDashed size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-0.5 shrink-0 text-nomi-ink-30" aria-hidden="true" />
 }

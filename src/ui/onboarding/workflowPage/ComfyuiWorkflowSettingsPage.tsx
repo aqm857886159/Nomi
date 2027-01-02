@@ -19,7 +19,7 @@ import { CatalogNoticeBanner } from '../ModelCatalogNotices'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Portal } from '@mantine/core'
-import { IconAlertTriangle, IconArrowLeft, IconTrash, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconTrash, IconX } from '@tabler/icons-react'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { confirmDialog, NOMI_OVERLAY_Z_INDEX } from '../../../design'
@@ -409,20 +409,13 @@ export function ComfyuiWorkflowSettingsPage({
         data-settings-unsaved={dirty ? 'true' : undefined}
       >
         <header className="flex flex-none items-center gap-2 border-b border-nomi-line px-3 py-2">
-          <button
-            type="button"
-            onClick={closePage}
-            className="inline-flex h-7 items-center gap-1.5 rounded-nomi-sm px-2 text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-          >
-            <IconArrowLeft size={14} stroke={1.8} aria-hidden="true" />{t('comfyuiWorkflowPage.back')}
-          </button>
-          <span className="h-3 w-px bg-nomi-line" aria-hidden="true" />
           <span className="text-body-sm text-nomi-ink">{t('comfyuiWorkflowPage.title')}</span>
           <span className="flex-1" />
           <button
             type="button"
             onClick={closePage}
             aria-label={t('comfyuiWorkflowPage.close')}
+            title={t('comfyuiWorkflowPage.close')}
             className="grid size-7 place-items-center rounded-nomi-sm text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
           >
             <IconX size={15} stroke={1.8} aria-hidden="true" />

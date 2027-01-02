@@ -12,6 +12,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCode, IconCube, IconFileText, IconInfoCircle, IconMarkdown, IconTable, IconVector } from '@tabler/icons-react'
+import { NomiSkeleton } from '../../../../design'
 import { lazyWithChunkBoundary } from '../../../../ui/chunkBoundary'
 import { cn } from '../../../../utils/cn'
 import type { AgentArtifactMeta, ArtifactFileType } from '../../model/artifactMeta'
@@ -29,26 +30,36 @@ export type ArtifactBodyProps = {
   height: number
 }
 
-function MarkdownPreview({ url }: { url: string }): JSX.Element {
-  const [markdown, setMarkdown] = React.useState<string | null>(null)
+/**
+ * 读取本地产物地址里的文本：所有文本类预览（markdown / table / text / html）共用这一份。
+ * - 切换地址时按 `{ url, text }` 核对，首帧即落回骨架屏，不闪旧地址内容；
+ * - 取不到（非 2xx 或抛错）返回空串；
+ * - 卸载或切走地址后旧请求回包不再写状态。
+ */
+function useArtifactText(url: string, transform?: (text: string) => string): string | null {
+  const [loaded, setLoaded] = React.useState<{ url: string; text: string } | null>(null)
   React.useEffect(() => {
     let cancelled = false
-    setMarkdown(null)
     fetch(url)
       .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
       .then((text) => {
-        if (!cancelled) setMarkdown(text)
+        if (!cancelled) setLoaded({ url, text: transform ? transform(text) : text })
       })
       .catch(() => {
-        if (!cancelled) setMarkdown('')
+        if (!cancelled) setLoaded({ url, text: '' })
       })
     return () => {
       cancelled = true
     }
-  }, [url])
+  }, [url, transform])
+  return loaded?.url === url ? loaded.text : null
+}
+
+function MarkdownPreview({ url }: { url: string }): JSX.Element {
+  const markdown = useArtifactText(url)
 
   if (markdown === null) {
-    return <div className="h-full w-full bg-nomi-ink-05 animate-pulse" />
+    return <NomiSkeleton className="h-full w-full rounded-none" />
   }
   // 渲染，不是把源码贴出来。Markdown 产物是给人读的备注/脚本——留着 `# ` `- ` 一堆记号
   // 等于把「已经排好版的东西」退回原材料。NomiMarkdown 是全仓唯一的 Markdown 渲染器
@@ -61,25 +72,10 @@ function MarkdownPreview({ url }: { url: string }): JSX.Element {
 }
 
 function TablePreview({ url }: { url: string }): JSX.Element {
-  const [tableHtml, setTableHtml] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    let cancelled = false
-    setTableHtml(null)
-    fetch(url)
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-      .then((text) => {
-        if (!cancelled) setTableHtml(text)
-      })
-      .catch(() => {
-        if (!cancelled) setTableHtml('')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [url])
+  const tableHtml = useArtifactText(url)
 
   if (tableHtml === null) {
-    return <div className="h-full w-full bg-nomi-ink-05 animate-pulse" />
+    return <NomiSkeleton className="h-full w-full rounded-none" />
   }
   // 注意：表格产物由 Agent 生成、只含结构化表格 HTML（无脚本）——仍走 React 解析而非 dangerouslySetInnerHTML，
   // 从源头避免把任意 HTML 当代码执行（安全原则：可执行内容只在 HtmlSandbox 的沙箱里碰）。
@@ -138,23 +134,8 @@ function extractTableRows(html: string): string[][] {
 }
 
 function TextPreview({ url }: { url: string }): JSX.Element {
-  const [text, setText] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    let cancelled = false
-    setText(null)
-    fetch(url)
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-      .then((value) => {
-        if (!cancelled) setText(value)
-      })
-      .catch(() => {
-        if (!cancelled) setText('')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [url])
-  if (text === null) return <div className="h-full w-full bg-nomi-ink-05 animate-pulse" />
+  const text = useArtifactText(url)
+  if (text === null) return <NomiSkeleton className="h-full w-full rounded-none" />
   return (
     <pre className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'h-full w-full overflow-auto bg-nomi-ink-05 px-3 py-2.5 text-body-sm text-nomi-ink-80 font-mono whitespace-pre-wrap break-words select-text cursor-text')}>
       {text}
@@ -246,7 +227,7 @@ function ArtifactContent({ node, artifact }: { node: GenerationCanvasNode; artif
       return <TextPreview url={url} />
     case 'glb':
       return (
-        <React.Suspense fallback={<div className="h-full w-full bg-nomi-ink-05 animate-pulse" />}>
+        <React.Suspense fallback={<NomiSkeleton className="h-full w-full rounded-none" />}>
           <Model3DViewer url={url} />
         </React.Suspense>
       )
@@ -283,24 +264,9 @@ export default function ArtifactBody({ node, artifact, width, height }: Artifact
  *  产物脚本读不到宿主 DOM/storage，也没有 top-navigation / popups / forms。
  */
 function HtmlSandbox({ url, title }: { url: string; title: string }): JSX.Element {
-  const [sandboxDoc, setSandboxDoc] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    let cancelled = false
-    setSandboxDoc(null)
-    fetch(url)
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-      .then((text) => {
-        if (!cancelled) setSandboxDoc(withArtifactSandboxPolicy(text))
-      })
-      .catch(() => {
-        if (!cancelled) setSandboxDoc('')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [url])
+  const sandboxDoc = useArtifactText(url, withArtifactSandboxPolicy)
 
-  if (sandboxDoc === null) return <div className="h-full w-full bg-nomi-ink-05 animate-pulse" />
+  if (sandboxDoc === null) return <NomiSkeleton className="h-full w-full rounded-none" />
   return (
     <iframe
       key={url}

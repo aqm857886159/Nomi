@@ -95,7 +95,7 @@ export function AdapterVerificationScreen({
                 : 'bg-nomi-accent-soft text-nomi-accent',
           )}
         >
-          {allPassed ? <IconCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} /> : terminal ? <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} /> : <NomiLoadingMark size={18} />}
+          {allPassed ? <IconCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} /> : terminal ? <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} /> : <NomiLoadingMark size={18} decorative />}
         </span>
         <div className="min-w-0 flex-1">
           <div className="text-body font-semibold text-nomi-ink">
@@ -168,7 +168,7 @@ export function AdapterVerificationScreen({
                           : 'bg-nomi-ink-05 text-nomi-ink-60',
                   )}
                 >
-                  {state === 'working' ? <NomiLoadingMark size={11} /> : null}
+                  {state === 'working' ? <NomiLoadingMark size={11} decorative /> : null}
                   {state === 'failed'
                     ? t('onboardingProviders.adapterVerification.failedBadge')
                     : t(`onboardingProviders.adapterVerification.modelState.${state}`, { passed, total: model.modes.length })}

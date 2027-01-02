@@ -49,6 +49,11 @@ describe('production task feedback', () => {
   it('removes the old failure when the host clears it for a retry', () => {
     expect(render(null)).not.toContain('data-production-action-error')
   })
+  it('draws status once in the card header (pill only, no duplicate leading status dot)', () => {
+    const html = render(null)
+    expect(html).toContain('data-production-tone="attention"')
+    expect(html).not.toMatch(/size-1\.5 shrink-0 rounded-full/)
+  })
 })
 
 // 界面不谈钱（2026-10-27）：制作详情原来有四个金额格，值是把账本合计现算成货币——合计只加已知价、实付从不回写，

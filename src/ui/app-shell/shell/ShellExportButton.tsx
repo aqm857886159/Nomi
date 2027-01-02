@@ -95,7 +95,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
             aria-expanded={busy ? undefined : cardOpen}
             onClick={sending ? cancelJianyingHandoff : exportBusy ? showTasks : () => setCardAsked((open) => !open)}
           >
-            {sending ? <NomiLoadingMark size={ICON_TIERS.tool.size} className="shrink-0" /> : <IconDownload />}
+            {sending ? <NomiLoadingMark size={ICON_TIERS.tool.size} decorative className="shrink-0" /> : <IconDownload />}
             <span className={cn('inline-grid justify-items-center whitespace-nowrap tabular-nums', compact && 'hidden')}>
               {Object.entries(widest).map(([id, sizer]) => (
                 <span key={id} className="invisible [grid-area:1/1]" aria-hidden="true" data-shell-export-sizer={id}>{sizer}</span>

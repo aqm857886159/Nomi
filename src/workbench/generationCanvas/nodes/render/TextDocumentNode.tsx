@@ -291,7 +291,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             {footer === 'running' ? (
               <>
                 <span className="inline-flex items-center gap-1.5">
-                  <NomiLoadingMark size={12} label={runningLabel} />
+                  <NomiLoadingMark size={12} decorative />
                   {runningLabel}
                 </span>
                 {/* 停止只在这次运行声明了停的路时出现（文本运行从排队起就有，开始保存时收回），和画布遮罩、任务中心读同一个 taskCancelRoute。 */}

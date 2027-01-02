@@ -31,7 +31,6 @@ import {
   IconLayersSubtract,
   IconLayoutSidebarRightCollapse,
   IconListCheck,
-  IconLoader2,
   IconMessage,
   IconMovie,
   IconMusic,
@@ -50,6 +49,7 @@ import {
   IconX,
   type Icon,
 } from '@tabler/icons-react'
+import { NomiLoadingMark } from '../../../design'
 import type { LaneActionOutcome } from '../../../../electron/shared/agentLane/laneToolNextAction'
 import type { PermissionTier, V4ActionFamily, V4ToolStatus } from './agentPanelV4Types'
 
@@ -87,18 +87,13 @@ export function PermissionIcon({ tier }: { tier: PermissionTier }): JSX.Element 
   return <Glyph size={16} className="shrink-0" aria-hidden="true" />
 }
 
-/** 定稿 `.spin`：12px 圆环，accent 顶边转。`motion-reduce` 下不转（无障碍）。 */
-export function StatusSpinner({ size = 12 }: { size?: number }): JSX.Element {
-  return <IconLoader2 size={size} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
-}
-
-/** 行尾状态：只有 spinner / ✓ / ⚠ 三个。output-denied 是用户点的「不要」，用 ×。✓ 只给真做成的。 */
+/** 行尾状态：只有加载标 / ✓ / ⚠ 三个。output-denied 是用户点的「不要」，用 ×。✓ 只给真做成的。 */
 export function ToolStatusIcon({ status, outcome, size = 12 }: { status: V4ToolStatus; outcome?: LaneActionOutcome; size?: number }): JSX.Element | null {
   if (status === 'approval-requested' || (status === 'output-available' && outcome !== 'done')) return null
   if (status === 'output-error') return <IconAlertTriangle size={size} aria-hidden="true" />
   if (status === 'output-denied') return <IconX size={size} aria-hidden="true" />
   if (status === 'output-available') return <IconCheck size={size} aria-hidden="true" />
-  return <StatusSpinner size={size} />
+  return <NomiLoadingMark size={size} decorative />
 }
 
 export {

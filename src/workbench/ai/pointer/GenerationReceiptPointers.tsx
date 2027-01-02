@@ -8,13 +8,14 @@ import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGen
 import { useShallow } from 'zustand/react/shallow'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { IconAlertCircle, IconPlayerStop } from '@tabler/icons-react'
+import { NomiLoadingMark } from '../../../design'
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
 import { sameFlatRecords } from '../../generationCanvas/nodes/composerGraphSnapshot'
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { selectGenerationFeedbackNode } from '../../observability/useGenerationFeedback'
 import { ThumbCornerX } from '../../assets/ThumbCornerX'
-import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4Icons'
+import { IconAlertTriangle, IconCheck } from '../v4/AgentPanelV4Icons'
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
 import type { GenerationOffer } from '../v4/agentPanelV4Types'
 import { spendOfferSubject, useSpendAsked, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
@@ -64,7 +65,7 @@ const RECEIPT_STYLE = {
   finishing: stoppedStyle,
   unknown: { icon: null, tone: 'text-nomi-ink-60' },
   ready: { icon: IconCheck, tone: 'text-nomi-ink-60' },
-  generating: { icon: StatusSpinner, tone: 'text-nomi-ink-60' },
+  generating: { icon: NomiLoadingMark, tone: 'text-nomi-ink-60' },
   generated: { icon: IconCheck, tone: 'text-nomi-ink-60' },
   incomplete: { icon: null, tone: 'text-nomi-ink-60' },
   failed: { icon: IconAlertCircle, tone: 'font-medium text-nomi-danger-ink' },
@@ -199,8 +200,8 @@ export function GenerationReceiptPointers({ operationId, presentationId, stopped
       data-v4-block="generation-receipt-line"
       data-receipt-phase={line.phase}
     >
-      {Icon === StatusSpinner ? (
-        <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
+      {Icon === NomiLoadingMark ? (
+        <span className="inline-flex shrink-0"><NomiLoadingMark size={ICON_TIERS.corner.size} decorative /></span>
       ) : Icon ? (
         <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
       ) : null}

@@ -132,7 +132,7 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   if (phase === 'checking') {
     return (
       <div className="flex min-h-8 items-center gap-2 text-body-sm text-nomi-ink-80">
-        <NomiLoadingMark size={16} label={t('about.checking')} />
+        <NomiLoadingMark size={16} decorative />
         {t('about.checkingEllipsis')}
       </div>
     )

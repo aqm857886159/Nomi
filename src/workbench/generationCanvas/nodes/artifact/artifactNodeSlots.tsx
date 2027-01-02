@@ -6,6 +6,7 @@
 // isArtifact 布尔，壳按插槽渲染，产物的事一律不出这个目录。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { NomiSkeleton } from '../../../../design'
 import { lazyWithChunkBoundary } from '../../../../ui/chunkBoundary'
 import { canArtifactCopyText, readAgentArtifactMeta } from '../../model/artifactMeta'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -51,7 +52,7 @@ export function useArtifactNodeSlots(node: GenerationCanvasNode, options: Artifa
   // 尺寸自己取（和壳同一个真相源 resolveNodeVisualSize），壳不用再把宽高转手一遍。
   const size = resolveNodeVisualSize(node)
   const body = artifact ? (
-    <React.Suspense fallback={<div className="h-full w-full bg-nomi-ink-05 animate-pulse" />}>
+    <React.Suspense fallback={<NomiSkeleton className="h-full w-full rounded-none" />}>
       <ArtifactBody node={node} artifact={artifact} width={size.width} height={size.height} />
     </React.Suspense>
   ) : (

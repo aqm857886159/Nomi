@@ -20,32 +20,34 @@ export function OnboardingWizardResult({
   onClose: () => void
 }): JSX.Element | null {
   const { t } = useTranslation()
-  if (phase === 'success') {
-    return (
-      <Stack gap={12} align="center" py={8}>
-        <div className="flex items-center justify-center size-12 rounded-full bg-workbench-success-soft text-workbench-success-ink">
-          <IconCheck size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} />
-        </div>
-        <Stack gap={4} align="center">
-          <div className="text-body font-semibold text-nomi-ink">{t('modelSetup.added', { name: resultLabel })}</div>
-          <div className="text-body-sm text-nomi-ink-60">{t('modelSetup.addedHint')}</div>
-        </Stack>
-        <Group justify="center" gap={8} w="100%" mt={4}>
-          <DesignButton size="xs" variant="subtle" onClick={onReset}>{t('modelSetup.addAnother')}</DesignButton>
-          <DesignButton size="xs" variant="filled" onClick={onClose}>{t('modelSetup.done')}</DesignButton>
-        </Group>
-      </Stack>
-    )
-  }
-  if (phase !== 'error') return null
+  if (phase !== 'success' && phase !== 'error') return null
+  const isSuccess = phase === 'success'
   return (
-    <Stack gap="sm">
-      <div className="text-body font-semibold text-nomi-ink">{t('modelSetup.addFailed')}</div>
-      <div className="text-body-sm text-nomi-ink">{errorReason}</div>
-      {errorHint && <div className="text-body-sm text-nomi-ink-60">{errorHint}</div>}
-      <Group justify="flex-end">
-        <DesignButton size="xs" variant="subtle" onClick={onReset}>{t('modelSetup.retryEdit')}</DesignButton>
-        <DesignButton size="xs" onClick={onClose}>{t('modelSetup.close')}</DesignButton>
+    <Stack gap={isSuccess ? 12 : 'sm'} align={isSuccess ? 'center' : undefined} py={isSuccess ? 8 : undefined}>
+      {isSuccess ? (
+        <>
+          <div className="flex items-center justify-center size-12 rounded-full bg-workbench-success-soft text-workbench-success-ink">
+            <IconCheck size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} />
+          </div>
+          <Stack gap={4} align="center">
+            <div className="text-body font-semibold text-nomi-ink">{t('modelSetup.added', { name: resultLabel })}</div>
+            <div className="text-body-sm text-nomi-ink-60">{t('modelSetup.addedHint')}</div>
+          </Stack>
+        </>
+      ) : (
+        <>
+          <div className="text-body font-semibold text-nomi-ink">{t('modelSetup.addFailed')}</div>
+          <div className="text-body-sm text-nomi-ink">{errorReason}</div>
+          {errorHint && <div className="text-body-sm text-nomi-ink-60">{errorHint}</div>}
+        </>
+      )}
+      <Group justify={isSuccess ? 'center' : 'flex-end'} gap={isSuccess ? 8 : undefined} w={isSuccess ? '100%' : undefined} mt={isSuccess ? 4 : undefined}>
+        <DesignButton size="xs" variant="subtle" onClick={onReset}>
+          {t(isSuccess ? 'modelSetup.addAnother' : 'modelSetup.retryEdit')}
+        </DesignButton>
+        <DesignButton size="xs" variant={isSuccess ? 'filled' : undefined} onClick={onClose}>
+          {t(isSuccess ? 'modelSetup.done' : 'modelSetup.close')}
+        </DesignButton>
       </Group>
     </Stack>
   )

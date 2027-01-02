@@ -22,14 +22,6 @@ type Props = {
   onOpenPreview?: () => void
 }
 
-const toneDot: Record<ProductionRunView['tone'], string> = {
-  working: 'bg-nomi-accent',
-  attention: 'bg-nomi-warning',
-  danger: 'bg-workbench-danger',
-  success: 'bg-workbench-success',
-  neutral: 'bg-nomi-ink-30',
-}
-
 const tonePill: Record<ProductionRunView['tone'], string> = {
   working: 'bg-nomi-accent-soft text-nomi-accent',
   attention: 'bg-nomi-warning/20 text-nomi-warning',
@@ -155,7 +147,6 @@ export function ProductionRunTaskCard({
     >
       <div className={cn('flex items-center gap-2')}>
         <span className={cn('inline-flex min-w-0 items-center gap-1.5 text-micro text-nomi-ink-60')}>
-          <span className={cn('size-1.5 shrink-0 rounded-full', toneDot[view.tone])} aria-hidden />
           <span className={cn('truncate font-medium text-nomi-ink-80')}>
             {t('generationCommon.production.runPanel.origin', { host: hostLabel })}
           </span>
@@ -169,7 +160,7 @@ export function ProductionRunTaskCard({
             tonePill[view.tone],
           )}
         >
-          {view.group === 'running' ? <NomiLoadingMark size={10} /> : null}
+          {view.group === 'running' ? <NomiLoadingMark size={10} decorative /> : null}
           {t(`taskCenter.groups.${view.group}`)}
         </span>
       </div>

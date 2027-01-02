@@ -17,7 +17,7 @@ import {
   IconSortDescending2,
   IconTrash,
 } from '../../../vendor/tablerIcons'
-import { DesignButton, DesignEmptyState, DesignSearchInput } from '../../../design'
+import { DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { NOMI_BROWSER_ASSET_TABS, type NomiBrowserAsset, type NomiBrowserAssetTab } from '../assets/browserAssetData'
 import { BrowserAssetFilterPopover, BrowserAssetTile } from './BrowserAssetPopoverParts'
@@ -274,7 +274,11 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
                       asset.status === 'error' ? 'border-workbench-danger/30 bg-nomi-ink-05/60' : 'border-nomi-ink-10 bg-nomi-ink-05/60',
                     )}
                   >
-                    <span className={cn('block h-1.5 w-1.5 shrink-0 rounded-pill', asset.status === 'error' ? 'bg-workbench-danger' : 'animate-pulse bg-nomi-accent')} aria-hidden="true" />
+                    {asset.status === 'error' ? (
+                      <span className="block h-1.5 w-1.5 shrink-0 rounded-pill bg-workbench-danger" aria-hidden="true" />
+                    ) : (
+                      <NomiLoadingMark size={11} decorative />
+                    )}
                     <span className="min-w-0 flex-1 truncate">
                       <span className="block truncate text-caption font-medium text-nomi-ink-80">{asset.title}</span>
                       <span className={cn('block truncate text-micro', asset.status === 'error' ? 'text-workbench-danger' : 'text-nomi-ink-40')}>

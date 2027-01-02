@@ -674,7 +674,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
 }
 
 const SECTION_ICONS: Record<TaskCenterGroup, React.ReactNode> = {
-  running: <NomiLoadingMark size={ICON_TIERS.corner.size} />,
+  running: <NomiLoadingMark size={ICON_TIERS.corner.size} decorative />,
   attention: <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />,
   queued: <IconClock size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />,
   done: <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />,

@@ -14,7 +14,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCamera, IconChevronDown } from '../../../../../../vendor/tablerIcons'
 import { cn } from '../../../../../../utils/cn'
-import { WORKBENCH_BUTTON_PRIMARY_CLASS } from '../../../../../../design'
+import { NomiLoadingMark, WORKBENCH_BUTTON_PRIMARY_CLASS } from '../../../../../../design'
 import { useGenerationCanvasStore } from '../../../../store/generationCanvasStore'
 import { useDirectorStore } from '../../DirectorEditorContext'
 import { DIRECTOR_PREVIEW_META_KEY } from '../../model/directorNodeMeta'
@@ -60,7 +60,7 @@ export function ProduceButton({ control }: { control: ProduceControl }): JSX.Ele
   return (
     <div className="pointer-events-auto inline-flex shrink-0 overflow-hidden rounded-nomi-lg shadow-nomi-md" role="group" aria-label={t('director.view.produce')} data-testid="director-produce" data-state={busy ? 'rendering' : state}>
       <button type="button" className={cn(SEGMENT, 'min-w-0 gap-1.5 whitespace-nowrap px-3 py-2')} disabled={disabled} title={hint} data-testid="director-produce-main" onClick={control.onProduce}>
-        {busy ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-nomi-paper/40 border-t-nomi-paper" aria-hidden="true" /> : null}
+        {busy ? <NomiLoadingMark size={12} decorative /> : null}
         {label}
       </button>
       <Popover

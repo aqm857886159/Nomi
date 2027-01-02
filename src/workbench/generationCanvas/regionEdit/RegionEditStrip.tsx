@@ -88,7 +88,7 @@ function Running({ node, startedAt, reportFeedback }: { node: GenerationCanvasNo
   const elapsed = startedAt === undefined ? '' : formatElapsed(Math.max(0, now - startedAt))
   return (
     <>
-      <Saying icon={<NomiLoadingMark size={I.size} />}>
+      <Saying icon={<NomiLoadingMark size={I.size} decorative />}>
         {t('generationCommon.regionEdit.running')}
         {elapsed ? <span className="tabular-nums text-nomi-ink-60">{elapsed}</span> : null}
       </Saying>
