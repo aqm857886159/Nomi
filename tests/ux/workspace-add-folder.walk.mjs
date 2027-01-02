@@ -259,7 +259,7 @@ try {
   await expectVisible(win.locator('.tiptap:visible').first(), '站 2：文稿编辑器可见')
   await clickOrFail(win.locator('[data-creation-document-switcher]'), '站 2：打开文稿切换菜单')
   await expectVisible(win.getByRole('menuitem', { name: 'Old bookshop storyboard' }), '站 2：老项目分镜「Old bookshop storyboard」仍在')
-  await expectVisible(win.getByRole('menuitem', { name: 'Old bookshop script' }), '站 2：老项目文稿「Old bookshop script」仍在')
+  await expectVisible(win.getByRole('menuitemradio', { name: 'Old bookshop script' }), '站 2：老项目文稿「Old bookshop script」仍在')
   await snap(win, '02b-legacy-opened-content-intact')
   await win.keyboard.press('Escape')
 
