@@ -39,11 +39,6 @@ export function useMediaViewport(url: string | undefined, bounds: () => { left: 
   React.useLayoutEffect(() => (url ? watchMediaVisibility(url, () => { const v = viewport.read(); const c = bounds(); return v.width > 0 && c.left < v.left + v.width && c.left + c.width > v.left }) : undefined), [viewport, url, bounds])
 }
 
-/** 这一段开头滚出了左边、尾巴还在视口里：只有这一段需要 sticky 把字钉在左沿，其余段不挂 sticky 免生合成层。 */
-export function usePinsToViewportLeft(left: number, width: number): boolean {
-  const viewport = React.useContext(TimelineViewportContext)
-  return React.useSyncExternalStore(viewport.subscribe, () => { const { left: x } = viewport.read(); return left < x && left + width > x })
-}
 /** 当前横向滚到哪里（像素）。字幕文字外置避让用来把滚出左沿的长字幕钉在视口左缘。 */
 export function useViewportLeft(): number {
   const viewport = React.useContext(TimelineViewportContext)
