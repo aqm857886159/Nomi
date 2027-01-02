@@ -2127,6 +2127,14 @@
       "reason": "项目素材库：导入、本地化、解码判定、素材声明与引用"
     },
     {
+      "path": "electron/assets/characterLibrary.ts",
+      "reason": "把用户打开的角色包连到当前项目的素材写口。核对四个视图来自同一角色和同一版包，复用本机预览、项目会话与素材导入。"
+    },
+    {
+      "path": "electron/shared/contracts/characterLibrary.ts",
+      "reason": "跨主进程与界面约定一个分镜角色的四种视图、版权说明和导入回执。目录解析与校验交给 Zod。"
+    },
+    {
       "path": "electron/assets/generated*",
       "reason": "项目素材库：导入、本地化、解码判定、素材声明与引用"
     },
@@ -5612,6 +5620,18 @@
     {
       "path": "src/workbench/assets/Asset*",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+    },
+    {
+      "path": "src/workbench/assets/CharacterLibrarySection.tsx",
+      "reason": "素材库角色分类。按一人一组预览并把整组交给当前分镜，卡片、弹窗和按钮复用工作台设计组件。"
+    },
+    {
+      "path": "src/workbench/assets/characterLibraryAnchor.ts",
+      "reason": "角色包身份落到分镜参考。按四图内容区分同名 ID 的版本，已有角色被创作者改过时保留原改动，绑定沿用现有 PlanAnchor。"
+    },
+    {
+      "path": "src/workbench/assets/characterLibraryPlacement.ts",
+      "reason": "将一组项目素材落到仍然打开的那份分镜。沿用项目绑定校验与 editStoryboardPlan 的编辑历史。"
     },
     {
       "path": "src/workbench/assets/Find*",
