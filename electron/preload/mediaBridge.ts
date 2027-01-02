@@ -159,7 +159,7 @@ export const mediaBridge = {
   },
   video: {
     extractFrame: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:video:extract-frame", payload) as Promise<{ url: string }>,
+      ipcRenderer.invoke("nomi:video:extract-frame", payload) as Promise<{ url: string; assetId?: string }>,
     trim: (payload: unknown) =>
       ipcRenderer.invoke("nomi:video:trim", payload) as Promise<{ url: string; assetId?: string; durationSeconds: number }>,
     cancelTrim: (payload: unknown) =>

@@ -263,6 +263,7 @@ body.mp-lock { overflow: hidden; }
 
 /** 广告类目页的搜索和卡片、一条一页的版面。 */
 const promptsOnlyCss = `
+.collection-source a { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
 .prompt-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5) var(--space-4); }
 .prompt-grid + .prompt-grid { margin-top: var(--space-5); }
 .prompt-card { background: none; border: 0; border-radius: 0; overflow: visible; gap: var(--space-2); }

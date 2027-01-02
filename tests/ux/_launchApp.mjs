@@ -37,6 +37,7 @@ import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
 import { registerWalkProcess } from './_walkInstances.mjs'
 import { isIssuedWorld } from '../world/issued.mjs'
 import { installCommandCardGuard } from './_commandCard.mjs'
+import { disposableTrashScope } from './_disposableTrash.mjs'
 
 const require = createRequire(import.meta.url)
 const catalogVersionManifest = require('../../electron/catalog/catalogVersion.json')
@@ -152,6 +153,7 @@ app.once('session-created', (session) => {
  * 只收**绝对路径且文件存在**：相对路径会被 Node 当成包名去 node_modules 里找（MODULE_NOT_FOUND）。
  */
 /** 每个隔离走查默认注入同一份主进程安静仪表；调用方不再决定是否屏外。 */
+const TRASH_GUARD = fileURLToPath(new URL('_walkTrash.cjs', import.meta.url))
 export const QUIET_WALK_MODULE = path.join(path.dirname(fileURLToPath(import.meta.url)), '_quietWalk.cjs')
 export function withQuietWalk(modules) {
   const list = Array.isArray(modules) ? modules : []
@@ -167,8 +169,8 @@ export function withQuietWalk(modules) {
 export function quietElectronSpawn(appArgs, options = {}, platform = process.platform) {
   return {
     command: require('electron'),
-    args: withLinuxNoSandbox(['-r', QUIET_WALK_MODULE, ...appArgs], platform),
-    options: { ...options, env: { ...(options.env ?? process.env), NOMI_WALK_FOREGROUND_OK: '' } },
+    args: withLinuxNoSandbox(['-r', TRASH_GUARD, '-r', QUIET_WALK_MODULE, ...appArgs], platform),
+    options: { ...options, env: { ...(options.env ?? process.env), NOMI_WALK_FOREGROUND_OK: '', NOMI_WALK_TRASH_SCOPE: '' } },
   }
 }
 /** 起的是本仓库的开发构建：和 launchNomiApp 开发版同一套起跑前核对（构建戳、产物、Electron.app 签名）。 */
@@ -534,6 +536,7 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
     // 安静仪表（_quietWalk.cjs）只看这一条决定放不放前台：声明了 foreground 的走查才是 '1'。没声明写空串、不是不写——
     // 跑走查的终端里 export 过它，不写就会被继承下去，没声明的走查也起成前台模式，仪表整个失效。
     NOMI_WALK_FOREGROUND_OK: foreground ? '1' : '',
+    NOMI_WALK_TRASH_SCOPE: '',
     // 助手命令行的家目录 = 这一趟自己的隔离夹，开发机的真家目录读不到（产品侧 `walkShellHome`）。走查里助手读到什么，
     // 什么就会发给模型；以前只隔离了 Nomi 自己的目录，一条 `find ~` 就把真实文件名带出去了。
     ...(shellHomeDir ? { NOMI_WALK_SHELL_HOME: shellHomeDir } : {}),
@@ -906,12 +909,15 @@ export async function launchNomiApp(rawOptions = {}) {
 
   // 主入口之前要加载的模块：开发版拼成 `-r` 对；打包版不认 `-r`，改走调试口（见 requireBeforePackagedMain）。
   const preMainArgs = [
+    ...mainRequireArgs([TRASH_GUARD]),
     ...(options.initialLocalStorage ? prepareLocalStorageSeed(tempRoot, options.initialLocalStorage) : []),
     ...mainRequireArgs(mainRequire),
   ]
   // Assembly tests replace electron.launch and do not have a packaged main entry or inspector.
   // Keep the real packaged injection for every actual launch; only the explicit test hook skips
   // opening a debugger socket that the mock cannot service.
+  if (allowUntrackedProcessForTest && !((process.env.VITEST || process.env.NODE_TEST_CONTEXT) && electron.launch.mock)) throw new Error('A mocked launcher is required')
+  const trashCaller = projectsDir ? firstCallerOutside(fileURLToPath(import.meta.url)) : null
   const packagedPreMain = !isDevElectron && preMainArgs.length && !allowUntrackedProcessForTest
     ? { port: await freeLoopbackPort(), modules: preMainArgs.filter((_, index) => index % 2 === 1) }
     : null
@@ -953,6 +959,8 @@ export async function launchNomiApp(rawOptions = {}) {
     if (logTail.length > 400) logTail.splice(0, logTail.length - 400)
   }
 
+  // 最后写入，不能从父进程或 options.env 继承任何删除许可。
+  launchOptions.env.NOMI_WALK_TRASH_SCOPE = disposableTrashScope(trashCaller, projectsDir, tempRoot)
   const preMainInjection = packagedPreMain ? requireBeforePackagedMain({ ...packagedPreMain, timeout }) : null
   preMainInjection?.catch(() => undefined) // 下面等它；先挂上，免得 App 先起不来时报成未处理的拒绝
 

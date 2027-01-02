@@ -21,15 +21,34 @@ export function variantAllowsMode(variant: Pick<ModelArchetypeVariant, 'allowedM
 
 type Values = Record<string, unknown>;
 
-/** 来自本次画布连线的播放时长，仅供校验。同址的结果互相矛盾时为 null。 */
+/** Measurements belong to the selected asset. Missing evidence never erases a measurement. */
 export type MeasuredReference = { kind: 'video_ref' | 'audio_ref'; seconds: number };
-type DurationIssue = { kind: 'referenceTooShort' | 'referenceTooLong' | 'referenceTotalTooLong'; label: string; seconds: number };
+export type ReferenceDurationEvidence = MeasuredReference | { kind: 'conflict' };
+
+export function mergeReferenceDurations(
+  previous: ReferenceDurationEvidence | undefined,
+  next: ReferenceDurationEvidence | null,
+): ReferenceDurationEvidence | undefined {
+  if (!next) return previous;
+  if (!previous) return next;
+  if (previous.kind === 'conflict' || next.kind === 'conflict'
+      || previous.kind !== next.kind) return { kind: 'conflict' };
+  const seconds = Math.max(previous.seconds, next.seconds);
+  const difference = seconds - Math.min(previous.seconds, next.seconds);
+  // Compare at measurement precision. Retain the larger raw value for the provider's limit.
+  if (difference + Number.EPSILON * seconds >= 0.1) return { kind: 'conflict' };
+  return { kind: previous.kind, seconds };
+}
+
+type DurationIssue =
+  | { kind: 'referenceTooShort' | 'referenceTooLong' | 'referenceTotalTooLong'; label: string; seconds: number }
+  | { kind: 'referenceDurationConflict'; label: string; seconds?: undefined };
 
 /** 只核最终落槽的素材。未知时长不能证明超限，也不能抵消已经超限的部分。 */
 export function referenceDurationIssue(
   mode: ArchetypeMode,
   input: Readonly<Values>,
-  measured: ReadonlyMap<string, MeasuredReference | null>,
+  measured: ReadonlyMap<string, ReferenceDurationEvidence | null>,
 ): DurationIssue | undefined {
   for (const slot of mode.slots) {
     const limits = slot.durationLimits;
@@ -39,6 +58,7 @@ export function referenceDurationIssue(
     let total = 0;
     for (const url of urls) {
       const item = typeof url === 'string' ? measured.get(url) : undefined;
+      if (item?.kind === 'conflict') return { kind: 'referenceDurationConflict', label: slot.label };
       if (!item || item.kind !== slot.kind || !isFiniteNumber(item.seconds) || item.seconds <= 0) continue;
       if (limits.minSeconds !== undefined && item.seconds < limits.minSeconds) {
         return { kind: 'referenceTooShort', label: slot.label, seconds: limits.minSeconds };

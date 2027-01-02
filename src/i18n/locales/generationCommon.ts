@@ -504,6 +504,8 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
+        reasonNamed: '找不到「{{name}}」的原图',
+        ambiguousNamed: '「{{name}}」对应不止一张原图',
         hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
@@ -608,7 +610,7 @@ export const zhGenerationCommon = {
         detail: '这次生成结束时没有带回任何错误信息——这是 Nomi 这侧的缺口，不是你的操作问题。请用这张卡片上的「反馈此问题」把它发给我们，技术详情里是我们目前能拿到的全部线索。',
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
-      generationPriceChanged: '原报价已失效，这一镜没发。请在重试前查看新报价。',
+      generationPriceChanged: '价变了，这一镜没发',
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
       nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
@@ -2301,6 +2303,7 @@ export const zhGenerationCommon = {
     referenceTooShort: '{{media}}至少需要 {{seconds}} 秒，请换一段更长的素材。',
     referenceTooLong: '每段{{media}}不能超过 {{seconds}} 秒，请先裁短。',
     referenceTotalTooLong: '{{media}}合计不能超过 {{seconds}} 秒，请裁短或移除部分素材。',
+    referenceDurationConflict: '{{media}}的时长记录不一致。请重新导入原件后再试。',
     unsupportedNodeKind: '暂不支持「{{kind}}」类型节点的生成',
     upstreamFailed: '上游「{{title}}」本批生成失败,本节点未执行',
     relayFrameFailed: '视频接力抽帧失败',
@@ -2816,6 +2819,8 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
+        reasonNamed: 'Can’t find the original of “{{name}}”',
+        ambiguousNamed: '“{{name}}” matches more than one original',
         hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
@@ -2914,7 +2919,7 @@ export const enGenerationCommon = {
         detail: "This generation ended without carrying back any error information - that is a gap on Nomi's side, not something you did. Use \"Report this problem\" on this card to send it to us; the technical details hold everything we currently have.",
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
-      generationPriceChanged: 'The estimate expired. This shot wasn’t sent. Check the new estimate before retrying.',
+      generationPriceChanged: 'The estimate changed, so this shot wasn’t sent',
       storyboardContentChanged: 'This shot changed, so it was not submitted',
       nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
@@ -4566,6 +4571,7 @@ export const enGenerationCommon = {
     referenceTooShort: '{{media}} must be at least {{seconds}} seconds long. Choose a longer clip.',
     referenceTooLong: '{{media}} exceeds {{seconds}} seconds. Trim the clip before submitting.',
     referenceTotalTooLong: '{{media}} exceeds {{seconds}} seconds in total. Trim or remove some clips.',
+    referenceDurationConflict: 'The saved durations for {{media}} disagree. Re-import the original and try again.',
     unsupportedNodeKind: 'Generation isn\'t supported for "{{kind}}" nodes yet',
     upstreamFailed: 'Upstream "{{title}}" failed in this batch, so this node was not run',
     relayFrameFailed: 'Couldn\'t extract the last frame for video relay',

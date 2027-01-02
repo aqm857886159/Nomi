@@ -27,6 +27,16 @@ export const zhCN = {
   vendorNames: { volcengine: '火山方舟', modelscope: '魔搭社区', metaso: '秘塔 AI' },
   /** 开源合集在官网上的叫法：沿用 App 提示词来源里的名字；英文页把带中文的几个换成英文名。 */
   collectionLabels: { 'imgedify-gpt4o': 'GPT-4o 图像' },
+  /** 开源合集一句话说清能做什么（/prompts 合集卡）。 */
+  collectionIntro: {
+    'evolink-gpt-image-2': '电商主图、产品海报与 9 格广告分镜。',
+    'youmind-nano-banana-pro': '人像写真、产品信息图与封面插画。',
+    'imgedify-gpt4o': '3D 角色卡、品牌周边与风格转绘。',
+    'seedance-2': 'Seedance 2.0 视频提示词（在 Nomi 内在线浏览）。',
+    'freestylefly-gpt-image-2': 'GPT Image 2 生图与改图提示词（在 Nomi 内在线浏览）。',
+    'picotrex-nano-banana': 'Nano Banana 图像提示词（在 Nomi 内在线浏览）。',
+    'learnprompt-seedance': 'Seedance 视频提示词（在 Nomi 内在线浏览）。',
+  },
   models: {
     /** 卡片上那一句用途的句式；填什么由 model-use.mjs 从能力字段决定。 */
     use: {
@@ -220,6 +230,7 @@ export const zhCN = {
     title: (label, count) => `${count} 条 ${label.replaceAll(' ', '\u00a0')} 提示词`,
     metaTitle: (label, count) => `${label} 提示词合集：${count} 条｜Nomi 提示词库`,
     metaDescription: (label, count, license) => `开源的 ${label} 提示词合集中，Nomi 自带的 ${count} 条，逐条列出原文与出处（${license}）。在 Nomi 的提示词库里可以直接浏览和套用。`,
+    samplesAt: '样图在原仓库：',
     lede: '这里只列出 Nomi 自带的部分。完整合集见原仓库。',
     upstream: '原仓库',
   },

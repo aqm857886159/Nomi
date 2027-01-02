@@ -1,7 +1,16 @@
-// 只读快照里已有的产物与历史，画布和外部写入按同一个 URL 判定是否为同一份参考。
+// 画布参考只读产物与历史，素材编号把原件和派生预览关联在一起。
 import { isLocalizableAssetValue } from '../../catalog/assetValueScheme'
+import { encodeMention, hasMentions, parsePromptSegments } from '../storyboard/promptMentions'
 
-type ReferenceResult = { id?: string; type?: string; url?: unknown; providerUrl?: unknown; thumbnailUrl?: unknown }
+type ReferenceResult = {
+  id?: string
+  type?: string
+  assetId?: string
+  assetRefId?: string
+  url?: unknown
+  providerUrl?: unknown
+  thumbnailUrl?: unknown
+}
 export type ResultSource = { result?: ReferenceResult | null; history?: readonly ReferenceResult[] }
 
 /**
@@ -50,4 +59,199 @@ export function findNodeResultUrl(nodesById: ReadonlyMap<string, ResultSource>, 
     return resultUrl(result)
   }
   return resultUrl(node.result) || resultUrl(history?.[0])
+}
+
+declare const referenceAssetId: unique symbol
+export type ReferenceAssetId = string & { readonly [referenceAssetId]: true }
+
+type AssetNode = ResultSource & { id: string }
+export type ReferenceAssetIndex = Readonly<{
+  identify: (address: string) => ReferenceAssetId | undefined
+  original: (id: ReferenceAssetId) => string | undefined
+  isPreview: (address: string) => boolean
+  isAmbiguous: (address: string) => boolean
+  /** 这张卡现在显示的是哪一张图。 */
+  ofNode: (node: AssetNode) => ReferenceAssetId | undefined
+  /** 素材编号换成这张图在画布上唯一的那个编号。 */
+  canonical: (id: ReferenceAssetId) => ReferenceAssetId
+}>
+
+const referenceAssetsByGraph = new WeakMap<readonly AssetNode[], ReferenceAssetIndex>()
+
+export const storedReferenceAssetId = (assetId: string): ReferenceAssetId => ('asset:' + assetId) as ReferenceAssetId
+
+function resultAssetId(nodeId: string, result: ReferenceResult): ReferenceAssetId | undefined {
+  if (result.assetId) return storedReferenceAssetId(result.assetId)
+  if (result.assetRefId) return ('asset-ref:' + result.assetRefId) as ReferenceAssetId
+  if (result.id) return ('result:' + JSON.stringify([nodeId, result.id])) as ReferenceAssetId
+}
+
+function nodeReferenceAssetId(node: AssetNode): ReferenceAssetId | undefined {
+  const result = resultUrl(node.result) ? node.result : node.history?.[0]
+  return result ? resultAssetId(node.id, result) : undefined
+}
+
+/** Existing asset IDs own original addresses. Result IDs cover older canvas records. */
+export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAssetIndex {
+  const cached = referenceAssetsByGraph.get(nodes)
+  if (cached) return cached
+  const idsByAddress = new Map<string, ReferenceAssetId | null>()
+  const originalById = new Map<ReferenceAssetId, string>()
+  const previews = new Set<string>()
+  const knownOriginals = new Set<string>()
+  const records: Array<{ result: ReferenceResult; id?: ReferenceAssetId; source: string; provider: string; preview: string }> = []
+
+  for (const node of nodes) {
+    for (const result of [node.result, ...(node.history ?? [])]) {
+      if (!result) continue
+      const source = asUrl(result.url)
+      const provider = asUrl(result.providerUrl)
+      const preview = asUrl(result.thumbnailUrl)
+      const original = [source, provider].find(address => address && !isCanvasPreviewAddress(address))
+      const id = resultAssetId(node.id, result)
+
+      records.push({ result, id, source, provider, preview })
+      if (preview && preview !== original) previews.add(preview)
+      if (original) knownOriginals.add(original)
+      if (!id) continue
+      const prior = originalById.get(id)
+      if (original && (!prior || (original.startsWith('nomi-local:') && !prior.startsWith('nomi-local:')))) {
+        originalById.set(id, original)
+      }
+    }
+  }
+  const canonical = samePictures(originalById, records)
+
+  const addAlias = (address: string, own: ReferenceAssetId) => {
+    const id = canonical(own)
+    if (!address) return
+    const previous = idsByAddress.get(address)
+    idsByAddress.set(address, previous === undefined || previous === id ? id : null)
+  }
+
+  for (const { result, id, source, provider, preview } of records) {
+    if (!id) continue
+    addAlias(source, id)
+    addAlias(provider, id)
+    // A poster can't acquire the identity of a video or an audio asset.
+    if (result.type !== 'video' && result.type !== 'audio') addAlias(preview, id)
+  }
+
+  /** 缩小视图地址和它的文件地址是同一张图：画布没单独记过那一种写法，就按文件地址认。 */
+  const recordedForm = (address: string): string => {
+    const url = address.trim()
+    return idsByAddress.has(url) ? url : withoutCanvasView(url)
+  }
+
+  const identify = (address: string): ReferenceAssetId | undefined => {
+    const url = recordedForm(address)
+    const recorded = idsByAddress.get(url)
+    if (recorded !== undefined) return recorded ?? undefined
+    // 画布记着它旁边那张原图（来路是画布自己的记录）→ 这个地址就是那张图的小图。
+    const beside = originalBesidePreview(url, knownOriginals)
+    return beside === undefined ? undefined : idsByAddress.get(beside) ?? undefined
+  }
+
+  const index: ReferenceAssetIndex = {
+    identify,
+    original: id => originalById.get(canonical(id)),
+    canonical,
+    ofNode: node => {
+      const id = nodeReferenceAssetId(node)
+      return id && canonical(id)
+    },
+    isAmbiguous: address => idsByAddress.get(recordedForm(address)) === null,
+    isPreview: address => {
+      const url = address.trim()
+      return isCanvasPreviewAddress(url) || (previews.has(url) && !knownOriginals.has(url))
+    },
+  }
+  referenceAssetsByGraph.set(nodes, index)
+  return index
+}
+
+/**
+ * 同一张图只给一个编号：同一份本机文件是一张；手上只有网址的，同一个网址是一张（供应商也只会拿到一样的两份），
+ * 本机文件登记的来源网址对得上就归到那份文件。两份不同的本机文件登记着同一个网址时认不出是哪份，只有网址的不归它们。
+ */
+function samePictures(
+  originalById: ReadonlyMap<ReferenceAssetId, string>,
+  records: ReadonlyArray<{ id?: ReferenceAssetId; source: string; provider: string }>,
+): (id: ReferenceAssetId) => ReferenceAssetId {
+  const holder = new Map<string, ReferenceAssetId>()
+  for (const [id, original] of originalById) if (!holder.has(original)) holder.set(original, id)
+  const fromFile = new Map<string, ReferenceAssetId | null>()
+  for (const { id, source, provider } of records) {
+    const local = id && originalById.get(id)
+    if (!local?.startsWith('nomi-local:')) continue
+    const file = holder.get(local)!
+    for (const web of [source, provider]) {
+      if (!web || web.startsWith('nomi-local:')) continue
+      const claimed = fromFile.get(web)
+      fromFile.set(web, claimed === undefined || claimed === file ? file : null)
+    }
+  }
+  return id => {
+    const original = originalById.get(id)
+    return original === undefined ? id : fromFile.get(original) ?? holder.get(original) ?? id
+  }
+}
+
+const withoutExtension = (path: string): string => path.replace(/\.[^./]+$/, '')
+
+/**
+ * 小图名字指向的那张原图（不带扩展名的地址）：`X.preview.jpg` → `X`；老项目放在 `.preview/` 夹里的 → 上一层同名。
+ * 认小图和找原图都只问这一处。不是这两种名字 → undefined。
+ */
+function previewStem(url: string): string | undefined {
+  const path = url.trim().replace(/[?#].*$/, '')
+  const old = path.includes('/.preview/')
+  const beside = old ? path.replace('/.preview/', '/') : path
+  const named = /^(.*\/[^/]+)\.preview\.[^./]+$/i.exec(beside)?.[1]
+  return named ?? (old ? withoutExtension(beside) : undefined)
+}
+
+/** 画布缩小视图的查询串：还是那个文件，只是显示时缩小，发出去读的就是原文件。 */
+export const CANVAS_PREVIEW_QUERY = '?canvas-preview'
+
+/** 缩小视图的地址换成文件地址：两种写法是同一张图。 */
+export const withoutCanvasView = (url: string): string =>
+  url.startsWith('nomi-local:') && url.endsWith(CANVAS_PREVIEW_QUERY) ? url.slice(0, -CANVAS_PREVIEW_QUERY.length) : url
+
+/** 本机项目里派生出来的小图。网上的地址不看名字：别人的 `product.preview.jpg` 就是一张正经图。 */
+export function isCanvasPreviewAddress(url: string): boolean {
+  return url.startsWith('nomi-local:') && previewStem(url) !== undefined
+}
+
+/** 我们的小图就放在原图旁边：同主机同路径、名字对得上的原图恰好一张才认。 */
+export function originalBesidePreview(preview: string, originals: Iterable<string>): string | undefined {
+  const stem = previewStem(preview)
+  if (stem === undefined) return undefined
+  const beside = new Set<string>()
+  for (const original of originals) {
+    if (previewStem(original) === undefined && withoutExtension(original.replace(/[?#].*$/, '')) === stem) beside.add(original)
+  }
+  return beside.size === 1 ? [...beside][0] : undefined
+}
+
+/** A read projection can keep displaying an orphan preview. */
+export function originalReferenceAddress(assets: ReferenceAssetIndex, address: string): string {
+  const id = assets.identify(address)
+  return (id && assets.original(id)) ?? address
+}
+
+export function mapReferenceMentions(prompt: string, addressOf: (address: string) => string): string {
+  if (!hasMentions(prompt)) return prompt
+  let changed = false
+  const resolved = parsePromptSegments(prompt).map(segment => {
+    if (segment.type !== 'mention') return segment.value
+    const address = addressOf(segment.url)
+    changed ||= address !== segment.url
+    return encodeMention(address)
+  }).join('')
+  return changed ? resolved : prompt
+}
+
+export function resolveReferenceMentions(prompt: string, assets: ReferenceAssetIndex): string {
+  return mapReferenceMentions(prompt, address => originalReferenceAddress(assets, address))
 }

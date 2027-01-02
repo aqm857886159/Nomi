@@ -31,4 +31,15 @@ describe('引用块的名字', () => {
     const infos = resolveReferenceInfos({ nodeId: 't', references: [{ url: 'http://x/p.png', kind: 'image' }], nodes: [source], edges: [], library: null, fallbackName: () => '参考图' })
     expect(infos.get('http://x/p.png')).toMatchObject({ name: '陈默 · 特写.jpg', chipName: '陈默 · 特写' })
   })
+
+  it('词里记着小图地址、参考栏是原图：还是那一张，叫同一个名字，不编「·2」', () => {
+    const result = { id: 'r', type: 'image', url: 'nomi-local://p/a/A.png', thumbnailUrl: 'nomi-local://p/a/A.preview.jpg', createdAt: 1 }
+    const source = { id: 's', kind: 'image', title: '', result } as unknown as GenerationCanvasNode
+    const infos = resolveReferenceInfos({
+      nodeId: 't', nodes: [source], edges: [], library: null, fallbackName: () => '参考图',
+      references: [{ url: result.url, kind: 'image' }, { url: result.thumbnailUrl, kind: 'image' }],
+    })
+    expect(infos.get(result.url)?.chipName).toBe('A')
+    expect(infos.get(result.thumbnailUrl)?.chipName).toBe('A')
+  })
 })

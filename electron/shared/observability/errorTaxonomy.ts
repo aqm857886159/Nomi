@@ -204,8 +204,16 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       return local(outboundCode, facts.refusalParams)
     case 'submission-unknown':
       return local(outboundCode, isMissingTaskId(raw) ? { noTaskId: '1' } : undefined)
-    case 'asset-invalid':
-      return local('asset-invalid')
+    case 'asset-invalid': {
+      const { ref, name, node, ambiguous } = facts.refusalParams
+      if (!ref || !name) return local('asset-invalid')
+      // 只说是哪一张；怎么办是那颗「去掉这张」键，不写操作说明。
+      return {
+        ...local('asset-invalid'),
+        reason: { key: keyOf('asset-invalid', ambiguous === 'true' ? 'ambiguousNamed' : 'reasonNamed'), params: { ref, name, node: node ?? '' } },
+        hint: { text: '' },
+      }
+    }
     case 'model-config':
     case 'reference-not-in-use':
     case 'aspect-ratio-unsupported':
