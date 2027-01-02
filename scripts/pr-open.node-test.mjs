@@ -18,16 +18,19 @@ const FIVE_LINE_BODY = [
 const isolated = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:gh_.*|github_token)$/i.test(key)))
 
 /** 先后都记在一本里：`order` 是谁先谁后，`calls` 只留 gh 的。 */
-const splitCalls = (all) => ({ order: all.map((call) => (call[0] === 'pr' ? `gh pr ${call[1]}` : call[0])), calls: all.filter((call) => call[0] !== '整套检查') })
+const splitCalls = (all) => ({ order: all.map((call) => (call[0] === 'pr' ? `gh pr ${call[1]}` : call[0])), calls: all.filter((call) => !['整套检查', 'git push'].includes(call[0])) })
 
 function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
   const cwd = makeTempDir('pr-open-')
+  const bare = makeTempDir('pr-open-bare-')
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
   const commit = () => {
     git('add', '-A')
     git('-c', 'user.name=Test', '-c', 'user.email=fixture@example.com', 'commit', '-qm', 'fixture')
   }
+  execFileSync('git', ['init', '--bare', '-q'], { cwd: bare })
   git('init', '-q')
+  git('remote', 'add', 'origin', bare)
   git('checkout', '-q', '-b', 'fix/637-fixture')
   fs.mkdirSync(path.dirname(path.join(cwd, ROUTING_FILE)), { recursive: true })
   fs.copyFileSync(path.resolve(import.meta.dirname, '..', ROUTING_FILE), path.join(cwd, ROUTING_FILE))
@@ -46,16 +49,26 @@ process.exitCode = Number(process.env.FULL_EXIT || 0)
   fs.writeFileSync(path.join(cwd, changedRel), content)
   commit()
   const headSha = git('rev-parse', 'HEAD').trim()
+  git('push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/fix/637-fixture')
+  fs.writeFileSync(
+    path.join(cwd, '.git/hooks/pre-push'),
+    `#!/usr/bin/env sh\nset -e\nROOT="$(git rev-parse --show-toplevel)"\nexec env NOMI_GIT_HOOK_DISPATCH=pre-push "${process.execPath.replaceAll('\\', '/')}" "$ROOT/scripts/pre-push-contracts.mjs" "$@"\n`,
+    { mode: 0o755 },
+  )
   // 「谁在改同样的文件」看的请求清单刚取过，测试不连网
   fs.writeFileSync(path.join(cwd, '.git/nomi-open-work.json'), JSON.stringify({ at: Date.now(), prs: [] }))
 
   const calls = path.join(cwd, 'calls')
   const preload = path.join(cwd, 'use fake gh.cjs')
   fs.writeFileSync(preload, `
-const cp = require('node:child_process'), exec = cp.execFileSync
+const cp = require('node:child_process'), fs = require('node:fs'), exec = cp.execFileSync, spawn = cp.spawnSync
 cp.execFileSync = (bin, args, options) => bin === 'gh'
   ? exec(process.execPath, [require.resolve('./fake gh.cjs'), ...args], options)
   : exec(bin, args, options)
+cp.spawnSync = (bin, args, options) => {
+  if (bin === 'git' && args?.[0] === 'push') fs.appendFileSync(process.env.GH_CALLS, JSON.stringify(['git push', ...args.slice(1)]) + '\\n')
+  return spawn(bin, args, options)
+}
 require('node:module').syncBuiltinESMExports()
 `)
   fs.writeFileSync(path.join(cwd, 'fake gh.cjs'), `
@@ -128,6 +141,11 @@ if (args[0] === 'pr' && args[1] === 'create') {
     }
   }
   run.git = git
+  run.headSha = headSha
+  run.bareRef = (name = 'fix/637-fixture') => {
+    try { return execFileSync('git', ['--git-dir', bare, 'rev-parse', `refs/heads/${name}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null }
+  }
+  run.dropRemote = (name = 'fix/637-fixture') => execFileSync('git', ['--git-dir', bare, 'update-ref', '-d', `refs/heads/${name}`])
   // 另一条在途分支，从主线起，改了这个文件；做完回到自己的分支。
   run.elsewhere = (name, file) => {
     const mine = git('rev-parse', '--abbrev-ref', 'HEAD').trim()
@@ -253,4 +271,34 @@ test('pr:open 新开请求要分支名带单号；改已有请求不查', () => 
   }
   assert.equal(run(FIVE_LINE_BODY, ['edit', '2134']).status, 0)
   assert.equal(run(FIVE_LINE_BODY, ['create', '--draft', '--head', 'someone:fix/637-name']).status, 0)
+})
+
+test('pr:open 新分支没推过时自己推上去，经 pre-push 钩子只跑一遍整套再开请求', () => {
+  const run = fixture()
+  run.dropRemote()
+  assert.equal(run.bareRef(), null)
+  const created = run(FIVE_LINE_BODY, ['create', '--title', '更新说明'])
+  assert.equal(created.status, 0, created.output)
+  assert.deepEqual(created.order, ['git push', '整套检查', 'gh pr create'])
+  assert.equal(run.bareRef(), run.headSha)
+  assert.equal(created.calls.length, 1)
+})
+
+test('pr:open 新分支整套红了：没推上远端也没开请求', () => {
+  const run = fixture()
+  run.dropRemote()
+  const red = run(FIVE_LINE_BODY, ['create', '--title', '更新说明'], { full: 1 })
+  assert.equal(red.status, 1, red.output)
+  assert.deepEqual(red.order, ['git push', '整套检查'])
+  assert.equal(run.bareRef(), null)
+  assert.deepEqual(red.calls, [])
+})
+
+test('pr:open 远端已经是这个提交：整套跑一次、不推、开一次', () => {
+  const run = fixture()
+  assert.equal(run.bareRef(), run.headSha)
+  const created = run(FIVE_LINE_BODY, ['create', '--title', '更新说明'])
+  assert.equal(created.status, 0, created.output)
+  assert.deepEqual(created.order, ['整套检查', 'gh pr create'])
+  assert.equal(created.calls.length, 1)
 })
