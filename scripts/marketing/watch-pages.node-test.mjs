@@ -20,9 +20,12 @@ test('Bilingual video routes, player sources, captions and structured data agree
       en: ['storyboard-table', 112, 1280, 720, 6, 51, '00:00.250'],
     },
     'nudge-over': ['storyboard-table', 89, 720, 1280, 4, 20],
+    'first-cut': {
+      'zh-CN': ['agent-breakdown', 133, 1920, 1080, 8, 21, '00:00.000', '02:09.333'],
+    },
   }
   // 清单里第一项是看片总页，这条只核单片页。
-  for (const page of watchPages().slice(1)) for (const locale of ['zh-CN', 'en']) {
+  for (const page of watchPages().slice(1)) for (const locale of Object.keys(page.output)) {
     const html = page.render(locale, shared)
     const route = routeFromOutputPath(page.output[locale])
     const url = shared.siteUrl + route
@@ -76,7 +79,8 @@ test('Bilingual video routes, player sources, captions and structured data agree
     const poster = new URL(video.thumbnailUrl).pathname
     assert.ok(html.includes('src="' + src + '"'))
     assert.ok(html.includes('poster="' + poster + '"'))
-    const vttPath = breakdown ? '/assets/video/watch/' + slug + (locale === 'en' ? '-en' : '-zh') + '.vtt' : src.slice(0, -4) + '.vtt'
+    const row = lessons.find(entry => entry.slug === slug)
+    const vttPath = row.video ? '/assets/video/watch/' + slug + (locale === 'en' ? '-en' : '-zh') + '.vtt' : src.slice(0, -4) + '.vtt'
     assert.ok(html.includes('src="' + vttPath + '" srclang="' + locale + '"'))
     const vtt = captions.get('marketing' + vttPath)
     assert.ok(vtt.startsWith('WEBVTT\n\n' + first + ' --> '))
@@ -107,18 +111,24 @@ test('Bilingual video routes, player sources, captions and structured data agree
       assert.ok(html.includes('two fixed black dot eyes') || html.includes('Two fixed black dot eyes'))
     }
   }
-  assert.equal(routes.size, 2 * Object.keys(mediaSpec).length)
+  const expectedRoutes = Object.values(mediaSpec).reduce((sum, spec) => sum + (Array.isArray(spec) ? 2 : Object.keys(spec).length), 0)
+  assert.equal(routes.size, expectedRoutes)
   assert.equal(captions.size, routes.size)
 })
 
 
 test('Lesson navigation lists only translated languages and points to an existing model page', () => {
   for (const page of watchPages()) {
-    assert.deepEqual(Object.keys(page.output), ['zh-CN', 'en'])
+    const isSingleZh = page.output['zh-CN']?.endsWith('/watch/first-cut.html')
+    assert.deepEqual(Object.keys(page.output), isSingleZh ? ['zh-CN'] : ['zh-CN', 'en'])
     for (const locale of Object.keys(page.output)) {
       const html = page.render(locale, shared)
       assert.equal(/href="[^"]*\/ja\/watch\//.test(html), false)
-      if (page.output.en.endsWith('ai-unboxing.html')) {
+      if (isSingleZh) {
+        assert.equal(html.includes('/en/watch/first-cut'), false)
+        assert.ok(html.includes('href="/en/watch"'))
+      }
+      if (page.output.en?.endsWith('ai-unboxing.html')) {
         const prefix = locale === 'en' ? '/en' : ''
         assert.ok(html.includes('href="' + prefix + '/models/minimax-h3"'))
         for (const frame of [0, 24, 48]) {
@@ -195,7 +205,7 @@ test('Editing lessons reject a bad caption, a displaced chapter and a missing tr
 
 
 test('The pack page loads nothing until play and keeps the large raw pack out of the first screen', () => {
-  const page = watchPages().find((row) => row.output.en.endsWith('nudge-over.html'))
+  const page = watchPages().find((row) => row.output.en?.endsWith('nudge-over.html'))
   for (const locale of ['zh-CN', 'en']) {
     const html = page.render(locale, shared)
     assert.ok(html.includes('preload="none"'))
