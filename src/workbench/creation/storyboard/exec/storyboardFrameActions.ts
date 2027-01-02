@@ -1,27 +1,23 @@
 import { hasOpeningGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
-import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
-import { shotFrameClientId, type PlanCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
+import { shotFrameClientId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
-import { readQueuedSendState } from '../../../generationCanvas/runner/queueJump'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationConfirmationGuards } from '../../../generationCanvas/runner/generationRunController'
 import type { GenerationRunOutcome } from '../../../generationCanvas/runner/generationRunOutcome'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
-import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
+import { applyStoryboardCreate, syncFrameNodeWithPlan } from './storyboardNodeWriteBack'
 import { findShotFrameNode, requireLandedFrameId } from './storyboardNodeBinding'
-import { projectFrameForGeneration } from './storyboardProjection'
+import { shotParameterIssue } from './storyboardProjection'
 import {
+  assertRowParameters,
   canvasState,
   includedOpeningFrame,
   lazyModelEntryIndex,
-  liveModelEntryIndex,
   rowMadeWith,
+  rowParameterIssue,
   rowUnsendable,
   shotFrameArgs,
   shotFrameDraft,
   shotRowId,
-  storyboardModelDefaults,
   type RowDraft,
 } from './storyboardRowDrafts'
 import { storyboardBatchNeeds, type StoryboardBatchSelection } from './storyboardBatchSelection'
@@ -30,52 +26,13 @@ import { settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 import { projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import i18n from '../../../../i18n'
+import { needsReferenceText } from '../shotPresentation'
 import type { RowActionContext } from './storyboardRowActions'
 import type { deriveStoryboardBatch, StoryboardRowRuntime } from './storyboardRowStatus'
-
-type CreateNodesResult = { createdNodeIds?: string[]; clientIdToNodeId?: Record<string, string> }
-
-async function applyFrameCreate(
-  args: PlanCreateNodesArgs,
-  gesture?: CanvasGestureContext,
-  assertCurrent?: () => Promise<void>,
-): Promise<Record<string, string>> {
-  await assertCurrent?.()
-  if (gesture?.canWrite && !gesture.canWrite()) throw new Error('Canvas changed before storyboard frame landing')
-  const result = (await applyCanvasToolCall('create_canvas_nodes', args, gesture, gesture?.canWrite, undefined, undefined, assertCurrent)) as CreateNodesResult
-  return result?.clientIdToNodeId ?? {}
-}
 
 function frameConfirmationGuards(ctx: RowActionContext): GenerationConfirmationGuards {
   const initiator = ctx.gesture ? (ctx.gesture.source === 'user' ? 'user' as const : 'agent' as const) : ctx.initiator
   return ctx.assertCurrent ? { assertCurrent: ctx.assertCurrent, assertAuthorCurrent: ctx.assertAuthorCurrent, initiator } : { initiator }
-}
-
-function isFrameNodeActive(node: GenerationCanvasNode): boolean {
-  // 排队时他改过内容（同意已收回）的不算忙：分镜行的「生成」要照常发得出去。
-  const queuedState = readQueuedSendState(node.id)
-  return node.status === 'queued' || node.status === 'running'
-    || useGenerationQueueStore.getState().entries.some((entry) => entry.nodeId === node.id && isUnsettledQueueEntry(entry) && !(queuedState === 'send' && entry.state === 'queued'))
-}
-
-async function syncFrameNodeWithPlan(
-  ctx: RowActionContext,
-  shot: PlanShot,
-  frameId: string,
-  node: GenerationCanvasNode,
-): Promise<void> {
-  const { image } = await storyboardModelDefaults()
-  const entries = await liveModelEntryIndex()
-  if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard frame update')
-  await ctx.assertCurrent?.()
-  const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
-  if (!current || isFrameNodeActive(current)) return
-  const patch = projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, image, canvasState().nodes)
-  const write = () => {
-    useGenerationCanvasStore.getState().updateNode(node.id, patch, { origin: 'storyboard-projection' })
-  }
-  if (ctx.gesture) withCanvasGestureContext(ctx.gesture, write)
-  else write()
 }
 
 /**
@@ -89,10 +46,12 @@ export async function generateShotFrame(
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return 'nothing-to-run'
   const existing = findShotFrameNode(canvasState().nodes, ctx.designId, shot, frameId)
+  const args = await shotFrameArgs(ctx, shot, frameId)
+  const draft = await shotFrameDraft(ctx, shot, frameId, args, lazyModelEntryIndex())
+  if (!draft) return 'nothing-to-run'
+  assertRowParameters([draft])
   if (!existing) {
-    const args = await shotFrameArgs(ctx, shot, frameId)
-    const draft = args && await shotFrameDraft(ctx, shot, frameId, args, lazyModelEntryIndex())
-    if (!args || !draft) return 'nothing-to-run'
+    if (!args) return 'nothing-to-run'
     const clientId = shotFrameClientId(shot, frameId)
     return confirmAndRunNode(draft.node.id, {
       ...frameConfirmationGuards(ctx),
@@ -101,14 +60,14 @@ export async function generateShotFrame(
         price: draft.price,
         graph: draft.graph,
         materialize: async () => {
-          const clientIdToNodeId = await applyFrameCreate(args, ctx.gesture, ctx.assertCurrent)
+          const clientIdToNodeId = await applyStoryboardCreate(args, ctx.gesture, ctx.assertCurrent)
           return requireLandedFrameId(canvasState().nodes, ctx.designId, shot, frameId, clientIdToNodeId[clientId])
         },
       },
     })
   }
   await ctx.assertCurrent?.()
-  await syncFrameNodeWithPlan(ctx, shot, frameId, existing)
+  await syncFrameNodeWithPlan(ctx, shot, frameId, existing, true)
   await ctx.assertCurrent?.()
   if (hasUsableResult(existing)) {
     return regenerateNodeInPlace(existing.id, frameConfirmationGuards(ctx))
@@ -134,20 +93,24 @@ export function rowsNeedingOpeningFrame(
 export async function materializeOpeningFrameOnly(
   ctx: RowActionContext,
   row: StoryboardRowRuntime,
+  check?: { readEntries: ReturnType<typeof lazyModelEntryIndex>; skip: (issue?: string) => boolean },
 ): Promise<string | null> {
   const { shot } = row
   const opening = includedOpeningFrame(row)
   if (!opening) return null
   const existing = findShotFrameNode(canvasState().nodes, ctx.designId, shot, opening.id)
+  if (hasUsableResult(existing)) return existing?.id ?? null
+  const args = existing ? null : await shotFrameArgs(ctx, shot, opening.id)
+  if (check) {
+    const draft = await shotFrameDraft(ctx, shot, opening.id, args, check.readEntries)
+    if (!draft || check.skip(draft.parameterIssue)) return null
+  }
   if (existing) {
-    if (!hasUsableResult(existing)) {
-      await syncFrameNodeWithPlan(ctx, shot, opening.id, existing)
-    }
+    await syncFrameNodeWithPlan(ctx, shot, opening.id, existing, Boolean(check))
     return existing.id
   }
-  const args = await shotFrameArgs(ctx, shot, opening.id)
   if (!args) return null
-  const clientIdToNodeId = await applyFrameCreate(args, ctx.gesture, ctx.assertCurrent)
+  const clientIdToNodeId = await applyStoryboardCreate(args, ctx.gesture, ctx.assertCurrent)
   return requireLandedFrameId(canvasState().nodes, ctx.designId, shot, opening.id, clientIdToNodeId[shotFrameClientId(shot, opening.id)])
 }
 
@@ -218,12 +181,12 @@ export async function buildStoryboardBatchPlanRows(
   firstFramesOnly = false,
 ): Promise<PlanRow[]> {
   const { first, needsOf } = await storyboardBatchNeeds(ctx, selection, firstFramesOnly)
-  const row = async (id: string, label: string, group: string, cards: readonly { rowId: string; name: string }[]): Promise<PlanRow> => {
+  const row = async (id: string, label: string, group: string, cards: readonly { rowId: string; name: string }[], issue?: string): Promise<PlanRow> => {
     const own = drafts.get(id) ?? []
-    const unsendable = project ? await rowUnsendable(own, project.binding) : undefined
+    const unsendable = (project ? await rowUnsendable(own, project.binding) : undefined) ?? rowParameterIssue(own) ?? issue
     if (unsendable) return { id, label, checked: false, disabled: true, group, detail: unsendable }
     const detail = await rowMadeWith(own)
-    const needs = cards.map(({ rowId, name }) => ({ rowId, missing: i18n.t('storyboardEditor.batch.needsReference', { name }) }))
+    const needs = cards.map(({ rowId, name }) => ({ rowId, missing: needsReferenceText(name) }))
     return { id, label, checked: true, group, ...(detail ? { detail } : {}), ...(needs.length ? { needs } : {}) }
   }
   return settlePlanRows(await Promise.all([
@@ -233,6 +196,7 @@ export async function buildStoryboardBatchPlanRows(
       i18n.t('storyboardEditor.batch.shotLabel', { index: runtime.shot.index, text: projectPromptForDisplay(runtime.shot.prompt, []).trim() || runtime.shot.shotKind }),
       i18n.t('storyboardEditor.batch.groupShots', { count: selection.rows.length }),
       await needsOf(runtime),
+      firstFramesOnly || drafts.get(shotRowId(runtime.shot))?.length ? undefined : shotParameterIssue(ctx.plan, runtime.shot, runtime.mode, runtime.exec.node),
     )),
   ]))
 }

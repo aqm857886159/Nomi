@@ -14,10 +14,11 @@ export NODE_USE_ENV_PROXY=1
 clean() { state=$(git status --porcelain) && [ -z "$state" ] || fail "无法确认工作区干净，先检查本地改动"; }
 clean
 git merge-base --is-ancestor HEAD origin/main || echo "提醒：这一版还不在主线上。它上线以后，谁再从主线发，会把它盖掉"
-# check:site 先生成文档、页面和站点地图再核对，并且不改写入库素材。独立演示在这里补打包。
-{ pnpm run check:site &&
+# ci:site 先生成文档、页面和站点地图再核对，并且不改写入库素材。独立演示在这里补打包。
+{ pnpm run ci:site &&
   pnpm run build:site-demo && node scripts/check-site-live-demos.mjs --built; } > "$L/查" 2>&1 ||
   fail "查站没过，详见 $L/查"
+node scripts/site/no-pending.mjs || fail "页面里还有待拍的静帧或占位框，未上线"
 clean
 
 # 生成带预览地址的临时配置；定时字段在后文按需改写。

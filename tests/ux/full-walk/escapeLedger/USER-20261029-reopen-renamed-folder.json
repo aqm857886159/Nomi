@@ -22,7 +22,7 @@
     "docs/engineering/concept-owners/project.location.json",
     "electron/projects/projectLocation.characterization.test.ts",
     "electron/projects/projectLocation.matrix.test.ts",
-    "electron/projects/projectLocation.oldUser.test.ts",
+    "electron/projects/projectLocation.oldUser.structure.test.ts",
     "tests/ux/project-location-owner.walk.mjs",
     "没实测：Windows 资源管理器里改名后重开，盘符和大小写由 path.win32 推导测试覆盖。"
   ],

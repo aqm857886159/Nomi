@@ -67,6 +67,13 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       return () => ipcRenderer.removeListener("nomi:window:zoom-shortcut", listener);
     },
   },
+  // 打不开之后换方式打开的那一次：项目库顶上那一条读它（事实在主进程 `telemetry/sessionExit`）。
+  startupRescue: {
+    get: (): Promise<{ offerLogs: boolean } | null> => ipcRenderer.invoke("nomi:startup-rescue:get"),
+    dismiss: () => ipcRenderer.invoke("nomi:startup-rescue:dismiss"),
+    logsAsked: () => ipcRenderer.invoke("nomi:startup-rescue:logs-asked"),
+    reopenNormally: (): Promise<{ ok: boolean }> => ipcRenderer.invoke("nomi:startup-rescue:reopen-normally"),
+  },
   // 渲染层 → 主进程日志的唯一通道。渲染层只经 src/desktop/rendererLog.ts 调它；形状校验、脱敏、限流在主进程。
   log: {
     report: (entry: unknown) => ipcRenderer.send("nomi:log:renderer", entry),
@@ -182,6 +189,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     // Keep the envelope as ordinary data across contextBridge; renderer unwraps it once.
     save: (...args: [projectId: string, command: ProjectSaveCommand]) =>
       ipcRenderer.invoke("nomi:projects:save-async", ...args),
+    saveCopy: (projectId: string, name: string, payload: unknown) => ipcRenderer.invoke("nomi:projects:save-copy", projectId, name, payload),
     applyCanvasNodePatch: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) =>
       ipcRenderer.invoke("nomi:projects:apply-canvas-node-patch", input),
     delete: (projectId: string, intent: ProjectDeleteIntent) => ipcRenderer.invoke("nomi:projects:delete", projectId, intent),

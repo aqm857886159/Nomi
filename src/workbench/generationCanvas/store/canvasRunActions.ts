@@ -3,6 +3,8 @@ import { dismissedFailure, landedRecord, nodeProgressChangesRecovery, nodeRunOut
 import { makeRoomForGrownResult, markResultLanded } from './makeRoomForGrownResult'
 import { createRunId } from './canvasIds'
 import { bumpPersistRevision } from './canvasGuards'
+import { writtenRecord, type NodeWriteback } from './nodeWriteback'
+import { resolveAspectUpdates } from './resolveInsertionPosition'
 import { getRunDurationSeconds, mergeRunRecord } from './runRecordHelpers'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import type { CanvasRunActions, CanvasSliceCreator } from './canvasStoreTypes'
@@ -16,8 +18,24 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
     const node = get().nodes.find((candidate) => candidate.id === nodeId)
     if (node) emitCanvasGesture([{ type: 'canvas.node.run-updated', payload: { node, ...(landed ? { landed } : {}) } }], { source: 'runtime' })
   }
+  // 后台写回：不开撤销步；记下它改了哪几项，撤销 / 重做和出图落地一样叠回。
+  const writeBack = (nodeId: string, { patch: asked, screenOnly }: NodeWriteback) => {
+    const before = get().nodes.find((candidate) => candidate.id === nodeId)
+    if (!before) return
+    const patch = asked.meta ? resolveAspectUpdates(get().nodes, [{ nodeId, patch: asked }])[0].patch : asked
+    set((state) => {
+      const node = state.nodes.find((candidate) => candidate.id === nodeId)
+      if (!node) return
+      Object.assign(node, patch)
+      if (!screenOnly) bumpPersistRevision(state)
+    })
+    const after = get().nodes.find((candidate) => candidate.id === nodeId)
+    if (after && !screenOnly) emitRunUpdated(nodeId, writtenRecord(before, after))
+    if (patch.meta) makeRoomForGrownResult(set, get, before)
+  }
   // 一次运行的结局（结果 / 定稿之外）都从这一个口进：按自己的运行记录号收账，显示从记录算（nodeRunOutcome）。
   const applyRunOutcome: CanvasRunActions['applyRunOutcome'] = (nodeId, outcome) => {
+    if (outcome.kind === 'writeback') return writeBack(nodeId, outcome)
     let durable = false
     let landed: LandedNodeOutcome | undefined
     set((state) => {

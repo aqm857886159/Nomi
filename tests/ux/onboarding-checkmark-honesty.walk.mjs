@@ -177,7 +177,7 @@ try {
   const pointer = panel.locator('[data-agent-pointer="apimart"]')
   await expectVisible(pointer, 'F6 创作区也提示接入')
   await expect(pointer.locator('[data-agent-pointer-action="apimart"]')).toHaveText(
-    uiText('zh-CN', 'onboardingProviders.entries.agentPointerTitle'),
+    uiText('zh-CN', 'onboardingProviders.entries.connectModel'),
   )
 
   // F5 接入提示在发送前就有。发送后必须另有本次用户气泡，且仍给出中文引导。

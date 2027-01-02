@@ -139,3 +139,41 @@ describe('时间轴有几行', () => {
     expect(useWorkbenchStore.getState().timelineLanding).toBeNull()
   })
 })
+
+it('只有定格才显示缩短动作，点一次合拢后一镜，撤销恢复停格', () => {
+  const store = useWorkbenchStore.getState
+  const action = () => host.querySelector<HTMLButtonElement>('[data-shorten-hold]')
+  const video = () => store().timeline.tracks.find(track => track.id === 'videoTrack')!.clips
+  const take = (durationSeconds: number) => act(() => store().setTimelineClipTake('shot', {
+    id: 'take', type: 'video', url: 'nomi-local://new', durationSeconds, createdAt: 1,
+  }))
+  const next = { ...video()[0], id: 'next', sourceNodeId: 'other' }
+  act(() => { store().commitTimelineBatch([{ kind: 'place', clips: [{ clip: next, startFrame: 90 }] }]) })
+  // 差 2 帧（不到 0.1 秒）不出字也不出按钮；差 3 帧起出。
+  take(88 / 30)
+  expect(action()).toBeNull()
+  take(87 / 30)
+  expect(action()).not.toBeNull()
+  take(1)
+  expect(action()).not.toBeNull()
+  act(() => action()!.click())
+  expect(video()).toMatchObject([{ frameCount: 30, endFrame: 30, offsetEndFrame: 0 }, { startFrame: 30, endFrame: 120 }])
+  expect(action()).toBeNull()
+  act(() => store().undoTimeline())
+  expect(video()).toMatchObject([{ frameCount: 30, endFrame: 90 }, { startFrame: 90, endFrame: 180 }])
+  expect(action()).not.toBeNull()
+})
+
+describe('快捷键帮助的问号', () => {
+  it('在输入框里打问号不弹帮助；焦点不在输入框时照旧弹', () => {
+    const panel = host.querySelector('[data-shortcut-surface]')!
+    const ask = (target: Element) => act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true, cancelable: true })) })
+    // 不声明宿主在前台，时间轴什么键都不接，下面第一条就恒真。
+    host.setAttribute('data-workspace-input-active', 'true')
+    const words = panel.appendChild(document.createElement('textarea'))
+    ask(words)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    ask(panel)
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  })
+})

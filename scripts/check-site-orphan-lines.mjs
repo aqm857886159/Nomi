@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { isListedOnly, probeCutTables, probeOrphanLines, probeSplitWords, UNBALANCED_TEXT_SELECTOR } from './lib/orphanLineProbe.mjs'
 import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
+import { isStandalonePage } from './marketing/html-scan.mjs'
 import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -34,7 +35,7 @@ export function listSitePages(siteDir) {
         if (entry.name === 'files' && /^skills\/[^/]+$/.test(path.relative(siteDir, dir).split(path.sep).join('/'))) continue
         walk(full)
       }
-      else if (entry.name.endsWith('.html')) out.push('/' + path.relative(siteDir, full).split(path.sep).join('/'))
+      else if (entry.name.endsWith('.html') && !isStandalonePage(`marketing/${path.relative(siteDir, full).split(path.sep).join('/')}`)) out.push('/' + path.relative(siteDir, full).split(path.sep).join('/'))
     }
   }
   walk(siteDir)

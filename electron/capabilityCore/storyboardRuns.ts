@@ -9,6 +9,7 @@ import { generationTaskReference } from "../shared/agentCapabilities/taskReferen
 import type { GenerationHandOver } from "../shared/contracts/productionRunTypes";
 import { productionJobOpenAs } from "../shared/productionJobOpenAs";
 import { hasUnresolvedShotSubmission, isUnsubmittedJobStatus, jobEndedBeforeAcceptance, latestJobForShot, queuedForProvider } from "../shared/productionShotJobs";
+import { isProductionJobDone } from "../shared/productionShotPhase";
 import { generationStopOf, storyboardCardIdentity, STORYBOARD_CARDS_OP, type StoppedShot, type StoryboardCard, type StoryboardCardsReply } from "../shared/storyboardRunFacts";
 import { consentedDraft } from "./canvasShotRunApi";
 import { handleReadOperation } from "./generationGateProjections";
@@ -43,7 +44,7 @@ function canvasRunStanding(run: ProductionRun): Standing {
   if (openAs === "in_flight") return "running";
   // 批准了、正要交出去的那一下：停不住，按撤不回说。
   if (isUnsubmittedJobStatus(job.status)) return run.status === "cancelled" ? "unsent" : "running";
-  return run.status === "completed" || job.status === "ready" || job.status === "adopted" ? "done" : "ended";
+  return run.status === "completed" || isProductionJobDone(job.status) ? "done" : "ended";
 }
 
 type Generation = Readonly<{ runId?: string; run?: ProductionRun; nodeId: string; shot: StoppedShot; standing: Standing }>;

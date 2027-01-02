@@ -1,5 +1,5 @@
 import { resolveVisualTracksWithUnderlay } from '../../../electron/shared/timeline/transitionRules'
-import { isContinuousClipSplit } from '../player/timelinePlayback'
+import { isContinuousClipSplit, movingEndFrame } from '../player/timelinePlayback'
 import { collectRenderableTransitionEdges, createTimelineLayerReader, type ResolvedTimelineTransition, type VisualLayer } from '../timeline/timelineTransition'
 import { backdropRow, pictureRows, pictureStack, type TimelineClip, type TimelineState } from '../timeline/timelineTypes'
 
@@ -71,7 +71,7 @@ export function createPreviewVideoStagePlanner(timeline: TimelineState, missingF
   return function plan(playheadFrame: number, playing: boolean): PreviewVideoStagePlan {
     const layers = layersAt(playheadFrame)
     // 播放头跟着主行那段在放的视频走；主行这会儿没有视频，才轮到别的行。
-    const moving = layers.filter(({ trackId, clip }) => clip.type === 'video' && rows.some(row => row.trackId === trackId))
+    const moving = layers.filter(({ trackId, clip }) => clip.type === 'video' && playheadFrame < movingEndFrame(clip) && rows.some(row => row.trackId === trackId))
     const clock = (moving.find(({ trackId }) => trackId === main?.id) ?? moving[0])?.clip.id
     const planned = rows.map(({ trackId, over, entries, segmentEnds, byId }): PreviewStageRow => {
       const layer = layers.find(item => item.trackId === trackId)
@@ -83,7 +83,7 @@ export function createPreviewVideoStagePlanner(timeline: TimelineState, missingF
         slots.push(standby(from, Math.max(from.clip.startFrame, from.clip.endFrame - 1), videoStageOverlay(transition).outgoing))
       }
       const activeSlot: PreviewVideoSlot | null = active ? {
-        ...active, stageRole: 'visible', playing, bindMediaClock: active.clip.id === clock, playheadFrame,
+        ...active, stageRole: 'visible', playing: playing && playheadFrame < movingEndFrame(active.clip), bindMediaClock: active.clip.id === clock, playheadFrame,
         opacity: over && transition ? transition.incomingOpacity : 1,
       } : null
       if (activeSlot) slots.push(activeSlot)

@@ -32,7 +32,7 @@ const SIZE: ModelParameterControl = {
   key: "size",
   label: "比例",
   type: "select",
-  options: opt(["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"]),
+  options: opt(["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]),
   defaultValue: "adaptive",
 };
 
@@ -83,14 +83,14 @@ export const WAN_3_0_APIMART_ARCHETYPE: ModelArchetype = {
     { url: "https://api.apimart.ai/api/pricing/model?model=wan3.0-video", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "Per-second pricing for 480P, 720P and 1080P." },
     {
       url: "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
-      checkedAt: "2026-12-06",
+      checkedAt: "2026-12-31",
       vendorKey: "apimart",
       covers:
         "POST /v1/videos/generations 扁平 body，model 固定 wan3.0-video（单 id，模式靠 generation_type 区分）；" +
         "generation_type frame|reference（不传则上游自动判断，本档案按模式钉死）；" +
         "首/尾帧走 image_with_roles [{url,role}]，role 取 first_frame|last_frame|reference_image；" +
         "参考族 image_urls 最多 10 + video_urls 最多 5 + audio_urls 最多 5（视频/音频每段 1-15s、合计 ≤15s）；" +
-        "比例字段名是 size（aspect_ratio 仅别名）adaptive|16:9|4:3|1:1|3:4|9:16 默认 adaptive；" +
+        "比例字段名是 size（aspect_ratio 仅别名）adaptive|21:9|16:9|4:3|1:1|3:4|9:16 默认 adaptive；" +
         "resolution 480P|720P|1080P 默认 1080P；duration [2,30] 或 -1 默认 5；audio 默认 true；" +
         "watermark 默认 false；nsfw_check 默认 false；seed [0,2147483647]；" +
         "响应 data[0].task_id，两族素材禁止混用；" +

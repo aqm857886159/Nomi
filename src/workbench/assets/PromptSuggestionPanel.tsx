@@ -13,7 +13,8 @@ import { CanvasMentionFooter, MentionContent, MentionUpload } from './AssetMenti
 import { mentionLabel, type MentionSuggestionItem } from './mentionSuggestionItem'
 import { selectAssetMention } from './AssetMentionSuggestion'
 import type { PromptEditorProps } from './PromptEditor'
-import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
+import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
+import { isImeComposing } from '../../design/textEntry'
 
 const GROUP_LABEL_KEY: Record<MentionSuggestionItem['group'], string> = {
   current: 'assetLibrary.mentionGroupCurrent',
@@ -186,7 +187,7 @@ export function PromptMentionPicker({ search, upload, onSelect }: {
   const [query, change] = React.useState('')
   const list = React.useRef<SuggestionKeys>(null)
   const onKeyDown: React.KeyboardEventHandler<HTMLInputElement> = event => {
-    if (isPromptCompositionKey(event.nativeEvent)) { event.stopPropagation(); return }
+    if (isImeComposing(event)) { event.stopPropagation(); return }
     if (!['Enter', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
     event.stopPropagation()
     event.preventDefault()
@@ -255,7 +256,9 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
   const { setPositionReference } = refs
   React.useLayoutEffect(() => { setPositionReference(reference) }, [reference, setPositionReference])
   const { getFloatingProps } = useFloatingOutsideDismiss({
-    open: true, reference: editor.view.dom, floating: refs.floating, onDismiss: () => dismissSuggestion(editor),
+    open: true, reference: editor.view.dom,
+    // 开列表的钮自己管开合：按下它不算「点在外面」，不然先收掉又被点开。
+    isInside: target => target instanceof Element && Boolean(target.closest('[data-v4-control="skill"]')), floating: refs.floating, onDismiss: () => dismissSuggestion(editor),
   })
   const canvas = slashMenu?.host === 'canvas' ? slashMenu : null
   const rows = char === '/' ? canvas?.rows(query) ?? [] :

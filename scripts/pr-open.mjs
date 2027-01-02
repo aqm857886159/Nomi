@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { mergeBase } from './lib/baseRevision.mjs'
 import { PR_BODY_TEMPLATE } from './lib/prBodyBlockers.mjs'
 import { execGhWriteSync } from './lib/transientRetry.mjs'
 import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
@@ -64,6 +65,9 @@ async function open(argv) {
       }),
     },
   })
+  // 单号只靠分支名认得回来（公开正文不写单号），所以新开时就要带上。
+  const branch = operation === 'create' && (values.head?.replace(/^[^:]*:/, '') ?? execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim())
+  if (branch && !/(?:^|\/)[1-9]\d{0,3}-/.test(branch)) throw new Error(`分支名 ${branch} 里「/」后面没有紧跟单号，没开请求。改成「类别/单号-短名」（例如 fix/637-短名）：git branch -m <新名>，推上去再开；还没有单就先开一张单。`)
   const file = values['body-file']
   if (!file || file === '-' || tokens.filter((t) => t.name === 'body-file').length !== 1) throw new Error('需要一份 --body-file <路径>')
   const body = readFileSync(file, 'utf8')
@@ -78,6 +82,11 @@ async function open(argv) {
     PR_JUDGEMENT_CREATED_AT: new Date().toISOString(),
     ...(values.title ? { NOMI_PR_TITLE: values.title } : {}),
   }
+  if (values.base !== undefined) {
+    const target = `refs/remotes/origin/${values.base}`
+    execFileSync('git', ['check-ref-format', target])
+    env.PR_JUDGEMENT_BASE_REF = mergeBase(process.cwd(), localHeadSha ?? 'HEAD', target)
+  }
   // 开和改都只按推送档拦（密钥、本机路径、假运行号、缺老项目证据、明确不通过）。改的时候合并档照跑、照印还差什么，
   // 但不拦：「通过」要对着新头写，新头要先推，推送又看页面上的旧正文，这里再拦就三样互相等。真合并时云端「PR Body」检查会再核。
   const check = stage => {
@@ -86,6 +95,15 @@ async function open(argv) {
     return result.status
   }
   if (check('push') !== 0) throw new Error('本地判据未通过，未调用 gh。请改完草稿重试。')
+  // 没开请求时第一次推只查缩减版；这一开云端就按正式的全跑，所以先在本机跑整套（2026-12-30 起云端 Contracts 红的 41 轮里 27 轮红在这一版）。
+  if (localHeadSha !== null) {
+    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+    // 整套检查里有拿临时仓跑判据的测试：指着本仓提交的两项不能带进去（01-01 改判据的分支因此开不了请求）。
+    const gateEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !['PR_JUDGEMENT_HEAD_REF', 'PR_JUDGEMENT_REPO_ROOT'].includes(key)))
+    const full = spawnSync(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], { cwd: root, env: gateEnv, stdio: ['ignore', 'inherit', 'inherit'] })
+    if (full.error) throw full.error
+    if (full.status !== 0) throw new Error('本机整套检查没过，没开请求。照上面点名的改完、推上去，再开。')
+  }
   if (operation === 'edit' && check('merge') !== 0) console.log('[pr:open] 上面是合并前还差的，这次正文照样改上去。')
   if (readFileSync(file, 'utf8') !== body) throw new Error('校验期间草稿已变更，请重试。')
   const args = ['pr', operation]

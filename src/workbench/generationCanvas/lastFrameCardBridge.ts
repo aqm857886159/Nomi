@@ -16,10 +16,10 @@ const awaitsCard = (entry: GenerationNodeResult): boolean =>
 function markLanded(node: GenerationCanvasNode, videoUrl: string, cardId: string): void {
   const mark = (entry: GenerationNodeResult): GenerationNodeResult =>
     entry.url === videoUrl && entry.lastFrame ? { ...entry, lastFrame: { ...entry.lastFrame, cardId } } : entry
-  useGenerationCanvasStore.getState().updateNode(node.id, {
+  useGenerationCanvasStore.getState().applyRunOutcome(node.id, { kind: 'writeback', patch: {
     ...(node.result ? { result: mark(node.result) } : {}),
     ...(node.history ? { history: node.history.map(mark) } : {}),
-  }, { history: false, origin: 'runtime' })
+  } })
 }
 
 export function landPendingLastFrameCards(): void {

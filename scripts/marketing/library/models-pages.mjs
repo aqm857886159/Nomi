@@ -9,14 +9,19 @@ import {
   MODEL_PRICE_CHECKED,
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
-import { escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
-import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
+import { apiVendors, sortedResolutions, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
+import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
+import { modelCovers } from './model-covers.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
+import { launchCard, renderLaunchPage } from './launch-page.mjs'
+import { launchStatus, loadModelSince, modelLaunches } from './launches.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
+import { hasSound, modelUse } from './model-use.mjs'
 import {
   extractMarkdownSections,
   formatHeroLede,
@@ -28,6 +33,8 @@ import {
   renderPromptsSection,
 } from './model-detail-sections.mjs'
 import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
+import { creatorGuide, guideFaqs } from './creator-guide.mjs'
+import { guideCss } from './creator-guide-style.mjs'
 import { phonebarJs } from './phonebar.mjs'
 import { libraryCss, modelCss } from './styles.mjs'
 import { selectWorksForLocale } from './works.mjs'
@@ -56,14 +63,7 @@ export function modelMetaDescription(model, editorial, locale) {
   return text
 }
 
-const normalizeResolution = (value) => String(value).trim().replace(/^(\d+)\s*[pP]$/, '$1p').replace(/^(\d+)\s*[kK]$/, '$1K')
-const resolutionRank = (value) => {
-  const progressive = /^(\d+)p$/.exec(value)
-  if (progressive) return Number(progressive[1])
-  const k = /^(\d+(?:\.\d+)?)K$/.exec(value)
-  return k ? Number(k[1]) * 1000 : 0
-}
-const resolutionsOf = (model) => [...new Set(model.facts.resolutions.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+const resolutionsOf = (model) => sortedResolutions(model.facts.resolutions)
 
 const durationValues = (duration, copy) => {
   if (duration?.min != null && duration?.max != null) return [copy.model.seconds(duration.min, duration.max)]
@@ -90,14 +90,10 @@ export function specRows(model, locale) {
     .map((kind) => (facts.references[kind] == null ? copy.slots[kind] : `${copy.slots[kind]} ${facts.references[kind]}`))
   if (refs.length) out.push([rows.refs, refs])
   const vendors = apiVendors(model, locale)
-  const orderedVendors = [
-    ...vendors.filter((v) => v.key === 'apimart'),
-    ...vendors.filter((v) => v.key !== 'apimart'),
-  ]
   let durations
   if (facts.durationByVendor) {
     const groups = new Map()
-    for (const vendor of orderedVendors) {
+    for (const vendor of vendors) {
       const dur = facts.durationByVendor[vendor.key]
       if (!dur) continue
       const sig = JSON.stringify(dur)
@@ -122,10 +118,10 @@ export function specRows(model, locale) {
   let resolutions
   if (facts.resolutionsByVendor) {
     const groups = new Map()
-    for (const vendor of orderedVendors) {
+    for (const vendor of vendors) {
       const list = facts.resolutionsByVendor[vendor.key]
       if (!list?.length) continue
-      const sorted = [...new Set(list.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+      const sorted = sortedResolutions(list)
       const sig = JSON.stringify(sorted)
       if (!groups.has(sig)) groups.set(sig, { names: [], sorted })
       groups.get(sig).names.push(vendor.name)
@@ -146,19 +142,42 @@ export function specRows(model, locale) {
   return out
 }
 
-function modelCard(model, locale, detailLocale) {
+/** 这个模型任一接入能出的每一个整秒数：搜「15秒」要能搜到 4–15 秒的那些。 */
+function secondsOf(model) {
+  const facts = model.facts
+  const out = new Set(Object.values(facts.fixedDurationByVendor ?? {}).map(Number))
+  for (const duration of [facts.durationSeconds, ...Object.values(facts.durationByVendor ?? {})]) {
+    if (!duration) continue
+    for (const option of duration.options ?? []) out.add(Number(option))
+    if (duration.min != null && duration.max != null) for (let second = Math.ceil(duration.min); second <= duration.max; second += 1) out.add(second)
+  }
+  return [...out].filter(Number.isFinite).sort((left, right) => left - right)
+}
+
+function modelCard(model, locale, detailLocale, art, guide) {
   const copy = copyFor(locale)
   const editorial = modelEditorial(model.slug, detailLocale)
-  const facts = model.facts
   const duration = formatDurationRangeText(model, locale)
-  const summary = [duration, resolutionsOf(model).at(-1), facts.audio ? copy.model.audioShort : null].filter(Boolean).join(' · ')
+  const summary = [duration, resolutionsOf(model).at(-1), hasSound(model) ? copy.model.audioShort : null].filter(Boolean).join(' · ')
+  const title = editorial?.name ?? model.label
+  const vendorNames = apiVendors(model, locale).map((vendor) => vendor.name)
+  const unit = locale === 'en' ? 's' : '秒'
+  const use = modelUse(model, locale).text
+  // 版本共用同一页。带上用户在价格表看到的版本名，排除同表里的其它模型。
+  const aliases = guide ? [
+    model.slug, model.label.replaceAll(' ', ''), model.label.replaceAll(' ', '-'),
+    ...guide.compare.filter((row) => row.slug === model.slug).map((row) => row.version?.[locale]),
+  ] : []
   return {
-    title: editorial?.name ?? model.label,
-    // 日文详情暂时指向英文，列表保留唯一的日文简介。
-    body: locale === 'ja' ? copy.models.headlines[model.slug] : editorial?.maker ?? null,
+    title,
+    media: art ? { ...art, alt: art.alt[locale] ?? art.alt.en } : null,
+    kind: model.kind,
+    find: [title, model.label, ...aliases, editorial?.maker, ...vendorNames, ...intentLabels(model, locale), copy.models.sections[model.kind], use, summary, ...secondsOf(model).map((second) => `${second}${unit}`)]
+      .filter(Boolean).join(' ').toLowerCase(),
+    maker: editorial?.maker ?? null,
     chips: intentLabels(model, locale),
     // A provider name is one label. Wrap between providers, never inside a name.
-    meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
+    meta: [summary, `${copy.models.vendorsLabel} ${vendorNames.map((name) => name.replaceAll(' ', '\u00a0')).join(' · ')}`, art?.credit].filter(Boolean).join('\n'),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
   }
@@ -169,29 +188,46 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const copy = copyFor(locale)
   const models = publicModels(data)
   const detailLocale = locale === 'ja' ? 'en' : locale
+  const { standalone: launches, guides } = modelLaunches()
+  const covers = modelCovers(launches, models, locale)
   const byKind = KIND_ORDER.map((kind) => ({ kind, items: models.filter((model) => model.kind === kind) })).filter((group) => group.items.length)
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
-  const sections = byKind.map(({ kind, items }) => `<section class="block" id="${kind}" aria-labelledby="${kind}-title">
+  const finder = copy.models.finder
+  const picks = [{ id: '', label: finder.all, count: models.length }, ...byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length }))]
+  const cards = byKind.flatMap(({ items }) => items).map((model) =>
+    modelCard(model, locale, detailLocale, covers[model.slug], locale === detailLocale ? guides.get(model.slug) : undefined))
+  const modelSince = loadModelSince()
+  const launchSection = launches.length ? `<section class="block" id="new" aria-labelledby="new-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="${kind}-title">${escapeText(copy.models.sections[kind])}</h2></div>
-    ${renderCardGrid(items.map((model) => modelCard(model, locale, detailLocale)))}
+    <div class="section-head"><h2 id="new-title">${{ 'zh-CN': '刚上架', en: 'Just launched', ja: '新着' }[locale]}</h2></div>
+    ${renderCardGrid(launches.map((launch) => launchCard(launch, launchStatus(launch.slug, data, modelSince), locale)))}
   </div>
-</section>`).join('\n')
+</section>` : ''
   const main = [
     renderLibraryHero({
       titleLead: copy.models.titleLead(models.length),
       titleEmphasis: copy.models.titleEmphasis,
+      liveCount: models.length,
       lede: copy.models.lede,
-      anchors: byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length })),
       actions: [
         { label: copy.models.compareCta, href: libraryPaths.compare },
       ],
       crumbs,
       locale,
+      after: `<form class="finder" data-finder role="search">
+      ${renderFinder({ search: finder.search, picks, picksLabel: finder.label, anchors: true })}
+    </form>`,
     }),
-    sections,
+    launchSection,
+    // 一条清单不分节：有自家画面的卡自成一组排最前，其余是字卡另起一组，两种卡不同行；组内按视频、图片、音频。
+    `<section class="block finder-results" aria-label="${escapeAttr(copy.models.name)}">
+  <div class="wrap">
+    ${[true, false].map((pictured) => renderCardGrid(cards.filter((card) => Boolean(card.media) === pictured), { halves: false })).join('\n    ')}
+    ${renderFinderEmpty(finder)}
+  </div>
+</section>`,
     renderDownloadBand(locale),
   ].join('\n')
   const itemList = {
@@ -215,19 +251,18 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
     graph: [itemList],
   }, runtimeFacts)
-  return renderDocument({ locale, pageKey: 'models', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.models) })
+  return renderDocument({ locale, pageKey: 'models', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.models), extraScripts: [FINDER_JS] })
 }
 
 export function renderModelDetail(locale, runtimeFacts, data, model, options = {}) {
   const { worksDir, clipsDir, pricingMap = MODEL_PRICING_BY_SLUG, metasoPricingMap = METASO_PRICING_BY_SLUG } = options
   const isZh = locale === 'zh-CN'
-  const content = contentByLocale[locale]
   const copy = copyFor(locale)
+  const { guide } = options
   const editorial = modelEditorial(model.slug, locale)
   if (!editorial) throw new Error(`没有介绍的模型不出详情页：${model.slug}`)
 
   const name = editorial.name ?? model.label
-  const path = localizedPath(locale, libraryPaths.model(model.slug))
   const crumbs = [
     { name: copy.crumbHome, path: '/' },
     { name: copy.models.name, path: libraryPaths.models },
@@ -236,16 +271,17 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   ]
 
   const worksSelection = selectWorksForLocale(model.slug, locale, worksDir, clipsDir)
+  if (guide) {
+    const faqs = guideFaqs(editorial.faqs, model.facts, locale)
+    const { main, citations } = creatorGuide({ guide, model, locale, name, crumbs, editorial, faqs, worksSelection, data, modelName })
+    return modelDocument({ locale, runtimeFacts, model, editorial: { ...editorial, faqs }, name, crumbs, main, citations, css: modelCss() + guideCss, extraScripts: [worksWallClientJs()] })
+  }
   const resolvedEvaluations = resolveModelEvaluations(editorial.evaluation, model.slug, { locale, worksDir })
   const mdSections = extractMarkdownSections(editorial.body)
   const { html: articleHtml } = renderMarkdown(editorial.body)
 
   const heroStats = pickHeroStats(model, resolvedEvaluations, locale, pricingMap, resolutionsOf)
   const hasHeroPrice = heroStats.some((s) => s.isPrice)
-  const vendors = apiVendors(model, locale)
-  const hasApimart = model.vendors.some((v) => v.key === 'apimart')
-  const keyLabel = hasApimart ? 'APIMart Key' : `${vendors[0]?.name ?? 'API'} Key`
-
   const works = renderWorksZone(worksSelection, locale)
   const worksWallHtml = works.html
   const scoresHtml = renderScoresSection({
@@ -334,7 +370,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     editorial,
     resolvedEvaluations,
     worksSelection,
-    keyLabel,
     runtimeFacts,
     locale,
     pricingMap, metasoPricingMap,
@@ -344,6 +379,13 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
   const extraScripts = [phonebarJs(), ...(works.mode === 'none' ? [] : [worksWallClientJs()])]
 
+  return modelDocument({ locale, runtimeFacts, model, editorial, name, crumbs, main, css: modelCss(), extraScripts })
+}
+
+function modelDocument({ locale, runtimeFacts, model, editorial, name, crumbs, main, css, extraScripts, citations = [] }) {
+  const content = contentByLocale[locale]
+  const copy = copyFor(locale)
+  const path = localizedPath(locale, libraryPaths.model(model.slug))
   const canonical = `${runtimeFacts.siteUrl}${path}`
   const article = {
     '@type': 'TechArticle',
@@ -355,7 +397,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     mainEntityOfPage: { '@id': canonical },
     about: { '@type': 'Thing', name },
     author: { '@id': `${runtimeFacts.siteUrl}/#organization` },
-    citation: editorial.sources.map((source) => source.url),
+    citation: [...editorial.sources.map((source) => source.url), ...citations],
   }
   const faqEntity = editorial.faqs?.length
     ? [{
@@ -383,7 +425,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     pageKey: 'models',
     runtimeFacts,
     metadata,
-    css: modelCss(),
+    css,
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(model.slug)),
     extraScripts,
@@ -392,15 +434,20 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
 /** 所有模型页：库首页 + 对比选型中心 + 写了介绍的模型（中英两份介绍都要有，缺一种语言就不出，免得 hreflang 指空）。 */
 export function modelPages(data) {
+  const { standalone, guides } = modelLaunches()
   const withEditorial = publicModels(data).filter((model) => modelEditorial(model.slug, 'zh-CN') && modelEditorial(model.slug, 'en'))
   return [
+    ...standalone.map((launch) => ({
+      render: (locale, facts) => renderLaunchPage(locale, facts, data, launch),
+      output: { 'zh-CN': `marketing/models/${launch.slug}.html`, en: `marketing/en/models/${launch.slug}.html` },
+    })),
     { render: (locale, facts) => renderModelIndex(locale, facts, data), output: { 'zh-CN': 'marketing/models.html', en: 'marketing/en/models.html' } },
     {
       render: (locale, facts) => renderModelComparePage(locale, facts, data, { modelName, apiVendors, resolutionsOf, durationValues }),
       output: { 'zh-CN': 'marketing/models/compare.html', en: 'marketing/en/models/compare.html' },
     },
     ...withEditorial.map((model) => ({
-      render: (locale, facts) => renderModelDetail(locale, facts, data, model),
+      render: (locale, facts) => renderModelDetail(locale, facts, data, model, { guide: guides.get(model.slug) }),
       output: { 'zh-CN': `marketing/models/${model.slug}.html`, en: `marketing/en/models/${model.slug}.html` },
     })),
   ]

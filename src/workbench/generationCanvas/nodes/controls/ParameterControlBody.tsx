@@ -23,6 +23,7 @@ import {
   controlInitialValue,
   controlValueToString,
   dropdownFallbackChange,
+  missingOriginalAudio,
   isAutoTierValue,
   isParameterControl,
   optionLabel,
@@ -38,6 +39,7 @@ import {
   type ParameterOptionPurpose,
 } from '../parameterOptionPresentation'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
+import { textEntryKey } from '../../../../design/textEntry'
 
 /**
  * 改一个参数要写到哪儿去 —— 三件一组随控件一起传，避免每个渲染组件各自长一份签名。
@@ -493,7 +495,7 @@ function ParameterOwnNumber({ control, value, onCommit }: {
           step={control.step ?? 1}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commitDraft}
-          onKeyDown={(event) => { if (event.key === 'Enter') commitDraft() }}
+          onKeyDown={(event) => { if (textEntryKey(event) === 'submit') commitDraft() }}
         />
       </label>
       {typeof control.min === 'number' && typeof control.max === 'number' ? (
@@ -504,7 +506,7 @@ function ParameterOwnNumber({ control, value, onCommit }: {
 }
 
 /** 宿主按此刻的卡挂在一项下面的话：`tone: 'plain'` 是说明（发出去的是哪一句），缺省是提醒（如层数多就贵）。 */
-export type ParameterNotice = { text: string; tone?: 'plain' }
+export type ParameterNotice = { text: string; tone?: 'plain'; adjustment?: React.ReactNode }
 
 /** 一项下面的说明小字（档案声明的 `note`）+ 宿主挂的话。 */
 function ParameterGroupNotes({ control, notice }: { control: DynamicModelControl; notice?: ParameterNotice }): JSX.Element | null {
@@ -518,7 +520,7 @@ function ParameterGroupNotes({ control, notice }: { control: DynamicModelControl
           className={cn('text-micro leading-snug', notice.tone === 'plain' ? 'line-clamp-3 text-nomi-ink-40' : 'text-nomi-warning')}
           title={notice.tone === 'plain' ? notice.text : undefined}
           data-parameter-notice={control.key}
-        >{notice.text}</div>
+        >{notice.adjustment ?? notice.text}</div>
       ) : null}
     </>
   )
@@ -535,8 +537,10 @@ export function ParameterPanelGroup({
   const { t } = useTranslation()
   const label = translateModelDisplayText(control.label)
   const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
-  const effectiveNotice: ParameterNotice | undefined = fallback
-    ? { text: t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) }) }
+  const effectiveNotice: ParameterNotice | undefined = fallback && !notice?.adjustment
+    ? { text: missingOriginalAudio(control, meta)
+      ? t('generationCommon.parameters.originalNeedsVideo')
+      : t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) }) }
     : notice
   // boolean → Switch 行（label 左、开关右，2026-07-17 用户拍板）；组标题即行标题，不再另起。说明小字在标题下面。
   if (isParameterControl(control) && control.type === 'boolean') {
@@ -560,13 +564,14 @@ export function ParameterPanelGroup({
   return (
     <div className="flex flex-col gap-1.5" data-agent-parameter-control={control.key}>
       <div className="text-micro font-semibold leading-none text-nomi-ink-40">{label}</div>
+      {effectiveNotice ? <ParameterGroupNotes control={control} notice={effectiveNotice} /> : null}
       <ParameterControlBody
         control={control}
         meta={meta}
         onCatalogControlChange={onCatalogControlChange}
         onParameterControlChange={onParameterControlChange}
       />
-      <ParameterGroupNotes control={control} notice={effectiveNotice} />
+      {effectiveNotice ? null : <ParameterGroupNotes control={control} />}
     </div>
   )
 }

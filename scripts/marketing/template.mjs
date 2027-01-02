@@ -7,9 +7,9 @@ import { buildMetadata } from './metadata.mjs'
 import { note } from './note.mjs'
 import { renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions, renderFaqList, renderTurns, titleTurns } from './shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadChooser, renderFaqList, renderTurns, titleTurns } from './shell.mjs'
 import { baseCss, homeCss } from './styles.mjs'
-import { compareEntry, lessonEntry } from './watch-pages.mjs'
+import { compareEntry, lessonEntry, storyboardFilmLink } from './watch-pages.mjs'
 
 // 首页的次序：这是什么、给谁用 → 真片子 → 按他干活的顺序一步放大一处 → 花多少钱 → 他会问的几个问题 → 社区 → 下载。
 // 有响有静：首屏、分镜、改图、声音整宽放大画面，其余左边一句话、右边一张放大的图，都落在全站那两条左边线上；首屏不提「没签名」，那句话在他点下载时弹出来，配着怎么做。
@@ -97,6 +97,7 @@ const HOME_STEPS = [
 function renderSteps(content, locale) {
   const flow = content.flow
   const guide = HOME_GUIDE_LINKS[locale]?.flowSteps
+  const film = storyboardFilmLink(locale)
   const textLink = (path, label) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, path))}">${escapeText(label)} →</a>`
   return HOME_STEPS.map((step) => {
     const copy = step.film ? (FILMS[step.film].copy[locale] ?? FILMS[step.film].copy.en) : null
@@ -106,7 +107,7 @@ function renderSteps(content, locale) {
       ${renderTurns(copy ? copy.body : flow.body)}
       <div class="actions">${copy
         ? textLink(`/features#${step.feature}`, copy.watch)
-        : [textLink('/features', flow.more), guide ? textLink(guide.path, guide.label) : ''].join('')}</div>`
+        : [textLink('/features', flow.more), guide ? textLink(guide.path, guide.label) : '', film ? textLink(film.path, film.label) : ''].join('')}</div>`
     const figure = copy
       ? `<figure class="shot">${shotImg(homeShot(`step-${step.id}`, locale), copy.posterAlt)}</figure>`
       : `<figure class="shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs(step.demo, locale, flow.liveDemoTitle)}>${shotImg(homeShot('live-demo', locale), flow.shotAlt)}</figure>`
@@ -263,14 +264,18 @@ function renderQuickstartMain(content, shared, version) {
   const locale = content.htmlLang
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div class="stack"><p class="meta"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
-      : `<figure class="shot">${shotImg(homeShot(QUICKSTART_SHOTS[step.id], locale), step.imageAlt)}</figure>`
+      ? `<div class="stack"><p class="meta when-computer"><span data-latest-version>v${escapeText(version)}</span></p>${renderDownloadChooser(content, { bestFirst: true })}<div class="when-computer">${installHelp(content, escapeText(q.installTip))}</div></div>`
+      : `<figure class="shot">${shotImg(homeShot(QUICKSTART_SHOTS[step.id], locale), step.imageAlt, { eager: step.id === 'connect' })}</figure>`
+    // 手机上装不了：安装这一步换成和下载弹窗一样的标题，没签名、系统拦下怎么办这些一并收掉。
+    const install = step.id === 'install'
+    const title = install ? `<span class="when-computer">${escapeText(step.title)}</span><span class="when-handheld">${escapeText(content.download.sendTitle)}</span>` : escapeText(step.title)
+    const description = install ? `<div class="when-computer">${renderTurns(step.description)}</div>` : renderTurns(step.description)
     return `<section class="block step" id="step-${escapeAttr(step.id)}">
   <div class="wrap pair">
     <div>
       <p class="eyebrow">${escapeText(step.label)}</p>
-      <h2>${escapeText(step.title)}</h2>
-      <p class="body">${escapeText(step.description)}</p>
+      <h2>${title}</h2>
+      ${description}
     </div>
     ${aside}
   </div>

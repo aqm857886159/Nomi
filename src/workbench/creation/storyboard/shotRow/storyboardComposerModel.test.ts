@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../../config/models'
 import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { parameterPlacement } from '../../../generationCanvas/nodes/controls/parameterControlModel'
-import { composerEntryIndex, storyboardComposerChange, storyboardComposerControls, storyboardComposerMeta, storyboardModelPick } from './storyboardComposerModel'
+import { storyboardParameterEdit, composerEntryIndex, storyboardComposerChange, storyboardComposerControls, storyboardComposerMeta, storyboardModelPick } from './storyboardComposerModel'
 
 /**
  * 分镜行复用画布底栏的数据适配层：显示值走落画布同一个构造器，改一个控件写回分镜的那一处。
@@ -10,6 +10,17 @@ import { composerEntryIndex, storyboardComposerChange, storyboardComposerControl
  */
 const SEEDANCE = { value: 'seedance-2-5', label: 'Seedance 2.5', vendor: 'kie', modelKey: 'seedance-2-5' } as ModelOption
 const GPT_IMAGE = { value: 'gpt-image-2', label: 'GPT Image 2', vendor: 'apimart', modelKey: 'gpt-image-2' } as ModelOption
+
+describe('storyboardParameterEdit', () => {
+  const model = { value: 'MiniMax-H3', modelKey: 'MiniMax-H3', label: 'MiniMax H3', vendor: 'metaso', kind: 'video' } as ModelOption
+  const row = { modelKey: 'MiniMax-H3', modelVendor: 'metaso', modeId: 't2v', durationSec: 20, params: Object.freeze({ resolution: '480p', seed: 17 }) }
+  it('keeps duration in durationSec and commits the new resolution and seconds together', () => {
+    const patch = storyboardParameterEdit(row, model, { ...row.params, resolution: '2K' })
+    expect(patch).toEqual({ durationSec: 15, params: { resolution: '2K', seed: 17 } })
+    expect(row.durationSec).toBe(20)
+    expect(storyboardParameterEdit(row, model, { ...row.params, resolution: '768P' })).toEqual({ params: { resolution: '768P', seed: 17 } })
+  })
+})
 
 describe('storyboardComposerMeta：面板显示 = 落画布的 meta', () => {
   it('镜头的模式 / 生效画幅 / 已写参数都进 meta，没写的取档案默认', () => {

@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import type { WorkspaceConflictNotice } from '../../../electron/shared/workspaceSyncContracts'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { toast, useToastStore } from '../../ui/toast'
+import { announceSettled } from './projectCopyNotice'
 
 type Saved = { id: string } & WorkspaceConflictNotice
 
@@ -14,6 +15,7 @@ export function savedCopyIds(record: WorkspaceConflictNotice): string[] {
 export async function syncCopyProjectId(projectId: string, conflictId: string): Promise<string> {
   const target = await getDesktopBridge()?.workspace?.syncOpenConflict?.({ projectId, conflictId })
   if (!target || typeof target.id !== 'string' || !target.id.trim() || target.id === projectId) throw new Error('invalid-copy-id')
+  announceSettled({ key: 'studio.saveCopied', name: target.name, omitted: target.omitted })
   return target.id
 }
 

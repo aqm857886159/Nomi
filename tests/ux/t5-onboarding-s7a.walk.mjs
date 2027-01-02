@@ -8,7 +8,7 @@
 //      · 右下原发送位显示胶囊主按钮「连接模型」，悬停浮现草稿保留说明；点入整窗「连接 APIMart」大页（顶栏返回写项目名），
 //        按 Esc 返回后画布生成框与已输入草稿 100% 原样保留；
 //   2. 顶栏 Nomi 入口与 Agent 面板指路卡（entry.persona-setup + O1c-agent entry.agent-pointer）：
-//      · 在画布点顶栏 Nomi 入口展开常驻 Agent 面板，面板内不塞任何输入框表单，只展示身份行、两句说明与「连接 APIMart」指路卡；
+//      · 在画布点顶栏 Nomi 入口展开常驻 Agent 面板，面板内不塞任何输入框表单，只展示身份行、两句说明与「连接模型」指路卡；
 //      · 底栏模型按钮显示「未连模型」，弹层底部左「连接模型」直达大页、右「去设置」直达设置 › 模型首页；
 //   3. 已有项目未连模型提示条与模型设置入口（O1b-library：entry.library-banner + entry.copy-unify）：
 //      · 回项目库（1 个项目 + 0 可用连接）：不出首屏主卡，顶部出现单段流动提示条「还没连模型 出图、出视频、Agent 都靠一个 APIMart 账户，通常几分钟连好。」+「连接模型」；
@@ -341,7 +341,7 @@ try {
     uiText('zh-CN', 'onboardingProviders.entries.agentPointerBody'),
   )
   await expect(agentPointer, BOARD.agentPointer).toContainText(
-    uiText('zh-CN', 'onboardingProviders.entries.agentPointerTitle'),
+    uiText('zh-CN', 'onboardingProviders.entries.connectModel'),
   )
   await expect(agentPanel.locator('[data-v4-control="model"]'), BOARD.agentPointer).toContainText(
     uiText('zh-CN', 'onboardingProviders.entries.modelChipEmpty'),
@@ -363,7 +363,7 @@ try {
   await setAppLanguage(win, 'en', '切英文验 O1c-agent')
   await ensureAgentPanelOpen(win, '英文态确认 Agent 面板展开')
   await expect(agentPanel.locator('[data-agent-pointer="apimart"]'), `${BOARD.agentPointer} (en)`).toContainText(
-    uiText('en', 'onboardingProviders.entries.agentPointerTitle'),
+    uiText('en', 'onboardingProviders.entries.connectModel'),
   )
   await saveShot(win, 'impl-o1c-agent-en', agentPanel)
   await setAppLanguage(win, 'zh-CN', '切回中文')
@@ -379,7 +379,7 @@ try {
 
   await clickOrFail(
     agentPanel.locator('[data-agent-pointer-action="apimart"]'),
-    `${BOARD.agentPointer}（点聊天区「连接 APIMart」指路卡）`,
+    `${BOARD.agentPointer}（点聊天区「连接模型」指路卡）`,
   )
   await expectVisible(bigPage, `${BOARD.agentPointer}：指路卡直达连接 APIMart 大页`)
   await win.keyboard.press('Escape')

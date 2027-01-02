@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconPlugConnected, IconShieldCheck, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { confirmDialog, DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
+import { DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
 import { useSettingsEscape } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAutomationPolicyWrite } from './automationPolicyWrite'
@@ -18,7 +18,7 @@ import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import { AutomationPermissionsSection } from './AutomationPermissionsSection'
 import { defaultAutomationPolicySettings } from './settingsAutomationView'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
-import { hasSettingsUnsavedChanges } from './settingsUnsavedChanges'
+import { hasSettingsUnsavedChanges, useSettingsDiscard } from './settingsUnsavedChanges'
 import { focusSettingsSectionWhenReady } from './settingsSectionFocus'
 import { AttentionSoundSection } from './AttentionSoundSection'
 import { TelemetrySection } from './TelemetrySection'
@@ -36,6 +36,7 @@ const OnboardingDrawer = lazyWithChunkBoundary('模型', () =>
 // 纯类型（`import type` 会被编译期抹掉），不会把上面那个 160KB chunk 拽进首屏。
 import type { ModelPageRequest } from '../../ui/onboarding/useModelPageRequest'
 import { AssistantConnectionContext, type AssistantCheckResults } from '../../ui/onboarding/assistantConnectionContext'
+import { FORM_CONTROL_SELECTOR } from '../../design/textEntry'
 
 // 语言用「母语名」直读，不随界面语言翻译——换语言时两个名字都稳定可认（沿用 PR#50 的判断）。
 const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese', en: 'common.english' }
@@ -110,27 +111,9 @@ export function SettingsDialog({
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const contentRef = React.useRef<HTMLElement>(null)
   const navRef = React.useRef<HTMLElement>(null)
-  const closePromptOpenRef = React.useRef(false)
-
-  const requestClose = React.useCallback(async (): Promise<void> => {
-    if (!hasSettingsUnsavedChanges(dialogRef.current)) {
-      onClose()
-      return
-    }
-    if (closePromptOpenRef.current) return
-    closePromptOpenRef.current = true
-    try {
-      const discard = await confirmDialog({
-        title: t('settings.unsaved.title'),
-        message: t('settings.unsaved.message'),
-        confirmLabel: t('settings.unsaved.discard'),
-        danger: true,
-      })
-      if (discard) onClose()
-    } finally {
-      closePromptOpenRef.current = false
-    }
-  }, [onClose, t])
+  const requestLeave = useSettingsDiscard()
+  const requestClose = React.useCallback(() =>
+    requestLeave(hasSettingsUnsavedChanges(dialogRef.current), onClose), [requestLeave, onClose])
 
   const selectTab = React.useCallback((nextTab: SettingsTab, nextSection: SettingsInitialSection = null): void => {
     if (nextTab === 'models') setModelsMounted(true)
@@ -146,7 +129,7 @@ export function SettingsDialog({
       const workspace = contentRef.current?.querySelector<HTMLElement>('[data-settings-model-workspace]')
       // 不卸载仍在编辑的表单。只记录输入控件身份，不读、不保存输入内容。
       const editing = workspace && (hasSettingsUnsavedChanges(workspace)
-        || Array.from(workspace.querySelectorAll('input, textarea')).some(field => editedFields.current.has(field)))
+        || Array.from(workspace.querySelectorAll(FORM_CONTROL_SELECTOR)).some(field => editedFields.current.has(field)))
       if (!editing) requestModelHome()
     }
     if (id === 'automation' && tab === id && contentRef.current?.querySelector('[data-settings-section="mcp-assistant-connections"]')) {

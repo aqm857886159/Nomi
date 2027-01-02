@@ -1,7 +1,7 @@
 // One bilingual record owns the watch page, captions, feature link and machine-readable summary.
 import { contentByLocale } from './content.mjs'
 import { localizedRoutes, outputPathFromRoute } from './routes.mjs'
-import { renderBreadcrumbs } from './library/common.mjs'
+import { renderBreadcrumbs, renderDownloadBand } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, titleTurns } from './shell.mjs'
@@ -34,7 +34,8 @@ function lessonTimeline(item, locale) {
   return { times, ends, seconds, duration, offsets }
 }
 
-const lessonPath = (lesson) => '/watch/' + lesson.slug
+const WATCH_INDEX = '/watch'
+const lessonPath = (lesson) => WATCH_INDEX + '/' + lesson.slug
 function cueSeconds(time) {
   if (typeof time !== 'string' || !/^\d{2}:[0-5]\d\.\d{3}$/.test(time)) return NaN
   const [minutes, seconds] = time.split(':').map(Number)
@@ -109,6 +110,7 @@ const timelineJs = `(() => {
     event.preventDefault()
     if (player.readyState < 1) {
       player.addEventListener('loadedmetadata', () => seek(link.dataset.cue, true), { once: true })
+      player.preload = 'metadata'
       player.load()
     } else seek(link.dataset.cue, true)
     if (location.protocol !== 'file:') {
@@ -162,6 +164,12 @@ export function lessonEntry(locale) {
   return first[locale] ? { path: lessonPath(first), label: locale === 'en' ? 'Storyboarding lessons' : '分镜课' } : null
 }
 
+// 首页讲「一个故事拆成一镜一镜」的那一步，指到逐镜拆开的那条片子；字用片子自己的短名。
+export function storyboardFilmLink(locale) {
+  const film = lessons.find((item) => item.slug === 'nudge-over')
+  return film?.[locale] ? { path: lessonPath(film), label: film[locale].short } : null
+}
+
 // 模型对比总表的固定入口（上手页、没有分数区的模型页共用）。放这里而不是 library/data.mjs：
 // 快速上手页的依赖链不能带第三方包（发版刷新在没有 node_modules 的目录里渲染它）。
 export const compareEntry = (locale) => ({ path: '/models/compare', label: locale === 'en' ? 'Model comparison' : '模型对比总表' })
@@ -188,10 +196,15 @@ function renderWatch(item, locale, runtimeFacts) {
   const wide = width > height
   const to = (path) => localizedPath(locale, path)
   const path = to(lessonPath(item))
+  const guide = { href: to('/docs/guides/' + item.guide), label: zh ? '看对应的教程' : 'Related tutorial' }
   const stem = mediaStem(item, locale)
+  // 大片子放在 R2（item.video），先出封面、点了才加载；其余课的片子和封面就在 stem 旁边。
+  const video = item.video ?? stem + '.mp4'
+  const poster = item.poster ?? stem + '.jpg'
+  const { breakdown } = item
   const crumbs = [
     { name: zh ? '首页' : 'Home', path: '/' },
-    { name: zh ? '功能' : 'Features', path: '/features' },
+    { name: zh ? '看片' : 'Watch', path: WATCH_INDEX },
     { name: copy.short, path: lessonPath(item) },
   ]
   const { siteUrl } = runtimeFacts
@@ -203,13 +216,13 @@ function renderWatch(item, locale, runtimeFacts) {
   const graph = [{
     '@type': 'VideoObject', '@id': siteUrl + path + '#lesson',
     name: copy.title, description: copy.description,
-    thumbnailUrl: siteUrl + stem + '.jpg', contentUrl: siteUrl + stem + '.mp4',
+    thumbnailUrl: siteUrl + poster, contentUrl: siteUrl + video,
     uploadDate: copy.publishedAt, duration: 'PT' + duration + 'S', inLanguage: locale,
-    transcript: copy.cues.join(zh ? '' : ' '), mainEntityOfPage: { '@id': siteUrl + path },
+    ...(breakdown ? {} : { transcript: copy.cues.join(zh ? '' : ' ') }), mainEntityOfPage: { '@id': siteUrl + path },
     ...(duration >= 30 && chapters.length ? { hasPart: chapters } : {}),
   }]
   const metadata = buildMetadata(locale, {
-    path, htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: stem + '.jpg',
+    path, htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: poster,
     meta: { title: copy.title + (zh ? '｜Nomi 分镜课' : ' | Nomi Storyboarding'), description: copy.description, imageAlt: copy.alt },
     alternates: localizedRoutes(lessonPath(item)),
     breadcrumbs: crumbs.map((crumb) => ({ ...crumb, path: to(crumb.path) })), graph,
@@ -264,28 +277,25 @@ function renderWatch(item, locale, runtimeFacts) {
       '</summary><p aria-live="off" data-empty="' + (zh ? '播放时，字幕会出现在这里。' : 'Play the video to see captions here.') + '"></p></details>'
     : ''
   const reel = `<div class="lesson-reel">
-      <video id="lesson" class="shot" controls playsinline preload="metadata" width="${width}" height="${height}" data-duration="${duration}" data-alternate="${alternate.duration}" poster="${stem}.jpg" src="${stem}.mp4" aria-label="${escapeAttr(copy.title)}">
-        <track kind="captions" src="${stem}.vtt" srclang="${locale}" label="${zh ? '简体中文' : 'English'}" />
-        <a href="${stem}.mp4">${zh ? '观看视频' : 'Play video'}</a>
+      <video id="lesson" class="shot" controls playsinline preload="${item.video ? 'none' : 'metadata'}" width="${width}" height="${height}" data-duration="${duration}" data-alternate="${alternate.duration}" poster="${poster}" src="${video}" aria-label="${escapeAttr(copy.title)}">
+        <track kind="${breakdown ? 'chapters' : 'captions'}" src="${stem}.vtt" srclang="${locale}" label="${zh ? '简体中文' : 'English'}" />
+        <a href="${video}">${zh ? '观看视频' : 'Play video'}</a>
       </video>
       ${reader}
     </div>`
   const intro = `<h1>${titleTurns(copy.title)}</h1>
-      <p class="lede">${escapeText(copy.answer)}</p>`
+      <p class="lede">${escapeText(copy.answer)}</p>${breakdown ? breakdown.heroExtra(locale) : ''}`
   // 横片整宽放；竖片、方片和标题并排，高度不超过一屏。
   const top = wide
     ? `${intro}
       ${reel}
       ${chapterList}`
     : `<div class="pair"><div class="words">${intro}${chapterList}</div>${reel}</div>`
-  const main = `<article class="lesson">
-  <header class="page-hero${wide ? ' centered' : ''}">
-    <div class="wrap">
-      ${renderBreadcrumbs(crumbs, locale)}
-      ${top}
-    </div>
-  </header>
-  <section class="block">
+  const shotLink = (start, end, label) => '<a data-cue="' + start + '" data-end="' + end + '" href="?t=' + start + '" aria-label="' + escapeAttr(label) + '">' +
+    String(Math.floor(start / 60)).padStart(2, '0') + ':' + String(Math.floor(start % 60)).padStart(2, '0') + '</a>'
+  const body = breakdown
+    ? breakdown.sections(locale, { cueLink: shotLink, next: { href: to(lessonPath(other)), title: other[locale].title }, guide })
+    : `  <section class="block">
     <div class="wrap reading">
       <h2>${zh ? '跟着试一次' : 'Try it yourself'}</h2>
       <div class="stack">
@@ -294,6 +304,7 @@ function renderWatch(item, locale, runtimeFacts) {
         <div class="actions">
           <a class="button primary" href="${to('/quickstart')}">${zh ? '开始使用 Nomi' : 'Get started with Nomi'}</a>
           <a class="text-link" href="${to(copy.target)}">${escapeText(copy.related)}</a>
+          <a class="text-link" href="${guide.href}">${guide.label} →</a>
         </div>
       </div>
     </div>
@@ -309,7 +320,15 @@ function renderWatch(item, locale, runtimeFacts) {
         <a class="text-link" href="${to(lessonPath(other))}">${zh ? '下一课' : 'Next lesson'} · ${escapeText(other[locale].title)} →</a>
       </div>
     </div>
-  </section>
+  </section>`
+  const main = `<article class="lesson">
+  <header class="page-hero${wide ? ' centered' : ''}">
+    <div class="wrap">
+      ${renderBreadcrumbs(crumbs, locale)}
+      ${top}
+    </div>
+  </header>
+${body}
 </article>`.replace(/^[ \t]+$/gm, '')
   return renderDocument({
     locale, pageKey: 'watch', runtimeFacts, metadata, css: libraryCss() + lessonCss, main,
@@ -318,11 +337,116 @@ function renderWatch(item, locale, runtimeFacts) {
   })
 }
 
+// 总页上不是分镜课的片子：写在教程里的那条。只放封面和短循环，点进去看整段。
+const GUIDE_FILMS = [{
+  cover: { 'zh-CN': 'go-back-zh', en: 'go-back-en' },
+  path: '/docs/guides/go-back-to-first-cut',
+  seconds: 9,
+  publishedAt: '2027-01-01',
+  video: { 'zh-CN': '/clips/go-back-demo-zh.mp4', en: '/assets/video/go-back/demo-en.mp4' },
+  'zh-CN': { title: '客户说还是第一版吧，怎么回去？', takeaway: '剪过会自动留版，点开最早那版看一眼就能回去。', alt: '历史版本列表：客户说还是第一版吧' },
+  en: { title: 'Client wants the first version back?', takeaway: 'Nomi keeps every cut; open the oldest one, check it, and go back.', alt: 'Version history list after the client asks for the first one' },
+}]
+
+/** 总页的卡：分镜课按发布日期新的在前（第一张放大），教程里的片子接在后面。 */
+export function watchIndexEntries(locale) {
+  const courses = lessons.filter((item) => item[locale])
+    .sort((a, b) => b['zh-CN'].publishedAt.localeCompare(a['zh-CN'].publishedAt))
+    .map((item) => ({
+      cover: item.slug, path: lessonPath(item), seconds: Math.round(lessonTimeline(item, locale).duration),
+      title: item[locale].title, takeaway: item[locale].takeaway, alt: item[locale].alt,
+      publishedAt: item[locale].publishedAt, video: item.video ?? mediaStem(item, locale) + '.mp4',
+    }))
+  return [...courses, ...GUIDE_FILMS.map((film) => ({ cover: film.cover[locale], path: film.path, seconds: film.seconds, publishedAt: film.publishedAt, video: film.video[locale], ...film[locale] }))]
+}
+
+// 给搜索看的「一组片子」：和页面上的卡是同一份清单，每条带封面、时长、上线日期和讲什么。
+function filmList(entries, locale, siteUrl) {
+  return {
+    '@type': 'ItemList', '@id': siteUrl + localizedPath(locale, WATCH_INDEX) + '#films', numberOfItems: entries.length,
+    itemListElement: entries.map((entry, index) => {
+      const url = siteUrl + localizedPath(locale, entry.path)
+      return { '@type': 'ListItem', position: index + 1, item: {
+        '@type': 'VideoObject', '@id': url + '#film', url, name: entry.title, description: entry.takeaway,
+        thumbnailUrl: siteUrl + '/assets/video/watch/covers/' + entry.cover + '.jpg', contentUrl: siteUrl + entry.video,
+        duration: 'PT' + entry.seconds + 'S', uploadDate: entry.publishedAt, inLanguage: locale,
+      } }
+    }),
+  }
+}
+
+function renderWatchIndex(locale, runtimeFacts) {
+  const zh = locale === 'zh-CN'
+  const content = contentByLocale[locale]
+  const title = zh ? '看片' : 'Watch'
+  const description = zh
+    ? 'AI 短片怎么拍？看成片，也看做法：开箱视频怎么接、机位怎么换、分镜表怎么排、多出来的东西怎么剪掉，改广告片时怎么退回第一版。'
+    : 'How to make AI short films: unboxing videos, camera angles, shot lists, fixing extra objects, and going back to a client’s first cut.'
+  const to = (path) => localizedPath(locale, path)
+  const crumbs = [{ name: zh ? '首页' : 'Home', path: '/' }, { name: title, path: WATCH_INDEX }]
+  const entries = watchIndexEntries(locale)
+  const metadata = buildMetadata(locale, {
+    path: to(WATCH_INDEX), htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: '/assets/video/watch/covers/' + entries[0].cover + '.jpg',
+    meta: { title: zh ? 'AI 短片怎么拍：成片和做法｜Nomi 看片' : 'How to make AI short films: watch and learn | Nomi', description, imageAlt: entries[0].alt },
+    alternates: localizedRoutes(WATCH_INDEX),
+    breadcrumbs: crumbs.map((crumb) => ({ ...crumb, path: to(crumb.path) })), pageType: 'CollectionPage',
+    graph: [filmList(entries, locale, runtimeFacts.siteUrl)],
+  }, runtimeFacts)
+  const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+  // 一张卡：不动的封面、右下角时长、片名和一句话；整张点进去看。总页不播片，也不下载片子。
+  const card = (entry, heading, lead = false) => `<a class="media-card${lead ? ' pair watch-lead' : ''}" href="${to(entry.path)}">
+      <div class="card-media"><img src="/assets/video/watch/covers/${entry.cover}.jpg" alt="${escapeAttr(entry.alt)}" width="960" height="540"${lead ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async" /><time datetime="PT${entry.seconds}S">${clock(entry.seconds)}</time></div>
+      <div class="card-body"><${heading}>${escapeText(entry.title)}</${heading}><p class="card-text">${escapeText(entry.takeaway)}</p></div>
+    </a>`
+  const [first, ...rest] = entries
+  const main = `<header class="page-hero">
+  <div class="wrap">
+    ${renderBreadcrumbs(crumbs, locale)}
+    <h1>${title}</h1>
+    <p class="lede">${zh ? '每条片子都附做法。' : 'Every film comes with how it was made.'}</p>
+  </div>
+</header>
+<section class="block">
+  <div class="wrap">
+    ${card(first, 'h2', true)}
+    <h2>${zh ? '再看这几条' : 'More films'}</h2>
+    <div class="card-grid two">
+    ${rest.map((entry) => card(entry, 'h3')).join('\n    ')}
+    </div>
+    <div class="actions"><a class="text-link" href="${to('/docs')}">${zh ? '看全部教程' : 'All tutorials'} →</a></div>
+  </div>
+</section>
+${renderDownloadBand(locale)}`
+  return renderDocument({
+    locale, pageKey: 'watch', runtimeFacts, metadata, css: libraryCss() + watchIndexCss, main,
+    alternateHref: localizedPath(otherLocale(locale), WATCH_INDEX),
+  })
+}
+
+const watchIndexCss = `
+.pair.watch-lead { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); gap: 0; }
+.watch-lead .card-media { border-bottom: 0; border-right: 1px solid var(--border-subtle); }
+.watch-lead .card-body { justify-content: center; padding: var(--space-5); }
+.media-card .card-media { position: relative; }
+.card-media time { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-control); background: var(--bg-canvas); color: var(--fg-primary); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.block > .wrap > .watch-lead + h2 { margin-top: var(--space-6); }
+.watch-lead ~ .actions { margin-top: var(--space-5); }
+@media (max-width: 960px) {
+  .pair.watch-lead { grid-template-columns: minmax(0, 1fr); }
+  .watch-lead .card-media { border-right: 0; border-bottom: 1px solid var(--border-subtle); }
+  .watch-lead .card-body { padding: var(--space-4); }
+}
+`
+
 export function watchPages() {
-  return lessons.map((item) => ({
+  const index = {
+    output: Object.fromEntries(['zh-CN', 'en'].map((locale) => [locale, outputPathFromRoute(localizedPath(locale, WATCH_INDEX))])),
+    render: renderWatchIndex,
+  }
+  return [index, ...lessons.map((item) => ({
     output: Object.fromEntries(lessonLocales(item).map((locale) => [locale, outputPathFromRoute(localizedPath(locale, lessonPath(item)))])),
     render: (locale, runtimeFacts) => renderWatch(item, locale, runtimeFacts),
-  }))
+  }))]
 }
 
 const lessonCss = `
@@ -344,4 +468,13 @@ const lessonCss = `
 .lesson-transcript li:has([aria-current]) { background: var(--accent-tint); color: var(--fg-primary); }
 .lesson-transcript a { display: inline-block; padding-block: var(--space-1); font: var(--type-caption); color: var(--accent); font-variant-numeric: tabular-nums; }
 .lesson-transcript a:hover { text-decoration: underline; }
+.lesson-shots li { align-items: start; padding-block: var(--space-3); }
+.lesson-shot { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: start; gap: var(--space-3); min-width: 0; }
+.lesson-shot img { grid-row: span 2; width: 100%; height: auto; }
+.lesson-shot details { grid-column: 2; align-self: start; min-width: 0; }
+@media (max-width: 760px) { .lesson-shot img { grid-row: auto; } .lesson-shot details { grid-column: 1 / -1; } }
+.lesson-shot h3 { color: var(--fg-primary); }
+.lesson-pack { margin-top: var(--space-3); color: var(--fg-secondary); }
+.lesson figure { margin: 0; }
+.lesson figure img { width: 100%; height: auto; }
 `

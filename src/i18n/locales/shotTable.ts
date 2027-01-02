@@ -17,7 +17,7 @@ export const zhShotTable = {
   visionFailedSummary_one: '{{count}} 镜没读出：{{reason}}',
   visionFailedSummary_other: '{{count}} 镜没读出：{{reason}}',
   visionUnread_one: '{{count}} 镜没读出来', visionUnread_other: '{{count}} 镜没读出来',
-  status: { ready: '未生成', 'anchor-ignored': '参考未使用', 'missing-required': '缺必填参考', generating: '生成中', failed: '生成失败', recoverable: '可找回', done: '已生成', locked: '已锁定' },
+  status: { ready: '未生成', 'anchor-ignored': '参考未使用', 'waiting-reference': '待参考卡', 'missing-required': '缺必填参考', generating: '生成中', failed: '生成失败', recoverable: '可找回', done: '已生成', locked: '已锁定' },
   // 拆解表节点：上方浮条 + 下方拆解栏（2026-10-18 拆解前选模型）
   node: {
     toolbar: '拆解表工具', columns: '显示列', rowShorter: '行变矮', rowTaller: '行变高',
@@ -26,6 +26,11 @@ export const zhShotTable = {
     vision: '读图', transcribe: '转写', transcribeAuto: '自动选择',
     transcribeHint: '对白用哪个模型转写；一共超过 {{calls}} 次调用的长片开拆前会先报价确认。',
     modelUnavailable: '用不了', modelUnavailableHint: '选的这个模型现在用不了（停用、删了或供应商断开）：先换一个再拆，不会悄悄替你换', noVisionModel: '没有能读图的模型', staleBlocked: '选的模型用不了，先换一个再拆', deconstruct: '拆解', idleHint: '选好下方的读图 / 转写模型后点「拆解」',
+    resume_one: '继续拆 {{count}} 镜', resume_other: '继续拆 {{count}} 镜', resumeOnly: '继续拆解',
+    quoting: '正在询价…', retryQuote: '重新询价',
+    resumeRisk_one: '其中 {{count}} 镜上次没等到回话，可能已经扣过',
+    resumeRisk_other: '其中 {{count}} 镜上次没等到回话，可能已经扣过',
+    resumeSpeechRisk: '上次转写没等到回话，可能已经扣过',
     addCustomColumn: '+ 自定义列',
     selectedCount_one: '已选 {{count}} 镜',
     selectedCount_other: '已选 {{count}} 镜', clearSelection: '取消选择',
@@ -83,7 +88,7 @@ export const enShotTable = {
   visionFailedSummary_one: '1 shot not read: {{reason}}',
   visionFailedSummary_other: '{{count}} shots not read: {{reason}}',
   visionUnread_one: '{{count}} shot could not be read', visionUnread_other: '{{count}} shots could not be read',
-  status: { ready: 'Not generated', 'anchor-ignored': 'Reference unused', 'missing-required': 'Required reference missing', generating: 'Generating', failed: 'Generation failed', recoverable: 'Recoverable', done: 'Generated', locked: 'Locked' },
+  status: { ready: 'Not generated', 'anchor-ignored': 'Reference unused', 'waiting-reference': 'Waiting for reference card', 'missing-required': 'Required reference missing', generating: 'Generating', failed: 'Generation failed', recoverable: 'Recoverable', done: 'Generated', locked: 'Locked' },
   // Shot-table node: floating toolbar above + deconstruct bar below (2026-10-18 拆解前选模型)
   node: {
     toolbar: 'Shot table tools', columns: 'Columns', rowShorter: 'Shorter rows', rowTaller: 'Taller rows',
@@ -92,6 +97,11 @@ export const enShotTable = {
     vision: 'Vision', transcribe: 'Transcribe', transcribeAuto: 'Automatic',
     transcribeHint: 'Which model transcribes the dialogue. Runs over {{calls}} calls ask you to confirm the quote first.',
     modelUnavailable: 'Unavailable', modelUnavailableHint: 'This model is unavailable now (disabled, removed or its provider disconnected). Pick another before deconstructing; Nomi will not switch it for you', noVisionModel: 'No vision model', staleBlocked: 'A chosen model is unavailable. Pick another before deconstructing', deconstruct: 'Deconstruct', idleHint: 'Pick the vision and transcription models below, then Deconstruct',
+    resume_one: 'Resume {{count}} shot', resume_other: 'Resume {{count}} shots', resumeOnly: 'Resume',
+    quoting: 'Updating estimate…', retryQuote: 'Retry estimate',
+    resumeRisk_one: 'No reply came back for {{count}} shot. You may have already been charged for it.',
+    resumeRisk_other: 'No reply came back for {{count}} shots. You may have already been charged for them.',
+    resumeSpeechRisk: 'The last transcription got no reply. You may have already been charged for it.',
     addCustomColumn: '+ Column',
     selectedCount_one: '1 shot selected',
     selectedCount_other: '{{count}} shots selected', clearSelection: 'Clear selection',

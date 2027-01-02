@@ -349,7 +349,8 @@ describe('二-5 过滤之后到入队之间的缝', () => {
     { pausedShot: 'shot-2', modelLoaded: true },
   ])('delay=0 末镜单发，整批在 $pausedShot 等目录，单行档案就绪 $modelLoaded，恢复时不能覆盖在途镜', async ({ pausedShot, modelLoaded }) => {
     const current = plan()
-    current.shots = current.shots.map(shot => ({ ...shot, shotKind: 'video', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni' }))
+    // 这里量的是在途镜头的归属。图片停留 2 秒不是这个视频方式的合法时长。
+    current.shots = current.shots.map(shot => ({ ...shot, shotKind: 'video', durationSec: 5, modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni' }))
     seed(current)
     const catalog = deferred(), upload = deferred()
     const model = { label: 'Seedance', value: 'seedance-2-5', vendor: 'kie', kind: 'video' as const }

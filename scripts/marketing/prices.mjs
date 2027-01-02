@@ -6,6 +6,7 @@
 // 别处写报价由 check-site-pricing.mjs 拦下，只放行本模块产出的价格块。
 // 当数据引入：文档站会把这个文件打包挪位置，按文件路径去读会找不着。
 import rawSnapshot from '../../electron/catalog/priceSnapshot.json' with { type: 'json' }
+import { parseModelUsdRate } from './model-pricing.mjs'
 export {
   MAX_DURATION_BY_SLUG,
   METASO_PAGE_ALLOWED_AMOUNTS,
@@ -30,20 +31,27 @@ export {
 } from './model-pricing.mjs'
 import { note } from './note.mjs'
 
-const apimart = rawSnapshot.vendors?.apimart
+export const GUIDE_RATE_VENDOR = 'apimart'
+const apimart = rawSnapshot.vendors?.[GUIDE_RATE_VENDOR]
 if (!apimart?.asOf || !apimart?.models) throw new Error('electron/catalog/priceSnapshot.json 缺少 vendors.apimart.asOf 或 models')
 /** APIMart 单价的核对日期，全站一个。 */
 export const PRICE_CHECKED = apimart.asOf
 /** 官方价、和价目快照里没有的那几行的核对日期。 */
 export const OFFICIAL_PRICE_CHECKED = '2026-12-12'
 
-/** 单价保留有效小数位，最少两位。 */
+// 价格页和跨型号比较统一按美元显示单价，保留 2–4 位小数。原始快照仍供软件按完整精度取价。
+const snapshotRateDisplay = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+  useGrouping: false,
+})
+
+/** 从快照取价并按官网展示精度格式化。 */
 function snapshotRate([modelId, tier]) {
   const entry = apimart.models[modelId]
   const rate = entry?.unitRates?.[tier] ?? entry?.roughEstimate?.unitRates?.[tier]
   if (!Number.isFinite(rate) || rate <= 0) throw new Error(`priceSnapshot.json 找不到 ${modelId} 的档位 ${tier}`)
-  const [whole, digits = ''] = String(Number(rate.toFixed(6))).split('.')
-  return `$${whole}.${digits.padEnd(2, '0')}`
+  return `$${snapshotRateDisplay.format(rate)}`
 }
 
 /** `snapshot` = 快照里的 [模型, 档位]；快照里没有的行才手写 `apimart`，日期是手核那天。 */
@@ -191,6 +199,19 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
 
 export const ALL_PRICING_ROWS = Object.freeze([...VERIFIED_PRICING_ROWS, ...REFERENCE_ONLY_ROWS])
 
+// 样页只比较 APIMart 纯文字、720p 带声的同一档。Fast 和 Mini 在软件里是同一个模型的版本，
+// 独立的同名目录项属于另一个供应商。金额、可选分辨率和日期均取软件快照。
+export const GUIDE_RATES = Object.freeze([
+  ...ALL_PRICING_ROWS.filter((row) => ['seedance-2-0-720p', 'kling-3-720p-audio', 'seedance-2-5-720p'].includes(row.id)),
+  ...['fast', 'mini'].map((variant) => {
+    const model = `seedance-2.0-${variant}`
+    return priced({
+      id: `seedance-2-0-${variant}-720p`, slug: 'seedance-2-0', unit: 'second', snapshot: [model, '720p'],
+      resolutions: Object.keys(apimart.models[model].unitRates).filter((tier) => /^\d+(p|k)$/i.test(tier)),
+    })
+  }),
+])
+
 /** 表里出现的全部金额（门岗用它核对价格块里没有表外数字）。 */
 export const PRICE_AMOUNTS = Object.freeze([
   ...VERIFIED_PRICING_ROWS.flatMap((row) => [row.official, row.apimart]),
@@ -201,6 +222,58 @@ const COPY = {
   'zh-CN': { caption: '同样的模型，官方价与 APIMart 价对照', model: '模型', official: '官方价', apimart: 'APIMart 价（预估）' },
   ja: { caption: 'モデル別の公式料金とAPIMart料金の比較', model: 'モデル', official: '公式料金', apimart: 'APIMart料金（概算）' },
   en: { caption: 'The same models: official price vs APIMart price', model: 'Model', official: 'Official', apimart: 'APIMart price (est.)' },
+}
+
+const HOME_PRICE_COPY = {
+  'zh-CN': {
+    lowerTitle: ['同样的模型，', '价格更低'],
+    neutralTitle: ['同样的模型，', '比一比价格'],
+    neutralBody: '同一个模型，不同供应商的价格可能不同。以 APIMart 为例，可以与官方价比较。',
+    lowerBody: (amount, same, approximate) => `拿 APIMart 举例，表里这几个模型${same ? '都' : ''}比官方价便宜${approximate ? '约 ' : amount.endsWith('成') ? '' : ' '}${amount}。`,
+  },
+  en: {
+    lowerTitle: ['Same models,', 'lower prices'],
+    neutralTitle: ['Compare prices', 'for the same model'],
+    neutralBody: 'Prices for the same model can vary by provider. Compare APIMart’s rates with official rates when available.',
+    lowerBody: (amount, same, approximate) => `Take APIMart as an example. ${same ? 'Every model' : 'The models'} in the table ${same ? 'costs' : 'cost'} ${approximate ? 'about ' : ''}${amount} less than the official rate.`,
+  },
+  ja: {
+    lowerTitle: ['同じモデルを、', 'より安く'],
+    neutralTitle: ['同じモデルの', '料金を比較'],
+    neutralBody: '同じモデルでも接続先によって料金は異なります。APIMartを例に、公式料金と比較できます。',
+    lowerBody: (amount, same, approximate) => `APIMartを例にすると、表のモデルは${same ? 'すべて' : ''}公式料金より${approximate ? '約' : ''}${amount}安くなっています。`,
+  },
+}
+
+/** 首页标题与说明只比较实际展示的同一组单价。任何一行无法证明更低，就只说比较。 */
+export function homePriceComparison(locale, rows = PRICE_ROWS) {
+  const copy = HOME_PRICE_COPY[locale]
+  if (!copy) throw new Error(`Unknown price-table locale: ${locale}`)
+  const discounts = rows.map((row) => {
+    const officialRate = parseModelUsdRate(row?.official)
+    const apimartRate = parseModelUsdRate(row?.apimart)
+    if (!Number.isFinite(officialRate) || !Number.isFinite(apimartRate) || officialRate <= 0 || apimartRate <= 0 || apimartRate >= officialRate) return NaN
+    // 只消除浮点误差，例如现有五行会分别算出 20.000000000000007 与 19.999999999999996。
+    return Number((100 * (1 - apimartRate / officialRate)).toFixed(9))
+  })
+  if (!discounts.length || discounts.some(discount => !Number.isFinite(discount) || discount <= 0 || discount >= 100)) {
+    return { titleLines: [...copy.neutralTitle], body: copy.neutralBody }
+  }
+
+  const min = Math.min(...discounts)
+  const max = Math.max(...discounts)
+  const same = min === max
+  let digits = 2
+  const rounded = (number) => Number(number.toFixed(digits))
+  while (!same && rounded(min) === rounded(max) && digits < 9) digits += 1
+  // 太小或太接近 100% 的折扣也不能写成 0% 或 100%。
+  while ((rounded(min) === 0 || rounded(max) === 100) && digits < 9) digits += 1
+  const approximate = rounded(min) !== min || rounded(max) !== max
+  const tenth = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九']
+  const amount = locale === 'zh-CN' && same && min % 10 === 0
+    ? `${tenth[min / 10]}成`
+    : same ? `${rounded(min)}%` : `${rounded(min)}%${locale === 'ja' ? '〜' : '–'}${rounded(max)}%`
+  return { titleLines: [...copy.lowerTitle], body: copy.lowerBody(amount, same, approximate) }
 }
 
 /** 表下那一句：APIMart 价哪天核的；官方价、和这张表里不在快照的几行，哪天核的。 */

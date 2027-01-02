@@ -9,13 +9,14 @@ import { envelopeRefFor } from "../productionRun/productionGenerationBinding";
 import { createProductionRunRuntimeEnvelope } from "../productionRun/productionRunRuntimeEnvelope";
 import { localAssetUrl } from "../assets/assetPaths";
 import type { ProductionArtifact, ProductionJob, ProductionRun } from "../productionRun/productionRunTypes";
+import { isProductionArtifactReady, isProductionJobDone } from "../shared/productionShotPhase";
 import { agreedCostOf } from "../shared/productionSpendAuthority";
 import { canvasResult, type CanvasTaskResult, type CanvasWireRequest } from "./canvasTransportProvider";
 
 /** 这笔作业账上的全部产物（一次出几张就几张，按落账顺序 = 上游交回的顺序）。 */
 export function readyArtifacts(run: ProductionRun, job: ProductionJob): ProductionArtifact[] {
   return run.artifacts.filter(
-    (artifact) => artifact.jobId === job.jobId && ["ready", "adopted"].includes(artifact.status),
+    (artifact) => artifact.jobId === job.jobId && isProductionArtifactReady(artifact.status),
   );
 }
 
@@ -64,7 +65,7 @@ export function readSettledCanvasResult(projectRoot: string, run: ProductionRun,
 }
 
 function settledResultOf(projectRoot: string, run: ProductionRun, job: ProductionJob, kind: string, allowInterrupted: boolean): CanvasTaskResult | undefined {
-  if (!allowInterrupted && job.status !== "ready" && job.status !== "adopted") return undefined;
+  if (!allowInterrupted && !isProductionJobDone(job.status)) return undefined;
   const receipt = createProductionRunRuntimeEnvelope({ filePath: path.join(projectRoot, envelopeRefFor(run.runId, job.jobId)) }).read();
   if (receipt?.settledResult) return receipt.settledResult;
   const artifacts = readyArtifacts(run, job);

@@ -59,12 +59,7 @@ test('probeUrl and checkDossierExternalLinks fail on 404/410, pass on 200/redire
       res.writeHead(403)
       res.end('forbidden')
     } else if (req.url === '/slow') {
-      setTimeout(() => {
-        if (!res.writableEnded) {
-          res.writeHead(200)
-          res.end('late')
-        }
-      }, 400)
+      // 永远不回：超时只能由限时触发，和机器快慢无关。
     } else {
       res.writeHead(500)
       res.end('err')
@@ -74,6 +69,8 @@ test('probeUrl and checkDossierExternalLinks fail on 404/410, pass on 200/redire
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address()
   const base = `http://127.0.0.1:${port}`
+  // 只有 /slow 受限时管；别的地址不带 signal，机器再忙也不会被误判成超时。
+  const fetchImpl = (url, { signal, ...init }) => fetch(url, url.endsWith('/slow') ? { ...init, signal } : init)
 
   try {
     const files = new Map([
@@ -91,7 +88,7 @@ test('probeUrl and checkDossierExternalLinks fail on 404/410, pass on 200/redire
       })],
     ])
 
-    const report = await checkDossierExternalLinks(files, { timeoutMs: 120, concurrency: 4 })
+    const report = await checkDossierExternalLinks(files, { fetchImpl, timeoutMs: 120, concurrency: 4 })
     assert.equal(report.checkedUrls, 8)
     assert.deepEqual(report.dead.map((item) => item.status).sort(), [404, 410])
     assert.equal(report.ok.length, 4)
@@ -107,15 +104,16 @@ test('probeUrl and checkDossierExternalLinks fail on 404/410, pass on 200/redire
         ],
       })],
     ])
-    const cleanReport = await checkDossierExternalLinks(cleanOnly, { timeoutMs: 500 })
+    const cleanReport = await checkDossierExternalLinks(cleanOnly, { fetchImpl, timeoutMs: 500 })
     assert.equal(cleanReport.dead.length, 0)
     assert.equal(cleanReport.ok.length, 1)
     assert.equal(cleanReport.warnings.length, 1)
 
-    const direct404 = await probeUrl(`${base}/dead-404`, { timeoutMs: 500 })
+    const direct404 = await probeUrl(`${base}/dead-404`, { fetchImpl, timeoutMs: 500 })
     assert.equal(direct404.outcome, 'dead')
     assert.equal(direct404.status, 404)
   } finally {
+    server.closeAllConnections()
     await new Promise((resolve) => server.close(resolve))
   }
 })

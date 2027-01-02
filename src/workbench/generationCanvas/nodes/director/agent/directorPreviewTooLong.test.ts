@@ -32,7 +32,7 @@ const PLAN = {
     { id: 'close', window: [3, 6], transitionIn: 'cut', subject: 'friend', size: '中景', angle: 'three_quarter', height: 'eye', move: { kind: 'push_in' } },
   ],
 }
-const output = { id: 'out-1', name: 'preview-output', width: 1280, height: 720, duration: 6, createdAt: 1 }
+const output = { name: 'preview-output', width: 1280, height: 720, duration: 6 }
 const node = (id: string) => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === id)
 const projectOf = (id: string): DirectorProject => normalizeDirectorProject(node(id)?.meta?.[DIRECTOR_PROJECT_META_KEY])
 

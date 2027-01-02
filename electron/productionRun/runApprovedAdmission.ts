@@ -34,9 +34,12 @@ export function admitApprovedRequest(requestDigest: string, expected: (charge: T
   } } as RunApprovedAdmission;
 }
 
+/** 这一笔是不是本机跑、不花钱的。只认价目主人的说法。 */
+export const runsLocally = (charge: TaskCharge): boolean => quoteSpendLine(charge, readCatalog()).price?.kind === "local";
+
 /** 渲染层直接发的那条路（本机 ComfyUI）：不花钱的才放行，要花钱的一律不从这里走。 */
 export const LOCAL_ONLY_ADMISSION = { spendGate: async (charge) => {
-  if (quoteSpendLine(charge, readCatalog()).price?.kind !== "local") throw new Error("This task costs money and has no approved Run");
+  if (!runsLocally(charge)) throw new Error("This task costs money and has no approved Run");
 } } as TaskAdmission;
 
 /** 手里这份是不是批过的那一份。 */

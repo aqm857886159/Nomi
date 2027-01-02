@@ -90,6 +90,22 @@ describe('可灵 4.0 Flash 全能参考：断开参考视频后「保留原声�
     vi.unstubAllGlobals()
   })
 
+  it('只在失去最后一个视频时调整。无面板也生效，撤销把视频和原声一起还原，打开旧稿不改选择', () => {
+    const store = useGenerationCanvasStore.getState
+    const edge = { id: 'clip-shot', source: 'clip', target: 'shot', mode: 'reference' as const }
+    store().restoreSnapshot({ nodes: [structuredClone(shot)], edges: [], groups: [] })
+    expect(metaOf('shot').audio_setting).toBe('origin')
+    store().updateNode('shot', { meta: { ...metaOf('shot'), referenceImageUrls: [] } })
+    expect(metaOf('shot').audio_setting).toBe('origin')
+
+    store().restoreSnapshot({ nodes: [clip, structuredClone(shot)], edges: [edge], groups: [] })
+    store().disconnectEdge('clip-shot')
+    expect(metaOf('shot').audio_setting).toBe('auto')
+    store().undo()
+    expect(store().edges).toContainEqual(expect.objectContaining({ id: 'clip-shot' }))
+    expect(metaOf('shot').audio_setting).toBe('origin')
+  })
+
   it('接着视频时 origin 留着、选项里有它；断开视频后节点值回 auto、选项里没有它', async () => {
     useGenerationCanvasStore.getState().restoreSnapshot({
       nodes: [clip, structuredClone(shot)], edges: [{ id: 'clip-shot', source: 'clip', target: 'shot', mode: 'reference' }], groups: [], selectedNodeIds: ['shot'],

@@ -17,6 +17,9 @@ const FIVE_LINE_BODY = [
 // A call that slips past the test double must not reach a real account. Leave PATH alone: on Linux git lives next to gh.
 const isolated = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:gh_.*|github_token)$/i.test(key)))
 
+/** 先后都记在一本里：`order` 是谁先谁后，`calls` 只留 gh 的。 */
+const splitCalls = (all) => ({ order: all.map((call) => (call[0] === 'pr' ? `gh pr ${call[1]}` : call[0])), calls: all.filter((call) => call[0] !== '整套检查') })
+
 function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
   const cwd = makeTempDir('pr-open-')
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
@@ -25,9 +28,17 @@ function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
     git('-c', 'user.name=Test', '-c', 'user.email=fixture@example.com', 'commit', '-qm', 'fixture')
   }
   git('init', '-q')
+  git('checkout', '-q', '-b', 'fix/637-fixture')
   fs.mkdirSync(path.dirname(path.join(cwd, ROUTING_FILE)), { recursive: true })
   fs.copyFileSync(path.resolve(import.meta.dirname, '..', ROUTING_FILE), path.join(cwd, ROUTING_FILE))
   fs.writeFileSync(path.join(cwd, 'docs/engineering/self-written.json'), '{"entries":[]}\n')
+  // 整套检查有自己的测试；这里只看开请求有没有先跑它、认不认它的结果
+  fs.mkdirSync(path.join(cwd, 'scripts'))
+  fs.writeFileSync(path.join(cwd, 'scripts/pre-push-contracts.mjs'), `
+import fs from 'node:fs'
+fs.appendFileSync(process.env.GH_CALLS, JSON.stringify([process.env.PR_JUDGEMENT_HEAD_REF ? '整套检查带进了本仓提交' : '整套检查', process.env.NOMI_PR_BODY.slice(0, 8)]) + '\\n')
+process.exitCode = Number(process.env.FULL_EXIT || 0)
+`)
   commit()
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   fs.mkdirSync(path.dirname(path.join(cwd, changedRel)), { recursive: true })
@@ -85,7 +96,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
   process.exitCode = Number(process.env.GH_EXIT || 0)
 }
 `)
-  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false, base = 'main', judgementHead } = {}) => {
+  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false, base = 'main', judgementHead, full = 0 } = {}) => {
     fs.writeFileSync(path.join(cwd, 'draft file.md'), body)
     fs.writeFileSync(calls, '')
     const result = spawnSync(process.execPath, ['--require', preload, path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
@@ -97,6 +108,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
         GH_TOKEN: 'no-account',
         GH_CALLS: calls,
         GH_EXIT: String(exit),
+        FULL_EXIT: String(full),
         GH_VIEW_HEAD: viewHead,
         GH_MERGE_MODE: mergeMode,
         GH_IS_FORK: isFork ? '1' : '0',
@@ -110,7 +122,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
       status: result.status,
       output: result.stdout + result.stderr,
       headSha,
-      calls: fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)),
+      ...splitCalls(fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))),
     }
   }
   run.git = git
@@ -149,9 +161,25 @@ test('pr:open create --draft & edit invoke gh once; create failure propagates ex
   assert.deepEqual(run(FIVE_LINE_BODY, ['edit', '2134', '--body', 'other']).calls, [])
 })
 
+test('pr:open 明确给出目标时优先按该分支判断，缺目标不调用 gh', () => {
+  const run = fixture('electron/workspace/workspaceManifest.ts', 'export const schema = 1\n')
+  run.git('update-ref', 'refs/remotes/origin/release/1', 'HEAD')
+  const main = run(FIVE_LINE_BODY, ['create', '--base', 'main'])
+  assert.match(main.output, /底线命中 = 改存盘格式/)
+  assert.deepEqual(main.calls, [])
+  const release = run(FIVE_LINE_BODY, ['create', '--base', 'release/1'])
+  assert.equal(release.status, 0, release.output)
+  assert.match(release.output, /底线命中 = （无）/)
+  for (const invalid of ['missing', 'release/1~1']) {
+    const bad = run(FIVE_LINE_BODY, ['create', '--base', invalid])
+    assert.notEqual(bad.status, 0)
+    assert.deepEqual(bad.calls, [])
+  }
+})
+
 test('pr:open Ready PR 只开请求、不挂自动合并，告诉接下来用 merge:pr', () => {
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
-  const branch = 'fix/keep-original-version-size'
+  const branch = 'fix/12-keep-original-version-size'
   const old = run.git('rev-parse', 'origin/main').trim()
   // 从当前工作树推 HEAD:refs/heads/... 后，同名本地分支仍在旧提交；判据认当前工作树的提交。
   run.git('update-ref', `refs/heads/${branch}`, old)
@@ -195,4 +223,28 @@ test('pr:open create says who else is changing the same files and still opens th
   assert.match(created.output, /还有人在改同样的文件（只是告诉你，不拦）[\s\S]*- `fix\/rules` .*撞 1 个文件：`CLAUDE\.md`/)
   assert.deepEqual(created.calls.map((call) => call[1]), ['create'])
   assert.doesNotMatch(run(FIVE_LINE_BODY, ['edit', '2134']).output, /还有人在改/)
+})
+
+test('pr:open 开正式请求先在本机跑整套检查，不过就不开；草稿和改正文不跑', () => {
+  const run = fixture()
+  assert.deepEqual(run(FIVE_LINE_BODY, ['create']).order, ['整套检查', 'gh pr create'])
+  const red = run(FIVE_LINE_BODY, ['create'], { full: 1 })
+  assert.equal(red.status, 1, red.output)
+  assert.deepEqual(red.order, ['整套检查'])
+  assert.match(red.output, /整套检查没过，没开请求/)
+  assert.deepEqual(run(FIVE_LINE_BODY, ['create', '--draft'], { full: 1 }).order, ['gh pr create'])
+  assert.deepEqual(run(FIVE_LINE_BODY, ['edit', '2134'], { full: 1 }).order, ['gh pr edit'])
+})
+
+test('pr:open 新开请求要分支名带单号；改已有请求不查', () => {
+  const run = fixture()
+  run.git('checkout', '-q', '-b', 'fix/keep-0-25-2')
+  for (const args of [['create'], ['create', '--draft'], ['create', '--head', 'someone:chore/no-number']]) {
+    const blocked = run(FIVE_LINE_BODY, args)
+    assert.equal(blocked.status, 1, blocked.output)
+    assert.deepEqual(blocked.order, [])
+    assert.match(blocked.output, /没开请求[\s\S]*fix\/637-短名[\s\S]*先开一张单/)
+  }
+  assert.equal(run(FIVE_LINE_BODY, ['edit', '2134']).status, 0)
+  assert.equal(run(FIVE_LINE_BODY, ['create', '--draft', '--head', 'someone:fix/637-name']).status, 0)
 })

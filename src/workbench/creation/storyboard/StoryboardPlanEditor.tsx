@@ -44,7 +44,7 @@ import {
   deriveAnchorCardRuntimes,
   deriveStoryboardBatch,
   deriveStoryboardRowRuntimes,
-  excludedProgressText,
+  batchProgressText,
   type AnchorCardRuntime,
   type StoryboardRowRuntime,
 } from './exec/storyboardRowStatus'
@@ -139,6 +139,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   // 分镜页的滚动区：镜头表按它的视口只挂看得见的行（StoryboardShotTable 窗口化）。
   const [selectionHost, setSelectionHost] = React.useState<HTMLDivElement | null>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
+  const revealAnchorRef = React.useRef<(anchorId: string) => void>(null)
   const appendRevealRef = React.useRef<(shotId: string) => void>(null)
   const currentTargetRef = React.useRef({ projectId, activeDocumentId, designId, plan })
   currentTargetRef.current = { projectId, activeDocumentId, designId, plan }
@@ -474,7 +475,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
           {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
         </WorkbenchButton>
-        <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
+        <StoryboardBatchButton label={batchMode.generateLabel} busy={busy} batch={batch} onGenerate={onRunBatch} />
       </StoryboardPlanEditorHeader>
 
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，
@@ -486,6 +487,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
         <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} reservedShotIds={reservedShotIds} />
         <StoryboardAnchorZone
+          revealRef={revealAnchorRef}
           // 正在写的参考卡只进收起条：它还不能改、不能生成。
           cards={writing && !anchorsExpanded ? [...anchorCards, ...writing.cards] : anchorCards}
           pendingActions={pendingActions}
@@ -542,6 +544,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
               plan={plan}
               appendRevealRef={appendRevealRef}
+              onRevealAnchor={anchorId => revealAnchorRef.current?.(anchorId)}
               reservedShotIds={reservedShotIds}
               planSource={ACTIVE_PLAN_SOURCE}
               projectId={projectId}
@@ -601,7 +604,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
         failed={batch.countByStatus.failed}
-        progress={excludedProgressText(batch.excluded, t)}
+        progress={batchProgressText(batch, t)}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
         summary={batchMode.summary}
       />

@@ -5,8 +5,27 @@ import type {
   GenerationProgressReport,
   GenerationNodeResult,
   GenerationNodeRunRecord,
+  GenerationNodeRunStatus,
+  GenerationNodeStatus,
   GenerationNodeTaskKind,
 } from '../model/generationCanvasTypes'
+
+// 只看卡或记录自己的状态。recoverable 还能取回，但已经不在跑。调度队列是否结算由队列自己判。
+type GenerationStatus = GenerationNodeStatus | GenerationNodeRunStatus
+const LIVE_STATUSES: readonly GenerationStatus[] = ['queued', 'running']
+
+export function isLiveGenerationStatus(status: GenerationStatus | undefined): boolean {
+  return status !== undefined && LIVE_STATUSES.includes(status)
+}
+
+export function isLiveRun(run: GenerationNodeRunRecord | undefined): boolean {
+  return isLiveGenerationStatus(run?.status)
+}
+
+/** 界面是否显示生成中。排队还没写进卡片，队列值由调用处订阅或从当前快照传入。 */
+export function isNodeGenerating(status: GenerationNodeStatus | undefined, queued: boolean): boolean {
+  return queued || isLiveGenerationStatus(status)
+}
 
 /** cancel 给 null = 收回这次运行的停的路（开始落地之后停不了了）；不带 = 不动。 */
 type ProgressIdentity = Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskKind' | 'draftTaskId' | 'editedFrom'> & {

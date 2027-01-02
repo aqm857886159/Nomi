@@ -32,7 +32,7 @@ export const shared = Object.freeze({
   licenseUrl: 'https://www.gnu.org/licenses/agpl-3.0.html',
   wechatId: 'TZ857886159',
   // 换群码只做两件事：把用户发来的微信截图跑 scripts/marketing/crop-community-qr.mjs 裁成 group-qr.png，再改这个日期。
-  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2026-12-27' }),
+  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2027-01-08' }),
   authorQr: '/assets/community/maintainer-qr.png',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
@@ -56,18 +56,21 @@ const HOME_SHOT_SIZES = Object.freeze({
   'step-layer': { width: 1840, height: 1208 },
   'step-sound': { width: 2000, height: 990 },
   'step-formats': { width: 1156, height: 584 },
-  // 首页、上手页、功能页：前两张是片子里的真组件画面（RELAY 36 秒、37 秒），后四张是 0.25.2 的真组件深色截图。
+  // 首页、上手页、功能页：前两张取自 RELAY 36 秒、37 秒。
   'step-ask': { width: 1120, height: 456 },
   'agent-reply': { width: 1120, height: 519 },
-  'step-connect': { width: 1280, height: 724 },
   'agent-permission': { width: 920, height: 920 },
   'agent-connect': { width: 1280, height: 1024 },
-  'send-price': { width: 1256, height: 499 },
+  // Nomi 0.26.0 正式版深色界面。接入页英文说明换行较多，保留各自的真实高度。
+  'step-connect': { width: 1136, height: 888, enHeight: 1016 },
+  'canvas-refs': { width: 2560, height: 1600 },
+  'send-price': { width: 1225, height: 493 },
 })
 export const homeShot = (name, locale) => {
   const size = HOME_SHOT_SIZES[name]
   if (!size) throw new Error(`Unknown homepage shot: ${name}`)
-  return { src: `/assets/home/${name}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`, ...size }
+  const zh = locale === 'zh-CN'
+  return { src: `/assets/home/${name}-${zh ? 'zh' : 'en'}.webp`, width: size.width, height: zh ? size.height : size.enHeight ?? size.height }
 }
 
 /** 没有字的成片画面，三种语言共用。 */

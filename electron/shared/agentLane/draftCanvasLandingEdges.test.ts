@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { installModelNameSourceLookup } from "../modelArchetypes/modelNameSource";
 import { settingReceipt } from "../../capabilityCore/generationAuthoredSettings";
 import { setCatalogRowLookup } from "../../capabilityCore/modelAdmissionSchema";
-import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from "./draftCanvasLanding";
+import { describeDraftCanvasLanding, draftCanvasLandingOf, SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from "./draftCanvasLanding";
 
 // PR-0 验收 #29：回执读画布上真实的边。每一句「带上了 / N 条连接」都要在 placed 态的 edges 里找得到对应；
 // 「宿主没报边」（老 Run / 重启后）和「报了零条边」是两回事，前者按计划意图算，后者算没连。
@@ -22,6 +22,25 @@ const drafted = (landing: unknown) => ({
 const nodes = [{ shotId: "a1", nodeId: "n-a1" }, { shotId: "v1", nodeId: "n-v1" }];
 const summaryOf = (landing: unknown) => summarizeDraftedShotsForModel(drafted(landing)) ?? "";
 const videoLine = (summary: string) => summary.split("\n").find((line) => line.includes("Shot 2")) ?? "";
+
+it("gives the assistant a ready-to-use card link only for a confirmed landing, keeping the anchor id for later shots", () => {
+  const text = summaryOf({ state: "placed", shotCount: 2, nodes: [nodes[0]] });
+  expect(text).toContain("[p](nomi:canvas/n-a1) (shotId=a1)");
+  expect(text).not.toContain("nodeId=");
+  expect(videoLine(text)).toContain("shotId=v1");
+  expect(videoLine(text)).not.toContain("nomi:canvas/");
+});
+
+it("links a document edit to the confirmed main card and leaves an ambiguous row unlinked", () => {
+  const row = { title: "窗边 [晨光]", index: 1, shotId: "s1", references: 0, parameters: {} };
+  const text = summarizeDraftedShotsForModel({ [SAVED_STORYBOARD_ROWS]: [
+    { ...row, projection: { state: "updated", fields: ["prompt"], nodeId: "card/1" } },
+    { ...row, index: 2, shotId: "s2", projection: { state: "ambiguous", fields: [] } },
+  ] })!;
+  expect(text).toContain("[窗边 \\[晨光\\]](nomi:canvas/card%2F1)");
+  expect(text.match(/nomi:canvas\//g)).toHaveLength(1);
+  expect(text).toContain("could not confirm a unique current card");
+});
 
 describe("回执读画布上真实的边（#29）", () => {
   it("只改视频镜头，保留实际镜号和未改的锚点引用，不重报旁镜与旧扣费状态", () => {

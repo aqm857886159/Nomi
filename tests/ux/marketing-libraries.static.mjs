@@ -1,3 +1,4 @@
+import { modelLaunches } from '../../scripts/marketing/library/launches.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { contentByLocale } from '../../scripts/marketing/content.mjs'
@@ -6,7 +7,7 @@ import { libraryCopyByLocale } from '../../scripts/marketing/library/copy.mjs'
 
 // 官网三个库（模型库、提示词库、技能库）的静态合同：对样本页断言读者要看到的关键零件都在，中英两种语言各查一遍。
 // 全站每一页的链接、hreflang、结构化数据、描述长度、署名由 check-site-* 门岗按页扫；这里钉的是「样张里承诺的那几样东西」：
-// 模型库有卡片、模型页有档案卡、效果页有复制按钮、非 AGPL 条目带署名和许可证全文、面包屑、顶栏六项。
+// 模型库有卡片、模型页有档案卡、效果页有复制按钮、非 AGPL 条目带署名和许可证全文、面包屑、顶栏八项。
 // 方案：docs/plan/2026-09-28-site-libraries-seo.md §3、§5、§8；样张逐项对账见 PR 正文。
 
 // `--root <目录>` 指向另一份官网副本（证明这份合同会红时用），默认是仓库根。
@@ -54,9 +55,9 @@ for (const locale of ['zh-CN', 'en']) {
     const github = allLinks.at(-1)
     expect(github?.href === 'https://github.com/aqm857886159/Nomi' && github.text === content.nav.github, `${tag} ${name}: the last top-bar item is the GitHub repo`)
     const links = allLinks.slice(0, -1)
-    expect(links.length === 6, `${tag} ${name}: top bar has exactly six on-site items (found ${links.length})`)
-    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart'].map((href) => routeOf(locale, href))
-    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'pricing', 'quickstart'].map((key) => content.nav[key])
+    expect(links.length === 8, `${tag} ${name}: top bar has exactly eight on-site items (found ${links.length})`)
+    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/watch', '/docs', '/pricing', '/quickstart'].map((href) => routeOf(locale, href))
+    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'watch', 'docs', 'pricing', 'quickstart'].map((key) => content.nav[key])
     expect(JSON.stringify(links.map((link) => link.href)) === JSON.stringify(expectedHrefs), `${tag} ${name}: top bar links are ${expectedHrefs.join(' ')} (found ${links.map((link) => link.href).join(' ')})`)
     expect(JSON.stringify(links.map((link) => link.text)) === JSON.stringify(expectedLabels), `${tag} ${name}: top bar labels are ${expectedLabels.join(' / ')} (found ${links.map((link) => link.text).join(' / ')})`)
     const current = links.filter((link) => link.current)
@@ -84,8 +85,8 @@ for (const locale of ['zh-CN', 'en']) {
   expect(cards > 0, `${tag} model library has cards`)
   expect(cards === modelPages, `${tag} model library lists exactly the models that have a page (${cards} cards, ${modelPages} pages)`)
   expect(count(modelIndex, /<article class="card"/g) === 0, `${tag} model library has no empty, unlinked cards (only models with an intro are listed)`)
-  expect(count(modelIndex, /<section class="block" id="(?:video|image)"/g) === 2, `${tag} model library has the video and image sections`)
-  expect(count(modelIndex, /<nav class="jump"/g) === 1, `${tag} model library has the group anchor strip`)
+  expect(count(modelIndex, /<button type="button" class="button" id="(?:video|image)" data-kind-pick=/g) === 2, `${tag} model library has the video and image filter buttons (model pages link to #video / #image)`)
+  expect(count(modelIndex, /<input type="search"/g) === 1, `${tag} model library has the search box`)
   expect(modelIndex.includes(`href="${routeOf(locale, '/models/compare')}"`), `${tag} model library links to the comparison hub`)
   const comparePage = read(`${prefix}/models/compare.html`)
   expect(comparePage.includes('id="video-matrix"') && comparePage.includes('id="image-matrix"'), `${tag} comparison hub renders video and image matrices`)
@@ -164,12 +165,25 @@ for (const locale of ['zh-CN', 'en']) {
   // ---- 页脚：三个库、功能、价格、上手、更新日志与社区入口都在；更新日志单一真源，不再保留外链「更新说明 / Release notes」 ----
   const footerFull = /<footer class="footer"[\s\S]*?<\/footer>/.exec(model)?.[0] ?? ''
   const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(footerFull)?.[0] ?? ''
-  for (const route of ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart', '/changelog']) {
+  for (const route of ['/features', '/models', '/prompts', '/skills', '/watch', '/docs', '/pricing', '/quickstart', '/changelog']) {
     expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
   }
   expect(footer.includes(`href="${homeOf(locale)}#community"`), `${tag} footer links community`)
   expect(!footerFull.includes('https://github.com/aqm857886159/Nomi/releases"'), `${tag} footer omits duplicate GitHub Releases link`)
   expect(!footerFull.includes('>更新说明<') && !footerFull.includes('>Release notes<'), `${tag} footer omits duplicate release-notes label`)
+}
+
+// ---- 有独立样片页就必须有封面：正式列表中的模型，模型库清单里要有它的卡，卡上的图是那条记录的 poster ----
+const launchesDir = path.join(root, 'marketing/content/launches')
+const { standalone: launches } = modelLaunches(launchesDir)
+for (const listPage of ['marketing/models.html', 'marketing/en/models.html', 'marketing/ja/models.html']) {
+  const html = read(listPage)
+  for (const { slug, sample } of launches) {
+    const opening = new RegExp(`href="(?:/(?:en|ja))?/models/${slug}"[^>]*>(?:<div class="card-media"><img src="([^"]*)")?`, 'g')
+    const covers = [...html.matchAll(new RegExp(`<a class="(?:media-)?card[^"]*"[^>]*?${opening.source}`, 'g'))].map((match) => match[1])
+    expect(covers.length > 0, `${listPage}: ${slug} has its own sample page but no card in the model list`)
+    expect(covers.every((src) => src === sample.clip.poster), `${listPage}: ${slug} has its own sample page but its card cover is not that poster (${sample.clip.poster})`)
+  }
 }
 
 console.log('MARKETING LIBRARIES STATIC PASS')

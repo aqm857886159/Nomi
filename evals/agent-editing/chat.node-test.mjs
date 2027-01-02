@@ -495,3 +495,36 @@ test('Gemini rejects cachedContent, validates/clamps thinkingConfig, and parses 
   assert.deepEqual(rThink.trial.usage[0], { prompt: 30, completion: 8, cached: 0, reasoning: 3 })
   rThink.it.stop()
 })
+
+test('A refused write during a slow chat body cancels the earlier not-yet-forwarded request', async () => {
+  const real = await vendor(good), upstream = await upstreamAt(real.origin)
+  const ledger = budget('smoke'), trial = { spent: 0, usage: [], finishReasons: [] }
+  const gate = await chatRelay({ upstream, model, rates, ledger, trial, persist() {}, strictText: true })
+  try {
+    gate.start()
+    const payload = JSON.stringify({ model: model.modelKey, stream: true, messages: [{ role: 'user', content: '文字' }] })
+    let continueBody
+    const firstResponse = new Promise((resolve, reject) => {
+      const req = request(gate.origin + '/v1/chat/completions', { method: 'POST', headers: { Expect: '100-continue', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } }, res => {
+        res.resume(); res.once('end', () => resolve(res.statusCode))
+      })
+      req.once('error', reject)
+      req.once('continue', () => {
+        req.write(payload.slice(0, 1))
+        continueBody = () => req.end(payload.slice(1))
+        bodyStarted()
+      })
+      req.flushHeaders()
+    })
+    let bodyStarted
+    const bodyInProgress = new Promise(resolve => { bodyStarted = resolve })
+    await bodyInProgress
+    const denied = await fetch(gate.origin + '/v1/images/generations', { method: 'POST', body: '{}' })
+    assert.equal(denied.status, 403)
+    assert.throws(() => gate.check())
+    continueBody()
+    assert.equal(await firstResponse, 403)
+    assert.equal(real.seen.length, 0, 'A failed turn must not forward an earlier unfinished request')
+    assert.equal(ledger.calls, 0, 'A failed turn must not reserve a new request')
+  } finally { await gate.close() }
+})

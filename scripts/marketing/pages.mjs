@@ -68,7 +68,7 @@ export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
 }
 
 const SECOND_TIER_ROUTES = new Set(['/quickstart', '/pricing', '/changelog', '/faq'])
-const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/features', '/models', '/models/compare', '/prompts', '/skills'])
+const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/features', '/models', '/models/compare', '/prompts', '/skills', '/watch'])
 
 /** sitemap 的 changefreq/priority：首页最高，库首页/上手次之，其余详情页最低——按路由形状分档，不逐页手写。 */
 export function classifyRoute(path) {

@@ -7,7 +7,7 @@ import type { Context, ImageContent } from '@earendil-works/pi-ai';
 import type { resizeImage as ResizeImage } from '@earendil-works/pi-coding-agent';
 import { BoundedCache } from '../shared/boundedCache.js';
 
-const LIMITS = { maxWidth: 2000, maxHeight: 2000, maxBytes: 1024 * 1024 };
+export const MODEL_IMAGE_LIMITS = { maxWidth: 2000, maxHeight: 2000, maxBytes: 1024 * 1024 };
 
 /** 对话每一趟都带着前面的图：缩过的直接用，发出去的字节也才一模一样，供应商的前缀缓存接得上。 */
 const sent = new BoundedCache<string, Promise<ImageContent>>({ maxEntries: 32 });
@@ -17,7 +17,7 @@ let queue: Promise<unknown> = Promise.resolve();
 async function shrink(image: ImageContent): Promise<ImageContent> {
   const url = new URL('./utils/image-resize.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
   const { resizeImage } = await import(url) as { resizeImage: typeof ResizeImage };
-  const result = await resizeImage(Buffer.from(image.data, 'base64'), image.mimeType, LIMITS);
+  const result = await resizeImage(Buffer.from(image.data, 'base64'), image.mimeType, MODEL_IMAGE_LIMITS);
   // 解不开的格式 pi 回 null：原样发，让供应商说话，和没有这一步时一样。
   return result ? { ...image, data: result.data, mimeType: result.mimeType } : image;
 }

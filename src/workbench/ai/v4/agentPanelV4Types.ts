@@ -92,12 +92,13 @@ export type PermissionTier = ProjectAgentApprovalPolicy['mode']
 export type ComposerPopover = 'model' | 'skill' | 'permission' | 'context'
 
 type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip' | 'node'
-export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index?:number }; id?: string; kind: V4ChipKind; label: string; versionNo?: number; deleted?: true; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
+export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index?:number }; id?: string; kind: V4ChipKind; label: string; canvasNodeId?: string; versionNo?: number; deleted?: true; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
 export type V4ComposerReference = V4Chip & Readonly<{
   id: string
   onRemove: () => void
+  onClearAll?: () => void
   /** 选中的是时间轴上的一段：画它采用的那一版、裁短后的起点。只给选区取图，不进历史消息和发送快照。 */
   timelineClip?: TimelineClip
 }>
@@ -300,7 +301,8 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
-  | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string }
+  // `picturesUnseen` = 这一轮有图它没看到，气泡下面照实写出来、旁边能换型号。
+  | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string; picturesUnseen?: 'refused' | 'unsupported' }
   | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean; retry?: LaneRetry }
   | { kind: 'tool'; receipt: ToolReceipt }
   // 前面的对话在这里整理成了要点（拍板图 05 / 13）。`text` 是给他看的那份，原话照旧在它上面。

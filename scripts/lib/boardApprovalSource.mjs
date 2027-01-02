@@ -1,33 +1,31 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { mergeBase } from './baseRevision.mjs'
 import { gitPaths } from './gitPaths.mjs'
 
 export function parseBoardParityBase(args = process.argv.slice(2)) {
-  return parseArgs({ args, options: { base: { type: 'string' } } }).values.base
+  const explicit = parseArgs({ args, options: { base: { type: 'string' } } }).values.base
+  return explicit ?? (process.env.ROOT_CAUSE_BASE_REF || undefined)
 }
 
 const APPROVAL_REFERENCE = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/[1-9]\d*\b|#[1-9]\d*\b|\bD-\d{4}-[\w-]+\b/
 
-export function changedBoardFiles(cwd, baseRef) {
+function boardFiles(cwd, base, filter) {
   const pattern = 'docs/design/boards/*.board.json'
   return new Set([
-    ...gitPaths(['diff', '--name-only', '--no-renames', '--diff-filter=AM', '--merge-base', baseRef, '--', pattern], { cwd }),
+    ...gitPaths(['diff', '--name-only', '--no-renames', `--diff-filter=${filter}`, base, '--', pattern], { cwd }),
     ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', pattern], { cwd }),
   ])
 }
 
-export function addedBoardFiles(cwd, baseRef) {
-  const pattern = 'docs/design/boards/*.board.json'
-  return new Set([
-    ...gitPaths(['diff', '--name-only', '--no-renames', '--diff-filter=A', '--merge-base', baseRef, '--', pattern], { cwd }),
-    ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', pattern], { cwd }),
-  ])
-}
+export const changedBoardFiles = (cwd, baseRef) => boardFiles(cwd, mergeBase(cwd, 'HEAD', baseRef), 'AM')
+export const addedBoardFiles = (cwd, baseRef) => boardFiles(cwd, mergeBase(cwd, 'HEAD', baseRef), 'A')
 
 export function checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames, addedFiles }) {
-  const changed = changedBoardFiles(repoRoot, baseRef)
-  const added = addedFiles ?? addedBoardFiles(repoRoot, baseRef)
+  const base = mergeBase(repoRoot, 'HEAD', baseRef)
+  const changed = boardFiles(repoRoot, base, 'AM')
+  const added = addedFiles ?? boardFiles(repoRoot, base, 'A')
   const errors = []
   for (const file of added) {
     errors.push(`[${file}] 手填清单（board.json）已停掉，不许新增（旧日期目录也不许补新文件）：新界面直接写成组件放进 design-lab.html，批过的格就是清单`)

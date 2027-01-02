@@ -337,6 +337,53 @@
       "width": 1920,
       "height": 1080,
       "durationSec": 90.0
+    },
+    {
+      "id": "nudge-over-film",
+      "bytes": 22966564,
+      "sha256": "95e0621830006fb9ec1900cc13e23b48ab849cd804054f2c5f91e9bbe9c87d11",
+      "width": 720,
+      "height": 1280,
+      "durationSec": 89.0
+    },
+    {
+      "id": "go-back-demo-zh",
+      "bytes": 2097886,
+      "sha256": "bb47b888d5d5caea8245d4cc3c5528d12c538b17ebcc3f90094578132fde8428",
+      "width": 1080,
+      "height": 1920,
+      "durationSec": 9.0
+    },
+    {
+      "id": "film-magi-2-5-4s",
+      "bytes": 3273985,
+      "sha256": "bc96e01d7173cd65eb1454170862ea2c72211abee25913dd83c58e81ae88a2c7",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 4.24
+    },
+    {
+      "id": "film-seedance-2-0-mini-foam",
+      "bytes": 317366,
+      "sha256": "649746ffb6a2ba4fa534a2cfd544aeb20722a945667a4d7e18f5861091c2945d",
+      "width": 540,
+      "height": 960,
+      "durationSec": 4.041667,
+      "hasAudio": true
+    }
+  ],
+  "downloads": [
+    {
+      "id": "nudge-over-pack",
+      "name": "整包-再挪一下.zip",
+      "bytes": 111075717,
+      "sha256": "32c05dcca54ab3175b1153b07211749ae9ec4cdc7c8ac5821a6535d5ec31d61e"
+    },
+    {
+      "id": "nudge-over-raw-clips",
+      "name": "整包-再挪一下-18条原片.zip",
+      "bytes": 159162056,
+      "sha256": "683a799f760d73d53ca451fa2d87b452cdac8cc8194d3695f5f9b9e97a3f5219"
     }
   ]
 }

@@ -9,6 +9,7 @@ import { isReleasedForSite } from '../site/released-version.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { contentByLocale, shared } from './content.mjs'
+import { imageDimensions } from './image-size.mjs'
 import { renderBreadcrumbs, renderDownloadBand, renderJump } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
@@ -273,7 +274,7 @@ export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = re
     .sort(compareSemverDesc)
   return files.map((version, index) => {
     const manifest = releaseManifest(version, notesDir)
-    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? manifest.releasedAt, latest: index === 0 }
+    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? '', latest: index === 0 }
     const raw = fs.readFileSync(path.join(notesDir, `${version}.md`), 'utf8')
     return {
       ...parseReleaseNote(version, raw, tagDates.get(version) ?? ''),
@@ -333,11 +334,15 @@ function renderMedia(media) {
   if (media.kind === 'video') {
     return `<video class="cl-shot" controls preload="none" playsinline${media.poster ? ` poster="${escapeAttr(sitePath(media.poster))}"` : ''} src="${escapeAttr(sitePath(media.src))}" aria-label="${escapeAttr(media.alt)}"></video>`
   }
-  return `<img class="cl-shot" loading="lazy" src="${escapeAttr(sitePath(media.src))}" alt="${escapeAttr(media.alt)}" />`
+  const { width, height } = imageDimensions(path.join(REPO_ROOT, mediaSource(sitePath(media.src))))
+  return `<img class="cl-shot" loading="lazy" src="${escapeAttr(sitePath(media.src))}" alt="${escapeAttr(media.alt)}" width="${width}" height="${height}" />`
 }
 
 /** 清单版本：封面片 + 配图；旧版本：正文里的第一张截图；都没有就不放。 */
 const cardMedia = (data) => [data.hero?.media, ...(data.highlights ?? []).map((item) => item.media), data.cover].filter(Boolean)
+
+/** 发版素材在仓里的真源（构建时照这个位置拷进 marketing/）。 */
+const mediaSource = (target) => `docs/release-notes/${target.slice(SITE_ASSET_PREFIX.length)}`
 
 function renderCardMedia(data) {
   const [first, ...rest] = cardMedia(data)
@@ -355,7 +360,7 @@ export function changelogMediaFiles(entries = loadReleaseEntries()) {
       for (const media of cardMedia(data)) {
         for (const url of [media.src, media.poster]) {
           const target = sitePath(url)
-          if (target) files.set(`marketing${target}`, `docs/release-notes/${target.slice(SITE_ASSET_PREFIX.length)}`)
+          if (target) files.set(`marketing${target}`, mediaSource(target))
         }
       }
     }

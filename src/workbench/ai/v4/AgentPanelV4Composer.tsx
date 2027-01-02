@@ -1,6 +1,5 @@
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { V4Row } from './AgentPanelV4Row'
-import { MAX_RESIDENT_CANVAS_SELECTION } from '../resident/residentContextSnapshot'
 import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChips'
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
@@ -23,7 +22,7 @@ import PromptEditor, { type PromptEditorProps } from '../../assets/PromptEditor'
 import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
-import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
+import { AgentSuggestionContext, dismissSuggestion, toggleSlashMenu, isAnySuggestionOpen, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import { AssetFileButton } from '../../assets/AssetReferenceButton'
 import { PointButton } from '../pointer/PointButton'
 import { dropThing, ThingTagRemoval } from '../pointer/pointedThings'
@@ -39,7 +38,6 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-  WorkbenchButton,
   type NomiIdentityIconSource,
 } from '../../../design'
 import {
@@ -58,6 +56,7 @@ import type { ComposerMode, ComposerPopover, ContextUsage, PermissionTier, V4Com
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
 import { isConfirmEnter } from '../../generationCanvas/spend/confirmEnter'
+import { isImeComposing } from '../../../design/textEntry'
 export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
@@ -209,13 +208,9 @@ export function AgentPanelV4Composer({
     chip.onRemove()
     editorRef.current?.view.focus()
   }
-  const limit = MAX_RESIDENT_CANVAS_SELECTION
-  const overLimit = nodes.length > limit
-  const blockedReason = overLimit
-    ? t('agentPanelV4.canvasLimit', { count: nodes.length, limit })
-    : nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : sendBlockedReason
+  const blockedReason = nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : sendBlockedReason
   const reasonId = React.useId()
-  const chipRows = overLimit ? 2 : chips?.length || focusTag ? 1 : 0
+  const chipRows = chips?.length || focusTag ? 1 : 0
   const height = useComposerHeight(panelHeight, dock ? 'dock' : mode, rows, chipRows)
   // 高度是**下限 + 上限**，不是写死值：`height` 是规则算出来的自然高（一行 86px、逐行长），
   // 上限由面板高 derive。中间交给内容——附件 chip 换行时框跟着长，不会把文字压没
@@ -311,7 +306,7 @@ export function AgentPanelV4Composer({
           className="flex min-h-0 shrink-0 flex-col gap-1.5 px-2.5 pt-2"
           style={hasSelection ? { maxHeight: cap - baseHeight } : undefined}
         >
-          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain', editingClips && 'gap-y-1')}>
+          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain', nodes.length > 0 && '-m-0.5 p-0.5', editingClips && 'gap-y-1')}>
             {focusTag}
             {chips?.filter(chip => chip.kind !== 'node' && chip.kind !== 'clip').map(chip => (
               <ComposerChip
@@ -337,31 +332,17 @@ export function AgentPanelV4Composer({
             )}
             {nodes.length > 0 && (
               <CanvasSelectionChips
-                key={nodes[0]?.id}
                 nodes={nodes}
                 onRemove={removeSelection}
+                onClearAll={() => {
+                  if (nodes[0]?.onClearAll) nodes[0].onClearAll()
+                  else nodes.forEach(node => node.onRemove())
+                  editorRef.current?.view.focus()
+                }}
               />
             )}
           </div>
-          {overLimit ? (
-            <V4Row
-              data-board="agent.selection-chip.over-limit"
-              className="min-h-7 shrink-0 flex-wrap gap-y-0 rounded-nomi-sm bg-nomi-warning-soft pl-2 pr-1 text-caption text-nomi-warning-ink"
-            >
-              <span id={reasonId} role="status">{blockedReason}</span>
-              <WorkbenchButton
-                variant="text"
-                size="sm"
-                className="h-6 shrink-0 rounded-pill px-2 font-semibold text-nomi-warning-ink hover:bg-nomi-warning-edge hover:text-nomi-warning-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
-                onClick={() => {
-                  nodes.slice(limit).forEach(node => node.onRemove())
-                  editorRef.current?.view.focus()
-                }}
-              >
-                {t('agentPanelV4.canvasKeep', { limit })}
-              </WorkbenchButton>
-            </V4Row>
-          ) : blockedReason ? <span className="sr-only" role="status" id={reasonId}>{blockedReason}</span> : null}
+          {blockedReason ? <span className="sr-only" role="status" id={reasonId}>{blockedReason}</span> : null}
         </div>
       ) : null}
       <ReferenceNamesContext.Provider value={referenceNames}>
@@ -387,9 +368,9 @@ export function AgentPanelV4Composer({
         inputAttributes={COMPOSER_INPUT_ATTRIBUTES}
         mentionReferences={mentionReferences} mentionSearch={mentionSearch} onMentionSelect={onMentionSelect}
         onKeyDownCapture={event => {
-          if (isPromptCompositionKey(event.nativeEvent)) return
+          if (isImeComposing(event)) return
           if (event.defaultPrevented || (editorRef.current && isAnySuggestionOpen(editorRef.current.state))) return
-          if (shouldSubmitComposer({ key:event.key, shiftKey:event.shiftKey, isComposing:event.nativeEvent.isComposing })) {
+          if (shouldSubmitComposer({ key:event.key, shiftKey:event.shiftKey, composing:isImeComposing(event) })) {
             event.preventDefault()
             event.stopPropagation()
             if (event.repeat) return
@@ -453,7 +434,7 @@ export function AgentPanelV4Composer({
                   disabled={Boolean(skillDisabledReason)}
                   type="button"
                   onMouseDown={event => event.preventDefault()}
-                  onClick={() => { if (editorRef.current && slashMenu) insertSuggestionTrigger(editorRef.current, '/') }}
+                  onClick={() => { if (editorRef.current && slashMenu) toggleSlashMenu(editorRef.current) }}
                   aria-haspopup="listbox"
                   aria-expanded={openPopover === 'skill'}
                   className={cn(

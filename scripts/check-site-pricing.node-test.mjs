@@ -1,16 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
+import { findPriceMentions, pageText, priceBlockProblems, launchBlockProblems } from './check-site-pricing.mjs'
 import {
   ALL_PRICING_ROWS,
   MODEL_PRICE_CHECKED,
   OFFICIAL_PRICE_CHECKED,
   PRICE_CHECKED,
+  PRICE_ROWS,
   estimateVideo10s1080p,
+  homePriceComparison,
   renderModelDetailPriceTable,
   renderPriceTable as renderTable,
 } from './marketing/prices.mjs'
 import { readRelative, repoRoot, withoutBreakMarks } from './marketing/html-scan.mjs'
+import { unitRate } from './marketing/library/creator-guide.mjs'
+import snapshot from '../electron/catalog/priceSnapshot.json' with { type: 'json' }
 
 // 只管断行的记号不算字：比的是读者念到的那句话
 const renderPriceTable = (...args) => withoutBreakMarks(renderTable(...args))
@@ -89,6 +93,39 @@ test('the one price table renders clean in both locales and its amounts are not 
     const html = page(`<p>官方价与 APIMart 价对照</p>${renderPriceTable(locale)}`)
     assert.deepEqual(priceBlockProblems(html), [], locale)
     assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+})
+
+test('首页用同一张价格表算折扣，单价变化时折扣也随之更新', () => {
+  const uniform = [{ official: '$0.084', apimart: '$0.0672' }, { official: '$3.75', apimart: '$3' }]
+  for (const locale of ['zh-CN', 'en', 'ja']) {
+    assert.deepEqual(homePriceComparison(locale), homePriceComparison(locale, PRICE_ROWS))
+  }
+  assert.deepEqual(homePriceComparison('zh-CN', uniform), {
+    titleLines: ['同样的模型，', '价格更低'],
+    body: '拿 APIMart 举例，表里这几个模型都比官方价便宜两成。',
+  })
+  const discounted = [{ official: '$100.00', apimart: '$70.00' }]
+  assert.match(homePriceComparison('zh-CN', discounted).body, /三成/)
+  for (const locale of ['en', 'ja']) {
+    assert.match(homePriceComparison(locale, uniform).body, /20%/)
+    assert.match(homePriceComparison(locale, discounted).body, /30%/)
+  }
+})
+
+test('首页每行都便宜时给出范围；同价、更贵、无效或空表时不给出更低的承诺', () => {
+  const discounted = [{ official: '$100.00', apimart: '$90.00' }, { official: '$0.10', apimart: '$0.07' }]
+  const nonComparable = [[], [null], [discounted[0], { official: '$100.00', apimart: '$101.00' }], [discounted[0], { official: '$1.00', apimart: '$1.00' }], [{ apimart: '$1.00' }], [{ official: '$1.00' }], [{ official: '$0.00', apimart: '$1.00' }], [{ official: '$1.00', apimart: '$0.00' }], [{ official: '$1.00', apimart: '—' }]]
+  for (const locale of ['zh-CN', 'en', 'ja']) {
+    const cheaper = homePriceComparison(locale, discounted)
+    assert.match(cheaper.body, /10%.*30%/)
+    const closeDiscounts = [{ official: '$1000.00', apimart: '$799.99' }, { official: '$1000.00', apimart: '$799.98' }]
+    assert.match(homePriceComparison(locale, closeDiscounts).body, /20\.001%.*20\.002%/)
+    const approximate = homePriceComparison(locale, [{ official: '$3.00', apimart: '$2.00' }]).body
+    assert.match(approximate, /(?:约|about|約) ?33\.33%/)
+    const neutral = homePriceComparison(locale, [])
+    assert.notDeepEqual(cheaper.titleLines, neutral.titleLines)
+    for (const rows of nonComparable) assert.deepEqual(homePriceComparison(locale, rows), neutral)
   }
 })
 
@@ -227,3 +264,34 @@ test('价格页只有一张单价表，日期写在出处那一行（中英日�
   }
 })
 
+test('新上架页：金额或取价日和价目表对不上就红', () => {
+  const pricing = { alpha: { checkedAt: '2026-10-01', rows: [{ apimart: '$0.08' }] } }
+  const block = (amount, day) => `<section data-price-launch data-price-model="alpha" data-checked="${day}"><p>${amount}（2026-10-01 查）</p></section>`
+  assert.deepEqual(launchBlockProblems(block('$0.08', '2026-10-01'), pricing), [])
+  assert.equal(launchBlockProblems(block('$0.80', '2026-10-01'), pricing).length, 1)
+  assert.equal(launchBlockProblems(block('$0.08', '2026-09-01'), pricing).length, 1)
+})
+
+test('比较表按软件的 APIMart 版本取 720p 单价和核对日，不能拿旧详情页的日期或其他档位替代', () => {
+  const { asOf, models } = snapshot.vendors.apimart
+  assert.equal(PRICE_CHECKED, asOf)
+  const slug = 'seedance-2-0'
+  const displays = { '': '$0.142', '-fast': '$0.0856', '-mini': '$0.039' }
+  for (const [suffix, display] of Object.entries(displays)) {
+    const cell = unitRate(slug, `${slug}${suffix}-720p`)
+    const rate = models[`seedance-2.0${suffix}`].unitRates['720p']
+    assert.equal(cell.split('>')[1].split('<')[0], display)
+    if (suffix === '-mini') assert.equal(rate, 0.0390344, '原始快照保留完整精度')
+    else assert.equal(Number(display.slice(1)), rate)
+    const checked = `${cell}<p>${asOf}</p>`
+    assert.deepEqual(launchBlockProblems(checked), [])
+    if (suffix === '-mini') assert.ok(launchBlockProblems(checked.replace(display, `$${rate}`)).length > 0)
+    for (const wrong of [cell, checked.replace(display, '$0.01'), checked.replace(asOf, '2000-01-01')]) {
+      assert.ok(launchBlockProblems(wrong).length > 0)
+    }
+    assert.deepEqual(rules(pageText(checked)), [])
+    assert.ok(rules(pageText(checked + ' $0.142')).includes('currency-next-to-number'))
+  }
+  assert.throws(() => unitRate(slug, 'seedance-2-0-720p-ref'), /720p/)
+  assert.throws(() => unitRate('seedance-2-0-fast', 'seedance-2-0-fast-720p'), /720p/)
+})

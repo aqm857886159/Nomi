@@ -3,7 +3,7 @@
 // 为什么存在（2026-09-14）：导入上限此前是五个散落的 hardcode 常量（30MB / 600MB / 200MB / 80MB / 64MB），
 // 和用户磁盘上真实的余量毫无关系——600MB 的片子在一台还剩 2TB 的机器上被拒，
 // 而 500MB 的片子在一台只剩 300MB 的机器上会被放行然后写到一半 ENOSPC。
-// 上限该由磁盘说话（见 mediaImportPolicy.diskLimitBytes），这里负责去问磁盘。
+// 上限该由磁盘说话（见 mediaImportPolicy.admitMediaImport），这里负责去问磁盘。
 import fs from "node:fs";
 
 import { projectDirById } from "../projects/repository";

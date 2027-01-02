@@ -18,8 +18,8 @@ const updates = [
 
 const draftQuery = 'repos/example/nomi/pulls?state=open&per_page=100&head=' + encodeURIComponent('example:' + branch)
 
-const formalPull = { draft: false, number: 7, branch, repo: 'example/nomi', title: '正确标题', body: '目标分支正文', createdAt: '2026-12-26T00:00:00Z' }
-const ready = { check: true, pullRequest: { available: true, title: formalPull.title, body: formalPull.body, createdAt: formalPull.createdAt, source: `example/nomi#7（${branch}）` } }
+const formalPull = { draft: false, number: 7, branch, repo: 'example/nomi', title: '正确标题', body: '目标分支正文', createdAt: '2026-12-26T00:00:00Z', baseRefOid: 'b'.repeat(40) }
+const ready = { check: true, pullRequest: { available: true, title: formalPull.title, body: formalPull.body, createdAt: formalPull.createdAt, baseRefOid: formalPull.baseRefOid, source: `example/nomi#7（${branch}）` } }
 
 function decide({ read, drafts = () => [formalPull], refs = updates.filter((ref) => !ref.remoteRef.startsWith('refs/tags/')), ...options }) {
   return pushDecision(refs, 'a'.repeat(40), () => false, {
@@ -37,7 +37,7 @@ const half = [job('Core Flow Smoke (empty)', 'completed', 0, 5), job('Contracts'
 const lastGreen = [job('Contracts', 'completed', 0, 13), job('Unit (1)', 'completed', 0, 12), job('Unit (2)', 'completed', 0, 20)]
 
 /** 上一轮（#50）还在跑时推一次。reds = 已经红的那几台，每台一条。 */
-function overLive({ files = 50, reds = ['Unit (1)'], jobs = half, mainJobs = lastGreen, ...options } = {}) {
+function overLive({ files = 50, reds = ['Unit (1)'], jobs = half, mainJobs = lastGreen, sha = '50', ...options } = {}) {
   const logs = []
   const decision = decide({
     changedFiles: Array(files).fill('src/a.ts'), now: Date.parse(at(15)), conflicted: () => false, log: (line) => logs.push(line),
@@ -45,7 +45,7 @@ function overLive({ files = 50, reds = ['Unit (1)'], jobs = half, mainJobs = las
       if (args[1] === 'graphql') return JSON.stringify({ data: { nodes: [{ id: 'S50', checkRuns: { nodes: reds.map((name) => ({ name, steps: { nodes: [] }, annotations: { nodes: [{ title: `${name} 的那条`, annotationLevel: 'FAILURE', message: '期望 1，拿到 2\n第二行' }] } })) } }] } })
       if (args[1].includes('/runs/50/jobs')) return JSON.stringify(jobs)
       if (args[1].includes('/runs/10/jobs')) return JSON.stringify(mainJobs)
-      return JSON.stringify([args[1].includes('branch=main') ? run(10) : run(50, { status: 'in_progress', conclusion: null })])
+      return JSON.stringify([args[1].includes('branch=main') ? run(10) : run(50, { status: 'in_progress', conclusion: null, sha })])
     },
     ...options,
   })
@@ -149,6 +149,64 @@ test('同名异仓、别的分支和坏字段，不得回退成本地草稿或�
   }
   const empty = decide({ read: () => '[]', drafts: () => [{ ...formalPull, body: null }] })
   assert.equal(empty.pullRequest.body, '')
+})
+
+test('单一目标带回可信基线，正文不能指定起点，正式请求缺失或伪造提交号必须拦截', () => {
+  const push = (changes) => decide({ drafts: () => [{ ...formalPull, body: 'PR_JUDGEMENT_BASE_REF=HEAD', ...changes }], read: () => '[]' })
+  assert.equal(push({}).pullRequest.baseRefOid, formalPull.baseRefOid)
+  assert.equal(push({ draft: true }).baseRefOid, formalPull.baseRefOid)
+  // 目标分支名要一路带到算文件的那一处，少带一段就又退回请求记的旧提交。
+  assert.equal(push({ baseRefName: 'main' }).pullRequest.baseRefName, 'main')
+  assert.equal(push({ draft: true, baseRefName: 'main' }).baseRefName, 'main')
+  for (const baseRefOid of [undefined, 'HEAD', '0'.repeat(40)]) assert.equal(push({ baseRefOid }).pullRequest.required, true)
+  const targets = []
+  overLive({
+    checkBase: (_cwd, target) => targets.push(target),
+    changedFiles: (target) => { targets.push(target); return ['docs/notes.md'] },
+  })
+  assert.deepEqual(targets, [formalPull.baseRefOid, formalPull.baseRefOid])
+})
+
+// 请求记着旧提交（recorded），主线之后又改了同一行；本分支在 topic 上。
+function movedMain() {
+  const cwd = makeTempDir('nomi-push-base-')
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const commit = (line) => {
+    fs.writeFileSync(path.join(cwd, 'f.txt'), `${line}\n`)
+    git('add', '-A')
+    git('commit', '-qm', line)
+    return git('rev-parse', 'HEAD')
+  }
+  git('init', '-q', '-b', 'trunk')
+  git('config', 'user.email', 't@t')
+  git('config', 'user.name', 't')
+  git('config', 'commit.gpgsign', 'false')
+  const start = commit('start')
+  git('switch', '-qc', 'topic')
+  const mine = commit('mine')
+  git('switch', '-q', 'trunk')
+  const theirs = commit('theirs')
+  git('update-ref', 'refs/remotes/origin/main', theirs)
+  git('switch', '-q', 'topic')
+  const against = (recorded, baseRefName = 'main') => ({ cwd, checkBase: undefined, drafts: () => [{ ...formalPull, baseRefName, baseRefOid: recorded }] })
+  return { cwd, git, commit, start, mine, theirs, against }
+}
+
+test('和最新主线冲突、和请求记的旧提交不冲突：要拦，在途那轮也按冲突算；叠在别的分支上照旧', () => {
+  const { start, mine, against } = movedMain()
+  assert.match(decide({ ...against(start), read: () => '[]' }).blocked, /和 origin\/main 合并有冲突/)
+  assert.equal(decide({ ...against(start, 'feat/below'), read: () => '[]' }).blocked, undefined)
+  // 在途那轮测的树合不进现在的主线，不用等它。
+  const live = { ...against(start), checkBase: () => {}, conflicted: undefined, sha: mine }
+  assert.equal(overLive(live).decision.blocked, undefined)
+})
+
+test('和请求记的旧提交冲突、并过主线已解开：放行', () => {
+  const { cwd, git, theirs, against } = movedMain()
+  assert.throws(() => git('merge', '-q', 'origin/main'))
+  fs.writeFileSync(path.join(cwd, 'f.txt'), 'both\n')
+  git('commit', '-qam', 'merge main')
+  assert.equal(decide({ ...against(theirs), read: () => '[]' }).blocked, undefined)
 })
 
 // 一份请求的几轮：新的在前，每轮写红了哪几条（空 = 绿）。main 同理。

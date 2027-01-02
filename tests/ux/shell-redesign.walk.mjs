@@ -8,7 +8,7 @@
 //         WALK_SHOTS=逗号分隔的屏名（缺省全拍）：library-empty,library,main,canvas-agent,creation-doc,
 //         chrome-assets,chrome-rail-collapsed,chrome-entry-running,chrome-entry-failed,chrome-entry-pending,preview-catalog,
 //         persona（Agent 形象：顶栏入口上五副长相 + 未读 + 胶囊 + 减弱动效裁图，及动效断言）
-import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { buildWorld } from './_world.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -42,11 +42,7 @@ const shotPath = (name) => path.join(outDir, `${name}-${tail}.png`)
 const art = (from, to, w = 320, h = 180) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><circle cx="${w * 0.66}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.15}" fill="rgba(255,235,192,.28)"/><path d="M0 ${h * 0.78} Q ${w * 0.28} ${h * 0.58}, ${w * 0.54} ${h * 0.78} T ${w} ${h * 0.7} V ${h} H0Z" fill="rgba(16,20,27,.42)"/></svg>`)
 
-function seedProjects(projectsDir) {
-  const projectId = 'shell-redesign'
-  const projectRoot = path.join(projectsDir, projectId)
-  // 项目文件住在 .nomi 里（0.8.1 起）。放在文件夹根上的是更早的老项目，点开过一次才搬进来，搬之前改不了名。
-  fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
+function seedProjects() {
   const designId = 'design-rain'
   const documentId = 'doc-rain'
   const shots = [
@@ -72,8 +68,7 @@ function seedProjects(projectsDir) {
   }
   const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
   const project = {
-    id: projectId, name: T('雨夜来信', 'Rain letter'), version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
-    lastKnownRootPath: projectRoot,
+    id: 'shell-redesign', name: T('雨夜来信', 'Rain letter'),
     payload: {
       workbenchDocuments: [{
         id: documentId, version: 1, title: T('剧本', 'Script'), updatedAt: 1,
@@ -88,21 +83,20 @@ function seedProjects(projectsDir) {
       storyboardDesignsByDocumentId: { [documentId]: [design] },
     },
   }
-  fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), JSON.stringify(project, null, 2))
-  const otherRoot = path.join(projectsDir, 'shell-redesign-other')
-  fs.mkdirSync(path.join(otherRoot, '.nomi'), { recursive: true })
-  fs.writeFileSync(path.join(otherRoot, '.nomi', 'project.json'), JSON.stringify({ id: 'shell-redesign-other', name: T('天台', 'Rooftop'), version: 2, createdAt: 0, updatedAt: 0, savedAt: 0, revision: 1, lastKnownRootPath: otherRoot, payload: { workbenchDocuments: [], timeline: null, generationCanvas: { nodes: [], edges: [], selectedNodeIds: [], groups: [] } } }, null, 2))
-  return project
+  // 走查直接从项目库改名，和「新建项目」共用落盘、身份与登记。
+  return buildWorld({ builtinSeeds: false, projects: [
+    project,
+    { id: 'shell-redesign-other', name: T('天台', 'Rooftop'), payload: { workbenchDocuments: [], timeline: null, generationCanvas: { nodes: [], edges: [], selectedNodeIds: [], groups: [] } } },
+  ] })
 }
 
 const measures = {}
 const shotsTaken = []
 
-async function launch(label, projectsDir, root) {
+async function launch(label, world) {
   return launchNomiApp({
     name: `shell-redesign-${label}-${tail}`,
-    tempRoot: root,
-    projectsDir,
+    world,
     timeout: 300000,
     settleMs: 1200,
     viewportSize: { width, height },
@@ -137,12 +131,10 @@ async function shoot(win, name) {
 
 // ── 1. 空项目库（LibraryEmpty 板）──
 if (want('library-empty')) {
-  const root = makeTempDir('nomi-shell-redesign-empty-')
-  const projectsDir = path.join(root, 'projects')
-  fs.mkdirSync(projectsDir, { recursive: true })
+  const empty = buildWorld({ builtinSeeds: false, projects: [] })
   let close
   try {
-    const launched = await launch('empty', projectsDir, root)
+    const launched = await launch('empty', empty)
     close = launched.close
     const win = launched.win
     await expect(win.locator('[data-shell-topbar]'), '空项目库没有 44px 顶栏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -151,18 +143,16 @@ if (want('library-empty')) {
     await shoot(win, 'library-empty')
   } finally {
     await close?.().catch(() => {})
-    cleanupTestTemp(root)
+    empty.cleanup()
   }
 }
 
 // ── 2. 有项目的一轮 ──
-const root = makeTempDir('nomi-shell-redesign-')
-const projectsDir = path.join(root, 'projects')
-fs.mkdirSync(projectsDir, { recursive: true })
-const project = seedProjects(projectsDir)
+const world = seedProjects()
+const [project] = world.projects
 let close
 try {
-  const launched = await launch('full', projectsDir, root)
+  const launched = await launch('full', world)
   close = launched.close
   const win = launched.win
   const card = win.locator('[data-project-card]', { hasText: project.name }).first()
@@ -186,22 +176,25 @@ try {
     await expect(win.locator('[data-confirm-dialog-surface]').first(), '#47 删除确认框正文不是词典里那句（回收站叫法 / 还原说明） · board:Library/library.delete.confirm').toContainText(deleteMessage, { timeout: DEFAULT_TIMEOUT_MS })
     await clickOrFail(confirmCancel, '#47 确认卡取消（不真删）')
     const renameButton = other.locator('[data-project-rename]')
-    await renameButton.click()
+    await other.locator('[data-sync-status="ready"]').press('Tab')
+    await expect(renameButton, '#47 Tab 没到这张卡的铅笔').toBeFocused()
+    await win.keyboard.press('Enter')
     const renameInput = other.locator('input[type="text"]').first()
-    await expect(renameInput, '#47 点铅笔没进改名').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(renameInput, '#47 键盘没进入改名').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await renameInput.fill(T('天台·改名', 'Rooftop renamed'))
-    await renameInput.press('Enter')
-    // 按回车存完，光标有时不回到铅笔，0.26.1 修。那份修法把这里的光标检查加回来。
+    await win.keyboard.press('Enter')
     await expect(other, '#47 改名没生效').toContainText(T('天台·改名', 'Rooftop renamed'), { timeout: DEFAULT_TIMEOUT_MS })
-    await renameButton.press('Enter')
+    await expect(renameButton, '改名提交后焦点没有回到原卡片的铅笔').toBeFocused()
+    // 直接按键，不让 locator.press 替用户重新聚焦。
+    await win.keyboard.press('Enter')
     await renameInput.fill(T('取消改名', 'Cancelled rename'))
-    await renameInput.press('Escape')
+    await win.keyboard.press('Escape')
     await expect(renameButton).toBeFocused()
     await expect(other).toContainText(T('天台·改名', 'Rooftop renamed'))
     const mainCard = win.locator('[data-project-card][data-project-id="shell-redesign"]')
     await mainCard.hover()
     await expect(mainCard.getByRole('button', { name: uiText(locale, 'library.openProjectFolder').replace('{{name}}', '').trim(), exact: false }).first(), '#48 打开项目文件夹入口不在').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    measures.parity = { ...(measures.parity ?? {}), projectCard: 'delete-confirm, rename-button, reveal-folder' }
+    measures.parity = { ...(measures.parity ?? {}), projectCard: 'delete-confirm, rename-button, enter-focus, escape-focus, reveal-folder' }
     await shoot(win, 'check-parity-project-card')
     await win.mouse.move(5, 300)
   }
@@ -1088,5 +1081,5 @@ try {
   console.log(JSON.stringify({ tail, measures, shots: shotsTaken }))
 } finally {
   await close?.().catch(() => {})
-  cleanupTestTemp(root)
+  world.cleanup()
 }

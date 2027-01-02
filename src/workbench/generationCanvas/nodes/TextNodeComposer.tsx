@@ -29,6 +29,7 @@ import { cn } from '../../../utils/cn'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { findModelOptionByIdentifier, useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { TEXT_PROCESS_PRESET_IDS, TEXT_PROCESS_PRESET_LABEL_KEY, readTextProcessPreset, type TextProcessPresetId } from '../runner/textProcessPresets'
 import { canSendText, chosenTextGenMode, type TextGenMode } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -39,6 +40,7 @@ import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
+import { textEntryKey } from '../../../design/textEntry'
 
 type Props = {
   onFeedback: (message: string) => void
@@ -138,9 +140,8 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
   const nodeId = node.id
   const meta = (node.meta || {}) as Record<string, unknown>
-  const status = node.status || 'idle'
   // 改字、换模型、挂参考只看卡上的状态（排队时改了字，那一镜的同意会收回）；能不能再发一次连排队也算。
-  const running = status === 'queued' || status === 'running'
+  const running = isLiveGenerationStatus(node.status)
   const { busy, queued } = useGenerationNodeActivity(node)
   const queuedSend = useQueuedSendState(queued ? node.id : undefined)
   const sendBusy = busy && queuedSend !== 'send'
@@ -215,12 +216,20 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     : address.modelKey
       ? (selected?.label || address.modelKey)
       : t('generationCommon.textProcess.followAgent')
+  const openTextModelAccess = () => {
+    // 历史节点明确选中的模型已暂停，仍应去设置管理它；其余连接入口由设置控制器统一分流。
+    if (modelPaused) {
+      openModelSettingsHome()
+      return
+    }
+    window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
+  }
   const modelItems: WorkbenchMenuNode[] = noTextModelConnected
     ? [
         {
           id: 'connect-model',
           label: `${t('generationCommon.parameters.noVendorConnected')} · ${t('generationCommon.parameters.connectVendorAction')}`,
-          onSelect: () => openModelSettingsHome(),
+          onSelect: openTextModelAccess,
         },
       ]
     : [
@@ -312,7 +321,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
           onBlur={() => { if (!readOnly) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('text-composer-blur-persist-failed', { nodeId }, error)) }}
           onKeyDown={(event) => {
             event.stopPropagation()
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+            if (textEntryKey(event) === 'submit' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
               if (canSend) runInstruction()
             }
@@ -340,7 +349,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                     data-text-composer="connect"
                     data-board="u3.canvas.inplace-model-connect"
                     data-composer-connect="true"
-                    onClick={(event) => { event.stopPropagation(); openModelSettingsHome() }}
+                    onClick={(event) => { event.stopPropagation(); openTextModelAccess() }}
                   >
                     {t('onboardingProviders.entries.connectModel')}
                   </WorkbenchButton>

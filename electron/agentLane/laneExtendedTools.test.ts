@@ -14,7 +14,7 @@ import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET, LANE_DEFERRED_TOOL_CATALOG, 
 import { VERB_DECLARATIONS } from '../shared/agentCapabilities/verbDeclarations'
 import { TIMELINE_TOOLS } from '../shared/timeline/timelineTools'
 import { objectFieldKeys } from '../shared/agentCapabilities/verbs/verbProjections'
-import { laneToolPublicFailure, renderLaneToolFailure, type LaneToolFailureShape } from '../shared/agentLane/laneToolContract'
+import { laneToolPublicFailure, renderLaneToolFailure, type LaneFailureCode, type LaneToolFailureShape } from '../shared/agentLane/laneToolContract'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { desktopT } from '../desktopStrings'
 import { SAVED_STORYBOARD_ROWS, describeDraftCanvasLanding, draftCanvasLandingOf } from '../shared/agentLane/draftCanvasLanding'
@@ -88,7 +88,7 @@ it('enum merging is opt-in and never relaxes the source branch constraints', () 
 //（按配置关掉 / 还在起 / 装配抛了），这一层若只转发 code，模型仍只能对用户说「暂时不可用」。
 describe('domain failure message reaches the model', () => {
   const signal = new AbortController().signal
-  const run = async (decision: { ok: false; code: string; message?: string }) => {
+  const run = async (decision: { ok: false; code: LaneFailureCode; message?: string }) => {
     // 20 动词面：读一个任务的动词叫 `check_job`（旧的 `nomi_generation_status` 已退役）。
     // 入参先过它自己的 schema，所以这里给的是 `jobId`，不是旧契约的 operation/operationId。
     const tool = createExtendedLaneTools({ execute: async () => decision }).find(candidate => candidate.name === 'check_job')!
@@ -525,7 +525,7 @@ describe('add_shots 回执首行写实际落成状态（复用 effectiveModePara
       ] },
     })
     const text = outcome.text ?? ''
-    for (const fact of ['shotId=s3', 'nodeId=n3', 'Harbor', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
+    for (const fact of ['shotId=s3', '[Harbor](nomi:canvas/n3)', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
     expect(text.split('\n')[0]).not.toContain('operationId=op-saved')
     expect(text).toContain('Tool arguments (internal, not shown in UI): operationId=op-saved')
     expect(text).not.toContain('Choose Generate again')

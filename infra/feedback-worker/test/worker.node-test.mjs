@@ -265,6 +265,17 @@ test('每种事件都照形状验：形状不对的不落盘，同一批里好�
   assert.equal((await worker.fetch(post('/v1/events', { events: [] }), env)).status, 400)
 })
 
+test('上一次走到哪一步：三个固定值照收；别的值、多一格都丢，同批好的照收', async () => {
+  const { env, puts } = fakeEnv()
+  const good = ['before-window', 'window-blank', 'first-frame'].map((stage) => usage({ stage }, 'app.previous_exit'))
+  const bad = [usage({ stage: 'gpu' }, 'app.previous_exit'), usage({ stage: 'first-frame', detail: '/Users/x' }, 'app.previous_exit')]
+  const response = await worker.fetch(post('/v1/events', { events: [...good, ...bad] }), env)
+  assert.equal(response.status, 200)
+  const record = JSON.parse(puts[0].body)
+  assert.deepEqual(record.payload.events, good)
+  assert.equal(record.rejected, bad.length)
+})
+
 test('老版本发来的旧形状照收', async () => {
   const { env, puts } = fakeEnv()
   const old = { ...usage({ appMajor: 0, appMinor: 24, osFamily: 'macos', locale: 'zh-CN' }, 'app.started'),

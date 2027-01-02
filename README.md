@@ -92,7 +92,7 @@ Sponsors help keep Nomi free and open source. Sponsoring does not make anyone th
 | Change one part of a picture | Split the picture into layers and move, resize, delete or paint on just one. The result is saved as a new version. |
 | Leave the legwork to the assistant | It reads your script, breaks it into shots, makes the pictures and lays out the timeline. By default it asks before anything that costs money. |
 | Finish the film in the same place | Video, pictures, music and captions each get their own track. Vertical, square or wide, exported as MP4. |
-| Use the models you already have | APIMart, Kie.ai, Volcano Engine, ModelScope and RunningHub are built in. ComfyUI works too, on your own machine or in the cloud, and so do [most other providers](#common-questions). |
+| Use the models you already have | Built-in providers include APIMart, Kie.ai, Volcano Engine, ModelScope and RunningHub. ComfyUI works too, on your own machine or in the cloud, and so do [most other providers](#common-questions). |
 
 Built in: video, picture and audio models, including Seedance, Kling, Veo, Wan, MiniMax, Nano Banana, GPT Image, Seedream and Suno. [See every model](https://nomiaqm.com/en/models)
 
@@ -100,7 +100,7 @@ Built in: video, picture and audio models, including Seedance, Kling, Veo, Wan, 
 
 ## What it costs
 
-Nomi is free: no account to create, no subscription. The only thing you pay for is the AI models. You open an account on a model provider's site and pay them directly. They give you a key, a string of letters and numbers that you paste into Nomi so it can use your account. [How to get one](#once-it-is-installed)
+Nomi is free. No account to create, no subscription. Any model charges come from the service you choose. Already use a service Nomi supports? Connect it directly. If it requires an API key, paste your own key into Nomi. [How to get one](#once-it-is-installed)
 
 Here is what the pictures in the hand cream ad cost, made once from start to finish:
 
@@ -112,11 +112,11 @@ Here is what the pictures in the hand cream ad cost, made once from start to fin
 
 Retakes are extra, and so is chatting with the assistant: those five messages, on Gemini 4 Neon, came to about $1.50 at list price.
 
-The video rate is APIMart's public price on December 25, 2026; the photo is what we were actually charged. Prices change, so go by the estimate in&nbsp;the&nbsp;app.
+The video rate is APIMart's public price on December 25, 2026. The photo is what we were actually charged. Prices change, and the final charge follows the provider’s bill.
 
-With the built-in APIMart, an estimate sits next to the send button. By default nothing is spent until you say yes, and what you approve is exactly what&nbsp;gets&nbsp;sent.
+When a model supports price estimates, one appears next to the send button. By default nothing is spent until you say yes, and what you approve is exactly what&nbsp;gets&nbsp;sent.
 
-> **Disclosure:** you always use your own key and pay the provider directly. Nomi does not sit in between or resell anything, and you can swap any provider for your own. The APIMart link on this page carries a referral code.
+> **Disclosure:** if a service requires a key, use your own and pay the provider directly. Nomi does not handle payments or resell model access. You can replace any provider with your own endpoint. The APIMart link on this page carries a referral code.
 
 [Price list](https://nomiaqm.com/en/pricing)
 
@@ -164,7 +164,7 @@ The installer has no Authenticode signature. In the SmartScreen prompt, choose *
 ### Once it is installed
 
 1. **Open the hand cream film** that comes with it, change a caption and play it. No account, nothing to pay.
-2. **Connect a model so you can make new shots.** Click **Connect** in Nomi. The built-in APIMart is enough on its own: one account covers pictures, video and music. It takes three steps:
+2. **Connect a model so you can make new shots.** Open **Settings → Models** in Nomi. If you already use a service Nomi supports, connect it directly. Otherwise, choose a provider that offers the models you need. Here is how it works with APIMart as an example.
    1. **Sign up.** Open an account at [APIMart](https://apimart.ai/register?aff=t55VtP), or log in if you already have one.
    2. **Top up.** Its site lists Visa, Mastercard, Alipay and PayPal; which ones you see depends on where you are. There is no monthly fee, you are charged as you use it, and you can ask for unused money back within 7 days of topping up.
    3. **Get your key.** Create one on APIMart's **API Keys** page and copy it; it starts with `sk-`. Back in Nomi, on the **Connect APIMart** page, paste it into the box labelled **After step 3, paste your key here**. It stays on your computer.
@@ -174,7 +174,7 @@ The installer has no Authenticode signature. In the SmartScreen prompt, choose *
 
 ## Common questions
 
-- **Can I use a model provider that is not built in?** Most likely. Anything with an OpenAI-compatible API connects directly, and so does ComfyUI. For the rest, click **Let AI connect it for me**: Claude Code or Codex reads the provider's docs, and you paste the key into Nomi yourself, where they cannot see it. [Step by step](docs/guide/model-connection-en.md). Still stuck? Post the error in [Issues](https://github.com/aqm857886159/Nomi/issues), without your key.
+- **Can I use a model provider that is not built in?** Most likely. Anything with an OpenAI-compatible API connects directly, and so does ComfyUI. For the rest, click **Connect with my AI assistant**: Claude Code or Codex reads the provider's docs, and you paste the key into Nomi yourself, where they cannot see it. [Step by step](docs/guide/model-connection-en.md). Still stuck? Post the error in [Issues](https://github.com/aqm857886159/Nomi/issues), without your key.
 - **Where are my files?** Project folders, prompts and encrypted API keys stay on your own disk. Basic anonymous crash and health diagnostics are announced in the app before anything is sent (depending on your region they start on or opt-in) and can be turned off any time in **Settings → General → Privacy & diagnostics**. API keys, your files, images, and videos are never collected.
 - **How is it different from a monthly web tool?** The app is free and open source, your projects are ordinary folders on your disk, and you choose the models and pay for what you use instead of paying by the month.
 - **Is this nomi.ai?** No. That is an AI companion chatbot; this Nomi is an AI video app.

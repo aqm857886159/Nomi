@@ -173,6 +173,13 @@ export type DesktopBridge = DesktopMediaBridge &
   telemetry?: {
     track: (payload: unknown) => Promise<{ queued: boolean }>
   }
+  /** 上两次没打开、这次换方式打开的那一条（非 null = 要显示）。 */
+  startupRescue?: {
+    get: () => Promise<{ offerLogs: boolean } | null>
+    dismiss: () => Promise<void>
+    logsAsked: () => Promise<void>
+    reopenNormally: () => Promise<{ ok: boolean }>
+  }
   /** 渲染层 → 主进程日志的唯一通道。只许 `src/desktop/rendererLog.ts` 调用（见那里的头注释）。 */
   log?: {
     report: (entry: import('../../electron/shared/contracts/rendererLog').RendererLogEntry) => void
@@ -213,7 +220,7 @@ export type DesktopBridge = DesktopMediaBridge &
     }
     /** 项目库卡片批量检查：一次一批、主进程限并发；查不了的项目值是 null。 */
     syncInspectMany?: (projectIds: string[]) => Promise<Record<string, WorkspaceSyncInspection | null>>
-    syncOpenConflict?: (payload: { projectId: string; conflictId: string }) => Promise<{ id: string }>
+    syncOpenConflict?: (payload: { projectId: string; conflictId: string }) => Promise<{ id: string; name: string; omitted: number }>
   }
   /** 系统通知（任务中心：跑完且窗口失焦才发）。声音与系统通知偏好由主进程统一判定。 */
   notifications?: {
@@ -234,6 +241,9 @@ export type DesktopBridge = DesktopMediaBridge &
     diagnose?: (projectId: string) => Promise<WorkspaceProjectDiagnostic>
     recover?: (projectId: string) => Promise<unknown>
     save: ProjectSaveBridge
+    saveCopy?: (projectId: string, name: string, payload: unknown) => Promise<
+      | { ok: true; value: { id: string; name: string; omitted: number } }
+      | { ok: false; error: string; reason: import("../../electron/shared/contracts/projectSaveFailure").ProjectSaveFailure; missingBytes?: number; neededBytes?: number }>
     applyCanvasNodePatch?: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) => Promise<{ applied: boolean }>
     /** intent = 用户在确认框里确认的那一种；主进程只照它执行（electron/shared/projectDeleteIntent.ts）。 */
     delete: (projectId: string, intent: ProjectDeleteIntent) => Promise<{ id: string; deleted: boolean }>

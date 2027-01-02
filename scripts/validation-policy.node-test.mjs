@@ -12,7 +12,7 @@ import { REAL_USER_TEST_MANIFEST } from '../tests/system/real-user-test-gates.mj
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
-import { filesReaching } from './pre-push-gate-inputs.mjs'
+import { filesReaching } from './lib/implementationFiles.mjs'
 import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, SPEND_WALK_REACHES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest } from './validation-policy.mjs'
 
 function surfaces(result) {
@@ -791,12 +791,17 @@ test('spend routing is data-owned and source changes select journeys', () => {
     'tests/ux/agent-spend-stop-midway.walk.mjs',
     'tests/ux/core-smoke-spend-confirm.walk.mjs',
   ])
-  for (const file of ['electron/productionRun/productionPendingSpend.ts', 'src/workbench/generationCanvas/spend/SpendApprovalCard.tsx']) {
+  for (const file of [
+    'electron/productionRun/productionPendingSpend.ts', 'src/workbench/generationCanvas/spend/SpendApprovalCard.tsx',
+    'electron/submissionLedger.ts', 'electron/productionRun/submissionOutbox.ts',
+  ]) {
     assert.equal(classifyValidationPolicy([file]).journeys, true, file)
     assert.equal(classifyValidationPolicy([file]).spendWalks, true, file)
   }
   assert.equal(classifyValidationPolicy(['electron/capabilityCore/pendingSpendReferences.ts']).spendWalks, true)
-  assert.equal(classifyValidationPolicy(['scripts/validation-policy.mjs']).spendWalks, false)
+  for (const file of ['scripts/validation-policy.mjs', 'electron/submissionLedger.test.ts', 'electron/productionRun/submissionOutbox.test.ts']) {
+    assert.equal(classifyValidationPolicy([file]).spendWalks, false, file)
+  }
   assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).journeys, false)
 })
 

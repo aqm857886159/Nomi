@@ -86,7 +86,7 @@
             { "path": "tests/ux/spend-confirm-a11y.walk.mjs", "blocking": false, "reason": "Approval dialog accessibility regression; scheduled coverage is sufficient" }
           ]
         },
-        { "id": "spend-paid-sample", "when": "pr", "paid": true, "label": "最小量真付费抽检 + 三方对账（界面 / 回执 / 供应商账）", "aliases": ["真付费", "付费抽检", "三方对账", "paid"], "tool": "exists", "toolRef": "tests/ux/*.paid.mjs（由协调会话亲自跑，先算最小量）" },
+        { "id": "spend-paid-sample", "when": "pr", "paid": true, "label": "最小量真付费抽检 + 三方对账（界面 / 回执 / 供应商账）", "aliases": ["真付费", "付费抽检", "三方对账", "paid"], "tool": "exists", "toolRef": "tests/ux/*.paid.mjs（合之前由没写它的人看一遍，先算最小量）" },
         { "id": "spend-fault-injection", "when": "pr", "paid": false, "label": "故障注入：断网、供应商报错、超时", "aliases": ["故障注入", "失败注入", "断网", "fault"], "tool": "exists", "toolRef": "tests/ux/full-walk/playbooks/pb07-failure-kinds.walk.mjs 等" }
       ]
     },
@@ -122,7 +122,7 @@
       "label": "数据格式",
       "fourClass": false,
       "evidence": [
-        { "id": "upgrade-path", "when": "pr", "paid": false, "label": "升级路径：老用户的项目、模型、设置升级后照常能用，用真实旧版本落的数据跑过（手写形状不算）；碰不到存量写「不适用：理由」；不接受「未验证」", "aliases": ["升级路径", "老项目", "旧项目", "老模型", "老用户", "upgrade"], "tool": "exists", "toolRef": "老项目：tests/ux/core-a-old-project.packaged.mjs；老模型：electron/catalog/upgradeKeepsWorkingModels.test.ts + tests/fixtures/old-user-data/" }
+        { "id": "upgrade-path", "when": "pr", "paid": false, "label": "升级路径：老用户的项目、模型、设置升级后照常能用，用真实旧版本落的数据跑过（手写形状不算）；碰不到存量写「不适用：理由」；不接受「未验证」", "aliases": ["升级路径", "老项目", "旧项目", "老模型", "老用户", "upgrade"], "tool": "exists", "toolRef": "老项目：tests/ux/core-a-old-project.packaged.mjs；老模型：electron/catalog/upgradeKeepsWorkingModels.structure.test.ts + tests/fixtures/old-user-data/" }
       ]
     },
     "perf": {
@@ -140,7 +140,7 @@
     { "category": "disclosure", "pattern": "^src/workbench/(?:settings/TelemetrySection\\.tsx|ai/v4/AgentPanelV4Consent\\.tsx|onboarding/onboarding(?:Progress|State)\\.ts)$" },
     { "category": "disclosure", "pattern": "^(?:electron/(?:update/|shared/(?:updateReminder|releaseNotesDigest|releaseShowcase)\\.ts$)|src/(?:ui/app-shell/(?:update|useUpdate|HotfixBanner|WhatsNewDialog|ReleaseShowcaseView)|i18n/locales/updateReminder\\.ts$))" },
     { "category": "perf", "pattern": "^(?:electron/(?:jsonFile\\.ts$|workspace/|assets/|events/|logging/|productionRun/)|src/workbench/project/)" },
-    { "category": "spend", "legacy": "花钱", "pattern": "(?:^|/)(?:[^/]*spend[^/]*|[^/]*pricing[^/]*|[^/]*variant[^/]*|[^/]*credits[^/]*|[^/]*charge[^/]*|generationScheduler[^/]*)$", "scope": "^(?:src|electron)/" },
+    { "category": "spend", "legacy": "花钱", "pattern": "(?:^|/)(?:[^/]*spend[^/]*|[^/]*pricing[^/]*|[^/]*variant[^/]*|[^/]*credits[^/]*|[^/]*charge[^/]*|generationScheduler[^/]*|submission(?:Ledger|Outbox)\\.[cm]?[jt]sx?)$", "scope": "^(?:src|electron)/" },
     { "category": ["long-run", "perf"], "legacy": "长跑", "pattern": "^electron/export/|(?:^|/)[^/]*(?:task|queue|production|retriev|export|import)[^/]*$", "scope": "^(?:src|electron)/" },
     { "category": ["long-run", "perf"], "legacy": "可打断", "pattern": "(?:^|/)[^/]*(?:cancel|resume|stop|abort)[^/]*$", "scope": "^(?:src|electron)/" },
     { "category": ["ui", "perf"], "legacy": "新界面", "pattern": "^src/design/" },

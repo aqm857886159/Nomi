@@ -346,6 +346,8 @@ async function settleNoQueryTask(
     return { vendor: cached.vendor, result: lateResult };
   }
 
+  // 花钱的新单到不了下面：问不到的那种在提交时就记成结果不明（`unaskableAcceptance`）。走到这里的是本机不花钱的、
+  // 和升级前已经受理的老单。
   // ── 「查不了」是**终态事实**，不是「还没好」（同一病根的第二条路径，见本文件顶部）──────────
   // 走到这里，两件事同时成立且此后都不会再变：
   //   ① 没有可发的 query —— 同步模型（如通用中转的图像 mapping：newapiTransport.ts:304 只给 create，

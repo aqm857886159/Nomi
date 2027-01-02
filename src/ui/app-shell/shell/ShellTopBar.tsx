@@ -212,7 +212,7 @@ function ProjectMenu({
         <span className="min-w-0 truncate [@container_(max-width:89px)]:hidden" data-shell-project-name>{projectName}</span>
         <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0 text-nomi-ink-40" aria-hidden="true" />
       </button>
-      <WorkbenchMenu open={open} onOpenChange={setOpen} anchorRect={rect} items={items} className="min-w-[220px] max-w-[320px]" ariaLabel={t('appShell.topbar.projectMenu', { name: projectName })} />
+      <WorkbenchMenu open={open} onOpenChange={setOpen} anchorRect={rect} items={items} contentData={{ 'data-topbar-popup': 'true' }} className="min-w-[220px] max-w-[320px]" ariaLabel={t('appShell.topbar.projectMenu', { name: projectName })} />
     </>
   )
 }

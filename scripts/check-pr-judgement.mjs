@@ -3,7 +3,7 @@
 // 判据全在 scripts/pr-body-criteria.mjs（与 scripts/lib/prBodyBlockers.mjs / scripts/pr-judgement-lib.mjs），
 // 推送档与云端 PR Body 合并档调同一份；这里只负责从本地 git 取数（支持 PR_JUDGEMENT_HEAD_REF 以运行主干版判据审 PR 头）：
 //   · PR 正文：scripts/lib/prBody.mjs 的唯一取法（pull_request 事件里必查、取不到 = 红；本地没有 PR 就跳过）；
-//   · 改动文件 / 状态 / package.json 被删行 / 逃逸账本被删条目（条目文件被删）：对 merge-base(HEAD, origin/main) 做 git diff
+//   · 改动文件 / 状态 / package.json 被删行 / 逃逸账本被删条目（条目文件被删）：对 PR 头与目标分支的共同祖先做 git diff
 //     （scripts/lib/prChanges.mjs，输出格式钉死，本机的 color.ui / diff.noprefix 等配置改不了）；
 //   · 标题（判 feat / fix）和创建时间与正文一次取回。草稿可用 NOMI_PR_TITLE 指定拟用标题，取不到创建时间按已生效处理。
 //
@@ -14,21 +14,24 @@
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
+import { repoPicturesMissing } from './lib/uiShortWords.mjs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath } from './escape-ledger-lib.mjs'
+import { comparisonTarget, prMergeBase } from './check-fresh-base.mjs'
+import { baseRevision } from './lib/baseRevision.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { evaluatePrBody, ledgerChanges, resolveJudgementStage } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
+import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { permissionListDrift } from './lib/bottomLinePaths.mjs'
 import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { newDependencies, prChanges } from './lib/prChanges.mjs'
 import { detectNewUiShortWords } from './lib/uiShortWords.mjs'
 
@@ -38,17 +41,16 @@ const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8
 function resolveHead() {
   const explicit = process.env.PR_JUDGEMENT_HEAD_REF?.trim()
   if (explicit && !/^0+$/.test(explicit)) {
-    try { return git(['rev-parse', '--verify', `${explicit}^{commit}`]).trim() } catch { /* 往下找 */ }
+    return baseRevision(repoRoot, explicit)
   }
   return 'HEAD'
 }
 
-function resolveBase(headRef = 'HEAD') {
+function resolveBase(headRef, target) {
   const explicit = process.env.PR_JUDGEMENT_BASE_REF?.trim()
-  if (explicit && !/^0+$/.test(explicit)) {
-    try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
-  }
-  try { return git(['merge-base', headRef, 'origin/main']).trim() } catch { return null }
+  if (explicit && !/^0+$/.test(explicit)) return baseRevision(repoRoot, explicit)
+  if (target) return prMergeBase(repoRoot, headRef, target)
+  try { return prMergeBase(repoRoot, headRef) } catch { return null }
 }
 
 function main() {
@@ -91,7 +93,7 @@ function main() {
     console.log(`⏭️ PR 正文判据跳过（${pr.reason}）`)
     return 0
   }
-  const base = resolveBase(headRef)
+  const base = resolveBase(headRef, comparisonTarget(repoRoot, pr))
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
   const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
@@ -118,7 +120,9 @@ function main() {
     }
   } else {
     // 新增行按文件取（AbortController 只在非测试文件里认，#1038）；文件表 / 新增行 / package.json 被删行共用 prChanges
-    // 政策表（路由表）取 base 版本：PR 不能放宽自己的路由要求（G-perfreg 分工：政策取 main，可扩充数据取 PR 头）
+    // 证据读取和正文判定使用同一个已解析的提交，不再各算一次。
+    process.env.PR_JUDGEMENT_BASE_REF = base
+    // 政策表（路由表）取 base 版本：PR 不能放宽自己的路由要求（G-perfreg 分工：政策取基线，可扩充数据取 PR 头）
     const policyTable = JSON.parse(show(base, ROUTING_FILE) ?? 'null')
     if (!policyTable) {
       console.error(`✖ 拿不到 base 上的路由政策表（${ROUTING_FILE}），无法判——不拿 PR 头上的版本顶替`)
@@ -148,17 +152,22 @@ function main() {
     const headAllowlist = touchedAllowlist
       ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show(headRef, GENERATED_ALLOWLIST_FILE)))
       : undefined
+    const newDependencyNames = newDependencies({ git, base, head: headRef })
+    const newUiShortWords = detectNewUiShortWords({ files, show, base, head: headRef }).words
     // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
     const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
     const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
-    const newDependencyNames = newDependencies({ git, base, head: headRef })
-    const newUiShortWords = detectNewUiShortWords({ files, show, base, head: headRef }).words
-    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable,
+      missingPictures: (text) => repoPicturesMissing(text, gitPaths(['ls-tree', '-r', '--name-only', headRef], { cwd: repoRoot })) })
   }
+  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
+  const waitingForReview = result.waitingForReview && !drift.length
+  if (waitingForReview) console.log('⏳ 在等人签。请非作者核对当前提交，签字写进正文后会自动重判。')
+  else if (result.blocked || drift.length) console.log('✖ 正文或改动有错，请按下方原因修正。')
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
-  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
+  if (waitingForReview) return 1
   if (drift.length) {
     for (const line of drift) console.error(`✖ ${line}`)
     return 1

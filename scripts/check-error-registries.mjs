@@ -45,7 +45,6 @@ const protocols = {
   'electron/capabilityCore/timelineTransportAdapters.ts': ['PUBLIC_FAILURE_CODES'],
   'electron/capabilityCore/generationTransportAdapters.ts': ['GENERATION_PUBLIC_FAILURE_CODES'],
   'src/workbench/project/projectOperationFailureText.ts': ['ProjectFailureReason'],
-  'src/workbench/ai/lane/laneToolFailureText.ts': ['AGENT_TOOL_FAILURE_CODES'],
 }
 
 const namedRegistry = /(?:Error|Failure|Problem|Rejection)(?:Codes?|Kinds?|Categor(?:y|ies)|Reasons?|Types?|Class(?:es)?)$|(?:ERROR|FAILURE|PROBLEM|REJECTION)_(?:CODES|KINDS|CATEGORIES|REASONS|TYPES|CLASSES|CODE_LIST)$/

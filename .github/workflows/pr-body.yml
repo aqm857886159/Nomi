@@ -44,21 +44,31 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_JUDGEMENT_HEAD_REF: ${{ github.event.pull_request.head.sha }}
+      PR_TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
       GITHUB_EVENT_NAME: ${{ github.event_name }}
     steps:
-      # 改动范围按 merge-base(HEAD, origin/main) 算，要完整历史（和 Contracts 同一种检出）。
+      # PR 头和目标提交的共同祖先需要完整历史。检出的 HEAD 是临时合并提交。
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # 旧请求的 base.sha 会落后。完整检出已更新远端分支，先按完整引用取最新判据，再运行仓内步骤。
+      - name: Use the latest target commit for tooling
+        run: |
+          git check-ref-format "refs/heads/$PR_TARGET_BRANCH"
+          target="$(git show-ref --verify --hash "refs/remotes/origin/$PR_TARGET_BRANCH")"
+          git checkout --detach "$target"
       - uses: ./.github/actions/setup-env
         with:
           pnpm: 'false'
-      # 判据脚本一律从基线分支（origin/main）取，防止修改判据的 PR 放过自己（#358）。
-      # PR 工作树仍在 GITHUB_WORKSPACE，通过 PR_JUDGEMENT_REPO_ROOT 传入。
+      # 判据按 PR_JUDGEMENT_HEAD_REF 读请求内容。PR 不能改判据放过自己（#358）。
       - name: PR body criteria (merge stage)
         run: |
-          CRITERIA_DIR="$RUNNER_TEMP/pr-body-criteria"
-          trap 'git worktree remove --force "$CRITERIA_DIR" >/dev/null 2>&1 || rm -rf "$CRITERIA_DIR"' EXIT
-          rm -rf "$CRITERIA_DIR"
-          git worktree add --detach "$CRITERIA_DIR" "origin/${{ github.event.pull_request.base.ref }}"
-          PR_JUDGEMENT_REPO_ROOT="$GITHUB_WORKSPACE" node "$CRITERIA_DIR/scripts/check-pr-judgement.mjs" --stage=merge
+          PR_TARGET_SHA="$(git rev-parse --verify HEAD)"
+          PR_JUDGEMENT_BASE_REF="$(node scripts/lib/baseRevision.mjs "$PR_JUDGEMENT_HEAD_REF" "$PR_TARGET_SHA")"
+          # 引入此入口的请求及旧发版分支上，目标版本仍是无输出的纯模块。
+          if [ -z "$PR_JUDGEMENT_BASE_REF" ]; then
+            PR_JUDGEMENT_BASE_REF="$(git merge-base -- "$PR_JUDGEMENT_HEAD_REF" "$PR_TARGET_SHA")"
+          fi
+          export PR_JUDGEMENT_BASE_REF
+          node scripts/check-pr-judgement.mjs --stage=merge

@@ -161,7 +161,7 @@ describe('toastRightOffset — docked resident Agent avoidance', () => {
     const container = document.querySelector<HTMLElement>('.mantine-Notifications-root')
     expect(container).not.toBeNull()
     expect(container!.className).toContain('[body:has([data-shell-agent-layer][data-agent-form=dock])_&]')
-    expect(container!.className).toContain('max(12px,var(--nomi-toast-right-agent,0px),var(--nomi-toast-right-panel,0px))')
+    expect(container!.className).toContain('max(12px,var(--nomi-toast-right-agent,0px),var(--nomi-toast-right-panel,0px),var(--nomi-toast-right-popup,0px))')
     expect(container!.style.getPropertyValue(AGENT_DOCK_INSET_DEFAULT_CSS_VAR)).toBe(`${DEFAULT_AGENT_DOCK_RIGHT_INSET}px`)
 
     // Zero active notifications → inset variable stays unset (no idle observation).

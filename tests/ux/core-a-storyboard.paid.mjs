@@ -21,7 +21,7 @@ import { DEFAULT_PAID_BRAIN, PRICE_LINE, SPEND_DIALOG, assertPaidRunAllowed, spe
 import { realNomiProfile, removeRealCredentials, seedRealCredentials } from './_realProfile.mjs'
 import { AGENT_PANEL, DOCUMENT, chooseAssistantModel, expandResidentPanel, sendCreation, waitForV4TurnIdle, stopRuntimeApp } from './agent-runtime-walk-support.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
-import { proveProbe, expectAbsent } from './_assert.mjs'
+import { proveProbe, expectAbsent, allOf } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 
@@ -207,8 +207,7 @@ async function assertRestored(expected) {
   await expect(editor().locator('[data-storyboard-prompt-block] [contenteditable="true"]').first()).toHaveText(editedPrompt)
   await expect(editor().locator('[data-storyboard-frame="done"]')).toHaveCount(2)
   await expect.poll(identity).toEqual(expected)
-  await expect(editor().locator('[data-storyboard-frame] img')).toHaveCount(2)
-  for (const img of await editor().locator('[data-storyboard-frame] img').all()) {
+  for (const img of await allOf(editor().locator('[data-storyboard-frame] img'), 2)) {
     await expect.poll(() => img.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true)
   }
 }

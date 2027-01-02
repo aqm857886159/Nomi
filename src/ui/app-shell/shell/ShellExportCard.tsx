@@ -42,7 +42,7 @@ export function ShellExportCard({ anchorRef, projectName, onClose }: { anchorRef
   const line = 'flex h-[42px] items-center gap-3 px-4 [&>span]:w-[42px] [&>span]:flex-none [&>span]:whitespace-nowrap [&>span]:text-nomi-ink-60'
   return (
     <AnchoredPopover anchorRef={anchorRef} side="bottom" align="end" gap={8} onClose={onClose}>
-      <div role="dialog" aria-label={t('timelinePreview.exportMp4')} data-export-card="true" className="w-[300px] rounded-nomi bg-nomi-paper pb-3 pt-2.5 text-body-sm text-nomi-ink shadow-nomi-lg ring-1 ring-nomi-line">
+      <div role="dialog" aria-label={t('timelinePreview.exportMp4')} data-export-card="true" data-topbar-popup className="w-[300px] rounded-nomi bg-nomi-paper pb-3 pt-2.5 text-body-sm text-nomi-ink shadow-nomi-lg ring-1 ring-nomi-line">
         {aspects.map((aspect) => (
           <label key={aspect} className={cn('flex cursor-pointer items-center gap-2.5 whitespace-nowrap px-4 tabular-nums', row)} data-export-aspect={aspect}>
             <DesignCheckbox checked={picked.includes(aspect)} onChange={() => setLeft(picked.includes(aspect) ? [...left, aspect] : left.filter((item) => item !== aspect))} />

@@ -7,6 +7,7 @@ import { showUndoToast } from '../../utils/showUndoToast'
 import type { LocalProjectSummary } from '../library/localProjectStore'
 import { projectOperationFailureText } from './projectOperationFailureText'
 import { applyRenameReceipt, sameProjectInstance } from './projectRename'
+import { isImeComposing } from '../../design/textEntry'
 
 export type RenameProject = (
   target: LocalProjectSummary,
@@ -126,13 +127,17 @@ export function useProjectRenameInput(
     setEdit({ target, value: project.name })
   }
 
+  // 等 React 卸下输入框、挂回顶栏按钮再归还焦点。保存期间已转去别处时不抢回来。
+  const returnFocus = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (edit || !returnFocus.current) return
+    returnFocus.current = false
+    if (document.activeElement === document.body) trigger.current?.focus()
+  }, [edit, trigger])
+
   const close = (keyboard: boolean) => {
+    returnFocus.current = keyboard && document.activeElement === inputRef.current
     setEdit(null)
-    if (keyboard && document.activeElement === inputRef.current) {
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body) trigger.current?.focus()
-      })
-    }
   }
 
   const editable = () => {
@@ -192,7 +197,7 @@ export function useProjectRenameInput(
       onBlur: () => void commit(false),
       onKeyDown: (event) => {
         event.stopPropagation()
-        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+        if (isImeComposing(event) || (event.key !== 'Enter' && event.key !== 'Escape')) return
         event.preventDefault()
         if (event.key === 'Escape') {
           if (editable()) close(true)

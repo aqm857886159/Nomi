@@ -1,3 +1,4 @@
+import { MINIMAX_H3_METASO_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/minimaxH3Metaso'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { createStoryboardActionGuard } from './storyboardActionGuard'
 vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [] }))
@@ -68,6 +69,28 @@ it('does not materialize or dispatch anything when the batch confirmation is can
   expect(outcome).toBe('declined')
   expect(useGenerationCanvasStore.getState().nodes).toHaveLength(0)
   expect(calls.gestures).toHaveLength(0)
+})
+
+it('整批里只禁用旧的越界行，写清原值和建议值，合法行仍能选择', async () => {
+  const shots: PlanShot[] = [20, 15].map((durationSec, i) => ({
+    index: i + 1, shotId: 'duration-' + i, shotKind: 'video', durationSec, anchorIds: [], prompt: 'Door',
+    modelKey: 'MiniMax-H3', modelVendor: 'metaso', modeId: 't2v', params: { resolution: '2K' },
+  }))
+  const mode = MINIMAX_H3_METASO_ARCHETYPE.modes.find(candidate => candidate.id === 't2v')!
+  const rows = runtimeRows(shots).map(row => ({ ...row, mode }))
+  const seen: PlanRow[] = []
+  useSpendConfirmStore.setState({ requestConfirm: async request => {
+    seen.push(...request.planRows ?? [])
+    return false
+  } })
+  await runStoryboardBatch(
+    { initiator: 'user', documentId: 'doc', designId: 'design', plan: { title: 'Test', anchors: [], shots } }, rows,
+  )
+  expect(seen[0]).toMatchObject({ checked: false, disabled: true, detail: expect.stringMatching(/20.*15|adjustBeforeSend/) })
+  expect(seen[1]?.checked).toBe(true)
+  expect(shots[0]?.durationSec).toBe(20)
+  expect(calls.gestures).toHaveLength(0)
+  expect(calls.confirm).not.toHaveBeenCalled()
 })
 
 it('does not dispatch an item removed from the confirmation checklist', async () => {

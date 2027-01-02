@@ -12,7 +12,7 @@ import { NOMI_OVERLAY_Z_INDEX } from '../../../../../design/overlayLayers'
 import { cn } from '../../../../../utils/cn'
 import { useGenerationPageLayerState } from '../../../../generation/pageLayerContext'
 import { historyShortcut } from '../../../../shortcutSurface'
-import { isTextTarget } from '../useDirectorHotkeys'
+import { isTextEntryTarget } from '../../../../../design/textEntry'
 
 export type PopoverProps = {
   open: boolean
@@ -42,7 +42,7 @@ function PopoverNode({ open, onClose, trigger, children, side = 'top', align = '
     onOpenChange(nextOpen, event, reason) {
       if (nextOpen || (refs.domReference.current && modalInputLayerCovers(refs.domReference.current))) return
       // 大纲搜索框用 Esc 清空搜索，重命名框用它取消编辑。
-      if (reason === 'escape-key' && event?.target instanceof Node && refs.floating.current?.contains(event.target) && isTextTarget(event.target)) return
+      if (reason === 'escape-key' && event?.target instanceof Node && refs.floating.current?.contains(event.target) && isTextEntryTarget(event.target)) return
       if (reason === 'escape-key') event?.preventDefault()
       onClose()
     },

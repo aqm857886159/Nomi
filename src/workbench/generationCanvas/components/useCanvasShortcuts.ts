@@ -16,6 +16,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import i18n from '../../../i18n'
 import { canvasWindowInput, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../../shortcutSurface'
+import { FORM_CONTROL_SELECTOR, isImeComposing } from '../../../design/textEntry'
 
 type CanvasZoomShortcutInput = {
   key: string
@@ -25,8 +26,6 @@ type CanvasZoomShortcutInput = {
   altKey: boolean
 }
 
-const CANVAS_TEXT_EDITING_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
-
 type ClosestTarget = {
   closest?: (selector: string) => unknown
   parentElement?: ClosestTarget | null
@@ -35,7 +34,7 @@ type ClosestTarget = {
 function editableAncestor(target: EventTarget | null): EventTarget | null {
   const candidate = target as unknown as ClosestTarget | null
   const element = typeof candidate?.closest === 'function' ? candidate : candidate?.parentElement
-  return (element?.closest?.(CANVAS_TEXT_EDITING_SELECTOR) as EventTarget | null) || null
+  return (element?.closest?.(FORM_CONTROL_SELECTOR) as EventTarget | null) || null
 }
 
 export function isCanvasTextEditingContext(
@@ -163,7 +162,7 @@ export function createCanvasKeydownHandler(opts: CanvasKeydownHandlerOptions): (
   const handleKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return
     // 输入法组字中（中文 / 日文候选框开着）按的任何键都属于输入法。
-    if (event.isComposing) return
+    if (isImeComposing(event)) return
     if (shouldIgnoreCanvasShortcut(event.target, stageRef)) return
     const key = shortcutLetter(event)
     const mod = event.metaKey || event.ctrlKey

@@ -63,7 +63,7 @@ Replace all `[TODO...]` placeholders in both `.zh-CN.md` and `.en.md`:
 
 1. **Flagship comparison hub (`scripts/marketing/library/compare-page.mjs`)**: when a new model enters flagship or high-intent comparison cohorts, update the curated video/image comparison tables, scenario picks, and FAQs on `/models/compare` & `/en/models/compare`.
 2. **Search-variant & retired aliases (`marketing/_redirects`)**: if searches commonly target an alternate slug (for example `/models/gemini-nano-banana-3 -> /models/nano-banana-3`) or a model retires, add `301` redirects in `marketing/_redirects` (both `/` and `/en/` paths).
-3. **SEO Radar (`docs/seo/config.json`)**: add high-priority flagship model routes to `publicPaths` (both locales) and ensure they remain present in `marketing/sitemap.xml`.
+3. **Live audit list (`docs/seo/config.json`)**: add high-priority flagship model routes to `publicPaths` (both locales) and ensure they remain present in `marketing/sitemap.xml`.
 
 ---
 

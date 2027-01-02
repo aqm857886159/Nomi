@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { projectSpendCard, spendCardCommonParams, spendCardStoppedMessage, type SpendCardShotFacts, type SpendCardView } from './agentPanelSpendCard'
 import type { PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { priceTotalsText, sendCostPrinted, sendCostRoughPrinted } from '../../generationCanvas/spend/sendCostFormat'
-import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import type { VendorPricePreview, VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { priceTotalsForDisplay, priceTotalsText, sendCostPrinted, sendCostRoughPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import i18n from '../../../i18n'
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 
@@ -14,13 +13,19 @@ import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanel
 const t = (key: string, options?: Record<string, unknown>): string =>
   options ? `${key}(${Object.entries(options).map(([k, v]) => `${k}=${String(v)}`).join(',')})` : key
 
+const realT = (locale: string) => i18n.getFixedT(locale) as unknown as typeof t
+
 /** 桩翻译下，发送键那一句「约 N 积分」印成什么。 */
 const about = (amount: string): string => t('generationCommon.composer.sendCost.amount.about', { amount })
 const aboutCredits = (value: string): string => about(t('generationCommon.composer.sendCost.amount.credits', { value }))
 
 const DRAFTED = { providerId: 'apimart', modelId: 'seedance-2-fast' } as const
 /** 价目主人对 APIMart 一镜报的价（用户在目录里填的点数，带美元换算）：卡上照发送键那一格印。 */
-const priced = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:apimart/seedance-2-fast' })
+const priced = (credits: number): VendorPriceQuote => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', vendorName: 'APIMart', source: 'catalog:apimart/seedance-2-fast' })
+const rough = {
+  kind: 'rough', mediaKind: 'video', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token',
+  asOf: '2026-12-14', unit: 'usd', usd: 0.25, credits: 2.5, creditsConversionAsOf: '2026-11-23',
+} as const satisfies VendorPricePreview
 
 function shot(index: number, overrides: Partial<PendingSpendShot> = {}): PendingSpendShot {
   return { shotId: `s${index}`, nodeId: `n${index}`, index, kind: 'video', draftedModel: DRAFTED, offer: 'undecided', ...overrides }
@@ -103,10 +108,38 @@ describe('付费卡投影 · 等人决定', () => {
     expect(card.pointers.map((pointer) => pointer.note)).toEqual(['16:9 · 4s', '9:16 · 5s'])
   })
 
+  it.each(['zh-CN', 'en'] as const)('%s：粗估计入按钮和逐镜小计，同价才折叠，只有真未知才另列', (locale) => {
+    const zh = locale === 'zh-CN'
+    const pair = (other: VendorPricePreview) => projectSpendCard(
+      pending([shot(1), shot(2)]), [facts(1, { price: rough }), facts(2, { price: other })],
+      IDLE, realT(locale), { locale, unit: 'credits' },
+    )!
+    const mixed = pair(priced(0.7))
+    const total = zh ? '约 3.2 积分' : 'about 3.2 credits'
+    expect(mixed.slot.confirmLabel).toBe(zh ? '生成 2 段 · 约 3.2 积分' : 'Generate 2 · about 3.2 credits')
+    expect(mixed.slot.price?.perItem.map(({ amount }) => amount)).toEqual(
+      zh ? ['约 2.5 积分', '约 0.7 积分'] : ['about 2.5 credits', 'about 0.7 credits'],
+    )
+    expect(mixed.slot.price?.subtotal.amount).toBe(total)
+    expect(mixed.slot.price?.summary).toBeUndefined()
+    expect(mixed.primary).toEqual({ kind: 'generate', shotIds: ['s1', 's2'] })
+
+    const same = pair(rough)
+    expect(same.slot.confirmLabel).toBe(zh ? '生成 2 段 · 约 5 积分' : 'Generate 2 · about 5 credits')
+    expect(same.slot.price).toBeUndefined()
+
+    const partial = pair({ kind: 'unknown', reason: 'token', asOf: rough.asOf })
+    expect(partial.slot.confirmLabel).toBe(zh ? '生成 2 段 · 至少 2.5 积分' : 'Generate 2 · at least 2.5 credits')
+    expect(partial.slot.price?.perItem[1]).toMatchObject({ amount: '—', unit: 'none' })
+    expect(partial.slot.price?.subtotal.amount).toBe(zh ? '约 2.5 积分' : 'about 2.5 credits')
+    expect(partial.slot.price?.summary).toBe(zh ? '，另有 1 项没有价格' : ', 1 more without price')
+  })
+
   it('混有算不出价的镜：折叠明细展示已知价+ 未知项印 —（unit=none，绝不写 0）+ 仅加已知项的小计与「另有 N 项没有价格」', () => {
     for (const price of [
       null,
       { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
+      { ...rough, credits: NaN },
       { kind: 'estimate', origin: 'catalog', unit: 'usd', usd: 0, credits: 0, creditsConversionAsOf: '2026-11-23', source: 'catalog:bad' },
     ] as const) {
       const card = project([shot(1), shot(2)], [facts(1), facts(2, { price })])
@@ -135,8 +168,8 @@ describe('付费卡投影 · 等人决定', () => {
     })
     expect(sameKnown.slot.price?.summary).toBe('agentPanelV4.spendPriceUnknownMore(count=1)')
     // 中英文真实词典下小计前缀与未知项说明都准确且不标成总价。
-    const zh = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('zh-CN') as unknown as typeof t, { locale: 'zh-CN', unit: 'credits' })!
-    const en = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, i18n.getFixedT('en') as unknown as typeof t, { locale: 'en', unit: 'credits' })!
+    const zh = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, realT('zh-CN'), { locale: 'zh-CN', unit: 'credits' })!
+    const en = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: null })], IDLE, realT('en'), { locale: 'en', unit: 'credits' })!
     expect(zh.slot.price?.subtotal).toEqual({ label: '预估：', amount: '约 0.7 积分' })
     expect(zh.slot.price?.summary).toBe('，另有 1 项没有价格')
     expect(en.slot.price?.subtotal).toEqual({ label: 'Estimate:', amount: 'about 0.7 credits' })
@@ -149,6 +182,7 @@ describe('付费卡投影 · 等人决定', () => {
     for (const price of [
       null,
       { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
+      { ...rough, usd: -1 },
     ] as const) {
       const card = project([shot(1), shot(2)], [facts(1, { price }), facts(2, { price })])
       expect(card.slot.price).toBeUndefined()
@@ -180,12 +214,13 @@ describe('付费卡投影 · 等人决定', () => {
   })
 
   it.each(['credits', 'cny', 'usd'] as const)('逐镜价与小计走同一个出口、同一份单位偏好：%s', (unit) => {
-    const prices = [priced(0.7), priced(0.88)]
-    const card = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: prices[1]! })], IDLE, t, { locale: 'zh-CN', unit })!
+    const prices = [priced(0.7), priced(0.88), rough]
+    const card = projectSpendCard(pending([shot(1), shot(2), shot(3)]), prices.map((price, i) => facts(i + 1, { price })), IDLE, t, { locale: 'zh-CN', unit })!
     expect(card.slot.price?.perItem.map(({ amount, unit: printed }) => ({ text: amount, unit: printed })))
-      .toEqual(prices.map((price) => sendCostPrinted(price as Extract<VendorPricePreview, { kind: 'estimate' }>, 'zh-CN', unit, t)))
+      .toEqual(prices.map((price) => price.kind === 'rough' ? sendCostRoughPrinted(price, 'zh-CN', unit, t)
+        : sendCostPrinted(price, 'zh-CN', unit, t)))
     expect(card.slot.price?.subtotal.amount)
-      .toBe(priceTotalsText(sumPricesByUnit(prices.map((price) => ({ vendorKey: 'apimart', price }))), 'zh-CN', unit, t).amount)
+      .toBe(priceTotalsText(priceTotalsForDisplay(prices.map((price) => ({ vendorKey: 'apimart', price }))), 'zh-CN', unit, t).amount)
   })
 
   it('只有粗估的那一镜照样印「约」：按钮、逐镜那一格和它发送键上写的是同一句', () => {
@@ -210,10 +245,10 @@ describe('付费卡投影 · 等人决定', () => {
       pending([shot(1), shot(2)]),
       [facts(1, { vendorKey: 'apimart' }), facts(2, { vendorKey: 'relay', selected: { providerId: 'relay', modelId: 'sora-2' }, price: relayCredits })],
       IDLE,
-      i18n.getFixedT('zh-CN') as unknown as typeof t,
+      realT('zh-CN'),
       { locale: 'zh-CN', unit: 'credits' },
     )!
-    expect(multiUnit.slot.price?.subtotal.amount).toBe('约 0.7 积分 + 5 点')
+    expect(multiUnit.slot.price?.subtotal.amount).toBe(`${realT('zh-CN')('generationCommon.composer.sendCost.amount.about', { amount: `APIMart ${realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '0.7' })}` })} + Acme Relay ${realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '5' })}`)
   })
 
   it('图片：主按钮说「张」；有一段视频就说视频', () => {
@@ -478,8 +513,7 @@ describe('确认条 · 等人决定不画标题', () => {
 
   const shots = (count: number, kind: 'image' | 'video') => Array.from({ length: count }, (_, index) => shot(index + 1, { kind }))
   const factsFor = (count: number, kind: 'image' | 'video') => Array.from({ length: count }, (_, index) => facts(index + 1, kind === 'image' ? { durationSec: null } : {}))
-  /** 真 i18n 的 t（i18next 的重载签名比投影要的宽，窄成它要的那一种）。 */
-  const realT = (locale: 'zh-CN' | 'en') => i18n.getFixedT(locale) as unknown as (key: string, options?: Record<string, unknown>) => string
+
 
   it.each(['zh-CN', 'en'] as const)('%s：1 / 3 / 12 段，图片和视频，标题都是空的；数量只在主按钮', (locale) => {
     for (const kind of ['image', 'video'] as const) {

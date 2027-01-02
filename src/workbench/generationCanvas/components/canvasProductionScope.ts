@@ -1,6 +1,7 @@
-import { selectIsNodeQueued, useGenerationQueueStore } from '../runner/generationQueueStore'
+import { selectIsNodeQueued, useGenerationQueueStore, type GenerationQueueState } from '../runner/generationQueueStore'
 import { isNodeGenerationOwnedByProduction, type ProductionRunsById } from '../../production/productionShotOwnership'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isNodeGenerating } from '../store/runRecordHelpers'
 
 /** 调度器默认并发。用户不再选：批量只走组的「生成整组」，并发交给调度器。 */
 import { DEFAULT_CANVAS_BATCH_CONCURRENCY } from '../../../../electron/shared/canvas/canvasGenerationQueue'
@@ -24,18 +25,22 @@ export function normalizeCanvasBatchConcurrency(value: unknown): number {
 /** 这个节点此刻在生成 / 排队，或归制作流程占着（再派一次 = 重复扣费）。逐项勾选里这类行锁住、不能勾。 */
 export function isGenerationNodeBusy(node: GenerationCanvasNode | undefined, productionRuns: ProductionRunsById = {}): boolean {
   if (!node) return false
-  return selectIsNodeQueued(useGenerationQueueStore.getState(), node.id) || node.status === 'queued' || node.status === 'running' || isNodeGenerationOwnedByProduction(node, productionRuns)
+  return isNodeGenerating(node.status, selectIsNodeQueued(useGenerationQueueStore.getState(), node.id)) || isNodeGenerationOwnedByProduction(node, productionRuns)
+}
+
+function queuedForDisplay(state: GenerationQueueState, node: GenerationCanvasNode | null | undefined): boolean {
+  return Boolean(node && node.status !== 'running' && selectIsNodeQueued(state, node.id))
 }
 
 /** 排着队、还没轮到：给人看「排队中」用。能不能再点问上面那个（排队中也算忙）。 */
 export function isGenerationNodeQueued(node: GenerationCanvasNode | null | undefined): boolean {
-  return Boolean(node && node.status !== 'running' && selectIsNodeQueued(useGenerationQueueStore.getState(), node.id))
+  return queuedForDisplay(useGenerationQueueStore.getState(), node)
 }
 
 /** 组件里问一张卡「忙不忙、是不是还在排队」：排队名单变了会跟着重画。 */
 export function useGenerationNodeActivity(node: GenerationCanvasNode | null | undefined): { busy: boolean; queued: boolean } {
-  const queued = useGenerationQueueStore((state) => Boolean(node && node.status !== 'running' && selectIsNodeQueued(state, node.id)))
-  return { busy: queued || isGenerationNodeBusy(node ?? undefined), queued }
+  const queued = useGenerationQueueStore((state) => queuedForDisplay(state, node))
+  return { busy: isNodeGenerating(node?.status, queued), queued }
 }
 
 /**

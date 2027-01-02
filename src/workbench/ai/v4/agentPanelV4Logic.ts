@@ -4,7 +4,7 @@
 // 定稿 Composer 板把它们写成了表。规则住在组件里就只能靠截图证明；住在这里能单测。
 import React from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
-import type { ComposerMode, PermissionTier } from './agentPanelV4Types'
+import type { ComposerMode, PermissionTier, V4Chip } from './agentPanelV4Types'
 import { PERMISSION_POLICIES } from './agentPanelV4Types'
 import type { V4ContextNoticeProps } from './AgentPanelV4Context'
 
@@ -92,9 +92,9 @@ export function approvalPolicyForTier(tier: PermissionTier): ProjectAgentApprova
 export function shouldSubmitComposer(event: {
   key: string
   shiftKey: boolean
-  isComposing: boolean
+  composing: boolean
 }): boolean {
-  return event.key === 'Enter' && !event.shiftKey && !event.isComposing
+  return event.key === 'Enter' && !event.shiftKey && !event.composing
 }
 
 /** 输入框上面此刻写哪一句，最多一句。 */
@@ -107,4 +107,10 @@ export function contextNotice(
   if (now.detailsOpen) return null
   if (now.failure) return { tone: 'failed', text: now.failure }
   return now.full ? { tone: 'full', text: t('agentPanelV4.contextFull') } : null
+}
+
+/** 画布多选芯片展示形态：1–4 张全有封面出纯方图，单张走单胶囊，其余自动叠卡合并，结构上杜绝同名空白卡重复平铺。 */
+export function classifyCanvasSelectionMode(nodes: readonly V4Chip[]): 'thumbs' | 'single' | 'stacked' {
+  if (nodes.length && nodes.length <= 4 && nodes.every(node => node.cover && !node.deleted)) return 'thumbs'
+  return nodes.length === 1 ? 'single' : 'stacked'
 }

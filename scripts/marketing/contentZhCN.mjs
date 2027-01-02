@@ -1,4 +1,8 @@
 import { macFloor, zhPermissionSummary } from './contentShared.mjs'
+import { homePriceComparison } from './prices.mjs'
+
+const comparison = homePriceComparison('zh-CN')
+const estimate = '能估价的模型，点生成之前就看得到大概多少钱。'
 
 export const zhCN = {
   path: '/',
@@ -6,7 +10,7 @@ export const zhCN = {
   ogLocale: 'zh_CN',
   meta: {
     title: 'Nomi — 不收订阅费的商业级 AI 视频画布',
-    description: '开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。',
+    description: `开源 AI 视频画布，不收订阅费。${comparison.titleLines.join('').replace('，', '')}。${estimate}用自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。`,
     imageAlt: 'Nomi：不收订阅费的商业级 AI 视频画布',
   },
   nav: {
@@ -15,7 +19,7 @@ export const zhCN = {
     models: '模型',
     prompts: '提示词',
     skills: '技能',
-    pricing: '价格',
+    watch: '看片', docs: '教程', pricing: '价格',
     quickstart: '上手',
     github: 'GitHub',
     download: '免费下载',
@@ -39,15 +43,14 @@ export const zhCN = {
   films: { title: '先看片子', body: '前面看怎么做的，后面看成片。' },
   stepLabels: { script: '剧本', storyboard: '分镜', reference: '画面', layer: '改图', sound: '声音', formats: '交片' },
   price: {
-    titleLines: ['同样的模型，', '价格更低'],
-    body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。',
+    ...comparison,
     more: '查看完整价格透明页与出处',
   },
   yours: {
-    titleLines: ['不收订阅费，', '钱直接付给模型'],
-    body: '用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。',
-    beforeYouPay: '选好模型和清晰度，生成按钮上就写着这次大约花多少，点之前看得见。估不出的写「价未知」，没有公开价的中转站不写数。',
-    shotAlt: '首尾帧放好、写好提示词，生成按钮上写着约 7.1 积分',
+    titleLines: ['不收订阅费，', '钱直接付给你选的那家'],
+    body: '用自己的 Key、中转站，或者本地 ComfyUI。项目和成片都在你自己的硬盘上。',
+    beforeYouPay: `${estimate}有的中转站不公开价格，那就不写。`,
+    shotAlt: '费用预估示例，放入首尾帧并写好提示词后，生成按钮旁显示约 7.1 点',
   },
   flow: {
     titleLines: ['一个故事，', '拆成一镜一镜'],
@@ -99,15 +102,15 @@ export const zhCN = {
     titleEmphasis: '到第一个镜头',
     steps: [
       { id: 'install', label: '下载安装', title: '下载对应你电脑的安装包', description: '安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。' },
-      { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', imageAlt: '接入 APIMart：注册、充值、建 Key 三步，下面是贴 Key 的输入框' },
+      { id: 'connect', label: '接模型', title: '接入你要用的模型', description: '想用哪个模型，就接有它的那一家。图里接的是 APIMart，贴上自己的 Key 就好。中转站和本地 ComfyUI 也能接，弄不明白就点「用 AI 帮我接入」。', imageAlt: '以 APIMart 为例，注册、充值、创建 Key 后，在下方的输入框粘贴 Key' },
       { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: `新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。${zhPermissionSummary}`, imageAlt: '在 Nomi 的输入框里写一句要求，右下角是「批准」和发送' },
       { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', imageAlt: '预览页：四个镜头排在时间轴上，右上角是「导出 MP4」' },
     ],
     installTip: 'macOS：第一次打开被拦时，到「系统设置 → 隐私与安全性」点「仍要打开」。Windows：提示风险时点「更多信息 → 仍要运行」。',
     faqTitle: '常见问题',
     faq: [
-      { question: '要花多少钱？', answer: 'Nomi 本身免费。生成的费用按你接的那家供应商的价格，直接由你和它结算；接免费模型（比如魔搭社区的部分模型）或本地 ComfyUI 就不花钱。' },
-      { question: '没有独立显卡能用吗？', answer: '能。默认走云端 API，普通笔记本就够。本地 ComfyUI 是可选的，想省钱、有显卡再接。' },
+      { question: '要花多少钱？', answer: 'Nomi 本身免费。付费生成时，费用直接付给你选的服务商。也可以用魔搭社区部分模型的免费额度，或在本机运行 ComfyUI。' },
+      { question: '没有独立显卡能用吗？', answer: '能。接云端 API 时，普通笔记本就够。本地 ComfyUI 是可选的，想省钱、有显卡再接。' },
       { question: '我的素材会被上传吗？', answer: '项目都存在你自己的电脑上。只有在调用外部模型时，才把完成这一次生成必需的内容发给你配置的那家供应商。' },
       { question: 'Agent 能直接给我出成片吗？', answer: '它能从一句话做到人物、关键帧、视频，再排进时间轴；最后一步导出目前要你自己点一下。长任务中途它可能会停下来确认，回一句「继续」就行。' },
     ],
@@ -145,6 +148,13 @@ export const zhCN = {
     macIntelHint: `macOS ${macFloor}+ · Intel 处理器 · .dmg 安装包`,
     startedTitle: '安装包开始下载了',
     switchVersion: '下错了？换一个版本',
+    sendTitle: 'Nomi 装在电脑上',
+    sendBody: '发到电脑上打开，就能下载。',
+    sendLink: '或者在电脑上打开 nomiaqm.com',
+    sendButton: '发到电脑',
+    sendCopied: '链接已复制。到电脑上打开它。',
+    sendManual: '复制不了，请在电脑上手动打开网址。',
+    chipHelp: '不知道是哪种：点屏幕左上角苹果菜单 →「关于本机」。写着「芯片 Apple …」选 Apple 芯片，写着「处理器 … Intel」选 Intel 芯片。',
     windowsGuideTitle: 'Windows 第一次打开',
     windowsGuideSummary: '安装包没有数字签名，请只从本页或 Nomi 的 GitHub 下载。',
     windowsSteps: ['打开下载好的 .exe。', '弹出“Windows 已保护你的电脑”时，点“更多信息”，再点“仍要运行”。'],

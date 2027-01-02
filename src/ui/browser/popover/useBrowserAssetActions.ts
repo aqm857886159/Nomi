@@ -26,6 +26,7 @@ import {
 } from './browserAssetPopoverUtils'
 import { logRendererError } from '../../../desktop/rendererLog'
 import { notDeletedMessages } from '../../../workbench/assets/deleteAssetResult'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 type UseBrowserAssetActionsOptions = {
   filteredAssets: readonly NomiBrowserAsset[]
@@ -235,7 +236,7 @@ export function useBrowserAssetActions({
     const handleDeleteKey = (event: KeyboardEvent): void => {
       if (event.key !== 'Delete' && event.key !== 'Backspace') return
       const target = event.target as HTMLElement | null
-      if (target?.closest('input,textarea,select,[contenteditable="true"]')) return
+      if (isShortcutTextTarget(target)) return
       if (selectedIds.size === 0) return
       event.preventDefault()
       event.stopPropagation()
@@ -250,7 +251,7 @@ export function useBrowserAssetActions({
     const handleSelectAllKey = (event: KeyboardEvent): void => {
       if (event.key.toLowerCase() !== 'a' || (!event.ctrlKey && !event.metaKey) || event.altKey) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('input,textarea,select,[contenteditable="true"]')) return
+      if (isShortcutTextTarget(target)) return
       const insidePopover = target ? rootRef.current?.contains(target) : false
       if (!insidePopover && document.activeElement !== document.body) return
       if (filteredAssets.length === 0) return

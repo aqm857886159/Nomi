@@ -192,7 +192,7 @@ try {
   // ── 1. 行状态一屏对账（09-30 已删 waiting-refs；虚拟化下逐镜滚入视图校验）──
   await scrollToShot(3)
   await expect(frame(3)).toHaveAttribute('data-storyboard-frame', 'missing-required', { timeout: stationTimeout() })
-  await expectText(frame(3), /缺输入图参考/, '镜 3 缺必填槽提示不对')
+  await expectText(frame(3), /缺输入图$/, '镜 3 缺必填槽提示不对')
   const states = ['ready', 'ready', 'missing-required', 'ready', 'failed', 'done', 'locked', 'done']
   for (const [i, state] of states.entries()) {
     await scrollToShot(i + 1)

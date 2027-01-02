@@ -52,6 +52,7 @@ async function auditViewport(browser, target, name, viewport) {
   const page = await browser.newPage({ viewport })
   await page.goto(target.url)
   await page.waitForLoadState('networkidle')
+  // eslint-disable-next-line playwright-wait/no-restricted-syntax -- 静态页，load 之后 DOM 不再增减
   for (const image of await page.locator('.step img').all()) {
     await image.scrollIntoViewIfNeeded()
     await image.evaluate((element) => element.decode())

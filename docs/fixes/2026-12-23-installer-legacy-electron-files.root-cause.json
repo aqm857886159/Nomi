@@ -38,7 +38,7 @@
   "invariant_owner_layer": {
     "layer": "scripts/packaging/installer-manifest.cjs",
     "tests": [
-      "tests/installer/installerScenarios.test.mjs",
+      "tests/installer/installerScenarios.structure.test.mjs",
       "tests/installer/windows-installer-scenarios.mjs"
     ]
   },
@@ -133,11 +133,11 @@
     ]
   },
   "regression_tests": [
-    "tests/installer/installerScenarios.test.mjs",
+    "tests/installer/installerScenarios.structure.test.mjs",
     "tests/installer/windows-installer-scenarios.mjs"
   ],
   "class_regression_tests": [
-    "tests/installer/installerScenarios.test.mjs",
+    "tests/installer/installerScenarios.structure.test.mjs",
     "tests/installer/windows-installer-scenarios.mjs"
   ],
   "legacy_paths": {

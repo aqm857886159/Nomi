@@ -64,7 +64,7 @@ const zhCN = {
           body: '几十个镜头按编号排好，点开一张就能改。',
           link: { label: '看新手教程', path: '/quickstart' },
         },
-        { id: 'timeline-audio', film: 'tempo', link: null },
+        { id: 'timeline-audio', film: 'tempo', link: { label: '客户说还是第一版吧，怎么回去', path: '/docs/guides/go-back-to-first-cut' } },
       ],
     },
     {
@@ -135,7 +135,7 @@ const english = {
           body: 'Every shot in order. Open one to change it.',
           link: { label: 'Read the quickstart', path: '/quickstart' },
         },
-        { id: 'timeline-audio', film: 'tempo', link: null },
+        { id: 'timeline-audio', film: 'tempo', link: { label: 'Client wants the first version back?', path: '/docs/guides/go-back-to-first-cut' } },
       ],
     },
     {

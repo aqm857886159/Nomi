@@ -14,7 +14,7 @@ import { resolveModelArchetype, EVERY_VARIANT } from '../../../../../electron/sh
 import { savedShotSchema } from '../../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchGeneratedFramePlanById, setShotEndpointChoice, type ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { storyboardShotToCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { storyboardShotToCreateNodesArgs, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationNodeExecutor } from '../../../generationCanvas/runner/generationNodeExecutor'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
@@ -22,9 +22,11 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { deriveShotRowExec, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { lazyModelEntryIndex, shotFrameArgs, shotFrameDraft, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
-import { generateShotFrame, runStoryboardBatch } from './storyboardRowActions'
+import { generateAnchorCard, generateShotFrame, regenerateAnchorCard, runStoryboardBatch } from './storyboardRowActions'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn() }))
+const calls = vi.hoisted(() => ({
+  execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn(), imageDefault: 'gpt-image-2',
+}))
 
 const fixtureModels: ModelCatalogModelDto[] = [
   {
@@ -45,6 +47,11 @@ const fixtureModels: ModelCatalogModelDto[] = [
   {
     modelKey: 'MiniMax-H3', labelZh: 'MiniMax-H3', kind: 'video', vendorKey: 'apimart',
     enabled: true, published: true, publishedModes: ['image_to_video', 'text_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
+  },
+  {
+    modelKey: 'gpt-image-2.5-flare', labelZh: 'GPT Image 2.5 Flare', kind: 'image', vendorKey: 'apimart',
+    meta: { archetypeId: 'gpt-image-2.5-flare' }, enabled: true, published: true,
+    publishedModes: ['text_to_image', 'image_edit'], availability: { usable: true }, createdAt: 't', updatedAt: 't',
   },
   {
     modelKey: 'gpt-image-2', labelZh: 'GPT Image 2', kind: 'image', vendorKey: 'apimart',
@@ -87,7 +94,7 @@ vi.mock('../../../api/modelCatalogApi', () => ({
 }))
 vi.mock('../../../generationCanvas/model/generationModelDefaults', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../generationCanvas/model/generationModelDefaults')>()),
-  loadGenerationModelDefaults: async () => ({ image: { modelKey: 'gpt-image-2', vendorKey: 'apimart' } }),
+  loadGenerationModelDefaults: async () => ({ image: { modelKey: calls.imageDefault, vendorKey: 'apimart' } }),
 }))
 vi.mock('../../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: [] }) }))
 vi.mock('../../../api/taskApi', () => ({
@@ -131,6 +138,7 @@ let session: ProjectSessionTestHarness
 
 beforeEach(async () => {
   notifyModelOptionsRefresh()
+  calls.imageDefault = 'gpt-image-2'
   calls.execute.mockReset().mockImplementation(async (node) => [{
     id: `result-${node.id}`,
     type: node.kind === 'image' ? 'image' : 'video',
@@ -549,5 +557,132 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     expect(argsOne.edges).toEqual([
       { sourceClientId: 'legacy-1-keyframe', targetClientId: 'legacy-1', mode: 'first_frame' },
     ])
+  })
+})
+
+describe('旧参考卡与生成画面的付费参数', () => {
+  const flare = { modelKey: 'gpt-image-2.5-flare', modelVendor: 'apimart', modeId: 't2i' }
+  it('整批确认后改了默认模型，新建参考卡不能按新上限擅改张数', async () => {
+    const anchor: PlanAnchor = { id: 'hero', name: 'Hero', kind: 'character', carrier: 'visual', description: 'Hero', params: { n: 10 } }
+    const shot: PlanShot = { index: 1, shotId: 'hero-shot', shotKind: 'image', durationSec: 0, anchorIds: ['hero'], prompt: 'Hero', ...flare, modeId: 'i2i' }
+    const plan: StoryboardPlan = { title: '旧方案', anchors: [anchor], shots: [shot] }
+    const ctx = { initiator: 'user' as const, designId: 'design', documentId: 'doc', plan }
+    const mode = resolveModelArchetype({ modelKey: flare.modelKey, vendorKey: flare.modelVendor, meta: { archetypeId: flare.modelKey } }, { variant: EVERY_VARIANT })!.modes.find(mode => mode.id === shot.modeId)!
+    const exec = deriveShotRowExec({ plan, shot, designId: ctx.designId, nodes: [], mode })
+    calls.confirm.mockImplementationOnce(async () => { calls.imageDefault = flare.modelKey; return true })
+    await runStoryboardBatch(ctx, [{ shot, mode, exec }])
+    await quiet()
+    expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'anchor:hero')).toMatchObject({ checked: true })
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.meta?.anchorId === anchor.id)).toBeUndefined()
+    expect(calls.execute).not.toHaveBeenCalled()
+    expect(anchor.params!.n).toBe(10)
+  })
+  it('参考卡首次生成和重生成保留旧 n=10 的原意图，采用 4 后才允许生成', async () => {
+    const anchor: PlanAnchor = { id: 'hero', name: 'Hero', kind: 'character', carrier: 'visual', description: 'Hero', ...flare, params: { n: 10 } }
+    const plan: StoryboardPlan = { title: '旧方案', anchors: [anchor], shots: [] }
+    const ctx = { initiator: 'user' as const, designId: 'design', documentId: 'doc', plan }
+    await expect(generateAnchorCard(ctx, anchor)).rejects.toThrow(/10.*4/)
+    expect(calls.execute).not.toHaveBeenCalled()
+    const shots: PlanShot[] = [
+      { index: 1, shotId: 'hero-shot', shotKind: 'image', durationSec: 2, anchorIds: ['hero'], prompt: 'Hero', ...flare, modeId: 'i2i' },
+      { index: 2, shotId: 'other-shot', shotKind: 'image', durationSec: 2, anchorIds: [], prompt: 'A cup', ...flare },
+    ]
+    const batchPlan = { ...plan, shots }
+    const batchContext = { ...ctx, plan: batchPlan }
+    const batchRows = () => shots.map(shot => {
+      const mode = resolveModelArchetype({ modelKey: flare.modelKey, vendorKey: flare.modelVendor, meta: { archetypeId: flare.modelKey } }, { variant: EVERY_VARIANT })!.modes.find(mode => mode.id === shot.modeId)!
+      return { shot, mode, exec: deriveShotRowExec({ plan: batchPlan, shot, designId: ctx.designId, nodes: useGenerationCanvasStore.getState().nodes, mode }) }
+    })
+    calls.confirm.mockReset().mockResolvedValue(false)
+    await runStoryboardBatch(batchContext, batchRows())
+    const card = calls.confirm.mock.calls[0]![0]
+    expect(card.planRows.find((row: { id: string }) => row.id === 'anchor:hero')).toMatchObject({ disabled: true, detail: expect.stringMatching(/10.*4/) })
+    expect(card.planRows.find((row: { id: string }) => row.id === 'shot:other-shot')).toMatchObject({ checked: true })
+    expect(calls.execute).not.toHaveBeenCalled()
+    calls.confirm.mockReset().mockResolvedValue(true)
+    await runStoryboardBatch(ctx, [], { placementOnly: true })
+    const node = useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === 'hero')!
+    expect(node).toBeTruthy()
+    await expect(regenerateAnchorCard(ctx, anchor, node)).rejects.toThrow(/10.*4/)
+    expect(calls.execute).not.toHaveBeenCalled()
+    const adjusted = { ...anchor, params: { n: 4 } }
+    await generateAnchorCard({ ...ctx, plan: { ...plan, anchors: [adjusted] } }, adjusted)
+    await quiet()
+    expect(calls.execute).toHaveBeenCalledTimes(1)
+    expect(calls.execute.mock.calls[0]![0].meta?.n).toBe(4)
+    expect(anchor.params!.n).toBe(10)
+    calls.confirm.mockReset().mockResolvedValue(false)
+    await runStoryboardBatch(batchContext, batchRows())
+    expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'anchor:hero')).toBeUndefined()
+
+    // 没选模型的历史参考卡仍按当前默认 Flare 的限制复查。
+    calls.imageDefault = flare.modelKey
+    const defaultAnchor: PlanAnchor = { ...anchor, id: 'default-hero', modelKey: undefined, modelVendor: undefined, modeId: undefined }
+    const defaultContext = { ...ctx, plan: { ...plan, anchors: [defaultAnchor] } }
+    await expect(generateAnchorCard(defaultContext, defaultAnchor)).rejects.toThrow(/10.*4/)
+    await runStoryboardBatch(defaultContext, [], { placementOnly: true })
+    const defaultNode = useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === defaultAnchor.id)!
+    expect(defaultNode.meta).toMatchObject({ modelKey: flare.modelKey })
+    await expect(regenerateAnchorCard(defaultContext, defaultAnchor, defaultNode)).rejects.toThrow(/10.*4/)
+  })
+  it('旧生成帧首次单发、重生、整镜批量及仅首帧批量按实际要发送的帧阻断，其他镜未被误伤', async () => {
+    const makeShot = (index: number, n: number): PlanShot => ({
+      index, shotId: 'old-' + index, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '车站',
+      modelKey: 'kling-v4', modelVendor: 'apimart', modeId: 'i2v',
+      frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '首帧', ...flare, params: { n } } }],
+    })
+    const old = makeShot(1, 10)
+    const good = makeShot(2, 4)
+    const plan: StoryboardPlan = { title: '旧方案', anchors: [], shots: [old, good] }
+    const ctx = { initiator: 'user' as const, designId: 'design', documentId: 'doc', plan }
+    const rows = () => plan.shots.map(shot => ({ shot, mode: KLING_I2V, exec: deriveShotRowExec({ plan, shot, designId: ctx.designId, nodes: useGenerationCanvasStore.getState().nodes, mode: KLING_I2V }) }))
+    await expect(generateShotFrame(ctx, old, 'frame-1')).rejects.toThrow(/10.*4/)
+    expect(calls.execute).not.toHaveBeenCalled()
+    await runStoryboardBatch(ctx, rows(), { placementOnly: true })
+    await expect(generateShotFrame(ctx, old, 'frame-1')).rejects.toThrow(/10.*4/)
+    expect(calls.execute).not.toHaveBeenCalled()
+    for (const firstFramesOnly of [false, true]) {
+      calls.confirm.mockReset().mockResolvedValue(false)
+      await runStoryboardBatch(ctx, rows(), { firstFramesOnly })
+      const card = calls.confirm.mock.calls[0]![0]
+      expect(card.planRows.find((row: { id: string }) => row.id === 'shot:old-1')).toMatchObject({ disabled: true, detail: expect.stringMatching(/10.*4/) })
+      expect(card.planRows.find((row: { id: string }) => row.id === 'shot:old-2')).toMatchObject({ checked: true })
+    }
+    expect(calls.execute).not.toHaveBeenCalled()
+    expect(old.frames![0].source).toMatchObject({ params: { n: 10 } })
+
+    // 该帧已经出图，整镜不重发它，因此也不能用旧帧参数阻止视频。
+    const canvas = useGenerationCanvasStore.getState()
+    const opening = canvas.nodes.find(node => node.meta?.shotId === old.shotId && node.meta?.storyboardFrameId === 'frame-1')!
+    canvas.updateNode(opening.id, { status: 'success', result: { id: 'old-opening', type: 'image', url: 'https://fixture.invalid/opening.png', createdAt: 1 } })
+    calls.confirm.mockReset().mockResolvedValue(false)
+    await runStoryboardBatch(ctx, rows())
+    expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'shot:old-1')).toMatchObject({ checked: true })
+
+    // 仅首帧这张卡不付视频的时长，视频 99 秒不阻碍这次出一张合法图。
+    good.durationSec = 99
+    calls.confirm.mockReset().mockResolvedValue(false)
+    await runStoryboardBatch(ctx, rows(), { firstFramesOnly: true })
+    expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'shot:old-2')).toMatchObject({ checked: true })
+
+    // 没选模型的旧画面也要按当前真正发的 Flare 检查。
+    calls.imageDefault = flare.modelKey
+    const defaultShot = { ...makeShot(3, 10), frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: '首帧', params: { n: 10 } } }] }
+    const defaultContext = { ...ctx, plan: { ...plan, shots: [defaultShot] } }
+    await expect(generateShotFrame(defaultContext, defaultShot, 'frame-1')).rejects.toThrow(/10.*4/)
+
+    // 只出首尾的模型不发送被排除的中间图，哪怕该图存着旧 n=10。
+    const middle = makeShot(4, 4)
+    middle.frames = [
+      middle.frames![0]!,
+      { id: 'frame-2', source: { kind: 'generate', prompt: 'unused', ...flare, params: { n: 10 } } },
+      { id: 'frame-3', source: { kind: 'generate', prompt: 'tail', ...flare, params: { n: 4 } } },
+    ]
+    const middlePlan = { ...plan, shots: [middle] }
+    const middleContext = { ...ctx, plan: middlePlan }
+    const middleRow = { shot: middle, mode: KLING_I2V, exec: deriveShotRowExec({ plan: middlePlan, shot: middle, designId: ctx.designId, nodes: [], mode: KLING_I2V }) }
+    calls.confirm.mockReset().mockResolvedValue(false)
+    await runStoryboardBatch(middleContext, [middleRow])
+    expect(calls.confirm.mock.calls[0]![0].planRows.find((row: { id: string }) => row.id === 'shot:old-4')).toMatchObject({ checked: true })
   })
 })

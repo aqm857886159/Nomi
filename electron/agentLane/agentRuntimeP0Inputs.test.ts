@@ -1,3 +1,4 @@
+import { foreignFailureCode } from '../shared/agentLane/laneToolContract';
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '../logging/logger';
@@ -347,7 +348,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
     );
 
     it('rebuilds unsafe Pi text from a safe recorded decision even without a breaker stop', () => {
-      const failure = { code: 'generation_not_started', message: 'Nothing was spent.', nextAction: 'Check the shot.' };
+      const failure = { code: 'generation_not_started' as const, message: 'Nothing was spent.', nextAction: 'Check the shot.' };
       const warn = vi.spyOn(logger, 'logWarn').mockImplementation(() => undefined);
       rememberToolFailure('c-secret', failure);
       const settled = settleStderr(Array.from('--api-key demo987'));
@@ -655,7 +656,7 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
 
     it('retains the domain spend block even when a retry stop is also required', () => {
       const text = renderLaneToolFailure({
-        code: 'spend_blocked', message: 'Blocked', nextAction: 'Resubmit now.',
+        code: foreignFailureCode('spend_blocked'), message: 'Blocked', nextAction: 'Resubmit now.',
       }, 'Do not send it again in this turn.');
       expect(text).toContain('Do not resubmit.');
       expect(text).toContain('Do not send it again in this turn.');

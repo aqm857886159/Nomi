@@ -8,3 +8,23 @@ export const NODE_COMPOSER_WIDTH = (() => {
   if (!match) throw new Error('nodeSizing.ts 里找不到 NODE_COMPOSER_WIDTH')
   return Number(match[1])
 })()
+
+/** 在浏览器中独立量摘要槽剩余空间，核对明确选过的画幅是否真的需要让位。 */
+export function readSummaryFit(button) {
+  const slot = button?.closest('[data-parameter-summary-slot]')
+  if (!slot) return null
+  const text = button.textContent.trim()
+  const title = button.title
+  const style = getComputedStyle(button)
+  const ruler = new OffscreenCanvas(1, 1).getContext('2d')
+  ruler.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ')
+  const extra = ruler.measureText(title).width - ruler.measureText(text).width
+  const spare = parseFloat(getComputedStyle(slot).width) - parseFloat(style.width)
+  return { text, title, extra, spare }
+}
+
+export function matchesExplicitAspect(summary, ratio, remaining) {
+  const full = `${ratio} · ${remaining}`
+  // 浏览器折行前保留半像素余量；只能退掉整个画幅，悬停始终有全文。
+  return summary?.title === full && (summary.text === full || (summary.text === remaining && summary.extra > summary.spare - 0.5))
+}

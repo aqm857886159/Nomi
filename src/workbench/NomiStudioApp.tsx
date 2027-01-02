@@ -68,7 +68,8 @@ import { LaneCommandFailure, laneFailureText } from './ai/lane/laneCommandFailur
 import { projectNotice, projectOperationFailureText, type UserText } from './project/projectOperationFailureText'
 import { TextModelAvailability, useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
-import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
+import { openApimartConnect, subscribeApimartConnect } from '../ui/onboarding/apimartConnectRoute'
+import type { CanvasConnectShot } from '../ui/onboarding/apimartCanvasConnectShot'
 import { ensureTelemetryMigrated } from './onboarding/onboardingState'
 import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'
@@ -83,11 +84,13 @@ import { ProductionCanvasLandingHost } from './production/ProductionCanvasLandin
 import { ProjectHydrationSupersededError, createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurface, type ProjectHydrationEpoch } from './project/projectCanvasReadSurface'
 import { openCreatedProject, shareProjectCreation, type ProjectCreationOutcome } from './project/projectCreationFlight'
 import { hydrateWorkbenchProjectWithRecovery } from './project/projectHydrationRecovery'
+import { UnsavedProjectsNotice } from './project/UnsavedProjectsNotice'
+import { leaveWhenSaved, passForDeletedProject, passToOpen, setAsideUnsaved, type ProjectExitPass } from './project/projectExit'
+import { useProjectAutosaveBinding } from './project/useProjectAutosaveBinding'
 import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } from './project/projectOpenTimeline'
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
 import { FeedbackShareHost } from '../ui/community/FeedbackShareHost'
-import { announceSavedCopy, dismissSavedCopy } from './project/workspaceConflictCopies'
 import { openProjectAgentLane } from './project/projectAgentLaneOpen'
 import { useComposerResidentData } from './generationCanvas/nodes/composerResidentData'
 type AppView = 'library' | 'studio'
@@ -153,14 +156,16 @@ export default function NomiStudioApp(): JSX.Element {
   const [activeProject, setActiveProject] = React.useState<LocalProjectSummary | null>(null)
   const settingsDialogController = useSettingsDialogController()
   const [handbookOpened, setHandbookOpened] = React.useState(false)
-  const [apimartConnectOpened, setApimartConnectOpened] = React.useState(false)
-  const [apimartConnectFocusNonce, setApimartConnectFocusNonce] = React.useState(0)
+  const [apimartConnect, setApimartConnect] = React.useState<{ canvasShot?: CanvasConnectShot; focusNonce: number } | null>(null)
+  const apimartConnectOpened = apimartConnect !== null
   const [browserOpened, setBrowserOpened] = React.useState(false)
   const [browserMounted, setBrowserMounted] = React.useState(false)
   const { hasTextModel, refresh: refreshModelStatus } = useHasTextModel()
   const hydratingProjectRef = React.useRef(false)
   const hydrationSequenceRef = React.useRef(0)
   const openingProjectIdRef = React.useRef<string | null>(null)
+  // 打开被拦下后的「再走一遍」要叫回 openProject，它排在 hydrateProject 后面。
+  const openProjectRef = React.useRef<((projectId: string, workspaceMode?: WorkspaceMode) => void) | null>(null)
   const activeProjectIdRef = React.useRef<string | null>(null)
   const initialHydrationAttemptedRef = React.useRef(false)
   const projectPersistenceModuleRef = React.useRef<ProjectPersistenceModule | null>(null)
@@ -205,15 +210,10 @@ export default function NomiStudioApp(): JSX.Element {
     return () => window.removeEventListener('nomi-open-handbook', handleOpenHandbook)
   }, [])
 
-  React.useEffect(() => {
-    const handleOpenApimartConnect = () => {
-      settingsDialogController.closeSettings()
-      setApimartConnectOpened(true)
-      setApimartConnectFocusNonce((value) => value + 1)
-    }
-    window.addEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, handleOpenApimartConnect)
-    return () => window.removeEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, handleOpenApimartConnect)
-  }, [settingsDialogController])
+  React.useEffect(() => subscribeApimartConnect(canvasShot => {
+    settingsDialogController.closeSettings()
+    setApimartConnect(previous => ({ canvasShot, focusNonce: (previous?.focusNonce ?? 0) + 1 }))
+  }), [settingsDialogController])
 
   React.useEffect(() => {
     const handleOpenBrowser = () => {
@@ -310,7 +310,22 @@ export default function NomiStudioApp(): JSX.Element {
   }, [])
 
   const hydrateProject = React.useCallback(
-    async (projectId: string, options: { replaceUrl?: boolean } = {}) => {
+    async (projectId: string, options: { replaceUrl?: boolean; workspaceMode?: WorkspaceMode } = {}) => {
+      const leaving = currentProject.current
+      const unbindLeaving = projectPersistenceUnbindRef.current
+      const pass = await passToOpen({
+        leaving, nextProjectId: projectId, unbind: unbindLeaving, save: (unbind) => saveBeforeProjectExit(unbind, bindAgain), again: () => openProjectRef.current?.(projectId, options.workspaceMode),
+        leaveAnyway: async () => {
+          // 点的那一刻在用的订阅：被拦下时可能已经接过一份新的。
+          const unbindNow = projectPersistenceUnbindRef.current
+          await setAsideUnsaved(unbindNow)
+          if (projectPersistenceUnbindRef.current === unbindNow) projectPersistenceUnbindRef.current = null
+          openProjectRef.current?.(projectId, options.workspaceMode)
+        },
+      })
+      if (!pass) return false
+      // 拿到条子以后才切页：没存上被拦下时，人留在原来那一页。
+      if (options.workspaceMode) useWorkbenchStore.getState().setWorkspaceMode(options.workspaceMode)
       markProjectOpenStart()
       const hydrationSequence = ++hydrationSequenceRef.current
       hydratingProjectRef.current = true
@@ -324,7 +339,7 @@ export default function NomiStudioApp(): JSX.Element {
       let opening: ProjectHydrationEpoch | null = null
       try {
         const surfaceEpoch = opening = await suspendProjectSession(projectSurface,
-          () => hydrationSequence === hydrationSequenceRef.current, projectPersistenceUnbindRef.current)
+          () => hydrationSequence === hydrationSequenceRef.current, pass, projectPersistenceUnbindRef.current)
         surfaceEpoch.assertCurrent()
         abandonPendingCanvasWrite()
         clearCommittedProposal()
@@ -393,17 +408,18 @@ export default function NomiStudioApp(): JSX.Element {
   )
 
   const openProject = React.useCallback(
-    (projectId: string) => {
+    (projectId: string, workspaceMode: WorkspaceMode = 'generation') => {
       if (openingProjectIdRef.current === projectId) return
       // 常规打开默认落「生成」画布。显式设，避免继承上一个示例残留的 creation
       // （WorkbenchShell 挂载在 URL 无 step 时会沿用 store 当前模式）。
-      useWorkbenchStore.getState().setWorkspaceMode('generation')
-      void hydrateProject(projectId).catch((error: unknown) => {
+      void hydrateProject(projectId, { workspaceMode }).catch((error: unknown) => {
         if (!(error instanceof ProjectHydrationSupersededError)) logRendererError('project-hydrate-failed', error)
       })
     },
     [hydrateProject],
   )
+
+  openProjectRef.current = openProject
 
   useProjectNotificationTarget({ activeProjectId: activeProjectIdRef, isHydrating: hydratingProjectRef, hydrateProject })
 
@@ -459,8 +475,7 @@ export default function NomiStudioApp(): JSX.Element {
         refreshProjects()
         // 等创建落盘时用户可能已打开别的项目。保留新卡片，不抢回视图。
         if (sequence !== hydrationSequenceRef.current) return { projectId, opened: false }
-        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
-        const opened = await openCreatedProject(() => hydrateProject(projectId))
+        const opened = await openCreatedProject(() => hydrateProject(projectId, { workspaceMode: spec.workspaceMode }))
         return { projectId, opened }
       }),
     [hydrateProject, refreshProjects],
@@ -504,7 +519,7 @@ export default function NomiStudioApp(): JSX.Element {
         platform: getDesktopBridge()?.platform,
         confirm: confirmDialog,
         isActive: (projectId) => activeProjectIdRef.current === projectId,
-        releaseActive: () => releaseProjectSession(projectSurface),
+        releaseActive: () => releaseProjectSession(projectSurface, passForDeletedProject()),
         leaveToLibrary: () => {
           activeProjectIdRef.current = null
           setActiveProject(null)
@@ -547,65 +562,18 @@ export default function NomiStudioApp(): JSX.Element {
     if (!routeProjectId || routeProjectId === activeProjectIdRef.current) return
     void hydrateProject(routeProjectId, { replaceUrl: true })
       .then((ok) => {
-        if (!ok) navigate(buildStudioUrl(), { replace: true })
+        if (!ok) navigate(buildStudioUrl(activeProjectIdRef.current), { replace: true })
       })
       .catch((error: unknown) => {
         if (!(error instanceof ProjectHydrationSupersededError)) logRendererError('project-hydrate-failed', error)
       })
   }, [hydrateProject, navigate, routeProjectId])
 
-  React.useEffect(() => () => { if (projectId) dismissSavedCopy(projectId) }, [projectId])
-
-  // 只随打开实例绑定。标题、列表回执、语言变化都不能触发解绑时的正文冲刷。
-  const acceptSaved = React.useEffectEvent((saved: LocalProjectSummary) => {
-    const current = currentProject.current
-    if (!current || !sameProjectInstance(current, saved) || (current.revision !== undefined
-      && (saved.revision === undefined || saved.revision < current.revision ||
-        (saved.revision === current.revision && saved.name !== current.name)))) {
-      refreshProjects()
-      return
-    }
-    setFeedback(previous => previous?.projectId === saved.id ? null : previous)
-    setActiveProject(previous => previous === current ? saved : previous)
-    announceSavedCopy(saved, t, project => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }))
+  useProjectAutosaveBinding({
+    projectId, bindingEpoch, currentProject, unbindRef: projectPersistenceUnbindRef, activeProjectIdRef, hydratingProjectRef, hydrationSequenceRef,
+    ensureProjectPersistenceService, refreshProjects, setActiveProject, setFeedback, report,
+    openSavedCopy: (project) => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }),
   })
-  const reportSaveError = React.useEffectEvent((id: string, error: unknown) => {
-    logRendererError('project-save-failed', error, { trigger: 'autosave' })
-    report(id, projectOperationFailureText('save', error, t))
-  })
-  React.useEffect(() => {
-    const opened = currentProject.current
-    if (!opened || opened.id !== projectId) return
-    const opening = hydrationSequenceRef.current
-    let disposed = false
-    const current = () => !disposed && opening === hydrationSequenceRef.current && activeProjectIdRef.current === opened.id
-    let unbind: (() => Promise<void>) | undefined
-    void ensureProjectPersistenceService().then(({ service }) => {
-      if (!current()) return
-      const rawUnbind = service.bindProjectPersistence({
-        project: opened,
-        isHydrating: () => hydratingProjectRef.current,
-        canPersist: () => activeProjectIdRef.current === opened.id,
-        onSaved: (saved) => {
-          if (current()) acceptSaved(saved)
-          else refreshProjects()
-        },
-        onSaveError: (error) => {
-          if (current()) reportSaveError(opened.id, error)
-        },
-      })
-      let unbound: Promise<void> | undefined
-      unbind = () => unbound ??= rawUnbind()
-      projectPersistenceUnbindRef.current = unbind
-    })
-    return () => {
-      disposed = true
-      if (unbind && projectPersistenceUnbindRef.current === unbind) {
-        projectPersistenceUnbindRef.current = null
-      }
-      void unbind?.().catch(() => undefined) // onSaveError already reports the failure; React cleanup cannot await.
-    }
-  }, [bindingEpoch, ensureProjectPersistenceService, projectId, refreshProjects])
 
   useWorkspaceEvents(view === 'studio' ? activeProject?.id : null, (type) => {
     if (type === 'canvas.updated' || type === 'timeline.updated' || type === 'creation.updated') {
@@ -615,29 +583,32 @@ export default function NomiStudioApp(): JSX.Element {
     }
   })
 
-  const leaveProject = React.useCallback(async () => {
+  const leaveProject: () => Promise<void> = React.useCallback(async () => {
     const unbindPersistence = projectPersistenceUnbindRef.current
-    try {
-      await saveBeforeProjectExit(unbindPersistence)
-    } catch (error: unknown) {
-      if (projectPersistenceUnbindRef.current === unbindPersistence) bindAgain()
-      throw error
+    const release = async (pass: ProjectExitPass) => {
+      try {
+        await releaseProjectSession(projectSurface, pass)
+      } catch (error: unknown) {
+        logRendererError('project-release-failed', error)
+        bindAgain() // 放不掉，人还在这个项目里。
+        return
+      }
+      projectPersistenceUnbindRef.current = null
+      // 持久化解绑已在上方完成：先落盘、await 解绑（等保存锁回执）、引用未变才清空（docs/fixes/2026-09-07-project-save-lock-receipt）。
+      // 合并 main 时这里曾被带回「释放后同步解绑」的旧写法，那是本修复替掉的版本，不要再加回来。
+      activeProjectIdRef.current = null
+      setActiveProject(null)
+      setView('library')
+      navigate(buildStudioUrl(), { replace: false })
+      releaseWorkbenchProjectRuntimeState()
+      refreshProjects()
     }
-    if (projectPersistenceUnbindRef.current === unbindPersistence) projectPersistenceUnbindRef.current = null
-    try {
-      await releaseProjectSession(projectSurface)
-    } catch (error: unknown) {
-      logRendererError('project-release-failed', error)
-      return
-    }
-    // 持久化解绑已在上方完成：先落盘、await 解绑（等保存锁回执）、引用未变才清空（docs/fixes/2026-09-07-project-save-lock-receipt）。
-    // 合并 main 时这里曾被带回「释放后同步解绑」的旧写法，那是本修复替掉的版本，不要再加回来。
-    activeProjectIdRef.current = null
-    setActiveProject(null)
-    setView('library')
-    navigate(buildStudioUrl(), { replace: false })
-    releaseWorkbenchProjectRuntimeState()
-    refreshProjects()
+    await leaveWhenSaved({
+      trigger: 'leave', projectId: currentProject.current?.id ?? '', name: currentProject.current?.name,
+      save: () => saveBeforeProjectExit(unbindPersistence, bindAgain),
+      proceed: release, again: () => leaveProject(),
+      leaveAnyway: async (pass) => { await setAsideUnsaved(projectPersistenceUnbindRef.current); await release(pass) },
+    })
   }, [navigate, projectSurface, refreshProjects])
   const backToLibrary = useProjectLeaveAction(leaveProject)
 
@@ -699,7 +670,7 @@ export default function NomiStudioApp(): JSX.Element {
     ) : (
       <div className={cn('nomi-studio-app w-full h-screen min-h-0 bg-nomi-bg')} aria-label={t('studio.aria')}>
         <WorkbenchShell
-          projectFeedback={feedback?.projectId === activeProject?.id ? projectFeedback : null}
+          projectFeedback={<><UnsavedProjectsNotice onOpen={openProject} />{feedback?.projectId === activeProject?.id ? projectFeedback : null}</>}
           generation={
             <React.Suspense fallback={<GenerationCanvasLoading />}>
               {/* relative 包一层:S2b 计划 overlay 与画布同坐标系,且不喂巨壳 */}
@@ -730,11 +701,11 @@ export default function NomiStudioApp(): JSX.Element {
       {apimartConnectOpened ? (
         <ApimartConnectPage
           originLabel={connectOriginLabel}
-          focusNonce={apimartConnectFocusNonce}
-          onBack={() => setApimartConnectOpened(false)}
+          {...apimartConnect}
+          onBack={() => setApimartConnect(null)}
           onSaved={() => {
             refreshModelStatus()
-            setApimartConnectOpened(false)
+            setApimartConnect(null)
           }}
           onOpenSettings={settingsDialogController.openDefaultSettings}
         />

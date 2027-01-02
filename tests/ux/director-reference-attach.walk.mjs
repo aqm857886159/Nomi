@@ -29,6 +29,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
+import { modeName, readModeCell } from './_modeMenu.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { compileDirectorPlan } = tsxRequire('../../src/workbench/generationCanvas/nodes/director/model/compiler/directorPlanCompiler.ts', import.meta.url)
@@ -39,6 +40,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const PAID_LIKE = process.env.NOMI_WALK_PAID_LIKE === '1'
 const lang = process.env.NOMI_WALK_LANG === 'en' ? 'en' : 'zh-CN'
 const langDir = lang === 'en' ? 'en' : 'zh'
+const shotPrompt = lang === 'en' ? 'Two people talk in the study' : '书房里两人对话'
 const tempRoot = makeTempDir(`director-reference-attach-${langDir}`)
 const shotsDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 process.env.EVIDENCE_DIR ??= path.join(shotsDir, 'feel')
@@ -185,7 +187,7 @@ try {
     const d = add(title + ' D', prompt, 760, noSlot)
     window.__nomiCanvasStore.getState().updateNode(director.id, { title, meta: { ...director.meta, directorProject, directorPreview: { status: 'rendering', revision: 'manual:e2e-1', targetNodeId: a.id, updatedAt: Date.now() } } })
     return { director: director.id, a: a.id, b: b.id, c: c.id, d: d.id }
-  }, { directorProject: project, noSlot: modelPatch(NO_SLOT_MODEL, 'veo-3.1', 't2v'), slot: modelPatch(SLOT_MODEL, 'seedance-2', 't2v'), userClip: USER_CLIP, title: lang === 'en' ? 'Study preview' : '书房预演', prompt: lang === 'en' ? 'Two people talk in the study' : '书房里两人对话' })
+  }, { directorProject: project, noSlot: modelPatch(NO_SLOT_MODEL, 'veo-3.1', 't2v'), slot: modelPatch(SLOT_MODEL, 'seedance-2', 't2v'), userClip: USER_CLIP, title: lang === 'en' ? 'Study preview' : '书房预演', prompt: shotPrompt })
   report.ids = ids
 
   // ── 等 Host 离屏渲染整段预演并挂到镜头 A（A 的模型没有参考视频槽 → 预演退成文字描述）──
@@ -259,12 +261,28 @@ try {
   await produce(ids.b, 'B1')
   const nodeB1 = await nodeById(ids.b)
   check('B：出成片后镜头 B 挂上预演', (nodeB1.meta.referenceVideoUrls ?? []).includes(previewUrl))
+  // modeId 只记录偏好。删光输入后按现场算文生，直接看方式格，并在换模型之前核一次真实请求。
+  const bComposer = win.locator(`[data-node-id="${ids.b}"]`)
+  const submitTextOnly = async (label) => {
+    const call = await submitAndCapture(ids.b, label)
+    const request = refsOf(call)
+    const input = call.body.input ?? {}
+    check(`${label}：文生请求只保留原提示词，不带参考或首尾帧`,
+      call.body.model === SLOT_MODEL && request.prompt === shotPrompt && !request.videos?.length &&
+      !input.reference_image_urls?.length && !input.reference_audio_urls?.length && !input.first_frame_url && !input.last_frame_url,
+      JSON.stringify(call.body))
+    return request
+  }
   await removeReferenceLikeUser(ids.b)
   await win.waitForTimeout(1500)
   const nodeBAfterDelete = await nodeById(ids.b)
-  const bDeleteButton = win.locator(`[data-node-id="${ids.b}"] button[data-bar-segment="generate"]`).first()
+  const mode = await readModeCell(bComposer, lang)
+  const bDeleteButton = bComposer.locator('button[data-bar-segment="generate"]').first()
   const bDeleteTitle = await bDeleteButton.getAttribute('title')
-  check('B：删掉唯一预演参考后 1.5 秒内参考为空、B3 回文生、@ 和运镜句清掉、attached 标记保留', !((nodeBAfterDelete.meta.referenceVideoUrls ?? []).length) && nodeBAfterDelete.meta.cameraMoveAttachedUrl === previewUrl && nodeBAfterDelete.meta.archetype?.modeId === 't2v' && !/@\[asset:[^\]]+\]/.test(nodeBAfterDelete.prompt ?? '') && !/跟随这段参考视频的运镜/.test(nodeBAfterDelete.prompt ?? ''), JSON.stringify({ refs: nodeBAfterDelete.meta.referenceVideoUrls, mode: nodeBAfterDelete.meta.archetype?.modeId, attached: nodeBAfterDelete.meta.cameraMoveAttachedUrl, prompt: nodeBAfterDelete.prompt }))
+  const { referenceVideoUrls: refs, cameraMoveAttachedUrl: attached, directorPreviewDismissedUrl: dismissed } = nodeBAfterDelete.meta
+  check('B：删掉唯一预演参考后 1.5 秒内参考为空、B3 回文生、保留原提示词与该预演的退出标记',
+    !refs?.length && attached === previewUrl && dismissed === previewUrl && mode === modeName(lang, 'text') && nodeBAfterDelete.prompt === shotPrompt,
+    JSON.stringify({ refs, mode, attached, dismissed, prompt: nodeBAfterDelete.prompt }))
   check('B：删除后生成钮可点且没有花钱闸理由', await bDeleteButton.isEnabled(), JSON.stringify({ disabled: await bDeleteButton.isDisabled(), title: bDeleteTitle }))
   await shot('B-node-after-delete')
   // Cmd+Z 必须把删除产生的全部字段一次恢复；随后再用真实鼠标删除，继续完成主路径。
@@ -272,14 +290,15 @@ try {
   const stageBox = await stage.boundingBox()
   if (!stageBox) throw new Error('找不到画布视口，无法把 Cmd+Z 交给画布快捷键 owner')
   await win.mouse.click(stageBox.x + Math.min(40, stageBox.width / 2), stageBox.y + Math.min(40, stageBox.height / 2))
-  await win.keyboard.press('Meta+z')
+  await win.keyboard.press('ControlOrMeta+z')
   await waitFor('B：Cmd+Z 恢复预演参考', async () => ((await nodeById(ids.b))?.meta?.referenceVideoUrls ?? []).includes(previewUrl), 5000)
   const nodeBUndo = await nodeById(ids.b)
   check('B：Cmd+Z 同步恢复 @、运镜句与退出事实', /@\[asset:[^\]]+\]/.test(nodeBUndo.prompt ?? '') && /跟随这段参考视频的运镜/.test(nodeBUndo.prompt ?? '') && !nodeBUndo.meta.directorPreviewDismissedUrl, JSON.stringify({ prompt: nodeBUndo.prompt, dismissed: nodeBUndo.meta.directorPreviewDismissedUrl }))
   // 让同一真实导演台入口重新把镜头带回视口；预演已挂好时这是 kept，不会新增或改写参考。
   await produce(ids.b, 'B-undo-focus')
   await removeReferenceLikeUser(ids.b)
-  await win.waitForTimeout(1500)
+  await expect.poll(() => readModeCell(bComposer, lang), { message: 'B：再次删除后方式格回到文生' }).toBe(modeName(lang, 'text'))
+  const bDeleteRequest = await submitTextOnly('B-delete')
   // 有槽 → 无槽 → 有槽：已退出的 URL 不得被模型对账器挂回。
   await store(({ id, patch }) => { const state = window.__nomiCanvasStore.getState(); state.updateNode(id, { meta: { ...state.nodes.find((n) => n.id === id).meta, ...patch } }) }, { id: ids.b, patch: modelPatch(NO_SLOT_MODEL, 'veo-3.1', 't2v') })
   await win.waitForTimeout(1500)
@@ -290,16 +309,14 @@ try {
   const bSlotAfterSwitch = await nodeById(ids.b)
   const bSlotButton = win.locator(`[data-node-id="${ids.b}"] button[data-bar-segment="generate"]`).first()
   check('B：再换回有槽模型仍不挂回、生成钮可点', !(bSlotAfterSwitch.meta.referenceVideoUrls ?? []).length && !/3D-BOX 预演运镜：/.test(bSlotAfterSwitch.prompt ?? '') && await bSlotButton.isEnabled(), JSON.stringify({ refs: bSlotAfterSwitch.meta.referenceVideoUrls, prompt: bSlotAfterSwitch.prompt }))
-  const callBDelete = await submitAndCapture(ids.b, 'B-delete')
-  const bDeleteRequest = refsOf(callBDelete)
-  check('B：删除后的 ↑ 确认请求没有参考视频和运镜句', !bDeleteRequest.videos?.length && !/跟随这段参考视频的运镜/.test(bDeleteRequest.prompt) && !/3D-BOX 预演运镜：/.test(bDeleteRequest.prompt), JSON.stringify(bDeleteRequest))
+  const bAfterSwitchRequest = await submitTextOnly('B-switch')
   await produce(ids.b, 'B2')
   const nodeB2 = await nodeById(ids.b)
-  check('B：再出成片 → 预演参考重新挂上', (nodeB2.meta.referenceVideoUrls ?? []).includes(previewUrl), JSON.stringify(nodeB2.meta.referenceVideoUrls))
+  check('B：再出成片 → 退出标记清掉、预演参考重新挂上', !nodeB2.meta.directorPreviewDismissedUrl && (nodeB2.meta.referenceVideoUrls ?? []).includes(previewUrl), JSON.stringify(nodeB2.meta.referenceVideoUrls))
   await shot('B-node-after-reattach')
   const callB = await submitAndCapture(ids.b, 'B')
   const b = refsOf(callB)
-  report.scenarios.B = { deletedRequest: bDeleteRequest, videos: b.videos, prompt: b.prompt }
+  report.scenarios.B = { deletedRequest: bDeleteRequest, afterSwitchRequest: bAfterSwitchRequest, videos: b.videos, prompt: b.prompt }
   check('B：请求里带着预演参考', Array.isArray(b.videos) && b.videos.length === 1 && uploads.some((u) => u.url === b.videos[0]), JSON.stringify(b.videos))
 
   // ── 场景 C：节点已有用户自己的一条参考视频 → 出成片 → 预演排第二、提示词引用 @video2 ──
@@ -329,7 +346,7 @@ try {
   check('D：请求提示词里的引用是 @video1', /@video1 /.test(dd.prompt), dd.prompt)
 
   check('渲染端没有抛错', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '))
-  check('五次点击各发一笔回环请求', wire.length === 5, String(wire.length))
+  check('六次点击各发一笔回环请求', wire.length === 6, String(wire.length))
   report.uploads = uploads
   report.wire = wire
   fs.writeFileSync(path.join(shotsDir, 'wire-requests.json'), JSON.stringify(report, null, 2))

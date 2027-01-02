@@ -208,19 +208,24 @@ function describeStallTimeline(input: DiagnosticsBundleInput["stallTimeline"]): 
   const { monitor, read } = input;
   const base = { file: read.file, rows: read.rows.length, rowsThisSession: monitor.rowsThisSession, droppedLines: read.droppedLines };
   const scope = "只含时间、类型、时长、所在页、是否在生成、节点数档位；不含内容与路径";
+  const unreadable = "无法读取卡顿时间线文件。";
   if (!monitor.running) {
+    const history = read.rows.length ? `盘上有以前启动留下的 ${read.rows.length} 行，已带上。`
+      : read.file === "unreadable" ? unreadable : "盘上也没有以前的记录。";
     return {
       ...base,
       state: "monitor-not-running",
       reason: monitor.reason ?? "not-installed",
-      note: `停顿监视器未运行（${monitor.reason ?? "not-installed"}），本次启动没有新记录；${read.rows.length ? `盘上有以前启动留下的 ${read.rows.length} 行，已带上。` : "盘上也没有以前的记录。"}${scope}。`,
+      note: `停顿监视器未运行（${monitor.reason ?? "not-installed"}），本次启动没有新记录；${history}${scope}。`,
     };
   }
   if (read.rows.length === 0) {
     return {
       ...base,
       state: "none-this-session",
-      note: `监视器在运行，本次没记到约 100ms 以上的主进程停顿、200ms 以上的界面长帧或窗口无响应${read.file === "present" ? "（时间线文件在，里面没有可用的行）" : "（还没有时间线文件）"}。${scope}。`,
+      note: read.file === "unreadable"
+        ? `监视器在运行，但${unreadable}${scope}。`
+        : `监视器在运行，本次没记到约 100ms 以上的主进程停顿、200ms 以上的界面长帧或窗口无响应${read.file === "present" ? "（时间线文件在，里面没有可用的行）" : "（还没有时间线文件）"}。${scope}。`,
     };
   }
   return {

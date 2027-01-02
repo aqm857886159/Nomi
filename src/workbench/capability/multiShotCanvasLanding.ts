@@ -44,6 +44,7 @@ import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSes
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
 import type { MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
 import type { HeldNodeOutcome } from '../generationCanvas/store/nodeRunOutcome'
+import { isLiveRun } from '../generationCanvas/store/runRecordHelpers'
 import { findAnchorNode, findShotNode } from '../creation/storyboard/exec/storyboardNodeBinding'
 import { stableShotId, type PlanAnchor } from '../generationCanvas/agent/storyboardPlan'
 import { modelText } from '../ai/systemPrompt/modelText'
@@ -545,7 +546,7 @@ function applyShotGeneration(nodeId: string, generation: MaterializeShotGenerati
   if (!node) return
   const latest = node.runs?.[0]
   const latestIsOurs = isProductionRunRecord(latest)
-  const latestInFlight = latest?.status === 'running' || latest?.status === 'queued'
+  const latestInFlight = isLiveRun(latest)
   if (generation.state === 'ended') {
     if (latestIsOurs && latestInFlight) store.setNodeStatus(nodeId, 'idle')
     return

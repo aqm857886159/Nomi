@@ -26,6 +26,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addWhatIsThere, briefSection, CALLER_LINE, isDesignBrief, isImplementationBrief, ownText, saidWork } from './brief-work.mjs'
@@ -281,7 +282,7 @@ export function goalContractProblems(text, { implementation = false } = {}) {
 // 11-22 加：任务书不许叫子线在本机跑全量（全量单测 / gates:contracts / 设计实验室 / 整套门岗）。这些 CI 每次都跑，
 // 本机再跑一遍要排重命令锁：11-22 GPT-6 线 126 分钟、弹窗外壳线 167 分钟，大头都在这（和 R11「推送前只跑快检，完整门岗交 CI」矛盾）。
 // 子线只跑定向测试、eslint、推送前快检；全量看 CI。真要本机跑，写一行「本机全量：<为什么 CI 替不了>」。
-const FULL_RUN = /(`pnpm (run )?test`|全量\s*`?pnpm (run )?test|gates:contracts|check:design-lab|gates:design-lab|gates:full|`pnpm run gates`)/
+const FULL_RUN = /(`pnpm (run )?test`|全量\s*`?pnpm (run )?test|gates:contracts|ci:design-lab|gates:design-lab|gates:full|`pnpm run gates`)/
 const NOT_LOCAL = /CI|不跑|不要跑|别跑|不在本机|不用跑/
 const LOCAL_FULL_LINE = /^本机全量：\S/m
 // 原第 4 条（要实现线本机先跑 gates:contracts / 设计实验室 / 全量测试）已删：要保住的是「别让验收白做」，现在推送后 CI 和独立验收并行，CI 红了修完只复验增量。这里不再要求任何东西。
@@ -543,7 +544,7 @@ const readGeminiUsage = () => {
 }
 const answerTo = (label, text) => new RegExp(`^[ \\t>*-]*${label}\\**[ \\t]*[：:](.*)$`, 'm').exec(text)?.[1].trim() ?? ''
 
-export function dispatchAnswerProblems(text, readUsage = readGeminiUsage) {
+export function dispatchAnswerProblems(text, readUsage = readGeminiUsage, roots = []) {
   const problems = []
   const why = answerTo('为什么不给 ?Gemini', text)
   const left = /额度/.test(why) ? geminiLeft(readUsage()) : null
@@ -555,9 +556,30 @@ export function dispatchAnswerProblems(text, readUsage = readGeminiUsage) {
     problems.push(`${why ? '「为什么不给 Gemini：」这条理由不算' : '缺「为什么不给 Gemini：」一行'}。照这个样子写一行「为什么不给 Gemini：<事实>」，认的事实：合之前最后看一眼 / 要签字；Gemini 或 Codex 两轮没过；要用本人的录音；手上这件只差收尾；额度用完（当场量，这周剩不到 ${GEMINI_LOW_PERCENT}% 才认）。都不是就派给 Gemini`)
   }
   const whom = answerTo('照谁做', text)
-  if (!/照谁做\.md/.test(whom) && !/^不适用[，,：:；;]\s*\S{2,}/.test(whom)) {
+  // 一行里可能写成 [照谁做.md](file:///…/照谁做.md)：每个像路径的都试，有一个在就算。
+  const named = whom.match(/(?:(?<![A-Za-z])[A-Za-z]:)?[^\s「」（）()[\]<>`'"，,；;：:]*照谁做\.md/g)
+  if (/^不适用[，,：:；;]\s*\S{2,}/.test(whom)) return problems
+  if (!named) {
     problems.push('缺「照谁做：」一行。照这个样子写一行「照谁做：<某处>/照谁做.md」，没得照就写「照谁做：不适用，<为什么>」（例如「不适用，修毛病」）')
+  } else if (![process.cwd(), REPO_ROOT, ...roots].some((dir) => named.some((file) => fs.statSync(path.resolve(dir, file), { throwIfNoEntry: false })?.isFile()))) {
+    problems.push(`「照谁做：${named.at(-1)}」这个文件不存在。写它的绝对路径；还没写就先写那一份`)
   }
+  return problems
+}
+
+/** 怎么选深度只写在协作仓 派活.json 的「派工分法」里，这里读它，不另抄。读不到照样拦，只是说不出分法。 */
+function dispatchTiers(dir = process.env.NOMI_COLLAB_DIR ?? path.join(os.homedir(), 'Nomi-coord', 'nomi-collab')) {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, '派活.json'), 'utf8')).派工分法 ?? [] } catch { return [] }
+}
+/** 派干活的子线要写明型号和深度；派 Opus 要说清哪两轮没过。 */
+export function dispatchTierProblems(toolInput, said, tiers = dispatchTiers()) {
+  const problems = []
+  const missing = ['model', 'effort'].filter((key) => !toolInput?.[key])
+  if (missing.length) {
+    const how = tiers.length ? tiers.join('；') : '分法在协作仓 派活.json 的「派工分法」，这台没读到（放别处的设 NOMI_COLLAB_DIR）'
+    problems.push(`派工没写 ${missing.join('、')}。在这次 Agent 调用里补上（例如 model: "sonnet", effort: "medium"）。${how}`)
+  }
+  if (/opus/i.test(toolInput?.model ?? '') && !answerTo('两轮没过', said)) problems.push('派 Opus 缺一行「两轮没过：<哪两轮>」。没有两轮没过的，换 sonnet')
   return problems
 }
 
@@ -585,7 +607,9 @@ async function checkPrompt() {
   }
   if (!LOOKUP_AGENTS.test(input?.tool_input?.subagent_type ?? '')) {
     const said = [String(prompt ?? ''), ...[...checked, ...named].map((file) => ownText(fs.readFileSync(file, 'utf8')))].join('\n')
-    block('派工词', dispatchAnswerProblems(said))
+    // 任务书常在别的仓里，照谁做按任务书所在那一层层往上找。
+    const roots = [...checked, ...named].flatMap((file) => path.resolve(file).split(path.sep).map((_, i, parts) => parts.slice(0, i + 1).join(path.sep) || path.sep))
+    block('派工词', [...dispatchTierProblems(input?.tool_input, said), ...dispatchAnswerProblems(said, readGeminiUsage, roots)])
   }
   if (!blocked) for (const file of briefsToTell(prompt)) if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) await addWhatIsThere(file, REPO_ROOT)
   return blocked ? 2 : 0

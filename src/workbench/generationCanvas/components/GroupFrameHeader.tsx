@@ -18,6 +18,7 @@ import { WorkbenchButton } from '../../../design'
 import { groupFrameLabel } from './groupFrameLabel'
 import { GroupBatchCounts } from './BatchCounts'
 import { useGroupGenerateDisabledReason } from './groupGenerate'
+import { textEntryKey } from '../../../design/textEntry'
 
 export type FrameMembershipPreview = 'join' | 'leave' | null
 
@@ -100,10 +101,11 @@ export function GroupFrameHeader({
 
   const onEditKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     event.stopPropagation()
-    if (event.key === 'Enter' && event.currentTarget.dataset.field === 'name') {
+    const key = textEntryKey(event)
+    if (key === 'submit' && event.currentTarget.dataset.field === 'name') {
       event.preventDefault()
       commit()
-    } else if (event.key === 'Escape') {
+    } else if (key === 'cancel') {
       event.preventDefault()
       abandon()
     }
