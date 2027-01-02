@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { spokenCaptionsAffectedByReplacement } from './timelineFollow'
 import type { TimelineClip, TimelineTextClip } from '../timelineTypes'
 import { copyOf, cutOf, editTimeline, type TimelineOperation } from './timelineKernel'
 import { loadTimeline, saveTimeline, type KernelTimeline } from './timelineSavedForm'
@@ -95,4 +96,28 @@ it('一次上齐：各占各的编号，存盘再打开还认得是听出来的�
   expect(new Set(reopened.textClips.map((item) => item.id)).size).toBe(2)
   expect(reopened.textClips[0]).toMatchObject({ ...typed, id: reopened.textClips[0].id, spoken: true, sourceNodeId: 'A' })
   expect(after(reopened, { kind: 'trim', clipId: 'a', edge: 'right', deltaFrame: -240 })).toBe('你好 10-50')
+})
+
+it.each(['short first', 'long first'])('keeps directly joined speech independent of audio row order (%s)', order => {
+  const short = clip('audio', ['short', 'V', 99, 100, 99])
+  const long = clip('audio', ['long', 'V', 50, 100, 50])
+  const owner = clip('audio', ['owner', 'V', 100, 200, 100])
+  const remote = clip('audio', ['remote', 'V', 260, 310, 230])
+  const first = { id: 'short-row', type: 'audio', clips: [short, owner, remote] }
+  const second = { id: 'long-row', type: 'audio', clips: [long] }
+  const timeline = loadTimeline({
+    fps: 30, tracks: order === 'short first' ? [first, second] : [second, first],
+    textClips: [{ id: 'crossing', style: 'caption', text: 'Corrected', spoken: true, sourceNodeId: 'V', startFrame: 97, endFrame: 104 }],
+  }).timeline
+  for (const target of [remote, short, long]) {
+    const affected = target.id === 'long'
+    const current = timeline.tracks.flatMap(track => track.clips).find(item => item.id === target.id)!
+    expect(spokenCaptionsAffectedByReplacement(timeline, current).map(line => line.id)).toEqual(affected ? ['crossing'] : [])
+    const result = editTimeline(timeline, [{
+      kind: 'replace', clipId: target.id, clip: clip('audio', ['new', 'W', target.startFrame, target.endFrame, target.offsetStartFrame]),
+    }])
+    expect(result.diagnostics).toEqual([])
+    expect(result.timeline.tracks.flatMap(track => track.clips).find(item => item.id === target.id)?.sourceNodeId).toBe('W')
+    expect(captions(result.timeline.textClips)).toBe(affected ? '' : 'Corrected 97-104')
+  }
 })

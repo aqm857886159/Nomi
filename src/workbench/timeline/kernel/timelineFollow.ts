@@ -110,7 +110,12 @@ export function captionsRidingWith(timeline: TimelineState, clipIds: readonly st
 /** 连着这一段、接着放同一份素材的那几帧也算上：切一刀不算断。 */
 function playedThrough(clips: readonly TimelineClip[], clip: TimelineClip): Span {
   const joined = (left: TimelineClip, right: TimelineClip) => left.sourceNodeId === right.sourceNodeId && left.endFrame === right.startFrame && left.offsetStartFrame + lengthOf(left) === right.offsetStartFrame
-  return { startFrame: clips.find((other) => joined(other, clip))?.startFrame ?? clip.startFrame, endFrame: clips.find((other) => joined(clip, other))?.endFrame ?? clip.endFrame }
+  let { startFrame, endFrame } = clip
+  for (const other of clips) {
+    if (joined(other, clip)) startFrame = Math.min(startFrame, other.startFrame)
+    if (joined(clip, other)) endFrame = Math.max(endFrame, other.endFrame)
+  }
+  return { startFrame, endFrame }
 }
 /** 听出来的字幕跟着话走：话在素材的第几帧，它就在第几帧；话被裁掉的那截跟着裁，剩不下四分之一秒就没了。原来就被拖出这一段的那头不收。 */
 function followWords<T extends Item>(caption: T, owner: TimelineClip, shot: TimelineClip, was: Span, now: Span, fps: number): T | null {
