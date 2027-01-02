@@ -7,7 +7,7 @@ import { chromium } from 'playwright'
 import { imageDimensions } from './image-size.mjs'
 import { renderFeatures } from './features.mjs'
 import { FILMS, filmAssets } from './films.mjs'
-import { siteFilmById } from './site-films-manifest.mjs'
+import { siteFilmById, siteFilmDurationIso } from './site-films-manifest.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 import { contentByLocale, homeShot, macFloorForElectron, shared } from './content.mjs'
 import { tagAttributes } from './html-scan.mjs'
@@ -170,8 +170,13 @@ test('the film slot only offers the promo film and loop once those files exist',
     assert.equal(frame?.['aria-label'], contentByLocale[locale].hero.play, `${locale}: the film frame has a localized accessible name`)
     assert.equal(frame?.['data-live-demo'], undefined, `${locale}: the film frame does not mount a live demo`)
     assert.ok(!present.includes('film-play') && !present.includes('film-direct') && !present.includes('data-film-bar'), `${locale}: no center play overlay or second film bar`)
-    assert.ok(present.includes('"@type":"VideoObject"') && present.includes('"duration":"PT1M30S"'), `${locale}: homepage structured data includes VideoObject with PT1M30S duration`)
+    const expectedDuration = siteFilmDurationIso(film, repoRoot)
+    assert.ok(present.includes('"@type":"VideoObject"') && present.includes(`"duration":"${expectedDuration}"`), `${locale}: homepage structured data includes VideoObject with ${expectedDuration} duration`)
   }
+  assert.equal(shared.promoFilm['zh-CN'], '/clips/first-cut-zh.mp4', 'zh-CN hero promo film uses 《第一版》')
+  assert.equal(shared.promoLoop['zh-CN'], '/clips/first-cut-loop-zh.mp4', 'zh-CN hero loop uses 《第一版》 loop')
+  assert.equal(shared.promoFilm.en, '/clips/nomi-promo-en.mp4', 'en hero promo film stays unchanged')
+  assert.equal(shared.promoFilm.ja, '/clips/nomi-promo-en.mp4', 'ja hero promo film stays unchanged')
 })
 
 test('all nine standalone films and homepage promo are served via R2 /clips/ manifest with action headlines and no decorative chrome', () => {
@@ -195,8 +200,9 @@ test('all nine standalone films and homepage promo are served via R2 /clips/ man
     Object.keys(FILMS).sort(),
     'every one of the nine standalone films is placed on at least one page',
   )
-  // 首页四条片子也登记在同一份 R2 清单里，不再放在 marketing/assets/video/。
-  for (const promoId of ['nomi-promo-zh', 'nomi-promo-en', 'nomi-promo-loop-3', 'nomi-promo-loop-3-en']) {
+  // 首页当前在用的宣传片和循环底片都登记在同一份 R2 清单里，不再放在 marketing/assets/video/。
+  const promoIds = [...new Set([...Object.values(shared.promoFilm), ...Object.values(shared.promoLoop)].map((src) => src.replace(/^\/clips\/|\.mp4$/g, '')))]
+  for (const promoId of promoIds) {
     assert.ok(manifest.has(promoId), `site-films.json registers homepage promo ${promoId}`)
     assert.equal(fs.existsSync(path.join(repoRoot, `marketing/assets/video/${promoId}.mp4`)), false, `${promoId}.mp4 is moved out of git`)
   }
