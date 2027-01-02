@@ -100,7 +100,7 @@ export function resolvePullRequestBody({
   if (pushRequest && !inPullRequest && !number) return pushRequest
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url')
+  args.push('--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url,isDraft')
   try {
     const parsed = JSON.parse(fetchBody(args, cwd))
     const { title, body, createdAt, baseRefOid, baseRefName } = parsed
@@ -164,6 +164,7 @@ export function resolvePullRequestBody({
       ...(baseRefOid ? { baseRefOid } : {}),
       ...(baseRefName ? { baseRefName } : {}),
       ...(comments ? { comments } : {}),
+      ...(typeof parsed.isDraft === 'boolean' ? { isDraft: parsed.isDraft } : {}),
       source: number ? `gh pr view ${number}` : 'gh pr view',
     }
   } catch (error) {

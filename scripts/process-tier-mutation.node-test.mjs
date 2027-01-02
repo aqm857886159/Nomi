@@ -23,7 +23,6 @@ const COVERAGE = '回放护栏覆盖：四类里每一类，夹具中都至少�
 const COUNT = '回放夹具：只存输入，PR 数等于生成时记下的数'
 const CONFLICT = '声明短档、界面清单有差异或核实不了：落标准档，不升严'
 const LEDGER = '让逃逸账本转 fixed 的 PR 永远不进短档：四类之外至少标准，四类之内仍是严'
-const BOARD = '短档不免清单合同的批准：纯文档 PR 改了拍板清单，没有非作者通过+提交号照样红'
 
 /** 判据里「严档就是四类」那一行：所有反例都改它（或它旁边）。 */
 const STRICT_GATE = '  if (inferred?.fourClass) {'
@@ -114,11 +113,5 @@ test('反例 ⑤：从夹具删掉一个 PR（没重跑生成脚本）→ 数量
 test('反例 ⑥：夹具丢掉 diff 规则要读的新增行（压缩有损）→ 覆盖断言红', () => {
   const run = mutateFixture((data) => { for (const pr of data.prs) delete pr.added })
   redAt(run, COVERAGE, '只因「可打断」才严的 PR 靠新增行认出来，丢了新增行覆盖断言必须红')
-  assert.equal(runTests().status, 0, '还原后回绿')
-})
-
-test('反例 ⑦：短档连清单合同的批准一起免掉（把 strictEvidence 又绑回档位）→ 对应单测红', () => {
-  const run = mutate([[BODY, '  const boardContracts = strictEvidence\n    ? detectBoardContractChanges({', "  const boardContracts = strictEvidence && processTier.tier !== 'short'\n    ? detectBoardContractChanges({"]])
-  redAt(run, BOARD, '短档改拍板清单不用非作者通过+提交号，单测必须红')
   assert.equal(runTests().status, 0, '还原后回绿')
 })

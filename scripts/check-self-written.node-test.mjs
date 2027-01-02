@@ -22,7 +22,6 @@ import {
   staticPrefixOf,
   validateRegistry,
 } from './self-written-lib.mjs'
-import { checkSelfWrittenLine } from './lib/prBodyBlockers.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..')
@@ -330,18 +329,9 @@ test('自写净增按登记的非领域生产文件算（通用区覆盖领域�
   write('electron/productionRun/hooks/useTasks.test.ts', 'test()\n')
   assert.equal(growth(), 40)
 
-  assert.equal(checkSelfWrittenLine('1. 做了什么：加了一段', { growth: 40 }).ok, false, '多 40 行没写 = 红')
-  assert.equal(checkSelfWrittenLine('自写多 39 行：比过 SWR，它不认领域归属', { growth: 40 }).ok, false, '少报 = 红')
-  assert.equal(checkSelfWrittenLine('<!--\n自写多 40 行：比过谁，为什么接不了\n-->', { growth: 40 }).ok, false, '模板注释不算')
-  assert.equal(checkSelfWrittenLine('自写多 40 行：比过谁，为什么接不了', { growth: 40 }).ok, false, '原样照抄不算')
-  assert.equal(checkSelfWrittenLine('- 自写多 40 行：比过 SWR，它不认领域归属', { growth: 40 }).ok, true)
-  assert.equal(checkSelfWrittenLine('自写多 15 行：比过 SWR，它不认领域归属\n自写多 25 行：比过 pdf.js，它只管读不管排版', { growth: 40 }).ok, true, '合车的几行加起来')
-  assert.equal(checkSelfWrittenLine('', { growth: 40, stage: 'push' }).ok, true, '推送档只提醒')
-
   write(util, '')
   write(hook, '')
   assert.ok(growth() < 0)
-  assert.equal(checkSelfWrittenLine('', { growth: growth() }).ok, true, '变少什么都不用写')
 })
 
 test('端到端：新建一个同类文件，警告期放行并出警告，阻断期退出 1；领域豁免与有登记的不报', (t) => {

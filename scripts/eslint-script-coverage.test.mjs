@@ -336,37 +336,21 @@ describe('批量抑制的判据（lint:changed / 云端 PR Body 棘轮）', () =
     expect(judgeSuppressionGrowth(frozen, renamed)).toHaveLength(1)
   })
 
-  it('云端 PR Body 棘轮：冻结数上涨必须带非作者「通过 + 提交号」才放行，与 lint:changed 共用同一 suppressionApprovalSubject', () => {
+  it('ESLint 抑制增长仍由 lint:changed 判定，PR Body 不再因 eslint-suppressions.json 拦人', () => {
     expect(reexportedSuppressionApprovalSubject).toBe(suppressionApprovalSubject)
     const growth = evaluateSuppressionGrowth(frozen, grownHead)
     expect(growth.ok).toBe(false)
     expect(growth.lines.join('\n')).toContain('scripts/c.mjs no-unused-vars 0→1')
 
-    const baseBody = '1. 做了什么：更新 lint 抑制。\n2. 创作者感觉到什么：无。\n3. 怎么验的（带图）：单测。\n4. 碰没碰钱和老项目：无。\n5. 删了什么：无。\n'
-    const blocked = evaluatePrBody({
+    const baseBody = '1. 创作者感觉到什么：无。\n2. 怎么验的：单测。\n'
+    const res = evaluatePrBody({
       body: baseBody,
       files: [{ path: 'eslint-suppressions.json', status: 'M' }],
       stage: 'merge',
       evidence: { headSha: head40, suppressions: grownHead, baseSuppressions: frozen },
     })
-    expect(blocked.blocked).toBe(true)
-    expect(blocked.ratchets.hit).toBe(true)
-
-    const approved = evaluatePrBody({
-      body: `${baseBody}\n通过：已核对新增抑制 ${head40.slice(0, 12)}\n`,
-      files: [{ path: 'eslint-suppressions.json', status: 'M' }],
-      stage: 'merge',
-      evidence: { headSha: head40, suppressions: grownHead, baseSuppressions: frozen },
-    })
-    expect(approved.blocked).toBe(false)
-
-    const reduced = evaluatePrBody({
-      body: baseBody,
-      files: [{ path: 'eslint-suppressions.json', status: 'M' }],
-      stage: 'merge',
-      evidence: { headSha: head40, suppressions: {}, baseSuppressions: frozen },
-    })
-    expect(reduced.blocked).toBe(false)
+    expect(res.blocked).toBe(false)
+    expect(res.status).toBe('pass')
   })
 
   it('存量变少却没收紧 → 拦下并给出收紧命令；超出冻结数时只报错误、不重复提示', () => {

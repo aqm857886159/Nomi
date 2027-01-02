@@ -1,5 +1,4 @@
 // scripts/pr-body-criteria.mjs（推送前与云端「PR Body」合并档共用的 PR 正文判据库）的总入口测试。
-// 核心硬阻断与样张合同/云端治理棘轮判据位于 scripts/lib/prBodyBlockers.mjs 与 scripts/lib/governanceRatchets.mjs。
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -15,28 +14,22 @@ import {
   checkBottomLineReview,
   checkCommentVeto,
   checkIndependentAcceptance,
-  checkPaidRunId,
   classifyAcceptanceVerdict,
   classifyBottomLine,
-  detectBoardContractChanges,
-  detectGovernanceRatchets,
   englishHeadingHint,
   evaluatePrBody,
   isGrandfathered,
   mergeReport,
-  checkNewUiShortWordsLine,
 } from './pr-body-criteria.mjs'
 import { BOTTOM_LINE_PATHS_FILE, PERMISSION_FILES, permissionListDrift } from './lib/bottomLinePaths.mjs'
-import { detectNewUiShortWords, repoPicturesMissing } from './lib/uiShortWords.mjs'
 import { checkHeadAncestry, isNonProductReviewPath } from './lib/prEvidenceInputs.mjs'
 
-const FIVE_LINE = [
-  '1. 做了什么：优化画布连线样式。',
-  '2. 创作者感觉到什么：连线更清晰，拖动无残影。',
-  '3. 怎么验的（带图）：本地运行单测与桌面预览确认。',
-  '4. 碰没碰钱和老项目：没碰钱，没碰老项目。',
-  '5. 删了什么：删掉旧的未用辅助函数。',
+const TWO_LINE = [
+  '1. 创作者感觉到什么：连线更清晰，拖动无残影。',
+  '2. 怎么验的：本地运行单测与桌面预览确认。',
 ].join('\n')
+
+const FIVE_LINE = TWO_LINE
 
 const HEAD40 = 'abcdef1234567890abcdef1234567890abcdef12'
 
@@ -51,7 +44,7 @@ const STAR = [
 
 const docsChange = [{ path: 'docs/engineering/x.md', status: 'M' }]
 
-test('5 行极简正文与旧版长正文：不碰底线时一律放行，不再要求设计卡/归谁/功能分类/先查别人', () => {
+test('2 行极简正文与旧版长正文：不碰底线时一律放行，不再要求补行', () => {
   for (const files of [
     docsChange,
     [{ path: 'src/workbench/generationCanvas/nodes/TextNode.tsx', status: 'M' }],
@@ -67,13 +60,13 @@ test('5 行极简正文与旧版长正文：不碰底线时一律放行，不再
     const legacy = evaluatePrBody({ title: 'feat(ui): 调样式', body: STAR, files, evidence: { headSha: HEAD40 } })
     assert.equal(legacy.blocked, false, `${files[0].path}\n${legacy.lines.join('\n')}`)
   }
-  for (const line of ['1. 做了什么：', '2. 创作者感觉到什么：', '3. 怎么验的（带图）：', '4. 碰没碰钱和老项目：', '5. 删了什么：']) {
+  for (const line of ['1. 创作者感觉到什么：', '2. 怎么验的：']) {
     assert.ok(PR_BODY_TEMPLATE.includes(line), line)
   }
 })
 
-test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖）', () => {
-  // 1) 反例：扣钱目录与入口（含重命名/搬家场景）未附「通过」→ 必拦
+test('目录优先底线分类（只留四类底线，收窄放行权限，去掉非底线补行与棘轮）', () => {
+  // 1) 反例：扣钱目录与入口（含重命名/搬家场景）未附「通过」→ 等待（黄）且拦合入
   for (const filePath of [
     'src/workbench/generationCanvas/runner/generationRunController.ts',
     'src/workbench/generationCanvas/runner/renamedRunner.ts',
@@ -92,8 +85,9 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     const bl = classifyBottomLine([{ path: filePath, status: 'M' }])
     assert.equal(bl.hit, true, `expected spend hit: ${filePath}`)
     assert.equal(bl.touchesSpend, true, `expected touchesSpend: ${filePath}`)
-    const blocked = evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
-    assert.equal(blocked.blocked, true, `${filePath} without 通过 must block`)
+    const waiting = evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(waiting.blocked, true, `${filePath} without 通过 must block`)
+    assert.equal(waiting.waitingForReview, true, `${filePath} without 通过 must be waiting`)
     const passed = evaluatePrBody({
       body: `${FIVE_LINE}\n通过：已核对扣费边界 ${HEAD40.slice(0, 12)}\n`,
       files: [{ path: filePath, status: 'M' }],
@@ -103,8 +97,7 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     assert.equal(passed.blocked, false, `${filePath} with 通过 should pass\n${passed.lines.join('\n')}`)
   }
 
-  // 2) 反例：存盘格式目录与入口（含 .mts）未附「通过」→ 必拦
-  const saveProof = '\n4. 碰没碰钱和老项目：老项目迁移跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts'
+  // 2) 反例：存盘格式目录与入口（含 .mts）未附「通过」→ 等待，不再要求正文补老项目行
   for (const filePath of [
     'src/workbench/generationCanvas/store/canvasSavedForm.ts',
     'src/workbench/timeline/timelineTypes.ts',
@@ -116,10 +109,11 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     const bl = classifyBottomLine([{ path: filePath, status: 'M' }])
     assert.equal(bl.hit, true, `expected save-format hit: ${filePath}`)
     assert.equal(bl.touchesSaveFormat, true, `expected touchesSaveFormat: ${filePath}`)
-    const blocked = evaluatePrBody({ body: `${FIVE_LINE}${saveProof}`, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
-    assert.equal(blocked.blocked, true, `${filePath} without 通过 must block`)
+    const waiting = evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(waiting.blocked, true, `${filePath} without 通过 must block`)
+    assert.equal(waiting.waitingForReview, true, `${filePath} without 通过 must be waiting`)
     const passed = evaluatePrBody({
-      body: `${FIVE_LINE}${saveProof}\n通过：已核对存盘迁移 ${HEAD40.slice(0, 12)}\n`,
+      body: `${FIVE_LINE}\n通过：已核对存盘迁移 ${HEAD40.slice(0, 12)}\n`,
       files: [{ path: filePath, status: 'M' }],
       stage: 'merge',
       evidence: { headSha: HEAD40 },
@@ -127,7 +121,7 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     assert.equal(passed.blocked, false, `${filePath} with 通过 should pass\n${passed.lines.join('\n')}`)
   }
 
-  // 3) 反例：权限放行 / 隐私脱敏 与 动用户文件目录未附「通过」→ 必拦
+  // 3) 反例：权限放行 / 隐私脱敏 与 动用户文件目录未附「通过」→ 等待
   for (const [cat, filePath] of [
     ['permission', 'electron/preload.ts'],
     ['permission', 'electron/diagnostics/logRedactor.ts'],
@@ -138,200 +132,98 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     const bl = classifyBottomLine([{ path: filePath, status: 'M' }])
     assert.equal(bl.hit, true, filePath)
     assert.ok(bl.categories.includes(cat), `${filePath} -> ${bl.categories}`)
-    assert.equal(evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, true, filePath)
+    const waiting = evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(waiting.blocked, true, filePath)
+    assert.equal(waiting.waitingForReview, true, filePath)
   }
 
-  // 4) 排除纯测试文件：即使落在底线目录内，也不触发底线审查
+  // 4) 排除纯测试文件与走查脚本：即使落在底线目录内，也不触发底线审查
   for (const testFile of [
     'src/workbench/generationCanvas/runner/generationRunController.test.ts',
     'electron/tasks/taskIpcHandlers.spec.ts',
     'electron/agentLane/laneSession.node-test.mts',
     'src/workbench/generationCanvas/store/canvasSavedForm.test.ts',
     'electron/export/mp4Exporter.test.ts',
+    'tests/ux/agent-spend-card.walk.mjs',
   ]) {
     const res = evaluatePrBody({ body: FIVE_LINE, files: [{ path: testFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
     assert.equal(res.bottomLine.hit, false, `${testFile} should be excluded`)
     assert.equal(res.blocked, false, `${testFile} should pass without review`)
   }
 
-  // 5) 反例：样张合同变更（docs/design/boards/**，只留正文「非作者通过 + 提交号」这一处手续，不进治理棘轮）与三类云端治理棘轮（性能场景政策 / eslint-suppressions 上涨 / 白名单放宽）无「通过」→ 必拦；带非作者「通过 + 提交号」→ 放行；只推进进度或下调 → 零人工放行
-  const baseBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '确定', status: 'missing', owner: '#1', assertions: [] }] } }
-  const progressOnlyBoard = { Main: { board: 'Main', stage: 'built', elements: [{ id: 'btn', label: '确定', status: 'implemented', owner: '#2', assertions: ['a'] }] } }
-  const contractChangedBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '改了文案', status: 'missing', owner: '#1', assertions: [] }] } }
-  const boardFiles = [{ path: 'docs/design/boards/2026-12-26/Main.board.json', status: 'M' }]
-
-  // detectGovernanceRatchets 不再包含「拍板清单合同」，只管三类真实棘轮
-  assert.deepEqual(detectGovernanceRatchets({ files: boardFiles, baseBoards: baseBoard, boards: contractChangedBoard }), {
-    hit: false,
-    labels: [],
-    hits: [],
-    lines: [],
-  })
-  assert.equal(detectBoardContractChanges({ files: boardFiles, baseBoards: baseBoard, boards: progressOnlyBoard }).hit, false)
-  const detectedBoardChange = detectBoardContractChanges({ files: boardFiles, baseBoards: baseBoard, boards: contractChangedBoard })
-  assert.equal(detectedBoardChange.hit, true)
-  assert.deepEqual(detectedBoardChange.labels, ['样张合同'])
-  assert.match(detectedBoardChange.lines.join('\n'), /样张合同变更：拍板图 Main/)
-  assert.doesNotMatch(detectedBoardChange.lines.join('\n'), /拍板清单合同|治理棘轮命中/)
-
-  // 拍板进度推进（status/assertions/owner + explored -> built）→ 零人工放行
-  const progressRes = evaluatePrBody({
-    body: FIVE_LINE,
-    files: boardFiles,
-    stage: 'merge',
-    evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: progressOnlyBoard },
-  })
-  assert.equal(progressRes.blocked, false)
-  assert.equal(progressRes.boardContracts.hit, false)
-  assert.equal(progressRes.ratchets.hit, false)
-
-  // 样张合同变更 → 无「通过」必拦（只走样张合同单手续，不再报「治理棘轮命中（拍板清单合同）」），有「通过 + HEAD」放行
-  const boardBlocked = evaluatePrBody({
-    body: FIVE_LINE,
-    files: boardFiles,
-    stage: 'merge',
-    evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: contractChangedBoard },
-  })
-  assert.equal(boardBlocked.blocked, true)
-  assert.equal(boardBlocked.boardContracts.hit, true)
-  assert.equal(boardBlocked.ratchets.hit, false)
-  assert.match(boardBlocked.lines.join('\n'), /样张合同变更：拍板图 Main/)
-  assert.doesNotMatch(boardBlocked.lines.join('\n'), /拍板清单合同|治理棘轮命中/)
-  assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n通过：已核对样张合同 ${HEAD40.slice(0, 12)}\n`,
-    files: boardFiles,
-    stage: 'merge',
-    evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: contractChangedBoard },
-  }).blocked, false)
-
-  // 性能场景政策（tests/perf/scenarios/*.json）预算改动 / 新增 / 删除 → 无「通过」必拦，有「通过 + HEAD」放行；仅改描述/机器日期 → 零人工放行
-  const basePerf = { id: 'canvas-pan', feature: '画布平移', scale: '100 节点', budget: 16, baseline: { median: 10, p95: 14, runs: 5, machine: 'mac', date: '2026-12-01', commit: 'abc1234' } }
-  const descOnlyPerf = { ...basePerf, feature: '画布平移（更新说明）', baseline: { ...basePerf.baseline, date: '2026-12-27', commit: 'def5678' } }
-  const budgetRaisedPerf = { ...basePerf, budget: 32 }
-  const mkScenarios = ({ base = [basePerf], head = [], removedIds = [] }) => ({
-    ids: [...new Set([...base.map((x) => x.id), ...head.map((x) => x.id)])],
-    byId: new Map([...base, ...head].map((x) => [x.id, x])),
-    baseById: new Map(base.map((x) => [x.id, x])),
-    headById: new Map(head.map((x) => [x.id, x])),
-    removedIds,
-    problems: [],
-  })
-  assert.equal(evaluatePrBody({
-    body: FIVE_LINE,
-    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
-    stage: 'merge',
-    scenarios: mkScenarios({ head: [descOnlyPerf] }),
-    evidence: { headSha: HEAD40 },
-  }).blocked, false)
-  assert.equal(evaluatePrBody({
-    body: FIVE_LINE,
-    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
-    stage: 'merge',
-    scenarios: mkScenarios({ head: [budgetRaisedPerf] }),
-    evidence: { headSha: HEAD40 },
-  }).blocked, true)
-  assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n通过：已核对性能预算变更 ${HEAD40.slice(0, 12)}\n`,
-    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
-    stage: 'merge',
-    scenarios: mkScenarios({ head: [budgetRaisedPerf] }),
-    evidence: { headSha: HEAD40 },
-  }).blocked, false)
-  assert.equal(evaluatePrBody({
-    body: FIVE_LINE,
-    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'D' }],
-    stage: 'merge',
-    scenarios: mkScenarios({ base: [], removedIds: ['canvas-pan'] }),
-    evidence: { headSha: HEAD40 },
-  }).blocked, true)
-
-  // eslint-suppressions.json 上涨 → 无「通过」必拦，有「通过 + HEAD」放行；减少 → 零人工放行
-  const baseSupp = { 'scripts/a.mjs': { 'no-unused-vars': { count: 2 } } }
-  const grownSupp = { 'scripts/a.mjs': { 'no-unused-vars': { count: 3 } } }
-  const shrunkSupp = { 'scripts/a.mjs': { 'no-unused-vars': { count: 1 } } }
-  assert.equal(evaluatePrBody({
-    body: FIVE_LINE,
-    files: [{ path: 'eslint-suppressions.json', status: 'M' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40, baseSuppressions: baseSupp, suppressions: grownSupp },
-  }).blocked, true)
-  assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n通过：已核对 ESLint 抑制 ${HEAD40.slice(0, 12)}\n`,
-    files: [{ path: 'eslint-suppressions.json', status: 'M' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40, baseSuppressions: baseSupp, suppressions: grownSupp },
-  }).blocked, false)
-  assert.equal(evaluatePrBody({
-    body: FIVE_LINE,
-    files: [{ path: 'eslint-suppressions.json', status: 'M' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40, baseSuppressions: baseSupp, suppressions: shrunkSupp },
-  }).blocked, false)
-
-  // 6) 正例：纯 UI 文案改动（src/i18n/locales/... 或非底线组件）+ 5 行正文 + 零人工评论 → 绿
-  for (const uiFile of ['src/i18n/locales/en.json', 'src/i18n/locales/zh-CN.json', 'src/workbench/generationCanvas/nodes/TextNode.tsx']) {
-    const green = evaluatePrBody({ body: FIVE_LINE, files: [{ path: uiFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
-    assert.equal(green.blocked, false, `${uiFile}\n${green.lines.join('\n')}`)
-    assert.equal(green.bottomLine.hit, false)
-    assert.equal(green.ratchets.hit, false)
-  }
-
-  // 7) 治理棘轮文件不享非产品路径复验免除（验收后偷改棘轮文件必须重新验）
-  for (const ratchetPath of [
+  // 5) 样张/性能场景/ESLint 抑制/自写登记/快照都不再在 PR Body 里拦人（各自有专责门岗）
+  for (const nonBottomLineFile of [
     'docs/design/boards/2026-12-26/Main.board.json',
     'tests/perf/scenarios/canvas-pan.json',
     'eslint-suppressions.json',
-    'docs/engineering/generated-allowlist.json',
+    'docs/engineering/self-written.json',
+    'src/devlab/designLab/v4/__snapshots__/v4-composer-permission-request.snap',
+    'src/i18n/locales/en.json',
+    'src/i18n/locales/zh-CN.json',
+    'src/workbench/generationCanvas/nodes/TextNode.tsx',
   ]) {
-    assert.equal(isNonProductReviewPath(ratchetPath), false, `${ratchetPath} must not bypass review reuse`)
+    const green = evaluatePrBody({ body: FIVE_LINE, files: [{ path: nonBottomLineFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    assert.equal(green.blocked, false, `${nonBottomLineFile}\n${green.lines.join('\n')}`)
+    assert.equal(green.bottomLine.hit, false, nonBottomLineFile)
+    assert.equal(isNonProductReviewPath(nonBottomLineFile), true, `${nonBottomLineFile} 属于非底线别处`)
   }
 
-  // 8) 改 PR Body 工作流 / 判据脚本 / 自动合并入口归「放行权限」，必须有非作者「通过 + 提交号」（测试文件不误拦）
+  // 6) 「放行权限」只圈真放行/合入门岗代码，不再把只改 CI 测试流水线或开单脚本的 PR 圈进来
   for (const govFile of [
     '.github/workflows/pr-body.yml',
-    '.github/workflows/quality-gate.yml',
+    '.github/workflows/pr-veto.yml',
     'scripts/check-pr-judgement.mjs',
     'scripts/pr-body-criteria.mjs',
-    'scripts/lib/boardApprovalSource.mjs',
     'scripts/lib/prBodyBlockers.mjs',
+    'scripts/lib/bottomLinePaths.mjs',
+    'scripts/lib/prBodyCheck.mjs',
+    'scripts/lib/prChanges.mjs',
     'scripts/lib/prEvidenceInputs.mjs',
-    'scripts/lib/governanceRatchets.mjs',
+    'scripts/lib/statusCheckRollup.mjs',
     'scripts/merge-pr.mjs',
-    'scripts/pr-open.mjs',
+    'scripts/stale-green.mjs',
   ]) {
     const bl = classifyBottomLine([{ path: govFile, status: 'M' }])
     assert.equal(bl.hit, true, `${govFile} should hit permission`)
     assert.equal(bl.touchesPermission, true, `${govFile} should hit permission`)
-    assert.equal(evaluatePrBody({ body: FIVE_LINE, files: [{ path: govFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, true, `${govFile} must require review`)
+    assert.equal(isNonProductReviewPath(govFile), false, `${govFile} must require re-review`)
+    assert.equal(evaluatePrBody({ body: FIVE_LINE, files: [{ path: govFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).waitingForReview, true, `${govFile} must wait for review`)
     assert.equal(evaluatePrBody({ body: `${FIVE_LINE}\n通过：已核对判据改动 ${HEAD40.slice(0, 12)}\n`, files: [{ path: govFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, false, `${govFile} should pass with review`)
   }
-  assert.equal(classifyBottomLine([{ path: 'scripts/pr-body-criteria.node-test.mjs', status: 'M' }]).hit, false)
+  for (const nonGateScript of [
+    '.github/workflows/quality-gate.yml',
+    'scripts/pr-open.mjs',
+    'scripts/check-board-parity.mjs',
+    'scripts/pr-body-criteria.node-test.mjs',
+  ]) {
+    assert.equal(classifyBottomLine([{ path: nonGateScript, status: 'M' }]).hit, false, `${nonGateScript} 不应被放行权限误圈`)
+  }
 
-  // 9) 云端合并档默认开启 paidStrict：spend-paid-sample 写「未验证」或空「协调豁免：无」必拦；具体运行号或有效豁免理由放行；算不了提交历史时合并档 fail-closed
-  assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n- spend-paid-sample：未验证：待补\n`,
-    files: docsChange,
+  // 改了已有样张格时，由机器数出来展示一行「ℹ 改了 N 格批过的样子：<前三格的名字>」，只显示不拦人；新增格不计入
+  const snapRes = evaluatePrBody({
+    body: FIVE_LINE,
+    files: [
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-01.snap', status: 'M' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-02.snap', status: 'M' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-03.snap', status: 'D' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-04.snap', status: 'M' },
+      { path: 'src/devlab/designLab/canvasFrame/__snapshots__/frame-new.snap', status: 'A' },
+    ],
     stage: 'merge',
     evidence: { headSha: HEAD40 },
-  }).blocked, true, 'merge stage must reject unverified paid sample')
-  assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n- spend-paid-sample：协调豁免：无\n`,
-    files: docsChange,
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  }).blocked, true, 'empty waiver must not bypass paidStrict')
-  assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n- spend-paid-sample：协调豁免：只改文案不碰供应商\n`,
-    files: docsChange,
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  }).blocked, false, 'valid waiver should pass')
-  assert.equal(evaluatePrBody({
+  })
+  assert.equal(snapRes.blocked, false)
+  assert.ok(snapRes.lines.includes('ℹ 改了 4 格批过的样子：frame-01、frame-02、frame-03'), snapRes.lines.join('\n'))
+
+  // 7) 算不了提交历史时合并档 fail-closed（报红）
+  const unknown = evaluatePrBody({
     body: `${FIVE_LINE}\n通过：已核对 ${'1'.repeat(40)}\n`,
     files: [{ path: 'electron/generation/spendLedger.ts', status: 'M' }],
     stage: 'merge',
     evidence: { headSha: HEAD40, headRelation: () => ({ unknown: true, reason: '浅克隆' }) },
-  }).blocked, true, 'unknown git ancestry must fail-closed on merge stage')
+  })
+  assert.equal(unknown.blocked, true, 'unknown git ancestry must fail-closed on merge stage')
+  assert.equal(unknown.waitingForReview, false)
 })
 
 // 2026-12-27：外部助手进门的五份文件全被判成「没碰底线」（#2490 正文就这么写着）。名单原来靠文件名里有没有 permission 这类词。
@@ -363,34 +255,43 @@ test('权限放行名单跟着代码走：点名的都在，全仓的判据都�
   assert.match(moved[1], /electron\/mcp\/door\.ts/)
 })
 
-test('合并档只缺签字与正文有错分开显示，两个状态都保持阻断', () => {
-  const body = FIVE_LINE + '\n验收 HEAD：' + HEAD40
+test('合并档只缺签字与真正出错分开显示，等待（黄）仍阻断合入，出错才报红', () => {
   const files = [{ path: 'electron/generation/spendLedger.ts', status: 'M' }]
   const check = (text, extra = {}) => evaluatePrBody({
     body: text, files, evidence: { headSha: HEAD40 }, stage: 'merge', ...extra,
   })
-  const pending = check(body)
-  assert.equal(pending.blocked, true)
-  assert.equal(pending.waitingForReview, true)
-  for (const invalid of [
+  // 没签（哪怕连验收 HEAD 行都没写）→ waiting（黄），不报红
+  for (const pending of [
     check(FIVE_LINE),
-    check(body.replace(HEAD40, '0'.repeat(40))),
-    check(body + '\n不通过：未确认订单被再次提交 ' + HEAD40),
-    check(body, { newDependencyNames: ['missing-proof'] }),
-    check(body, { files: [{ path: 'electron/workspace/legacyProjectMigration.ts', status: 'M' }] }),
+    check(FIVE_LINE + '\n验收 HEAD：' + HEAD40),
+    check(FIVE_LINE, { newDependencyNames: ['dompurify'] }),
+    check(FIVE_LINE, { files: [{ path: 'electron/workspace/legacyProjectMigration.ts', status: 'M' }] }),
+  ]) {
+    assert.equal(pending.blocked, true, pending.lines.join('\n'))
+    assert.equal(pending.waitingForReview, true, pending.lines.join('\n'))
+    assert.equal(pending.status, 'waiting', pending.lines.join('\n'))
+  }
+  // 真正出错（签错提交、不通过、作者自签、泄露敏感信息）→ failure（红）
+  for (const invalid of [
+    check(FIVE_LINE + '\n通过：核对完成 ' + '0'.repeat(40)),
+    check(FIVE_LINE + '\n不通过：未确认订单被再次提交 ' + HEAD40),
+    check(FIVE_LINE + '\n作者：A\n【A】通过：核对完成 ' + HEAD40),
+    check(FIVE_LINE + '\n日志在 ' + ['', 'Users', 'alice', 'a.log'].join('/')),
   ]) {
     assert.equal(invalid.blocked, true, invalid.lines.join('\n'))
     assert.equal(invalid.waitingForReview, false, invalid.lines.join('\n'))
+    assert.equal(invalid.status, 'failure', invalid.lines.join('\n'))
   }
-  const allowed = check(body + '\n【复核人】通过：核过发送边界 ' + HEAD40)
+  const allowed = check(FIVE_LINE + '\n【复核人】通过：核过发送边界 ' + HEAD40)
   assert.equal(allowed.blocked, false)
   assert.equal(allowed.waitingForReview, false)
-  const push = check(body, { stage: 'push' })
+  assert.equal(allowed.status, 'pass')
+  const push = check(FIVE_LINE, { stage: 'push' })
   assert.equal(push.blocked, false)
   assert.equal(push.waitingForReview, false)
 })
 
-test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动用户文件均需非作者「通过」+ 提交号（不认模型/机器/编号格式）', () => {
+test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动用户文件均需非作者「通过」+ 提交号（评论或正文均可）', () => {
   const cases = [
     ['spend', 'electron/generation/spendLedger.ts'],
     ['permission', 'electron/security/permissionPolicy.ts'],
@@ -402,25 +303,35 @@ test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动
     assert.equal(bl.hit, true, filePath)
     assert.ok(bl.categories.includes(cat), `${filePath} -> ${bl.categories}`)
 
-    // 没写通过 → 合并档拦，推送档提醒不拦
-    const saveNote = cat === 'save-format' ? '\n4. 碰没碰钱和老项目：老项目迁移跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts' : ''
-    const missingMerge = evaluatePrBody({ body: `${FIVE_LINE}${saveNote}`, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
+    // 没写通过 → 合并档等（黄），推送档提醒不拦
+    const missingMerge = evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } })
     assert.equal(missingMerge.blocked, true, `${cat} merge should block without review`)
-    const missingPush = evaluatePrBody({ body: `${FIVE_LINE}${saveNote}`, files: [{ path: filePath, status: 'M' }], stage: 'push', evidence: { headSha: HEAD40 } })
+    assert.equal(missingMerge.waitingForReview, true, `${cat} merge should be waiting`)
+    const missingPush = evaluatePrBody({ body: FIVE_LINE, files: [{ path: filePath, status: 'M' }], stage: 'push', evidence: { headSha: HEAD40 } })
     assert.equal(missingPush.blocked, false, `${cat} push should allow pending review\n${missingPush.lines.join('\n')}`)
 
-    // 一行极简「通过 + 7 位提交号」（无模型名、无机器名、无 REV 编号、无 ## 独立验收标题）→ 放行！
+    // 一行极简「通过 + 7 位提交号」→ 放行！
     const minimalOk = evaluatePrBody({
-      body: `${FIVE_LINE}${saveNote}\n通过：已核对边界 ${HEAD40.slice(0, 8)}\n`,
+      body: `${FIVE_LINE}\n通过：已核对边界 ${HEAD40.slice(0, 8)}\n`,
       files: [{ path: filePath, status: 'M' }],
       stage: 'merge',
       evidence: { headSha: HEAD40 },
     })
     assert.equal(minimalOk.blocked, false, `${cat} minimal approval should pass\n${minimalOk.lines.join('\n')}`)
 
+    // 可信成员在 PR 评论里写「通过 + 提交号」→ 放行（无需改正文）
+    const commentOk = evaluatePrBody({
+      body: FIVE_LINE,
+      files: [{ path: filePath, status: 'M' }],
+      comments: [{ id: 1, author: 'reviewer', authorAssociation: 'OWNER', createdAt: '2027-01-02T00:00:00Z', updatedAt: '2027-01-02T00:00:00Z', body: `通过（Mac 协调）：已核对\n\n看的提交：${HEAD40}` }],
+      stage: 'merge',
+      evidence: { headSha: HEAD40 },
+    })
+    assert.equal(commentOk.blocked, false, `${cat} comment approval should pass\n${commentOk.lines.join('\n')}`)
+
     // 旧版 ## 独立验收格式 + 完整 40 位提交号 → 放行！
     const legacyOk = evaluatePrBody({
-      body: `${STAR}${saveNote}\n## 独立验收\n报告首行：通过：已核对\n验收 HEAD：${HEAD40}\n验收线：线 B\n实现线：线 A\n报告链接：https://github.com/o/r/pull/1#issuecomment-1\n`,
+      body: `${STAR}\n## 独立验收\n报告首行：通过：已核对\n验收 HEAD：${HEAD40}\n验收线：线 B\n实现线：线 A\n报告链接：https://github.com/o/r/pull/1#issuecomment-1\n`,
       files: [{ path: filePath, status: 'M' }],
       stage: 'merge',
       evidence: { headSha: HEAD40 },
@@ -428,22 +339,7 @@ test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动
     assert.equal(legacyOk.blocked, false, `${cat} legacy approval should pass\n${legacyOk.lines.join('\n')}`)
   }
 
-  // 回归 #216：## 独立验收 内附带 AI 工具页脚链接（如 Claude Code 署名）不误认成报告链接，不触发 readReport 假红；真报告链接仍正常提取
-  const withClaudeFooter = `${FIVE_LINE}\n## 独立验收\n通过：已核对边界 ${HEAD40}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n`
-  let readReportCalls = 0
-  const footerRes = evaluatePrBody({
-    body: withClaudeFooter,
-    files: [{ path: 'electron/generation/spendLedger.ts', status: 'M' }],
-    stage: 'merge',
-    evidence: {
-      headSha: HEAD40,
-      readReport: () => { readReportCalls += 1; return null },
-    },
-  })
-  assert.equal(footerRes.blocked, false, `AI footer URL must not be treated as broken report link\n${footerRes.lines.join('\n')}`)
-  assert.equal(readReportCalls, 0)
-
-  // 反例：不通过、有条件通过、缺提交号、提交号错、同作者自验均必拦
+  // 反例：不通过、有条件通过、带未解除阻断、缺提交号、提交号错、同作者自验均报红（不是等待）
   const spendFiles = [{ path: 'electron/generation/spendLedger.ts', status: 'M' }]
   for (const [badReview, why] of [
     [`不通过：多扣费 ${HEAD40}`, '不通过'],
@@ -455,101 +351,7 @@ test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动
   ]) {
     const res = evaluatePrBody({ body: `${FIVE_LINE}\n${badReview}`, files: spendFiles, stage: 'merge', evidence: { headSha: HEAD40 } })
     assert.equal(res.blocked, true, `${why} must block\n${res.lines.join('\n')}`)
-  }
-})
-
-test('阻断 2（真花过钱必须有运行号）：声称真花钱却无运行号或写占位词必拦，带具体运行号放行，没花钱或介绍规则放行', () => {
-  assert.equal(checkPaidRunId(FIVE_LINE).ok, true)
-  assert.equal(checkPaidRunId('4. 碰没碰钱和老项目：碰了钱，仅零花费单测，未真花钱').ok, true)
-  assert.equal(checkPaidRunId('4. 碰没碰钱和老项目：真花过钱实跑 1 条，运行号：paid-20261226-01').ok, true)
-  assert.equal(checkPaidRunId('- spend-paid-sample：https://github.com/o/r/actions/runs/51738603865').ok, true)
-
-  // 回归：第 1 行介绍规则（如「真花钱需运行号」），第 4 行声明没碰钱（零花费）→ 必须放行，不能误杀
-  const ruleDiscussionBody = [
-    '1. 做了什么：瘦身 pr-judgement，只保留 4 条硬底线（碰底线非作者通过、真花钱需运行号、存盘格式需老项目实证、零密钥）。',
-    '2. 创作者感觉到什么：合并更快、不再被形式门岗误拦。',
-    '3. 怎么验的（带图）：跑完 519 条单测。',
-    '4. 碰没碰钱和老项目：没碰钱、没碰权限放行、没碰老项目存盘格式、没动用户文件（零花费，仅开发交付脚本与 PR 模板）。',
-    '5. 删了什么：删除旧版文书形式检查。',
-  ].join('\n')
-  assert.equal(checkPaidRunId(ruleDiscussionBody).ok, true)
-  assert.equal(evaluatePrBody({ body: ruleDiscussionBody, files: [{ path: 'scripts/pr-body-criteria.mjs', status: 'M' }], stage: 'push', evidence: { headSha: HEAD40 } }).blocked, false)
-
-  for (const bad of [
-    '4. 碰没碰钱和老项目：真花过钱跑了一次验证',
-    '4. 碰没碰钱和老项目：碰了钱：跑了真付费实跑，待填',
-    '4. 碰没碰钱和老项目：碰了钱，花了 $0.42 实测生成',
-    '4. 碰没碰钱和老项目：真付费抽检通过，运行号：待填',
-    '4. 碰没碰钱和老项目：real spend ok, run id: TBD',
-    '运行号：pending',
-  ]) {
-    const res = checkPaidRunId(bad)
-    assert.equal(res.ok, false, `should block: ${bad}`)
-    const viaEntry = evaluatePrBody({ body: bad, files: docsChange, evidence: { headSha: HEAD40 } })
-    assert.equal(viaEntry.blocked, true, `evaluatePrBody should block: ${bad}`)
-  }
-})
-
-test('阻断 2 的否定只管本句，实际扣费要看当段凭据', () => {
-  const first = '1. 实际扣费 2 元，任务号：task_01MA961A8S416CVP5SY7G3VT4C'
-  const both = first + '\n2. 实际扣费 3 元'
-  assert.equal(checkPaidRunId(both, { paidStrict: true }).ok, false)
-  assert.equal(checkPaidRunId(both + '，运行号：paid-20261226-02').ok, true)
-  const original = '未调用真实供应商、未在安装版整程生成，不涉及实际扣费。'
-  for (const text of [original, '未访问真实供应商、未产生实际扣费，未验证移动硬盘', '没有实际付费，未产生实际花费', '未涉及实际扣费', '实际扣费规则应附编号', '未执行真付费实跑', '真花过钱需填写运行号，付费抽检必须留证']) {
-    const result = checkPaidRunId(text, { paidStrict: true })
-    assert.equal(result.ok, true, text)
-    assert.equal(result.applicable, false, text)
-  }
-  const mixed = '没花钱，另一笔实际扣费 ￥2'
-  for (const stage of ['push', 'merge']) {
-    const blocked = (text) => evaluatePrBody({ body: FIVE_LINE + '\n' + text, files: docsChange, stage, evidence: { headSha: HEAD40 } }).blocked
-    assert.equal(blocked(original), false)
-    assert.equal(blocked(mixed), true)
-    assert.equal(blocked(mixed + '，运行号：paid-20261226-01'), false)
-  }
-})
-
-test('阻断 2 的非零金额和相邻的否定语段不能豁免消费', () => {
-  for (const text of [
-    '花了 10 元', '实际扣费 10.00 元', '实际花费 1.0 元', '实际付费 0.01 元', '花了 $0.42',
-    '没花钱，另一笔实际扣费 ￥2', '实际扣费 2 元；其余未花钱', '实际扣费 0 元。另一笔花了 10 元',
-    '不涉及实际扣费但另一笔实际扣费 ￥2', '真花过钱必须留证，已真付费', 'no paid run, real spend ok',
-    'spend-paid-sample：协调豁免：只改文案；另一笔实际扣费 2 元',
-    '实际扣费 2 元（优惠券 0 元）', '实际扣费 0 元且花了 2 元', '未产生实际扣费 另一项实际花费 3 元',
-  ]) {
-    assert.equal(checkPaidRunId(text).ok, false, text)
-    const withProof = checkPaidRunId(text + '，任务号：task_01MA961A8S416CVP5SY7G3VT4C')
-    assert.equal(withProof.ok && withProof.applicable, true, text)
-    assert.equal(checkPaidRunId('3. 走查 actions/runs/123456\n4. ' + text).ok, false, text)
-  }
-  for (const text of ['实际扣费 0 元', '实际花费 0.00 元', '实际付费 ￥0', '花了 $0.00', '付费抽检：零花费']) {
-    assert.equal(checkPaidRunId(text, { paidStrict: true }).applicable, false, text)
-  }
-})
-
-test('阻断 3（改了存盘格式必须有老项目打开/迁移实证）：无实证或占位词必拦，附测试文件/运行凭据放行', () => {
-  const saveFiles = [{ path: 'electron/workspace/legacyProjectMigration.ts', status: 'M' }]
-  const reviewLine = `通过：已核对迁移逻辑 ${HEAD40}`
-
-  for (const badBody of [
-    `${FIVE_LINE}\n${reviewLine}`,
-    `4. 碰没碰钱和老项目：老项目试过能打开\n${reviewLine}`,
-    `4. 碰没碰钱和老项目：老项目迁移 未验证：缺数据\n${reviewLine}`,
-    `4. 碰没碰钱和老项目：老项目迁移 TBD\n${reviewLine}`,
-  ]) {
-    const res = evaluatePrBody({ body: badBody, files: saveFiles, stage: 'merge', evidence: { headSha: HEAD40 } })
-    assert.equal(res.blocked, true, `should block save-format without proof:\n${badBody}`)
-    assert.equal(res.blockers.saveFormat.ok, false)
-  }
-
-  for (const goodBody of [
-    `4. 碰没碰钱和老项目：老项目跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n${reviewLine}`,
-    `3. 怎么验的（带图）：跑过 tests/ux/core-a-old-project.packaged.mjs，截图 old-open.png\n${reviewLine}`,
-    `## 验收证据\n- upgrade-path：electron/catalog/upgradeKeepsWorkingModels.test.ts 绿\n${reviewLine}`,
-  ]) {
-    const res = evaluatePrBody({ body: goodBody, files: saveFiles, stage: 'merge', evidence: { headSha: HEAD40 } })
-    assert.equal(res.blocked, false, `should pass save-format with proof:\n${res.lines.join('\n')}`)
+    assert.equal(res.waitingForReview, false, `${why} must be failure, not waiting\n${res.lines.join('\n')}`)
   }
 })
 
@@ -579,7 +381,7 @@ test('阻断 4（密钥与本机个人路径）：明文 API key / token / 私�
   }
 })
 
-test('基于内容的验收有效性（验过的东西不因提交号变了重验）：主干合并/rebase、合车 merge-tree、纯文档测试提交均放行；改产品代码必拦', (t) => {
+test('基于内容的验收有效性（签过之后只动别处继续算数；动了底线文件变回等待）：主干合并/rebase、合车 merge-tree、非底线提交均放行；改底线代码变回等待', (t) => {
   const root = makeTempDir('content-review-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const runGit = (args) => execFileSync('git', args, {
@@ -592,34 +394,35 @@ test('基于内容的验收有效性（验过的东西不因提交号变了重�
     fs.writeFileSync(path.join(root, rel), content)
   }
   runGit(['init', '-q', '-b', 'main'])
-  write('src/a.ts', 'export const a = 1\n')
-  write('src/b.ts', 'export const b = 1\n')
+  write('electron/billing/quote.ts', 'export const a = 1\n')
+  write('electron/workspace/stateFile.ts', 'export const b = 1\n')
   write('src/mainOnly.ts', 'export const m = 1\n')
   runGit(['add', '-A'])
   runGit(['commit', '-q', '-m', 'base'])
   runGit(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
 
-  // 分支 A：改 src/a.ts，拿到验收 HEAD A
+  // 分支 A：改底线文件 electron/billing/quote.ts，拿到验收 HEAD A
   runGit(['checkout', '-q', '-b', 'feat-a'])
-  write('src/a.ts', 'export const a = 2\n')
+  write('electron/billing/quote.ts', 'export const a = 2\n')
   runGit(['add', '-A'])
   runGit(['commit', '-q', '-m', 'feat a'])
   const reviewedA = runGit(['rev-parse', 'HEAD']).trim()
 
-  // 情形 3：验收后只改文档、测试、登记表 → 原「通过」照算
+  // 情形 3：验收后只改文档、测试、非底线界面文件 → 原「通过」照算
   write('docs/notes.md', 'doc update\n')
-  write('src/a.test.ts', 'export const t = 1\n')
-  write('scripts/test-types-baseline.json', '{}\n')
+  write('electron/billing/quote.test.ts', 'export const t = 1\n')
+  write('src/workbench/Card.tsx', 'export const Card = 1\n')
   runGit(['add', '-A'])
-  runGit(['commit', '-q', '-m', 'docs and tests only'])
-  const headAfterDocs = runGit(['rev-parse', 'HEAD']).trim()
+  runGit(['commit', '-q', '-m', 'non-bottom-line only'])
+  const headAfterNonBottomLine = runGit(['rev-parse', 'HEAD']).trim()
   assert.equal(isNonProductReviewPath('docs/notes.md'), true)
-  assert.equal(isNonProductReviewPath('src/a.test.ts'), true)
-  assert.equal(isNonProductReviewPath('src/a.ts'), false)
-  const docRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterDocs })
-  assert.equal(docRes.ok, true, JSON.stringify(docRes))
+  assert.equal(isNonProductReviewPath('electron/billing/quote.test.ts'), true)
+  assert.equal(isNonProductReviewPath('src/workbench/Card.tsx'), true)
+  assert.equal(isNonProductReviewPath('electron/billing/quote.ts'), false)
+  const nonBlRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterNonBottomLine })
+  assert.equal(nonBlRes.ok, true, JSON.stringify(nonBlRes))
 
-  // 情形 1：主干推进了 src/mainOnly.ts，分支 A rebase 到最新主干（提交号全变，但产品改动一字未变）→ 原「通过」照算
+  // 情形 1：主干推进了 src/mainOnly.ts，分支 A rebase 到最新主干（提交号全变，但底线改动一字未变）→ 原「通过」照算
   runGit(['checkout', '-q', 'main'])
   write('src/mainOnly.ts', 'export const m = 2\n')
   runGit(['add', '-A'])
@@ -632,17 +435,18 @@ test('基于内容的验收有效性（验过的东西不因提交号变了重�
   const rebaseRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterRebase })
   assert.equal(rebaseRes.ok, true, JSON.stringify(rebaseRes))
 
-  // 反例：产品代码真变了 → 必须拦截要求按新 HEAD 重验
-  write('src/a.ts', 'export const a = 999\n')
+  // 反例：底线文件真变了 → 返回 outdated（回到等待重签）
+  write('electron/billing/quote.ts', 'export const a = 999\n')
   runGit(['add', '-A'])
-  runGit(['commit', '-q', '-m', 'real product change after review'])
-  const headAfterProdEdit = runGit(['rev-parse', 'HEAD']).trim()
-  const prodEditRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterProdEdit })
-  assert.equal(prodEditRes.ok, false, JSON.stringify(prodEditRes))
+  runGit(['commit', '-q', '-m', 'real bottom-line change after review'])
+  const headAfterBottomLineEdit = runGit(['rev-parse', 'HEAD']).trim()
+  const blEditRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: headAfterBottomLineEdit })
+  assert.equal(blEditRes.ok, false, JSON.stringify(blEditRes))
+  assert.equal(blEditRes.state, 'outdated')
 
   // 情形 2：合车（train 分支从 main 拉出，干净自动合并已验分支 A 与已验分支 B）→ 整车自动通过
   runGit(['checkout', '-q', '-b', 'feat-b', 'main'])
-  write('src/b.ts', 'export const b = 2\n')
+  write('electron/workspace/stateFile.ts', 'export const b = 2\n')
   runGit(['add', '-A'])
   runGit(['commit', '-q', '-m', 'feat b'])
   const reviewedB = runGit(['rev-parse', 'HEAD']).trim()
@@ -654,9 +458,9 @@ test('基于内容的验收有效性（验过的东西不因提交号变了重�
   const trainRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: trainHead, acceptedHeads: [reviewedA, reviewedB] })
   assert.equal(trainRes.ok, true, JSON.stringify(trainRes))
 
-  // 合车反例：如果合车里混进了未验收的分支 C → 必拦！
+  // 合车反例：如果合车里混进了未验收的底线分支 C → 变回等待！
   runGit(['checkout', '-q', '-b', 'feat-c', 'main'])
-  write('src/c.ts', 'export const c = 1\n')
+  write('electron/export/mp4Exporter.ts', 'export const c = 1\n')
   runGit(['add', '-A'])
   runGit(['commit', '-q', '-m', 'unreviewed c'])
   const unreviewedC = runGit(['rev-parse', 'HEAD']).trim()
@@ -666,19 +470,20 @@ test('基于内容的验收有效性（验过的东西不因提交号变了重�
   const badTrainRes = checkHeadAncestry({ git: runGit, accepted: reviewedA, head: badTrainHead, acceptedHeads: [reviewedA, reviewedB] })
   assert.equal(badTrainRes.ok, false, JSON.stringify(badTrainRes))
 
-  // 经 evaluatePrBody 端到端验证：旧 SHA 的「通过」在产品代码变动后必拦！
-  const staleReviewBlocked = evaluatePrBody({
+  // 经 evaluatePrBody 端到端验证：旧 SHA 的「通过」在底线代码变动后变回等待（黄，不是红）！
+  const staleReviewWaiting = evaluatePrBody({
     body: `${FIVE_LINE}\n通过：旧版核对完成 ${reviewedA.slice(0, 12)}\n`,
-    files: [{ path: 'src/workbench/generationCanvas/runner/generationRunController.ts', status: 'M' }],
+    files: [{ path: 'electron/billing/quote.ts', status: 'M' }],
     stage: 'merge',
     evidence: {
-      headSha: headAfterProdEdit,
+      headSha: headAfterBottomLineEdit,
       headRelation: (acc, hd, opts) => checkHeadAncestry({ git: runGit, accepted: acc, head: hd, ...opts }),
     },
   })
-  assert.equal(staleReviewBlocked.blocked, true, '旧 SHA 通过在产品代码变更后必须拦截')
+  assert.equal(staleReviewWaiting.blocked, true, '旧 SHA 通过在底线代码变更后必须拦合入')
+  assert.equal(staleReviewWaiting.waitingForReview, true, '旧 SHA 通过在底线代码变更后应变回等待（黄）')
 
-  // 经 checkBottomLineReview / evaluatePrBody 端到端验证合车多提交号放行
+  // 经 checkBottomLineReview 端到端验证合车多提交号放行
   const trainBody = `${FIVE_LINE}\n通过：合车均已核对\n合车验收 HEAD：${reviewedA} ${reviewedB}\n`
   const trainVerdict = checkBottomLineReview(trainBody, {
     bottomLine: { hit: true, labels: ['扣钱'] },
@@ -1146,164 +951,80 @@ test('留言否决：同一头上后写的「不通过」必须拦住正文里�
   }
 })
 
-test('阻断 2 只认写着付费那一段里的编号：别处走查的号不顶数，厂商任务号算', () => {
-  const walk = '3. 怎么验的（带图）：Windows 走查 https://github.com/o/r/actions/runs/51738603865'
-  assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过`).ok, false)
-  assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过，任务号：task_01MA961A8S416CVP5SY7G3VT4C`).ok, true)
-})
-
-test('阻断 7（新增界面短词）：键值皆新且中文 6 字以内才拦；改名和改长句不拦；纯修 bug 无图须非作者通过', () => {
-  const baseTs = `export const zhTimelineEditor = {\n  exporting: '{{percent}}% · 取消',\n  oldKey: '保留值',\n  dragToTimeline: '加入时间轴（点击贴尾）',\n} as const\n`
-  const headTs = `export const zhTimelineEditor = {\n  exporting: '查看导出',\n  renamedKey: '保留值',\n  addNamed: '将「{{name}}」加入时间轴',\n  addToCut: '加入',\n  longHint: '这是一句超过六个字的长说明',\n  dragToTimeline: '点击预览，点「加入」接到片尾',\n} as const\n`
-  const localeFiles = [{ path: 'src/i18n/locales/timelineEditor.ts', status: 'M' }]
-  const detected = detectNewUiShortWords({
-    files: localeFiles,
-    show: (ref) => (ref === 'base' ? baseTs : headTs),
+test('三项反例：碰花钱没签进等待；签旧提交后只改非底线照算、再改花钱代码变回等待；作者自己签不算', (t) => {
+  const root = makeTempDir('waiting-not-red-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const runGit = (args) => execFileSync('git', args, {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
   })
-  assert.deepEqual(detected.words, ['加入'])
-
-  // 反例 1：新增了短词但正文没写「图：... → ...」→ 合并档必拦，报错直接列出词和该写的一行
-  const missingLine = evaluatePrBody({
-    body: FIVE_LINE,
-    files: localeFiles,
-    newUiShortWords: detected.words,
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(missingLine.blocked, true)
-  assert.match(missingLine.lines.join('\n'), /新增了界面短词（加入）/)
-  assert.match(missingLine.lines.join('\n'), /图：<哪张批过的图> → 加入/)
-
-  // 正例：写明批过的图和词 → 零人工直接放行
-  const withPicture = evaluatePrBody({
-    body: `${FIVE_LINE}\n图：designs/preview/2026-12-26-editing → 加入\n`,
-    files: localeFiles,
-    newUiShortWords: detected.words,
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(withPicture.blocked, false, withPicture.lines.join('\n'))
-
-  // 反例 2：纯修 bug 无图只写「图：没有，因为……」但没有非作者「通过」→ 合并档必拦；补上非作者「通过 + HEAD」才放行
-  const noPicBody = `${FIVE_LINE}\n图：没有，因为纯修 bug 补回漏掉的按钮\n`
-  const noPicUnapproved = evaluatePrBody({
-    body: noPicBody,
-    files: localeFiles,
-    newUiShortWords: detected.words,
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(noPicUnapproved.blocked, true)
-  assert.match(noPicUnapproved.lines.join('\n'), /无图新词/)
-  const noPicApproved = evaluatePrBody({
-    body: `${noPicBody}通过：核对无图新词合理 ${HEAD40.slice(0, 10)}\n`,
-    files: localeFiles,
-    newUiShortWords: detected.words,
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(noPicApproved.blocked, false, noPicApproved.lines.join('\n'))
-
-  // 反例 3：只交代了部分新词或写占位图名 → 必拦并只点名漏掉的词
-  const partial = evaluatePrBody({
-    body: `${FIVE_LINE}\n图：designs/preview/2026-12-26-editing → 加入\n`,
-    files: localeFiles,
-    newUiShortWords: ['加入', '退回'],
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(partial.blocked, true)
-  assert.match(partial.lines.join('\n'), /新增了界面短词（退回）/)
-  assert.doesNotMatch(partial.lines.join('\n'), /图：<哪张批过的图> → 加入/)
-
-  // 已有样张格的组件由提交四管，不重复问：新词已出现在同 PR 的样张快照里时，detectNewUiShortWords 跳过它
-  const withSnap = detectNewUiShortWords({
-    files: [
-      ...localeFiles,
-      { path: 'src/devlab/designLab/editing/__snapshots__/clip-01.snap', status: 'M' },
-    ],
-    show: (ref, file) => {
-      if (file.endsWith('.snap')) return '# editing/clip-01\n<button> "加入"\n'
-      return ref === 'base' ? baseTs : headTs
-    },
-  })
-  assert.deepEqual(withSnap.words, [])
-})
-
-test('样张锁格快照路径：改或删已有 .snap 走底线非作者「通过」，只加新格不用', () => {
-  const snapPath = 'src/devlab/designLab/v4/__snapshots__/v4-composer-permission-request.snap'
-
-  // 正例：新增样张格（status=A）零人工直接放行
-  const addedBl = classifyBottomLine([{ path: snapPath, status: 'A' }])
-  assert.equal(addedBl.hit, false)
-  const addedRes = evaluatePrBody({
-    body: FIVE_LINE,
-    files: [{ path: snapPath, status: 'A' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(addedRes.blocked, false, addedRes.lines.join('\n'))
-
-  // 反例 1：修改已有样张快照（status=M）无「通过」→ 拦，补非作者「通过 + HEAD」→ 过
-  const modBl = classifyBottomLine([{ path: snapPath, status: 'M' }])
-  assert.equal(modBl.hit, true)
-  assert.deepEqual(modBl.labels, ['改批过的样子'])
-  const modBlocked = evaluatePrBody({
-    body: FIVE_LINE,
-    files: [{ path: snapPath, status: 'M' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(modBlocked.blocked, true)
-  assert.match(modBlocked.lines.join('\n'), /改批过的样子/)
-  const modApproved = evaluatePrBody({
-    body: `${FIVE_LINE}\n通过：核对样张快照变更 ${HEAD40.slice(0, 10)}\n`,
-    files: [{ path: snapPath, status: 'M' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(modApproved.blocked, false, modApproved.lines.join('\n'))
-
-  // 反例 2：删除已有样张快照（status=D）同样须非作者「通过」
-  const delBl = classifyBottomLine([{ path: snapPath, status: 'D' }])
-  assert.equal(delBl.hit, true)
-  assert.deepEqual(delBl.labels, ['改批过的样子'])
-
-  // 正例：跟着新批的图走，正文写了批过的图和点头人（非作者）直接放行，不额外卡住
-  const withApprovedPic = evaluatePrBody({
-    body: `${FIVE_LINE}\n批过的图：designs/preview/2026-12-30-editing · 点头：用户\n`,
-    files: [{ path: snapPath, status: 'M' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(withApprovedPic.blocked, false, withApprovedPic.lines.join('\n'))
-  assert.match(withApprovedPic.lines.join('\n'), /改批过的样子：正文已写批过的图.*直接放行/)
-
-  // 反例 3：批过的图点头人与作者相同（自批）仍拦住
-  const selfNod = evaluatePrBody({
-    body: `${FIVE_LINE}\n作者：Mac2-Gemini\n批过的图：designs/preview/2026-12-30-editing · 点头：Mac2-Gemini\n`,
-    files: [{ path: snapPath, status: 'M' }],
-    stage: 'merge',
-    evidence: { headSha: HEAD40 },
-  })
-  assert.equal(selfNod.blocked, true)
-  assert.match(selfNod.lines.join('\n'), /不能自批/)
-})
-
-test('点名的图文件在这份代码里找不到：不算数，要非作者「通过」（01-01 复跑 missing.png 能过）', () => {
-  const missingPictures = (text) => repoPicturesMissing(text, ['docs/design/真有.png'])
-  const words = ['加入']
-  assert.equal(checkNewUiShortWordsLine('图：missing.png → 加入', { words, missingPictures }).needsReview, true)
-  for (const found of ['真有.png', 'docs/design/真有.png', 'https://example.com/a.png']) {
-    assert.equal(checkNewUiShortWordsLine(`图：${found} → 加入`, { words, missingPictures }).needsReview, false, found)
+  const write = (rel, content) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), content)
   }
-  const nod = evaluatePrBody({
-    body: `${FIVE_LINE}\n批过的图：designs/missing.png · 点头：用户\n`,
-    files: [{ path: 'src/devlab/designLab/v4/__snapshots__/v4-composer-permission-request.snap', status: 'M' }],
+  runGit(['init', '-q', '-b', 'main'])
+  write('electron/billing/quote.ts', 'export const price = 1\n')
+  write('src/workbench/Card.tsx', 'export const Card = () => 1\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'base'])
+  runGit(['update-ref', 'refs/remotes/origin/main', 'HEAD'])
+
+  runGit(['checkout', '-q', '-b', 'fix/spend'])
+  write('electron/billing/quote.ts', 'export const price = 2\n')
+  write('src/workbench/Card.tsx', 'export const Card = () => 2\n')
+  runGit(['add', '-A'])
+  runGit(['commit', '-q', '-m', 'change spend and ui'])
+  const shaA = runGit(['rev-parse', 'HEAD']).trim()
+
+  const files = [
+    { path: 'electron/billing/quote.ts', status: 'M' },
+    { path: 'src/workbench/Card.tsx', status: 'M' },
+  ]
+  const minBody = '1. 创作者感觉到什么：报价准确\n2. 怎么验的：单测\n作者：Mac2-Codex\n'
+  const rel = (acc, hd, opts) => checkHeadAncestry({ git: runGit, accepted: acc, head: hd, ...opts })
+
+  // 反例 1：碰花钱没人签 → 等待（黄，不是红）且阻断合入
+  const unsigned = evaluatePrBody({ body: minBody, files, stage: 'merge', evidence: { headSha: shaA, headRelation: rel } })
+  assert.equal(unsigned.blocked, true)
+  assert.equal(unsigned.waitingForReview, true, '碰花钱没签必须是等待，不是红')
+
+  // 反例 3：作者自己签（括号写法或评论）→ 不算
+  const selfBody = evaluatePrBody({
+    body: `${minBody}通过（Mac2-Codex）：核对完成 ${shaA}\n`,
+    files,
     stage: 'merge',
-    evidence: { headSha: HEAD40 },
-    missingPictures,
+    evidence: { headSha: shaA, headRelation: rel },
   })
-  assert.equal(nod.blocked, true)
-  assert.match(nod.lines.join('\n'), /designs\/missing\.png），核不了/)
+  assert.equal(selfBody.blocked, true, '作者自己签（括号署名）不算')
+  assert.equal(selfBody.waitingForReview, false)
+
+  const selfComment = evaluatePrBody({
+    body: minBody,
+    files,
+    comments: [{ id: 1, author: 'aqm857886159', authorAssociation: 'OWNER', createdAt: '2027-01-02T01:00:00Z', updatedAt: '2027-01-02T01:00:00Z', body: `通过（Mac2-Codex）：核对完成 ${shaA}` }],
+    stage: 'merge',
+    evidence: { headSha: shaA, headRelation: rel },
+  })
+  assert.equal(selfComment.blocked, true, '作者自己在评论里签也不算')
+
+  // 正例：非作者在评论里签 → 自动变绿（无需改正文补行）
+  const reviewerComment = [{ id: 2, author: 'aqm857886159', authorAssociation: 'OWNER', createdAt: '2027-01-02T01:05:00Z', updatedAt: '2027-01-02T01:05:00Z', body: `通过（Mac 协调）：核对完成 ${shaA}` }]
+  const signedA = evaluatePrBody({ body: minBody, files, comments: reviewerComment, stage: 'merge', evidence: { headSha: shaA, headRelation: rel } })
+  assert.equal(signedA.blocked, false, `非作者评论签字应直接通过：\n${signedA.lines.join('\n')}`)
+
+  // 新提交只改了非底线文件 src/workbench/Card.tsx → 原签字继续算数（绿）
+  write('src/workbench/Card.tsx', 'export const Card = () => 3\n')
+  runGit(['commit', '-qam', 'tweak ui only'])
+  const shaB = runGit(['rev-parse', 'HEAD']).trim()
+  const afterNonBottomLine = evaluatePrBody({ body: minBody, files, comments: reviewerComment, stage: 'merge', evidence: { headSha: shaB, headRelation: rel } })
+  assert.equal(afterNonBottomLine.blocked, false, `只动了非底线文件，签字应继续算数：\n${afterNonBottomLine.lines.join('\n')}`)
+
+  // 反例 2：签了旧提交后又改花钱代码 → 变回等待（黄，不是红）
+  write('electron/billing/quote.ts', 'export const price = 3\n')
+  runGit(['commit', '-qam', 'change spend again'])
+  const shaC = runGit(['rev-parse', 'HEAD']).trim()
+  const afterSpendEdit = evaluatePrBody({ body: minBody, files, comments: reviewerComment, stage: 'merge', evidence: { headSha: shaC, headRelation: rel } })
+  assert.equal(afterSpendEdit.blocked, true, '改了花钱代码后旧签字不能放行')
+  assert.equal(afterSpendEdit.waitingForReview, true, `签了旧提交又改花钱代码应变回等待，不是红：\n${afterSpendEdit.lines.join('\n')}`)
 })

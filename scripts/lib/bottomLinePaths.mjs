@@ -3,7 +3,7 @@
 
 export const BOTTOM_LINE_PATHS_FILE = 'scripts/lib/bottomLinePaths.mjs'
 
-const TEST_OR_FIXTURE_RE = /\.(?:test|spec|node-test|e2e)\.[^.]+$|(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//i
+const TEST_OR_FIXTURE_RE = /\.(?:test|spec|node-test|e2e|walk|paid)\.[^.]+$|(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//i
 const PROD_SOURCE_RE = /^(?:src|electron)\/.+\.(?:[cm]?[jt]sx?|json)$/i
 const NON_PROD_UI_EXCLUDES = /^src\/(?:devlab|i18n|styles|theme)\//i
 
@@ -86,13 +86,14 @@ export const PERMISSION_FILES = Object.freeze([
   'src/workbench/settings/AutomationPermissionsSection.tsx',
 ])
 
-// 修改 PR Body 工作流、判据脚本或自动合并入口，相当于修改权限放行门岗本身，必须计入「放行权限」由非作者「通过」。
+// 修改真正决定放行与合入的门岗（PR Body / 否决 / 底线分流 / 合并入口），计入「放行权限」由非作者核对；
+// 测试工作流（quality-gate.yml）、开单脚本、样张/自写/性能工具不圈进来。
 export const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
   /^\.mergify\.yml$/i,
-  /^\.github\/workflows\/(?:bottom-line-route|pr-body|pr-veto|quality-gate)\.yml$/i,
-  /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open|stale-green)\.mjs$/i,
+  /^\.github\/workflows\/(?:bottom-line-route|pr-body|pr-veto)\.yml$/i,
+  /^scripts\/(?:check-pr-judgement|pr-body-criteria|merge-pr|stale-green)\.mjs$/i,
   /^scripts\/ci\/bottomLineRoute\.mjs$/i,
-  /^scripts\/lib\/(?:boardApprovalSource|bottomLinePaths|mergifyQueue|prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup|uiShortWords)\.mjs$/i,
+  /^scripts\/lib\/(?:bottomLinePaths|mergifyQueue|prBody|prBodyBlockers|prBodyCheck|prChanges|prEvidenceInputs|statusCheckRollup)\.mjs$/i,
 ])
 
 export const BOTTOM_LINE_RULES = Object.freeze([
@@ -150,22 +151,11 @@ export const BOTTOM_LINE_RULES = Object.freeze([
   },
 ])
 
-// 修改已锁定的样张文本快照（改已有格或删格），等于改了批过的样子，走与「动用户文件」同一条非作者「通过」路径；只加新格（status=A）不拦。
-export const LAB_TILE_SNAPSHOT_RE = /^src\/devlab\/designLab\/.+\/__snapshots__\/[^/]+\.snap$/i
-export const APPROVED_APPEARANCE_RULE = Object.freeze({
-  category: 'approved-appearance',
-  label: '改批过的样子',
-  patterns: [LAB_TILE_SNAPSHOT_RE],
-})
-
 const isProductFile = (file) => PROD_SOURCE_RE.test(file) && !TEST_OR_FIXTURE_RE.test(file) && !NON_PROD_UI_EXCLUDES.test(file)
 
-/** 一个仓内路径碰到哪几类底线（status 仅用于区分新增样张格 vs 修改/删除已有样张格）。 */
-export function bottomLineRulesOf(file, status = 'M') {
+/** 一个仓内路径碰到哪几类底线（只管钱、放行权限、存盘格式、动用户文件四样，排除测试和夹具）。 */
+export function bottomLineRulesOf(file) {
   if (!file) return []
-  if (LAB_TILE_SNAPSHOT_RE.test(file)) {
-    return status === 'A' || status === 'added' ? [] : [APPROVED_APPEARANCE_RULE]
-  }
   if (TEST_OR_FIXTURE_RE.test(file)) return []
   if (file === BOTTOM_LINE_PATHS_FILE || GOVERNANCE_PERMISSION_PATTERNS.some((re) => re.test(file))) {
     return BOTTOM_LINE_RULES.filter((rule) => rule.category === 'permission')

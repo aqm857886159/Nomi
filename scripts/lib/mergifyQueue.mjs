@@ -159,6 +159,7 @@ function parseCheckRunsPages(rawPages, headSha) {
     .filter((run) => run && run.app?.slug === 'github-actions' && run.head_sha === headSha && run.name === PR_BODY_CHECK_NAME)
     .map((run) => ({
       name: run.name,
+      app: run.app,
       status: run.status,
       conclusion: run.conclusion,
       startedAt: run.started_at,

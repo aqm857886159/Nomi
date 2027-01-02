@@ -538,23 +538,23 @@ test('端到端：临时 git 仓库里跑 CI 脚本——碰底线无通过红�
     encoding: 'utf8',
     env: { ...process.env, CI: '', PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', ...env },
   })
-  const fiveLine = '1. 做了什么：修扣费\n2. 创作者感觉到什么：不重复扣费\n3. 怎么验的（带图）：单测绿\n4. 碰没碰钱和老项目：碰了钱，仅零花费单测，未真花钱\n5. 删了什么：无\n'
-  // 合并档缺通过 → 红
-  const red = run(fiveLine, { NOMI_PR_JUDGEMENT_STAGE: 'merge' })
-  assert.equal(red.status, 1, red.stdout + red.stderr)
-  assert.match(red.stdout, /碰底线（扣钱）/)
+  const twoLine = '1. 创作者感觉到什么：不重复扣费\n2. 怎么验的：单测绿\n'
+  // 合并档缺通过 → 退出 1（等待非作者核对）
+  const waiting = run(twoLine, { NOMI_PR_JUDGEMENT_STAGE: 'merge' })
+  assert.equal(waiting.status, 1, waiting.stdout + waiting.stderr)
+  assert.match(waiting.stdout, /等非作者核对：扣钱/)
+  // 草稿 PR 不报红 → 退出 0
+  const draftOk = run(twoLine, { NOMI_PR_JUDGEMENT_STAGE: 'merge', PR_IS_DRAFT: '1' })
+  assert.equal(draftOk.status, 0, draftOk.stdout + draftOk.stderr)
+  assert.match(draftOk.stdout, /草稿请求不报红/)
   // 推送档缺通过只提醒 → 绿
-  const pushOk = run(fiveLine, { NOMI_PR_JUDGEMENT_STAGE: 'push' })
+  const pushOk = run(twoLine, { NOMI_PR_JUDGEMENT_STAGE: 'push' })
   assert.equal(pushOk.status, 0, pushOk.stdout + pushOk.stderr)
   // 补一行非作者通过 + 提交号 → 绿（无需设计卡、归谁、规则点名、功能分类）
-  const approved = `${fiveLine}通过：已核对扣费逻辑 ${head}\n`
+  const approved = `${twoLine}通过：已核对扣费逻辑 ${head}\n`
   const green = run(approved, { NOMI_PR_JUDGEMENT_STAGE: 'merge', NOMI_PR_TITLE: 'fix(spend): 修正账本' })
   assert.equal(green.status, 0, green.stdout + green.stderr)
   assert.match(green.stdout, /通过/)
-  // 真花钱缺运行号 → 红
-  const noRunId = run(`${approved}真花过钱跑了抽检\n`, { NOMI_PR_JUDGEMENT_STAGE: 'merge' })
-  assert.equal(noRunId.status, 1)
-  assert.match(noRunId.stdout, /运行号/)
   // 含明文个人路径 → 红
   const leaked = run(`${approved}日志在 ${['', 'Users', 'alice', 'a.log'].join('/')}\n`, { NOMI_PR_JUDGEMENT_STAGE: 'merge' })
   assert.equal(leaked.status, 1)
@@ -605,7 +605,7 @@ test('推送前判据：本机 color.ui / diff.noprefix / diff.mnemonicPrefix �
   assert.equal(configured.stderr, clean.stderr)
 })
 
-test('端到端：改了存盘格式时，正文缺少老项目实证双档拦截，附实证加非作者通过放行', (t) => {
+test('端到端：改了存盘格式时，推送档放行，合并档等非作者通过后放行，外层事件不污染临时仓', (t) => {
   const root = makeTempDir('pr-judgement-save-format-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (rel, value) => {
@@ -625,8 +625,9 @@ test('端到端：改了存盘格式时，正文缺少老项目实证双档拦�
     encoding: 'utf8',
     env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
   })
-  assert.equal(run('1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：试过了', 'push').status, 1)
-  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移\n验收 HEAD：${head}\n`
+  assert.equal(run('1. 创作者感觉到什么：旧项目照常打开\n2. 怎么验的：单测', 'push').status, 0)
+  assert.equal(run('1. 创作者感觉到什么：旧项目照常打开\n2. 怎么验的：单测', 'merge').status, 1)
+  const okBody = `1. 创作者感觉到什么：旧项目照常打开\n2. 怎么验的：跑过老项目回归\n通过：已复核迁移\n验收 HEAD：${head}\n`
   assert.equal(run(okBody, 'merge').status, 0)
   // 外层 CI 跑本测试时 process.env 自带 GITHUB_EVENT_PATH（指向外层 PR 的 head.sha），临时仓的 head 不得被外层事件污染
   const outerEventPath = path.join(root, 'outer-pr-event.json')
@@ -890,39 +891,8 @@ test('首次推送尚无 PR 或草稿正文时：check-pr-judgement 仍检查机
   assert.match(blocked.stdout, /commands\.jsonl 新增 1001 行/)
 })
 
-test('端到端：自写登记范围里净增行数，合并档要正文写比过谁；写了放行，变少不用写', (t) => {
-  const root = makeTempDir('pr-judgement-self-written-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (rel, value) => {
-    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
-    fs.writeFileSync(path.join(root, rel), value)
-  }
-  git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
-  write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
-  write('docs/engineering/generated-allowlist.json', '[]')
-  write('docs/engineering/self-written.json', JSON.stringify({ entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
-  write('src/glue.ts', 'export const a = 1\nexport const b = 2\n')
-  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
-  const base = git(root, 'rev-parse', 'HEAD').trim()
-  const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
-    encoding: 'utf8',
-    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
-  })
-  write('src/glue.ts', `export const a = 1\nexport const b = 2\n${'export const c = 3\n'.repeat(40)}`)
-  git(root, 'commit', '-qam', 'grow')
-  const silent = run('1. 做了什么：加一段')
-  assert.equal(silent.status, 1, silent.stdout)
-  assert.match(silent.stdout, /多了 40 行/)
-  const told = run('1. 做了什么：加一段\n自写多 40 行：比过 SWR，它不认领域归属')
-  assert.equal(told.status, 0, told.stdout + told.stderr)
-  write('src/glue.ts', 'export const a = 1\n')
-  git(root, 'commit', '-qam', 'shrink')
-  const shrunk = run('1. 做了什么：删一段')
-  assert.equal(shrunk.status, 0, shrunk.stdout + shrunk.stderr)
-})
-
-test('端到端：新引进的库要写各有多少人用（12-22 时间轴库那句旧话会红）；补上放行，升版本不用写', (t) => {
-  const root = makeTempDir('pr-judgement-new-dependency-')
+test('端到端：自写登记范围净增行数与新依赖由机器算出展示，不再要求人补行拦人', (t) => {
+  const root = makeTempDir('pr-judgement-info-only-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (rel, value) => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
@@ -932,29 +902,22 @@ test('端到端：新引进的库要写各有多少人用（12-22 时间轴库�
   git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
   write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
   write('docs/engineering/generated-allowlist.json', '[]')
-  manifest({ react: '19.0.0', '@radix-ui/react-slot': '1.0.0' })
+  write('docs/engineering/self-written.json', JSON.stringify({ entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
+  write('src/glue.ts', 'export const a = 1\nexport const b = 2\n')
+  manifest({ react: '19.0.0' })
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
   const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
     encoding: 'utf8',
     env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
   })
-  manifest({ react: '19.1.0', '@radix-ui/react-slot': '1.0.0', '@radix-ui/react-tabs': '1.0.0', '@types/x': '1.0.0' })
-  git(root, 'commit', '-qam', 'bump')
-  const bumped = run('1. 做了什么：升版本')
-  assert.equal(bumped.status, 0, bumped.stdout + bumped.stderr)
+  write('src/glue.ts', `export const a = 1\nexport const b = 2\n${'export const c = 3\n'.repeat(40)}`)
   manifest({ react: '19.1.0', 'dnd-timeline': '2.2.0' })
-  git(root, 'commit', '-qam', 'add library')
-  const old = '- 我的打算是先试 `dnd-timeline`（https://github.com/samuelarbibe/dnd-timeline），一个免费开源、专做时间轴拖动的库，不带样式，外观可以照样图来。'
-  const silent = run(old)
-  assert.equal(silent.status, 1, silent.stdout)
-  assert.match(silent.stdout, /dnd-timeline 没有「新依赖 dnd-timeline：」这一行/)
-  const line = '新依赖 dnd-timeline：dnd-timeline 252 星（https://github.com/samuelarbibe/dnd-timeline）；react-timeline-editor 500 星（https://github.com/xzdarcy/react-timeline-editor）；dnd-kit 1.2 万星（https://github.com/clauderic/dnd-kit）；2026-12-23 查'
-  const smaller = run(`${old}\n${line}`)
-  assert.equal(smaller.status, 1, smaller.stdout)
-  assert.match(smaller.stdout, /不是这几家里用的人最多的/)
-  const told = run(`${line}；不用人多的：只有它不带样式又专做时间轴`)
-  assert.equal(told.status, 0, told.stdout + told.stderr)
+  git(root, 'commit', '-qam', 'grow and add dep')
+  const res = run('1. 创作者感觉到什么：时间轴更顺手\n2. 怎么验的：单测')
+  assert.equal(res.status, 0, res.stdout + res.stderr)
+  assert.match(res.stdout, /ℹ 自写登记范围净增 \+40 行/)
+  assert.match(res.stdout, /ℹ 新引进依赖：dnd-timeline/)
 })
 
 test('正文里的方案路径去重保序', () => {

@@ -291,7 +291,7 @@ test('严档 ≡ 四类：声明短档碰花钱路径，判为严档且总入口
   const result = judge({ body: [INTENT(), SHORT_CARD].join('\n'), files: [M('electron/generation/spendLedger.ts')], uiVerification: NO_DIFF })
   assert.equal(result.processTier.tier, PROCESS_TIERS.STRICT)
   assert.equal(result.blocked, true)
-  assert.match(text(result), /碰底线（扣钱）/)
+  assert.match(text(result), /等非作者核对：扣钱/)
 })
 
 test('标准档 = 四类之外的其余改动：不碰底线时不额外阻断', () => {
@@ -315,21 +315,14 @@ test('规则生效前开的 PR 不适用短档', () => {
   assert.equal(judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: AFTER_RULE }).processTier.tier, PROCESS_TIERS.SHORT)
 })
 
-test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没有非作者通过+提交号照样红', () => {
-  const ELEMENT = (overrides = {}) => ({ id: 'a', label: '按钮', candidates: ['001-div'], states: ['selected'], status: 'missing', owner: '#1', ...overrides })
-  const base = { Foo: { board: 'Foo', elements: [ELEMENT()] } }
-  const head = { Foo: { board: 'Foo', elements: [ELEMENT(), ELEMENT({ id: 'new' })] } }
+test('短档不免底线审查：改到底线文件（如 pr-body.yml）无非作者通过+提交号仍拦合入', () => {
   const headSha = 'abcdef1234567890abcdef1234567890abcdef12'
-  const boardFile = [M('docs/design/boards/2026-10-28/Foo.board.json')]
-  const result = judge({ body: SHORT_CARD, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
-  assert.equal(result.processTier.tier, PROCESS_TIERS.SHORT)
+  const gateFile = [M('.github/workflows/pr-body.yml')]
+  const result = judge({ body: SHORT_CARD, files: gateFile, evidence: { headSha } })
   assert.equal(result.blocked, true, text(result))
-  assert.equal(result.boardContracts.hit, true)
-  assert.equal(result.ratchets.hit, false)
-  assert.match(text(result), /样张合同变更/)
-  assert.doesNotMatch(text(result), /拍板清单合同|治理棘轮命中/)
-  const approved = judge({ body: `${SHORT_CARD}\n通过：已核对样张合同 ${headSha.slice(0, 12)}\n`, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
-  assert.equal(approved.processTier.tier, PROCESS_TIERS.SHORT)
+  assert.equal(result.waitingForReview, true, text(result))
+  assert.match(text(result), /放行权限/)
+  const approved = judge({ body: `${SHORT_CARD}\n通过：已核对放行权限 ${headSha.slice(0, 12)}\n`, files: gateFile, evidence: { headSha } })
   assert.equal(approved.blocked, false, text(approved))
 })
 

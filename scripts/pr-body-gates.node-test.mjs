@@ -39,7 +39,7 @@ test('正文不再来自事件负载：pull_request 事件里也是现取', () =
   assert.deepEqual(result.comments, [{ id: 'c1', author: 'reviewer', authorAssociation: 'OWNER', body: '通过 abcdef1', createdAt: '2026-09-18T00:05:00Z' }])
   assert.match(result.body, /现在的正文/)
   assert.doesNotMatch(result.body, /旧快照/, '事件负载里的那份正文不许再被读到')
-  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url']])
+  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url,isDraft']])
 })
 
 test('有 PR 地址或仓名时通过 REST 取回带可信最后编辑时间（updatedAt）的留言，失败则 fail-closed', () => {
@@ -83,7 +83,7 @@ test('有 PR 地址或仓名时通过 REST 取回带可信最后编辑时间（u
   })
   assert.equal(result.available, true)
   assert.deepEqual(calls, [
-    ['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url'],
+    ['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url,isDraft'],
     ['api', '--paginate', '--slurp', 'repos/aqm857886159/Nomi/issues/812/comments?per_page=100'],
   ])
   assert.deepEqual(result.comments, [
@@ -152,7 +152,7 @@ test('本地默认跳过；加 --pr 才查：没有 PR 且没有草稿只是「�
     fetchBody: (args) => { calls.push(args); return '{"title":"feat: 示例","body":"body"}' },
   })
   assert.equal(found.available, true)
-  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url']])
+  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url,isDraft']])
 })
 
 test('空正文是「查过了而且是空的」，不是「没查成」', () => {
@@ -298,8 +298,7 @@ test('发版分支已有存盘改动和自写登记扩大，文档请求不背�
   const wrong = run(main, docs)
   assert.equal(wrong.status, 1)
   assert.match(wrong.stdout, /改存盘格式/)
-  assert.match(wrong.stdout, /自写登记新增或扩大/)
-  assert.match(wrong.stdout, /多了 9 行/)
+  assert.match(wrong.stdout, /净增 \+9 行/)
   git('switch', '-qc', 'release', fork)
   write('electron/projects/otherSchema.ts', 'export const other = 1\n')
   const target = commit('other changes on target')
@@ -314,8 +313,7 @@ test('发版分支已有存盘改动和自写登记扩大，文档请求不背�
   const red = run(cli(own, target), own)
   assert.equal(red.status, 1, red.stdout + red.stderr)
   assert.match(red.stdout, /改存盘格式/)
-  assert.doesNotMatch(red.stdout, /自写登记新增或扩大/)
-  assert.doesNotMatch(red.stdout, /多了 9 行/)
+  assert.doesNotMatch(red.stdout, /净增 \+9 行/)
   assert.equal(run(cli(own, main), own).stdout, run(main, own).stdout)
   for (const invalid of [run('f'.repeat(40), docs), run(fork, 'f'.repeat(40))]) {
     assert.notEqual(invalid.status, 0)

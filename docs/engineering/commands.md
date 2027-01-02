@@ -57,6 +57,6 @@
 | `node scripts/check-escape-ledger.mjs` | 看逃逸账本：多少条、哪几条 `candidate` 超 14 天没人复核。合不合格由它的自测在每份请求上核，细则见 `docs/engineering/experience-system.md` |
 | `pnpm run perf:scenarios` | 性能场景统一跑法（需先 `pnpm run build`）：按 `tests/perf/scenarios/` 登记表逐个跑，每个 ≥5 次取中位数和 p95，对照预算和基线出表；`--id` / `--runs` / `--list` / `--smoke` / `--update-baseline [--noisy]` / `--out`。规矩与登记流程 `docs/engineering/perf-scenarios.md` |
 | `pnpm run check:board-parity` | 校验元素清单、状态、责任人和功能去处；真窗按画板分镜在对应走查核对。 |
-| `node scripts/check-pr-judgement.mjs --stage=push` | PR 正文检查。核对底线与合同批准、否决、付费运行号、老项目实证、密钥、新依赖与机器产出体积。云端 PR Body 用 `--stage=merge` |
+| `node scripts/check-pr-judgement.mjs --stage=push` | PR 正文检查。核对四类底线签字、否决、密钥与产出体积（自写/依赖/样张只展示）。云端 PR Body 用 `--stage=merge` |
 | `rg --no-ignore-dot <pattern> docs/` | 检索被根 `.rgignore` 忽略的归档计划 / 审计 / 证据文档（**勿用 `--no-ignore`**，否则会同时绕过 `.gitignore` 去扫 `node_modules/`） |
 | `pnpm run test:mcp-real-client` | 构建后用本机登录的 Codex CLI 在隔离的临时 Nomi 目录里真连一遍，会用掉 Codex 额度；`node tests/system/mcp-real-client.mjs --client claude --dry-run` 只看 Claude 那条命令，不花额度 |

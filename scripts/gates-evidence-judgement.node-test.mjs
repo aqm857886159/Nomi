@@ -13,12 +13,11 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { SELF_WRITTEN_FILE } from './self-written-lib.mjs'
-import { checkBoardClaim, checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
+import { checkBoardClaim, checkIndependentAcceptance } from './pr-body-criteria.mjs'
 import { evidenceJudgementEnforced, inferRoutes } from './pr-judgement-lib.mjs'
 import { parsePerfEvidence } from './perf-scenarios-lib.mjs'
 import { checkPrBoardClaims } from './check-board-parity.mjs'
-import { boardsAtHead, checkHeadAncestry, localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
+import { boardsAtHead, checkHeadAncestry } from './lib/prEvidenceInputs.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const HEAD = 'abcdef1234567890abcdef1234567890abcdef12'
@@ -312,11 +311,11 @@ test('#1807 · check-pr-judgement 合并档核底线验收 HEAD，首行只有�
   const body = (commit, first = '通过：核对完成') => [FULL_CARD, acceptanceBody({ head: commit, first })].join('\n')
   const stale = run(body(base))
   assert.equal(stale.status, 1, stale.stdout + stale.stderr)
-  assert.match(stale.stdout, /验收 HEAD/)
+  assert.match(stale.stdout, /等非作者重新核对|底线/)
   const fresh = run(body(head))
   assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr)
-  assert.match(fresh.stdout, /验收 HEAD/)
-  assert.doesNotMatch(fresh.stdout, /✖ .*验收 HEAD/)
+  assert.match(fresh.stdout, /底线已核对通过/)
+  assert.doesNotMatch(fresh.stdout, /✖ .*提交/)
   const conditional = run(body(head, '有条件通过'))
   assert.equal(conditional.status, 1, conditional.stdout + conditional.stderr)
   assert.match(conditional.stdout, /✖ .*有条件通过/)
@@ -349,112 +348,37 @@ function repoWith(t) {
   return { root, g, write, accepted, advanceMain, ancestry }
 }
 
-const baseScope = {
-  entries: [{ id: 'model', paths: ['src/Model.tsx', 'src/ModelButton.tsx'] }],
-  domainRoots: [{ path: 'src/Shot*', exclude: ['src/ShotUpload.ts'] }],
-}
-const registryFile = [{ path: SELF_WRITTEN_FILE, status: 'M' }]
-
-test('自写登记增加或放宽才要独立复核，净增零也不能自批', () => {
-  const judge = (head, body = '', stage = 'merge') => evaluatePrBody({
-    files: registryFile, body, stage, selfWrittenGrowth: 0,
-    evidence: { headSha: HEAD, selfWritten: { base: baseScope, head } },
-  })
-  const added = { ...baseScope, domainRoots: [...baseScope.domainRoots, { path: 'src/NewButton.tsx' }] }
-  for (const change of [
-    added,
-    { ...baseScope, domainRoots: [{ path: 'src/Shot*' }] },
-    { ...baseScope, domainRoots: [{ path: 'src/Sho*' }] },
-    { ...baseScope, entries: [{ id: 'new', paths: ['src/X.ts'] }] },
-    { ...baseScope, entries: [{ id: 'model', paths: ['src/Model*.tsx'] }] },
-  ]) assert.equal(judge(change).blocked, true)
-  for (const reduced of [
-    { ...baseScope, entries: [] },
-    { ...baseScope, entries: [{ id: 'model', paths: ['src/Model.tsx'], capability: '补说明' }] },
-    { ...baseScope, domainRoots: [{ path: 'src/ShotCard.tsx' }] },
-    { ...baseScope, domainRoots: [{ path: 'src/Shot*', exclude: ['src/ShotA.ts', 'src/ShotUpload.ts'] }] },
-  ]) assert.equal(judge(reduced).blocked, false)
-  assert.equal(judge(added, '', 'push').blocked, false)
-  assert.equal(judge(added, '通过：已核 ' + HEAD).blocked, true)
-  assert.equal(judge(added, '作者：A\n【Ａ】通过：已核 ' + HEAD).blocked, true)
-  assert.equal(judge(added, '作者：A\n通过：已核 ' + HEAD).blocked, true)
-  assert.equal(judge(added, '作者：A\n审核人：B\n【A】通过：已核 ' + HEAD).blocked, true)
-  assert.equal(judge(added, '作者：A\n【B】通过：已核 9876abc\n提交号：' + HEAD).blocked, true)
-  assert.equal(judge(added, '<!-- 作者：A -->\n【B】通过：已核 ' + HEAD).blocked, true)
-  assert.equal(judge(added, '作者：A\n【待补】通过：已核 ' + HEAD).blocked, true)
-  for (const authors of ['甲、乙', '甲,乙', '甲\n作者：乙']) {
-    assert.equal(judge(added, '作者：' + authors + '\n【乙】通过：已核 ' + HEAD).blocked, true)
-    assert.equal(judge(added, '作者：' + authors + '\n【丙】通过：已核 ' + HEAD).blocked, false)
-  }
-  assert.equal(judge(added, '作者：A\n【B】通过：已核 9876abc\n提交号：9876abc, ' + HEAD).blocked, true)
-  assert.equal(judge(added, '作者：A\n【B】通过：已核 ' + HEAD).blocked, false)
-  assert.equal(judge(added, acceptanceBody({ link: '', head: HEAD })).blocked, false)
-})
-
-test('登记和新增界面短词一起改，两项都要满足，缺登记两端不能用签名代替', () => {
-  const head = { ...baseScope, entries: [...baseScope.entries, { id: 'next', paths: ['src/Next.tsx'] }] }
-  const judge = (body, pair = { base: baseScope, head }) => evaluatePrBody({
-    files: [...registryFile, { path: 'src/i18n/locales/timelineEditor.ts', status: 'M' }],
-    body, newUiShortWords: ['加入'], evidence: { headSha: HEAD, selfWritten: pair },
-  })
-  const picture = '图：designs/preview/2026-12-26-editing → 加入'
-  const review = '作者：A\n【B】通过：已核 ' + HEAD
-  assert.equal(judge(picture).blocked, true)
-  assert.equal(judge(review).blockers.uiShortWords.ok, false)
-  assert.equal(judge(picture + '\n' + review, null).blocked, true)
-  assert.equal(judge(picture + '\n' + review).blocked, false)
-  assert.equal(judge(picture, { base: baseScope, head: baseScope }).blocked, false)
-})
-
-test('自写登记扩大后不能沿用之前的通过，补说明或减量仍能沿用', t => {
-  const r = repoWith(t)
-  r.advanceMain(SELF_WRITTEN_FILE, JSON.stringify(baseScope))
-  r.g('rebase', '-q', 'main')
-  const save = domainRoots => {
-    r.write(SELF_WRITTEN_FILE, JSON.stringify({ ...baseScope, domainRoots }))
-    r.g('commit', '-qam', 'scope')
-    return r.g('rev-parse', 'HEAD')
-  }
-  const judge = head => evaluatePrBody({
-    files: registryFile, body: '作者：A\n【B】通过：已核 ' + head,
-    evidence: localEvidenceInputs({ root: r.root, env: {} }),
-  })
-  const reviewed = save([...baseScope.domainRoots, { path: 'src/Case*' }])
-  assert.equal(judge(reviewed).blocked, false)
-  const expanded = save([...baseScope.domainRoots, { path: 'src/Case*' }, { path: 'src/New.ts' }])
-  assert.equal(judge(reviewed).blocked, true)
-  assert.equal(judge(expanded).blocked, false)
-  save([...baseScope.domainRoots, { path: 'src/CaseCard.ts', reason: '缩回到单个文件' }])
-  assert.equal(judge(expanded).blocked, false)
-})
-
-test('验收 HEAD 祖先·合了一次干净的 main（无冲突）之后 → 绿；再加只改 docs/evidence 的提交 → 仍绿', (t) => {
+test('验收 HEAD 祖先·合了一次干净的 main（无冲突）之后 → 绿；再加只改 docs/evidence 或非底线代码的提交 → 仍绿', (t) => {
   const r = repoWith(t)
   r.advanceMain('b.txt', 'b changed on main\n')
   r.g('merge', '-q', '--no-ff', '-m', 'merge main', 'main')
   assert.equal(r.ancestry().ok, true, JSON.stringify(r.ancestry()))
   r.write('docs/evidence/report.md', 'x\n'); r.g('add', '-A'); r.g('commit', '-q', '-m', 'evidence')
   assert.equal(r.ancestry().ok, true, JSON.stringify(r.ancestry()))
+  r.write('src/workbench/Card.tsx', 'export const Card = 1\n'); r.g('add', '-A'); r.g('commit', '-q', '-m', 'non-bottom-line ui')
+  assert.equal(r.ancestry().ok, true, JSON.stringify(r.ancestry()))
 })
 
-test('验收 HEAD 祖先·合 main 时人工解过冲突（树和 merge-tree 的结果不同）→ 红', (t) => {
+test('验收 HEAD 祖先·合 main 时在底线文件人工解过冲突（树和 merge-tree 的结果不同）→ 变回等待（outdated）', (t) => {
   const r = repoWith(t)
-  r.advanceMain('a.txt', 'one\nMAIN\nthree\n')
-  r.write('a.txt', 'one\nPR\nthree\n'); r.g('add', '-A'); r.g('commit', '-q', '-m', 'pr edit')
+  r.advanceMain('electron/billing/quote.ts', 'one\nMAIN\nthree\n')
+  r.write('electron/billing/quote.ts', 'one\nPR\nthree\n'); r.g('add', '-A'); r.g('commit', '-q', '-m', 'pr edit')
   const accepted = r.g('rev-parse', 'HEAD')
   assert.notEqual(spawnSync('git', ['merge', '--no-ff', '-m', 'merge main', 'main'], { cwd: r.root }).status, 0, '应当冲突')
-  r.write('a.txt', 'one\nHAND RESOLVED\nthree\n'); r.g('add', '-A'); r.g('commit', '-q', '--no-edit')
+  r.write('electron/billing/quote.ts', 'one\nHAND RESOLVED\nthree\n'); r.g('add', '-A'); r.g('commit', '-q', '--no-edit')
   const result = r.ancestry(accepted)
   assert.equal(result.ok, false, JSON.stringify(result))
-  assert.match(result.reason, /冲突|不是干净/)
+  assert.equal(result.state, 'outdated')
+  assert.match(result.reason, /底线文件/)
 })
 
-test('验收 HEAD 祖先·验收后分支又加了代码提交 → 红；浅克隆算不了 → unknown（CI 只核正文）', (t) => {
+test('验收 HEAD 祖先·验收后分支又改了底线文件 → outdated；浅克隆算不了 → unknown（CI 只核正文）', (t) => {
   const r = repoWith(t)
-  r.write('src.txt', 'code\n'); r.g('add', '-A'); r.g('commit', '-q', '-m', 'more code')
+  r.write('electron/billing/quote.ts', 'export const cost = 2\n'); r.g('add', '-A'); r.g('commit', '-q', '-m', 'more spend code')
   const result = r.ancestry()
   assert.equal(result.ok, false)
-  assert.match(result.reason, /非合并提交/)
+  assert.equal(result.state, 'outdated')
+  assert.match(result.reason, /底线文件/)
   const shallow = checkHeadAncestry({ git: (args) => (args[1] === '--is-shallow-repository' ? 'true\n' : ''), accepted: r.accepted, head: r.accepted })
   assert.equal(shallow.unknown, true)
 })
