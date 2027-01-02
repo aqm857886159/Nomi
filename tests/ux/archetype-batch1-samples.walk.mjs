@@ -233,7 +233,13 @@ async function runRound({ locale, lang, scheme }) {
 
     const beforeVideos = walk.fixture.videos.length
     const disabledBeforePick = await generateOf(kling).isDisabled()
-    const inlineStatusBeforePick = (await composerOf(kling).getByRole('status').first().innerText().catch(() => '')).trim()
+    // 提示词编辑器内置了空的 sr-only 读屏状态区（PromptReferenceStatus，PR #2462 / 149e1e0d12），
+    // WorkbenchButton 也各自带 VisuallyHidden status（bddd789172）；这里精确找底栏里真正可见的参数提示，并核实尺寸非 1px 隐藏节点。
+    const inlineStatusLocator = composerOf(kling).locator('[role="status"]').filter({ hasText: wantNotice }).first()
+    const inlineStatusVisible = await inlineStatusLocator.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) }).then(() => true).catch(() => false)
+    const inlineStatusBox = inlineStatusVisible ? await inlineStatusLocator.boundingBox() : null
+    const inlineStatusBeforePick = inlineStatusVisible ? (await inlineStatusLocator.innerText().catch(() => '')).trim() : ''
+    const inlineStatusRendered = Boolean(inlineStatusBox && inlineStatusBox.width > 20 && inlineStatusBox.height > 10)
 
     // 创作者显式点「自动」后才改写旧值并允许发送。
     await clickOrFail(summary, `${round}：02-kling-ref-image-no-origin 再次打开参数面板选自动`)
@@ -251,7 +257,7 @@ async function runRound({ locale, lang, scheme }) {
     if (optionStates.some((opt) => opt.text.includes(ORIGIN_LABEL[lang]))) problems.push(`面板「声音」选项里还有「${ORIGIN_LABEL[lang]}」`)
     if (optionStates.some((opt) => opt.checked)) problems.push(`确认前已有预选选项：${JSON.stringify(optionStates)}`)
     if (!disabledBeforePick) problems.push('未选自动前 ↑ 没有置灰')
-    if (inlineStatusBeforePick !== wantNotice) problems.push(`收起面板后底栏状态说明不是预期文案（实际：${inlineStatusBeforePick || '无'}）`)
+    if (!inlineStatusRendered || inlineStatusBeforePick !== wantNotice) problems.push(`收起面板后底栏状态说明不是预期可见文案（实际：${inlineStatusBeforePick || '无'}，box=${JSON.stringify(inlineStatusBox)}）`)
     if (walk.fixture.videos.length !== beforeVideos + (result.sent ? 1 : 0)) problems.push('提交次数与预期不符')
     if (storedAfter !== 'auto') problems.push(`点「${autoLabel}」后节点上存的是 ${storedAfter}，不是 auto`)
     if (!result.sent) problems.push(`点「${autoLabel}」后没发出去（${result.reason ?? '—'}）`)
