@@ -16,18 +16,28 @@ export async function preflightImport(
   capacity: StorageCapacity | null,
   names?: ReadonlyMap<File, string>,
   onDuplicate?: (file: File) => void,
-): Promise<ReturnType<typeof filterImportableMediaFiles>> {
+): Promise<ReturnType<typeof filterImportableMediaFiles> & { confirmationBytes?: number }> {
   const worst = filterImportableMediaFiles(surface, files, capacity, names)
   const tight = worst.claimedBytes >= LARGE_IMPORT_BYTES
     || worst.rejected.some(item => item.rejection.reason === 'no-disk-space')
   const measure = tight ? getDesktopBridge()?.assets?.importWriteBytes : undefined
   const measured = new Map<File, number>()
+  const copyEstimate = new Map<File, number>()
   const bytes = measure ? await measure(files, projectId).catch(() => []) : []
   files.forEach((file, index) => {
     const value = bytes[index]
-    if (typeof value === 'number') measured.set(file, value)
-    // 视频的派生大小在编码前未知，由主进程按输出块准入。
-    else if (dropKindFromFile(file) === 'video') measured.set(file, file.size)
+    const video = dropKindFromFile(file) === 'video'
+    if (typeof value === 'number') {
+      measured.set(file, value)
+      if (!video || value === 0) copyEstimate.set(file, value)
+    } else if (video) {
+      // 视频派生大小在编码前未知，空间准入按此刻要写的原件量。
+      measured.set(file, file.size)
+    }
   })
-  return filterImportableMediaFiles(surface, files, capacity, names, onDuplicate, measured)
+  const admitted = filterImportableMediaFiles(surface, files, capacity, names, onDuplicate, measured)
+  if (surface !== 'asset-library') return admitted
+  // 大批量确认可估计转码成本，空间准入只采已有的写入事实。
+  const estimate = filterImportableMediaFiles(surface, admitted.files, null, names, undefined, copyEstimate)
+  return { ...admitted, confirmationBytes: estimate.claimedBytes }
 }

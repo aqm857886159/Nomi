@@ -6,6 +6,8 @@ import path from "node:path";
 
 import type { JsonRecord } from "../jsonUtils";
 import type { ProjectBinding } from "../shared/projectBinding";
+import { hardenedFetchDiagnostics } from "../hardenedFetch";
+import { isWebPageContentType } from "../shared/contracts/mediaImportPolicy";
 import { parseDataUrl } from "./assetBytes";
 import { assertAdmitted, assertAgentFile, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
 import { AssetImportError } from "../shared/contracts/assetImportResult";
@@ -57,9 +59,16 @@ async function storeAssetBytes(
   expectedKind: LocalizedAssetType | null,
   context?: AssetWriteContext,
 ): Promise<unknown> {
-  return isGeneratedAssetMeta(rawMeta)
-    ? writeGeneratedAsset(projectId, bytes, fileName, contentType, rawMeta, generatedExpectation(expectedKind), context)
-    : writeAsset(projectId, bytes, fileName, contentType, rawMeta, context);
+  if (isGeneratedAssetMeta(rawMeta)) {
+    return writeGeneratedAsset(projectId, bytes, fileName, contentType, rawMeta, generatedExpectation(expectedKind), context);
+  }
+  try {
+    return await writeAsset(projectId, bytes, fileName, contentType, rawMeta, context);
+  } catch (cause) {
+    const { code } = surfacePortFailure(cause);
+    if (code !== "capability_execution_failed" || cause instanceof MediaImportRejectedError || cause instanceof AssetImportError) throw cause;
+    throw new AssetImportError({ code, reason: "media-write-failed" }, { cause });
+  }
 }
 
 /** @internal 只给测试用 */
@@ -138,6 +147,14 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
   const fetched = await fetchProviderMedia(url, {
     ...(options.providerNetwork ? { providerNetwork: options.providerNetwork } : {}),
     ...(assistant ? { agentAttachmentName: String(raw.fileName || "") } : {}),
+  }).catch((error: unknown) => {
+    const response = hardenedFetchDiagnostics(error);
+    // A rejected HTML response on the user import path is a page, not an expired generation link.
+    if (raw.kind === 'upload' && !assistant && response?.status != null &&
+        response.status >= 200 && response.status < 300 && isWebPageContentType(response.contentType)) {
+      throw new AssetImportError({ code: 'capability_execution_failed', reason: 'unsupported-kind' });
+    }
+    throw error;
   });
   const bytes = fetched.bytes;
   const { fileName, contentType } = downloadedAssetFile(url, raw.fileName, bytes, fetched.contentType, options.certificationEvidence?.contentType);
@@ -148,9 +165,5 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
     ownerNodeId: raw.ownerNodeId || null,
     ...(sourceEvidence ? { sourceEvidence } : {}),
     ...(options.certificationEvidence ? { certificationEvidence: options.certificationEvidence } : {}),
-  }, expectedKind, context).catch((cause: unknown) => {
-    const { code } = surfacePortFailure(cause);
-    if (code !== "capability_execution_failed" || cause instanceof MediaImportRejectedError || cause instanceof AssetImportError) throw cause;
-    throw new AssetImportError({ code, reason: "media-write-failed" }, { cause });
-  });
+  }, expectedKind, context);
 }

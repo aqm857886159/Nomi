@@ -1,10 +1,10 @@
 # 方向检查：`src/vendor/tablerIcons.ts` 手工登记表漏导新增图标
 
-**这一处的全图在哪**：表外（构建 alias：`vite.config.ts:251-254` → `src/vendor/tablerIcons.ts`，扫描单测：`src/vendor/tablerIcons.test.ts`，语义登记：`docs/design/nomi-design-system.md` §6）。
+**这一处的全图在哪**：表外（构建 alias：`vite.config.ts:251-254` → `src/vendor/tablerIcons.ts`，扫描单测：`src/vendor/tablerIcons.structure.test.ts`，语义登记：`docs/design/nomi-design-system.md` §6）。
 
 ### 0. 一句话根因
 
-`tsc` 和 `vitest` 解析真实 `@tabler/icons-react` 包，而 Vite 构建通过 alias 改读手工维护的 `src/vendor/tablerIcons.ts`，每新增一个图标都会在「写组件」之后才在 `tablerIcons.test.ts` 或打包阶段暴露漏登，且还要再补一行 §6 语义登记表。
+`tsc` 和 `vitest` 解析真实 `@tabler/icons-react` 包，而 Vite 构建通过 alias 改读手工维护的 `src/vendor/tablerIcons.ts`，每新增一个图标都会在「写组件」之后才在 `tablerIcons.structure.test.ts` 或打包阶段暴露漏登，且还要再补一行 §6 语义登记表。
 
 ### 1. 归类表：bug → 直接原因 → 类
 
@@ -22,11 +22,11 @@
 
 | 预测 | 怎么验证 |
 |---|---|
-| 下一次新需求引入词典外 Tabler 图标时，依然会先过 `tsc`，再在 `pre-push` 被 `tablerIcons.test.ts` 与 `check:icon-semantics` 拦截 | 新增任意未登记图标后跑 `node node_modules/vitest/vitest.mjs run src/vendor/tablerIcons.test.ts` |
+| 下一次新需求引入词典外 Tabler 图标时，依然会先过 `tsc`，再在 `pre-push` 被 `tablerIcons.structure.test.ts` 与 `check:icon-semantics` 拦截 | 新增任意未登记图标后跑 `node node_modules/vitest/vitest.mjs run src/vendor/tablerIcons.structure.test.ts` |
 
 ### 4. 靶子独立性检查
 
-- `src/vendor/tablerIcons.test.ts` 扫源码导入并核对 `tablerIcons.ts`，准确拦住了构建期才会炸的漏登；靶子本身无误。
+- `src/vendor/tablerIcons.structure.test.ts` 扫源码导入并核对 `tablerIcons.ts`，准确拦住了构建期才会炸的漏登；靶子本身无误。
 
 ### 5. 这一整块归谁（P0）
 
@@ -50,5 +50,5 @@
 
 ## 特征测试清单
 
-- `src/vendor/tablerIcons.test.ts`（已钉住：源码导入的每个 `@tabler/icons-react` 图标必须已在 `src/vendor/tablerIcons.ts` 导出）
+- `src/vendor/tablerIcons.structure.test.ts`（已钉住：源码导入的每个 `@tabler/icons-react` 图标必须已在 `src/vendor/tablerIcons.ts` 导出）
 - `scripts/check-icon-semantics.mjs`（已钉住：新图标必须在 `docs/design/nomi-design-system.md` §6 登记）

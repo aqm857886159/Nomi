@@ -72,7 +72,7 @@ describe('手机照片进项目', () => {
     const beforeCopy = reason === 'over-hard-cap'
     const grown = beforeCopy ? MEDIA_IMPORT_SURFACES['agent-composer'].hardCapBytes! + 1 : initial + 128 * 1024
     const freeBytes = IMPORT_DISK_RESERVE_BYTES + (beforeCopy ? grown : initial)
-    const disk = vi.spyOn(fs, 'statfsSync').mockReturnValue({
+    const disk = vi.spyOn(fs.promises, 'statfs').mockResolvedValue({
       type: 0, bsize: 1, blocks: freeBytes, bfree: freeBytes, bavail: freeBytes, files: 0, ffree: 0,
     })
     const read = bytes.readAssetSource
@@ -109,7 +109,7 @@ describe('手机照片进项目', () => {
     const photo = onDesktop(PHONE, 'limited.HEIC')
     const original = fs.readFileSync(photo)
     const freeBytes = IMPORT_DISK_RESERVE_BYTES + original.length + 1024
-    const disk = vi.spyOn(fs, 'statfsSync').mockReturnValue({
+    const disk = vi.spyOn(fs.promises, 'statfs').mockResolvedValue({
       type: 0, bsize: 1, blocks: freeBytes, bfree: freeBytes, bavail: freeBytes, files: 0, ffree: 0,
     })
     try {

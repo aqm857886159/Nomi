@@ -10,6 +10,7 @@
  * 而不是拿建立前的长度猜——槽位排序（边按 order、上传补空位）不保证新来的就在最后。
  */
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
+import { LocalFileReselectionRequired } from '../../api/assetUploadApi'
 import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import type { TFunction } from 'i18next'
@@ -289,7 +290,7 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
       try {
         const url = await importNodeReferenceFile(file, node.id, context)
         if (editor.isDestroyed || !editor.isEditable) return null
-        if (!url) { reportFeedback(t('generationCommon.node.assetDrop.missingUrl')); return null }
+        if (!url) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
         return { url, index: () => {
           if (!isProjectExecutionContextCurrent(context) || editor.isDestroyed || !editor.isEditable) return null
           const index = onMentionSelect({ key: url, group: 'upload', label: file.name, kind, url })
@@ -298,10 +299,11 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
       } catch (error) {
         if (!editor.isDestroyed && access.latestNode(node.id) &&
             isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
-          const retry = error instanceof AssetImportError && error.reason === 'no-disk-space'
-            ? { fileName: file.name, run: () => uploadReference(file, context) }
-            : undefined
-          reportFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error), retry)
+          const mustReselect = error instanceof LocalFileReselectionRequired
+          const message = userFailureText('generationCommon.node.assetDrop.uploadFailed', error,
+            mustReselect ? 'assetLibrary.importReselectLocal' : null)
+          const retry = mustReselect ? undefined : { fileName: file.name, run: () => uploadReference(file, context) }
+          reportFeedback(message, retry)
         }
         return null
       } finally {

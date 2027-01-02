@@ -140,6 +140,8 @@ export type SpendWorldOptions = Readonly<{
   assets?: SpendReferenceAssets;
   /** Agent generate 封信封时的参考地址解析；测试可换成真实的延迟 multipart 上传。 */
   resolveReferences?: Parameters<typeof prepareProductionGenerationAuthorizationWithReferences>[1];
+  /** 画布节点号长什么样（缺省 `node-N`；要按生产的长度就给一个 UUID 样式的）。 */
+  nodeId?: (sequence: number) => string;
 }>;
 
 const authorizationProvider: GenerationProvider = {
@@ -160,7 +162,7 @@ export const requestOfFakeNode = (node: FakeNode, runRecordId: string): CanvasSh
   },
 });
 
-function rendererDouble(validateNode: SpendWorldOptions["validateNode"]) {
+function rendererDouble(validateNode: SpendWorldOptions["validateNode"], mintNodeId: NonNullable<SpendWorldOptions["nodeId"]> = (sequence) => `node-${sequence}`) {
   const nodes = new Map<string, FakeNode>();
   /** 收到的每一份落地报文（原样，铁律 ⑩ 的宿主矩阵从这里接着走渲染层落节点那几步）。 */
   const payloads: MaterializeShotsWirePayload[] = [];
@@ -214,7 +216,7 @@ function rendererDouble(validateNode: SpendWorldOptions["validateNode"]) {
         let nodeId = byShot.get(key);
         if (!nodeId) {
           if (wire.existingOnly || shot.existingOnly) return [];
-          nodeId = `node-${++nodeSequence}`;
+          nodeId = mintNodeId(++nodeSequence);
           byShot.set(key, nodeId);
         }
         const existing = nodes.get(nodeId);
@@ -291,6 +293,11 @@ function rendererDouble(validateNode: SpendWorldOptions["validateNode"]) {
       if (!node) throw new Error(`no node ${nodeId}`);
       nodes.set(nodeId, { ...node, ...edit, parameters: { ...node.parameters, ...(edit.parameters ?? {}) } });
     },
+    /** 用户把这张卡从画布上删了（渲染层以后落地也认不出它；账本那一笔 `plan.detach-shot-nodes` 由调用方记）。 */
+    deleteNode: (nodeId: string) => {
+      nodes.delete(nodeId);
+      for (const [key, value] of byShot) if (value === nodeId) byShot.delete(key);
+    },
     /** 用户在节点上直接点 ↑（单节点提交：不经卡、不开同意）。 */
     nodeUp: (nodeId: string) => {
       const node = nodes.get(nodeId);
@@ -312,7 +319,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
     (_events, run) => { for (const listener of [...listeners]) listener(run); },
   );
   const subscribe = (listener: RunListener) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
-  const renderer = rendererDouble(options.validateNode);
+  const renderer = rendererDouble(options.validateNode, options.nodeId);
   if (options.holdDispatch) renderer.holdDispatch();
   const canvas = setupCanvasShots({ root, repository, now, ...(options.canvasTransport ? { transport: options.canvasTransport } : {}), ...(options.previewBlock !== undefined ? { previewBlock: options.previewBlock } : {}) });
   renderer.attach(canvas);

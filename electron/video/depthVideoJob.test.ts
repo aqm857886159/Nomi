@@ -34,7 +34,7 @@ vi.mock("./extractVideoFrame", () => ({
   resolveVideoLocalPath: vi.fn(async (_url: string, _projectId: string, signal?: AbortSignal) => {
     if (state.resolveImpl) return state.resolveImpl(signal);
     return {
-      filePath: "/mock/source.mp4",
+      filePath: __filename, // 量宽高那一处要求源文件真在盘上（spawn 是假的，内容不读）
       cleanup: () => {
         state.cleanupCalls += 1;
       },
@@ -87,7 +87,7 @@ vi.mock("node:child_process", async (importOriginal) => {
           child.stdout.emit(
             "data",
             JSON.stringify({
-              streams: [{ width: 1280, height: 720 }],
+              streams: [{ codec_type: "video", width: 1280, height: 720 }],
               format: { duration: "1.0" },
             }),
           );

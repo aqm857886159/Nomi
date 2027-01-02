@@ -53,16 +53,20 @@ export function mediaImportDiskSpaceMessage(space?: Partial<ImportDiskSpace> & {
   })
 }
 
-export function mediaImportFailureMessage(error: unknown, fileName: string): string | undefined {
+export function mediaImportFailureMessage(error: unknown, fileName?: string): string | undefined {
   if (!(error instanceof AssetImportError)) return undefined
   switch (error.reason) {
-    case 'no-disk-space':
-      return mediaImportDiskSpaceMessage({ ...error.diskSpace, waitingForImports: error.waitingForImports }, fileName)
+    case 'no-disk-space': {
+      const detail = mediaImportDiskSpaceMessage({ ...error.diskSpace, waitingForImports: error.waitingForImports }, fileName)
+      if (fileName !== undefined || error.waitingForImports) return detail
+      const separator = i18n.language?.startsWith('en') ? '. ' : '。'
+      return i18n.t('assetLibrary.importNoRoom') + separator + detail
+    }
     case 'project-not-writable': return i18n.t('assetLibrary.importProjectNotWritable')
     case 'source-unreadable': return i18n.t('assetLibrary.importSourceUnreadable')
     case 'media-write-failed': return i18n.t('assetLibrary.importWriteFailed')
-    case 'decode-failed': return mediaImportRejectionMessage(fileName, { reason: 'decode-failed' })
-    case 'unreadable-photo': return mediaImportRejectionMessage(fileName, { reason: 'unreadable-photo' })
+    case 'decode-failed': return mediaImportRejectionMessage(fileName ?? '', { reason: 'decode-failed' })
+    case 'unreadable-photo': return mediaImportRejectionMessage(fileName ?? '', { reason: 'unreadable-photo' })
   }
 }
 

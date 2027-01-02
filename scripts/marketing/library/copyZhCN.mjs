@@ -28,6 +28,28 @@ export const zhCN = {
   /** 开源合集在官网上的叫法：沿用 App 提示词来源里的名字；英文页把带中文的几个换成英文名。 */
   collectionLabels: { 'imgedify-gpt4o': 'GPT-4o 图像' },
   models: {
+    /** 卡片上那一句用途的句式；填什么由 model-use.mjs 从能力字段决定。 */
+    use: {
+      first: '一张首帧图',
+      firstLast: '首帧（可加尾帧）',
+      refImages: (count) => (count === 1 ? '一张参考图' : count ? `最多 ${count} 张参考图` : '参考图'),
+      video: ({ write, media, videos, audios, sound, edit }) => {
+        const give = media.length ? `给${media.join('、')}` : ''
+        const ask = write ? ['写一句话', give].filter(Boolean).join('，或') : give
+        const also = [videos ? '视频' : null, audios ? '音频' : null].filter(Boolean).join('和')
+        return `${ask}，出${sound ? '带声音的' : ''}视频${also ? `；也收参考${also}` : ''}${edit ? '，能改现成视频' : ''}。`
+      },
+      image: ({ write, images, count, edit }) => {
+        if (!images) return '写一句话出图。'
+        const refs = count ? `最多 ${count} 张参考图` : '参考图'
+        if (!edit) return `${write ? '写一句话，或给' : '给'}${refs}出图。`
+        return count ? `写一句话出图；改图时参考图最多 ${count} 张。` : '写一句话出图，也能给参考图改图。'
+      },
+      audio: ({ music, audios, videos, images }) => {
+        const also = [audios ? '音频' : null, videos ? '视频' : null, images ? '图片' : null].filter(Boolean).join('、')
+        return `写一句话生成${music ? '音乐' : '声音'}${also ? `；也收参考${also}` : ''}。`
+      },
+    },
     path: '/models',
     name: '模型库',
     metaTitle: (count) => `AI 视频、图片和音频模型库：${count} 个模型能做什么｜Nomi`,
@@ -37,6 +59,7 @@ export const zhCN = {
     sections: { video: '视频模型', image: '图片模型', audio: '音频与音乐模型' },
     vendorsLabel: '可接',
     compareCta: '对比视频和图片模型',
+    finder: { search: '型号、厂商、用途，或 15秒', label: '按类型筛选', all: '全部', empty: '没有对得上的模型。换个词试试。', showAll: '显示全部' },
   },
   model: {
     metaTitle: (label) => `${label} 能做什么、怎么写提示词｜Nomi 模型库`,
@@ -201,6 +224,7 @@ export const zhCN = {
     upstream: '原仓库',
   },
   skills: {
+    finder: { search: '找技能，比如 分镜、广告、配音', empty: '没找到，换个词。', showAll: '清空' },
     path: '/skills',
     name: '技能库',
     metaTitle: (count) => `AI 视频创作技能库：${count} 个按工序分好的广告、剧本与镜头技能｜Nomi`,
@@ -222,7 +246,9 @@ export const zhCN = {
     useInNomi: '在 Nomi 里',
     useInNomiBody: 'Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。',
     useElsewhere: '在其他助手里',
-    useElsewhereBody: '这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。',
+    useElsewhereBody: '这是标准的 SKILL.md 技能包。只要这一份说明就点上面的「拿这份技能」；带参考资料的，把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录。',
+    take: '拿这份技能',
+    folderOnGithub: '文件夹在 GitHub',
     useElsewhereNomiTools: '这份技能要用 Nomi 自己的工具，只能在 Nomi 里跑。',
     toc: '本页目录',
     method: '正文',

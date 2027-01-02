@@ -21,8 +21,8 @@ import {
   getLayerIdForCanvasObject,
   getTopmostEditableCanvasObjectAtPoint,
   isCanvasContextMenuEvent,
-  isEditableKeyboardTarget,
 } from './whiteboardCanvasGeometry'
+import { isTextEntryTarget } from '../../../../design/textEntry'
 
 type RefLike<T> = { current: T }
 type ContextMenuState = { x: number; y: number; targets: CanvasObjectTarget[] }
@@ -327,7 +327,7 @@ export function useWhiteboardSelectionActions(
   )
 
   const handleKeyDown = useCallback((event: KeyboardEvent): boolean => {
-    if (event.defaultPrevented || isEditableKeyboardTarget(event.target)) return false
+    if (event.defaultPrevented || isTextEntryTarget(event.target)) return false
     if (event.key === 'Delete' || event.key === 'Backspace') return deleteSelectedTarget()
     const delta = getKeyboardMoveDelta(event.key, event.shiftKey ? 10 : 1)
     return delta ? moveSelectedTarget(delta.x, delta.y) : false

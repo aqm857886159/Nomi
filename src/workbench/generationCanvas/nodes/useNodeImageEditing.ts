@@ -10,7 +10,6 @@ import type { CropGridResult, CropGridSize } from './render/ImageCropGridOverlay
 import { computeGridCells, computeSplitLayout, type GridCell } from './render/cropGridGeometry'
 import { removeBackgroundBlob } from '../../../lib/removeBackground'
 import { IMAGE_EDIT_PHASE, REMOVE_BACKGROUND_PHASE, REMOVE_BACKGROUND_RESULT_ID_PREFIX, removeBackgroundFailureMessage, removeBackgroundProgressMessage } from './localImageOpPhase'
-import { sameProjectAgentBinding } from '../../../../electron/shared/projectBinding'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { continueCanvasUndoStep, pushUndoSnapshot, sealUndoStep } from '../events/canvasPatchHistory'
 // 尺寸上下界与"卡片实际渲染多大"都从 nodeSizing 拿——这里再抄一份就是布局错位的温床。
@@ -25,14 +24,19 @@ import { userFailureText } from '../../observability/userText'
 // 9 段 base64 先塞进 store 再逐个落盘替换 —— 主线程连冻 1.6s（9 次同步 PNG 编码就占 700ms），
 // 且 1+9 次 updateNode 每次都被 emitCanvasGesture 做 JSON 深拷贝，共 60MB 走一遍 JSON。
 // 现在三件事都堵在源头：源图只解码一次；裁剪+编码交给 createImageBitmap/convertToBlob（不占主线程）；
-// store 只收落盘后的门牌号。失败时保留选区。
+// store 只收落盘后的门牌号。切图确认后，任务自己持有选区及已落盘的节点。
 const PNG_TYPE = 'image/png'
 
 type EditedTile = { blob: Blob; width: number; height: number }
 type SplitProgress = {
   project: ProjectExecutionContext
-  key: string
   id: string
+  sourceKey: string
+  imageUrl: string
+  grid: CropGridSize
+  cells: GridCell[]
+  frameWidth: number
+  busy?: boolean
   nodeIds: Map<number, string>
   undoStep?: object
 }
@@ -124,6 +128,7 @@ function loadImageForCanvas(url: string): Promise<HTMLImageElement> {
 export type NodeInlineFailure = Readonly<{
   message: string
   onRetry?: () => void
+  retryLabel?: string
 }>
 
 /** 节点当前展示版本的稳定标识（节点 id + 主结果 id/url），供版本切换清提示与异步抠图防竞态共用。 */
@@ -202,7 +207,6 @@ export function useNodeImageEditing(
   const [editGrid, setEditGrid] = React.useState<CropGridSize | null>(null)
   const [draft, setDraft] = React.useState<CropGridResult | null>(null)
   const [imageOpBusy, setImageOpBusy] = React.useState(false)
-  const splitProgress = React.useRef<SplitProgress | null>(null)
   const clearPriorFailure = React.useCallback(() => {
     onDismissFeedback?.()
     onInlineFailure?.(null)
@@ -210,12 +214,10 @@ export function useNodeImageEditing(
     if (current?.result?.url && current.error) useGenerationCanvasStore.getState().dismissNodeError(node.id)
   }, [node.id, onDismissFeedback, onInlineFailure])
   const openEdit = React.useCallback((gridSize: CropGridSize) => {
-    splitProgress.current = null
     clearPriorFailure()
     setEditGrid(gridSize)
   }, [clearPriorFailure])
   const cancelEdit = React.useCallback(() => {
-    splitProgress.current = null
     setEditGrid(null)
     setDraft(null)
   }, [])
@@ -289,16 +291,16 @@ export function useNodeImageEditing(
       try {
         project.assertCurrent()
         for (const [index, cell] of cells.entries()) {
-          const existingId = progress.nodeIds.get(index)
-          if (existingId && useGenerationCanvasStore.getState().nodes.some(node => node.id === existingId)) continue
-          if (!isOwnedEditRun() || splitProgress.current !== progress) return false
+          // A completed slot stays complete even after its card is deleted. Undo owns that deletion.
+          if (progress.nodeIds.has(index)) continue
+          if (!isOwnedEditRun()) return false
           const tile = await cropBitmapRegion(source, cell)
           project.assertCurrent()
-          if (!isOwnedEditRun() || splitProgress.current !== progress) return false
+          if (!isOwnedEditRun()) return false
           if (!tile) throw new Error('image split produced no tile')
           const stored = await persistNodeImageBlob(tile.blob, nodeId, `split-${progress.id}-${index}.png`, project)
           project.assertCurrent()
-          if (!isOwnedEditRun() || splitProgress.current !== progress) return false
+          if (!isOwnedEditRun()) return false
           const slot = layout[index]
           if (!write(() => {
             const result: GenerationNodeResult = {
@@ -326,17 +328,67 @@ export function useNodeImageEditing(
       } finally {
         source.close()
       }
-      if (!isOwnedEditRun() || splitProgress.current !== progress) return false
+      if (!isOwnedEditRun()) return false
+      const store = useGenerationCanvasStore.getState()
+      const placedIds = new Set(progress.nodeIds.values())
+      const nodeIds = store.nodes.filter(node => placedIds.has(node.id)).map(node => node.id)
+      if (nodeIds.length < 2) return true
       return write(() => {
-        const store = useGenerationCanvasStore.getState()
-        store.selectNodes(cells.map((_, index) => progress.nodeIds.get(index)!))
-        store.groupSelectedNodes(categoryId, i18n.t('generationCommon.imageToolbar.tileGroupName', {
+        store.createGroup(categoryId, i18n.t('generationCommon.imageToolbar.tileGroupName', {
           rows: grid.rows, cols: grid.cols, source: nodeTitle || i18n.t('generationCommon.imageToolbar.image'),
-        }))
+        }), { nodeIds })
       })
     },
     [nodeCategoryId, nodeId, nodePositionX, nodePositionY, nodeTitle, visualWidth],
   )
+
+  const runConfirmedSplit = React.useCallback(async function runConfirmedSplit(progress: SplitProgress) {
+    const { project, sourceKey, grid, cells, imageUrl, frameWidth, id } = progress
+    const stillOwnsSource = (latest = latestNodeSnapshot()) => nodeActiveResultKey({ id: nodeId, result: latest.result }) === sourceKey
+    const previous = latestNodeSnapshot()
+    if (progress.busy || project.signal.aborted || !stillOwnsSource(previous) ||
+        previous.status === 'queued' || previous.status === 'running') return
+    progress.busy = true
+    const runId = `image-split-${id}`
+    const isOwnedEditRun = () => {
+      const latest = latestNodeSnapshot()
+      return latest.status === 'running' && latest.progress?.runId === runId && stillOwnsSource(latest)
+    }
+    let finished = false
+    let error: unknown
+    try {
+      project.assertCurrent()
+      clearPriorFailure()
+      setImageOpBusy(true)
+      const now = Date.now()
+      updateNode(nodeId, { status: 'running', progress: {
+        runId, taskKind: 'asset', updatedAt: now,
+        report: { phase: IMAGE_EDIT_PHASE, message: i18n.t('generationCommon.imageToolbar.splitting'),
+          percent: Math.round(progress.nodeIds.size / cells.length * 100), updatedAt: now },
+      } }, { persist: false, emit: false })
+      finished = await splitIntoTiles(imageUrl, grid, cells, frameWidth, progress, project, isOwnedEditRun)
+      project.assertCurrent()
+    } catch (failure) {
+      if (project.signal.aborted || isProjectImportCancellation(failure)) return
+      error = failure
+    } finally {
+      progress.busy = false
+      if (!project.signal.aborted) {
+        const latest = latestNodeSnapshot()
+        if (latest.progress?.runId === runId) {
+          updateNode(nodeId, { status: latest.status === 'running' ? previous.status || 'success' : latest.status, progress: undefined }, { persist: false, emit: false })
+        }
+        setImageOpBusy(false)
+      }
+    }
+    if (finished || project.signal.aborted || !stillOwnsSource()) return
+    const done = progress.nodeIds.size
+    const count = i18n.t('generationCommon.imageToolbar.splitIncomplete', { done, remaining: cells.length - done })
+    const detail = error ? userFailureText('generationCommon.imageToolbar.editFailed', error, null) : ''
+    const message = [count, detail].filter(Boolean).join(' ')
+    if (onInlineFailure) onInlineFailure({ message, retryLabel: i18n.t('generationCommon.imageToolbar.resumeSplit'), onRetry: () => runConfirmedSplit(progress) })
+    else reportFeedback(message)
+  }, [clearPriorFailure, latestNodeSnapshot, nodeId, onInlineFailure, reportFeedback, splitIntoTiles, updateNode])
 
   // 可调框确认：computeGridCells 把「外框 + 框内线」换算成 N 个 image 归一化 cell。
   // 1 cell = 裁剪 → 原地改这张（进本节点堆叠）；N cell = 切图 → 摊成 N 个节点（splitIntoTiles）。
@@ -346,14 +398,18 @@ export function useNodeImageEditing(
       const imageUrl = nodeResult?.type === 'image' ? nodeResult.url : undefined
       const grid = editGrid
       if (!imageUrl || grid == null || imageOpBusy) return
-      clearPriorFailure()
       await withProjectAction(async (project) => {
-        setImageOpBusy(true)
         const cells = computeGridCells(confirmed.rect, confirmed.cols, confirmed.rows)
-        const isSplit = cells.length > 1
+        const sourceKey = nodeActiveResultKey({ id: nodeId, result: nodeResult })
+        if (cells.length > 1) {
+          cancelEdit()
+          return runConfirmedSplit({ id: crypto.randomUUID(), project, sourceKey, imageUrl, grid, cells,
+            frameWidth: confirmed.rect.w, nodeIds: new Map() })
+        }
+        clearPriorFailure()
+        setImageOpBusy(true)
         const createdAt = Date.now()
         const editRunId = `image-edit-${nodeId}-${createdAt}`
-        const sourceKey = nodeActiveResultKey({ id: nodeId, result: nodeResult })
         const previous = latestNodeSnapshot()
         if (nodeActiveResultKey({ id: nodeId, result: previous.result }) !== sourceKey) {
           setImageOpBusy(false)
@@ -376,7 +432,7 @@ export function useNodeImageEditing(
                 taskKind: 'asset',
                 report: {
                   phase: IMAGE_EDIT_PHASE,
-                  message: i18n.t(isSplit ? 'generationCommon.imageToolbar.splitting' : 'generationCommon.imageToolbar.cropping'),
+                  message: i18n.t('generationCommon.imageToolbar.cropping'),
                   percent: Math.round((done / cells.length) * 100),
                   updatedAt: Date.now(),
                 },
@@ -388,20 +444,6 @@ export function useNodeImageEditing(
         }
         try {
           reportProgress(0, true)
-          // 切图 = 摊成 N 个节点（原图不动）；裁剪 = 原地改这张（进本节点堆叠）。
-          if (isSplit) {
-            const key = JSON.stringify([sourceKey, grid, confirmed.rect, confirmed.cols, confirmed.rows])
-            const prior = splitProgress.current
-            const progress = prior?.key === key && !prior.project.signal.aborted && sameProjectAgentBinding(prior.project.binding, project.binding)
-              ? prior : { key, project, id: crypto.randomUUID(), nodeIds: new Map<number, string>() }
-            splitProgress.current = progress
-            const finished = await splitIntoTiles(imageUrl, grid, cells, confirmed.rect.w, progress, project, isOwnedEditRun)
-            project.assertCurrent()
-            if (!isOwnedEditRun()) return
-            updateNode(nodeId, { status: previousStatus, progress: undefined }, { persist: false, emit: false })
-            if (finished) cancelEdit()
-            return
-          }
           const source = await decodeSourceBitmap(imageUrl)
           let cropped: EditedTile | null = null
           try {
@@ -464,7 +506,7 @@ export function useNodeImageEditing(
         }
       })
     },
-    [cancelEdit, clearPriorFailure, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, onInlineFailure, reportFeedback, splitIntoTiles, updateNode, visualWidth],
+    [cancelEdit, clearPriorFailure, editGrid, imageOpBusy, latestNodeSnapshot, nodeId, nodeResult, onInlineFailure, reportFeedback, runConfirmedSplit, updateNode, visualWidth],
   )
 
   // 旋转 / 翻转：写回当前节点历史堆叠，并切换为当前主图。

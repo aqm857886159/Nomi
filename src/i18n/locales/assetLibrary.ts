@@ -408,7 +408,7 @@ export const enAssetLibrary = {
   importDuplicate: 'Duplicate file',
   importNoRoom: 'Not enough disk space',
   importWaitForOtherWrites: 'The file was not added. Wait for the other imports to finish, then try again.',
-  importLowStorage: 'Media imported. The project drive has only {{free}} free.',
+  importLowStorage: 'Media imported. Only {{free}} of space remains on the project drive.',
   importFreeProjectDiskThenRetry: 'The file was not added. Free up space on the project drive, then try again.',
   importProjectNotWritable: 'The file was not added. Restore write access to the project folder, then try again.',
   importSourceUnreadable: 'The original file could not be read. Check that it is still in place and can be opened, then try again.',

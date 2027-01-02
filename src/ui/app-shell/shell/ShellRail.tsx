@@ -23,6 +23,7 @@ import DocumentListSidebar from '../../../workbench/creation/DocumentListSidebar
 import { SHELL_ASSET_DRAWER_WIDTH, SHELL_DRAWER_WIDTH, SHELL_RAIL_WIDTH, SHELL_TOPBAR_HEIGHT } from '../shellGeometry'
 import { useShellLayoutStore, type ShellDrawerItem } from './shellLayoutStore'
 import { usePendingContentDeepLink } from '../../../workbench/library/libraryContentDeepLink'
+import { isImeComposing } from '../../../design/textEntry'
 
 const CategoryTree = lazyWithChunkBoundary('i18n:sidebar.categoryPanel', () => import('../../../workbench/sidebar/CategoryTree'))
 const PromptLibraryContent = lazyWithChunkBoundary('i18n:sidebar.promptLibrary', () =>
@@ -211,7 +212,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   // Esc 收抽屉——但抽屉上面还叠着别的弹层（素材全屏预览、确认卡…）时，这一下 Esc 归那一层，抽屉不跟着关
   // （#1136 复核实测：在素材抽屉里双击开全屏预览，按 Esc 预览和抽屉一起没了）。所以不用 Drawer 自带的 closeOnEscape。
   useWindowEvent('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !open) return
+    if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event) || !open) return
     const ownDialog = drawerNode?.closest('[role="dialog"]') ?? null
     const otherLayer = [...document.querySelectorAll('[role="dialog"], [role="menu"]')].some((node) => node !== ownDialog && !ownDialog?.contains(node))
     if (!otherLayer) setOpen(null)

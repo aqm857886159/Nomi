@@ -105,7 +105,7 @@ async function publish(context: AssetWriteContext, upload: PreparedUpload | Prep
     const publicationCopy = files.keepStaged && capacity ? path.join(path.dirname(files.stagedPath), STAGED_PUBLISH_COPY) : undefined
     if (publicationCopy && capacity) {
       const { size } = await fs.promises.stat(files.stagedPath)
-      assertAdmitted(context.projectId, String(files.meta.originalName ?? path.basename(target)), String(files.meta.contentType),
+      await assertAdmitted(context.projectId, String(files.meta.originalName ?? path.basename(target)), String(files.meta.contentType),
         size, 'project-storage', undefined, { capacity, writeBytes: size, part: 'retained-copy' })
       capacity.track('retained-copy', publicationCopy)
     }

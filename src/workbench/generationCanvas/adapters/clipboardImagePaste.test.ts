@@ -345,25 +345,49 @@ describe('clipboardImagePaste', () => {
     })
   })
 
-  it('keeps the disk refusal when a pasted URL was downloaded but could not be written', async () => {
-    const fetchMedia = vi.fn()
-    const importRemoteUrl = vi.fn()
-      .mockRejectedValueOnce(new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' }))
-      .mockResolvedValueOnce(uploadResult('nomi-local://asset/project-a/picture.png', 'image/png'))
-    const result = await pasteClipboardMediaToGenerationCanvas({
+  it('puts a pasted URL failure on the card and retries the original URL once', async () => {
+    const errors = [
+      ['no-disk-space', 'assetLibrary.importFreeProjectDiskThenRetry'],
+      ['project-not-writable', 'assetLibrary.importProjectNotWritable'],
+      ['source-unreadable', 'assetLibrary.importSourceUnreadable'],
+      ['media-write-failed', 'assetLibrary.importWriteFailed'],
+      ['unsupported-kind', 'generationCommon.clipboard.webPageIsNotMedia'],
+    ] as const
+    for (const [reason, key] of errors) {
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+      const fetchMedia = vi.fn()
+      const importRemoteUrl = vi.fn()
+        .mockRejectedValueOnce(new AssetImportError({ code: 'capability_execution_failed', reason }))
+        .mockResolvedValueOnce(uploadResult('nomi-local://asset/project-a/picture.png', 'image/png'))
+      const result = await pasteClipboardMediaToGenerationCanvas({
+        projectContext: currentProject(),
+        clipboardData: fakeClipboardData({ plain: 'https://cdn.example.com/picture.png' }),
+        basePosition: { x: 12, y: 16 }, fetchMedia, importRemoteUrl,
+      })
+      expect(result).toMatchObject({ importedCount: 0, failedCount: 1 })
+      const card = useGenerationCanvasStore.getState().nodes[0]!
+      expect(card.error, reason).toContain(`NOMI_ERR::local-processing::`)
+      expect(card.error).toContain(i18n.t(key))
+      expect(card.error).not.toContain(reason)
+      expect(fetchMedia).not.toHaveBeenCalled()
+      const retries = await Promise.all([retryLocalAssetImport(card.id), retryLocalAssetImport(card.id)])
+      expect(retries).toEqual([true, false])
+      expect(importRemoteUrl).toHaveBeenCalledTimes(2)
+      expect(useGenerationCanvasStore.getState().nodes).toMatchObject([{ id: card.id, status: 'success' }])
+    }
+
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+    const uploadFile = vi.fn()
+    const response = new Response('<html><title>Example</title></html>', { headers: { 'Content-Type': 'text/html' } })
+    const page = await pasteClipboardMediaToGenerationCanvas({
       projectContext: currentProject(),
-      clipboardData: fakeClipboardData({ plain: 'https://cdn.example.com/picture.png' }),
-      basePosition: { x: 12, y: 16 }, fetchMedia,
-      importRemoteUrl,
+      clipboardData: fakeClipboardData({ html: '<img src="https://cdn.example.com/login.png">' }),
+      basePosition: { x: 12, y: 16 }, fetchMedia: vi.fn(async () => response), importRemoteUrl: vi.fn(async () => null),
+      importOptions: { uploadFile },
     })
-    expect(result).toMatchObject({ importedCount: 0, failedCount: 1 })
-    const card = useGenerationCanvasStore.getState().nodes[0]!
-    expect(card.error).toContain(i18n.t('assetLibrary.importFreeProjectDiskThenRetry'))
-    expect(fetchMedia).not.toHaveBeenCalled()
-    const retries = await Promise.all([retryLocalAssetImport(card.id), retryLocalAssetImport(card.id)])
-    expect(retries).toEqual([true, false])
-    expect(importRemoteUrl).toHaveBeenCalledTimes(2)
-    expect(useGenerationCanvasStore.getState().nodes).toMatchObject([{ id: card.id, status: 'success' }])
+    expect(page).toMatchObject({ importedCount: 0, failedCount: 1 })
+    expect(useGenerationCanvasStore.getState().nodes[0]?.error).toContain(i18n.t('generationCommon.clipboard.webPageIsNotMedia'))
+    expect(uploadFile).not.toHaveBeenCalled()
   })
 
   it('keeps a failed image node when trusted web image download is blocked', async () => {
@@ -383,7 +407,7 @@ describe('clipboardImagePaste', () => {
     expect(node).toMatchObject({
       position: { x: 12, y: 16 },
       status: 'error',
-      error: i18n.t('generationCommon.clipboard.webMediaDownloadFailed'),
+      error: expect.stringContaining(i18n.t('generationCommon.clipboard.webMediaDownloadFailed')),
       meta: {
         source: 'clipboard-url',
         sourceUrl: 'https://cdn.example.com/protected-image',
@@ -410,7 +434,7 @@ describe('clipboardImagePaste', () => {
     expect(node).toMatchObject({
       position: { x: 18, y: 24 },
       status: 'error',
-      error: i18n.t('generationCommon.clipboard.webMediaDownloadFailed'),
+      error: expect.stringContaining(i18n.t('generationCommon.clipboard.webMediaDownloadFailed')),
       meta: {
         source: 'clipboard-url',
         sourceUrl: 'https://cdn.example.com/protected-video',

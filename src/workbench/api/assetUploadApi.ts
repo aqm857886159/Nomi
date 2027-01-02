@@ -3,6 +3,7 @@ import { getDesktopBridge, type DesktopAssetDto, type DesktopBridge } from '../.
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { reportCanvasFeedback } from '../generationCanvas/components/canvasFeedback'
 import type { TaskKind } from './taskApi'
+import { notifyWorkspaceFilesChanged } from '../workspace/useWorkspaceFiles'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
@@ -163,6 +164,7 @@ export async function importWorkbenchLocalAssetFile(
     presentLowImportStorageNotice(request.projectId, imported.lowStorageFreeBytes)
   }
   const asset = unwrapAssetImportResult(imported)
+  notifyWorkspaceFilesChanged()
   if (asset.warning) reportCanvasFeedback(asset.warning, 'warning', {
     projectId: request.projectId, identity: `asset-import:${asset.id}`, reason: 'video-playback',
     ...(request.ownerNodeId ? { nodeIds: [request.ownerNodeId] } : {}),
@@ -192,7 +194,9 @@ export async function importWorkbenchRemoteAssetUrl(
     throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
   }
   meta.assertCurrent()
-  return unwrapAssetImportResult(imported) as WorkbenchAssetDto
+  const asset = unwrapAssetImportResult(imported) as WorkbenchAssetDto
+  notifyWorkspaceFilesChanged()
+  return asset
 }
 
 export type InterruptedUpload = {

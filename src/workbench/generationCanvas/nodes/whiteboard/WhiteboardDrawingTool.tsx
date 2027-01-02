@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconEye, IconEyeOff, IconTrash } from '@tabler/icons-react'
 import { useStateHistory } from '@mantine/hooks'
 import { BoundedCache } from '../../../../../electron/shared/boundedCache'
+import { AssetImportError } from '../../../../../electron/shared/contracts/assetImportResult'
 import { cn } from '../../../../utils/cn'
 import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
 import { workspaceInputSurfaceIsActive } from '../../../shortcutSurface'
@@ -10,6 +11,7 @@ import { notify } from '../../../../ui/notificationPolicy'
 import { persistNodeImageFile } from '../../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../../adapters/assetImportAdapter'
 import { withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
+import { userFailureText } from '../../../observability/userText'
 import { clampBrushSize, getCanvasDimensions, type CanvasDimensions, type AspectRatioKey, type ToolKey } from './lib/canvas'
 import {
   LeaferCanvas,
@@ -17,7 +19,7 @@ import {
   type CanvasStroke,
   type LeaferCanvasHandle,
 } from './WhiteboardLeaferCanvas'
-import { isEditableKeyboardTarget } from './whiteboardCanvasGeometry'
+import { isImeComposing, isTextEntryTarget } from '../../../../design/textEntry'
 import type { WhiteboardInitialImage, WhiteboardInitialImageStatus, WhiteboardResultLibraryItem, WhiteboardState } from './whiteboardTypes'
 import {
   createImageAssetForCanvas,
@@ -30,7 +32,7 @@ import { WhiteboardEditingToolbar, type WhiteboardPanel } from './WhiteboardEdit
 import { WhiteboardLibraryPanel, type WhiteboardLibraryTabKey } from './WhiteboardLibraryPanel'
 import { useWhiteboardFrameSize } from './useWhiteboardFrameSize'
 import { whiteboardCanvasDimensions } from './whiteboardRasterState'
-import { blobToDataUrl, removeBackgroundBlob } from '../../../../lib/removeBackground'
+import { removeBackgroundBlob } from '../../../../lib/removeBackground'
 import { removeBackgroundFailureMessage, removeBackgroundProgressMessage } from '../localImageOpPhase'
 import {
   ASSET_DRAG_MIME,
@@ -38,7 +40,6 @@ import {
   clampCanvasPosition,
   commitStrokeToState,
   deleteTargetFromState,
-  fileToDataUrl,
   getAssetPanelItems,
   getInitialWhiteboardState,
   groupTargetsIntoLayer,
@@ -257,17 +258,14 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
           try {
             const localUrl = await persistNodeImageFile(file, ownerNodeId, project)
             project.assertCurrent()
-            const url = localUrl || (await fileToDataUrl(file, t('generationCommon.whiteboard.imageReadFailed')))
-            project.assertCurrent()
-            const assetId = await addImageToCanvas(url, file.name || t('generationCommon.whiteboard.importedImage'), project)
+            if (!localUrl) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'media-write-failed' })
+            const assetId = await addImageToCanvas(localUrl, file.name || t('generationCommon.whiteboard.importedImage'), project)
             // A picture the creator imports is picked up for placing; the source image seeded on open is not (the brush stays active).
             setActiveCanvasObject({ kind: 'asset', id: assetId })
             setActiveTool('select')
           } catch (error) {
             if (project.signal.aborted || isProjectImportCancellation(error)) return
-            reportFeedback(
-              error instanceof Error && error.message ? error.message : t('generationCommon.whiteboard.importFailed'),
-            )
+            reportFeedback(userFailureText('generationCommon.whiteboard.importFailed', error, null))
           } finally {
             if (!project.signal.aborted) setUploading(false)
           }
@@ -456,19 +454,20 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
             const file = new File([blob], `rmbg-${asset.id}-${createdAt}.png`, { type: 'image/png' })
             const localUrl = await persistNodeImageFile(file, ownerNodeId, project)
             project.assertCurrent()
-            const finalUrl = localUrl ?? (await blobToDataUrl(blob))
-            project.assertCurrent()
+            if (!localUrl) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'media-write-failed' })
             setState((current) => ({
               ...current,
               canvasAssets: current.canvasAssets.map((item) =>
-                item.id === asset.id ? { ...item, url: finalUrl } : item,
+                item.id === asset.id ? { ...item, url: localUrl } : item,
               ),
             }))
             setActiveCanvasObject({ kind: 'asset', id: asset.id })
             setActiveTool('select')
           } catch (error) {
             if (project.signal.aborted || isProjectImportCancellation(error)) return
-            reportFeedback(removeBackgroundFailureMessage(error))
+            reportFeedback(error instanceof AssetImportError
+              ? userFailureText('generationCommon.whiteboard.importFailed', error, null)
+              : removeBackgroundFailureMessage(error))
           } finally {
             if (!project.signal.aborted) {
               setRemoveBgBusy(false)
@@ -550,7 +549,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
     useModalEscapeHandler(true, {
       canHandle: (event) => {
         if (frameRef.current && !workspaceInputSurfaceIsActive(frameRef.current)) return false
-        return Boolean(panel) || !isEditableKeyboardTarget(event?.target)
+        return Boolean(panel) || !isTextEntryTarget(event?.target)
       },
       onEscape: handleEscape,
     })
@@ -560,9 +559,9 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
         '[--accent:var(--nomi-accent)] [--accent-strong:var(--nomi-accent)] [--canvas:var(--nomi-paper)]')}
         onKeyDownCapture={(event) => {
           if (screenshotBusy) { event.preventDefault(); event.stopPropagation(); return }
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (isImeComposing(event)) return
           if (event.key === 'Escape' && panel) { event.preventDefault(); event.stopPropagation(); setPanel(null); return }
-          if (isEditableKeyboardTarget(event.target)) { event.stopPropagation(); return }
+          if (isTextEntryTarget(event.target)) { event.stopPropagation(); return }
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.stopPropagation(); moveHistory(event.shiftKey ? 'forward' : 'back'); return }
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); handleEscape(); return }
           if (leaferCanvasRef.current?.handleKeyDown(event.nativeEvent)) { event.preventDefault(); event.stopPropagation() }

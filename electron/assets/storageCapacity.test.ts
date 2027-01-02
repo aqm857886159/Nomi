@@ -11,7 +11,7 @@ const mib = 1024 ** 2
 const volumeRoot = process.cwd()
 
 function reserve(capacity: LocalImportCapacity, size: number) {
-  capacity.reserve(size, (available, writeBytes) => {
+  return capacity.reserve(size, (available, writeBytes) => {
     const admission = admitMediaImport('project-storage', { kind: 'image', sizeBytes: size, writeBytes }, available)
     if (!admission.ok) throw new MediaImportRejectedError(admission, 'fixture.png')
   })
@@ -19,7 +19,9 @@ function reserve(capacity: LocalImportCapacity, size: number) {
 
 function mockFreeSpace(available: () => number) {
   const real = fs.statfsSync.bind(fs)
-  return vi.spyOn(fs, 'statfsSync').mockImplementation(folder => ({ ...real(folder), bsize: 1, bavail: available() }))
+  vi.spyOn(fs, 'statfsSync').mockImplementation(folder => ({ ...real(folder), bsize: 1, bavail: available() }))
+  const realAsync = fs.promises.statfs.bind(fs.promises)
+  vi.spyOn(fs.promises, 'statfs').mockImplementation(async folder => ({ ...await realAsync(folder), bsize: 1, bavail: available() }))
 }
 
 afterEach(() => {
@@ -31,18 +33,18 @@ it('同卷的慢导入占用还未写的空间，小图有余量就能独立完�
   let free = 250 * mib
   mockFreeSpace(() => free)
   const stagedPath = path.join(volumeRoot, 'test-capacity-staged.dat')
-  const stat = fs.lstatSync.bind(fs)
+  const stat = fs.promises.lstat.bind(fs.promises)
   let stagedBytes = 0
-  vi.spyOn(fs, 'lstatSync').mockImplementation(((file, options) => {
-    if (file === stagedPath) return Object.assign(stat(volumeRoot), { size: stagedBytes, isFile: () => true })
+  vi.spyOn(fs.promises, 'lstat').mockImplementation((async (file, options) => {
+    if (file === stagedPath) return Object.assign(await stat(volumeRoot), { size: stagedBytes, isFile: () => true })
     return stat(file, options)
-  }) as typeof fs.lstatSync)
+  }) as typeof fs.promises.lstat)
   let cancel!: (error: Error) => void
   let markStarted!: () => void
   const hold = new Promise<void>((_finish, reject) => { cancel = reject })
   const started = new Promise<void>(resolve => { markStarted = resolve })
   const slow = withLocalImportCapacity(volumeRoot, async capacity => {
-    reserve(capacity, 80 * mib)
+    await reserve(capacity, 80 * mib)
     capacity.track('original', stagedPath)
     stagedBytes = 60 * mib
     free -= stagedBytes
@@ -55,16 +57,16 @@ it('同卷的慢导入占用还未写的空间，小图有余量就能独立完�
   try {
     const anotherProject = path.join(volumeRoot, 'electron')
     await expect(withLocalImportCapacity(anotherProject, async capacity => {
-      reserve(capacity, 80 * mib)
+      await reserve(capacity, 80 * mib)
     })).rejects.toMatchObject({ rejection: { reason: 'no-disk-space', waitingForImports: true } })
     // Clearing unrelated files during the slow write takes effect in this very retry.
     free += 15 * mib
     await expect(withLocalImportCapacity(anotherProject, async capacity => {
-      reserve(capacity, 80 * mib)
+      await reserve(capacity, 80 * mib)
       return 'retry admitted at the newly available space'
     })).resolves.toBe('retry admitted at the newly available space')
     await expect(withLocalImportCapacity(anotherProject, async capacity => {
-      reserve(capacity, 35 * mib)
+      await reserve(capacity, 35 * mib)
       free -= 35 * mib
       return 'small image saved'
     })).resolves.toBe('small image saved')
@@ -75,7 +77,7 @@ it('同卷的慢导入占用还未写的空间，小图有余量就能独立完�
   }
 
   await expect(withLocalImportCapacity(volumeRoot, async capacity => {
-    reserve(capacity, 100 * mib)
+    await reserve(capacity, 100 * mib)
   })).resolves.toBeUndefined()
 })
 
@@ -90,13 +92,13 @@ it('已改名的原件仍在等待预览时，同盘的小图按真实余额准�
   const staging = path.join(real, 'past-staging.dat')
   try {
     await withLocalImportCapacity(real, async first => {
-      reserve(first, 100 * mib)
+      await reserve(first, 100 * mib)
       first.track('original', staging)
       // The bytes are already charged by statfs. The scratch name disappears at publication.
       free -= 100 * mib
       first.written(staging)
       await withLocalImportCapacity(linked, async next => {
-        reserve(next, 20 * mib)
+        await reserve(next, 20 * mib)
       })
     })
   } finally {

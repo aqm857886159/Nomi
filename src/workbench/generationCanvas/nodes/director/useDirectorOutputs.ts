@@ -79,7 +79,7 @@ export function useDirectorOutputs({ apiRef, ownerNodeId, onSendToCanvas }: { ap
       if (!mountedRef.current || (project && !isProjectExecutionContextCurrent(project))) return false
       // 无桌面运行时：V1 桥会把 dataURL 原样回吐；产物只存句柄（禁 base64 进工程）→ 退回本会话的 blob URL 并明说
       const assetUrl = persisted.localOnly ? URL.createObjectURL(frame.blob) : persisted.url
-      store.getState().addOutputImage({ name, cameraName: camera?.name ?? '', assetUrl })
+      store.getState().addOutput({ kind: 'image', value: { name, cameraName: camera?.name ?? '', assetUrl } })
       toast(persisted.localOnly ? t('director.timeline.screenshotTemporary') : t('director.timeline.screenshotDone', { name }), persisted.localOnly ? 'info' : 'success')
       return true
     } catch (error) {
@@ -145,7 +145,7 @@ export function useDirectorOutputs({ apiRef, ownerNodeId, onSendToCanvas }: { ap
         toast(t('director.timeline.recordVideoNoBridge', { frames: frames.length }), 'warning')
         return false
       }
-      store.getState().addOutputVideo({ name, assetUrl: persisted.url, width, height, duration: frames.length / DIRECTOR_EXPORT_FPS })
+      store.getState().addOutput({ kind: 'video', value: { name, assetUrl: persisted.url, width, height, duration: frames.length / DIRECTOR_EXPORT_FPS } })
       toast(t('director.timeline.recordVideoDone', { name, frames: frames.length }), 'success')
       return true
     } catch {

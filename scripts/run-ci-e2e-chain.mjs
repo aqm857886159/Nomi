@@ -52,7 +52,7 @@ export const CI_E2E_CHAIN = Object.freeze([
  */
 function dirtiedTrackedFiles() {
   // 走 gitPaths（-z + NUL 分隔）而不是 `--name-only`：git 默认 core.quotePath=true，
-  // 中文路径会变成 `"docs/\344\270\255…"`，而证据目录里恰好有中文名（check:git-path-quoting 守这条）。
+  // 中文路径会变成 `"docs/\344\270\255…"`，而证据目录里恰好有中文名（ESLint 的 Git 路径规则 守这条）。
   try {
     return gitPaths(['diff', '--name-only'], { cwd: repoRoot })
   } catch {

@@ -1,4 +1,5 @@
 // Agent lane · 会话落盘的三条**看不见的**保证：谁能读它、谁在持有它、它怎么被替换。
+import { foreignFailureCode } from '../../electron/shared/agentLane/laneToolContract.js';
 import assert from 'node:assert/strict';
 import { cp, mkdir, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -166,7 +167,7 @@ test('G-02 · a tool failure throws, so pi records an errored result instead of 
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
     schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
-    execute: async () => ({ ok: false, failure: { code: 'document_locked', message, nextAction: 'Ask the user to close the other window.' } }),
+    execute: async () => ({ ok: false, failure: { code: foreignFailureCode('document_locked'), message, nextAction: 'Ask the user to close the other window.' } }),
   };
   const succeeding: LaneToolDescriptor = { ...failing, name: 'always_succeeds', execute: async () => ({ ok: true, text: message }) };
 

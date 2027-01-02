@@ -1,5 +1,6 @@
 import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { createHash } from "node:crypto";
+import type { LaneFailureCode } from "../shared/agentLane/laneToolContract";
 
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
@@ -72,7 +73,7 @@ const PUBLIC_FAILURE_CODES = new Set([
   "skill_invalid",
 ]);
 
-function failure(error: unknown, fallbackCode = "capability_execution_failed"): Extract<RuntimeToolDecision, { ok: false }> {
+function failure(error: unknown, fallbackCode: LaneFailureCode = "capability_execution_failed"): Extract<RuntimeToolDecision, { ok: false }> {
   const input = typeof error === "string" ? { code: error } : error;
   return safeTransportFailure(input, { allowedCodes: PUBLIC_FAILURE_CODES, fallbackCode });
 }

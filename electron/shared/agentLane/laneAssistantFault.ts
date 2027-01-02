@@ -59,6 +59,9 @@ export const LANE_VENDOR_FAILURE_DIAGNOSTIC = 'nomi.vendor-failure'
  */
 export const LANE_OUTPUT_TRUNCATED_DIAGNOSTIC = 'nomi.output-truncated'
 
+/** 「说不准看不看得了图」的型号把带图的请求退了回来、这句是不带图重发后答的：挂在那条回答的 `diagnostics` 上。 */
+export const LANE_PICTURES_REFUSED_DIAGNOSTIC = 'nomi.pictures-refused'
+
 type DiagnosticLike = { readonly type?: unknown; readonly details?: unknown }
 
 /** 出错的助手消息上那份上游失败载荷；没有（非 HTTP 失败、旧转录）就 `undefined`，调用方照旧用 `errorMessage`。 */

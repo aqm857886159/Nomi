@@ -207,7 +207,7 @@ describe('问价卡开着时圈一块说一句', () => {
     const messages = http.requests[1]!.body.messages as { role: string; content: string | Part[] }[]
     expect(messages.at(-2)!.role).toBe('tool')
     expect(messages.at(-2)!.content).toContain('it is the next message')
-    expect(messages.at(-2)!.content).toContain('Not generated and nothing spent for s1')
+    expect(messages.at(-2)!.content).toContain('Not generated and nothing spent for 1 shot')
     const said = messages.at(-1)!
     expect(said.role).toBe('user')
     expect(differs(pictureOf(said.content as Part[], '①')!, BLUE.old, cup)).toBeLessThan(2)

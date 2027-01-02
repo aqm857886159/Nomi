@@ -115,9 +115,10 @@ const PRODUCT_LINES = '\n量到它的走查：tests/ux 里按标记找过。交�
 process.env.NOMI_OPEN_WORK_ROOT = makeTempDir('brief-no-repo-')
 const HOOK = fileURLToPath(new URL('./claude-hooks/dispatch-brief-gate.sh', import.meta.url))
 const ANSWERS = '\n为什么不给 Gemini：合之前最后一眼\n照谁做：不适用，测别的规则'
+const TIER = { model: 'sonnet', effort: 'medium' }
 function runHook(prompt) {
   return spawnSync('bash', [HOOK], {
-    input: JSON.stringify({ tool_name: 'Agent', tool_input: { prompt: `${prompt}${ANSWERS}` } }),
+    input: JSON.stringify({ tool_name: 'Agent', tool_input: { ...TIER, prompt: `${prompt}${ANSWERS}` } }),
     encoding: 'utf8',
     timeout: 20_000, // 只防挂死；机器忙时起一个进程就可能超过一秒
   })
@@ -841,7 +842,7 @@ describe('现在谁在改同样的文件：派工时自动写进末尾，只摆�
   const brief = (scope, not = '别的') => `# I-x：某事${GOAL}\n${OWNER}\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为\n范围：${scope}\n不碰：${not}\n停点：做完就停。\n${SELF_CHECK}${PRODUCT_LINES}`
   const dispatch = (text, root, name) => {
     const file = writeBrief(text, name)
-    const run = () => spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书：${file}${ANSWERS}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
+    const run = () => spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { ...TIER, prompt: `任务书：${file}${ANSWERS}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
     return { run, read: () => fs.readFileSync(file, 'utf8') }
   }
   test('撞上了：照样派得出去，末尾写着是谁、撞哪个文件；再派一次仍是一段', () => {
@@ -871,7 +872,7 @@ describe('现在谁在改同样的文件：派工时自动写进末尾，只摆�
     const save = (name, text) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), text); return path.join(dir, name) }
     const lacking = '# I-x：改报价\n范围：只改 `src/quote/price.ts`。\n'
     const [mine, material] = [save('I-x.txt', lacking), save('I-y.txt', lacking)]
-    const sent = spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书全文在 ${mine} ，先整份读完再照它做。旧的一份在 ${material}${ANSWERS}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
+    const sent = spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { ...TIER, prompt: `任务书全文在 ${mine} ，先整份读完再照它做。旧的一份在 ${material}${ANSWERS}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
     assert.equal(sent.status, 0, sent.stderr)
     assert.match(fs.readFileSync(mine, 'utf8'), /- #80 /)
     assert.equal(fs.readFileSync(material, 'utf8'), lacking)
@@ -984,7 +985,7 @@ describe('⑯ 不另派一个人判别人做过、发现的东西', () => {
     const file = path.join(dir, 'R-old.txt')
     fs.writeFileSync(file, OLD)
     const script = fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url))
-    const run = () => spawnSync(process.execPath, [script, '--prompt'], { input: JSON.stringify({ tool_input: { prompt: `完整任务书：${file}${ANSWERS}` } }), encoding: 'utf8' })
+    const run = () => spawnSync(process.execPath, [script, '--prompt'], { input: JSON.stringify({ tool_input: { ...TIER, prompt: `完整任务书：${file}${ANSWERS}` } }), encoding: 'utf8' })
     const blocked = run()
     assert.equal(blocked.status, 2)
     assert.match(blocked.stderr, /在主线上写一条会红的测试/)
@@ -995,7 +996,10 @@ describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemi
   const work = '把设置页的快捷键清单做出来。'
   const gemini = '为什么不给 Gemini：合之前最后一眼'
   const whom = '照谁做：不适用，修毛病'
-  const run = (tool_input, hook = HOOK) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_name: 'Agent', tool_input }), encoding: 'utf8' })
+  const dir = makeTempDir('whom-')
+  fs.mkdirSync(path.join(dir, '资料/某页'), { recursive: true })
+  fs.writeFileSync(path.join(dir, '资料/某页/照谁做.md'), '样子')
+  const run = (tool_input, hook = HOOK) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_name: 'Agent', tool_input: { ...TIER, ...tool_input } }), encoding: 'utf8' })
   test('空着：两条都拦，拦下的话里给出两行的样子', () => {
     const result = run({ prompt: work })
     assert.equal(result.status, 2)
@@ -1010,8 +1014,17 @@ describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemi
   })
   test('好理由放行', () => {
     for (const why of ['合之前最后一眼', '要我签字', '它们两轮没过', '已经第三轮了', '要听他本人的录音', '只差推送']) {
-      assert.deepEqual(checker.dispatchAnswerProblems(`为什么不给 Gemini：${why}\n照谁做：资料/某页/照谁做.md`), [], why)
+      assert.deepEqual(checker.dispatchAnswerProblems(`为什么不给 Gemini：${why}\n照谁做：资料/某页/照谁做.md`, undefined, [dir]), [], why)
     }
+  })
+  test('写成文件链接的真路径放行', () => {
+    const file = path.join(dir, '资料/某页/照谁做.md')
+    assert.deepEqual(checker.dispatchAnswerProblems(`${gemini}\n照谁做：[照谁做.md](file://${file})（校验过）`), [])
+  })
+  test('填一个不存在的照谁做路径：拦，说出是哪个文件（01-01 Mac2 复跑放过了）', () => {
+    const out = checker.dispatchAnswerProblems(`${gemini}\n照谁做：missing/照谁做.md`)
+    assert.equal(out.length, 1)
+    assert.match(out[0], /missing\/照谁做\.md」这个文件不存在/)
   })
   test('写额度用完：当场量，剩不到 5% 才认；还有、量不出来都拦；没写额度的不去量', () => {
     const say = (why) => `为什么不给 Gemini：${why}\n${whom}`
@@ -1038,5 +1051,24 @@ describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemi
     fs.copyFileSync(HOOK, hook)
     assert.equal(run({ prompt: work }, hook).status, 1)
     assert.equal(run({ prompt: '任务书：/某处/I-x.md' }, hook).status, 2)
+  })
+})
+
+describe('派工写明型号和深度', () => {
+  const answers = '为什么不给 Gemini：合之前最后一眼\n照谁做：不适用，修毛病'
+  const collab = makeTempDir('tiers-')
+  fs.writeFileSync(path.join(collab, '派活.json'), JSON.stringify({ 派工分法: ['做法定好的实现 → medium'] }))
+  const run = (tool_input) => spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_name: 'Agent', tool_input: { prompt: `改一处\n${answers}`, ...tool_input } }), encoding: 'utf8', env: { ...process.env, NOMI_COLLAB_DIR: collab } })
+  test('缺型号或深度就拦，分法从协作仓那一份读出来', () => {
+    const result = run({ model: 'sonnet' })
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /派工没写 effort。.*做法定好的实现 → medium/)
+  })
+  test('查资料的不拦', () => {
+    assert.equal(run({ subagent_type: 'web-fetch' }).status, 0)
+  })
+  test('派 Opus 要写两轮没过', () => {
+    assert.match(run({ model: 'opus', effort: 'high' }).stderr, /两轮没过/)
+    assert.equal(run({ model: 'opus', effort: 'high', prompt: `两轮没过：两次走查都红\n${answers}` }).status, 0)
   })
 })

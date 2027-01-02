@@ -1,4 +1,5 @@
 // 版本号和撤销编号都不归模型抄：它看到哪一版、自己动过什么，由这条对话记着。
+import { undoShortcut } from '../shared/agentLane/laneToolNextAction'
 import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
 import { normalizePayload } from '../../src/workbench/project/projectNormalize'
 import fs from 'node:fs/promises'
@@ -194,7 +195,7 @@ describe('撤销不用带编号', () => {
     expect(saidNo(await lane.call('undo', {}, 'turn-3'))).toContain('tell the user')
     expect(await lane.call('undo', {}, 'turn-3')).toMatchObject({ ok: true })
     expect(clips()).toEqual(START)
-    expect(saidNo(await lane.call('undo', {}, 'turn-3'))).toMatch(/no change of yours left to undo.*Cmd\+Z \/ Ctrl\+Z/s)
+    expect(saidNo(await lane.call('undo', {}, 'turn-3'))).toMatch(new RegExp(`no change of yours left to undo.*${undoShortcut(process.platform).replace('+', '\\+')}`, 's'))
   })
 
   it('点名撤画布的那一次，时间轴的那一次还在', async () => {
@@ -222,7 +223,7 @@ describe('撤销不用带编号', () => {
     const lane = await openTimelineLane()
     await lane.call('remove_clips', remove('clip-c'))
     creator().resizeTimelineClip('clip-b', 'right', -30)
-    expect(saidNo(await lane.call('undo'))).toMatch(/Cmd\+Z \/ Ctrl\+Z/)
+    expect(saidNo(await lane.call('undo'))).toContain(undoShortcut(process.platform))
     expect(clips()).toEqual(['clip-a 0-240', 'clip-b 240-330'])
   })
 

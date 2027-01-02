@@ -23,13 +23,15 @@ function V4SandboxNotice({ text }: { text: string }): JSX.Element {
   )
 }
 
-/** 他指着画面、选的模型却看不了图：发之前就说，旁边就能换。只提醒，不拦发送。 */
-function V4BlindModelNotice({ onSwitch }: { onSwitch: () => void }): JSX.Element {
+/**
+ * 选的模型看不了图，旁边就能换。两处用：发之前（他指着画面），和答完之后（`refused` = 服务商退了图）。只提醒，不拦。
+ */
+export function V4BlindModelNotice({ reason = 'unsupported', onSwitch }: { reason?: 'refused' | 'unsupported'; onSwitch: (from: Element) => void }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <p role="status" className="m-0 shrink-0 px-0.5 text-caption leading-[18px] text-nomi-warning-ink" data-v4-block="model-cannot-see">
-      {t('agentPanelV4.pointing.cannotSee')}
-      <WorkbenchButton variant="text" size="sm" className="ml-1 h-[18px] px-1 text-caption font-semibold text-nomi-warning-ink hover:text-nomi-warning-ink" onClick={onSwitch}>
+    <p role="status" className="m-0 shrink-0 px-0.5 text-caption leading-[18px] text-nomi-warning-ink" data-v4-block="model-cannot-see" data-reason={reason}>
+      {reason === 'refused' ? t('agentPanelV4.picturesRefused') : t('agentPanelV4.pointing.cannotSee')}
+      <WorkbenchButton variant="text" size="sm" className="ml-1 h-[18px] px-1 text-caption font-semibold text-nomi-warning-ink hover:text-nomi-warning-ink" onClick={(event) => onSwitch(event.currentTarget)}>
         {t('agentPanelV4.pointing.switchModel')}
       </WorkbenchButton>
     </p>

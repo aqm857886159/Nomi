@@ -93,7 +93,7 @@ export function summarize(rows, details = false) {
   }
 }
 
-export function collectReport({ gh = (args) => execGhReadSync(args, { timeout: 60_000, maxBuffer: 16 * 1024 * 1024 }), asOf, details } = {}) {
+export function collectReport({ gh = (args) => execGhReadSync(args, { timeout: 60_000 }), asOf, details } = {}) {
   const repo = 'aqm857886159/Nomi'
   const api = (route, ...args) => gh(['api', `repos/${repo}/actions/${route}`, ...args])
   const count = (status) => JSON.parse(api(`workflows/${workflow}/runs?status=${status}&per_page=1`)).total_count

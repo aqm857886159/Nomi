@@ -25,7 +25,7 @@ import { registerInflightProbe } from "../inflightProbe";
 import { logWarn } from "../logging/logger";
 import { createPreviewScratchDir, createUploadStagingDir, prepareVideoOutput, removeScratchAfterUse, VIDEO_OUTPUT } from "./scratchCleanup";
 import { playableVideoCodecs } from "./videoPlaybackSupport";
-import { inspectMediaDecode } from "./generatedMediaDecode";
+import { ffmpegWriteFailure, inspectMediaDecode } from "./generatedMediaDecode";
 import { readAssetHeader } from "./assetBytes";
 import { resolveContentType } from "./mediaTypes";
 
@@ -316,11 +316,7 @@ export async function normalizeToPlayableMp4(
     if (result.code !== 0) {
       // -n can refuse a name claimed after our preflight. A refusal cannot confer ownership.
       if (!/already exists|not overwriting|file exists/i.test(result.stderr)) await releasePartial();
-      const failure = new Error(ffmpegFailureMessage(result.stderr, result.code));
-      if (/no space left on device|disk quota exceeded/i.test(result.stderr)) {
-        throw Object.assign(failure, { code: "ENOSPC" });
-      }
-      throw failure;
+      throw ffmpegWriteFailure(ffmpegFailureMessage(result.stderr, result.code), result.stderr);
     }
     const stat = await output.closed();
     if (signal.aborted) throw new BoundedProcessError("cancelled");

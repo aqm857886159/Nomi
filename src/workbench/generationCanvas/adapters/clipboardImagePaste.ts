@@ -24,6 +24,7 @@ import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlac
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { failedLocalImport } from '../model/localImportState'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
+import { isWebPageContentType } from '../../../../electron/shared/contracts/mediaImportPolicy'
 
 const IMAGE_URL_EXTENSION = /\.(?:png|jpe?g|webp|gif|avif|bmp|svg)(?:[?#].*)?$/i
 const VIDEO_URL_EXTENSION = /\.(?:mp4|m4v|mov|webm|ogv|ogg|avi)(?:[?#].*)?$/i
@@ -274,6 +275,9 @@ async function mediaUrlToFile(
   if (!isRemoteUrl(url)) return null
   const response = await fetchMedia(url)
   if (!response.ok) return null
+  if (isWebPageContentType(response.headers.get('content-type'))) {
+    throw new AssetImportError({ code: 'capability_execution_failed', reason: 'unsupported-kind' })
+  }
   const blob = await response.blob()
   const type = blob.type || response.headers.get('content-type') || ''
   const kind = mediaKindFromMime(type) || fallbackKind
@@ -505,12 +509,15 @@ async function pasteRemoteClipboardMediaUrl(
       retryUrl: async () => (await pasteRemoteClipboardMediaUrl(candidate, options, nodeId)).importedCount === 1,
     })
     const patch = failedLocalImport({ ...node.meta, ...(file ? { fileName: file.name } : {}) }, false, message)
-    useGenerationCanvasStore.getState().updateNode(nodeId, file ? patch : { ...patch, error: message })
+    useGenerationCanvasStore.getState().updateNode(nodeId, patch)
     return { ...emptyResult(true), failedCount: 1 }
   }
+  const rejectedWebPage = (error: unknown) => error instanceof AssetImportError && error.reason === 'unsupported-kind'
+  const webPageMessage = () => i18n.t('generationCommon.clipboard.webPageIsNotMedia')
   try {
     const asset = await importRemoteMediaUrl(candidate.url, options, candidate.kind)
     if (!live()) return emptyResult(true)
+    if (isWebPageContentType(typeof asset?.data?.contentType === 'string' ? asset.data.contentType : undefined)) return fail(webPageMessage())
     const localUrl = storedImportAssetUrl(asset, context.binding.projectId)
     const kind = kindFromAsset(asset, candidate.url, candidate.kind)
     if (localUrl && kind) {
@@ -527,6 +534,7 @@ async function pasteRemoteClipboardMediaUrl(
   } catch (error) {
     if (!live()) return emptyResult(true)
     if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
+    if (rejectedWebPage(error)) return fail(webPageMessage())
     const message = mediaImportFailureMessage(error, fileNameFromMediaUrl(candidate.url, fallbackMimeForKind(candidate.kind), candidate.kind))
     if (message) return fail(message)
   }
@@ -543,6 +551,7 @@ async function pasteRemoteClipboardMediaUrl(
     } catch (error) {
       if (!live()) return emptyResult(true)
       if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
+      if (rejectedWebPage(error)) return fail(webPageMessage())
       if (file) return fail(mediaImportFailureMessage(error, file.name) ?? i18n.t('assetLibrary.importWriteFailed'), file)
     }
   }

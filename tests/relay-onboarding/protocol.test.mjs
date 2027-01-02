@@ -135,9 +135,7 @@ it('a download that keeps making progress is not cut by the vendor total timeout
   expect(posts()).toHaveLength(1)
 })
 it('missing provider task ID never becomes a fabricated polling identity', async () => {
-  const { accepted } = await prepare('content', 'missing-task-id')
-  expect(accepted.status).toBe('failed')
-  expect(accepted.id).not.toBe('task-1')
+  await expect(prepare('content', 'missing-task-id')).rejects.toThrow('submission-unknown')
   expect(posts()).toHaveLength(1)
   expect(relay.hits.some((h) => /\/content$/.test(h.path))).toBe(false)
 })

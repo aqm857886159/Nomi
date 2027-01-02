@@ -12,6 +12,7 @@ import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { skillReferenceOutputs } from './marketing/library/skill-references.mjs'
+import { skillSearchIndexOutputs } from './marketing/library/skills-pages.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
 import { renderSiteOutputs, sitePages } from './marketing/pages.mjs'
 import { lessonTracks } from './marketing/watch-pages.mjs'
@@ -170,6 +171,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     ...allOutputs.filter(({ prebuilt }) => !prebuilt),
     ...skillRefOutputs,
     ...lessonTracks(),
+    ...skillSearchIndexOutputs(siteData),
     ...publisherPages,
     { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
     { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },

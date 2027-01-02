@@ -10,15 +10,18 @@ export const CLIPS_DIR = new URL('../../../marketing/content/clips/', import.met
 export const CLIP_MIN_WIDTH = 480
 export const CLIP_MIN_SECONDS = 5
 export const CLIP_MAX_SECONDS = 10
-/** 成片一律 16:9（截取时裁好）。 */
+/** 默认剪成横屏。社媒原片显式指定竖向裁框时，保留 9:16 的人物和产品。 */
 export const CLIP_ASPECT = 16 / 9
+export const clipAspect = (crop) => crop?.h > crop?.w ? 1 / CLIP_ASPECT : CLIP_ASPECT
 /** 点开后画面最宽不超过成片宽的这个倍数，免得糊。 */
 export const CLIP_MAX_UPSCALE = 1.25
 
 export const CLIP_ID_RE = /^[a-z0-9][a-z0-9_-]{2,80}$/
 export const clipKey = (id) => `clips/${id}.mp4`
 export const clipPosterKey = (id) => `clips/${id}.webp`
-/** 宫格用的预览版：无音轨、宽 640、约 350kbps；点开才加载带声音的成片。 */
+/** 模型库卡片封面：另挑的一帧干净画面，只有横屏片有。 */
+export const clipCoverKey = (id) => `clips/${id}-cover.webp`
+/** 自动播放时用无音轨的轻量预览，长边 640。点听或放大时加载有声成片。 */
 export const clipPreviewKey = (id) => `clips/${id}.preview.mp4`
 /** 预览版的预算（check-site-works 与量具共用）：单条体积上限、宽度。 */
 export const CLIP_PREVIEW_WIDTH = 640
@@ -26,6 +29,7 @@ export const CLIP_PREVIEW_MAX_BYTES = 450_000
 /** 站内地址：由站点 worker 从 R2 按区间回出，见 worker/clipsBucket.ts。 */
 export const clipSrc = (id) => `/${clipKey(id)}`
 export const clipPosterSrc = (id) => `/${clipPosterKey(id)}`
+export const clipCoverSrc = (id) => `/${clipCoverKey(id)}`
 export const clipPreviewSrc = (id) => `/${clipPreviewKey(id)}`
 
 export function readClipsDoc(slug, dir = CLIPS_DIR) {
@@ -101,8 +105,8 @@ export function validateClipEntry(clip, at) {
     }
   }
   if (!Number.isInteger(clip?.width) || clip.width < CLIP_MIN_WIDTH) bad(`成片宽 ${clip?.width} 小于 ${CLIP_MIN_WIDTH}`)
-  else if (!Number.isInteger(clip.height) || Math.abs(clip.width / clip.height - CLIP_ASPECT) > 0.02) {
-    bad(`成片必须 16:9，实际 ${clip.width}×${clip.height}`)
+  else if (!Number.isInteger(clip.height) || Math.abs(clip.width / clip.height - clipAspect(clip.crop)) > 0.02) {
+    bad(`成片与裁框方向不符或比例不对，应为 ${clipAspect(clip.crop) < 1 ? '9:16' : '16:9'}，实际 ${clip.width}×${clip.height}`)
   }
   if (clip?.crop != null) {
     const c = clip.crop
@@ -113,6 +117,11 @@ export function validateClipEntry(clip, at) {
   if (!/^[0-9a-f]{64}$/.test(clip?.previewSha256 ?? '')) bad('缺 previewSha256（宫格预览版，重跑 site:clips build）')
   if (!Number.isInteger(clip?.previewBytes) || clip.previewBytes <= 0 || clip.previewBytes > CLIP_PREVIEW_MAX_BYTES) bad(`预览版体积 ${clip?.previewBytes} 超过 ${CLIP_PREVIEW_MAX_BYTES} 字节预算`)
   if (!Number.isInteger(clip?.bytes) || clip.bytes <= 0) bad('缺 bytes')
+  if (clip?.width > clip?.height) {
+    const cover = clip.cover
+    const decided = cover && cover.of === clip.sha256 && (cover.at === null || (Number.isFinite(cover.at) && /^[0-9a-f]{64}$/.test(cover.sha256 ?? '')))
+    if (!decided) bad('没挑过卡片封面帧（跑 pnpm run site:clips -- cover）')
+  }
   errors.push(...validateCuration(clip?.curation, at))
   return errors
 }

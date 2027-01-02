@@ -3,7 +3,6 @@ import { getDesktopBridge } from "../../desktop/bridge";
 import {
   filePathsFromDrop,
   importLocalPathsToLibrary,
-  isTextEditingTarget,
 } from "./assetLibraryLocalImport";
 
 vi.mock("../../desktop/bridge", () => ({ getDesktopBridge: vi.fn() }));
@@ -34,11 +33,6 @@ describe("assetLibraryLocalImport", () => {
     expect(filePathsFromDrop([file], () => "")).toEqual(["/Users/test/a.png"]);
   });
 
-  it("does not treat an editing target as the asset library paste surface", () => {
-    expect(isTextEditingTarget({ closest: () => ({}) } as unknown as EventTarget)).toBe(true);
-    expect(isTextEditingTarget({ closest: () => null } as unknown as EventTarget)).toBe(false);
-    expect(isTextEditingTarget(null)).toBe(false);
-  });
 
   it("uses the desktop copy bridge and returns its batch result", async () => {
     const rejection = { reason: "no-disk-space", fileBytes: 2, freeBytes: 1, neededBytes: 3 } as const;

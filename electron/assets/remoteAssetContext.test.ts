@@ -174,7 +174,7 @@ it.each([
   const freeBytes = IMPORT_DISK_RESERVE_BYTES + room * mb
   // Native imports reserve against the live volume reading; saved references still use the project snapshot.
   const disk = native
-    ? vi.spyOn(fs, 'statfsSync').mockReturnValue({ bavail: freeBytes, bsize: 1 } as ReturnType<typeof fs.statfsSync>)
+    ? vi.spyOn(fs.promises, 'statfs').mockResolvedValue({ type: 0, bsize: 1, blocks: freeBytes, bfree: freeBytes, bavail: freeBytes, files: 0, ffree: 0 })
     : vi.spyOn(capacity, 'readStorageCapacity').mockReturnValue({ freeBytes })
   try {
     const request = { projectId: project.id, kind: 'upload' as const, surface: 'agent-composer' }

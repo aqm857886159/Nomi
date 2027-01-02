@@ -11,6 +11,7 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { runBoundedProcess } from "../export/mediaProbe";
 import { ignoreExpectedError } from "../shared/expectedError";
 import { contentTypeFromMagicBytes } from "./mediaTypes";
+import { ffmpegWriteFailure } from "./generatedMediaDecode";
 import { writePhotoScratch } from "./scratchCleanup";
 
 const DECODE_TIMEOUT_MS = 60_000;
@@ -19,6 +20,21 @@ const onePhotoAtATime = pLimit(1);
 
 export function isPhonePhoto(header: Uint8Array): boolean {
   return contentTypeFromMagicBytes(header) === "image/heic";
+}
+
+/** Read the primary image dimensions without decoding pixels or requiring a second library. */
+export async function readPhonePhotoDimensions(header: Uint8Array): Promise<{ width: number; height: number } | undefined> {
+  const { default: heic } = await import("heic-decode");
+  try {
+    const images = await heic.all({ buffer: header });
+    try {
+      const primary = images[0];
+      if (primary) return { width: primary.width, height: primary.height };
+    } finally { images.dispose(); }
+  } catch {
+    // The bounded header may be incomplete. The conversion still validates the complete file.
+    return undefined;
+  }
 }
 
 /** 解一张要一两秒，放在单独的线程里，窗口不跟着卡。像素写进文件交给 ffmpeg，不在两个线程之间搬几十 MB。 */
@@ -90,11 +106,7 @@ export function phonePhotoToJpeg(photo: string, directory: string, signal?: Abor
         "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${width}x${height}`, "-i", pixels,
         "-frames:v", "1", "-q:v", "2", jpeg,
       ], { signal, timeoutMs: DECODE_TIMEOUT_MS, maxStdoutBytes: 1024, maxStderrBytes: 64 * 1024 });
-      if (code !== 0) {
-        const error = new Error(`photo could not be written as JPG: ${stderr}`);
-        if (/no space left on device|disk quota exceeded/i.test(stderr)) throw Object.assign(error, { code: "ENOSPC" });
-        throw error;
-      }
+      if (code !== 0) throw ffmpegWriteFailure(`photo could not be written as JPG: ${stderr}`, stderr);
       await handle.writeFile(withColorProfile(await fs.promises.readFile(jpeg), colorProfile));
     });
     return file;

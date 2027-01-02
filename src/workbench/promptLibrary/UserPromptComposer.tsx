@@ -11,6 +11,7 @@ import {
   readUnsavedPromptComposerSession,
   writeUnsavedPromptComposerSession,
 } from './userPromptList'
+import { textEntryKey } from '../../design/textEntry'
 
 type Props = {
   /** 传入则为编辑态(预填),否则新建态。 */
@@ -142,7 +143,7 @@ export function UserPromptComposer({ initial, onSubmit, onCancel }: Props): JSX.
         value={prompt}
         onChange={(e) => setPrompt(e.target.value)}
         onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void submit()
+          if ((e.metaKey || e.ctrlKey) && textEntryKey(e) === 'submit') void submit()
         }}
       />
 

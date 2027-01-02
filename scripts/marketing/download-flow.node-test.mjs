@@ -26,7 +26,7 @@ function element(attributes = {}) {
   }
 }
 
-async function visit({ platform, userAgent, architecture, search = '', hash = '', sessionStorage = undefined }) {
+async function visit({ platform, userAgent, architecture, touchPoints = 0, search = '', hash = '', sessionStorage = undefined }) {
   const button = element({ href: '#download-options' })
   const options = Object.values(downloadUrls).map((href) => element({ href }))
   const dialog = element()
@@ -51,21 +51,24 @@ async function visit({ platform, userAgent, architecture, search = '', hash = ''
     set href(url) { requested.push(url) },
     get href() { return `https://nomiaqm.com/features${search}${hash}` },
   }
+  const root = element()
   const document = {
+    documentElement: root,
     body: { classList: { add() {}, remove() {} } },
     addEventListener() {},
     querySelector: (selector) => (selector === '#download-dialog' ? dialog : null),
-    querySelectorAll: (selector) => (selector === '[data-download-nomi]' ? [button] : selector === 'dialog' ? [dialog] : []),
+    querySelectorAll: (selector) => (selector.startsWith('.download-options [data-direct-download]') ? [dialog.querySelector(selector)].filter(Boolean) : selector === '[data-download-nomi]' ? [button] : selector === 'dialog' ? [dialog] : []),
   }
   const navigator = {
     platform,
     userAgent,
+    maxTouchPoints: touchPoints,
     ...(architecture && { userAgentData: { getHighEntropyValues: async () => ({ architecture }) } }),
   }
   const history = { replaceState(_state, _title, url) { replaced.push(url) } }
   vm.runInNewContext(homepageClientJs(downloadUrls, { home: false }), { document, navigator, location, history, URL, URLSearchParams, ...(sessionStorage ? { sessionStorage } : {}) })
   await flush()
-  return { button, dialog, options, requested, replaced, versions, title, order: () => list.order.map((option) => option.href), stepsFor: () => (dialog.open ? dialog.attributes['data-started'] : undefined) }
+  return { button, root, dialog, options, requested, replaced, versions, title, order: () => list.order.map((option) => option.href), stepsFor: () => (dialog.open ? dialog.attributes['data-started'] : undefined) }
 }
 
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36'
@@ -109,6 +112,24 @@ for (const search of ['', '?download=1']) {
     assert.deepEqual(page.requested, [downloadUrls.windowsX64])
     assert.equal(page.stepsFor(), 'windows')
   })
+}
+
+const phones = [
+  ['iPhone', { platform: 'iPhone', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148', touchPoints: 5 }],
+  ['安卓', { platform: 'Linux armv81', userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) Chrome/126.0 Mobile Safari/537.36', touchPoints: 5 }],
+  ['自称 Mac 的 iPad', { platform: 'MacIntel', userAgent: MAC_UA, touchPoints: 5 }],
+]
+for (const [name, identity] of phones) {
+  for (const search of ['', '?download=1', '?download=1&platform=mac&arch=arm64']) {
+    test(`${name} ${search || '点下载'}：一个安装包都不开下`, async () => {
+      const page = await visit({ ...identity, search })
+      if (!search) await page.button.emit('click')
+      assert.deepEqual(page.requested, [])
+      assert.equal(page.root.attributes['data-device'], 'handheld')
+      assert.equal(page.dialog.open, true)
+      assert.equal(page.stepsFor(), undefined)
+    })
+  }
 }
 
 test('开下之后：三个版本收起来、焦点在标题；还在选版本时摊开', async () => {

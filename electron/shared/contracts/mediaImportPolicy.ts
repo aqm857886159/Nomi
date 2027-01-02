@@ -25,6 +25,10 @@ import { acceptAttrForKinds, mediaKindFromContentType, mediaKindFromExtension, t
 export type { MediaKind }
 export { acceptAttrForKinds }
 
+export function isWebPageContentType(contentType: string | null | undefined): boolean {
+  return /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/i.test(contentType?.trim() ?? '')
+}
+
 /** 文件预检和入库共用。先认扩展名，未知才看 MIME。入库前由主进程按实际字节校正文件名。 */
 export function mediaKindForImport(fileName: string, contentType: string): MediaKind | null {
   return mediaKindFromExtension(fileName) ?? mediaKindFromContentType(contentType)

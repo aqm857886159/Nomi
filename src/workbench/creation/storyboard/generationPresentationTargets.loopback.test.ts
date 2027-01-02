@@ -122,7 +122,7 @@ describe('generate by current card', () => {
     const { generate, decision, canvas } = fixture(true)
     expect(await generate({ shotIds: ['card-3'] })).toMatchObject({ ok: false })
     bind(1)
-    const checkPresentation = vi.fn(async () => ({ ok: false as const, code: 'director_preview_pending' }))
+    const checkPresentation = vi.fn(async () => ({ ok: false as const, code: 'director_preview_pending' as const }))
     expect(await generate({ shotIds: ['card-3'] }, { checkPresentation })).toMatchObject({ ok: false, code: 'director_preview_pending' })
     expect(checkPresentation).toHaveBeenCalledWith('op-a4cb', ['shot-3'], ['card-3'])
     expect(canvas).not.toHaveBeenCalled()

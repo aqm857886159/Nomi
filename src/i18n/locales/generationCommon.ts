@@ -542,6 +542,7 @@ export const zhGenerationCommon = {
       },
       submissionUnknown: {
         reason: '上一次没等到结果，可能扣费',
+        reason_noTaskId: '供应商收了单，但没给单号，可能已扣费',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
@@ -654,6 +655,8 @@ export const zhGenerationCommon = {
     removeBackground: '抠图',
     removeBackgroundHint: '抠图（去除背景，加入堆叠并设为主图）',
     splitting: '切图中',
+    splitIncomplete: '切好 {{done}} 张，还差 {{remaining}} 张。',
+    resumeSplit: '接着切',
     cropping: '裁剪中',
     tileTitle: '{{source}} 切片 {{index}}',
     tileGroupName: '{{source}} {{rows}}×{{cols}} 切片',
@@ -2256,6 +2259,7 @@ export const zhGenerationCommon = {
     importFailed_one: '{{count}} 个媒体导入失败',
     importFailed_other: '{{count}} 个媒体导入失败',
     webMediaDownloadFailed: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
+    webPageIsNotMedia: '这个网址打开是网页，不是图片或视频。',
   },
   // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
   runner: {
@@ -2821,6 +2825,7 @@ export const enGenerationCommon = {
       },
       submissionUnknown: {
         reason: 'No reply. You may have been charged.',
+        reason_noTaskId: 'The provider accepted this but gave no job ID. You may have been charged.',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
@@ -2920,6 +2925,8 @@ export const enGenerationCommon = {
     removeBackground: 'Remove background',
     removeBackgroundHint: 'Remove the background, add the result to the stack, and set it as primary',
     splitting: 'Splitting',
+    splitIncomplete: '{{done}} cut. {{remaining}} left.',
+    resumeSplit: 'Continue splitting',
     cropping: 'Cropping',
     tileTitle: '{{source}} tile {{index}}',
     tileGroupName: '{{source}} {{rows}}×{{cols}} tiles',
@@ -4487,6 +4494,7 @@ export const enGenerationCommon = {
     importFailed_one: '{{count}} media item failed to import',
     importFailed_other: '{{count}} media items failed to import',
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
+    webPageIsNotMedia: 'This link opens a web page. Use a link to an image or video.',
   },
   runner: {
     sampleModelUnknown: 'Nomi can’t identify the model used for this draft, so it can’t generate an HD version.',

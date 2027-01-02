@@ -120,7 +120,7 @@ export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onIm
   const scene = useMemo(() => scenes(still), [still])
   const active = useRef(false)
   const pending = useRef(false)
-  const imported = useRef<CanvasExampleImportProgress>({ assets: new Map() })
+  const imported = useRef<CanvasExampleImportProgress>({ owner: null, assets: new Map() })
   useLayoutEffect(() => {
     active.current = true
     return () => { active.current = false }

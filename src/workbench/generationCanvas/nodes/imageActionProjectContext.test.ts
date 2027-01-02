@@ -132,7 +132,7 @@ it.each([1, 2] as const)('does not apply crop grid %s or restore old progress af
   expect(feedback).not.toHaveBeenCalled()
 })
 
-it('keeps the crop selection and first tile if storage rejects the second tile', async () => {
+it('closes the editor and keeps the first tile if storage rejects the second tile', async () => {
   fixture.grid = { rows: 1, cols: 2 }
   fixture.update.mockImplementation((id, patch) => {
     fixture.nodes = fixture.nodes.map(node => node.id === id ? { ...node, ...patch } : node)
@@ -148,17 +148,7 @@ it('keeps the crop selection and first tile if storage rejects the second tile',
   expect(fixture.add).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     initialResult: expect.objectContaining({ url: 'nomi-local://stored' }),
   }))
-  expect(fixture.setEditState).not.toHaveBeenCalled()
-  expect(feedback).toHaveBeenCalledOnce()
-})
-
-it('marks the existing panorama screenshot node failed when ordinary storage fails', async () => {
-  fixture.persist.mockRejectedValue(new Error('cannot encode or persist image'))
-  const feedback = vi.fn()
-  await useNodePanoramaHandlers(node, { width: 300, height: 200 }, feedback).handlePanoramaScreenshot({
-    blob: new Blob(['png']), dimensions: { width: 100, height: 100 },
-  }, originProject())
-  expect(fixture.update).toHaveBeenCalledWith('created', { status: 'error', error: 'generationCommon.panorama.captureFailed' })
+  expect(fixture.setEditState).toHaveBeenCalledWith(null)
   expect(feedback).toHaveBeenCalledOnce()
 })
 

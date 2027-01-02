@@ -1,7 +1,6 @@
 // 本地文件 → 项目素材的导入（从 runtime.ts 抽出：它是素材 IO，不是任务执行，放这更内聚，
 // 也给 runtime 这个已知巨壳腾出空间）。writeAsset 仍在 runtime（单向依赖，无循环）。
 import fs from "node:fs";
-import { imageSize } from "image-size";
 import path from "node:path";
 
 import { sameFileIdentity } from "../fileIdentity";
@@ -19,7 +18,7 @@ import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { contentHashForFile, storedAssetRecord } from "./uploadContentStore";
 import { logWarn } from "../logging/logger";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
-import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
+import { isPhonePhoto, phonePhotoToJpeg, readPhonePhotoDimensions } from "./phonePhoto";
 import { projectDirById } from "../projects/repository";
 import { createUploadStagingDir, removeScratchAfterUse, writePhotoScratch } from "./scratchCleanup";
 import { contentTypeFromStoredFile, effectiveContentType } from "./storedAssetFile";
@@ -206,7 +205,7 @@ async function importPhonePhoto<K extends string>(
   const sizeBytes = Buffer.isBuffer(photo) ? photo.length : Number(photo.stat.size);
   const checkSize = (bytes: number) => assertAdmitted(context.projectId, name, "image/heic", bytes, surfaceFromPayload(payload),
     undefined, { capacity: context.importCapacity, writeBytes: bytes, part: "photo-staging" });
-  checkSize(sizeBytes);
+  await checkSize(sizeBytes);
   const { signal } = options;
   signal?.throwIfAborted();
   if (!sizeBytes) throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
@@ -225,12 +224,11 @@ async function importPhonePhoto<K extends string>(
     const dimensions = await withAssetSource(source, signal, undefined, async (file, stat) => {
       const header = Buffer.alloc(Math.min(Number(stat.size), 512 * 1024));
       const { bytesRead } = await file.read(header, 0, header.length, 0);
-      try { return imageSize(header.subarray(0, bytesRead)); }
-      catch { return undefined; } // A bounded header probe may be inconclusive; the decoder still owns format validation.
+      return readPhonePhotoDimensions(header.subarray(0, bytesRead));
     });
     if (dimensions) {
       context.importCapacity.track("photo-pixels", path.join(directory, "pixels.rgba"));
-      assertAdmitted(context.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload), undefined, {
+      await assertAdmitted(context.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload), undefined, {
         capacity: context.importCapacity, writeBytes: dimensions.width * dimensions.height * 4, part: "photo-pixels",
       });
     }
@@ -291,7 +289,7 @@ async function importToCapturedProject<K extends string>(payload: LocalFileImpor
   const contentType = effectiveContentType(rawFileName, hintedContentType, bytes);
   const ext = extensionFromMime(contentType, "bin");
   const fileName = rawFileName || `asset-${Date.now()}.${ext}`;
-  assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw), bytes,
+  await assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw), bytes,
     { capacity: context.importCapacity, writeBytes: bytes.length });
   const nodeId = String(raw.ownerNodeId || "").trim();
   const reporter = contentType.startsWith("video/") && nodeId

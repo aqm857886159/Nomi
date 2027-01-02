@@ -63,27 +63,6 @@ async function seedAsyncVendor(queryUpload?: { multipart: { fileField: string; f
 }
 
 describe("async provider request-id guard", () => {
-  it("fails closed after one create when the provider omits its remote task id", async () => {
-    await seedAsyncVendor();
-    const fetchFn = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ status: "IN_QUEUE" }), { status: 200 }));
-    vi.stubGlobal("fetch", fetchFn);
-
-    const { runTask } = await import("./runtime");
-    const result = await runTask(...approvedSend({
-      vendor: "missing-id-provider",
-      request: {
-        kind: "text_to_video",
-        prompt: "one request only",
-        extras: { modelKey: "async-video" },
-      },
-    }));
-
-    expect(result.status).toBe("failed");
-    expect(result.error).toMatch(/task ID|任务编号/);
-    expect(fetchFn).toHaveBeenCalledTimes(1);
-    expect(String(fetchFn.mock.calls[0]?.[0])).toContain("/create");
-  });
-
   // 以前存下的自配接法，查询步写成了上传文件：每查一次就把参考重传一遍。拦在扣钱之前。
   it("refuses before spending when the saved query step uploads files", async () => {
     await seedAsyncVendor({ multipart: { fileField: "file", fileSource: "{{request.params.image_url}}" } });

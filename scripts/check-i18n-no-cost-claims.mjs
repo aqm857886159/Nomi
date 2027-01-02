@@ -187,6 +187,10 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     en: 'No reply after {{minutes}} min. You may have been charged.',
   }),
   'generationCommon.observability.error.submissionUnknown.reason': RESULT_UNKNOWN_REASON,
+  // 同一种结果不明，只是原因说得更准：供应商回了话、没给单号。
+  'generationCommon.observability.error.submissionUnknown.reason_noTaskId': Object.freeze({
+    'zh-CN': '供应商收了单，但没给单号，可能已扣费', en: 'The provider accepted this but gave no job ID. You may have been charged.',
+  }),
   'generationCommon.observability.error.nodeInFlight.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.observability.error.shotClaimed.needsReconcile.reason': RESULT_UNKNOWN_REASON,
   'generationCommon.spend.resend.unknown': Object.freeze({

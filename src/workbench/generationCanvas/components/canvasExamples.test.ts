@@ -148,7 +148,7 @@ describe('canvas examples', () => {
 
   it('reuses the installed photo after a video failure only within the original project lifetime', async () => {
     vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
-    const progress: CanvasExampleImportProgress = { assets: new Map() }
+    const progress: CanvasExampleImportProgress = { owner: null, assets: new Map() }
     const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
     const controller = new AbortController()
     const makeAttemptContext = () => ({
@@ -174,7 +174,7 @@ describe('canvas examples', () => {
 
   it('imports a fresh photo if the asset drawer deleted it after a partial insert', async () => {
     vi.stubGlobal('window', { nomiDesktop: { assets: { missingFiles } } })
-    const progress: CanvasExampleImportProgress = { assets: new Map() }
+    const progress: CanvasExampleImportProgress = { owner: null, assets: new Map() }
     const attempt = () => prepareCanvasExample('sample', project, () => true, i18n.t, progress)
     write.mockImplementationOnce(async (file: File) => ({
       id: 'deleted-photo', name: file.name, data: { url: 'nomi-local://asset/test/deleted', relativePath: file.name },

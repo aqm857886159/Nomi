@@ -26,7 +26,7 @@ export type PreparedCanvasExample =
 
 /** Successfully imported sample references live only for this guide and the issuing project lifetime. */
 export type CanvasExampleImportProgress = {
-  owner?: ProjectExecutionContext
+  owner: ProjectExecutionContext | null
   assets: Map<keyof typeof samples, AssetRef>
 }
 

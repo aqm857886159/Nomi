@@ -162,7 +162,7 @@ export function NodeBelowFailureStrip({
     ? null
     : inlineFailure
       ? inlineFailure.onRetry
-        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
+        ? { label: inlineFailure.retryLabel ?? t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
         : null
       : retiredSuccessor
         ? {

@@ -69,7 +69,7 @@ export async function importFilesToLibrary(
     if (rejection.reason === 'no-disk-space') noRoom++
     onSettled?.({ name: fileName, reason: rejection.reason })
   }
-  const { claimedBytes, originalBytes } = filtered
+  const { confirmationBytes: claimedBytes = filtered.claimedBytes, originalBytes } = filtered
   // Before starting any work, confirm a large estimate or an incomplete selection once.
   if (confirmCopy && filtered.files.length > 0 && (claimedBytes >= LARGE_IMPORT_BYTES || noRoom > 0)) {
     const agreed = await confirmCopy({

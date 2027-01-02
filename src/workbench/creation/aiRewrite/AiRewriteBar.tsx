@@ -21,6 +21,7 @@ import {
 } from './rewritePrompt'
 import { REWRITE_SLOT_ATTRIBUTE, getRewriteSession, shouldAutoFocusRewriteInput, type RewriteRequirement } from './rewriteSession'
 import { modelText } from '../../ai/systemPrompt/modelText'
+import { isImeComposing } from '../../../design/textEntry'
 
 /** 条的落脚处：文档里跟在这一段后面的那个块级空位（插件的装饰画出来的，每次事务后可能换一份 DOM，所以跟着事务重找）。 */
 function useRewriteSlot(editor: Editor | null, sessionId: number | null): HTMLElement | null {
@@ -137,7 +138,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
     else submit({ text, instruction: text, skill: null })
   }
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>): void => {
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    if (isImeComposing(event)) return
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
