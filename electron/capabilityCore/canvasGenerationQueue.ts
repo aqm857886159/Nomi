@@ -7,7 +7,7 @@ import { matchNomiErrorCode } from "../shared/nomiErrorCodes";
 import { productionJobPhase } from "../shared/productionShotPhase";
 import { queuedForProvider } from "../shared/productionShotJobs";
 import { readCanvasNodeScopeFromRecord } from "../shared/canvas/canvasNodeScopeSnapshot";
-import { DEFAULT_CANVAS_BATCH_CONCURRENCY, QUEUE_BRAKE_THRESHOLD, type CanvasGenerationQueueSnapshot } from "../shared/canvas/canvasGenerationQueue";
+import { DEFAULT_CANVAS_BATCH_CONCURRENCY, isCanvasQueueEntrySettled, QUEUE_BRAKE_THRESHOLD, type CanvasGenerationQueueSnapshot } from "../shared/canvas/canvasGenerationQueue";
 import type { TaskRequest } from "../taskTypes";
 import type { CanvasShotDeps, CanvasShotSubmitInput } from "./appIntegrationCanvasShot";
 import { assertCanvasPrice, type CanvasPrice } from "./canvasApprovedSubmit";
@@ -318,7 +318,7 @@ export function createCanvasGenerationQueue(deps: QueueDeps) {
         entries.push({
           batchId: id, runRecordId: row.runRecordId, nodeId: row.nodeId, waveIndex: row.waveIndex, state,
           enqueuedAt: createdAt, startedAt: job ? Date.parse(job.createdAt) : undefined,
-          endedAt: run && state !== "queued" && state !== "running" ? Date.parse(run.updatedAt) : undefined,
+          endedAt: run && isCanvasQueueEntrySettled(state) ? Date.parse(run.updatedAt) : undefined,
           waitingForProvider: state === "queued" && queuedForProvider(job ?? undefined),
           dependsOn: row.approved.awaits.map(slot => slot.from),
           quotes: row.prices.flatMap(price => price.line ? [structuredClone(price.line)] : []),

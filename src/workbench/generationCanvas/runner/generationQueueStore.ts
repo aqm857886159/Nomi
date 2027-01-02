@@ -1,4 +1,4 @@
-import { QUEUE_BRAKE_THRESHOLD } from '../../../../electron/shared/canvas/canvasGenerationQueue'
+import { isCanvasQueueEntrySettled, QUEUE_BRAKE_THRESHOLD } from '../../../../electron/shared/canvas/canvasGenerationQueue'
 import type { ReadApproval } from './runProjectDelivery'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 生成任务队列（调度真相源）。方案：docs/plan/2026-08-02-task-center-queue.md
@@ -85,12 +85,6 @@ export { QUEUE_BRAKE_THRESHOLD }
 
 /** 已结算条目的保留上限（内存有界；进行中/排队中的永不丢）。 */
 const SETTLED_KEEP = 60
-
-const SETTLED_STATES: readonly QueueEntryState[] = ['success', 'error', 'cancelled']
-
-function isSettledState(state: QueueEntryState): boolean {
-  return SETTLED_STATES.includes(state)
-}
 
 function entryId(batchId: string, nodeId: string): string {
   return `${batchId}:${nodeId}`
@@ -189,7 +183,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     set((state) => {
       const target = entryId(batchId, nodeId)
       const entries = state.entries.map((entry) =>
-        entry.id === target && !isSettledState(entry.state)
+        entry.id === target && !isCanvasQueueEntrySettled(entry.state)
           ? { ...entry, state: nextState, endedAt: Date.now(), ...(options?.error ? { error: options.error } : {}) }
           : entry,
       )
@@ -233,7 +227,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     }))
     // 这一镜的钱在主进程那本账上：没交的收回出价，供应商没收下的不再试（由主进程那一侧守住）。
     const batch = get().batches[batchId]
-    const runRecordId = target && !isSettledState(target.state) ? queueRunRecordId(batch, target) : undefined
+    const runRecordId = target && !isCanvasQueueEntrySettled(target.state) ? queueRunRecordId(batch, target) : undefined
     if (batch && runRecordId) withdrawCanvasShots({ projectId: batch.projectId, runRecordIds: [runRecordId], by: 'removed' })
   },
 
@@ -254,7 +248,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     // 整批 ×：还没被供应商收下的都停；已经收下的照常跑完（中途点 × 只剩已经收下的那几镜）。
     const batchToStop = get().batches[batchId]
     const runRecordIds = get().entries
-      .filter((entry) => entry.batchId === batchId && !isSettledState(entry.state))
+      .filter((entry) => entry.batchId === batchId && !isCanvasQueueEntrySettled(entry.state))
       .map((entry) => queueRunRecordId(batchToStop, entry))
       .filter((value): value is string => Boolean(value))
     if (batchToStop && runRecordIds.length) withdrawCanvasShots({ projectId: batchToStop.projectId, runRecordIds, by: 'user_closed' })
@@ -290,8 +284,8 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
       const batch = state.batches[batchId]
       if (!batch) return {}
       // 结算完成后修剪历史条目，内存有界；进行中/排队中的一律留着。
-      const live = state.entries.filter((entry) => !isSettledState(entry.state))
-      const settled = state.entries.filter((entry) => isSettledState(entry.state)).slice(-SETTLED_KEEP)
+      const live = state.entries.filter((entry) => !isCanvasQueueEntrySettled(entry.state))
+      const settled = state.entries.filter((entry) => isCanvasQueueEntrySettled(entry.state)).slice(-SETTLED_KEEP)
       return {
         entries: [...settled, ...live],
         batches: { ...state.batches, [batchId]: { ...batch, inspectApproval: undefined, finishedAt: Date.now(), paused: false, pauseReason: undefined } },
@@ -348,7 +342,7 @@ export function beginSingletonBatch(nodeId: string, projectId: string, run?: One
 
 /** 这一条还没了结：在排队，或正在跑。 */
 export function isUnsettledQueueEntry(entry: Pick<GenerationQueueEntry, 'state'>): boolean {
-  return !isSettledState(entry.state)
+  return !isCanvasQueueEntrySettled(entry.state)
 }
 
 /**
