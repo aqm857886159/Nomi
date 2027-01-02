@@ -15,6 +15,7 @@ import { BoundNodeRecoverableReport, NodeErrorReport } from './NodeErrorReport'
 import { requestNodePromptFocus } from './nodePromptFocus'
 import type { NodeInlineFailure } from './useNodeImageEditing'
 import { NODE_BELOW_ROW_GAP } from './nodeSizing'
+import { useBelowRowSpace } from './useNodeMediaMeasurement'
 import { useNodeOutsideRowsHidden } from './nodeOutsideRows'
 import { retiredVoiceSuccessor } from './sameCapabilityAlternative'
 import { useRetiredSuccessor } from './useSameCapabilityAlternative'
@@ -101,19 +102,7 @@ export function NodeBelowFailureStrip({
   const infoMessage = !hasFailure && info?.trim() ? info : null
   const active = hasFailure || Boolean(infoMessage)
 
-  React.useLayoutEffect(() => {
-    if (!onSpace) return
-    const element = stripRef.current
-    if (!active || !element) {
-      onSpace(0)
-      return
-    }
-    const report = () => onSpace(NODE_BELOW_ROW_GAP + element.offsetHeight)
-    report()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report)
-    observer?.observe(element)
-    return () => { observer?.disconnect(); onSpace(0) }
-  }, [active, hasFailure, onSpace])
+  useBelowRowSpace(stripRef, active, onSpace)
 
   if (!active) return null
 

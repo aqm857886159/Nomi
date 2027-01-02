@@ -28,6 +28,7 @@ import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
 import { nodeSelectedModelAddress } from '../controls/parameterControlModel'
 import { NODE_BELOW_ROW_GAP } from '../nodeSizing'
+import { useBelowRowSpace } from '../useNodeMediaMeasurement'
 import { useNodeOutsideRowsHidden } from '../nodeOutsideRows'
 
 type NodeSampleRowProps = {
@@ -91,15 +92,7 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   const onSampleRow = (node.meta?.archetype as { id?: unknown } | undefined)?.id === sample.archetype.id
   const rowRef = React.useRef<HTMLDivElement>(null)
 
-  React.useLayoutEffect(() => {
-    const element = rowRef.current
-    if (!onSpace || !element) return
-    const report = () => onSpace(NODE_BELOW_ROW_GAP + element.offsetHeight)
-    report()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report)
-    observer?.observe(element)
-    return () => { observer?.disconnect(); onSpace(0) }
-  }, [onSpace])
+  useBelowRowSpace(rowRef, true, onSpace)
 
   const state = run?.phase === 'active' ? 'final-active' : expired ? 'expired' : run?.phase === 'failed' ? 'final-failed' : 'ready'
   return (
