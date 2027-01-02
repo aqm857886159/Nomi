@@ -86,6 +86,12 @@ export type NomiSkeletonProps = Omit<SkeletonProps, 'animate' | 'visible'> & {
 }
 
 /**
+ * 骨架屏表面色统一走设计系统 `--nomi-ink-10`（浅/深色自动翻转，不落回 Mantine 的 `gray-3` / `dark-4`），
+ * 底层 `::before` 设为透明，避免用 `--mantine-color-body` 盖住卡片自身底色。
+ */
+const NOMI_SKELETON_SURFACE_CLASS = 'data-[visible]:before:bg-transparent data-[visible]:after:bg-nomi-ink-10'
+
+/**
  * 内容骨架屏(pending 规范 #3):列表/面板数据 async 加载期的占位,替代「空白色块 /
  * return null / 空态文字」。底层走 Mantine `Skeleton`,系统开启「减弱动态效果」时不闪。
  */
@@ -112,7 +118,7 @@ export function NomiSkeleton({
         {...a11yProps}
         animate={animate}
         radius={radius}
-        className={cn('h-4 w-full rounded-nomi-sm', className)}
+        className={cn('h-4 w-full rounded-nomi-sm', NOMI_SKELETON_SURFACE_CLASS, className)}
       />
     )
   }
@@ -127,6 +133,7 @@ export function NomiSkeleton({
           radius={radius}
           className={cn(
             'h-4 rounded-nomi-sm',
+            NOMI_SKELETON_SURFACE_CLASS,
             // 多行时末行短一截,更像真实文本块
             index === lines - 1 ? 'w-3/5' : 'w-full',
             className,

@@ -55,9 +55,9 @@ afterEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 
-function renderInHost(element: React.ReactElement): void {
+function renderInHost(element: React.ReactElement, colorScheme: 'light' | 'dark' = 'light'): void {
   act(() => {
-    root.render(<NomiPreviewHost>{element}</NomiPreviewHost>)
+    root.render(<NomiPreviewHost colorScheme={colorScheme}>{element}</NomiPreviewHost>)
   })
 }
 
@@ -101,6 +101,28 @@ function ArtifactSlotsHarness({ node }: { node: GenerationCanvasNode }) {
 }
 
 describe('NomiSkeleton (Mantine Skeleton) 与全部 9 处骨架屏减弱动态效果', () => {
+  it('NomiSkeleton 浅色与深色都走 --nomi-ink-10，且 ::before 透明不盖卡片底色（改回 Mantine 默认色会红）', () => {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      for (const element of [<NomiSkeleton key="single" />, <NomiSkeleton key="multi" lines={2} />]) {
+        renderInHost(element, colorScheme)
+        const skeletons = [...host.querySelectorAll<HTMLElement>('.mantine-Skeleton-root')]
+        expect(skeletons.length, `colorScheme=${colorScheme}`).toBeGreaterThanOrEqual(1)
+        for (const el of skeletons) {
+          expect(el.getAttribute('data-visible'), `colorScheme=${colorScheme}`).toBe('true')
+          const classes = el.className.split(/\s+/)
+          expect(
+            classes.some((cls) => /(?:^|:)after:bg-nomi-ink-10$/.test(cls)),
+            `colorScheme=${colorScheme}: 骨架屏 ::after 必须走 --nomi-ink-10，不能落回 Mantine gray-3 / dark-4`,
+          ).toBe(true)
+          expect(
+            classes.some((cls) => /(?:^|:)before:bg-transparent$/.test(cls)),
+            `colorScheme=${colorScheme}: 骨架屏 ::before 必须透明，不能拿 --mantine-color-body 盖住卡片底色`,
+          ).toBe(true)
+        }
+      }
+    }
+  })
+
   it('NomiSkeleton 单行与多行都走 Mantine Skeleton，且随 prefers-reduced-motion 开关停闪', () => {
     renderInHost(<NomiSkeleton />)
     assertMantineSkeletonReducedMotion(host, 1)
