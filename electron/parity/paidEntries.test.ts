@@ -137,7 +137,7 @@ beforeAll(async () => {
     if (typeof init.body === "string" && String(init.method).toUpperCase() === "POST") received.push(JSON.parse(init.body));
     if (url.startsWith(upstream.baseURL)) return realFetch(input as string, init);
     if (url === "https://up.test/result.png") return new Response(new Uint8Array(picture("result")), { status: 200, headers: { "content-type": "image/png" } });
-    if (String(init.method ?? "GET").toUpperCase() === "GET") return json({ code: 200, data: { id: "entry-task", status: "completed", result: { images: [{ url: ["https://up.test/result.png"] }] } } });
+    if (String(init.method ?? "GET").toUpperCase() === "GET") return json({ code: 200, data: { id: "entry-task", status: "completed", result: { images: [{ url: ["https://up.test/result.png"] }], videos: [{ url: ["https://up.test/result.mp4"] }] } } });
     return json({ code: 200, prompt_id: "entry-task", data: [{ task_id: "entry-task", status: "completed" }] });
   });
 });
@@ -312,14 +312,15 @@ async function removeUnresolvable(): Promise<Got> {
 
 let trials = 0;
 /** 一个模型只给试一次（再叫是看上一次的结果），所以每行换一个模型。 */
-async function trial(modelKey: string, references: string[]): Promise<Got> {
+async function trial(modelKey: string, references: string[], taskKind = "image_edit", key = "referenceImages"): Promise<Got> {
   const { sent } = await vendorGot(async () => {
     const result = await tryModel({ runTask, fetchTaskResult, approvalPolicy: () => ({ mode: "direct" }) } as Parameters<typeof tryModel>[0], {
-      vendorKey: "apimart", modelKey, taskKind: "image_edit", prompt: `trial ${++trials}`, params: { referenceImages: references },
+      vendorKey: "apimart", modelKey, taskKind, prompt: `trial ${++trials}`,
+      params: { [key]: key === "image_with_roles" ? references.map(url => ({ url, role: "reference_image" })) : references },
     });
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
   });
-  return { shown: nodded(), sent };
+  return { shown: nodded([key]), sent };
 }
 
 /** 连接自检：和自检那一步同样的三件（样图构造、开单、runTask），没走会话界面。 */
@@ -438,6 +439,8 @@ const ENTRIES: ReadonlyArray<{ entry: string; run: () => Promise<Got>; got: Got 
     run: async () => { const saved = await save("again"); return trial("gemini-3-pro-image-preview", [saved.url, viewOf(saved)]); } },
   { entry: "试模型：原图和旁边的小图并排", got: { shown: 1, sent: ["beside"] },
     run: async () => { const saved = await save("beside"); return trial("doubao-seedream-4.5", [sideThumbnail(saved), saved.url]); } },
+  { entry: "试模型：角色清单里同一张图写了两种地址", got: { shown: 1, sent: ["roles"] },
+    run: async () => { const saved = await save("roles"); return trial("doubao-seedance-2.0", [saved.url, viewOf(saved)], "image_to_video", "image_with_roles"); } },
   { entry: "连接自检（样图是内联字节，没有清单可喂）", got: { shown: 2, sent: ["fixture-1", "fixture-2"] }, run: selfCheck },
   { entry: "画布点发送：清单里原图和缩小视图并排，原图那张卡又连着线", got: { shown: 1, sent: ["wired"] },
     run: async () => {

@@ -61,18 +61,18 @@ export function resolvePaidReferenceOriginals(
   function mapSlot(value: unknown, exact = false): unknown {
     if (isReferenceUrl(value) || (exact && typeof value === "string" && value.trim())) return resolve(value);
     if (Array.isArray(value)) {
-      // 同一个地址写两次是他按位置排的（A/B/A），照发；两个不同地址换成了同一张原图，就是一张发两遍。
+      // 同一项写两次是他按位置排的（A/B/A），照发；写法不同的两项换成了一模一样的一项（同一张图、同一个用途），
+      // 就是一张发两遍。角色清单里的项按整项比，首帧和尾帧用同一张图是两个用途。
       const givenAs = new Map<string, string>();
+      const written = (item: unknown): string => typeof item === "string" ? item.trim() : JSON.stringify(item);
       return value.flatMap(item => {
         const mapped = mapSlot(item, exact);
-        if (typeof item === "string" && typeof mapped === "string") {
-          const given = item.trim(), prior = givenAs.get(mapped);
-          if (prior !== undefined && prior !== given) {
-            if (beforeQuote) return [];
-            throw requoteRequired();
-          }
-          givenAs.set(mapped, given);
+        const sent = written(mapped), given = written(item), prior = givenAs.get(sent);
+        if (prior !== undefined && prior !== given) {
+          if (beforeQuote) return [];
+          throw requoteRequired();
         }
+        givenAs.set(sent, given);
         return [mapped];
       });
     }

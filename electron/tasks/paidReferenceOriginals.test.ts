@@ -54,12 +54,12 @@ it("sends originals, keeps web addresses as given, and refuses only a local prev
   const webPictures = ["https://example.com/unregistered.png", "https://example.com/product.preview.jpg"];
   const capture = installFetchCapture();
   const admitted = vi.fn();
-  const send = (referenceImages: string[]) => runTask(...approvedSend({
+  const send = (referenceImages: string[], more: Record<string, unknown> = {}) => runTask(...approvedSend({
     vendor: "apimart",
     request: {
       kind: "image_edit",
       prompt: "Update the sky",
-      extras: { projectId, modelKey: "seedream-5-5", referenceImages, activeAssetUrls: referenceImages },
+      extras: { projectId, modelKey: "seedream-5-5", referenceImages, activeAssetUrls: referenceImages, ...more },
     },
   }, admitted));
   try {
@@ -72,11 +72,16 @@ it("sends originals, keeps web addresses as given, and refuses only a local prev
     for (const urls of [[source.data.url, originalAddress], [beside, source.data.url]]) {
       expect(String(await send(urls).then(() => "sent", error => error))).toContain("generation_requote_required");
     }
+    // The same for a role list: one picture under one role written with two addresses.
+    const roles = [source.data.url, originalAddress].map(url => ({ url, role: "first_frame" }));
+    expect(String(await send([webPictures[0]], { image_with_roles: roles }).then(() => "sent", error => error))).toContain("generation_requote_required");
     expect(admitted).not.toHaveBeenCalled();
     expect(capture.calls).toEqual([]);
     // The local preview goes out as the original beside it; addresses from the web are already originals.
     // Older projects kept the derived file in a .preview folder under the original's own name.
-    await send([source.data.url.replace(/([^/]+)\.png$/, ".preview/$1.webp"), ...webPictures]);
+    // One picture as first and as last frame is two uses, so it still goes.
+    const frames = [{ url: source.data.url, role: "first_frame" }, { url: originalAddress, role: "last_frame" }];
+    await send([source.data.url.replace(/([^/]+)\.png$/, ".preview/$1.webp"), ...webPictures], { image_with_roles: frames });
     const [order] = capture.calls.filter(call => call.method === "POST" && call.url.includes("/images/generations"));
     expect(order.body).toMatchObject({ image_urls: [originalAddress, ...webPictures] });
   } finally {
