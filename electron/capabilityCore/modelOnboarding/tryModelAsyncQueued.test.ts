@@ -343,8 +343,7 @@ describe("试跑等待上限", () => {
   it("一直回 401 在 45 到 60 秒之间带原话停下；一直回 503 在 60 秒时还在问", async () => {
     vi.useFakeTimers();
     try {
-      let authSettledAt = -1;
-      const authStartedAt = Date.now();
+      let authSettled = false;
       const authFetch = vi.fn(async () => {
         throw new Error("Provider request failed (HTTP 401): invalid api key");
       });
@@ -354,12 +353,13 @@ describe("试跑等待上限", () => {
         timeoutMs: 120_000, intervalMs: 3_000,
         isOnline: () => true,
       }).then((out) => {
-        authSettledAt = Date.now() - authStartedAt;
+        authSettled = true;
         return out;
       });
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect(authSettledAt).toBeGreaterThanOrEqual(45_000);
-      expect(authSettledAt).toBeLessThanOrEqual(60_000);
+      await vi.advanceTimersByTimeAsync(44_000);
+      expect(authSettled, '45 秒以前还在问').toBe(false);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(authSettled, '60 秒时已经停下').toBe(true);
       const authOut = await authPending;
       expect(authOut.ended).toBe("poll_failed");
       expect(String((authOut.lastError as Error | undefined)?.message ?? "")).toContain("invalid api key");

@@ -5,7 +5,7 @@
 // provider 时，要按同一张表给 Agent 的失败编码（laneModelProvider → runtimeVendorError.modelCallFailure），
 // 一拖进 vendorHttp 就把整个运行时编进岛里，岛编译当场红（logging/diskSafeFailure.ts 早先就为同一个原因抄过一份类别表）。
 // vendorHttp 照旧把这几个名字转出去，已有的 import 不用改；会被编进岛里的轻模块直接从这里引。
-import { PARAMETER_REJECTION_CODES } from "./observability/errorTaxonomyDomains";
+import { BUSY_ERROR_CODES, PARAMETER_REJECTION_CODES } from "./observability/errorTaxonomyDomains";
 
 /**
  * 供应商对这次提交的**回复**。执行器只在**真的收到了响应**之后才把它挂到错误上（两台发动机各一处：
@@ -212,23 +212,6 @@ export function parseRetryAfterMs(
   }
   return undefined;
 }
-
-const BUSY_ERROR_CODES: ReadonlySet<string> = new Set([
-  "1002", // 秘塔 / MiniMax 并发或频率超限
-  "rate_limit_exceeded",
-  "rate_limit_error",
-  "rate_limit",
-  "too_many_requests",
-  "slow_down",
-  "throttling",
-  "throttled",
-  "throttling_exception",
-  "concurrency_limit_exceeded",
-  "concurrent_limit_exceeded",
-  "too_many_concurrent_requests",
-  "max_concurrency_exceeded",
-  "concurrent_requests_exceeded",
-]);
 
 /** Only positive evidence of capacity or rate-limit rejection can authorize another paid dispatch. */
 export function providerConcurrencyBusy(

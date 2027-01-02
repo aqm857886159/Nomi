@@ -35,6 +35,24 @@ export const PARAMETER_REJECTION_CODES = [
   'string_above_max_length',
 ] as const
 
+/** 供应商说「现在太忙、等一等」的错误码：免费接着问，不算失败。认码只在这里加。 */
+export const BUSY_ERROR_CODES: ReadonlySet<string> = new Set([
+  '1002', // 秘塔 / MiniMax 并发或频率超限
+  'rate_limit_exceeded',
+  'rate_limit_error',
+  'rate_limit',
+  'too_many_requests',
+  'slow_down',
+  'throttling',
+  'throttled',
+  'throttling_exception',
+  'concurrency_limit_exceeded',
+  'concurrent_limit_exceeded',
+  'too_many_concurrent_requests',
+  'max_concurrency_exceeded',
+  'concurrent_requests_exceeded',
+])
+
 /**
  * 服务商原话放哪：`details` = 只在折叠的「技术详情」里（默认，2026-12-07 Slice 3）；`body` = 卡片正文里标明
  * 「服务商原话」露出来。只有服务商回了 4xx、我们又说不出比它更准的原因的两类用 `body`（2026-12-16 部分撤回

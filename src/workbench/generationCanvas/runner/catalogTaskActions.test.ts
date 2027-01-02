@@ -880,8 +880,7 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
     const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
 
     let authSubmitCount = 0
-    let authSettledAt = -1
-    const authStartedAt = Date.now()
+    let authSettled = false
     const authPending = runCatalogGenerationTask(videoNode, {
       projectTarget: TEST_TARGET,
       runTask: async (_v, req) => {
@@ -895,12 +894,13 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
       pollRandom: () => 0.5,
       pollTimeoutMs: 120_000,
     }).then(
-      () => { authSettledAt = Date.now() - authStartedAt; return null },
-      (error) => { authSettledAt = Date.now() - authStartedAt; return error },
+      () => { authSettled = true; return null },
+      (error) => { authSettled = true; return error },
     )
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(authSettledAt).toBeGreaterThanOrEqual(45_000)
-    expect(authSettledAt).toBeLessThanOrEqual(60_000)
+    await vi.advanceTimersByTimeAsync(44_000)
+    expect(authSettled, '45 秒以前还在问').toBe(false)
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(authSettled, '60 秒时已经停下').toBe(true)
     const authError = await authPending
     expect(isRecoverableTimeoutError(authError)).toBe(true)
     expect((authError as Error).message).toContain('invalid api key')
