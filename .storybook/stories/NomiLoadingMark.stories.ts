@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { NomiLoadingMark } from '../../src/design/identity'
+import { NomiLoadingMark } from '../../src/design/loadingMark'
 
 const meta = {
   component: NomiLoadingMark,

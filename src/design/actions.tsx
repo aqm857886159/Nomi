@@ -4,7 +4,7 @@ import { type JSX, forwardRef, type ButtonHTMLAttributes, type ComponentPropsWit
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
 import { TEXT_BUTTON_PRESS } from './motion'
-import { NomiLoadingMark } from './identity'
+import { NomiLoadingMark } from './loadingMark'
 import { ICON_TIER_CHEVRON_CLASS, ICON_TIER_CLASSES, type IconTier } from './iconTiers'
 import { WORKBENCH_BUTTON_PRIMARY_CLASS } from './tokens'
 

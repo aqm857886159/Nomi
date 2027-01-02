@@ -1,6 +1,6 @@
 import brandFigureBodyUrl from './assets/brand-figure-body.webp'
 import { resolveBrandFigureSize, type NomiAgentPose, type NomiFigurePlace } from './brandPlaces.mjs'
-import { type JSX, type CSSProperties, type HTMLAttributes } from 'react'
+import { type JSX, type HTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
 
@@ -13,14 +13,6 @@ type NomiBrandProps = {
 type NomiLogoMarkProps = {
   size?: number
   className?: string
-}
-
-type NomiLoadingMarkProps = {
-  size?: number
-  className?: string
-  label?: string
-  /** 旁边已有文字说明加载态时传 true：只作视觉装饰（aria-hidden，不带 role="status" 与无障碍名），避免读屏重复念「加载中」。 */
-  decorative?: boolean
 }
 
 type NomiStepperProps = {
@@ -217,26 +209,6 @@ export function NomiAgentFigure({ place, pose = 'idle', facing = 'right', classN
           <circle cx="8" cy="12" r="1.35" fill="var(--nomi-paper)" />
         </svg>
       ) : null}
-    </span>
-  )
-}
-
-export function NomiLoadingMark({ size = 18, className, label, decorative = false }: NomiLoadingMarkProps): JSX.Element {
-  const { t } = useTranslation()
-  const a11yProps = decorative
-    ? { 'aria-hidden': true as const }
-    : { 'aria-label': label ?? t('common.loading'), role: 'status' as const, 'aria-busy': true as const }
-  return (
-    <span
-      className={cn(
-        'nomi-loading-mark',
-        'inline-grid place-items-center flex-none leading-none animate-spin motion-reduce:animate-none',
-        className,
-      )}
-      {...a11yProps}
-      style={{ '--nomi-loading-size': `${size}px`, width: `${size}px`, height: `${size}px` } as CSSProperties}
-    >
-      <NomiLogoMark size={size} className={cn('nomi-loading-mark__logo', 'block')} />
     </span>
   )
 }
