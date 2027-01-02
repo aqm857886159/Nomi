@@ -220,7 +220,6 @@ describe('NomiLoadingMark 读屏与 decorative 语义（旁边有字只念一次
       <NomiPreviewHost locale="en">
         <V4SpendBar
           data={{
-            id: 'slot-1',
             kind: 'spend',
             title: 'Batch render',
             params: [],
@@ -238,7 +237,6 @@ describe('NomiLoadingMark 读屏与 decorative 语义（旁边有字只念一次
       <NomiPreviewHost locale="en">
         <V4SpendBar
           data={{
-            id: 'slot-2',
             kind: 'spend',
             title: '',
             params: [],
@@ -289,7 +287,7 @@ describe('NomiLoadingMark 读屏与 decorative 语义（旁边有字只念一次
       act(() => {
         root.render(
           <NomiPreviewHost locale="en">
-            <TimelineGenerationFeedback text="Synthesizing frame" width={200} height={36} top={0} left={0} />
+            <TimelineGenerationFeedback text="Synthesizing frame" percent={undefined} width={200} height={36} top={0} left={0} />
           </NomiPreviewHost>,
         )
       })

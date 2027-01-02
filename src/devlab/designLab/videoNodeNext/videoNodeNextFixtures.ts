@@ -28,3 +28,10 @@ export const PORTRAIT_STILLS = {
   still3: firstFilmRuntimeUrl(FIRST_FILM_STILLS.shots[2]),
   ending: firstFilmRuntimeUrl(FIRST_FILM_STILLS.ending),
 } as const
+
+export type EditSegment = { start: number; end: number }
+export type EditOutput = EditSegment & { id: number; type: 'image' | 'video'; image: string }
+export const EDIT_SEGMENTS: EditSegment[] = [{ start: 0, end: 1.3 }, { start: 1.3, end: 3.1 }, { start: 3.1, end: 5 }]
+export const thumbAtSeconds = (seconds: number): string => THUMBS[Math.min(7, Math.floor(seconds / 5 * 8))] ?? THUMBS[0]!
+export const seedEditOutputs = (segments: EditSegment[], type: EditOutput['type']): EditOutput[] =>
+  segments.map((segment, id) => ({ ...segment, id, type, image: thumbAtSeconds(segment.start) }))

@@ -13,17 +13,12 @@ import { holdDesignLabReady } from '../labReadyHold'
 import { LabStage, NextVideoToolbar, useLocaleHold, useSeededSource, videoSourceNode } from './videoNodeNextToolbarKit'
 import { COPY, type VnLocale } from './videoNodeNextCopy'
 import { EditFilmstrip } from './videoEditFilmstrip'
-import { VIDEO, THUMBS } from './videoNodeNextFixtures'
+import { EDIT_SEGMENTS as SEGMENTS, seedEditOutputs as seed, thumbAtSeconds as thumb, THUMBS, VIDEO, type EditOutput as Output, type EditSegment as Segment } from './videoNodeNextFixtures'
 
 const INK = 'text-nomi-media-ink hover:text-nomi-media-ink hover:bg-nomi-media-ink/20 shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-media-ink'
-const SEGMENTS = [{ start: 0, end: 1.3 }, { start: 1.3, end: 3.1 }, { start: 3.1, end: 5 }]
-type Segment = { start: number; end: number }
-type Output = Segment & { id: number; type: 'image' | 'video'; image: string }
 type Phase = 'idle' | 'analyzing' | 'review' | 'running' | 'error' | 'empty' | 'partial' | 'unavailable'
 type EditInitial = 'capture' | 'capture-done' | 'capture-error' | 'open' | 'selected' | 'preview' | 'done' | 'running' | 'error' | 'analyzing' | 'review' | 'split-done' | 'empty' | 'partial' | 'unavailable' | 'loading' | 'capped'
 type Props = { locale: VnLocale; initial?: EditInitial; mode?: 'image' | 'video'; narrow?: boolean; zoom?: number }
-const thumb = (seconds: number): string => THUMBS[Math.min(7, Math.floor(seconds / 5 * 8))] ?? THUMBS[0]!
-const seed = (segments: Segment[], type: Output['type']): Output[] => segments.map((segment, id) => ({ ...segment, id, type, image: thumb(segment.start) }))
 
 export function VideoEditStage({ locale, initial = 'open', mode: initialMode = 'video', narrow = false, zoom = 1 }: Props): React.JSX.Element {
   const zh = locale === 'zh-CN'
