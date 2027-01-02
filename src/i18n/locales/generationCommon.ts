@@ -365,6 +365,12 @@ export const zhGenerationCommon = {
     },
     minimapAria: '画布缩略导航',
   },
+  queueJump: {
+    shot: '先生成这镜',
+    card: '先生成这张',
+    hint: '排队中，点一下排到最前，不会多发一次',
+    aria: '{{label}}。{{hint}}',
+  },
   observability: {
     // 错误卡的动作按钮。main = 当主按钮时的说法，alt = 降为次要小字时的说法。
     action: {
@@ -536,12 +542,18 @@ export const zhGenerationCommon = {
       },
       submissionUnknown: {
         reason: '上一次没等到结果，可能扣费',
+        reason_noTaskId: '供应商收了单，但没给单号，可能已扣费',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
       modelNotPublished: { reason: '这个模型还没发布', hint: '到模型接入把 {{subject}} 发布，再生成。' },
       modelDisabled: { reason: '{{subject}} 已停用', reason_removed: '{{subject}} 已删除', reason_removedProvider: '原来的服务商已删除', hint: '到模型接入把它打开，再生成。', hint_removed: '换一个模型，再生成。', hint_removedProvider: '换一个模型，再生成。' },
       modelPaused: { reason: '{{subject}} 暂时停用', hint: '换一个能接着做，这一次没有发出去。' },
+      unfitModel: {
+        reason: '{{subject}} 做不了这一步', reason_vision: '{{subject}} 看不了图', reason_transcribe: '{{subject}} 听不了对白', reason_noVision: '还没有能读图的模型', reason_noTranscribe: '还没有能转写对白的模型',
+        hint: '换一个模型，再试一次。', hint_vision: '在拆解表下面换一个能读图的，再拆一次。', hint_transcribe: '在拆解表下面换一个能转写的，再拆一次。', hint_noVision: '到模型接入打开一个，再拆一次。', hint_noTranscribe: '到模型接入打开一个，再拆一次。',
+      },
+      priceChanged: { reason: '报价变了，先停在这里', hint: '后面的没有再发。再点一次接着来：已经读到的不会重读，剩下的按新报价来。' },
       requestHeaderInvalid: { reason: '密钥或请求头里有发不出去的字符', hint: '到模型接入检查密钥和请求头，改掉中文或全角字符。' },
       connectorInvalid: { reason: '这条接入的配置不完整', hint: '到模型接入补齐地址和请求写法，再生成。' },
       referenceLimitExceeded: {
@@ -991,7 +1003,16 @@ export const zhGenerationCommon = {
     generationParameters: '生成参数',
     parameters: '参数',
     panel: '生成参数面板',
-    dropdownFallback: '{{from}} 已不可选，本次使用 {{to}}。',
+    dropdownFallback: '{{from}} 已不可选，本次可用 {{to}}。',
+    adjustBeforeSend: '{{from}} 已不可选。请先改为 {{to}}，或另选一档，再生成。',
+    chooseBeforeSend: '这个选项已不可用。请重新选择后再生成。',
+    originalNeedsVideo: '要保留原声，请添加参考视频。也可以选择「自动」生成新声音。',
+    durationLimit: '{{resolution}} 最长 {{to}} 秒，原来是 {{from}} 秒。',
+    durationReduced: '{{resolution}} 最长 {{to}} 秒，已将 {{from}} 秒调为 {{to}} 秒。',
+    unavailableValue: '{{label}}的原值 {{from}} 已不可用。',
+    adjustedValue: '{{label}}已从 {{from}} 调为 {{to}}。',
+    secondsValue: '{{value}} 秒',
+    useValue: '改为 {{value}}',
     // 底栏「高级设置」：五类不常改的参数（种子、水印、输出格式、提交前内容审核、返回尾帧）住这里（2026-11-14 用户定稿）。
     advanced: '高级设置',
     // 名字旁 ⓘ 的说明：它是干什么的 + 什么时候会想动它（只给光看名字不知道干什么的那几个）。
@@ -1288,16 +1309,15 @@ export const zhGenerationCommon = {
       catalogPartialSelection: '参数还没选全，按已选的参数估。',
       // 键上那一句：数带单位，前面写「约 / 最多 / 至少」（12-27 起不画硬币）。
       amount: { credits: '{{value}} 积分', about: '约 {{amount}}', atMost: '最多 {{amount}}', atLeast: '至少 {{amount}}' },
-      creditsPill: '{{value}} 点',
-      creditsEstimate: '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。',
-      creditsOutputEstimate: '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。',
-      creditsUpperBound: '最多约 {{value}} 点。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
+      creditsEstimate: '这次约 {{amount}}。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。',
+      creditsOutputEstimate: '仅输出约 {{amount}} · 实际按 token 结算，出完按{{vendor}}实际扣费记。',
+      creditsUpperBound: '最多约 {{amount}}。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。',
       // 「最多」按哪个上限估（契约 UpperBoundBasis 一种一条）：{{bound}} 估的依据、{{settle}} 实际按什么结算。
       upperBoundBasis: {
         layers: { bound: '层数上限', settle: '拆出的层数' },
         autoDuration: { bound: '自动时长的最长 {{seconds}} 秒', settle: '模型选的时长' },
       },
-      creditsLowerBound: '至少约 {{value}} 点。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。',
+      creditsLowerBound: '至少约 {{amount}}。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。',
       creditsUsdConversion: '按换算口径（{{date}}）约 {{usd}}。',
       vendorFallback: '当前供应商',
       durationDouble: '超过 {{after}} 秒整条按双倍计。',
@@ -1820,7 +1840,6 @@ export const zhGenerationCommon = {
     saveWorkflow: '保存为流程',
     shortSaveWorkflow: '存流程',
     shortGroup: '编组',
-    askNomi: '交给助手',
     defaultWorkflowName_one: '流程 · {{count}} 个节点',
     defaultWorkflowName_other: '流程 · {{count}} 个节点',
     workflowSaved: '已保存流程「{{name}}」',
@@ -2182,7 +2201,8 @@ export const zhGenerationCommon = {
   error: {
     surface: {
       playback: { reason: '这段素材播放不了。', hint: '请确认原素材还能打开，再回到时间轴播放。' },
-      shotTable: { reason: '镜头表没有生成。', hint: '请检查源素材，再重新拆解。' },
+      shotTable: { reason: '这次没拆成。', hint: '请检查源素材，再重新拆解。' },
+      shotTableDialogue: { reason: '画面拆好了，对白没取到。', hint: '在拆解表下面换一个转写模型，再拆一次。已经读到的镜不会重读。' },
       rewrite: { reason: '这次没有得到可用的改写结果。', hint: '可以修改要求后再试一次。' },
     },
     /** 任务报成功但产物是空的：按类型说清缺的是哪一样，别让用户对着「失败」猜。 */
@@ -2627,6 +2647,12 @@ export const enGenerationCommon = {
     },
     minimapAria: 'Canvas minimap navigation',
   },
+  queueJump: {
+    shot: 'Generate this shot first',
+    card: 'Generate this one first',
+    hint: 'Queued. Click to move it to the front. It will not be sent twice',
+    aria: '{{label}}. {{hint}}',
+  },
   observability: {
     action: {
       reconcile: { main: 'View task', alt: 'View in task center first' },
@@ -2796,12 +2822,18 @@ export const enGenerationCommon = {
       },
       submissionUnknown: {
         reason: 'No reply. You may have been charged.',
+        reason_noTaskId: 'The provider accepted this but gave no job ID. You may have been charged.',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
       modelNotPublished: { reason: 'This model is not published', hint: 'Publish {{subject}} in model access, then generate.' },
       modelDisabled: { reason: '{{subject}} is turned off', reason_removed: '{{subject}} was removed', reason_removedProvider: 'Its provider was removed', hint: 'Turn it on in model access, then generate.', hint_removed: 'Choose another model, then generate.', hint_removedProvider: 'Choose another model, then generate.' },
       modelPaused: { reason: '{{subject}} is paused for now', hint: 'Pick another model to keep going. This one was not sent.' },
+      unfitModel: {
+        reason: '{{subject}} can’t do this step', reason_vision: '{{subject}} can’t read images', reason_transcribe: '{{subject}} can’t transcribe speech', reason_noVision: 'No model can read images yet', reason_noTranscribe: 'No model can transcribe speech yet',
+        hint: 'Choose another model, then try again.', hint_vision: 'Pick one that can below the breakdown table, then run it again.', hint_transcribe: 'Pick one that can below the breakdown table, then run it again.', hint_noVision: 'Turn one on in model access, then run it again.', hint_noTranscribe: 'Turn one on in model access, then run it again.',
+      },
+      priceChanged: { reason: 'The estimate changed, so this stopped', hint: 'Nothing further was sent. Run it again to continue: what was already read is kept, and the rest uses the new estimate.' },
       requestHeaderInvalid: { reason: 'Bad characters in key or headers', hint: 'Check the key and headers in model access and remove non-ASCII characters.' },
       connectorInvalid: { reason: 'This connection is incomplete', hint: 'Complete its address and request format in model access, then generate.' },
       referenceLimitExceeded: {
@@ -3227,7 +3259,16 @@ export const enGenerationCommon = {
     generationParameters: 'Generation parameters',
     parameters: 'Parameters',
     panel: 'Generation parameters panel',
-    dropdownFallback: '{{from}} is unavailable. This generation uses {{to}}.',
+    dropdownFallback: '{{from}} is unavailable. You can use {{to}}.',
+    adjustBeforeSend: '{{from}} is unavailable. Choose {{to}} or another available value before generating.',
+    chooseBeforeSend: 'This option is unavailable. Choose another value before generating.',
+    originalNeedsVideo: 'Add a reference video to keep its audio, or choose Auto to generate new audio.',
+    durationLimit: '{{resolution}} allows up to {{to}} s. You saved {{from}} s.',
+    durationReduced: 'Shortened from {{from}} s to {{to}} s, the {{resolution}} limit.',
+    unavailableValue: '{{label}} can no longer be set to {{from}}.',
+    adjustedValue: '{{label}} changed from {{from}} to {{to}}.',
+    secondsValue: '{{value}} s',
+    useValue: 'Use {{value}}',
     advanced: 'Advanced settings',
     help: {
       seed: 'The same seed with the same prompt and settings gives nearly the same result. Fill it in to make small changes to a version you like; leave it empty for a random result each time.',
@@ -3503,15 +3544,14 @@ export const enGenerationCommon = {
       catalogEstimate: 'About {{value}} credits this time, from the price you set in the model catalog. Recorded at the actual charge once done.',
       catalogPartialSelection: 'Not every option is chosen yet; estimated from the ones you picked.',
       amount: { credits: '{{value}} credits', about: 'about {{amount}}', atMost: 'up to {{amount}}', atLeast: 'at least {{amount}}' },
-      creditsPill: '{{value}} credits',
-      creditsEstimate: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.',
-      creditsOutputEstimate: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.',
-      creditsUpperBound: 'At most about {{value}} credits. Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.',
+      creditsEstimate: 'About {{amount}} this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.',
+      creditsOutputEstimate: 'Output estimate {{amount}} · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.',
+      creditsUpperBound: 'At most about {{amount}}. Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.',
       upperBoundBasis: {
         layers: { bound: 'the layer limit', settle: 'the layers actually split out' },
         autoDuration: { bound: 'the longest {{seconds}} s of auto duration', settle: 'the duration the model picks' },
       },
-      creditsLowerBound: 'At least about {{value}} credits. The price list covers the output only; reference media are billed on top. Recorded at the actual {{vendor}} charge once done.',
+      creditsLowerBound: 'At least about {{amount}}. The price list covers the output only; reference media are billed on top. Recorded at the actual {{vendor}} charge once done.',
       creditsUsdConversion: 'About {{usd}} at the {{date}} conversion rate.',
       vendorFallback: 'the vendor',
       durationDouble: 'Clips over {{after}} s are billed at 2× for the entire clip.',
@@ -4029,7 +4069,6 @@ export const enGenerationCommon = {
     saveWorkflow: 'Save as workflow',
     shortSaveWorkflow: 'Save flow',
     shortGroup: 'Group',
-    askNomi: 'Ask Nomi',
     defaultWorkflowName_one: 'Workflow · 1 node',
     defaultWorkflowName_other: 'Workflow · {{count}} nodes',
     workflowSaved: 'Saved workflow “{{name}}”',
@@ -4392,7 +4431,8 @@ export const enGenerationCommon = {
   error: {
     surface: {
       playback: { reason: 'This clip could not be played.', hint: 'Check that the source file opens, then play it again in the timeline.' },
-      shotTable: { reason: 'The shot table could not be created.', hint: 'Check the source clip, then run the breakdown again.' },
+      shotTable: { reason: 'This breakdown did not finish.', hint: 'Check the source clip, then run the breakdown again.' },
+      shotTableDialogue: { reason: 'The shots are ready, but the dialogue is missing.', hint: 'Pick another transcription model below the breakdown table, then run it again. Shots already read are kept.' },
       rewrite: { reason: 'The rewrite did not produce a usable result.', hint: 'Try changing the instructions and running the edit again.' },
     },
     noText: 'The model task finished but returned no text content',

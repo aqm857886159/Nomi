@@ -18,7 +18,8 @@ const anchorRow = stripComments(read('src/workbench/creation/storyboard/anchorZo
  */
 describe('行内「生成」有忙态，而且忙态就是闸', () => {
   it('忙态由行状态派生，不在按钮里自己记一份', () => {
-    expect(row).toContain("generating={props.actionBusy || exec?.status === 'generating'}")
+    expect(row).toContain("const generating = props.actionBusy || exec?.status === 'generating'")
+    expect(row).toContain('generating={generating}')
     expect(composer).toContain('generating = false')
   })
 
@@ -32,7 +33,7 @@ describe('行内「生成」有忙态，而且忙态就是闸', () => {
     expect(sendButton).toContain('aria-disabled={busy || undefined}')
     expect(sendButton).toContain('aria-busy={busy}')
     expect(sendButton).toContain('animate-spin')
-    expect(sendButton).toContain("busy ? t('storyboardEditor.frame.generating') : label")
+    expect(sendButton).toContain("busy ? busyLabel ?? t('storyboardEditor.frame.generating') : label")
   })
 
 })

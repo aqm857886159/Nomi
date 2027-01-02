@@ -12,6 +12,8 @@ type PreviewMediaState = {
   playheadFrame: number
   volume: number
   muted: boolean
+  /** 淡入淡出实时跟帧来源：主预览跟全局 store，独立播放头（如剪辑节点）直接跟 prop。 */
+  livePlayheadSource?: 'store' | 'prop'
 }
 
 type HostProps<Tag extends 'video' | 'audio'> = PreviewMediaState &
@@ -23,7 +25,7 @@ type HostProps<Tag extends 'video' | 'audio'> = PreviewMediaState &
 
 function usePreviewMediaAudio(
   ref: React.RefObject<HTMLMediaElement | null>,
-  { clip, src, stageRole, playing, playheadFrame, volume, muted }: PreviewMediaState,
+  { clip, src, stageRole, playing, playheadFrame, volume, muted, livePlayheadSource = 'store' }: PreviewMediaState,
 ): void {
   // 元素随宿主挂卸，切源和切换角色都保留原连接。
   const attachment = React.useRef<ReturnType<typeof attachPreviewMediaAudio>>(null)
@@ -36,7 +38,8 @@ function usePreviewMediaAudio(
     const media = ref.current
     if (!media) return
     attachment.current ??= attachPreviewMediaAudio(media, stageRole)
-    const live = playing && !muted && !!src && ((clip?.audio?.fadeInFrames ?? 0) > 0 || (clip?.audio?.fadeOutFrames ?? 0) > 0)
+    const followStore = livePlayheadSource === 'store'
+    const live = followStore && playing && !muted && !!src && ((clip?.audio?.fadeInFrames ?? 0) > 0 || (clip?.audio?.fadeOutFrames ?? 0) > 0)
     const apply = (frame: number) => {
       syncPreviewMediaAudioOutput(media, resolvePreviewMediaVolume(clip, frame, volume, muted), muted, stageRole)
     }
@@ -45,11 +48,11 @@ function usePreviewMediaAudio(
     return useWorkbenchStore.subscribe((state, prev) => {
       if (state.timelinePlayheadFrame !== prev.timelinePlayheadFrame) apply(state.timelinePlayheadFrame)
     })
-  }, [ref, clip, src, stageRole, playing, playheadFrame, volume, muted])
+  }, [ref, clip, src, stageRole, playing, playheadFrame, volume, muted, livePlayheadSource])
 }
 
 function usePreviewMediaHost<Tag extends 'video' | 'audio'>({
-  ref, clip, src, stageRole, playing, playheadFrame, volume, muted, children: _children, ...props
+  ref, clip, src, stageRole, playing, playheadFrame, volume, muted, livePlayheadSource, children: _children, ...props
 }: HostProps<Tag>) {
   const mediaRef = React.useRef<HTMLElementTagNameMap[Tag]>(null)
   // 断开音频图后，离场元素仍可能占着原生播放器，触发浏览器连同待命片一起挂起。
@@ -64,7 +67,7 @@ function usePreviewMediaHost<Tag extends 'video' | 'audio'>({
   }, [])
   const standby = stageRole === 'standby'
   usePreviewMediaAudio(mediaRef, {
-    clip, src, stageRole, playing, playheadFrame,
+    clip, src, stageRole, playing, playheadFrame, livePlayheadSource,
     volume: standby ? 0 : volume,
     muted: standby || muted,
   })

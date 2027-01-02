@@ -84,6 +84,8 @@ export const zhTimelineEditor = {
   clip: {
     resizeStart: '调整片段起点',
     resizeEnd: '调整片段终点', sourceStart: '到素材开头了', sourceEnd: '到素材结尾了',
+    heldTime: '停格 {{seconds}} 秒',
+    shortenRipple: '缩短并合拢', shorten: '缩短',
     generating: '生成中 {{percent}}%', absent: '{{clip}} 还没有', lost: '{{clip}} 的素材找不到', lostHelp: '文件被移走或删掉了，放回原处就会恢复',
   },
   gap: {
@@ -194,7 +196,6 @@ export const zhTimelineEditor = {
       non_visual: '视觉转场不能连接音频片段',
       different_track: '两个片段不在同一轨道',
       wrong_order: '转场端点顺序错误',
-      not_adjacent: '两个片段不是相邻片段',
       not_contiguous: '两个片段没有紧挨着',
       invalid_duration: '时长必须短于两端片段',
       duplicate_connection: '片段已有同方向转场',
@@ -322,6 +323,8 @@ export const enTimelineEditor = {
   clip: {
     resizeStart: 'Adjust clip start',
     resizeEnd: 'Adjust clip end', sourceStart: 'Start of the source', sourceEnd: 'End of the source',
+    heldTime: 'Hold {{seconds}}s',
+    shortenRipple: 'Shorten & ripple', shorten: 'Shorten',
     generating: 'Generating {{percent}}%', absent: '{{clip}} not ready', lost: '{{clip}} file missing', lostHelp: 'It was moved or deleted. Put it back and it returns.',
   },
   gap: {
@@ -431,7 +434,6 @@ export const enTimelineEditor = {
       non_visual: 'Visual transitions cannot connect audio clips',
       different_track: 'The clips are on different tracks',
       wrong_order: 'The transition endpoints are reversed',
-      not_adjacent: 'The clips are not adjacent',
       not_contiguous: 'The two clips are not touching',
       invalid_duration: 'Duration must be shorter than both clips',
       duplicate_connection: 'The clip already has a transition in this direction',

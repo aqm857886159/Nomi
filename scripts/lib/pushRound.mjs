@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { baseComparison, checkFreshBase } from '../check-fresh-base.mjs'
+import { baseComparison, checkFreshBase, comparisonTarget, freshBaseRef } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
 import { CORE_SMOKE_ADVISORY_CHECK_NAMES, LARGE_CHANGE_FILES } from '../validation-policy.mjs'
+import { isGitHubCommit } from './baseRevision.mjs'
 import { execGhReadSync, execGhWriteSync } from './transientRetry.mjs'
 
 /** git push 钩子的 stdin：每行 `<local ref> <local sha> <remote ref> <remote sha>`。 */
@@ -56,17 +57,21 @@ function pullProfile({ repo, branches, ask, log }) {
     for (const branch of branches) {
       if (branch === 'main') return {}
       const pulls = ask(['api', `repos/${repo}/pulls?state=open&per_page=100&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`,
-        '--jq', 'if length == 1 then map({draft, number, repo: .head.repo.full_name, branch: .head.ref, title, body, createdAt: .created_at}) else map({draft}) end'])
+        '--jq', 'if length == 1 then map({draft, number, repo: .head.repo.full_name, branch: .head.ref, baseRefOid: .base.sha, baseRefName: .base.ref, title, body, createdAt: .created_at}) else map({draft}) end'])
       if (!Array.isArray(pulls)) throw new Error('返回格式异常')
+      if (branches.size === 1 && pulls.length === 1 && pulls[0]?.draft === true && isGitHubCommit(pulls[0].baseRefOid)) {
+        return { draft: true, baseRefOid: pulls[0].baseRefOid, ...(pulls[0].baseRefName ? { baseRefName: pulls[0].baseRefName } : {}) }
+      }
       if (pulls.every((pull) => pull?.draft === true)) continue
       // 多目标或多份请求仍走原来的分支查法，不能把其中一份套给其它分支。
       if (branches.size !== 1 || pulls.length !== 1) return {}
       const [pull] = pulls
       if (pull?.draft !== false || pull.repo?.toLowerCase() !== repo.toLowerCase() || pull.branch !== branch) throw new Error('请求来源异常')
-      const { title, body, createdAt, number } = pull
+      const { title, body, createdAt, number, baseRefOid, baseRefName } = pull
+      if (!isGitHubCommit(baseRefOid)) throw new Error('无法确认请求目标提交号')
       if (!Number.isSafeInteger(number) || number < 1 || !title?.trim() || !createdAt?.trim() ||
           (body !== null && typeof body !== 'string')) throw new Error('请求字段异常')
-      return { pullRequest: { available: true, title, body: body ?? '', createdAt, source: `${repo}#${number}（${branch}）` } }
+      return { pullRequest: { available: true, title, body: body ?? '', createdAt, baseRefOid, ...(baseRefName ? { baseRefName } : {}), source: `${repo}#${number}（${branch}）` } }
     }
     return { draft: true }
   } catch (error) {
@@ -82,14 +87,16 @@ function checkPushRound(branches, {
   remoteUrl, onlyBranches = true, cwd = process.cwd(), checkBase = checkFreshBase,
   read = execGhReadSync, changedFiles = [], log = console.error, ...rest
 }) {
-  checkBase(cwd)
   let repo
   try { repo = parseGitHubRepository(remoteUrl) } catch {
+    checkBase(cwd)
     log('[pre-push] 非 GitHub 远端，未查询 Quality Gate。')
     return {}
   }
   const ask = (args) => JSON.parse(read(args, { cwd, timeout: 20_000, killSignal: 'SIGKILL' }, { attempts: 2 }))
   const profile = onlyBranches ? pullProfile({ repo, branches, ask, log }) : {}
+  const target = comparisonTarget(cwd, profile.pullRequest ?? profile)
+  checkBase(cwd, target)
   if (profile.draft) return profile
   for (const branch of branches) {
     // 一次取回所有状态再挑，不分开查排队和运行中，也就不会漏掉两次查询之间变了状态的那一轮。
@@ -101,7 +108,10 @@ function checkPushRound(branches, {
       throw new Error(`无法确认 ${branch} 在途状态，请核对网络和 gh auth status 后重试。\n${error.message}`, { cause: error })
     }
     const live = runs.find(run => run.status !== 'completed')
-    if (live) checkLiveRound({ repo, branch, live, ask, cwd, log, size: changedFiles?.length ?? 0, ...rest })
+    if (live) {
+      const files = typeof changedFiles === 'function' ? changedFiles(target) : changedFiles
+      checkLiveRound({ repo, branch, live, ask, cwd, log, target, size: files?.length ?? 0, ...rest })
+    }
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
   return profile
@@ -116,15 +126,15 @@ const jobsOf = (repo, runId) => ['api', `repos/${repo}/actions/runs/${runId}/job
 /**
  * 上一轮还在跑，什么时候值得等它：请求够大、已经有红、最会冒新问题的这两样还没出完。只等这两样，不陪走查和打包。
  * 2026-12-27 回放近 30 天被下一推顶掉的 219 轮：在跑就等，要多等 64 小时，最多才少跑 33 小时；照这条只拦 18 次，多等 5.7 小时，最多少跑 6.1 小时。
- * 50 个文件：以下的 22 次里，等了只多看出 1 次新问题，以上的 18 次里有 7 次。单测和静态检查：后来才冒出来的红几乎全在这两样里。
+ * 50 个文件：以下的 22 次里，等了只多看出 1 次新问题，以上的 18 次里有 7 次。单测和静态检查（官网单开的那台也算）：后来才冒出来的红几乎全在这两样里。
  */
-const WORTH_WAITING = Object.freeze({ files: LARGE_CHANGE_FILES, checks: Object.freeze(['Unit', 'Contracts']) })
+const WORTH_WAITING = Object.freeze({ files: LARGE_CHANGE_FILES, checks: Object.freeze(['Unit', 'Contracts', 'Site']) })
 const isWorthWaiting = (job) => WORTH_WAITING.checks.includes(job.name.split(' (')[0])
 
 /** 这一推会顶掉在跑的那一轮：把已经红的、还没跑完的摆出来；值得等的拦下，别的照推。 */
 function checkLiveRound({
-  repo, branch, live, ask, cwd, log, size, now = Date.now(),
-  conflicted = (sha) => Boolean(baseComparison(sha, 'origin/main', cwd).conflicts),
+  repo, branch, live, ask, cwd, log, target, size, now = Date.now(),
+  conflicted = (sha) => Boolean(baseComparison(sha, target ?? freshBaseRef(sha, cwd), cwd).conflicts),
 }) {
   let open, reds
   try {
@@ -145,7 +155,7 @@ function checkLiveRound({
   throw new Error(`${branch} 上一轮已经有红，${names(waitFor)} 还没出完，等出完把红的一次看全再推（${size} 个文件的请求常常不止一处）。${minutesLeft(waitFor, { repo, ask, now })}\n${seen}\n这段时间先改上面这些。进度：${live.url}`)
 }
 
-/** 那一轮和主干真冲突，它测的树已经合不进去，不用等。那个提交不在本机就当没冲突。 */
+/** 那一轮和要进的分支真冲突，它测的树已经合不进去，不用等。那个提交不在本机就当没冲突。 */
 function conflicts(conflicted, sha) {
   try { return conflicted(sha) } catch { return false }
 }

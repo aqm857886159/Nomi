@@ -166,3 +166,22 @@ test('新加或改成超过 25 MB 的文件，提交前和推送前都拦，不�
   blocked(r.diff(), ['site/太 大.mp4', 'outside'])
   assert.ok(!r.diff().stderr.includes('just-fits'))
 })
+
+test('官网目录 marketing/ 新增或改成超过 3 MB 的文件就红并指明放到 R2，刚好 3 MB 放行', () => {
+  const r = repo()
+  const limit = 3 * 1024 * 1024
+  r.write('marketing/assets/video/ok.webp', Buffer.alloc(limit))
+  r.git('add', '-A')
+  assert.equal(r.staged().status, 0)
+  r.git('commit', '-qm', 'marketing fits')
+  assert.equal(r.diff().status, 0)
+  r.write('marketing/assets/video/too-big.mp4', Buffer.alloc(limit + 1))
+  r.git('add', '-A')
+  const staged = r.staged()
+  blocked(staged, ['marketing/assets/video/too-big.mp4'])
+  assert.ok(staged.stderr.includes('nomi-site-clips') && staged.stderr.includes('/clips/') && staged.stderr.includes('site-films.json'), staged.stderr)
+  r.git('commit', '-qm', 'marketing too big')
+  const diff = r.diff()
+  blocked(diff, ['marketing/assets/video/too-big.mp4'])
+  assert.ok(diff.stderr.includes('nomi-site-clips') && diff.stderr.includes('upload-films'), diff.stderr)
+})

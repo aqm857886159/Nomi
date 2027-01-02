@@ -44,6 +44,8 @@ export type GenerationQueueEntry = {
   sampleFinalResolution?: string
   /** 开跑时要花钱的那一次在主进程账本里的运行记录号。供应商忙、还在排着时，靠它把这一笔停下来。 */
   runRecordId?: string
+  /** 这一行不是被叫停的：他给这一镜单点了「生成」，它换到自己那一批里先跑了。整批收尾不算它「停了」。 */
+  promoted?: boolean
   /** 这一行是「改一块」：点下去那一刻冻住的整份请求。重试再发同一份；重开之后没有这一行，就没有重试（不退成整张重画）。 */
   regionEdit?: RegionEditRequest
 }
@@ -105,7 +107,7 @@ function createBatchId(): string {
   return `batch-${Date.now().toString(36)}-${batchSeq}`
 }
 
-type GenerationQueueState = {
+export type GenerationQueueState = {
   entries: GenerationQueueEntry[]
   batches: Record<string, GenerationQueueBatch>
   /** 登记整个计划（含后续波次）→ 这就是「排队可见」的全部秘密。返回 batchId。 */
@@ -125,11 +127,13 @@ type GenerationQueueState = {
    * 取消一行。还没轮到的当场取消；已经轮到的只请主进程停——供应商忙、确定没收下的那一笔停得住，
    * 停住了主进程会说（withdrawnShots.ts），说之前这一行原样不动。已经收下的停不下来，照常跑完。
    */
-  cancelEntry: (batchId: string, nodeId: string) => void
+  cancelEntry: (batchId: string, nodeId: string, options?: { promoted: true }) => void
   /** 取消该批次所有还没被供应商收下的（同上）；返回当场取消的个数。 */
   cancelBatchRemaining: (batchId: string) => number
   resumeBatch: (batchId: string) => void
   finishBatch: (batchId: string) => void
+  /** 排队中的这一镜挪到它那一批、那一波还没发的最前面。派发和「前面 N 个」都按这个先后。 */
+  moveToFront: (nodeId: string) => void
 }
 
 export const useGenerationQueueStore = create<GenerationQueueState>()((set, get) => ({
@@ -217,12 +221,12 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     })
   },
 
-  cancelEntry: (batchId, nodeId) => {
+  cancelEntry: (batchId, nodeId, options) => {
     const target = get().entries.find((entry) => entry.id === entryId(batchId, nodeId))
     set((state) => ({
       entries: state.entries.map((entry) =>
         entry.id === entryId(batchId, nodeId) && entry.state === 'queued'
-          ? { ...entry, state: 'cancelled', endedAt: Date.now() }
+          ? { ...entry, state: 'cancelled', endedAt: Date.now(), ...(options?.promoted ? { promoted: true } : {}) }
           : entry,
       ),
     }))
@@ -230,6 +234,17 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     const batch = get().batches[batchId]
     const runRecordId = target && !isSettledState(target.state) ? queueRunRecordId(batch, target) : undefined
     if (batch && runRecordId) withdrawCanvasShots({ projectId: batch.projectId, runRecordIds: [runRecordId], by: 'removed' })
+  },
+
+  moveToFront: (nodeId) => {
+    set((state) => {
+      const entry = state.entries.find((each) => each.nodeId === nodeId && each.state === 'queued')
+      if (!entry) return state
+      const rest = state.entries.filter((each) => each !== entry)
+      const first = rest.findIndex((each) => each.batchId === entry.batchId && each.waveIndex === entry.waveIndex && each.state === 'queued')
+      if (first < 0) return state
+      return { entries: [...rest.slice(0, first), entry, ...rest.slice(first)] }
+    })
   },
 
   cancelBatchRemaining: (batchId) => {
@@ -292,6 +307,12 @@ export function isEntryCancelled(batchId: string | undefined, nodeId: string): b
   return entry?.state === 'cancelled'
 }
 
+/** 这一批里没轮到的这一镜为什么不发了：换到自己那一批先跑了（`promoted`），还是被叫停了。 */
+export function droppedBecause(batchId: string | undefined, nodeId: string): 'promoted' | 'stopped' {
+  const entry = batchId ? useGenerationQueueStore.getState().entries.find((candidate) => candidate.id === entryId(batchId, nodeId)) : undefined
+  return entry?.promoted ? 'promoted' : 'stopped'
+}
+
 export type QueueGate = 'go' | 'stop'
 
 export function readQueueGate(batchId?: string): QueueGate | 'pause' {
@@ -322,6 +343,21 @@ export async function waitForQueueGate(batchId?: string): Promise<QueueGate> {
 /** 单发生成（非批量）也进面板：自建 1 个节点的批次，否则面板对单发是瞎的。出高清带上样片号和清晰度、改一块带上那份请求（都只走单发）。 */
 export function beginSingletonBatch(nodeId: string, projectId: string, run?: OneOffRun): string {
   return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, run)
+}
+
+/** 这一条还没了结：在排队，或正在跑。 */
+export function isUnsettledQueueEntry(entry: Pick<GenerationQueueEntry, 'state'>): boolean {
+  return !isSettledState(entry.state)
+}
+
+/**
+ * 「取下一个」只看队列的先后（他点过「先生成这镜」就排在前面）：把手里还没发的那几个（`queue` 从 `cursor` 起）
+ * 里队列最靠前的挪到 `cursor`。队列里没有排队项的（已取消的）按原顺序走到。
+ */
+export function bringNextQueuedForward(batchId: string | undefined, queue: string[], cursor: number): void {
+  const rest = queue.slice(cursor)
+  const next = useGenerationQueueStore.getState().entries.find((entry) => entry.batchId === batchId && entry.state === 'queued' && rest.includes(entry.nodeId))
+  if (next) queue.splice(cursor, 0, ...queue.splice(queue.indexOf(next.nodeId, cursor), 1))
 }
 
 /** 该节点当前是否「已排队但还没开跑」——画布节点据此显示「排队中」。 */

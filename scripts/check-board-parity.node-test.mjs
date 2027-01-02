@@ -291,10 +291,10 @@ describe('R12–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
   })
 
   // R13
-  it('R13 反例：收进菜单的普查项缺「多久用一次」→ 红', () => {
+  it('R13：收进菜单的普查项不再要求填「多久用一次」（没数据时只能硬填的格子已删）', () => {
     const m = full()
     delete m.functionCensus[1].frequency
-    red(m, /旧功能「导出」收进菜单，缺 frequency/)
+    assert.deepEqual(runNew(m), [])
   })
   it('R13 反例：收进菜单缺「同类产品放在哪」/ 留下来的缺「删掉它会做错什么」/ 去处种类写错 → 红', () => {
     const m = full()

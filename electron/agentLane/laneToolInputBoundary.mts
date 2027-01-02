@@ -38,6 +38,7 @@ import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArg
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import { isShotWriter, shotDiagnosticField } from '../shared/agentCapabilities/shotDiagnosticFields.js';
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
+import { withoutThingUrlsIn } from '../shared/thingLink.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
 const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
@@ -157,7 +158,9 @@ export function createLaneToolInputBoundary(options: Readonly<{
     throw new Error(`${stoppedHead(toolName)}${TURN_OVER_REASON}`);
   }
 
-  function prepared(tool: BoundaryTool, args: unknown): { ok: true; args: unknown } | { ok: false; failure: LaneToolFailureShape } {
+  function prepared(tool: BoundaryTool, raw: unknown): { ok: true; args: unknown } | { ok: false; failure: LaneToolFailureShape } {
+    // 能点的链接只有回话里画得出来：写进提示词、文稿、卡名、选项的只留名字。
+    const args = withoutThingUrlsIn(raw);
     try {
       return { ok: true, args: tool.prepareArguments ? tool.prepareArguments(args) : args };
     } catch (error) {

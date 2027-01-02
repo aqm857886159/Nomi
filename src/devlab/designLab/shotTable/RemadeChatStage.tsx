@@ -83,8 +83,8 @@ const flowOf = (scene: RemadeChatScene): V4FlowItem[] => {
   return scene.turns.flatMap((turn, index): V4FlowItem[] => {
     const { said, cut, replied } = turn
     const receipts: V4FlowItem[] = [
-      ...(madeIn(turn).length ? [{ kind: 'tool', receipt: { label: say(['生成', 'Generate']), action: 'video', status: 'output-available', generation: { operationId: `turn-${index}` } } } as V4FlowItem] : []),
-      ...(cut ? [{ kind: 'tool', receipt: { label: say(['改时间轴', 'Edit the timeline']), action: 'edit', status: 'output-available' } } as V4FlowItem] : []),
+      ...(madeIn(turn).length ? [{ kind: 'tool', receipt: { label: say(['生成', 'Generate']), action: 'video', status: 'output-available', outcome: 'started', generation: { operationId: `turn-${index}` } } } as V4FlowItem] : []),
+      ...(cut ? [{ kind: 'tool', receipt: { label: say(['改时间轴', 'Edit the timeline']), action: 'edit', status: 'output-available', outcome: 'done' } } as V4FlowItem] : []),
     ]
     return [
       { kind: 'user', text: say(said) },

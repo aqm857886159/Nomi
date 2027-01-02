@@ -5,6 +5,7 @@ import { deriveSealedGenerationAuthorizationState } from "./productionGeneration
 import { waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 import { shotApprovedInCurrentPresentation } from "../shared/productionGenerationPresentation";
 import { resolveNamedGenerationShots } from "../shared/agentCapabilities/generationShotScope";
+import { readShownPrice } from "../shared/contracts/vendorCharge";
 import type { ProductionCommandEffect } from "./productionRunReducer";
 
 export class SealBudgetExceededError extends Error {
@@ -88,7 +89,7 @@ function sealGenerationShots(plan: ProductionGenerationPlan, raw: unknown, scope
     //      抹掉 = 这批 job 永远没有 nodeId → semanticGenerationReadiness 判「生成镜头缺少画布节点」，
     //      整个 Run 停在 needs_attention；
     //   ② 确认即落那次重落地算出的绑定与草稿那次**逐字节相同**，故 bind 命令的 commandId
-    //      （canvas-landing:{runId}:bind:{shotId}={nodeId}…）也相同，被仓储按幂等重放吞掉 → 补不回来。
+    //      （canvas-landing:{runId}:bind:{整串绑定的指纹}）也相同，被仓储按幂等重放吞掉 → 补不回来。
     // 所以这里必须把绑定带过封存线。用户自己删占位留下的 canvasDetached 同理（撤销事实优先）。
     const prior = priorByShotId.get(shotId);
     if (!prior) {
@@ -181,6 +182,7 @@ export function applyGenerationSeal(current: ProductionRun, command: RunCommand,
     if (!affordability.ok) throw new SealBudgetExceededError(affordability.maxAffordableShots, affordability.knownSubtotal, affordability.maxSpend);
     costCertainty = affordability.hasUnknownPrice ? "partial" : "known";
   }
+  const shownPrice = readShownPrice(command.payload.shownPrice);
   const authorization = command.payload.authorization === undefined
     ? undefined
     : deriveSealedGenerationAuthorizationState({
@@ -195,7 +197,7 @@ export function applyGenerationSeal(current: ProductionRun, command: RunCommand,
   return {
     run: {
       ...current,
-      ...(authorization ? { gates: [...current.gates, authorization.gate], jobs: [...current.jobs, ...authorization.jobs] } : {}),
+      ...(authorization ? { gates: [...current.gates, { ...authorization.gate, ...(shownPrice ? { shownPrice } : {}) }], jobs: [...current.jobs, ...authorization.jobs] } : {}),
       generationPlan: {
         ...currentPlan,
         candidate: { ...currentPlan.candidate, sealedContractHash: contract.contractHash },

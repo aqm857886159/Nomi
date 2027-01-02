@@ -27,14 +27,6 @@ export function changedFiles({
   return splitNulPaths(result.stdout).map((file) => file.replaceAll('\\', '/'))
 }
 
-export function isNodeTestFile(file) {
-  return /\.node-test\.(?:mjs|cjs)$/.test(file)
-}
-
-function isTestFile(file) {
-  return isTestStyleFile(file) || isNodeTestFile(file)
-}
-
 function isSourceFile(file) {
   return /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(file)
 }
@@ -42,9 +34,9 @@ function isSourceFile(file) {
 function trackedTestFiles(projectRoot = root) {
   // 非 git 临时夹具目录（如单测里的 makeProject）不走 git ls-files，也不退回全盘遍历。
   if (!fs.existsSync(path.join(projectRoot, '.git'))) return []
-  return gitPaths(['ls-files', '--', '*.test.*', '*.spec.*', '*.node-test.*'], { cwd: projectRoot })
+  return gitPaths(['ls-files', '--', '*.test.*', '*.spec.*'], { cwd: projectRoot })
     .map((file) => file.replaceAll('\\', '/'))
-    .filter(isTestFile)
+    .filter(isTestStyleFile)
 }
 
 function testsReferencingNonSource(nonSourceFiles, projectRoot = root) {
@@ -68,32 +60,19 @@ function siblingTests(file, projectRoot = root) {
   const candidates = [
     `${stem}.test${ext}`,
     `${stem}.spec${ext}`,
+    `${stem}.structure.test${ext}`,
     `${stem}.integration.test${ext}`,
     `${stem}.e2e.test${ext}`,
-    `${stem}.node-test.mjs`,
-    `${stem}.node-test.cjs`,
   ]
   return candidates.filter((candidate) => fs.existsSync(path.join(projectRoot, candidate)))
-}
-
-// 主进程和默认模型的产品改动已走全量。快检还会单独收到助手界面、提示词和技能。
-function affectsShortFilm(file) {
-  if (isTestFile(file)) return false
-  if (/^skills\/.*\.md$/i.test(file)) return true
-  if (!isSourceFile(file)) return false
-  return /^src\/workbench\/(?:ai|capability|skillLibrary)\//.test(file)
-    || /^src\/workbench\/(?:assistant[^/]*|api\/skillApi)\./i.test(file)
-    || /^src\/workbench\/creation\/(?:creationAiModes|(?:use)?systemPromptOverrides)\./i.test(file)
-    || file === 'scripts/check-default-assistant-completeness.mjs'
-    || /^evals\/agent-editing\/short-film(?:-|\.)/.test(file)
 }
 
 export function selectFocusedTargets(files, projectRoot = root) {
   const normalized = files.map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''))
   const exists = (file) => fs.existsSync(path.join(projectRoot, file))
-  const tests = new Set(normalized.filter(isTestFile))
+  const tests = new Set(normalized.filter(isTestStyleFile))
   const related = new Set()
-  const sourceFiles = normalized.filter((file) => isSourceFile(file) && !isTestFile(file))
+  const sourceFiles = normalized.filter((file) => isSourceFile(file) && !isTestStyleFile(file) && !file.includes('.node-test.'))
   const nonSourceFiles = normalized.filter((file) => !isSourceFile(file))
 
   for (const file of sourceFiles) {
@@ -103,7 +82,7 @@ export function selectFocusedTargets(files, projectRoot = root) {
   }
 
   // 非源码改动（README、docs/**、JSON 等）不在 JS/TS import 图里，vitest related 抓不到；
-  // 从 git ls-files 取测试清单，按字面仓库相对路径把读它的 vitest / node:test 选进来。
+  // 从 git ls-files 取测试清单，按字面仓库相对路径把读它的选进来。
   for (const testFile of testsReferencingNonSource(nonSourceFiles, projectRoot)) tests.add(testFile)
 
   // tileSnapshotPath 在运行时拼路径，字面路径引用和 Vitest import 图都看不见它。
@@ -118,18 +97,11 @@ export function selectFocusedTargets(files, projectRoot = root) {
     tests.add(suite)
   }
 
-  // Node 回放没有 Vitest 依赖边。复用原有集合去重，只选输出离线报告的两份测试。
-  if (normalized.some(affectsShortFilm)) {
-    tests.add('evals/agent-editing/short-film-source.node-test.mjs')
-    tests.add('evals/agent-editing/short-film-wire.node-test.mjs')
-  }
-
   // 不管从哪条路选进来，归谁跑都在这里问 testLanes 一次。改动里删掉的测试没有东西可跑。
   const selected = [...tests].filter(exists)
   return {
     vitest: selected.filter(isDefaultVitestFile),
     related: [...related],
-    node: selected.filter(isNodeTestFile),
     elsewhere: selected.filter(otherLaneOf).map((file) => ({ file, script: otherLaneOf(file).script })),
     unclaimed: findOrphanTests(selected),
   }
@@ -148,9 +120,6 @@ export function buildFocusedCommands(targets, platform = process.platform) {
       args: ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...targets.related],
       headroom: true,
     })
-  }
-  if (targets.node.length > 0) {
-    commands.push({ label: 'focused Node tests', command: process.execPath, args: ['--test', ...targets.node] })
   }
   return commands
 }

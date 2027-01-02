@@ -1,5 +1,5 @@
 import { isE2eModeEnabled, isE2eMultiInstanceAllowed } from "./shared/productionRunE2eFixtureGate";
-import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, session } from "electron";
 import MIN_WINDOW_SIZE from "./shared/mainWindowSize.json";
 import { mainWindowWebPreferences } from "./mainWindowWebPreferences";
 import { mainWindowChromeOptions, registerMainWindowChromeIpc } from "./mainWindowChrome";
@@ -8,7 +8,7 @@ import type { Rectangle, WebContents } from "electron";
 import path from "node:path";
 import { setImmediate as yieldToMain } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
+import { createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, projectDirById, readProject, readProjectAsync, recoverProject, saveProject, saveProjectCopy } from "./projects/repository";
 import { registerProjectsIpc } from "./projects/projectsIpc";
 import { registerAssetsIpc } from "./assets/assetsIpc";
 import {
@@ -38,7 +38,7 @@ import { inspectWorkspaceRecovery, prepareWorkspaceRegistration } from "./worksp
 import { getWorkspaceRepositoryDeps } from "./runtimePaths";
 import { hasInFlightTasks } from "./tasks/taskCache";
 import { activeExportCount } from "./export/exportJobs";
-import { listWorkspaceFiles, resolveWorkspaceFilePath } from "./workspace/workspaceFileIndex";
+import { registerWorkspaceFolderIpc } from "./workspace/workspaceFolderIpc";
 import { registerWorkspaceFileDeleteIpc } from "./workspace/workspaceFileDelete";
 import { registerWorkspaceSyncIpc } from "./workspace/workspaceSyncIpc";
 import { installMainProcessLifecycle, maybePromptMoveToApplicationsFolder } from "./mainProcessLifecycle";
@@ -98,6 +98,8 @@ import { createProjectInteractionCapture } from "./assets/projectInteractionCapt
 import { issueChildWindowProject } from "./assets/windowProjectCapture";
 import { installWindowNavigation } from "./windowNavigation";
 import { isQuitRequested, registerQuitDrain } from "./quitTeardown";
+import { beginAppSessionExitTracking, recordAppStartupFailure } from "./telemetry/sessionExit";
+import { registerStartupRescueIpc } from "./telemetry/startupRescueIpc";
 import { installMainQuitOwner } from "./quitOwnerMain";
 import { backgroundWindowOptions, disposeBackgroundLifecycle, installBackgroundLifecycle, installBackgroundWindowBehavior, isBackgroundLaunch, touchBackgroundActivity } from "./backgroundLaunch";
 // profile 重定向必须排在 installMainProcessLifecycle **之前**：崩溃处理与日志一装上就会写盘，
@@ -128,6 +130,9 @@ const startupGate = runDesktopLaunchGate({
 });
 const isUnexpectedHelperMain = startupGate.kind === "exited-unexpected-helper";
 const { hasSingleInstanceLock, ensureArtifactPreviewSecret, flushPendingProductionDeepLink } = startupGate;
+// 越早越好：标记写下之前死掉的启动，下次启动看不见。第二个实例没有锁，不许盖掉正在跑那个的标记。
+// true = 上两次没等到画面就结束了，这一次关硬件加速打开（下面那一档）。
+const startupRescue = hasSingleInstanceLock && beginAppSessionExitTracking({ app });
 if (!isUnexpectedHelperMain)
   protocol.registerSchemesAsPrivileged([
     {
@@ -213,7 +218,8 @@ if (!isUnexpectedHelperMain) {
   }
   if (
     (lowMemoryMode && process.env.NOMI_KEEP_HARDWARE_ACCELERATION !== "1") ||
-    process.env.NOMI_DISABLE_HARDWARE_ACCELERATION === "1"
+    process.env.NOMI_DISABLE_HARDWARE_ACCELERATION === "1" ||
+    startupRescue
   ) {
     app.disableHardwareAcceleration();
   }
@@ -406,6 +412,7 @@ function registerIpc(): void {
   registerRendererLogIpc({ onMessage: ipcMain.on.bind(ipcMain), assertTrusted: assertTrustedUiSender });
   // 窗口按钮是系统原生的（titleBarOverlay / 红绿灯）；渲染层只报主题色，作用于发起请求的那个窗口。
   registerMainWindowChromeIpc();
+  registerStartupRescueIpc({ isBusy: isProductionWorkBusy });
   registerProjectsIpc({
     registerSyncIpc,
     listProjects,
@@ -413,6 +420,7 @@ function registerIpc(): void {
     readProject,
     readProjectAsync,
     saveProject,
+    saveProjectCopy,
     deleteProject,
     diagnoseProject,
     recoverProject,
@@ -484,45 +492,9 @@ function registerIpc(): void {
     assertTrustedSender(event);
     return picker.open(event.sender, payload);
   });
-  ipcMain.handle("nomi:workspace:list-files", async (event, payload) => {
-    assertTrustedSender(event);
-    const projectId = String((payload as { projectId?: unknown } | null)?.projectId || "").trim();
-    if (!projectId) throw new Error("projectId is required");
-    const project = (await readProjectAsync(projectId)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? project.lastKnownRootPath : "";
-    if (!rootPath) throw new Error("Project folder is unavailable");
-    return listWorkspaceFiles({
-      rootPath,
-      maxFiles:
-        typeof (payload as { limit?: unknown } | null)?.limit === "number"
-          ? (payload as { limit: number }).limit
-          : undefined,
-    });
-  });
-  ipcMain.handle("nomi:workspace:reveal-file", async (event, payload) => {
-    assertTrustedSender(event);
-    const projectId = String((payload as { projectId?: unknown } | null)?.projectId || "").trim();
-    const relativePath = String((payload as { relativePath?: unknown } | null)?.relativePath || "").trim();
-    if (!projectId) throw new Error("projectId is required");
-    const project = (await readProjectAsync(projectId)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
-    if (!rootPath) throw new Error("Project folder is unavailable");
-    const absolutePath = resolveWorkspaceFilePath(rootPath, relativePath);
-    shell.showItemInFolder(absolutePath);
-    return { ok: true };
-  });
-  registerWorkspaceFileDeleteIpc({ readProject: readProjectAsync, childWindowProject });
-  registerWorkspaceSyncIpc({ readProject: readProjectAsync });
-  ipcMain.handle("nomi:workspace:reveal-project-folder", async (event, payload) => {
-    assertTrustedSender(event);
-    const projectId = String((payload as { projectId?: unknown } | null)?.projectId || "").trim();
-    if (!projectId) throw new Error("projectId is required");
-    const project = (await readProjectAsync(projectId)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
-    if (!rootPath) throw new Error("Project folder is unavailable");
-    void shell.openPath(rootPath);
-    return { ok: true };
-  });
+  registerWorkspaceFolderIpc();
+  registerWorkspaceFileDeleteIpc({ resolveProjectDir: projectDirById, childWindowProject });
+  registerWorkspaceSyncIpc();
   ipcMain.handle("nomi:assets:list", async (event, payload) => {
     assertTrustedUiSender(event); // UI 面：素材盒界面长在浮层窗里，理由见 ipcSenderGuard#assertTrustedUiSender
     const { listProjectAssets } = await loadRuntimeModule();
@@ -642,6 +614,7 @@ if (hasSingleInstanceLock)
     })
     .catch((error) => {
       logError("main", "start-failed", error);
+      recordAppStartupFailure();
       app.quit();
     });
 if (!isUnexpectedHelperMain) {

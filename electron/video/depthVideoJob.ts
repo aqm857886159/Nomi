@@ -22,7 +22,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
-import { resolveFfprobePath } from "../export/mediaProbe";
+import { probeMediaMetadata, resolveFfprobePath } from "../export/mediaProbe";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { registerInflightProbe } from "../inflightProbe";
 import { writeGeneratedAsset } from "../runtime";
@@ -40,9 +40,7 @@ import type { VideoDepthErrorCode } from "../shared/observability/errorTaxonomy"
 import { ensureVideoDepthModels, pendingVideoDepthDownloadBytes } from "./depthVideoModelCache";
 import {
   buildExtractFramesArgs,
-  buildProbeArgs,
   buildRawStdinToMp4Args,
-  parseProbeOutput,
   videoDepthFrameFileName,
 } from "./depthVideoPipeline";
 import { resolveVideoLocalPath } from "./extractVideoFrame";
@@ -267,9 +265,13 @@ export async function prepareVideoDepthJob(
     session.framesDir = framesDir;
     session.outMp4 = path.join(workDir, "depth.mp4");
 
-    const probe = parseProbeOutput((await runProcess(ffprobePath, buildProbeArgs(source.filePath), session)).stdout);
+    // 量宽高问唯一的那一处；进程仍由本任务起，取消时一起收掉。
+    const probe = await probeMediaMetadata(source.filePath, {
+      ffprobePath,
+      runProcess: async (binary, args) => ({ code: 0, ...(await runProcess(binary, args, session)) }),
+    }).catch(() => null);
     if (session.cancelled) throw new VideoDepthJobError("media-failed", "job was cancelled", false);
-    if (!probe) {
+    if (!probe?.width || !probe.height || !probe.durationSeconds) {
       throw new VideoDepthJobError("source-unmeasurable", "ffprobe could not measure the source video", false);
     }
     const plan = deriveProcessingPlan(probe);
@@ -385,8 +387,8 @@ function startEncoder(session: Session & { plan: VideoDepthProcessingPlan }): Ch
     stderr += String(chunk);
   });
   // stdin 的 error 必须有人接：取消时我们会 kill 编码器，此后仍在途的 write 会 EPIPE，
-  // 没有监听器的 EPIPE 是**未捕获异常**，会直接崩主进程（check:heavy-path 的
-  // child-stdin-write-unguarded 守的就是这条）。
+  // 没有监听器的 EPIPE 是**未捕获异常**，会直接崩主进程（w2-heavy-path/zero-debt 的
+  // stdinError 守的就是这条）。
   child.stdin.on("error", (error) => {
     ignoreExpectedError("video-depth-encoder-stdin-epipe", error);
   });

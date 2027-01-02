@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 
@@ -328,6 +328,81 @@ test('沙箱初始化失败也是 active=false，不是整条 lane 开不起来'
   assert.equal(sandbox.active, false);
   assert.equal(sandbox.inactive?.code, 'init-failed');
   assert.match(sandbox.inactive?.detail ?? '', /bubblewrap missing/);
+});
+
+// ── 走查起的 App：助手命令行看得见的家目录只能是这一趟自己的隔离夹 ─────────
+// 走查只隔离了 Nomi 自己的目录，助手的命令行照样带着开发机的真家目录，`find ~` 能把真实文件名读出来发给模型。
+
+test('走查变量不传时：沙箱策略、交给系统沙箱的配置、命令环境，和没有这一项时一模一样', async (t) => {
+  const saved = process.env.NOMI_WALK_SHELL_HOME;
+  delete process.env.NOMI_WALK_SHELL_HOME;
+  t.after(() => { if (saved !== undefined) process.env.NOMI_WALK_SHELL_HOME = saved; });
+  const project = path.resolve('/proj-not-there');
+  const denyRead = [
+    '~/.ssh', '~/.aws', '~/.gnupg', '~/.netrc', '~/.npmrc', '~/.pypirc',
+    '~/.config/gcloud', '~/.kube', '~/.docker/config.json', path.resolve('/settings'),
+  ];
+  const denyWrite = ['.env', '.env.*', '*.pem', '*.key', '.git/config', '.git/hooks', path.join(project, '.nomi')];
+  const policy = sandboxPolicyFor({ projectDir: project, settingsRoot: '/settings' });
+  assert.deepStrictEqual(policy, { allowWrite: [project, '/tmp'], denyRead, denyWrite, allowedDomains: [] });
+
+  let config: { filesystem?: unknown } | undefined;
+  await openLaneSandbox(policy, {
+    manager: {
+      isSupportedPlatform: () => true,
+      initialize: async (value) => { config = value as { filesystem?: unknown }; },
+      wrapWithSandbox: async (command) => command,
+      reset: async () => undefined,
+    },
+    localOperations: { exec: async () => ({ exitCode: 0 }) },
+  });
+  assert.deepStrictEqual(config?.filesystem, { denyRead, allowWrite: [project, '/tmp'], denyWrite });
+
+  const env = { HOME: '/Users/someone', USERPROFILE: 'C:/Users/someone', PATH: '/usr/bin', PLAIN: '1', SOME_API_KEY: 'x' };
+  const spawned = laneBashSpawnHook(project)({ command: 'ls', cwd: '/elsewhere', env }).env;
+  assert.deepStrictEqual(spawned, sanitizeSpawnEnvironment(env));
+  assert.equal(spawned.HOME, '/Users/someone');
+});
+
+test('走查里助手命令行读不到这台电脑账户的家目录，HOME 是这一趟的隔离夹（macOS 实跑）', async (t) => {
+  if (process.platform !== 'darwin') {
+    t.skip('这台机器不是 macOS——sandbox-exec 不在，跳过而不是假装通过');
+    return;
+  }
+  const outer = await projectDir(t);
+  const dir = path.join(outer, 'proj');
+  const shellHome = path.join(outer, 'shell-home');
+  await mkdir(dir, { recursive: true });
+  await mkdir(shellHome, { recursive: true });
+  const before = process.env.NOMI_WALK_SHELL_HOME;
+  process.env.NOMI_WALK_SHELL_HOME = shellHome;
+  t.after(() => {
+    if (before === undefined) delete process.env.NOMI_WALK_SHELL_HOME;
+    else process.env.NOMI_WALK_SHELL_HOME = before;
+  });
+  const { SandboxManager } = await import('@anthropic-ai/sandbox-runtime');
+  const sandbox = await openLaneSandbox(
+    sandboxPolicyFor({ projectDir: dir, settingsRoot: path.join(outer, '__settings__') }),
+    { manager: SandboxManager as unknown as SandboxManagerLike, localOperations },
+  );
+  t.after(() => sandbox.close());
+  assert.equal(sandbox.active, true, `沙箱没起来：${sandbox.inactive?.detail ?? ''}`);
+  const hook = laneBashSpawnHook(dir);
+  const run = async (command: string) => {
+    const spawned = hook({ command, cwd: dir, env: { ...process.env } });
+    let output = '';
+    const result = await sandbox.operations.exec(spawned.command, spawned.cwd, {
+      onData: (chunk) => { output += chunk.toString('utf8'); }, env: spawned.env, timeout: 20_000,
+    });
+    return { output, exitCode: result.exitCode };
+  };
+  // 阳性对照：项目里照常读写，`~` 落在隔离夹。
+  const inside = await run('echo written > out.txt && cat out.txt && echo "home=$HOME"');
+  assert.match(inside.output, /written/, '项目内读写被拒了');
+  assert.ok(inside.output.includes(`home=${shellHome}`), `HOME 没换成隔离夹：${inside.output}`);
+  const account = userInfo().homedir;
+  const listed = await run(`ls "${account}"`);
+  assert.notEqual(listed.exitCode, 0, `账户家目录还读得到：\n${listed.output.slice(0, 200)}`);
 });
 
 // ── 打包后二进制找不找得到（2026-09-12 的发布阻塞项）──
@@ -671,4 +746,50 @@ test('新建项目尚无 .nomi 且路径含符号链接（如 /var -> /private/v
   );
   assert.notEqual(result.exitCode, 0, `新建项目绕过了沙箱：${output}`);
   await assert.rejects(() => readFile(path.join(realDir, '.nomi', 'project.json')), /ENOENT/);
+});
+
+/** 一张真的 8x8 PNG。 */
+const REAL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAD0lEQVR4nGOoxwEYhpYEADfzX0Hh3xezAAAAAElFTkSuQmCC', 'base64');
+
+async function readWith(t: TestContext, dir: string, readingModel?: () => { id: string; input: ('text' | 'image')[] }) {
+  const tools = await createLaneCodingTools({
+    projectDir: dir,
+    sandbox: { active: true, operations: localOperations, close: async () => undefined },
+    bashTimeoutMs: 5_000,
+    factories: await loadPiCodingToolFactories(),
+    ...(readingModel ? { readingModel } : {}),
+  });
+  const read = tools.find((tool) => tool.name === 'read')!;
+  return (file: string) => read.execute('p1', { path: file } as never, new AbortController().signal);
+}
+
+test('read 读一张图，回来的是图，不是一串乱码字', async (t) => {
+  const dir = await projectDir(t);
+  await writeFile(path.join(dir, 'product.png'), REAL_PNG);
+  const read = await readWith(t, dir);
+  const result = await read('product.png');
+  const picture = result.content.find((part) => part.type === 'image');
+  assert.ok(picture && picture.type === 'image', JSON.stringify(result.content).slice(0, 200));
+  assert.equal(picture.mimeType, 'image/png');
+  assert.equal((result.details as { imageUnsupportedByModel?: string } | undefined)?.imageUnsupportedByModel, undefined);
+});
+
+test('read 读图：当前型号看不了图时照实记下，换回看得见的就不记', async (t) => {
+  const dir = await projectDir(t);
+  await writeFile(path.join(dir, 'product.png'), REAL_PNG);
+  let current: { id: string; input: ('text' | 'image')[] } = { id: 'blind-model', input: ['text'] };
+  const read = await readWith(t, dir, () => current);
+  assert.deepEqual((await read('product.png')).details, { imageUnsupportedByModel: 'blind-model' });
+  current = { id: 'seeing-model', input: ['text', 'image'] };
+  assert.equal((await read('product.png')).details, undefined);
+});
+
+test('read 读图走同一道路径权限：项目外的图、指到项目外的链接都读不到', async (t) => {
+  const dir = await projectDir(t);
+  const outside = await projectDir(t);   // 另一个临时目录：对 `dir` 来说就是项目外
+  await writeFile(path.join(outside, 'private.png'), REAL_PNG);
+  await symlink(path.join(outside, 'private.png'), path.join(dir, 'link.png'));
+  const read = await readWith(t, dir);
+  await assert.rejects(() => read(path.join(outside, 'private.png')), /outside this project/);
+  await assert.rejects(() => read('link.png'), /outside this project/);
 });

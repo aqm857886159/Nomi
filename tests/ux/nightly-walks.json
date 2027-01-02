@@ -4,6 +4,7 @@
     "启动、建项目、加节点、存盘": "smoke.e2e.mjs"
   },
   "花钱": {
+    "新装先看低价和总价，换清晰度只改未发的镜头": "cheap-first-card.walk.mjs",
     "付费走查从环境变量取密钥，不把密钥写出来": "paid-env-key-connect.rehearsal.walk.mjs",
     "排着队的镜头不能再点一次生成": "agent-queued-shot-not-regenerable.walk.mjs",
     "接着聊的时候，付费卡只摆还没定的镜头": "agent-shot-scope-real.rehearsal.walk.mjs",
@@ -34,6 +35,7 @@
     "已经生成的那段，不会再发一次": "agent-spend-generate-remaining.walk.mjs",
     "接的是别家时，付费卡照样能用": "agent-spend-nonapimart-vendor.walk.mjs",
     "点了的才生成，去掉的不生成": "agent-spend-per-shot.walk.mjs",
+    "后来加的那一镜也算进价、生成得出来": "agent-spend-appended-shot.walk.mjs",
     "有价目时，卡上的数算得对": "agent-spend-priced-card.walk.mjs",
     "生成到一半点停，剩下的不再发": "agent-spend-stop-midway.walk.mjs",
     "算不出价时，不写 0、不拦着": "agent-spend-unknown-price.walk.mjs",
@@ -98,6 +100,7 @@
     "播不了的视频，打开时自动修好": "video-playback-heal.walk.mjs"
   },
   "生成框": {
+    "按 Tab 补词并连参考，能撤销、帮写再发送": "prompt-tab-write.walk.mjs",
     "同一种失败，各处给的下一步一样": "failure-actions-one-table.walk.mjs",
     "用 @ 选一个节点，连线跟着建": "at-mention-edge.walk.mjs",
     "对焦节点后，发送键在可见区里": "canvas-focus-composer-visible.walk.mjs",
@@ -127,6 +130,7 @@
     "断开最后一张首帧，回到文生视频": "video-mode-revert.walk.mjs"
   },
   "画布": {
+    "返回的尾帧能接到下一镜，重开项目后仍保留": "return-last-frame.walk.mjs",
     "一次起草三十多镜，画布不卡": "card12-draft-shots-performance.walk.mjs",
     "声音节点能连到视频和工作流节点": "audio-reference-connect.walk.mjs",
     "节点工具条和时间轴工具条各在各的位置": "node-timeline-toolbar.walk.mjs",
@@ -210,10 +214,12 @@
     "拆解某一镜没成时，说得出原因、能单独重试": "shot-table-node.walk.mjs"
   },
   "剪辑与时间轴": {
+    "自动字幕跟着片段裁、移、删，能整批撤销": "auto-captions.walk.mjs",
     "时间轴空着时，看得出下一步点哪": "arrange-draft-cta.walk.mjs",
     "选中片段让助手改，改完能撤": "agent-timeline-ops.walk.mjs",
     "助手改了时间轴哪里，看得见": "agent-timeline-receipt.walk.mjs",
     "音频能上时间轴": "audio-timeline.walk.mjs",
+    "剪过的每一版能点开看、能回去": "go-back-to-a-cut.walk.mjs",
     "把素材拖进剪辑节点的时间轴": "clip-drop-zoom.walk.mjs",
     "在剪辑节点里拖片段，画布不跟着动": "clip-gesture-ownership.walk.mjs",
     "片段小标签不被手柄盖住": "clip-label-under-handle.walk.mjs",
@@ -241,6 +247,8 @@
     "预览和成片是同一张画面": "timeline-frame-readback.e2e.mjs"
   },
   "助手对话": {
+    "拆片中断后，等他说继续才接着读剩下的镜头": "agent-remake-resume.walk.mjs",
+    "告诉助手改哪一块，框好才生成，没框等人选": "edit-one-area-agent.walk.mjs",
     "没做成的一次性任务不留在历史里": "agent-single-shot-skill-boundary.walk.mjs",
     "助手改文稿，一直到存盘": "agent-runtime-editing.walk.mjs",
     "助手做出来的网页类成品能打开": "agent-artifact.walk.mjs",
@@ -284,7 +292,9 @@
     "写提示词跟着界面语言走": "agent-prompt-language.rehearsal.walk.mjs",
     "输入框的按钮、斜杠命令和权限档": "agent-ui-a-composer.walk.mjs",
     "助手看得出我选中了哪个节点（演练）": "look-at-canvas-selection-real.rehearsal.walk.mjs",
-    "对话里提到的技能和提示词，点得过去": "library-pointers.walk.mjs"
+    "对话里提到的技能和提示词，点得过去": "library-pointers.walk.mjs",
+    "圈一处说一句，助手看得见那一块；回话里的镜头、片段点得到": "point-and-say.walk.mjs",
+    "指着有图的一镜说重做，点头才再出一张，原来那张还在；没说重做的有图镜头一张不出": "remake-a-finished-shot.walk.mjs"
   },
   "接模型": {
     "下架的旧模型说得清、换得掉": "retired-models-app.walk.mjs",
@@ -399,6 +409,8 @@
     "Windows 窗口栏不和导演台抢位置": "director-windowbar.walk.mjs"
   },
   "外部助手": {
+    "外部助手按确认只出一张图，结果回到原项目": "mcp-external-spend-real.rehearsal.walk.mjs",
+    "密钥只在本机一次性页面填写，客户端不支持时提示手动连接": "mcp-integration-credential-elicitation.e2e.mjs",
     "外部助手提交多镜，在界面里确认": "mcp-generation-multishot-confirm.e2e.mjs",
     "外部助手生成单镜，转到界面里确认": "mcp-generation-single-shot-gui-fallback.e2e.mjs",
     "外部助手批量建节点，要先批准": "plan-gate.walk.mjs",
@@ -446,6 +458,7 @@
     "点深链，跳到对的地方": "deep-link-navigate.walk.mjs",
     "Mac 安装窗口的样子": "dmg-install-window.walk.mjs",
     "失败提示在各种窗口大小下都完整": "failure-toast-layout.e2e.mjs",
+    "预览加镜后的提示不挡顶栏，撤销仍能点": "preview-topbar-toast.walk.mjs",
     "第一次打开跟系统语言走": "first-launch-system-locale.walk.mjs",
     "没注册没花钱，把随包片子改成自己的存下来": "newcomer-first-film.walk.mjs",
     "藏起来的界面不抢键盘": "hidden-surface-input.walk.mjs",

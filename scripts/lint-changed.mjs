@@ -14,10 +14,13 @@
 //   · 抑制只许减少：eslint-suppressions.json 里任一文件 × 规则的冻结数比 base 多时，
 //     推送前给出提醒，合并档由云端 PR Body 检查要求非作者「通过 + 提交号」放行。
 import { execFileSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseSync } from 'oxc-parser'
 import ts from 'typescript'
 
+import { w2FoldedGuardBlocks } from './eslint-rules/w2-folded-guards.mjs'
 import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { SUPPRESSIONS_FILE, describeSuppressionGrowth, suppressionApprovalSubject } from './lib/governanceRatchets.mjs'
 
@@ -95,6 +98,35 @@ function complexityOwners(result, violations) {
 }
 
 const isComplexity = (message) => message.ruleId === 'complexity'
+const protectedRules = new Set(['complexity', ...w2FoldedGuardBlocks.flatMap(({ rules }) => Object.keys(rules))])
+const fileWideDirective = /\/\*\s*eslint(?:-disable)?(?=\s|\*\/)/u
+
+// 重新交给 ESLint 判定哪些诊断被块状禁用或内联规则配置藏掉。留住行列和局部行指令。
+async function judgeFileWideDisables(eslint, file, head) {
+  const filePath = path.join(repoRoot, file)
+  const source = head.source ?? await readFile(filePath, 'utf8')
+  if (!fileWideDirective.test(source)) return []
+  let restored = source
+  for (const { start, end } of parseSync(file, source).comments.toReversed()) {
+    const comment = source.slice(start, end)
+    if (comment.startsWith('/*') && fileWideDirective.exec(comment)?.index === 0) {
+      restored = restored.slice(0, start) + comment.replace(/[^\r\n\u2028\u2029]/g, ' ') + restored.slice(end)
+    }
+  }
+  if (restored === source) return []
+
+  const [result] = await eslint.lintText(restored, { filePath })
+  const key = (message) => `${message.ruleId}:${message.line}:${message.column}`
+  const alreadyReported = new Set([
+    ...head.messages.filter((message) => message.severity === 2),
+    ...head.suppressedMessages.filter(isComplexity),
+  ].map(key))
+  return [...result.messages, ...result.suppressedMessages.filter((message) =>
+    isComplexity(message) && message.suppressions.some(({ kind }) => kind === 'file'),
+  )].filter((message) =>
+    message.severity === 2 && protectedRules.has(message.ruleId) && !alreadyReported.has(key(message)),
+  ).map((message) => `✖ ${file}：不能用整段 ESLint 指令跳过 ${message.ruleId}\n    ${describe(message)}`)
+}
 
 export function judgeComplexityReplacements(file, base, head) {
   const frozen = head.suppressedMessages.filter(isComplexity)
@@ -110,7 +142,7 @@ export function judgeComplexityReplacements(file, base, head) {
     : [`✖ ${file}：新增超限函数不能占用旧函数的冻结数\n    ${describe(message)}`])
 }
 
-/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 存量变少了但没收紧。只提示，不拦。 */
+/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 收掉了但旧账没跟着少。拦：留着的额度能让同一种写法长回来。 */
 export function judgeUnprunedSuppressions(entries, suppressions) {
   const stale = []
   for (const { file, suppressedByRule, head = [] } of entries) {
@@ -122,7 +154,7 @@ export function judgeUnprunedSuppressions(entries, suppressions) {
     }
   }
   if (stale.length === 0) return []
-  return [`⚠ ${SUPPRESSIONS_FILE}：存量变少了（好事，不拦），可以顺手收紧冻结数\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
+  return [`✖ ${SUPPRESSIONS_FILE}：存量变少了，旧账要同一次跟着少（不然能原样长回来）\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
 }
 
 /** 纯函数：每个文件的 head / base 结果 → 拦截项文字。suppressions 只用来提示「冻结的存量被超过」。 */
@@ -162,22 +194,27 @@ function suppressedCounts(result) {
   return counts
 }
 
-// 两个入口共用文件选择、ESLint 配置和函数归属检查。CI 的全仓 CLI 另管错误、警告预算和过期抑制。
+// 两个入口共用文件选择、ESLint 配置、禁用保护、函数归属检查和「收掉了旧账没跟着少」。CI 的全仓 CLI 另管错误和警告预算。
 async function lintDiff(base, complexityOnly) {
   const files = changedLintableFiles(base)
-  if (!files.length) return { entries: [], replacements: [] }
+  // 删掉的文件在旧账里的条目也要跟着删，不然同名新文件能白捡额度。
+  const deleted = git(['diff', '-z', '--name-only', '--no-renames', '--diff-filter=D', base, 'HEAD']).split('\0').filter(Boolean)
+    .map((file) => ({ file, suppressedByRule: {} }))
+  if (!files.length) return { entries: complexityOnly ? deleted : [], replacements: [], deleted }
   const { ESLint } = await import('eslint')
   const eslint = new ESLint({ cwd: repoRoot, applySuppressions: true })
   const lintable = []
   for (const file of files) if (!(await eslint.isPathIgnored(path.join(repoRoot, file.path)))) lintable.push(file)
-  if (!lintable.length) return { entries: [], replacements: [] }
+  if (!lintable.length) return { entries: complexityOnly ? deleted : [], replacements: [], deleted }
   const headResults = await eslint.lintFiles(lintable.map((file) => file.path))
   const relative = (result) => path.relative(repoRoot, result.filePath).split(path.sep).join('/')
   const byFile = new Map(headResults.map((result) => [relative(result), result]))
-  const entries = []
+  const entries = complexityOnly ? [...deleted] : []
   const replacements = []
   for (const file of lintable) {
     const head = byFile.get(file.path)
+    if (head && !head.fatalErrorCount) replacements.push(...await judgeFileWideDisables(eslint, file.path, head))
+    if (complexityOnly && head && !head.fatalErrorCount) entries.push({ file: file.path, head: head.messages, suppressedByRule: suppressedCounts(head) })
     if (complexityOnly && !head?.suppressedMessages.some(isComplexity)) continue
     let baseResult
     if (file.status !== 'A') {
@@ -191,15 +228,17 @@ async function lintDiff(base, complexityOnly) {
     if (head) replacements.push(...judgeComplexityReplacements(file.path, baseResult, head))
     if (!complexityOnly) entries.push({ file: file.path, head: head?.messages ?? [], base: baseResult?.messages ?? [], suppressedByRule: suppressedCounts(head) })
   }
-  return { entries, replacements }
+  return { entries, replacements, deleted }
 }
 
 export async function main({ complexityOnly = false } = {}) {
   const base = baseRevision(repoRoot, complexityOnly ? process.env.LINT_BASE_REF : '')
-  const { entries, replacements } = await lintDiff(base, complexityOnly)
+  const { entries, replacements, deleted } = await lintDiff(base, complexityOnly)
   if (complexityOnly) {
-    if (replacements.length) console.error(replacements.join('\n'))
-    return replacements.length ? 1 : 0
+    // 只看这份改动碰过的文件：全仓查的话，两份各自收掉一处、合到一起就把主线判红（2026-12-27 出过）。
+    const problems = [...replacements, ...judgeUnprunedSuppressions(entries, jsonAtRevision(repoRoot, 'HEAD', SUPPRESSIONS_FILE) ?? {})]
+    if (problems.length) console.error(problems.join('\n'))
+    return problems.length ? 1 : 0
   }
   // 冻结数按提交里的版本算（推送的是提交，不是工作树）；冻结上涨在推送前给出提醒，由云端 PR Body 要求非作者「通过 + 提交号」阻断合并
   const headSuppressions = jsonAtRevision(repoRoot, 'HEAD', SUPPRESSIONS_FILE) ?? {}
@@ -208,14 +247,13 @@ export async function main({ complexityOnly = false } = {}) {
   const problems = [
     ...judgeLint(entries, headSuppressions),
     ...replacements,
+    ...judgeUnprunedSuppressions([...entries, ...deleted], headSuppressions),
   ]
   if (problems.length) {
     console.error(problems.join('\n'))
     return 1
   }
   if (suppressionNotices.length) console.warn(suppressionNotices.join('\n'))
-  const unpruned = judgeUnprunedSuppressions(entries, headSuppressions)
-  if (unpruned.length) console.warn(unpruned.join('\n'))
   console.log(`✅ lint:changed：${entries.length} 个改动文件，错误 0，警告不比 origin/main 多`)
   return 0
 }

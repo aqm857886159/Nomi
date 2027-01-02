@@ -1,6 +1,7 @@
 import siteData from '../../marketing/data/site-data.json' with { type: 'json' }
 import { readSiteRelease } from '../site/released-version.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
+import { siteFilmSrc } from './site-films-manifest.mjs'
 
 // https://www.electronjs.org/docs/latest/breaking-changes — 38 起要求 12，44 起要求 13。
 // 越过已核对的主版本时先查支持范围，不能继续向下载者承诺旧系统。
@@ -22,7 +23,6 @@ export const shared = Object.freeze({
   siteUrl: 'https://nomiaqm.com',
   repositoryUrl: 'https://github.com/aqm857886159/Nomi',
   atomgitUrl: 'https://atomgit.com/aqm857886159/Nomi',
-  releaseUrl: 'https://github.com/aqm857886159/Nomi/releases/latest',
   businessUrl: 'https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml',
   discussionUrl: 'https://github.com/aqm857886159/Nomi/discussions',
   issuesUrl: 'https://github.com/aqm857886159/Nomi/issues',
@@ -32,27 +32,62 @@ export const shared = Object.freeze({
   licenseUrl: 'https://www.gnu.org/licenses/agpl-3.0.html',
   wechatId: 'TZ857886159',
   // 换群码只做两件事：把用户发来的微信截图跑 scripts/marketing/crop-community-qr.mjs 裁成 group-qr.png，再改这个日期。
-  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2026-12-27' }),
+  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2027-01-08' }),
   authorQr: '/assets/community/maintainer-qr.png',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
-  // 首屏宣传片位：文件到了才出播放键 / 循环底片，没到只放海报，页面不缺东西、不报 404。
-  // 中英文站分别对应各自语言 90 秒完整宣传片与 15 秒无声循环底片。
-  promoFilm: { 'zh-CN': '/assets/video/nomi-promo-zh.mp4', en: '/assets/video/nomi-promo-en.mp4', ja: '/assets/video/nomi-promo-en.mp4' },
-  promoLoop: { 'zh-CN': '/assets/video/nomi-promo-loop.mp4', en: '/assets/video/nomi-promo-loop-en.mp4', ja: '/assets/video/nomi-promo-loop-en.mp4' },
+  // 首屏宣传片位：视频托管在 R2（nomi-site-clips，走 /clips/*，登记在 marketing/content/site-films.json），
+  // 登记存在才出看片入口 / 循环底片，没登记时只放海报，页面不缺东西、不报 404。
+  promoFilm: { 'zh-CN': siteFilmSrc('nomi-promo-zh'), en: siteFilmSrc('nomi-promo-en'), ja: siteFilmSrc('nomi-promo-en') },
+  promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop-3'), en: siteFilmSrc('nomi-promo-loop-3-en'), ja: siteFilmSrc('nomi-promo-loop-3-en') },
 })
 
-export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
 
-/** 首页用到的真实界面截图（out-ui2 裁出的 WebP，见 docs/plan/2026-12-07-site-style-a.md）。中英各一张，尺寸写死防跳版。 */
+/**
+ * 首页的画面，全部来自我们自己的片子和真组件（中英各一张，日文用英文版）。尺寸写死防跳版。
+ * hero = 宣传片循环的第 1 帧（循环盖上去时不跳）；live-demo = 在线演示自己的截图；step-* = 每一步只放大一处。
+ * 截图时四边和里面的卡片都不许切到半行字，也要和旁边那句话讲的是同一件事：换图后 zh、en 各按原尺寸看一遍。
+ */
 const HOME_SHOT_SIZES = Object.freeze({
-  poster: { width: 1600, height: 900 },
-  apimart: { width: 1145, height: 125 },
-  custom: { width: 1165, height: 545 },
-  canvas: { width: 2400, height: 1008 },
+  hero: { width: 1920, height: 1080 },
+  'live-demo': { width: 1742, height: 980 },
+  'step-script': { width: 1120, height: 549 },
+  'step-reference': { width: 830, height: 324 },
+  'step-layer': { width: 1840, height: 1208 },
+  'step-sound': { width: 2000, height: 990 },
+  'step-formats': { width: 1156, height: 584 },
+  // 首页、上手页、功能页：前两张取自 RELAY 36 秒、37 秒。
+  'step-ask': { width: 1120, height: 456 },
+  'agent-reply': { width: 1120, height: 519 },
+  'agent-permission': { width: 920, height: 920 },
+  'agent-connect': { width: 1280, height: 1024 },
+  // Nomi 0.26.0 正式版深色界面。接入页英文说明换行较多，保留各自的真实高度。
+  'step-connect': { width: 1136, height: 888, enHeight: 1016 },
+  'canvas-refs': { width: 2560, height: 1600 },
+  'send-price': { width: 1225, height: 493 },
 })
 export const homeShot = (name, locale) => {
   const size = HOME_SHOT_SIZES[name]
   if (!size) throw new Error(`Unknown homepage shot: ${name}`)
-  return { src: `/assets/home-2026-12-07/${name}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`, ...size }
+  const zh = locale === 'zh-CN'
+  return { src: `/assets/home/${name}-${zh ? 'zh' : 'en'}.webp`, width: size.width, height: zh ? size.height : size.enHeight ?? size.height }
 }
+
+/** 没有字的成片画面，三种语言共用。 */
+const HOME_STILL_SIZES = Object.freeze({
+  'film-ember': { width: 2112, height: 1188 },
+  'film-apex': { width: 1060, height: 596 },
+  'film-roast': { width: 1060, height: 596 },
+  'nomi-window': { width: 1120, height: 886 },
+})
+export const homeStill = (name) => {
+  const size = HOME_STILL_SIZES[name]
+  if (!size) throw new Error(`Unknown homepage still: ${name}`)
+  return { src: `/assets/home/${name}.webp`, ...size }
+}
+
+/** 首页那批图的全部文件名和尺寸：测试拿它和文件夹对，缺一张、多一张、尺寸写错都红。 */
+export const homeImages = () => [
+  ...Object.keys(HOME_SHOT_SIZES).flatMap((name) => ['zh-CN', 'en'].map((locale) => homeShot(name, locale))),
+  ...Object.keys(HOME_STILL_SIZES).map(homeStill),
+]

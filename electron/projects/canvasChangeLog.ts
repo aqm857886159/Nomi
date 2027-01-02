@@ -3,6 +3,7 @@
 import crypto from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { appendEvents } from "../events/eventLogRepository";
+import { disambiguateSnapshotEdges } from "../shared/canvas/canvasEdgeIds";
 import type { ProjectRecord } from "./repository";
 
 type Item = Record<string, unknown> & { id: string };
@@ -26,7 +27,10 @@ function changedFields(before: Item, after: Item): Record<string, unknown> {
 
 export function logCanvasChange(projectId: string, before: ProjectRecord, after: ProjectRecord): void {
   const [from, to] = [canvasOf(before), canvasOf(after)];
-  const [nodes, edges, groups] = [compare(from.nodes, to.nodes), compare(from.edges, to.edges), compare(from.groups, to.groups)];
+  const edgeRows = (list: unknown) => Array.isArray(list) ? disambiguateSnapshotEdges(list) : [];
+  const nodes = compare(from.nodes, to.nodes);
+  const edges = compare(edgeRows(from.edges), edgeRows(to.edges));
+  const groups = compare(from.groups, to.groups);
   const events: Event[] = [
     ...groups.removed.map(({ id }) => ({ type: "canvas.group.removed" as const, payload: { groupId: id, releasedNodeIds: [] } })),
     ...nodes.removed.map(({ id }) => ({ type: "canvas.node.removed" as const, payload: { nodeId: id } })),

@@ -47,7 +47,7 @@ Preview 使用 `com.nomi.app.preview` 和 `Nomi Preview Projects`，可以与正
 package.json 的 `name`（= `nomi`），`build.productName` 不进 asar——两个包共用同一个 `%APPDATA%\nomi`。
 appId 分开只让它们能并存安装，数据并没有分家。后果不是理论问题：装一次 Preview 就足以把模型目录升到
 新版本号，回到稳定版之后它读得出来、却改不了，设置页显示成一片空白——也就是 09-21 用户报的那次
-「重装之后所有模型配置都没了」。分家现在由 `electron-builder.preview.cjs` 的 `extraMetadata.name` 落实。
+「重装之后所有模型配置都没了」。分家现在由 `build/electron-builder.preview.cjs` 的 `extraMetadata.name` 落实。
 
 **首次启动会把稳定版那份配置拷一份过来**（`electron/settings/sideBySideInstallSeed.ts`，只在 Preview
 自己那份目录还不存在时做一次），之后两边各走各路。带过去的是供应商/模型/映射与各项偏好；
@@ -65,11 +65,11 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 
 新版按[版本亮点与发版宣发制作手册（全流程）](release/release-showcase-playbook.md)执行 **全量提交普查 → 唯一真源清单与多渠道文案 → 封面与配图 → 双轨视频 → 装机验收与分发**。晋级时沿用原有发布比例与校验和步骤，将清单写入两个平台的更新元数据。
 
-定稿发布 PR 前必跑 `node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEAD`（自 `0.25.2` 起 `check:release-notes` 自动硬拦漏写新增内置供应商），并同步备齐 `2.35:1` / `1:1` 封面、双语循环视频与微信/X 发布文案。
+定稿发布 PR 前必跑 `node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEAD`（自 `0.25.2` 起 `verify:release-notes` 自动硬拦漏写新增内置供应商），并同步备齐 `2.35:1` / `1:1` 封面、双语循环视频与微信/X 发布文案。
 
 选择单位是完整 PR，不是某几个文件。
 
-1. `main` 每次合入符合 Conventional Commits 标题的 PR 后，`Release Please` 会自动更新同一条草稿 PR（分支 `release-please--branches--main` → `main`），同步改好 `package.json`、`.release-please-manifest.json` 和 `CHANGELOG.md` 变更草稿。如需固定成指定版本号（例如攒了 `feat:` 但要发补丁号 `0.25.2`），在一次提交里写 `Release-As: 0.25.2` 页脚即可，不用手改 `package.json`。
+1. **发版前先手动跑一次** `gh workflow run release-please.yml`，跑完再往下做（平时每 6 小时自动跑一次，不随合入跑，手上那份可能落后）。它按 `main` 上符合 Conventional Commits 标题的提交更新同一条草稿 PR（分支 `release-please--branches--main` → `main`），同步改好 `package.json`、`.release-please-manifest.json` 和 `CHANGELOG.md` 变更草稿。如需固定成指定版本号（例如攒了 `feat:` 但要发补丁号 `0.25.2`），在一次提交里写 `Release-As: 0.25.2` 页脚即可，不用手改 `package.json`。
 2. 准备发版时，检出 `release-please--branches--main` 分支，在同一条发布 PR 上补齐 Nomi 专属发版物料并推送：
    - 按普查结果整理 `CHANGELOG.md` 正式版中文条目（每条附 `#NNN` PR 编号）与双语 `docs/release-notes/vX.Y.Z.showcase.json` + `vX.Y.Z.md`；
    - 补这一版的 Agent 提案收据样本：`pnpm exec tsx scripts/generate-published-receipt-fixtures.mjs HEAD`，再把生成的 `HEAD.json` 改名为 `vX.Y.Z.json`（写入器取自当前提交，与标签名无关；标签要到晋级时才打），并在同目录 README 的命令里加上这一版。漏了它，`projectAgentProposalReceiptStore.test.ts` 的「当前版本要进格式矩阵」会红，门岗推不上去；

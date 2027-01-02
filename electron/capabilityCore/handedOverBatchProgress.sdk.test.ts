@@ -250,7 +250,7 @@ describe("external MCP batch progress over real loopback HTTP transport", () => 
     console.log("=== MOMENT 3: 6 OF 6 DONE ===\n[run]\n" + m3.runText + "\n[operation]\n" + m3.opText);
     for (const text of [m3.runText, m3.opText]) {
       expect(text).toContain("已完成 6/6 镜");
-      expect(text).toContain("已批准上限 12 点");
+      expect(text).toContain("已批准上限 12 积分");
       expect(text).toContain("nomi_timeline_edit");
       expect(text).not.toContain("尚未花费");
       expect(text).not.toContain("定创意方向");

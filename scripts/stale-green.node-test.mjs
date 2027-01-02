@@ -6,7 +6,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { makeTempDir } from './_test-temp.mjs'
-import { changesBetween, judgeGreen } from './stale-green.mjs'
+import { changesBetween, judgeGreen, trialMerge } from './stale-green.mjs'
 
 const LAB = 'src/devlab/designLab/topbar'
 
@@ -71,4 +71,49 @@ test('不是新锁：改旧检查、存量清单，新做的一块带着自己�
   const { cwd, start, on } = repo()
   const head = on('normal', { 'scripts/check-old.mjs': '1', 'scripts/old-baseline.json': '{}', 'src/devlab/designLab/fresh/index.ts': '1', 'src/devlab/designLab/fresh/__snapshots__/a.snap': '1' })
   assert.deepEqual(changesBetween(cwd, start, head).locks, [])
+})
+
+/** 假的类型检查：src/need.txt 里每个词是必填项，src/use-*.txt 每一行都得带齐。 */
+const FAKE_TYPECHECK = `import fs from 'node:fs'
+const need = fs.readFileSync('src/need.txt', 'utf8').split(/\\s+/).filter(Boolean)
+for (const name of fs.readdirSync('src').filter((file) => file.startsWith('use-'))) {
+  for (const line of fs.readFileSync('src/' + name, 'utf8').split('\\n').filter(Boolean)) {
+    for (const word of need) if (!line.includes(word)) { console.log('src/' + name + '(1,1): error TS2741: missing ' + word); process.exitCode = 1 }
+  }
+}
+`
+
+/** 试合用的假仓：装好的依赖和锁文件一致，所以只借用、不安装。 */
+function typedRepo() {
+  const lab = repo()
+  // 首个条目在子目录里。Windows 下 Git 不能靠根文件预先创建 checkout-index 的前缀。
+  const files = { '.agents/有 空格/fixture.txt': 'trial', 'scripts/typecheck.mjs': FAKE_TYPECHECK, 'pnpm-lock.yaml': 'lock', '.gitignore': 'node_modules\n', 'src/need.txt': 'code', 'src/use-a.txt': 'code' }
+  const main = lab.land(lab.on('typed', files))
+  fs.mkdirSync(path.join(lab.cwd, 'node_modules', '.pnpm'), { recursive: true })
+  fs.writeFileSync(path.join(lab.cwd, 'node_modules', '.pnpm', 'lock.yaml'), 'lock')
+  const trial = (head, now) => trialMerge({ head, base: main, main: now, cwd: lab.cwd, log: () => {} })
+  return { ...lab, trial }
+}
+
+test('主线给类型加了必填项、请求在别的文件里新用它 → 试合红，报出错行和主线里进了哪一份', () => {
+  const { on, land, trial } = typedRepo()
+  const mine = on('mine', { 'src/use-b.txt': 'code' })
+  const now = land(on('theirs', { 'src/need.txt': 'code outcome', 'src/use-a.txt': 'code outcome' }))
+  const said = trial(mine, now)
+  assert.match(said, /试合到此刻的主线，类型检查红[\s\S]*src\/use-b\.txt\(1,1\): error TS2741: missing outcome[\s\S]*绿了以后进主线的：[\s\S]*land/)
+})
+
+test('两份互不相干 → 过', () => {
+  const { cwd, on, land, trial } = typedRepo()
+  const mine = on('mine', { 'src/use-b.txt': 'code' })
+  const now = land(on('theirs', { 'docs/a.md': 'a' }))
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/main', now], { cwd })
+  assert.equal(trial(mine, now), '')
+})
+
+test('主线自己就红 → 不合，但说清不是这份撞的', () => {
+  const { on, land, trial } = typedRepo()
+  const mine = on('mine', { 'src/use-b.txt': 'code' })
+  const now = land(on('broken', { 'src/need.txt': 'code outcome' }))
+  assert.match(trial(mine, now), /主线自己就过不了类型检查/)
 })

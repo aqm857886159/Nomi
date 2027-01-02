@@ -1,6 +1,7 @@
 import type { ScreenshotPreview } from '../../electron/shared/contracts/screenshotPreview'
 import type { ProjectBinding } from '../../electron/shared/projectBinding'
 import type { DeconstructionProgress, ShotCutCoverage } from '../../electron/shared/canvas/shotTable'
+import type { DeconstructionQuote } from '../../electron/shared/contracts/spendQuote'
 import type { ListenResult } from '../../electron/shared/localSpeech/listenResult'
 import type { VideoDepthMainOwnedPhase } from '../../electron/shared/canvas/videoDepthRun'
 /**
@@ -74,12 +75,14 @@ export type DesktopMediaBridge = {
      * `failedShotIndexes` 是画面分析没成功的镜号——诚实回报，那几镜其余字段（如对白）仍可用。
      */
     onDeconstructionProgress: (callback: (event: DeconstructionProgress) => void) => () => void
+    quoteDeconstruction: (payload: Omit<Parameters<DesktopMediaBridge['video']['deconstruct']>[0], 'resumeQuoteId'>) => Promise<DeconstructionQuote | null>
     /**
      * `requestId` 与 `projectBinding` 必填（主进程缺了直接拒）：requestId 是取消口 `cancelDeconstruct` 寻址用的，
      * projectBinding 让主进程把这次拆解绑在发起项目的会话上——项目换了 / 窗口没了，主进程自己停。
      * 回 `null` = 这次拆解被停下了（取消、项目换了、窗口没了），不是失败，不写表。
      */
     deconstruct: (payload: {
+      resumeQuoteId?: string
       requestId: string
       projectBinding: ProjectBinding
       videoUrl: string
@@ -89,7 +92,7 @@ export type DesktopMediaBridge = {
        * `'cloud'` 是本地那条挂了之后用户点「改用云端重试」传进来的显式动作。
        */
       transcribe?: { vendorKey: string; modelKey: string } | 'cloud'
-      /** 这次读图用哪个模型：用户在分镜表底栏选的（显式，解不出就整次拒绝，不悄悄换别家）。缺省走软偏好 / 自动。 */
+      /** 这次读图用哪个模型：用户在拆解栏选的（显式，解不出就整次拒绝，不悄悄换别家）。缺省走软偏好 / 自动。 */
       vision?: { vendorKey: string; modelKey: string }
       /** 软偏好：Agent 面板里选的脑；主进程判它能读图且可用才采用，否则回自动。 */
       visionPreferred?: { vendorKey: string; modelKey: string }
@@ -127,7 +130,7 @@ export type DesktopMediaBridge = {
       failureReason?: string
       /** 失败类别（机器可读）。`local-speech` = 本地离线转写那一路挂了，UI 据此给「改用云端重试」。 */
       failureKind?: 'local-speech'
-    } & ({ cutCoverage: ShotCutCoverage; retryShot?: never } | { retryShot: true; cutCoverage?: never }) | null>
+    } & ({ cutCoverage: ShotCutCoverage; retryShot?: never } | { retryShot: true; cutCoverage?: never }) | { declined: true } | null>
     /**
      * 撤回这个窗口发起的那次拆解（按 requestId）。不等回话也行：撤了之后主进程不再起新的一步、不再进付费闸，
      * 那次 `deconstruct` 回 `null`。已经过了付费闸的那一次照常结算（在途断开是第二刀）。

@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { noteShrunk } from './lib/baselineCompare.mjs'
+import { trackedFiles } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LEDGER = path.join(repoRoot, 'scripts', 'generation-entrances-ledger.json')
@@ -36,15 +37,6 @@ export const DISPATCH_SYMBOLS = ['runTask', 'runTaskFn', 'buildProfileHttpReques
 const ROOTS = ['electron', 'src']
 const SKIP = /\.test\.tsx?$|\.test\.mts$|[\\/]parity[\\/]/
 
-function* walk(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) { if (entry.name !== 'node_modules') yield* walk(full); continue }
-    if (!/\.tsx?$/.test(entry.name) || SKIP.test(full)) continue
-    yield full
-  }
-}
-
 /** 扫出 `文件::被调用表达式` → 次数。身份存的是表达式文本（`deps.runTask`），不是行号：行号会随无关改动漂移。 */
 export function scanDispatchSites(root = repoRoot) {
   const pattern = new RegExp(
@@ -52,27 +44,22 @@ export function scanDispatchSites(root = repoRoot) {
     'g',
   )
   const hits = new Map()
-  for (const dir of ROOTS) {
-    const base = path.join(root, dir)
-    if (!fs.existsSync(base)) continue
-    for (const file of walk(base)) {
-      const relative = path.relative(root, file).split(path.sep).join('/')
-      for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-        if (/^\s*(\*|\/\/)/.test(line)) continue
-        for (const match of line.matchAll(pattern)) {
-          const callee = match[1]
-          const escaped = callee.replace(/\./g, '\\.')
-          if (new RegExp(String.raw`(function|async)\s+${escaped}\s*\(`).test(line)) continue
-          const key = `${relative}::${callee}`
-          hits.set(key, (hits.get(key) ?? 0) + 1)
-        }
+  for (const relative of trackedFiles({ cwd: root, roots: ROOTS })) {
+    if (!/\.tsx?$/.test(relative) || relative.includes('/node_modules/') || SKIP.test(relative)) continue
+    const file = path.join(root, relative)
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+      if (/^\s*(\*|\/\/)/.test(line)) continue
+      for (const match of line.matchAll(pattern)) {
+        const callee = match[1]
+        const escaped = callee.replace(/\./g, '\\.')
+        if (new RegExp(String.raw`(function|async)\s+${escaped}\s*\(`).test(line)) continue
+        const key = `${relative}::${callee}`
+        hits.set(key, (hits.get(key) ?? 0) + 1)
       }
     }
   }
   return hits
 }
-
-const countLiterals = (source, pattern) => [...source.matchAll(pattern)].length
 
 /**
  * 批准的「不落节点就发请求」例外（协调会话 2026-10-08 / 10-09 裁决），按身份写死：值说明它是入口 id 还是登记表调用点。
@@ -84,15 +71,19 @@ export const APPROVED_LANDING_EXCEPTIONS = Object.freeze({
 })
 
 export function checkGenerationEntrances(root = repoRoot) {
+  return checkEntranceTables(root, { root, scanned: scanDispatchSites(root) })
+}
+
+/** 表会变，反向扫描和落地文件始终以这次检查的同一棵源码树为准。 */
+export function checkEntranceTables(tables, { root, scanned }) {
   const problems = []
-  const ledger = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'generation-entrances-ledger.json'), 'utf8'))
-  const entrancesSource = fs.readFileSync(path.join(root, 'electron', 'parity', 'generationEntrances.ts'), 'utf8')
-  const casesSource = fs.readFileSync(path.join(root, 'electron', 'parity', 'parityCases.ts'), 'utf8')
+  const ledger = JSON.parse(fs.readFileSync(path.join(tables, 'scripts', 'generation-entrances-ledger.json'), 'utf8'))
+  const entrancesSource = fs.readFileSync(path.join(tables, 'electron', 'parity', 'generationEntrances.ts'), 'utf8')
+  const casesSource = fs.readFileSync(path.join(tables, 'electron', 'parity', 'parityCases.ts'), 'utf8')
   const entranceIds = new Set([...entrancesSource.matchAll(/^\s{4}id: "([^"]+)",$/gm)].map((m) => m[1]))
   const caseIds = new Set([...casesSource.matchAll(/^\s{4}id: "([^"]+)",$/gm)].map((m) => m[1]))
 
   // ① 反向扫
-  const scanned = scanDispatchSites(root)
   const registered = new Map(ledger.sites.map((site) => [site.site, site]))
   for (const [key, count] of [...scanned].sort()) {
     const entry = registered.get(key)

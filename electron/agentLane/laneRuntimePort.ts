@@ -1,3 +1,4 @@
+import type { LaneQueueListener } from '../shared/agentLane/laneUnsentContracts'
 // Agent lane · 主进程侧的接缝（CJS 这一半）
 //
 // 与旧运行核那道端口同一个形状、同一条理由：pi 的包是
@@ -10,7 +11,7 @@
 // 「先说什么后做什么」在数据里就不存在了；这道门送出去的是 `LaneProjection`，
 // 一串**有序的段**，顺序是记下来的不是推出来的。
 import type {
-  LaneApprovalDecision, LaneAttachmentResolver, LaneConversationRef, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
+  LaneApprovalAnswer, LaneApprovalDecision, LaneAttachmentResolver, LaneConversationRef, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
 } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shared/agentLane/laneToolContract'
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
@@ -74,13 +75,13 @@ export type LaneToolExecutionContext = {
    */
   approvalDecision?: LaneApprovalDecision
   /**
-   * 用户回答这道题时的**原话**（只有 `approvalDecision === 'answered'` 才有）。
+   * 用户怎么答的这道题（只有 `approvalDecision === 'answered'` 才有）。
    *
-   * `ask_user` 的 execute 读它，把这句话原样作为**成功形状**的 tool result 交回模型。
+   * `ask_user` 的 execute 读它，作为**成功形状**的 tool result 交回模型。
    * 2026-09-22 之前「他答上了」走的是 `block`，而 pi 对 block 硬编码 `isError: true`——
    * 模型收到的是一条「ask_user 失败了」，正文恰好是他那句答案（run4 六次全中）。
    */
-  approvalAnswer?: string
+  approvalAnswer?: LaneApprovalAnswer
 }
 
 export type LaneToolDescriptor = LaneToolSpec & {
@@ -144,6 +145,8 @@ type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
   /** 这次调用属于 Agent 的哪一轮。时间轴按它把同一轮的几次改动收成一步撤销。 */
   turnId?: string
+  /** 他最近说的那一句的编号（`latestWordsId`）。同一句话不许替他办两遍的事按它记。 */
+  wordsId(): string
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
   /** 开始替一张画在别处的卡等用户。`settle` 把那张卡上的结论递进来（只认第一次）。 */
@@ -168,7 +171,9 @@ export interface OpenLaneOptions {
    * 给函数时每个回合重读一次（`laneInstalledSkills.mts` 的 `LaneSkillIndexSource`），
    * 模型看到的索引与 `read` 允许越出项目的技能根始终是同一份。
    */
-  native?: { settingsRoot: string; skills: readonly SkillRecord[] | (() => readonly SkillRecord[] | Promise<readonly SkillRecord[]>) }
+  native?: { settingsRoot: string; skills: readonly SkillRecord[] | (() => readonly SkillRecord[] | Promise<readonly SkillRecord[]>)
+    /** 现在用的是哪个型号：读工具凭它说「看不了图」。 */
+    readingModel?: () => import('../shared/agentLane/laneModelConfig').NomiModelConfig | undefined }
   /**
    * 主进程目录投影出的可用模型清单（只读来源函数，理由同 `modelDefaults` / `modelAvailability`）：
    * 正常桌面回合不再把数百 KB 的 `availableModels` 经 IPC 回传或写进 pi 转录 JSONL；
@@ -182,6 +187,8 @@ export interface OpenLaneOptions {
    * 不注入 = 这三样不出现，**绝不编一个 usable:true 冒充**。
    */
   modelAvailability?: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined
+  /** 这条对话排着的话变了（入队、取回、送出去）。关宿主时为了收尾而清队不算。 */
+  onQueue?: LaneQueueListener
   /** 项目目录。会话落在 `<project>/.nomi/agent-sessions/` 下。 */
   projectDir: string
   /** 一条 lane = 一条独立的对话轨。默认 `main`。 */

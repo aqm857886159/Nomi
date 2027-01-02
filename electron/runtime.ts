@@ -12,7 +12,7 @@ import { runMultipartProfileOperation } from "./catalog/multipartOperation";
 import { templateContext, buildProfileHttpRequest, compileProfileOperation, extractRequestModeId, extractRequestModelKey, prepareGenerationRequest, sendNoMappingImageFallback, sendProfileJson, validateProfileRequestBeforeSpend } from "./catalog/profileHttpRequest";
 import { chatImageFallbackOperation } from "./catalog/imageRouteFallback";
 import { buildNormalizedRecipe, buildTaskProvenance } from "./vendor/provenance";
-import { extractProviderCostActual, readApimartRequestLogSettlement, type ProviderCostActual } from "./vendor/cost";
+import { readApimartRequestLogSettlement, type ProviderCostActual } from "./vendor/cost";
 import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
 import { localizeTaskAsset, localizeTaskAssets } from "./assets/localizeTaskAsset";
 export { localizeTaskAsset };
@@ -22,7 +22,7 @@ import { assertCanonicalAntigravityOperation, executeProcessOperation, prepareAn
 import { executeTextTask } from "./textTaskRunner";
 import { runAudioTask } from "./audioTaskRunner";
 import { trim, type JsonRecord } from "./jsonUtils";
-import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskLastFrame, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
+import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskCostActual, readTaskLastFrame, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
 import { layersForLandedResult } from "./tasks/taskLayerReading";
 import { taskCache } from "./tasks/taskCache";
 import { tagNomiError } from "./shared/nomiErrorCodes";
@@ -57,6 +57,7 @@ import { localizeTaskReferences, runCustomCallTask } from "./catalog/customCallD
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
 import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
+import { unaskableAcceptance } from "./tasks/unaskableAcceptance";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
   AiSdkProviderKind,
@@ -135,7 +136,7 @@ export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields
     seed?: number;
     params?: Record<string, unknown>;
     vendorRequestId?: string;
-    cost?: { amount: number; currency: "credits"; unit: "actual" | "estimate" };
+    cost?: { amount: number; currency: "credits" | "usd"; unit: "actual" | "estimate" };
     timestamp: number;
   };
 };
@@ -257,7 +258,7 @@ export async function buildProfileTaskResult(input: {
   const type: "image" | "video" | "audio" | "model3d" =
     input.wantedKind === "video" ? "video" : input.wantedKind === "audio" ? "audio" : input.wantedKind === "model3d" ? "model3d" : "image";
   // 「成没成、结果在哪」只有一种读法（tasks/taskResultReading，两台引擎共用）：先合同、再通用规则。
-  const { status, unrecognizedStatus, assetUrls, rule: _rule, ...telemetry } = readTaskResponse({ response, responseMapping, statusMapping: input.mapping.statusMapping, wantedKind: expectedMediaKind(input.wantedKind), echoUrls: requestEchoUrls(input.request.extras), trace: { vendor: input.vendor?.key, model: input.model?.modelKey } });
+  const { status, unrecognizedStatus, assetUrls, rule: _rule, ...telemetry } = readTaskResponse({ response, responseMapping, statusMapping: input.mapping.statusMapping, wantedKind: expectedMediaKind(input.wantedKind), echoUrls: requestEchoUrls(input.request.extras), vendorKey: input.vendor?.key, trace: { vendor: input.vendor?.key, model: input.model?.modelKey } });
   const certification = await certifyTaskOutputAndSettleComfyCandidate({ request: input.request, modelKey: input.model?.modelKey, status, urls: assetUrls, kind: type });
   const assets = await materializeCertifiedComfyAssets({ certification, status, urls: assetUrls,
     materialize: (url, index) => input.projectId
@@ -269,10 +270,11 @@ export async function buildProfileTaskResult(input: {
   const logSettlement = (status === "succeeded" || status === "failed") && telemetry.settledCredits === undefined && Boolean(input.mapping.query) && input.operation !== input.mapping.create && (!input.mapping.result || input.operation === input.mapping.result)
     ? await readApimartRequestLogSettlement({ vendor: input.vendor, apiKey: input.apiKey, taskId, status })
     : undefined;
-  const directCost = extractProviderCostActual(input.vendor?.key || "", input.response);
-  const settledCredits = telemetry.settledCredits ?? logSettlement?.settledCredits ?? directCost?.amount;
-  const settledUsd = telemetry.settledUsd ?? logSettlement?.settledUsd;
-  const actualCost = directCost ?? (settledCredits !== undefined && input.vendor?.key ? { amount: settledCredits, unit: "credits" as const, provider: input.vendor.key.trim().toLowerCase() } : undefined);
+  const { settledCredits, settledUsd, actualCost } = readTaskCostActual({
+    vendorKey: input.vendor?.key,
+    telemetry,
+    logSettlement,
+  });
   const layers = status === "succeeded" ? layersForLandedResult(response, responseMapping, assetUrls.length, assets.length) : null;
   return {
     providerMeta,
@@ -388,6 +390,11 @@ async function dispatchTask(
       createOperation = fallbackOp;
       executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
     }
+    const unaskable = unaskableAcceptance({ response: executed.response, mapping, operation: createOperation, request, wantedKind, vendor, model, apiKey });
+    if (unaskable) {
+      traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
+      throw unaskable;
+    }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
       captureCreate: { modeId, ...(idempotencyKey && createOperation.idempotency ? { idempotencyKey } : {}) },
@@ -453,10 +460,15 @@ async function dispatchTask(
   });
   if (fallbackHit) return fallbackHit as TaskResult;
   await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
-  // 键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死（两处必须同构）；体在装配主人里按固定形状组装。
+  // 核心键形状由 taskParamsGuard.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死；体在装配主人里按该模型声明过的参数白名单组装。
   await checkDispatchConnection(catalog, vendor.key);
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;
+  const unaskable = unaskableAcceptance({ response: providerResponse, operation: {} as HttpOperation, request, wantedKind, vendor, model, apiKey });
+  if (unaskable) { // 要赶在记「供应商已收」的回执之前抛，否则提交账会当成交成了
+    traceVendorRequested(projectId, { runId: taskId, nodeId, recipe: fallbackRecipe });
+    throw unaskable;
+  }
   checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });
   const assetUrls = readTaskResponse({ response: providerResponse, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(wantedKind) }).assetUrls; // 无 mapping 兜底提交也走唯一读法
   const upstreamTaskId = remoteTaskId || taskId;
@@ -477,7 +489,7 @@ async function dispatchTask(
   const type: "image" | "video" | "audio" | "model3d" =
     wantedKind === "audio" ? "audio" : wantedKind === "model3d" ? "model3d" : "image";
   const assets: TaskResult["assets"] = await localizeTaskAssets(projectId, assetUrls, type, nodeId, vendor);
-  const actualCost = extractProviderCostActual(vendor.key, providerResponse);
+  const { settledCredits, settledUsd, actualCost } = readTaskCostActual({ vendorKey: vendor.key, response: providerResponse });
   const provenance = buildTaskProvenance({ vendor, model, request, vendorRequestId: upstreamTaskId, actualCost });
   traceVendorCompleted(projectId, { runId: upstreamTaskId, nodeId, status: "succeeded", assetCount: assets.length, ...(actualCost ? { cost: actualCost } : {}) });
   const finalResult: TaskResult = {
@@ -486,6 +498,8 @@ async function dispatchTask(
     status: "succeeded",
     assets,
     raw: providerResponse,
+    ...(settledCredits !== undefined ? { settledCredits } : {}),
+    ...(settledUsd !== undefined ? { settledUsd } : {}),
     provenance,
   };
   rememberTaskResult(projectId, fallbackFingerprint, finalResult);

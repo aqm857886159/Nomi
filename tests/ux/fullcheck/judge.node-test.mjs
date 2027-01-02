@@ -135,7 +135,9 @@ test('popup: a menu item that closes the menu and opens a confirm dialog is a po
 })
 
 test('risk: external is never clicked, spend only in connected, workspace tabs are not spend', () => {
-  assert.equal(classifyRisk({ text: zh('onboardingProviders.apimartConnect.openSite') }).risk, 'external')
+  for (const locale of ['zh-CN', 'en']) {
+    assert.equal(classifyRisk({ text: uiText(locale, 'onboardingProviders.apimartConnect.openSite') }).risk, 'external')
+  }
   assert.equal(classifyRisk({ tag: 'input', type: 'file' }).risk, 'external')
   assert.equal(classifyRisk({ aria: zh('generationCommon.composer.generateAsset') }).risk, 'spend')
   assert.equal(classifyRisk({ text: '生成', current: 'page' }).risk, 'none')

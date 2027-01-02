@@ -21,7 +21,7 @@ function query(repoRoot, text, cursor, number) {
   if (cursor) args.push('-f', `cursor=${cursor}`)
   if (number) args.push('-F', `number=${number}`)
   const json = execGhReadSync(args, {
-    cwd: repoRoot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: 'pipe', timeout: 60_000,
+    cwd: repoRoot, encoding: 'utf8', stdio: 'pipe', timeout: 60_000,
   })
   const { data, errors } = JSON.parse(json)
   if (errors?.length || !data?.repository) throw new Error(`无法读取 GitHub 请求：${errors?.[0]?.message ?? 'repository unavailable'}`)
@@ -56,7 +56,7 @@ function summary(body) {
 // fallback to guessed branch names when gh is missing, private, or rate-limited.
 export function releasePullRequests(repoRoot, prevTag, targetRef, snapshot) {
   const git = (...args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim()
-  const [base, since] = git('log', '-1', '--format=%H %ct', prevTag, '--').split(' ')
+  const base = git('rev-parse', '--verify', `${prevTag}^{commit}`)
   const target = git('rev-parse', '--verify', `${targetRef}^{commit}`)
   if (snapshot && fs.existsSync(snapshot)) {
     const cached = JSON.parse(fs.readFileSync(snapshot, 'utf8'))
@@ -65,7 +65,10 @@ export function releasePullRequests(repoRoot, prevTag, targetRef, snapshot) {
     }
     return cached.requests
   }
-  const reachable = new Set(git('rev-list', `${base}..${target}`, '--').split('\n'))
+  const history = git('log', '--format=%H %ct', `${base}..${target}`, '--').split('\n').map((line) => line.split(' '))
+  const reachable = new Set(history.map(([oid]) => oid))
+  // 上一版是从主线提前切走的：标签那天之前进主线的请求也可能不在那一版里，所以翻到这一段最早的提交为止。
+  const since = history.reduce((oldest, [, time]) => Math.min(oldest, Number(time)), Infinity)
   const requests = new Map()
   let cursor
   do {
@@ -78,7 +81,7 @@ export function releasePullRequests(repoRoot, prevTag, targetRef, snapshot) {
         files: pr.files.nodes.map(({ path }) => path), totalFiles: pr.files.totalCount,
       })
     }
-    if (!pageInfo.hasNextPage || Date.parse(nodes.at(-1).updatedAt) < Number(since) * 1000) break
+    if (!pageInfo.hasNextPage || Date.parse(nodes.at(-1).updatedAt) < since * 1000) break
     cursor = pageInfo.endCursor
   } while (cursor)
   const rows = [...requests.values()]

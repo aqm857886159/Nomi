@@ -65,10 +65,10 @@ describe('这一镜的版本', () => {
     expect(clip().url).toBe(take(2).url)
   })
 
-  it('那一版短：能放多长放多长，不留黑', () => {
+  it('那一版短：素材只用 90 帧，剪好的 135 帧不变', () => {
     act(() => setNode({ history: [take(3), take(2), take(1, 3)] }))
     act(() => tile(1).click())
-    expect(clip()).toMatchObject({ startFrame: 0, endFrame: 90, frameCount: 90 })
+    expect(clip()).toMatchObject({ startFrame: 0, endFrame: 135, frameCount: 90 })
   })
 
   it('再出一版：先写要花多少，点了走画布上重新生成的那条路', async () => {

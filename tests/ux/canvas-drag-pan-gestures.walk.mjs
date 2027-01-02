@@ -1025,6 +1025,7 @@ try {
   await getWin().mouse.move(handlePoint.x, handlePoint.y)
   await getWin().mouse.down()
   await getWin().mouse.move(videoDropPoint.x, videoDropPoint.y, { steps: 16 })
+  await expect(getWin().locator('.react-flow__connection-path'), '已选图片从右侧握把起线，松手前仍有连线预览').toHaveCount(1)
   await getWin().mouse.up()
   await getWin().waitForTimeout(700)
   // 刚连出来的那条线：夹具里原有的线不算（used 夹具有 27 条）。

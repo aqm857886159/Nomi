@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { storyboardPlanActionInputSchema } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { appendStoryboardSubjects } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 import {
@@ -173,9 +175,13 @@ describe('片种模板声明的画幅', () => {
 })
 
 describe('登记表本身', () => {
-  it('每条整片级设置都同时登记了 plan 字段名与参数键（门岗按这两份清单核验 schema）', () => {
+  it('每条整片级设置都在分镜方案和助手提案的实际入参中', () => {
     expect(FILM_DEFAULT_PARAM_KEYS).toContain('aspect_ratio')
     expect(FILM_DEFAULT_PLAN_KEYS).toContain('aspectRatio')
     expect(FILM_DEFAULT_PARAM_KEYS.length).toBe(FILM_DEFAULT_PLAN_KEYS.length)
+    for (const key of FILM_DEFAULT_PLAN_KEYS) {
+      expect(Object.hasOwn(storyboardPlanSchema.shape, key), key).toBe(true)
+      expect(Object.hasOwn(storyboardPlanActionInputSchema.shape, key), key).toBe(true)
+    }
   })
 })

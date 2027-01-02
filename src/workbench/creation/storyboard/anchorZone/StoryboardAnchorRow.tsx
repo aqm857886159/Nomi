@@ -32,7 +32,7 @@ import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
 import { useReferenceNotice } from '../shotRow/shotReferenceEdits'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
-import { storyboardModelPick, storyboardSentAspect } from '../shotRow/storyboardComposerModel'
+import { storyboardModelPick, storyboardParameterEdit, storyboardSentAspect } from '../shotRow/storyboardComposerModel'
 import ShotSentAspectNote from '../shotRow/ShotSentAspectNote'
 import { removeBinding } from '../shotRow/shotReferenceSlots'
 import { containedBox, densityBox, frameMediaBox, isPortraitBox, sameAspectAsBox, visualColumnWidth } from '../shotRow/shotFrameGeometry'
@@ -182,7 +182,7 @@ export default function StoryboardAnchorRow({
 
 
   // 失败时由画面格提供修正和重试，底栏只管首次生成。
-  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable
+  const canGenerate = runtime.visual && !runtime.displayUrl && !runtime.generating && !runtime.failed && !runtime.recoverable
 
   return (
     <StoryboardRowShell
@@ -204,7 +204,7 @@ export default function StoryboardAnchorRow({
             onRecover={onRecover}
             onOpenPreview={onOpenPreview}
           />
-          {runtime.visual && runtime.node && runtime.resultUrl ? (
+          {runtime.visual && runtime.node && runtime.displayUrl ? (
             <div className="mt-1 flex items-center gap-0.5" data-storyboard-actbar="anchor">
               <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={runtime.locked || actionBusy}><IconRefresh size={14} stroke={1.8} /></ActButton>
               {runtime.locked ? (
@@ -227,7 +227,7 @@ export default function StoryboardAnchorRow({
                   return next ? { referenceBindings: next } : {}
                 })
               }}
-              canSwitchMode={!runtime.resultUrl && !runtime.generating}
+              canSwitchMode={!runtime.displayUrl && !runtime.generating}
               notice={referenceNotice}
               layout={portrait
                 ? { placement: 'right', columnWidth: visualColumnWidth(filmBox), frameWidth: filmBox.width, frameHeight: filmBox.height }
@@ -281,11 +281,11 @@ export default function StoryboardAnchorRow({
                   kind="image"
                   modelOptions={modelOptions}
                   onModelChange={(picked) => onUpdate((latest) => storyboardModelPick(latest, modelOption, picked, 'image'))}
-                  onModeChange={(modeId) => onUpdate(() => ({ modeId }))}
+                  onModeChange={(modeId) => onUpdate((latest) => ({ modeId, ...storyboardParameterEdit({ ...latest, modeId }, modelOption, latest.params) }))}
                   onChange={(change) => {
                     // 锚没有整片默认那一段：比例就写进它自己的参数，落地时按模式翻成真实键。
                     if (change.kind === 'aspect') onUpdate((latest) => ({ params: withOwnAspect(latest, change.value).params }))
-                    else if (change.kind === 'param') onUpdate((latest) => ({ params: { ...(latest.params ?? {}), [change.key]: change.value } }))
+                    else if (change.kind === 'param') onUpdate((latest) => storyboardParameterEdit(latest, modelOption, { ...latest.params, [change.key]: change.value }))
                   }}
                   footer={{
                     attrs: { 'data-storyboard-composer-bar': 'anchor' },
@@ -342,7 +342,7 @@ function AnchorFace({
       )
     }
     const style = { width: box.width, height: box.height }
-    if (runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable) {
+    if (runtime.displayUrl && !runtime.generating && !runtime.failed && !runtime.recoverable) {
       return (
         <div
           className="relative overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05"
@@ -354,7 +354,7 @@ function AnchorFace({
           data-anchor-face={runtime.locked ? 'locked' : 'done'}
           data-storyboard-visual-box="true"
         >
-          <NomiImage src={runtime.resultUrl} alt={t('storyboardEditor.anchor.resultAlt', { name: displayName })} className="absolute inset-0 h-full w-full object-contain" />
+          <NomiImage src={runtime.displayUrl} alt={t('storyboardEditor.anchor.resultAlt', { name: displayName })} className="absolute inset-0 h-full w-full object-contain" />
           {aspectTag}
           {runtime.locked ? (
             <span className="absolute right-1 top-1 z-[2] inline-flex items-center gap-0.5 rounded-pill bg-nomi-overlay-chip-strong px-1 py-0.5 text-micro text-nomi-media-ink">
@@ -379,7 +379,7 @@ function AnchorFace({
               <span className="text-micro leading-tight">
                 {runtime.progressPercent !== null
                   ? t('storyboardEditor.frame.generatingPercent', { percent: Math.round(runtime.progressPercent) })
-                  : t('storyboardEditor.frame.generating')}
+                  : runtime.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frame.generating')}
               </span>
             </span>
           </div>

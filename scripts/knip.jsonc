@@ -1,0 +1,95 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // scripts/check-deadcode-knip.mjs 按两种口径各扫一遍：默认口径什么引用都算；产品口径（--production）只认带 ! 的入口，测试和走查引用不算。
+  // 后一遍专抓「产品已经不用、只剩测试还在引用」。处置是连测试一起删；真是给测试留的口子，在导出上写 /** @internal 只给测试用 */。
+  "entry": [
+    "vite.config.ts!",
+    "tailwind.config.ts!",
+    "src/main.tsx!",
+    "src/siteDemo/siteDemo.tsx!",
+    "src/dev/optimizeDepsEntry.ts",
+    "src/devlab/*.tsx!",
+    "electron/main.ts!",
+    "electron/preload.ts!",
+    "worker/index.ts!",
+    "scripts/**/*.{mjs,ts,cjs,mts}!",
+    "!scripts/**/*.{node-test,test}.*!",
+    "!scripts/fixtures/**!",
+    "tests/**/*.{mjs,ts,tsx}",
+    "evals/**/*.{mjs,ts}!",
+    "!evals/**/*.{node-test,test}.*!",
+    "**/*.test.{ts,tsx,mjs}",
+    "**/*.node-test.mjs",
+    "infra/feedback-worker/**/*.mjs",
+    // 素材中转由 Cloudflare 单独部署，仓里没有静态引用。
+    "workers/nomi-asset-relay/src/index.mjs!",
+    // 由子进程按路径启动，没有静态引用。
+    "electron/capabilityCore/mcpNodeLauncher.ts!",
+    "electron/capabilityCore/host.ts!",
+    // 凭据字段分级表：给连接配置加字段却没分级，就在这里编译不过；它不靠谁引用生效。
+    "electron/catalog/credentialConfigFields.ts!",
+    // 外部 Agent 的接入层，等 #2285 接上（合入后删这三行）。
+    "electron/agentHost/{acpHost,acpSessionTransition,localAgentDiscovery}.ts!",
+    "electron/agentLane/laneNativeLoader.cts!"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}!",
+    "electron/**/*.{ts,mts,cts}!",
+    "worker/**/*.ts!",
+    // 测试和测试夹具不算产品代码。
+    "!**/*.test.*!",
+    "!**/{__tests__,testSupport,tests}/**!",
+    "!**/*{TestUtils,TestKit,testkit,TestHelpers,TestSupport,test.utils,testUtils,testFixtures,TestFixture,TestHarness}.{ts,tsx}!",
+    "!electron/parity/**!",
+    "!electron/capabilityCore/mcpGenerationOperationMemoryStore.ts!",
+    "!electron/catalog/comfyuiWorkflowFixtures.ts!",
+    "!electron/preload/preloadSurfaceSources.ts!",
+    "!src/desktop/bridgeSurfaceSources.ts!",
+    "!src/ui/app-shell/shell/agentFormProbe.globals.ts!",
+    "!src/workbench/ai/v4/testReactRenderer.ts!"
+  ],
+  "ignore": [
+    "**/__fixtures__/**",
+    "tests/fixtures/**"
+  ],
+  // 由操作系统提供或在运行环境单独安装的外部命令，不由 npm 包提供；vite 是开发依赖，产品口径下不认，评测脚本要用它。
+  "ignoreBinaries": [
+    "agy", // Gemini 命令行，派工检查拿它量这周还剩多少（scripts/check-dispatch-brief.mjs）
+    "codex", "ffmpeg", "ffprobe", "spctl", "sips", "cwebp", "yt-dlp",
+    "vite", "attrib", "lsappinfo", "ioreg", "xattr", "tiffutil", "screencapture", "hdiutil", "swiftc"
+  ],
+  "ignoreDependencies": [
+    // 理由（以下 5 项 knip 看不见真实引用）：
+    // @vitejs/plugin-react 在 vite.config.ts 动态 import（vite 插件关闭，见下）；
+    // @sinonjs/fake-timers 被 tests/ux/_walkMainClock.cjs 用 module.require 引入；
+    // onnxruntime-common 只被 src/types/onnxruntime-web.d.ts 的类型声明引用；
+    // scheduler、use-sync-external-store 是 vite.config.ts resolve.dedupe 与 optimizeDeps 钉住的传递依赖。
+    "@vitejs/plugin-react",
+    "@sinonjs/fake-timers",
+    "onnxruntime-common",
+    "scheduler",
+    "use-sync-external-store"
+  ],
+  // vite 插件会真加载 vite.config.ts，而它在非 production 模式主动抛错，所以关掉。
+  "vite": false,
+  // tailwind 插件在产品口径下不看 tailwind.config.ts，而浮层层级表正是给它用的；关掉就按普通入口算。
+  "tailwind": false,
+  "ignoreExportsUsedInFile": true,
+  // 理由：vite.config.ts 把 '@tabler/icons-react' 别名到这个白名单文件，knip 不认别名
+  // （paths 映射与 vite 插件都试过无效），产品代码的引用它看不见，所以只豁免这一个文件的导出；
+  // 没人引用的白名单项已删，新增条目靠构建期 "is not exported" 报错守住（docs/lessons/typecheck-green-does-not-mean-build-green.md）。
+  "ignoreIssues": {
+    "src/vendor/tablerIcons.ts": ["exports", "types"],
+    // 理由：生成物，导出面由 scripts/gen-model-facts.mjs 一次性产出，手删会被 check:model-facts 打回，改符号要改生成器。
+    "electron/shared/*.generated.ts": ["exports", "types"],
+    // 理由：有意保留的别名——同一个 schema 按「模型面名」与「内部名」各有一批调用方（见 git grep），合并要改十几个文件、收益只是少一个别名。
+    "electron/shared/agentCapabilities/timelineRead.ts": ["duplicates"],
+    "electron/shared/canvas/shotTable.ts": ["duplicates"],
+    // 理由：用 @ts-expect-error 断言「这个模块已被删除」，导入解析不了正是测试想要的。
+    "src/workbench/project/projectActionIssuance.contract.structure.test.ts": ["unresolved"],
+    // 理由：探针被复制进 git archive 解出的旧发布版源码树里运行，相对路径指向那棵树。
+    "scripts/fixtures/storyboardTableReleaseWriter.probe.ts": ["unresolved"],
+    // 理由：Vite 页面里的 URL 路径，对应走查运行时生成的 .baseline 目录，不是磁盘模块。
+    "tests/ux/fixtures/b5-density/main.tsx": ["unresolved"]
+  }
+}

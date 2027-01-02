@@ -1,4 +1,5 @@
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
+import type { LeftOutShot } from "../agentCapabilities/generationShotScope";
 import type { ResolveBlocker } from "../videoCapabilities/planResolver";
 
 export type GenerationRunOutcome = "started" | "declined" | "nothing-to-run" | "unavailable";
@@ -7,7 +8,8 @@ export type GenerationRunOutcome = "started" | "declined" | "nothing-to-run" | "
 export type StoryboardUnavailableShot = Readonly<{ shotId: string; field: string; reason: string; allowedValues: readonly string[] }>;
 
 export type StoryboardPresentResult =
-  | { status: "presented"; designId: string; shotIds: readonly string[]; decision: GenerationRunOutcome; operations?: string[]; unavailableShots?: readonly StoryboardUnavailableShot[] }
+  | { status: "presented"; designId: string; shotIds: readonly string[]; decision: GenerationRunOutcome; operations?: string[]; unavailableShots?: readonly StoryboardUnavailableShot[];
+    /** 点了名、这一次没摆上的镜和原因；`shotIds` 里不含它们。 */ leftOut?: readonly LeftOutShot[] }
   | { status: "blocked"; designId: string; shotIds: readonly string[]; blocker: ResolveBlocker };
 
 export function generateUserDecisionOfRunOutcome(outcome: GenerationRunOutcome): GenerateUserDecision | undefined {
@@ -23,6 +25,9 @@ export function generateUserDecisionOfRunOutcome(outcome: GenerationRunOutcome):
 
 export const GENERATE_USER_DECISION_KEY = "userDecision";
 
+/** 报价卡开着时他打了字：只说事实，他的话在下一条消息里（带着画面和附件），抄一遍模型就会当成两个要求。 */
+export const WROTE_INSTEAD_OF_DECIDING = "He did not decide on the priced card; he wrote something instead, and it is the next message. Whatever it says, it does not approve that card: only a new generate call can ask him again.";
+
 export type GenerateUserDecision =
   /** 文稿方案（分镜编辑器那张整份确认框）：点了开拍。 */
   | Readonly<{ outcome: "approved" }>
@@ -33,8 +38,8 @@ export type GenerateUserDecision =
    * 是宿主给的那一个值（`generationPresentationOutcome`），回执只渲染它。
    */
   | Readonly<{ outcome: "card_closed"; shots: GeneratePresentationOutcome }>
-  /** 卡待决时他打了字：这一次出价收回，计划留着；`userSaid` 一字不改。付费卡那条路同时带上逐镜结局。 */
-  | Readonly<{ outcome: "redirected"; userSaid: string; shots?: GeneratePresentationOutcome }>;
+  /** 卡待决时他打了字：这一次出价收回，计划留着。他的话是紧跟着的下一条消息，这里不抄。付费卡那条路同时带上逐镜结局。 */
+  | Readonly<{ outcome: "redirected"; shots?: GeneratePresentationOutcome }>;
 
 function presentationOutcomeOf(value: unknown): GeneratePresentationOutcome | undefined {
   if (!value || typeof value !== "object") return undefined;
@@ -55,6 +60,5 @@ export function generateUserDecisionOf(result: unknown): GenerateUserDecision | 
   if (outcome === "approved" || outcome === "declined") return { outcome };
   const shots = presentationOutcomeOf((value as { shots?: unknown }).shots);
   if (outcome === "card_closed") return shots ? { outcome, shots } : undefined;
-  const userSaid = (value as { userSaid?: unknown }).userSaid;
-  return outcome === "redirected" && typeof userSaid === "string" ? { outcome, userSaid, ...(shots ? { shots } : {}) } : undefined;
+  return outcome === "redirected" ? { outcome, ...(shots ? { shots } : {}) } : undefined;
 }

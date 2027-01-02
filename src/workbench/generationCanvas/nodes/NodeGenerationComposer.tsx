@@ -1,11 +1,11 @@
 import { userFailureText } from '../../observability/userText'
 import { ApimartConnectedHint } from '../../../ui/onboarding/ApimartConnectedHint'
+import { openApimartConnectForShot } from '../../../ui/onboarding/apimartConnectRoute'
 import { notify } from '../../../ui/notificationPolicy'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
-import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { NomiLoadingMark, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
@@ -13,13 +13,14 @@ import { useNodeEffectChips } from './NodeEffectChips'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
-import { insertSuggestionTrigger } from '../../assets/promptSuggestionMenu'
+import { insertMentionTrigger } from '../../assets/promptSuggestionMenu'
 import { plusOpensMentions } from '../model/nodeAssetDrop'
-import { promptPatch } from '../store/canvasAutoReference'
+import { useCanvasPromptOwner } from './canvasPromptOwner'
 import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { NodeWriteAccessProvider, useNodeWriteAccess } from './nodeWriteAccess'
 import { canRunGenerationNode, unmetReferenceDependencyForNode } from '../runner/generationRunController'
 import { startGenerationFromComposer } from './composerRun'
@@ -59,6 +60,7 @@ import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@t
 import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
 import { useSendCost } from '../spend/useSendCost'
+import { canvasConnectShot } from '../../../ui/onboarding/apimartCanvasConnectShot'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
 import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/referenceNames'
 import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
@@ -157,20 +159,10 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const updateNode = React.useCallback((...args: Parameters<typeof writeNode>) => {
     if (!readOnlyRef.current) writeNode(...args)
   }, [writeNode])
-  // 提示词框的 owner：画布 store 里这个节点此刻的 prompt（不是渲染快照 prop），编辑写回这个节点。
   const nodeId = node.id
-  const promptOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
-    id: nodeId,
-    subscribe: useGenerationCanvasStore.subscribe,
-    getSnapshot: () => latestNode(nodeId)?.prompt || '',
-    write: (next) => {
-      const live = latestNode(nodeId)
-      if (live) updateNode(nodeId, promptPatch(live, useGenerationCanvasStore.getState().nodes, next))
-    },
-  }), [latestNode, nodeId, updateNode])
+  const promptOwner = useCanvasPromptOwner({ nodeId, inFlow, latestNode, updateNode })
   const writeAccess = React.useMemo(() => ({ updateNode, latestNode, canWrite: () => !readOnlyRef.current, ...(connectNodes ? { connectNodes: ((...args: Parameters<typeof connectNodes>) => { if (!readOnlyRef.current) return connectNodes(...args) }) as typeof connectNodes } : {}) }), [updateNode, latestNode, connectNodes])
-  const status = node.status || 'idle'
-  const isGenerating = status === 'queued' || status === 'running'
+  const isGenerating = isLiveGenerationStatus(node.status)
   const hasResult = Boolean(node.result?.url)
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   // 这张卡读得到的那一小片图（composerGraphSnapshot）：依赖面没变就是同一份，别的卡的生成进度、拖动不让生成框重渲。
@@ -305,7 +297,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
   // 参考那一排的「+」和打 @ 是同一张列表；没有提示词框、或 @ 落不进去的卡（只有首尾帧格），「+」照旧开挑图窗。
   const plusIsMention = React.useMemo(() => acceptsPrompt && !audioIsTranscribe && plusOpensMentions(node, graph), [acceptsPrompt, audioIsTranscribe, node, graph])
-  const openMentions = React.useMemo(() => (promptEditor && plusIsMention ? () => insertSuggestionTrigger(promptEditor, '@') : undefined), [plusIsMention, promptEditor])
+  const openMentions = React.useMemo(() => (promptEditor && plusIsMention ? () => insertMentionTrigger(promptEditor) : undefined), [plusIsMention, promptEditor])
 
   const attachPromptReferences = React.useCallback((item: LibraryPrompt) => {
     if (readOnlyRef.current) return
@@ -603,7 +595,9 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
               disabledTarget: modelUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
+              queue: { nodeId: node.id, shot: Boolean(node.meta?.shotId) },
             },
+            onConnectModel: () => openApimartConnectForShot(canvasConnectShot(latestNode(nodeId) ?? node, graph)),
             connectTooltip: nodeExecutionKind === 'image'
               ? t('onboardingProviders.entries.composerTooltipImage')
               : nodeExecutionKind === 'video'

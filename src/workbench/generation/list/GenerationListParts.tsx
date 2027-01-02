@@ -1,5 +1,6 @@
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { selectIsNodeQueued, useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
+import { isNodeGenerating } from '../../generationCanvas/store/runRecordHelpers'
 // 生成页列表视图的共享零件：状态标签、网格卡片轻量媒体框、「未被引用的素材」条、列表同源新建/导入条与空态。
 // 注意：节点真实正文与交互（可编辑富文本、真 `<audio>` 播放/进度与转写 SRT、内联操作条）统一在 `NodeStageSurface`，
 // 绝不在本文件手写只读 4 行 TextPreview 或 48 根静态假竖条 AudioStrip（P1）。
@@ -90,7 +91,7 @@ export function ListCardMedia({
   const preview = node ? resolveLightweightNodePreview(node) : null
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
   const queued = useGenerationQueueStore((state) => Boolean(node && selectIsNodeQueued(state, node.id)))
-  const running = queued || node?.status === 'queued' || node?.status === 'running'
+  const running = isNodeGenerating(node?.status, queued)
   const failed = node?.status === 'error'
   const fitClass = fit === 'cover' ? 'object-cover' : 'object-contain'
   const framed = !preview || fit === 'contain'

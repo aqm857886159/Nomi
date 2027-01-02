@@ -573,6 +573,18 @@ afterEach(() => {
 // ── 1. 6 姿态（收起态右下角入口：ShellAgentHost → NomiAgentFigure） ────────────────────────────
 
 describe('收起态接线 ①：六个姿态和旁边那句话（ShellAgentHost → NomiAgentFigure）', () => {
+  it('剪辑收起时纸人可以低头，点击范围仍有空闲时那么高', () => {
+    mounted = mountTopbarAndHost({ surface: 'preview', initialForm: 'collapsed', withLayerTarget: true })
+    const face = () => mounted!.mustCapsule().querySelector('[data-nomi-agent-face]')!
+    const height = () => (face().props.style as { height: number }).height
+    const idle = height()
+    useResidentActivityStore.getState().setResidentDockBadge('failed', 'failed', 0, 0)
+    mounted.flush()
+    expect(face().getAttribute('data-nomi-agent-face')).toBe('failed')
+    expect(height()).toBeLessThan(idle)
+    expect(mounted.mustCapsule().props.style).toMatchObject({ minHeight: idle })
+  })
+
   it('纸人跟着状态换姿势；只在做事和等你时旁边有一句话；顶栏开关只出点、绝不塞脸，角上没有数字', () => {
     mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200, withLayerTarget: true })
     const read = (...badge: Parameters<ReturnType<typeof useResidentActivityStore.getState>['setResidentDockBadge']>) => {

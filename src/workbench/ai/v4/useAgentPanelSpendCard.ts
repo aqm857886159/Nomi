@@ -50,7 +50,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { useCatalogModelName } from '../../generation/list/generationListModelLabels'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
-import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
+import { requestedSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
 import { remadeShotNumber } from '../../generationCanvas/nodes/shotTable/remadeShots'
 import { setShotDropped } from '../../generationCanvas/nodes/shotTable/shotTableActions'
@@ -169,7 +169,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const rows = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
     const node = nodes[index]
     const label = node ? resolveStoryboardShotLabel(node, storyboardLabelSource(designs)) : null
-    const summary = nodePointerSummaryFacts(node, modelName(node) ?? '')
+    const summary = requestedSummaryFacts(node, modelName(node) ?? '')
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
     return {
@@ -356,7 +356,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     const action = card.primary
     if (action.kind === 'none' || (action.kind === 'retry' && card.slot.actionsDisabled)) return
     if (action.kind === 'locate') {
-      if (action.nodeId) void revealNodeFromChat({ nodeId: action.nodeId, label: action.label })
+      if (action.nodeId) void revealNodeFromChat({ nodeId: action.nodeId, label: action.label, select: action.edit })
       return
     }
     if (action.kind === 'topUp') {

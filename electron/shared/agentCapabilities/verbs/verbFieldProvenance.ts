@@ -11,7 +11,7 @@
 //   工具照样 100% 不可用，而且没有任何东西会红。带参考图的分镜当年就是这么 100% 失败的。
 //
 // 投影把这条缝**放大**了一点点，而不是消掉：`.omit()` 之外的宿主字段会自动流进模型面，所以「宿主新长
-// 出一个模型拿不到的必填字段」现在会顺着投影直接怼到模型脸上。`check:model-face-frozen` 拦得住「变了」，
+// 出一个模型拿不到的必填字段」现在会顺着投影直接怼到模型脸上。`check-model-face-frozen.mjs` 拦得住「变了」，
 // 拦不住「变得对不对」——那正是这条轴要回答的。
 //
 // 判据一句话：**宿主每个必填字段，都要说得出模型从哪拿到它；说不出就是设计错了，不是模型的问题。**
@@ -109,6 +109,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     operationId: planRef,
     shotIds: ["from-read:look_at_canvas.id"],
     change: ["model-authored"],
+    anotherTake: ["model-authored"],
   },
   check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"], untilDone: ["model-authored"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },

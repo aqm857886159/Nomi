@@ -9,7 +9,7 @@ import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { logWarn } from "../logging/logger";
 import { hasTrashReceipt, pendingTrashReceipts, reservedTrashTargets, updateTrashReceipts, type returnedNativeProjects, type TrashReceipt } from "./workspaceTrashReceipt";
 import { archiveMatches, decodeRegistry, keepRegistryBytes, recoveryRows, registeredLocationPath, validateRegistry } from "./workspaceRegistryFile";
-import { editLocation, verifiedEditLocation, verifiedEditRoot, sortRecentWorkspaces, storedOrigin, computeBackfilledOrigins, entryForBinding, reconnectNativeFolders, rememberLegacyOrigins, sameRegistration, type WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
+import { assertFreshBinding, type FreshBinding, editLocation, verifiedEditLocation, verifiedEditRoot, sortRecentWorkspaces, storedOrigin, computeBackfilledOrigins, entryForBinding, reconnectNativeFolders, rememberLegacyOrigins, sameRegistration, type WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
 export type { WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
 import { nativeOrigins, relocateWorkspaceBaselines, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import {
@@ -260,6 +260,7 @@ export function recentWorkspacesPath(settingsRoot: string): string {
   return path.join(path.resolve(settingsRoot), "recent-workspaces.json");
 }
 
+/** @internal 只给测试用：产品代码走 listRecentWorkspacesAsync。 */
 export function listRecentWorkspaces(settingsRoot: string): RecentWorkspaceEntry[] {
   return sortRecentWorkspaces(readRecentWorkspaceEntries(settingsRoot).map((entry) => withMissingState(entry)));
 }
@@ -485,9 +486,11 @@ export function bindWorkspaceLocationAsync(
   settingsRoot: string,
   binding: WorkspaceLocationBinding,
   observed?: RecentWorkspaceEntry,
+  fresh?: FreshBinding,
 ): Promise<RecentWorkspaceEntry[]> {
   assertExplicitBinding(binding);
   return mutateRegistryAsync(settingsRoot, (entries) => {
+    if (fresh) assertFreshBinding(entries, binding, fresh);
     // A completed save may refresh the registration it started from, never create or replace one.
     const current = observed && entries.find(item => item.id === binding.id);
     if (observed && !sameRegistration(current && editLocation(current), observed)) {

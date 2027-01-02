@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { projectShotNode, projectShotOntoNodeByPlanMode, projectStoryboardDesign } from './storyboardProjection'
+import { projectShotNode, projectShotOntoNodeByPlanMode, projectStoryboardDesign, shotParameterIssue } from './storyboardProjection'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
@@ -41,7 +41,7 @@ const nodeOf = (): GenerationCanvasNode => ({
 } as unknown as GenerationCanvasNode)
 
 const meta = (plan: StoryboardPlan, index: number, part: 'shot' | 'keyframe' = 'shot'): Record<string, unknown> =>
-  (projectShotNode(plan, plan.shots[index], nodeOf(), part, new Map()).meta ?? {}) as Record<string, unknown>
+  (projectShotNode(plan, plan.shots[index], nodeOf(), part, new Map(), []).meta ?? {}) as Record<string, unknown>
 
 describe('projectShotNode · 整片默认写回节点', () => {
   it('继承整片默认的行写回节点时带上整片画幅', () => {
@@ -71,7 +71,7 @@ describe('projectShotNode · 分镜写回的画幅记「明确选过」', () => 
   const onModel = (modelKey: string, modelVendor: string, archetype: { id: string; modeId: string }): GenerationCanvasNode =>
     ({ ...nodeOf(), meta: { modelKey, modelVendor, archetype } } as unknown as GenerationCanvasNode)
   const projected = (plan: StoryboardPlan, index: number, node: GenerationCanvasNode) =>
-    (projectShotNode(plan, plan.shots[index], node, 'shot', new Map()).meta ?? {}) as Record<string, unknown>
+    (projectShotNode(plan, plan.shots[index], node, 'shot', new Map(), []).meta ?? {}) as Record<string, unknown>
   const kling = () => onModel('kling-v3', 'apimart', { id: 'kling-3.0', modeId: 't2v' })
 
   it('继承整片默认的行写回画幅 → 记明确选过', () => {
@@ -155,7 +155,7 @@ it('projects saved author edits into existing bound nodes only, retaining canvas
 it('disabled keyframe drafts never project into a stored keyframe node', () => {
   const plan = planOf('9:16')
   plan.shots[2] = { ...plan.shots[2], frames: undefined, inactiveFirstFrameDraft: { prompt: 'retained', modelKey: 'old-image-model', params: { aspect_ratio: '1:1' } } }
-  expect(projectShotNode(plan, plan.shots[2], nodeOf(), 'keyframe', new Map())).toEqual({})
+  expect(projectShotNode(plan, plan.shots[2], nodeOf(), 'keyframe', new Map(), [])).toEqual({})
   expect(plan.shots[2].inactiveFirstFrameDraft?.prompt).toBe('retained')
 })
 
@@ -196,9 +196,26 @@ it('projectShotOntoNodeByPlanMode preserves stored modelLabel when mode switches
     },
   } as unknown as GenerationCanvasNode
 
-  const shotPatch = projectShotOntoNodeByPlanMode(plan, { ...plan.shots[0], shotKind: 'image' }, existingNode, 'shot')
+  const shotPatch = projectShotOntoNodeByPlanMode(plan, { ...plan.shots[0], shotKind: 'image' }, existingNode, [], 'shot')
   expect(shotPatch.meta?.modelLabel).toBe('GPT Image 2')
 
-  const framePatch = projectShotOntoNodeByPlanMode(plan, plan.shots[0], existingNode, { kind: 'frame', frameId: 'frame-1' })
+  const framePatch = projectShotOntoNodeByPlanMode(plan, plan.shots[0], existingNode, [], { kind: 'frame', frameId: 'frame-1' })
   expect(framePatch.meta?.modelLabel).toBe('GPT Image 2')
+})
+
+it('checks Seedream 4.5 output budget against the two actually placed references', async () => {
+  const { resolveShotArchetypeMode } = await import('../shotRow/shotRowModel')
+  const shot = { ...planOf().shots[0], shotKind: 'image' as const, modelKey: 'doubao-seedream-4.5', modelVendor: 'apimart', modeId: 'edit', params: { n: 14, resolution: '2K' }, referenceBindings: {
+    image_ref: [{ url: 'https://fixture.invalid/a.png' }, { url: 'https://fixture.invalid/b.png' }],
+  } }
+  const mode = resolveShotArchetypeMode({ value: shot.modelKey, modelKey: shot.modelKey, vendor: 'apimart', label: 'Seedream 4.5', kind: 'image', meta: { archetypeId: 'seedream' } }, shot)?.mode ?? null
+  expect(mode).toBeTruthy()
+  const plan = { ...planOf(), shots: [shot] }
+  const issue = shotParameterIssue(plan, shot, mode)
+  expect(issue).toMatch(/14.*13/)
+  const { generationFailureActions } = await import('../../../observability/generationFailureActions')
+  expect(generationFailureActions(issue!).reason).toMatch(/14.*13/)
+  const node = { ...nodeOf(), meta: { storyboardDesignId: 'design', shotId: shot.shotId, overriddenFields: ['params.n'], n: 13 } }
+  expect(shotParameterIssue(plan, shot, mode, node)).toBeUndefined()
+  expect(shotParameterIssue(plan, { ...shot, params: { ...shot.params, n: 13 } }, mode)).toBeUndefined()
 })

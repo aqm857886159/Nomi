@@ -6,24 +6,29 @@ import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.
 import { laneOriginalText } from './laneOriginalInput.mjs';
 import { holdsTurnGeneration } from './turnGenerationHold.js';
 import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
-import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision.js';
 
 const MAX_INTENT_CHARACTERS = 16_000;
 const MAX_RECENT_INPUTS = 8;
 const isInput = (entry: LaneEntry): boolean => entry.type === 'message'
   && (entry.message.role === 'user' || isLaneInputMessage(entry.message));
 
-function userReplyToCard(entry: LaneEntry): string {
+/** 他在问话卡里写的回答。在输入框里打的字本来就是一条消息，不从工具结果里找。 */
+function answerOnCard(entry: LaneEntry): string {
   if (entry.type !== 'message' || entry.message.role !== 'toolResult' || entry.message.isError) return '';
   const result = entry.message;
-  if (result.toolName === 'generate') {
-    const decision = generateUserDecisionOf(result.details);
-    if (decision?.outcome === 'redirected') return decision.userSaid;
-  }
-  if (result.toolName === ASK_USER_VERB_NAME) {
-    return result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
-  }
-  return '';
+  if (result.toolName !== ASK_USER_VERB_NAME) return '';
+  return result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+}
+
+/**
+ * 他最近说的是哪一句：发出去的一条，或在问话卡上给的回答。
+ * 点「继续」没有新话，不算一句；点「重发」是他自己又要了一遍，算新的一句。
+ * 一轮中途他又打的字也算新的一句，一轮的编号认不出这个。
+ */
+export function latestWordsId(session: Pick<LaneSession, 'findBranchEntries'>): string | undefined {
+  const continued = (entry: LaneEntry) => entry.type === 'message' && isLaneInputMessage(entry.message) && entry.message.details.continueFromEntryId;
+  return session.findBranchEntries({ type: 'message', order: 'newestFirst' })
+    .find((entry) => answerOnCard(entry) || (isInput(entry) && !continued(entry)))?.id;
 }
 
 export interface LaneActiveRunMeta {
@@ -95,7 +100,7 @@ export function laneInputIntent(
   const held = consumed && (
     holdsTurnGeneration(consumed.message.content)
     || (original && holdsTurnGeneration(laneOriginalText(original) ?? ''))
-    || recent.some((entry) => entry.seq > consumed.seq && holdsTurnGeneration(userReplyToCard(entry)))
+    || recent.some((entry) => entry.seq > consumed.seq && holdsTurnGeneration(answerOnCard(entry)))
   );
   const input = current && { ...current, details: { ...current.details, ...(held ? { generationHeld: true as const } : {}) } };
   return { quote, input, catalogInput: prepared[0]?.message };

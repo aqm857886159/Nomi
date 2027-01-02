@@ -20,6 +20,7 @@ import { StoryboardRowsBox } from '../shotRow/storyboardRowDensity'
  */
 
 type Props = {
+  revealRef?: React.Ref<(anchorId: string) => void>
   pendingActions?: ReadonlySet<string>
   cards: readonly AnchorCardRuntime[]
   /** 整片默认画幅（展开态锚的画面格与镜头行同一套几何）。 */
@@ -55,15 +56,23 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
   const hasCards = cards.length > 0
   const zoneRef = React.useRef<HTMLElement>(null)
   const addButtonRef = React.useRef<HTMLButtonElement>(null)
-  const [focusTarget, setFocusTarget] = React.useState<{ anchorId: string } | 'add' | null>(null)
+  const [focusTarget, setFocusTarget] = React.useState<{ anchorId: string; action?: boolean } | 'add' | null>(null)
+  React.useImperativeHandle(props.revealRef, () => (anchorId) => {
+    setFocusTarget({ anchorId, action: true })
+    setExpanded(true)
+  })
   React.useLayoutEffect(() => {
     if (focusTarget === null) return
     if (focusTarget === 'add') {
       if (!hasCards) addButtonRef.current?.focus()
     } else {
-      zoneRef.current?.querySelector<HTMLInputElement>(
-        `[data-storyboard-anchor-row="${CSS.escape(focusTarget.anchorId)}"] [data-storyboard-anchor-name]`,
-      )?.focus()
+      const row = zoneRef.current?.querySelector<HTMLElement>(`[data-storyboard-anchor-row="${CSS.escape(focusTarget.anchorId)}"]`)
+      const action = focusTarget.action && row?.querySelector<HTMLButtonElement>(
+        '[data-storyboard-generate-state]:enabled, [data-anchor-face] button:enabled',
+      )
+      if (focusTarget.action) row?.scrollIntoView({ block: 'center' })
+      const target = action || row?.querySelector<HTMLInputElement>('[data-storyboard-anchor-name]')
+      target?.focus()
     }
     setFocusTarget(null)
   }, [focusTarget, hasCards])
@@ -83,9 +92,10 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
 
   // 区头小结与卡面同一份 derive（F2 禁静态快照）。
   const visual = cards.filter((card) => card.visual)
-  const ready = visual.filter((card) => card.locked || (card.resultUrl && !card.generating && !card.failed)).length
-  const generating = visual.filter((card) => card.generating).length
-  const pending = visual.length - ready - generating
+  const ready = visual.filter((card) => card.locked || (card.displayUrl && !card.generating && !card.failed)).length
+  const generating = visual.filter((card) => card.generating && !card.queued).length
+  const queued = visual.filter((card) => card.queued).length
+  const pending = visual.length - ready - generating - queued
 
   return (
     <section ref={zoneRef} data-storyboard-anchors="true" data-storyboard-anchors-expanded={String(hasCards && expanded)}>
@@ -95,6 +105,7 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40">
             {ready > 0 ? <span className="text-workbench-success">{t('storyboardEditor.anchor.headReady', { count: ready })}</span> : null}
             {generating > 0 ? <span>{t('storyboardEditor.anchor.headGenerating', { count: generating })}</span> : null}
+            {queued > 0 ? <span>{t('storyboardEditor.anchor.headQueued', { count: queued })}</span> : null}
             {pending > 0 ? <span>{t('storyboardEditor.anchor.headPending', { count: pending })}</span> : null}
           </span>
         ) : null}

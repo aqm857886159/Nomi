@@ -135,13 +135,17 @@ export function buildV4ModelRows(
   data: Pick<AgentPanelV4Data, 'models' | 'vendors' | 'orderedVendorKeys' | 'selectedModel' | 'modelLabel' | 'selectModel' | 'generationModels' | 'generationDefaults' | 'setGenerationDefault' | 'thinking'>,
   t: (key: string, options?: Record<string, unknown>) => string,
   onThinkingChange?: (level: LaneThinkingLevel) => void,
+  /** 他正因为看不了图要换：看得了图的排前面，其余不动。 */
+  seeingFirst = false,
 ): readonly V4ModelRow[] {
   const vendorNameOf = (key: string): string => data.vendors[key] ?? key
   const creditsLabel = (cost: number): string => t('agentPanelV4.modelCredits', { cost })
   const generationOptions = buildDefaultModelOptions(data.generationModels, vendorNameOf, t('agentPanelV4.modelAuto'))
   const rows: V4ModelRow[] = []
+  const sight = (model: ModelCatalogModelDto): number =>
+    declaredImageInputSupport(model) === 'supported' ? 0 : model.cannotSeePictures ? 2 : 1
   const chatChoices = chatModelChoices(
-    data.models,
+    seeingFirst ? [...data.models].sort((a, b) => sight(a) - sight(b)) : data.models,
     data.vendors,
     data.orderedVendorKeys,
     encodeModelIdentity,

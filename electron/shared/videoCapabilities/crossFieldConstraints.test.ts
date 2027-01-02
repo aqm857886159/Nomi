@@ -1,12 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { HAILUO_2_3_ARCHETYPE } from './hailuo23';
 import { MINIMAX_H3_APIMART_ARCHETYPE } from './minimaxH3Apimart';
+import { MINIMAX_H3_METASO_ARCHETYPE } from './minimaxH3Metaso';
 import { MINIMAX_H3_MAX_ARCHETYPE } from './minimaxH3Max';
 import { KLING_4_FLASH_ARCHETYPE } from './kling4Flash';
 import { VEO_3_1_ARCHETYPE } from './veo31';
-import { constrainParameterControls, normalizeConditionalParameters, remainingReferenceCapacity, validateModeConstraints, variantAllowsMode } from './crossFieldConstraints';
+import { seedAudioGenerateParams } from '../audioCapabilities/seedAudio15WireFacts';
+import { resolveParameterBounds, constrainParameterControls, normalizeConditionalParameters, remainingReferenceCapacity, validateModeConstraints, variantAllowsMode } from './crossFieldConstraints';
 
 describe('cross-field capability constraints', () => {
+  it.each(MINIMAX_H3_METASO_ARCHETYPE.modes)('$id: 秘塔 H3 换到 2K 取最近时长，缺省仍用原值', ({ params }) => {
+    const original = Object.freeze({ resolution: '480p', duration: 20 });
+    expect(normalizeConditionalParameters(params, original)).toBe(original);
+    const edited = { ...original, resolution: '2K' };
+    const result = normalizeConditionalParameters(params, edited);
+    expect(result).toEqual({ resolution: '2K', duration: 15 });
+    expect(edited.duration).toBe(20);
+    expect(normalizeConditionalParameters(params, result)).toBe(result);
+    expect(normalizeConditionalParameters(params, { resolution: '2K' })).toEqual({ resolution: '2K' });
+    expect(constrainParameterControls(params, edited).find(p => p.key === 'duration')?.defaultValue).toBe(4);
+  });
+  it('删除视频时同步关闭成片开关，保留有视频时的选择', () => {
+    const original = { include_video: true };
+    expect(normalizeConditionalParameters(seedAudioGenerateParams(), original, { video_ref: 1 })).toBe(original);
+    expect(normalizeConditionalParameters(seedAudioGenerateParams(), original, {})).toEqual({ include_video: false });
+  });
+  it('上游参数调整后重新算下游，选项全部不可用时不能用默认档替代', () => {
+    const range = { type: 'select' as const, label: '时长', options: [10, 15, 20].map(value => ({ value, label: String(value) })) };
+    const controls = [
+      { ...range, key: 'b', optionConstraints: [{ when: { key: 'a', value: 15 }, values: [10] }] },
+      { ...range, key: 'a', options: range.options.slice(0, 2) },
+    ];
+    const result = resolveParameterBounds(controls, { a: 17, b: 20 });
+    expect(result.params).toEqual({ a: 15, b: 10 });
+    expect(result.changes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'a', from: 17, to: 15 }),
+      expect.objectContaining({ key: 'b', from: 20, to: 10 }),
+    ]));
+    expect(resolveParameterBounds(controls, result.params, undefined, 'all', key => key !== 'a').unavailable).toBe('a');
+  });
   it.each(HAILUO_2_3_ARCHETYPE.modes)('$id rejects 1080p + 10 seconds and narrows options', (mode) => {
     const values = { resolution: '1080p', duration: 10 };
     expect(constrainParameterControls(mode.params, values).find(p => p.key === 'duration')?.options.map(o => o.value)).toEqual([6]);

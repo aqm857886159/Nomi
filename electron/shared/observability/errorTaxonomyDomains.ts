@@ -1,4 +1,5 @@
-import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from '../surfacePortBinding'
+import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, type CapabilityTransportPublicErrorCode } from '../surfacePortBinding'
+import type { CapabilityProjectedCode } from '../agentCapabilities/capabilityErrorProjection'
 import { INTEGRATION_ERROR_CODES } from '../integrationContract'
 import type { GenerationErrorAction, NomiProblemClass } from './errorTaxonomy'
 
@@ -100,6 +101,8 @@ export const GENERATION = {
   'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
   // 名单停住的模型：去模型接入没有可打开的东西，重试还会停在这里，能接着做的只有换一个。
   'model-paused': generation('ours', 'modelPaused', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
+  'unfit-model': generation('user', 'unfitModel', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
+  'price-changed': generation('user', 'priceChanged', RETRY_FIRST, false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
@@ -120,7 +123,7 @@ export const ASSET_IMPORT_FAILURE_REASONS = [
 /**
  * lane 命令可能失败的全部原因。**新增一种失败必须在这里加一个码**，并在
  * `src/i18n/locales/agentLaneError.ts` 里给出两种语言的文案 + `LANE_ERROR_TEXT_KEY` 的整键
- * ——少一样 `check:error-surface` 当场红。
+ * ——少一样，渲染层类型检查当场红。
  *
  * 键表住渲染层而不是这里，是因为**整键字面量**才是死键门岗认的精确引用：
  * 在这边拼 `agentLaneError.${code}` 会被判成「覆盖整个命名空间的动态前缀」，
@@ -195,7 +198,7 @@ export type LaneErrorCode = (typeof LANE_ERROR_CODES)[number]
  * lane 工具**自己**产出的失败码（不含从域里流过来的传输码）。
  *
  * 传输那一族的唯一值源在 `surfacePortBinding.ts`（C4）；这里只列 lane 工具这一层自有的。
- * 两者合起来就是「面板需要有一句本地话」的闭合集合，由 `check:error-surface` 规则④ 逐条比对。
+ * 两者合起来就是「面板需要有一句本地话」的闭合集合，由渲染层类型检查逐码核对。
  *
  * 码不在这个集合里时（域里还有大量更专门的码），面板退到 `unknown` 那一条——
  * 它是本语言的一句人话，**不带码**（码是给排查看的，不是给创作者看的），也**绝不是**模型收到的那段英文散文。
@@ -225,9 +228,21 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "tool_retry_stopped",
   // 导出被拒：没有任务。为什么由信封里的 `creatorSentence` 说。
   "export_not_started",
+  // 下面几条是拦下，不是坏了：他说先不生成、没权限动那个文件、没等到他点头、没地方问他、3D 预演还没好。
+  "generation_held_by_user",
+  "coding_access_denied",
+  "generation_approval_unavailable",
+  "question_has_no_one_to_ask",
+  "director_preview_pending",
+  "generation_unconfirmed",
+  "generation_declined",
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
+/** 面板须逐码提供本地文案的工具失败。 */
+export type LaneToolDisplayCode = CapabilityTransportPublicErrorCode | LaneToolOwnFailureCode;
+/** 面板上有一句话的全部失败码。lane 自己抛或拒绝时只能用这里面的：新码不先登记就编译不过。 */
+export type LaneFailureCode = LaneToolDisplayCode | CapabilityProjectedCode;
 
 /** 信封错误码（稳定字符串；渲染层按 code 映射 i18n 文案，message 只作开发者兜底）。 */
 export const GenerationResolveErrorCode = {
@@ -322,6 +337,11 @@ const DOMAIN_PROBLEM_CLASSES = {
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
     export_not_started: 'user',
+    generation_held_by_user: 'user',
+    coding_access_denied: 'account',
+    question_has_no_one_to_ask: 'user',
+    director_preview_pending: 'user',
+    generation_declined: 'user',
   } satisfies Record<LaneToolOwnFailureCode, NomiProblemClass>,
   resolve: {
     [GenerationResolveErrorCode.InputInvalid]: 'user',
@@ -352,6 +372,8 @@ const DOMAIN_PROBLEM_CLASSES = {
     'custom-script-stalled': GENERATION['custom-script-stalled'].class,
     'model-disabled': GENERATION['model-disabled'].class,
     'model-paused': GENERATION['model-paused'].class,
+    'unfit-model': GENERATION['unfit-model'].class,
+    'price-changed': GENERATION['price-changed'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
     'network-not-ready': GENERATION['network-not-ready'].class,
     'connector-invalid': GENERATION['connector-invalid'].class,
@@ -481,11 +503,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     approval_denied_by_policy: 'account',
     approval_denied_by_user: 'user',
     tool_cancelled: 'user',
-    coding_access_denied: 'account',
     unknown_tool: 'user',
-    question_has_no_one_to_ask: 'user',
-    director_preview_pending: 'user',
-    generation_held_by_user: 'user',
     tool_failed: 'unknown',
     unknown_tool_failure: 'unknown',
   },

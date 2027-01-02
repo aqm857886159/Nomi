@@ -56,6 +56,19 @@ describe("同步调用方（结构上只能同步的那几类）：持续 300ms 
 });
 
 describe("同步助手共享同一份预算且零 Atomics.wait", () => {
+  it("两次之间被系统挂起、醒来已过期限：文件放开了就还要再试一次，不许直接放弃", () => {
+    let seconds = 0;
+    vi.spyOn(process, "uptime").mockImplementation(() => seconds); // 同步重试的单调时钟就是它
+    const blockedCalls = SHARING_RETRY_DELAYS_MS.length + 1; // 次数下限已经用满，之后只看期限
+    let calls = 0;
+    expect(retryOnSharingViolation(() => {
+      calls += 1;
+      if (calls > blockedCalls) return "ok";
+      if (calls === blockedCalls) seconds += 1; // 这一次失败以后进程停了 1 秒，醒来文件已放开
+      throw errno("EBUSY");
+    })).toBe("ok");
+  });
+
   it("一直被占：零次 Atomics.wait、至少试满默认档数后如实抛原错误", () => {
     const atomicsSpy = vi.spyOn(Atomics, "wait");
     let calls = 0;

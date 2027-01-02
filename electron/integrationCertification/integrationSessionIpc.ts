@@ -2,8 +2,7 @@ import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { logWarn } from "../logging/logger";
 import type { IntegrationSessionService } from "./integrationSession";
-import { readCatalog } from "../catalog/catalogStore";
-import { isComfyuiVendor } from "../catalog/types";
+import { submittedComfySource } from "./comfySourceVendor";
 
 function objectPayload(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid integration session request");
@@ -26,36 +25,22 @@ export function registerIntegrationSessionIpc(service: IntegrationSessionService
     assertTrustedSender(event);
     const payload = objectPayload(raw);
     const vendorKey = String(payload.vendorKey || "").trim();
-    const vendor = readCatalog().vendors.find((candidate) => candidate.key === vendorKey && isComfyuiVendor(candidate));
-    if (!vendor) throw new Error("ComfyUI connection not found");
     const modelKey = typeof payload.modelKey === "string" && payload.modelKey.trim() ? payload.modelKey.trim() : undefined;
-    if (modelKey) {
-      const owned = readCatalog().models.some((model) => model.vendorKey === vendorKey && model.modelKey === modelKey);
-      if (!owned) throw new Error("ComfyUI workflow does not belong to the selected connection");
-    }
-    const created = service.begin({
+    const vendor = submittedComfySource(vendorKey, modelKey);
+    const resume = payload.resume === undefined ? undefined : objectPayload(payload.resume);
+    // 这是一次完整提交。会话收到所有字段才判断是否重试，不能先按地址借用另一份稿。
+    return service.begin({
       kind: "comfyui-workflow",
       name: String(payload.name || "ComfyUI workflow"),
       baseUrl: String(vendor.baseUrlHint || ""),
-    }, "nomi");
-    const submitted = service.submitWorkflow(
-      created.id,
-      created.revision,
-      "nomi",
-      String(payload.workflow || ""),
-      payload.binding,
-      {
-        ...(payload.enumOptions !== undefined ? { enumOptions: payload.enumOptions } : {}),
-        ...(modelKey ? { modelKey } : {}),
-        ...(typeof payload.uiWorkflow === "string" && payload.uiWorkflow
-          ? { uiWorkflow: payload.uiWorkflow }
-          : {}),
+      comfyWorkflow: {
+        vendorKey: vendor.key, modelKey,
+        ...(resume ? { resume: { sessionId: String(resume.sessionId || ""), revision: resume.revision } } : {}),
+        workflow: String(payload.workflow || ""), binding: payload.binding,
+        enumOptions: payload.enumOptions,
+        uiWorkflow: typeof payload.uiWorkflow === "string" && payload.uiWorkflow ? payload.uiWorkflow : undefined,
       },
-    );
-    // resolveInput 把会话推到 `ready_to_certify`，会话服务在那一刻自己递交接单（见
-    // integrationSession.announceReadyToCertify）。这里不再签发花费挑战：自检不花钱。
-    const ready = service.resolveInput(submitted.id, submitted.revision, "nomi", {});
-    return service.get(ready.id);
+    }, "nomi");
   });
   ipcMain.handle("nomi:integration-session:credential", async (event, raw: unknown) => {
     assertTrustedSender(event);
@@ -87,8 +72,7 @@ export function registerIntegrationSessionIpc(service: IntegrationSessionService
       return service.blockDiscovery(saved.id, "model_discovery_unavailable");
     }
   });
-  /** 用户在模型页按下「开始自检」。自检不发生成请求、不消耗额度，所以这里没有挑战、
-   * 没有收据、没有手势章——只有一次普通的、以 Nomi 为 owner 的 start。 */
+  /** 从 Nomi 的自检页手动开始。ComfyUI 会提交真实工作流，启动前须显示该实例和试跑风险。 */
   ipcMain.handle("nomi:integration-session:start-self-check", async (event, raw: unknown) => {
     assertTrustedSender(event);
     const payload = objectPayload(raw);

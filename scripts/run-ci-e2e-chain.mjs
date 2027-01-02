@@ -29,7 +29,7 @@ const LOG_DIR = path.join(repoRoot, 'outputs', 'ci-e2e-chain')
 
 /**
  * 顺序照抄 .github/workflows/quality-gate.yml 的 desktop-linux job。
- * 改那边的顺序/命令时，check:quality-gate-workflow 的回归测试会逼这份表跟上——
+ * 改那边的顺序/命令时，check-quality-gate-workflow.node-test.mjs会逼这份表跟上——
  * 两份清单各写各的，就是下一个「本地跑的和 CI 跑的不是同一套」。
  */
 export const CI_E2E_CHAIN = Object.freeze([
@@ -52,7 +52,7 @@ export const CI_E2E_CHAIN = Object.freeze([
  */
 function dirtiedTrackedFiles() {
   // 走 gitPaths（-z + NUL 分隔）而不是 `--name-only`：git 默认 core.quotePath=true，
-  // 中文路径会变成 `"docs/\344\270\255…"`，而证据目录里恰好有中文名（check:git-path-quoting 守这条）。
+  // 中文路径会变成 `"docs/\344\270\255…"`，而证据目录里恰好有中文名（ESLint 的 Git 路径规则 守这条）。
   try {
     return gitPaths(['diff', '--name-only'], { cwd: repoRoot })
   } catch {

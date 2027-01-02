@@ -3,7 +3,7 @@ import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
 import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { maskResidentSensitiveText, redactResidentSensitiveText } from '../resident/residentToolText'
-import { undoSurfaceOf } from '../resident/residentToolDisplay'
+import { isReadOnlyToolName, undoSurfaceOf } from '../resident/residentToolDisplay'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
 //
@@ -40,6 +40,7 @@ import {
   laneToolMetaOf,
   laneToolTextOf,
 } from '../../../../electron/shared/agentLane/laneContracts'
+import { LANE_WINDOWS_CODING_TOOL_NAMES } from '../../../../electron/shared/agentLane/laneToolGroupNames'
 import { handEditReason, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
@@ -255,6 +256,8 @@ function mergeAssistantTextPerTurn(
    * 两句话不一样，所以两处都要有（用户反馈 #6：选了技能，对话里一个字都看不到它）。
    */
   skillOfTurn: (turn: number) => string | undefined,
+  /** 这一回合有图没给型号看到：和技能凭据一样，写在合并出来的那个气泡上。 */
+  picturesUnseenOfTurn: (turn: number) => 'refused' | 'unsupported' | undefined,
 ): V4FlowItem[] {
   const texts = new Map<number, string[]>()
   const last = new Map<number, number>()
@@ -274,13 +277,14 @@ function mergeAssistantTextPerTurn(
     if (last.get(turn) !== index) return
     const skill = skillOfTurn(turn)
     // 三态与「继续」的落点取**最后一段**：还在流的是它，被打断的也是它。
-    merged.push({ ...item, text: texts.get(turn)!.filter(Boolean).join('\n\n'), ...(skill ? { skill } : {}) })
+    const picturesUnseen = picturesUnseenOfTurn(turn)
+    merged.push({ ...item, text: texts.get(turn)!.filter(Boolean).join('\n\n'), ...(skill ? { skill } : {}), ...(picturesUnseen ? { picturesUnseen } : {}) })
   })
   return merged
 }
 
 /** 原生文件/终端工具名集合（无结构化信封时走清洗兜底摘要）。 */
-const NATIVE_TOOL_NAMES = new Set(['read', 'ls', 'grep', 'find', 'edit', 'write', 'bash'])
+const NATIVE_TOOL_NAMES = new Set<string>(LANE_WINDOWS_CODING_TOOL_NAMES)
 
 /** 收据七态里，「结果回来了」只有三种可能：成了 / 被闸拒了 / 坏了。 */
 function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {
@@ -306,7 +310,7 @@ function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {
  */
 function laneApprovalWasAnswer(note: LaneApprovalNote, args: unknown): boolean {
   if (note.decision === 'answered') return true
-  return note.decision === 'denied' && parseQuestionSheet(args) !== undefined
+  return note.decision === 'denied' && Boolean(note.reason) && parseQuestionSheet(args) !== undefined
 }
 
 /**
@@ -347,6 +351,7 @@ export function laneViewModel(
   }
   /** 这一回合挂着的技能（来自开启这一回合的那条用户消息）。缺席 = 这一轮没挂技能。 */
   const skillOfTurn = new Map<number, string>()
+  const picturesUnseenOfTurn = new Map<number, 'refused' | 'unsupported'>()
   /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
   const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
@@ -368,6 +373,10 @@ export function laneViewModel(
     // tool result（探针 §4.2 臂 B），所以它只用来把那一行的状态从「坏了」改成它实际是什么
     // ——同一句话说两遍是在骗用户，让他以为发生了两件事。收集在上面那一趟预扫里。
     if (part.kind === 'host-note') continue
+    if (part.kind === 'pictures-unseen') {
+      picturesUnseenOfTurn.set(turn, part.reason)
+      continue
+    }
     if (part.kind === 'error') {
       push(part.recovered
         ? { kind: 'error', reason: labels.assistantRecovered, recovered: true, raw: part.text }
@@ -411,7 +420,7 @@ export function laneViewModel(
         }
       })
       const chips = [...fileChips, ...(skillChip ? [skillChip] : []), ...canvasChips]
-      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(chips.length ? { chips } : {}) })
+      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(part.pointed ? { pointed: part.pointed } : {}), ...(chips.length ? { chips } : {}) })
       continue
     }
     if (part.kind === 'assistant-text') {
@@ -479,6 +488,9 @@ export function laneViewModel(
       }
       const text = laneToolTextOf(toolCall)
       const undone = meta?.nextAction?.undone
+      // 读到了、文件和命令跑完没报错，就是做完了；别的动作自己说结果，没说就是不知道。
+      const outcome = isError ? undefined : meta?.nextAction?.outcome
+        ?? (NATIVE_TOOL_NAMES.has(toolName) || isReadOnlyToolName(toolName, args) ? 'done' : undefined)
       let failureEnvelope = isError ? meta?.failure : undefined
       let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
       // 展开体和「没做成」那一行写的都是它：整段原因，字段一条一行。
@@ -504,11 +516,14 @@ export function laneViewModel(
       push({
         kind: 'tool',
         receipt: denial !== undefined
-          ? laneApprovalWasAnswer(denial, args) && denial.reason
-            ? { ...withoutSummary, status: 'output-denied', answered: true as const,
-                label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
+          ? laneApprovalWasAnswer(denial, args)
+            // 没带原话的，是他在输入框里打字答的：那句话就是下面那条消息，这一行只说「已回答」。
+            ? { ...withoutSummary, status: 'output-denied', answered: true as const, label: labels.answered,
+                ...(denial.reason ? { summary: redactResidentSensitiveText(denial.reason) } : {}), trailing: '' }
             : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
-          : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+          // 摘要说的是打算做什么。没做成的不留它，只留结果那个词。
+          : { ...(isError || (outcome && outcome !== 'done') ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(outcome ? { outcome } : {}),
             ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
@@ -526,7 +541,7 @@ export function laneViewModel(
   }
 
   return {
-    items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
+    items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at), (at) => picturesUnseenOfTurn.get(at)),
     running: projection.running,
     ...(toolInterrupted ? { toolInterrupted } : {}),
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。

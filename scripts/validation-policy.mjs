@@ -32,7 +32,6 @@ const FULL_POLICY = Object.freeze({
   package: true,
   popup: true,
   orphan: true,
-  evals: true,
 })
 
 // Validation infrastructure changes exercise the gate itself. They still run
@@ -50,7 +49,6 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   package: false,
   popup: false,
   orphan: false,
-  evals: false,
 })
 
 const VALIDATION_INFRASTRUCTURE_PATTERNS = [
@@ -88,7 +86,7 @@ const isValidationInfrastructure = (path, pullRequest) =>
 // 后两个此前不在名单里，于是「只改一份 Agent 说明」的 PR 被判成 isolated_change 而不是 docs_only，
 // 两格核心冒烟在纯文档 diff 上照跑（2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md
 // 那二十来份贴着代码住，继续走 fail-safe 的常规判定，不在本条放宽范围内。
-// 根目录其余 .md（CHANGELOG / CLA / Design / CODEX-REPORT / MARKET-RESEARCH）性质相同但
+// 根目录其余 .md（CHANGELOG / CLA / Design）性质相同但
 // 本次不放宽——漏判只是多跑一遍冒烟（安全方向），加进来才需要逐个论证没有门岗挂着它们。
 const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUDE\.md$)/
 
@@ -96,15 +94,15 @@ const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUD
 // 同目录还有浏览器、打包、走查和验证基础设施。新增入口默认保留冒烟，改这份表本身走全量功能与性能。
 const STATIC_CHECK_FILES = new Set([
   'boundaries.mjs', 'concept-owners.mjs', 'control-contract.mjs', 'design-tokens.mjs', 'dispatch-brief.mjs',
-  'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs', 'gates-chain.mjs',
-  'generation-entrances.mjs', 'git-path-quoting.mjs', 'heavy-path.mjs',
+  'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs',
+  'generation-entrances.mjs', 'git-path-quoting.mjs',
   'i18n-key-parity.ts', 'i18n-key-refs.ts', 'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs',
   'icon-semantics.mjs', 'ipc-sender-binding.mjs', 'no-default-overwrite.mjs', 'no-secrets.mjs',
   'read-path-writes.mjs', 'retired-ui-terms.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
   'self-written.mjs', 'site-attribution.mjs', 'site-descriptions.mjs', 'site-editorial.mjs',
   'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs', 'site-schema.mjs',
   'site-works.mjs', 'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs',
-  'storyboard-owner.mjs', 'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
+  'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
   'workflow-script-refs.mjs',
 ].flatMap(file => {
   const script = `scripts/check-${file}`
@@ -115,8 +113,8 @@ const STATIC_CHECK_FILES = new Set([
 // 默认值反过来：**认不出的路径一律跑全量**，再按事故顺序逐个加性质测试；认得出 = 下面这几类里的某一类。
 // 往这里加一类之前先问「这类路径的改动真的只会影响同目录 sibling 测试吗」，不确定就别加。
 const RECOGNIZED_ROOT_PATTERNS = [
-  /^(?:src|electron|scripts|tests|evals|skills|agent-skills|public|assets|infra|worker|workers|experiments|artifacts|\.claude|\.agents|\.codex|\.superpowers|\.design-sync)\//,
-  /^(?:index|design-lab|director-lab)\.html$/,
+  /^(?:src|electron|scripts|tests|evals|skills|agent-skills|public|assets|infra|worker|workers|experiments|artifacts|\.claude|\.agents|\.codex|\.design-sync)\//,
+  /^(?:index|design-lab)\.html$/,
   /^[^/]+\.md$/,
   /^(?:LICENSE|\.gitignore|\.gitattributes|\.prettierignore|\.prettierrc\.json|\.mcp\.json)$/,
 ]
@@ -124,8 +122,8 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // 只有静态检查读的清单：Contracts 每轮都跑，它就是判它们的那道门。以前没登记，合并请求一碰就按「不认识」开全套
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
-  /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
-  // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
+  /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
+  // 官网的，进不了桌面应用；官网由 Site 那台的 ci:site 查。
   /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
   ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
   // 只决定样式：弹层位置、短末行两样按下面的 APP_STYLE_PATTERNS 照开。
@@ -133,8 +131,8 @@ const STATIC_ONLY_ROOT_PATTERNS = [
 ]
 
 const PACKAGE_PATTERNS = [
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc)$/,
-  /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
+  /^(?:build\/)?electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
   /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
   /^tsconfig[^/]*\.json$/,
   /^electron\/(?:main|preload|runtimePaths|mainProcessLifecycle)\.(?:ts|tsx|js|mjs|cjs)$/,
@@ -155,12 +153,12 @@ const PACKAGE_PATTERNS = [
 // 认不出的新路径照旧开全套，只是不带这台：打包只收 package.json 里写明的那几个目录。
 // 来由：30 天里合并请求上这台真红 6 次，都落在依赖和 MCP 起动链上，入口代码一次都没有；托管的 Mac 常常分不到，一格等着整份都合不了。
 const PULL_REQUEST_PACKAGE_PATTERNS = [
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc|\.npmrc)$/,
-  /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc)$/,
+  /^(?:build\/)?electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
   /^(?:build|patches)\//,
   // 界面构建在那台 Mac 上内存撑爆过（12-14），Linux 没红。
   /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
-  /^scripts\/(?:packaging\/|(?:after-pack-mac|build-electron|electron-build-artifacts|package-build-stamp|ensure-electron-signature|ensure-ffmpeg-binary|install-electron-runtime|check-electron-install|electron-install-identity)(?:\.|$))/,
+  /^scripts\/(?:packaging\/|(?:after-pack-mac|build-electron|electron-build-artifacts|package-build-stamp|ensure-electron-signature|ensure-ffmpeg-binary|install-electron-runtime|check-electron-install|check-app-icons|electron-install-identity)(?:\.|$))/,
   /^electron\/(?:runtimePaths|shared\/asarUnpackedPath)\.(?:ts|tsx|js|mjs|cjs)$/,
   // 装好以后，外部助手从包里起的那一串：起动脚本、转发、端口和本机登记。只有真打了包才走得到（12-23 #2246 就红在这）。
   /^electron\/capabilityCore\/(?:mcpNodeLauncher|mcpHttpForwarder|mcpHttpEndpoint|mcpInstanceBoot|mcpConfig|instanceAdvert)\.ts$/,
@@ -171,7 +169,7 @@ const PULL_REQUEST_PACKAGE_PATTERNS = [
 const touchesPackaging = ({ path, packagingUnchanged }) => !packagingUnchanged && matchesAny(path, PULL_REQUEST_PACKAGE_PATTERNS)
 
 /** package.json 里决定怎么打包的那部分：除了 scripts 全算，scripts 里只算打包这条路上跑到的。 */
-const PACKAGING_SCRIPT = /^(?:build(?::(?:renderer|electron))?|dist(?::.*)?|postinstall|check:electron-install)$/
+const PACKAGING_SCRIPT = /^(?:build(?::(?:renderer|electron))?|dist(?::.*)?|postinstall|verify:(?:electron-install|icons))$/
 export function packagingManifest(text) {
   const manifest = JSON.parse(text)
   const scripts = Object.fromEntries(Object.entries(manifest.scripts ?? {}).filter(([name]) => PACKAGING_SCRIPT.test(name)))
@@ -276,44 +274,6 @@ const ORPHAN_PATTERNS = [
   /^scripts\/(?:check-design-lab|lib\/orphanLineProbe)\.mjs$/,
   /^tests\/ux\/design-lab\/(?:[^/]*orphan-lines[^/]*|lab(?:Budget|Bundle|Page|Server|States)\.mjs|vite\.lab\.config\.mjs)$/,
 ]
-
-// 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
-const EVAL_REHEARSAL_PATTERNS = [
-  /^evals\/t-text\//,
-  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|run-node-test-suites)\.mjs$/,
-]
-
-// 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
-export const SITE_REBUILD_PATTERNS = Object.freeze([
-  /^(?:site-demo\.html|vite\.siteDemo\.config\.ts|scripts\/build-tailwind\.mjs)$/,
-  /^src\/siteDemo\//,
-  /^marketing(?:-docs)?\//,
-  /^scripts\/(?:site|marketing|covers|seo)\//,
-  /^scripts\/(?:build-marketing-(?:docs|site|sitemap)|check-site[^/]*)(?:\.|$)/,
-  /^skills\//,
-  /^docs\/release-notes\//,
-  /^electron\/(?:catalog|promptLibrary)\//,
-  /^electron\/agentLane\/laneSkillCatalog\.mts$/,
-  /^electron\/shared\/modelArchetypes\//,
-  /^src\/config\/model(?:Identity|OptionMappers)\.ts$/,
-  /^public\//,
-  /^worker\//,
-  /^(?:wrangler\.json|package\.json|pnpm-lock\.yaml)$/,
-  /^\.github\/workflows\/(?:site-data-sync|quality-gate)\.yml$/,
-  /^scripts\/validation-policy(?:\.|$)/,
-])
-
-export function shouldRunSiteDeployRebuild(changedFiles, options = {}) {
-  const files = normalizeEntries(changedFiles)
-  const touched = touchedEntries(files)
-  const eventName = options.eventName || 'pull_request'
-  const requestedMode = options.requestedMode || ''
-  if (requestedMode === 'full' || eventName === 'workflow_dispatch' || files.length === 0) return true
-  if (touched.some(({ path }) => matchesAny(path, SITE_REBUILD_PATTERNS))) return true
-  const policy = classifyValidationPolicy(files, options)
-  if (policy.failClosed && !touched.every(({ path }) => matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS))) return true
-  return false
-}
 
 const DESKTOP_PATTERNS = [/^src\/desktop\/bridge\.(?:ts|tsx|js|jsx)$/]
 
@@ -518,7 +478,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         package: false,
         popup: false,
         orphan: false,
-        evals: false,
         release: false,
         failClosed: false,
         reason: docsOnly ? 'docs_only' : 'isolated_change',
@@ -538,11 +497,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       raiseCanvas(policy, 'full')
       policy.performance = true
       policy.reasons.push(`performance-instrument:${path}`)
-    }
-    if (matchesAny(path, EVAL_REHEARSAL_PATTERNS)) {
-      policy.evals = true
-      policy.unit = 'full'
-      policy.reasons.push(`evals:${path}`)
     }
     if (pullRequest && isPureTestOrDocFile(path)) continue
     // 这两道是并行的，不进 reasons：reason 取 reasons[0]，普通 src 改动的 reason 仍应是 isolated_change。
@@ -608,7 +562,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     // 示例素材升到 full 后，保留它们原有的合后弹层检查。
     policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
       || touched.some(({ path }) => CANVAS_ASSETS.test(path))
-    policy.evals = true
   }
 
   // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
@@ -638,7 +591,6 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'package',
   'popup',
   'orphan',
-  'evals',
   'release',
   'failClosed',
 ])

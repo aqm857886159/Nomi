@@ -2,7 +2,7 @@ import { english } from './contentEn.mjs'
 import { japanese } from './contentJa.mjs'
 import { zhCN } from './contentZhCN.mjs'
 
-export { homeShot, macFloorForElectron, promoStill, shared } from './contentShared.mjs'
+export { homeShot, homeStill, macFloorForElectron, shared } from './contentShared.mjs'
 
 export const contentByLocale = Object.freeze({ 'zh-CN': zhCN, en: english, ja: japanese })
 
@@ -39,8 +39,6 @@ function compareParity(left, right, path = '') {
 export function assertLocaleParity() {
   compareParity(zhCN, english)
   compareParity(zhCN, japanese)
-  const wayIds = (content) => content.yours.ways.map(({ id }) => id).join('\0')
-  if (wayIds(zhCN) !== wayIds(english)) throw new Error('Locale parity error at yours.ways')
   const stepIds = zhCN.quickstart.steps.map(({ id }) => id)
   if (stepIds.join('\0') !== ['install', 'connect', 'ask', 'export'].join('\0')) {
     throw new Error('Locale parity error at quickstart.steps')

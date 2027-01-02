@@ -30,6 +30,7 @@ export default function EditingLayoutMenu(): JSX.Element {
   ]
   return (
     <WorkbenchMenu
+      contentData={{ 'data-topbar-popup': 'true' }}
       align="end" className="w-56" ariaLabel={t('timelinePreview.previewLayout.title')} items={items}
       trigger={(
         <WorkbenchButton

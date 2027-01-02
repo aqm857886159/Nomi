@@ -271,6 +271,7 @@ try {
     await win.mouse.move(from.x, from.y)
     await win.mouse.down()
     await win.mouse.move(to.x, to.y, { steps: 24 })
+    await expect(handle(images[0].id, 'source', 'right'), '选中卡片悬停后立即拖动，起线把手仍可用').toHaveAttribute('data-active', 'true')
     const target = handle(images[2].id, 'target', 'left')
     const box = await win.locator(selector(images[2].id)).boundingBox()
     const anchor = { x: box.x, y: box.y + box.height / 2 }

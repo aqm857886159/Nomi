@@ -1,6 +1,6 @@
-import { classifyGenerationScope, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../../../electron/shared/agentCapabilities/generationShotScope'
-import { storyboardPresentation } from './storyboardPresentEdits'
-import { storyboardAnchorScopeItem, storyboardRowScopeItem } from '../generationCanvas/runner/generationScopeFacts'
+import { agentOfferIntent, classifyGenerationScope, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope, type LeftOutShot, type ScopeItemFacts } from '../../../electron/shared/agentCapabilities/generationShotScope'
+import { storyboardPresentation } from './storyboardPresentTargets'
+import { hasUsableResult, storyboardAnchorScopeItem, storyboardRowScopeItem } from '../generationCanvas/runner/generationScopeFacts'
 import { createStoryboardActionGuard } from '../creation/storyboard/exec/storyboardActionGuard'
 import { isRunTargetLoaded, readRunProjectRecord } from '../generationCanvas/runner/runProjectDelivery'
 import { preloadModelOptions } from '../../config/useModelOptions'
@@ -8,18 +8,15 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { loadStoryboardDefaultModels } from '../creation/storyboard/shotRow/useStoryboardDefaultModel'
-import { deriveStoryboardBatch, deriveStoryboardRowRuntimes, deriveAnchorCardRuntimes } from '../creation/storyboard/exec/storyboardRowStatus'
+import { deriveStoryboardRowRuntimes, deriveAnchorCardRuntimes, type StoryboardRowRuntime } from '../creation/storyboard/exec/storyboardRowStatus'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { resolveGeneratableGate } from '../creation/storyboard/strategyGate'
 import { unavailableStoryboardShots } from './storyboardUnavailableShots'
+import { cardsBeforeShots } from '../creation/storyboard/exec/storyboardBatchSelection'
 import { afterReferenceWave } from '../creation/storyboard/exec/storyboardRowDrafts'
-import { generateAnchorCard, runStoryboardBatch } from '../creation/storyboard/exec/storyboardRowActions'
+import { generateAnchorCard, regenerateAnchorCard, runStoryboardBatch } from '../creation/storyboard/exec/storyboardRowActions'
 import { mergeRunOutcomes, type GenerationRunOutcome } from '../generationCanvas/runner/generationRunOutcome'
 import type { StoryboardPresentResult } from '../../../electron/shared/agentLane/generateUserDecision'
-
-function declined(designId: string, shotIds: readonly string[], outcomes: readonly GenerationRunOutcome[]): StoryboardPresentResult {
-  return { status: 'presented' as const, designId, shotIds, decision: mergeRunOutcomes(outcomes) }
-}
 
 /** 方案正本住在项目记录里；本地内容 token 与编辑器自己的所有权闸用的是同一套比对。 */
 function readDesign(documentId: string, designId: string) {
@@ -47,16 +44,29 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     if (!Array.isArray(moved) || !moved.every(id => typeof id === 'string')) throw new Error('storyboard_content_conflict')
     const excluded = new Set<string>(moved)
     if (plan.anchors.some(anchor => excluded.has(anchor.id))) {
-      const wave = afterReferenceWave({ documentId: sourceDocumentId, designId, plan })
+      const wave = await afterReferenceWave({ documentId: sourceDocumentId, designId, plan })
       for (const id of wave.shotsNeeding(excluded)) excluded.add(id)
     }
     if (data.shotIds !== undefined && requested.some(id => excluded.has(id))) throw new Error('storyboard_content_conflict')
     const scope = data.shotIds === undefined ? requested.filter(id => !excluded.has(id)) : requested
     if (!scope.length) return { status: 'presented' as const, designId, shotIds: scope, decision: 'nothing-to-run' as const }
-    const presentation = storyboardPresentation(data, project.binding, plan, sourceDocumentId, designId, scope)
+    const named = data.shotIds !== undefined
+    const anotherTake = data.anotherTake === true
+    if (anotherTake && !named) throw new Error('storyboard_content_conflict')
+    const intent = agentOfferIntent(anotherTake)
+    const leftOut: LeftOutShot[] = []
+    const unused = new Set<string>()
+    const presentation = storyboardPresentation(data, plan, designId, scope)
     const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
     const defaultModels = await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions)
     project.assertCurrent()
+    // 每一次问都可能被他拒掉，所以逐次收结局，最后合成一个（规则见 `mergeRunOutcomes`）。
+    const outcomes: GenerationRunOutcome[] = []
+    const presented = (extra: Partial<Extract<StoryboardPresentResult, { status: 'presented' }>> = {}): StoryboardPresentResult => {
+      const skipped = new Set(leftOut.map(entry => entry.shotId))
+      return { status: 'presented', designId, shotIds: scope.filter(id => !skipped.has(id) && !unused.has(id)), decision: mergeRunOutcomes(outcomes),
+        ...(leftOut.length ? { leftOut } : {}), ...extra }
+    }
     const actionGuard = createStoryboardActionGuard({ plan, designId, shotIds: scope,
       readPlan: async () => {
         const designs = isRunTargetLoaded(project.binding) ? useWorkbenchStore.getState().storyboardDesignsByDocumentId : (await readRunProjectRecord(project.binding))?.payload.storyboardDesignsByDocumentId
@@ -69,40 +79,74 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       project.assertCurrent()
       await actionGuard.assertCurrent(targets)
       project.assertCurrent()
-      if (presentation.targets.size && !targets.every(presentation.current)) throw new Error('storyboard_content_conflict')
+      if (!targets.every(presentation.current)) throw new Error('storyboard_content_conflict')
+    }
+    const assertQuoted = async () => {
+      if (!presentation.targets.size) return
+      await assertCurrent()
+      if (!scope.every(presentation.asQuoted)) throw new Error('storyboard_content_conflict')
     }
     await assertCurrent()
     const canvas = useGenerationCanvasStore.getState()
-    const context = { documentId: sourceDocumentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard,
-      ...(presentation.targets.size ? { targetCurrent: presentation.current } : {}),
+    const context = { documentId: sourceDocumentId, designId, plan, assertCurrent, assertQuoted, assertAuthorCurrent, actionGuard, targetCurrent: presentation.current,
       gesture: { source: 'agent' as const, txnId: crypto.randomUUID(), canWrite: () => { project.assertCurrent(); return !project.signal.aborted } } }
     const runtimes = () => deriveStoryboardRowRuntimes({ plan, designId,
       nodes: useGenerationCanvasStore.getState().nodes, imageModelOptions, videoModelOptions, defaultModels })
     const anchors = deriveAnchorCardRuntimes({ plan, designId, nodes: canvas.nodes, projectId })
-    // 每一次问都可能被他拒掉，所以逐次收结局，最后合成一个（规则见 `mergeRunOutcomes`）。
-    const outcomes: GenerationRunOutcome[] = []
-    // 哪几张参考卡要先生成：共用主人的 anchor-wave 意图（与表上「生成未生成的」同一个判据）。
-    const visualAnchors = anchors.filter(value => scope.includes(value.anchor.id) && value.visual && (value.node || !value.resultUrl))
-    const toGenerate = new Set(classifyGenerationScope('anchor-wave', visualAnchors.map(entry => storyboardAnchorScopeItem(entry.anchor.id, entry.node)))
-      .filter(row => row.state === 'checked').map(row => row.id))
-    for (const entry of visualAnchors) {
-      if (!toGenerate.has(entry.anchor.id)) continue
-      const anchorContext = { ...context, assertCurrent: () => assertCurrent([entry.anchor.id]) }
+    /** 摆不摆由共用主人按 `intent` 定；不摆的说得出为什么。 */
+    const unofferedBecause = (item: ScopeItemFacts, missing = false): LeftOutShot['reason'] | undefined => {
+      const [row] = classifyGenerationScope(intent, [item])
+      return row.state !== 'checked' ? row.reason : missing ? 'missing-required' : undefined
+    }
+    // 有没有图只看卡上：上一次重拍失败、手里还留着上一版的，也是有图。旧图会盖住「缺参考」，所以缺不缺另看今天的。
+    const rowUnofferedBecause = ({ shot, exec }: StoryboardRowRuntime) => {
+      const hasResult = hasUsableResult(exec.node)
+      return unofferedBecause({ ...storyboardRowScopeItem(shot.shotId!, exec.status), hasResult }, hasResult && exec.missingSlots.length > 0)
+    }
+    /** 点了名却没摆的记下为什么，回话要逐镜说得出来。 */
+    const offered = (shotId: string, reason: LeftOutShot['reason'] | undefined) => {
+      if (reason && named) leftOut.push({ shotId, reason })
+      return !reason
+    }
+    // 镜头要用的参考卡跟着镜头报：同一张报价、他点一次头、参考先出。没有镜头带得上的，他点了名、或这次没有镜头要出才单独问。
+    const shotsToSend = runtimes().filter(row => scope.includes(row.shot.shotId!) && !rowUnofferedBecause(row))
+    const withShots = new Set((await cardsBeforeShots(context, shotsToSend)).anchors.map(anchor => anchor.id))
+    for (const { anchor, node, visual, referenceUrl } of anchors) {
+      if (!scope.includes(anchor.id) || !visual) continue
+      // 他自己放进来的设定图没有卡，谈不上重出一版。
+      if (!node && referenceUrl) {
+        if (named) leftOut.push({ shotId: anchor.id, reason: 'frozen' })
+        continue
+      }
+      if (!offered(anchor.id, unofferedBecause(storyboardAnchorScopeItem(anchor.id, node)))) continue
+      const anchorContext = { ...context, assertCurrent: () => assertCurrent([anchor.id]) }
+      const redo = node && hasUsableResult(node) ? node : undefined
+      if (redo && !presentation.hold(anchor.id, redo)) throw new Error('storyboard_content_conflict')
       await anchorContext.assertCurrent()
-      outcomes.push(await generateAnchorCard(anchorContext, entry.anchor))
-      if (outcomes.at(-1) === 'started') presentation.targets.delete(entry.anchor.id)
+      if (withShots.has(anchor.id) || (!named && shotsToSend.length)) {
+        // 出好以后它就换了版；确认前后是不是还空着，整批自己另有一道在看。
+        presentation.targets.delete(anchor.id)
+        if (!withShots.has(anchor.id)) unused.add(anchor.id)
+        continue
+      }
+      outcomes.push(await (redo ? regenerateAnchorCard(anchorContext, anchor, redo) : generateAnchorCard(anchorContext, anchor)))
+      if (outcomes.at(-1) === 'started') presentation.targets.delete(anchor.id)
       // 他对锚卡说了「不」，就别再拿下一张卡追问他——这一次 present 到此为止。
-      if (outcomes[outcomes.length - 1] === 'declined') return declined(designId, scope, outcomes)
+      if (outcomes.at(-1) === 'declined') return presented()
     }
     plan = await actionGuard.refreshReferences()
     context.plan = plan
-    const selected = runtimes().filter(row => scope.includes(row.shot.shotId!))
-    const ordinary = new Set(deriveStoryboardBatch(selected).runnable)
-    const rows = selected.filter(row => {
+    const rows = runtimes().filter((row) => {
+      const { exec } = row
       const id = row.shot.shotId!
-      if (!presentation.revised.has(id)) return ordinary.has(row)
-      // A previous result masks missing slots in the display status. Retrying needs today's inputs.
-      return !row.exec.missingSlots.length && classifyGenerationScope('shot-row', [storyboardRowScopeItem(id, row.exec.status)])[0]?.state === 'checked'
+      if (!scope.includes(id) || !offered(id, rowUnofferedBecause(row))) return false
+      if (!exec.node) return true
+      if (hasUsableResult(exec.node)) {
+        if (!presentation.holdContent(id, exec.node)) throw new Error('storyboard_content_conflict')
+        return true
+      }
+      // 没有历史出价的文稿也可能已有卡。补余只认唯一主卡，不替他在两张里挑一张。
+      return named || presentation.hold(id, exec.node)
     })
     const blocker = await resolveGeneratableGate(plan, projectId, getDesktopBridge()?.generationStrategy,
       rows.map(row => row.shot.shotId!))
@@ -132,7 +176,6 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     // cancellation」，然后无条件回 `presented`——**结局被扔在这一行**。于是 Agent 的 `generate`
     // 读不到任何结论，只好以 `generation_approval_unavailable` 的**错误形状**回给模型并进熔断
     // （run5：A1 一次、A3 两次，与答框次数一一对应）。现在把它带回去。
-    return { status: 'presented' as const, designId, shotIds: scope, decision: mergeRunOutcomes(outcomes), ...(operations ? { operations } : {}),
-      ...(unavailableShots.length ? { unavailableShots } : {}) }
+    return presented({ ...(operations ? { operations } : {}), ...(unavailableShots.length ? { unavailableShots } : {}) })
   }, () => { throw new Error('storyboard_project_unavailable') })
 }

@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import { VIDEO_DEPTH_RECIPE } from "../shared/canvas/videoDepth";
 import {
   buildExtractFramesArgs,
-  buildProbeArgs,
   buildRawStdinToMp4Args,
-  parseProbeOutput,
   videoDepthFrameFileName,
 } from "./depthVideoPipeline";
 
@@ -57,28 +55,5 @@ describe("buildRawStdinToMp4Args", () => {
     // 谁把它加回来，得先在这里解释为什么。
     const args = buildRawStdinToMp4Args({ outWidth: 640, outHeight: 360, fps: 24, outMp4: "/tmp/o.mp4" });
     expect(args).not.toContain("rgb24");
-  });
-});
-
-describe("parseProbeOutput", () => {
-  it("reads width, height and duration", () => {
-    const stdout = JSON.stringify({ streams: [{ width: 1920, height: 1080 }], format: { duration: "12.5" } });
-    expect(parseProbeOutput(stdout)).toEqual({ width: 1920, height: 1080, durationSeconds: 12.5 });
-  });
-
-  it("fails closed on anything incomplete rather than guessing a default", () => {
-    // 量不出就不开跑——猜一个 1280x720 会让预算门与进度条一起说谎。
-    expect(parseProbeOutput("not json")).toBeNull();
-    expect(parseProbeOutput(JSON.stringify({ streams: [], format: { duration: "3" } }))).toBeNull();
-    expect(parseProbeOutput(JSON.stringify({ streams: [{ width: 100 }], format: { duration: "3" } }))).toBeNull();
-    expect(parseProbeOutput(JSON.stringify({ streams: [{ width: 100, height: 50 }], format: {} }))).toBeNull();
-    expect(parseProbeOutput(JSON.stringify({ streams: [{ width: 0, height: 50 }], format: { duration: "3" } }))).toBeNull();
-    expect(parseProbeOutput(JSON.stringify({ streams: [{ width: 10, height: 5 }], format: { duration: "0" } }))).toBeNull();
-  });
-
-  it("asks ffprobe only for the fields it parses", () => {
-    const args = buildProbeArgs("/tmp/src.mp4");
-    expect(args).toContain("stream=width,height:format=duration");
-    expect(args[args.length - 1]).toBe("/tmp/src.mp4");
   });
 });

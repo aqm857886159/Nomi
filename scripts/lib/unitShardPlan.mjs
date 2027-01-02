@@ -11,11 +11,10 @@ import { packBySeconds } from './shardPacking.mjs'
 
 export const UNIT_DURATIONS = JSON.parse(readFileSync(new URL('../unit-durations.json', import.meta.url), 'utf8'))
 
-/** 每一片分到的 key。files：[{ key, file }]，file 是相对仓库根的路径。最后一片后面还跟着别的套件，先垫上它们的时间。 */
+/** 每一片分到的 key。files：[{ key, file }]，file 是相对仓库根的路径。 */
 export function planUnitShards(files, total, durations = UNIT_DURATIONS) {
   const items = files.map(({ key, file }) => ({ key, seconds: durations.files[file] ?? durations.otherFileSeconds }))
-  const already = Array.from({ length: total }, (_, index) => (total > 1 && index === total - 1 ? durations.besideLastShardSeconds : 0))
-  return packBySeconds(items, total, already).map((bin) => ({ keys: new Set(bin.items.map((item) => item.key)), seconds: bin.seconds }))
+  return packBySeconds(items, total).map((bin) => ({ keys: new Set(bin.items.map((item) => item.key)), seconds: bin.seconds }))
 }
 
 /** 接在 vitest 自带的 sequence.sequencer 口子上：只换「怎么分片」，片内仍是它自己的次序，再把慢的提前（免得最慢那份最后才开始）。 */

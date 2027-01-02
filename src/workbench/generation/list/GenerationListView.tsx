@@ -22,6 +22,7 @@ import { useModelLabels } from './generationListModelLabels'
 import { DetailRail, GenerationListDetail } from './GenerationListDetail'
 import { GenerationListEmpty, ListCreateMenuButton, UnreferencedAssetStrip } from './GenerationListParts'
 import { GenerationListSectionHeader } from './GenerationListSectionHeader'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 /** 窗口窄到放不下窄列 + 详情时，窄列让位（详情独占，「返回」回列表）。 */
 const RAIL_MIN_TOTAL_WIDTH = 760
@@ -87,7 +88,7 @@ export function GenerationListView(): JSX.Element {
     const onKey = (event: KeyboardEvent) => {
       if (!workspaceInputSurfaceIsActive(rootRef.current)) return
       const target = event.target
-      if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"], [role="dialog"], [role="menu"]')) return
+      if (isShortcutTextTarget(target) || (target instanceof HTMLElement && target.closest('[role="dialog"], [role="menu"]'))) return
       if (event.key === 'Escape') {
         setInspectorKey(null)
         return

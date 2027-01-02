@@ -24,9 +24,10 @@ import {
   evaluatePrBody,
   isGrandfathered,
   mergeReport,
+  checkNewUiShortWordsLine,
 } from './pr-body-criteria.mjs'
 import { BOTTOM_LINE_PATHS_FILE, PERMISSION_FILES, permissionListDrift } from './lib/bottomLinePaths.mjs'
-import { detectNewUiShortWords } from './lib/uiShortWords.mjs'
+import { detectNewUiShortWords, repoPicturesMissing } from './lib/uiShortWords.mjs'
 import { checkHeadAncestry, isNonProductReviewPath } from './lib/prEvidenceInputs.mjs'
 
 const FIVE_LINE = [
@@ -57,6 +58,8 @@ test('5 行极简正文与旧版长正文：不碰底线时一律放行，不再
     [{ path: 'src/design/tokens.ts', status: 'M' }],
     [{ path: 'scripts/check-x.mjs', status: 'M' }],
     [{ path: 'electron/generation/spendLedger.test.ts', status: 'M' }],
+    [{ path: 'electron/submissionLedger.test.ts', status: 'M' }],
+    [{ path: 'electron/productionRun/submissionOutbox.test.ts', status: 'M' }],
   ]) {
     const slim = evaluatePrBody({ title: 'feat(ui): 调样式', body: FIVE_LINE, files, evidence: { headSha: HEAD40 } })
     assert.equal(slim.blocked, false, `${files[0].path}\n${slim.lines.join('\n')}`)
@@ -78,6 +81,8 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     'electron/tasks/anythingMoved.ts',
     'electron/vendor/apimartClient.ts',
     'electron/billing/ledger.ts',
+    'electron/submissionLedger.ts',
+    'electron/productionRun/submissionOutbox.ts',
     'electron/capabilityCore/appIntegrationCanvasShot.ts',
     'electron/capabilityCore/canvasResendDecision.ts',
     'electron/shared/canvas/canvasResendDecide.ts',
@@ -356,6 +361,33 @@ test('权限放行名单跟着代码走：点名的都在，全仓的判据都�
   assert.equal(moved.length, 2, moved.join('\n'))
   assert.match(moved[0], /rpcServer\.ts/)
   assert.match(moved[1], /electron\/mcp\/door\.ts/)
+})
+
+test('合并档只缺签字与正文有错分开显示，两个状态都保持阻断', () => {
+  const body = FIVE_LINE + '\n验收 HEAD：' + HEAD40
+  const files = [{ path: 'electron/generation/spendLedger.ts', status: 'M' }]
+  const check = (text, extra = {}) => evaluatePrBody({
+    body: text, files, evidence: { headSha: HEAD40 }, stage: 'merge', ...extra,
+  })
+  const pending = check(body)
+  assert.equal(pending.blocked, true)
+  assert.equal(pending.waitingForReview, true)
+  for (const invalid of [
+    check(FIVE_LINE),
+    check(body.replace(HEAD40, '0'.repeat(40))),
+    check(body + '\n不通过：未确认订单被再次提交 ' + HEAD40),
+    check(body, { newDependencyNames: ['missing-proof'] }),
+    check(body, { files: [{ path: 'electron/workspace/legacyProjectMigration.ts', status: 'M' }] }),
+  ]) {
+    assert.equal(invalid.blocked, true, invalid.lines.join('\n'))
+    assert.equal(invalid.waitingForReview, false, invalid.lines.join('\n'))
+  }
+  const allowed = check(body + '\n【复核人】通过：核过发送边界 ' + HEAD40)
+  assert.equal(allowed.blocked, false)
+  assert.equal(allowed.waitingForReview, false)
+  const push = check(body, { stage: 'push' })
+  assert.equal(push.blocked, false)
+  assert.equal(push.waitingForReview, false)
 })
 
 test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动用户文件均需非作者「通过」+ 提交号（不认模型/机器/编号格式）', () => {
@@ -1256,4 +1288,22 @@ test('样张锁格快照路径：改或删已有 .snap 走底线非作者「通�
   })
   assert.equal(selfNod.blocked, true)
   assert.match(selfNod.lines.join('\n'), /不能自批/)
+})
+
+test('点名的图文件在这份代码里找不到：不算数，要非作者「通过」（01-01 复跑 missing.png 能过）', () => {
+  const missingPictures = (text) => repoPicturesMissing(text, ['docs/design/真有.png'])
+  const words = ['加入']
+  assert.equal(checkNewUiShortWordsLine('图：missing.png → 加入', { words, missingPictures }).needsReview, true)
+  for (const found of ['真有.png', 'docs/design/真有.png', 'https://example.com/a.png']) {
+    assert.equal(checkNewUiShortWordsLine(`图：${found} → 加入`, { words, missingPictures }).needsReview, false, found)
+  }
+  const nod = evaluatePrBody({
+    body: `${FIVE_LINE}\n批过的图：designs/missing.png · 点头：用户\n`,
+    files: [{ path: 'src/devlab/designLab/v4/__snapshots__/v4-composer-permission-request.snap', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+    missingPictures,
+  })
+  assert.equal(nod.blocked, true)
+  assert.match(nod.lines.join('\n'), /designs\/missing\.png），核不了/)
 })

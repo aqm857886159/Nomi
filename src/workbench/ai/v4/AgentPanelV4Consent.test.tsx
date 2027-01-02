@@ -109,7 +109,7 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = env.bridge
   }
 
-  const mount = async (props: { force?: 'cn' | 'opt-in' | 'scope' | 'us' | 'first' } = {}) => {
+  const mount = async (props: { force?: 'cn' | 'opt-in' | 'scope' | 'us' | 'first'; wholeOnly?: boolean } = {}) => {
     await act(async () => {
       root.render(
         <MantineProvider env="test">
@@ -152,6 +152,46 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     document.body.innerHTML = ''
     window.localStorage.clear()
     vi.unstubAllGlobals()
+  })
+
+  it('告知卡只露一截时不显示；比对话区还高时只看到下半截照样显示但不记，上下边都看过、露满 1 秒才记', async () => {
+    let report: (top: number) => void = () => {}
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (entries: unknown[]) => void) {
+        // 卡高 330，对话区是 92..369（jsdom 里找不到滚动区，高度取回报里的 rootBounds）；传卡的上边在哪。
+        report = (top) => {
+          const from = Math.max(top, 92), to = Math.min(top + 330, 369)
+          callback([{ boundingClientRect: { height: 330, top, bottom: top + 330 }, intersectionRect: { height: to - from, top: from, bottom: to }, rootBounds: { height: 277 } }])
+        }
+      }
+      observe() {}
+      disconnect() {}
+    })
+    markChecklistStep('generated')
+    await mount({ wholeOnly: true })
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const at = async (top: number, ms: number): Promise<void> => {
+      await act(async () => { report(top); vi.advanceTimersByTime(ms) })
+    }
+
+    await at(300, 2000)
+    expect(consentNode()?.className).toContain('invisible')
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    await at(27, 2000)
+    expect(consentNode()?.className).not.toContain('invisible')
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    await at(100, 500) // 闪一下就滚走
+    await at(300, 2000)
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    await at(100, 999)
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+    await at(100, 1)
+    expect(env.telemetryMarkDisclosed).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 
   it('新装空白项目在首次生成或首轮对话前不出现，也不解锁 markDisclosed', async () => {

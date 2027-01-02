@@ -253,8 +253,8 @@ for (const language of ["zh-CN", "en"]) {
       const noop = () => {};
       const render = (element: React.ReactElement) => renderToStaticMarkup(React.createElement(MantineProvider, { children: element }));
       const home = render(React.createElement(ModelSettingsHome, {
-        connections: [], onOpenModel: noop,
-        groups: { apimart: [], local: [], custom: [{ vendorKey: "relay", name: "Relay", kind: "api", models: chips, onOpen: noop }], legacyBuiltin: [] },
+        connections: [], featured: [], onOpenModel: noop,
+        groups: { featured: [], local: [], custom: [{ vendorKey: "relay", name: "Relay", kind: "api", models: chips, onOpen: noop }], legacyBuiltin: [] },
         adapterRuns: [], loaded: true, bridgeMissing: false, loadError: null, readOnly: null,
         taskCount: 0, onReload: noop, onAddress: noop, onUsage: noop, onWays: noop, onChanged: noop,
       }));

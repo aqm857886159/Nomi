@@ -49,6 +49,8 @@ test('C59 stable catalog is in system context; user turns contain only catalog c
   assert.match(JSON.stringify(messages(2).filter(m => m.role === 'user').at(-1)), /MiniMax-H3/);
 });
 
+const requestCoding = /nomi_request_tools\(\{\s*group:\s*"coding"\s*\}\)/;
+
 test('C58 resident read loads a Skill but refuses project files without coding', async (t) => {
   const fixture = await createLaneFixture(t, []);
   const skillRoot = path.join(fixture.projectDir, 'skills', 'storyboard');
@@ -64,7 +66,7 @@ test('C58 resident read loads a Skill but refuses project files without coding',
   const loaded = await call(path.join(skillRoot, 'SKILL.md'));
   assert.match(JSON.stringify(loaded.content), /Use eight shots/);
   assert.ok((loaded.details as { skill?: unknown }).skill);
-  await assert.rejects(call('src/secret.ts'), /coding|Skill/);
+  await assert.rejects(call('src/secret.ts'), requestCoding);
 });
 
 test('C61 native compaction runs once the conversation reaches the end of the model window', async (t) => {
@@ -147,10 +149,13 @@ test('C58 real loopback loads the installed Skill before any coding request and 
       packageVersion: 'nomi-skill-v1', contentHash: 'fixture', requiresCodingTools: false }] },
   });
   await lane.execute({ kind: 'prompt', text: '规划码头场景的三个镜头' });
-  const last = JSON.stringify(fixture.http.requests.at(-1)?.body);
-  assert.match(last, /Skill loaded from its canonical package/);
-  assert.doesNotMatch(last, /MUST_NOT_REACH_MODEL/);
-  assert.match(last, /outside this project or its permitted read-only Skill packages/);
+  const last = fixture.http.requests.at(-1)!.body;
+  const messages = last.messages as Array<{ role: string; tool_call_id?: string; content: string }>;
+  const resultOf = (id: string) => messages.find(m => m.role === 'tool' && m.tool_call_id === id)?.content ?? '';
+  assert.match(resultOf('skill-read'), /Skill loaded from its canonical package/);
+  assert.doesNotMatch(JSON.stringify(last), /MUST_NOT_REACH_MODEL/);
+  assert.match(resultOf('src-read'), requestCoding);
+  assert.doesNotMatch(resultOf('src-read'), /outside this project/);
   const results = lane.projection().parts.filter(part => part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed'));
   assert.ok(JSON.stringify(results).includes('storyboard'));
 });
@@ -206,7 +211,7 @@ test('C58 skill-only reads reject symlink escapes and allow project reads only a
   const call = (name: string, args: unknown) => native.tools.find(tool => tool.name === name)!
     .execute('fixture', args as never);
   await assert.rejects(call('read', { path: path.join(root, 'SKILL.md') }), /outside/);
-  await assert.rejects(call('read', { path: 'private.txt' }), /outside/);
+  await assert.rejects(call('read', { path: 'private.txt' }), requestCoding);
   await call('nomi_request_tools', { group: 'coding' });
   assert.match(JSON.stringify(await call('read', { path: 'private.txt' })), /project contents/);
 });

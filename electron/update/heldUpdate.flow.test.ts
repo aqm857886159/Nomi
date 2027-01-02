@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NOTHING_PAUSED, type HeldUpdate } from "../shared/contracts/pausedFeatures";
+import type { QuitFinalStep } from "../quitTeardown";
 import type { UpdateReminderMemory, UpdaterState } from "../shared/updateReminder";
 
 type Handler = (event: unknown, payload?: unknown) => unknown;
@@ -23,7 +24,7 @@ async function open(version = "0.25.1") {
   vi.resetModules();
   const handlers = new Map<string, Handler>();
   const opened: string[] = [];
-  const drains = new Map<string, () => unknown>();
+  let lastStep: QuitFinalStep | null = null;
   vi.doMock("electron", () => ({
     app: { isPackaged: true, getName: () => "Nomi", getVersion: () => version },
     BrowserWindow: { getAllWindows: () => [] },
@@ -34,11 +35,10 @@ async function open(version = "0.25.1") {
   vi.doMock("../ipcSenderGuard", () => ({ assertTrustedSender: vi.fn() }));
   vi.doMock("../telemetry/telemetryOutbox", () => ({ recordTelemetryEvent: vi.fn() }));
   vi.doMock("../backgroundLaunch", () => ({ hasInFlightProductionWork: () => false }));
-  vi.doMock("../mainWindowPresence", () => ({ markMainWindowQuitting: vi.fn() }));
   vi.doMock("../settings/settingsRoot", () => ({ getSettingsRoot: () => root }));
   vi.doMock("../quitTeardown", () => ({
-    registerQuitDrain: (name: string, drain: () => unknown) => { drains.set(name, drain); return () => drains.delete(name); },
-    registerQuitStartProbe: vi.fn(), quitStartProbeResult: () => false,
+    setQuitFinalStep: (step: QuitFinalStep | null) => { lastStep = step; },
+    registerQuitStartProbe: vi.fn(), quitStartProbeResult: () => false, isQuitRequested: () => false, requestQuit: vi.fn(),
   }));
   const { NsisUpdater } = await import("electron-updater/out/NsisUpdater");
   const updater = new NsisUpdater(null, {
@@ -76,7 +76,7 @@ async function open(version = "0.25.1") {
       await Promise.all(checks.mock.results.map(({ value }) => value));
       return checks.mock.calls.length;
     },
-    quit: async () => { for (const drain of drains.values()) await drain(); },
+    quit: async () => { await lastStep?.run(false, vi.fn()); },
   };
 }
 

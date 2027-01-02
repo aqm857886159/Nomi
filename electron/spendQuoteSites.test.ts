@@ -75,12 +75,12 @@ const SITES: Record<string, Row[]> = {
   ],
   'deconstruct-vision': [
     { label: 'APIMart gemini-3.8-flash 填了价', vendorKey: 'apimart', modelKey: 'gemini-3.8-flash', request: req('image_to_prompt', vision), parameters: vision, base: 2, unit: 'usd' },
-    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { ...vision, modelKey: 'claude-haiku-5-5' }), parameters: { ...vision, modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.0027912, unit: 'usd' },
+    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { ...vision, modelKey: 'claude-haiku-5-5' }), parameters: { ...vision, modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.00331455, unit: 'usd' },
   ],
   // electron/browser/prompt/browserPromptExtractionRun.ts：extras 多带一个 nodeId（改前 parameters 不带）。
   'browser-prompt-extraction': [
     { label: 'APIMart gemini-3.8-flash 填了价', vendorKey: 'apimart', modelKey: 'gemini-3.8-flash', request: req('image_to_prompt', { modelKey: 'gemini-3.8-flash', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'gemini-3.8-flash' }, base: 2, unit: 'usd' },
-    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { modelKey: 'claude-haiku-5-5', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.0027912, unit: 'usd' },
+    { label: 'APIMart claude-haiku-5-5 没填价', vendorKey: 'apimart', modelKey: 'claude-haiku-5-5', request: req('image_to_prompt', { modelKey: 'claude-haiku-5-5', nodeId: 'n1' }, 'p'), parameters: { modelKey: 'claude-haiku-5-5' }, base: null, rough: 0.00331455, unit: 'usd' },
   ],
   // electron/catalog/customCallDispatch.ts：交 request（改前 parameters = request.extras）。
   customCallDispatch: [
@@ -152,7 +152,7 @@ describe('表外 5 处报价行：同一组输入，报价金额、单位、封�
     // 印出来的字（批量条、Agent 卡同一个出口）：
     const t = i18n.getFixedT('zh-CN') as unknown as Parameters<typeof priceTotalsText>[3]
     // · 混着一个 ComfyUI：条上「预估：约 5 点」（估价写「约」，用户 12-20 拍板），没有「≥」、没有「K 项价未知」。
-    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '约 5 点', unknownCount: 0, parts: [{ text: '约 5 点', unit: 'credits' }] })
+    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '约 5 积分', unknownCount: 0, parts: [{ text: '约 5 积分', unit: 'credits' }] })
     // · 全是 ComfyUI：没有可印的数也没有估不出的，费用块不出（PriceTotalsEstimate），不印 0、不印「≥」。
     expect(priceTotalsText(sumPricesByUnit([local, local]), 'zh-CN', 'credits', t)).toMatchObject({ amount: null, unknownCount: 0, parts: [] })
     // · Agent 卡逐镜那一格：本机跑不是可印的价，有它的那组不印价格明细（和改前一样）。

@@ -55,6 +55,11 @@ export function registerRequestTransform(name: string, fn: RequestTransformFn, v
   else validators.delete(name);
 }
 
+/** 登记过的全部变换名，「每个变换都得能对自己的产出再跑一遍」那条测试从这里取名单。 @internal 只给测试用 */
+export function registeredRequestTransformNames(): string[] {
+  return [...registry.keys()].sort();
+}
+
 /**
  * Run the side-effect-free part of a request contract before spend/localization.
  * The final transform still runs immediately before HTTP as defense-in-depth.

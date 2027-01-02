@@ -4,6 +4,7 @@ import type { SkillToolAuthorityPlacement } from '../shared/agentLane/skillPromp
 import type { OpenDesktopLaneWorkspace, RunLaneSingleShot } from './laneRuntimePort';
 import type { CallModelOnce, PrewarmModelCall, TokenCostUsd } from '../shared/agentLane/modelCallPort';
 import type { TrajectoryTurnInput } from '../shared/agentLane/laneTrajectory';
+import type { ProjectChatUsagePeriods } from '../shared/contracts/modelSettingsAccount';
 import type { SkillRecord } from '../skills/skillStore';
 
 // 这里每一个 `import('./X.mjs')` / `require('./X.mjs')` 都要在 laneNativeLoader.entries.json 登记阶段（open = 打开项目路径上就装、
@@ -61,3 +62,6 @@ export const openLaneTraceDirectory = async (projectDir: string, laneName?: stri
  */
 export const readLaneTraceTurns = async (projectDir: string, laneName: string): Promise<TrajectoryTurnInput[]> =>
   (await import('./laneSession.mjs')).readLaneTraceTurns(projectDir, laneName);
+
+export const readProjectChatUsage = async (projectDir: string, vendor: string, now?: number): Promise<ProjectChatUsagePeriods> =>
+  (await import('./laneSession.mjs')).readProjectChatUsage(projectDir, vendor, now);

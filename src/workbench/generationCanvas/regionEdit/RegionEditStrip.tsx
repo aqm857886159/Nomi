@@ -15,7 +15,7 @@ import { toolbarButtonClass } from '../nodes/toolbarButtonClass'
 import { switchNodeMainVersion } from '../nodes/versionCards/switchNodeMainVersion'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
 import { requestTaskCancel } from '../runner/localTaskControl'
-import { regionPixels } from './regionEdit'
+import { regionPixels } from '../../../../electron/shared/imageRegion'
 import { REGION_DEMO_FINAL_RECT, useRegionEditFirstDemoStore } from './regionEditFirstDemo'
 import { closeRegionEdit, peekRegionBefore, regionDraftKey, useRegionEditSession, type RegionEditSessionView } from './regionEditSession'
 

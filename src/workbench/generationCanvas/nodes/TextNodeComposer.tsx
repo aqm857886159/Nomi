@@ -11,6 +11,8 @@
  *   · 续写 / 改写 / 重写三种原有写法收进最后那个下拉，功能一个不少；
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
+import { useGenerationNodeActivity } from '../components/canvasProductionScope'
+import { jumpQueuedNode, useQueuedSendState } from '../runner/queueJump'
 import { userFailureText } from '../../observability/userText'
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../config/modelCatalogCache'
@@ -27,6 +29,7 @@ import { cn } from '../../../utils/cn'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { findModelOptionByIdentifier, useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { TEXT_PROCESS_PRESET_IDS, TEXT_PROCESS_PRESET_LABEL_KEY, readTextProcessPreset, type TextProcessPresetId } from '../runner/textProcessPresets'
 import { canSendText, chosenTextGenMode, type TextGenMode } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -37,6 +40,7 @@ import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
+import { textEntryKey } from '../../../design/textEntry'
 
 type Props = {
   onFeedback: (message: string) => void
@@ -136,8 +140,12 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
   const nodeId = node.id
   const meta = (node.meta || {}) as Record<string, unknown>
-  const status = node.status || 'idle'
-  const running = status === 'queued' || status === 'running'
+  // 改字、换模型、挂参考只看卡上的状态（排队时改了字，那一镜的同意会收回）；能不能再发一次连排队也算。
+  const running = isLiveGenerationStatus(node.status)
+  const { busy, queued } = useGenerationNodeActivity(node)
+  const queuedSend = useQueuedSendState(queued ? node.id : undefined)
+  const sendBusy = busy && queuedSend !== 'send'
+  const jump = queuedSend === 'jump'
   const explicitMode = chosenTextGenMode(node)
   const activePreset = readTextProcessPreset(meta)?.id
 
@@ -165,16 +173,16 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const pausedReason = modelPaused ? t('common.modelPaused') : undefined
 
   const runPreset = React.useCallback((id: TextProcessPresetId) => {
-    if (readOnly || running || modelPaused) return
+    if (readOnly || sendBusy || modelPaused) return
     runTextPreset(nodeId, id, onFeedback)
-  }, [readOnly, nodeId, onFeedback, running, modelPaused])
+  }, [readOnly, nodeId, onFeedback, sendBusy, modelPaused])
 
   const runInstruction = React.useCallback(() => {
-    if (readOnly || running || modelPaused) return
+    if (readOnly || sendBusy || modelPaused) return
     // 写了要求再发，就按这句话来，不再是上次点的预设。怎么写由 textGenerationDocument 定，和整组生成同一处。
     setMeta({}, ['textGenPreset'])
     void start()
-  }, [readOnly, running, modelPaused, setMeta, start])
+  }, [readOnly, sendBusy, modelPaused, setMeta, start])
 
   // A controlled input must see its own write before the next keystroke, even between canvas frames.
   const instruction = useGenerationCanvasStore(state => selectCanvasNodeById(state, nodeId)?.prompt ?? '')
@@ -201,19 +209,27 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     || modelOptionsState.status === 'incomplete'
   )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogBlocked && !modelPaused && canSendText({ meta: node.meta, prompt: instruction })
+  const canSend = !readOnly && !sendBusy && !catalogBlocked && !modelPaused && canSendText({ meta: node.meta, prompt: instruction })
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected
     ? t('onboardingProviders.entries.modelChipEmpty')
     : address.modelKey
       ? (selected?.label || address.modelKey)
       : t('generationCommon.textProcess.followAgent')
+  const openTextModelAccess = () => {
+    // 历史节点明确选中的模型已暂停，仍应去设置管理它；其余连接入口由设置控制器统一分流。
+    if (modelPaused) {
+      openModelSettingsHome()
+      return
+    }
+    window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
+  }
   const modelItems: WorkbenchMenuNode[] = noTextModelConnected
     ? [
         {
           id: 'connect-model',
           label: `${t('generationCommon.parameters.noVendorConnected')} · ${t('generationCommon.parameters.connectVendorAction')}`,
-          onSelect: () => openModelSettingsHome(),
+          onSelect: openTextModelAccess,
         },
       ]
     : [
@@ -268,8 +284,8 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                   type="button"
                   className={TEXT_ACTION_CLASS}
                   data-preset={id}
-                  data-active={activePreset === id && running ? 'true' : 'false'}
-                  disabled={readOnly || running || modelPaused || Boolean(block)}
+                  data-active={activePreset === id && sendBusy ? 'true' : 'false'}
+                  disabled={readOnly || sendBusy || modelPaused || Boolean(block)}
                   title={pausedReason ?? (block ? presetBlockHint(block) : undefined)}
                   onClick={(event) => { event.stopPropagation(); runPreset(id) }}
                 >
@@ -305,7 +321,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
           onBlur={() => { if (!readOnly) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('text-composer-blur-persist-failed', { nodeId }, error)) }}
           onKeyDown={(event) => {
             event.stopPropagation()
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+            if (textEntryKey(event) === 'submit' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
               if (canSend) runInstruction()
             }
@@ -333,7 +349,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                     data-text-composer="connect"
                     data-board="u3.canvas.inplace-model-connect"
                     data-composer-connect="true"
-                    onClick={(event) => { event.stopPropagation(); openModelSettingsHome() }}
+                    onClick={(event) => { event.stopPropagation(); openTextModelAccess() }}
                   >
                     {t('onboardingProviders.entries.connectModel')}
                   </WorkbenchButton>
@@ -349,12 +365,12 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
               data-bar-segment="generate"
               data-text-composer="send"
               className={cn(GENERATE_BUTTON_CLASS, 'h-7 w-7')}
-              aria-label={t('generationCommon.textProcess.send')}
-              title={pausedReason}
-              disabled={!canSend}
-              onClick={(event) => { event.stopPropagation(); runInstruction() }}
+              aria-label={jump ? t('generationCommon.queueJump.aria', { label: t('generationCommon.queueJump.card'), hint: t('generationCommon.queueJump.hint') }) : t('generationCommon.textProcess.send')}
+              title={jump ? t('generationCommon.queueJump.hint') : pausedReason}
+              disabled={!canSend && !jump}
+              onClick={(event) => { event.stopPropagation(); if (jump) jumpQueuedNode(nodeId); else runInstruction() }}
             >
-              {running ? '···' : <IconArrowUp size={14} stroke={1.5} aria-hidden="true" />}
+              {sendBusy && !jump ? '···' : <IconArrowUp size={14} stroke={1.5} aria-hidden="true" />}
             </button>
           )}
         </div>

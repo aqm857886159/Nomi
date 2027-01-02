@@ -1,6 +1,6 @@
 ---
 name: effect-prev-moment
-description: 前一刻：使用连接的参考，保留主体一致性。 用户要求前一刻时使用。
+description: "保持人物、服装与环境一致，倒推出当前画面发生之前的前一刻瞬间。 用户要求前一刻时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 前一刻
         en: Previous moment
       summary:
-        zh-CN: 前一刻：使用连接的参考，保留主体一致性。
-        en: 'Render the most plausible moment a few seconds before the reference.'
+        zh-CN: "保持人物、服装与环境一致，倒推出当前画面发生之前的前一刻瞬间。"
+        en: "Work back from the current frame to the moment just before it, with cast and set unchanged."
       appliesTo:
       - image
       group:

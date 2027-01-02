@@ -22,6 +22,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { makeTempDir } from '../_test-temp.mjs'
+import { isGitHubCommit } from './baseRevision.mjs'
 import { execGhReadSync } from './transientRetry.mjs'
 
 // Windows 子进程环境容不下长正文。分流时取到的远端正文由原有文件入口传递，退出时随临时目录回收。
@@ -99,10 +100,13 @@ export function resolvePullRequestBody({
   if (pushRequest && !inPullRequest && !number) return pushRequest
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url')
+  args.push('--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url')
   try {
     const parsed = JSON.parse(fetchBody(args, cwd))
-    const { title, body, createdAt } = parsed
+    const { title, body, createdAt, baseRefOid, baseRefName } = parsed
+    if (baseRefOid !== undefined && !isGitHubCommit(baseRefOid)) {
+      return { available: false, required: true, reason: 'gh pr view 返回了无效的目标提交号' }
+    }
     if (typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
       return { available: false, required: true, reason: 'gh pr view 缺少 PR 标题或正文' }
     }
@@ -157,6 +161,8 @@ export function resolvePullRequestBody({
       createdAt,
       ...(prFiles ? { files: prFiles } : {}),
       ...(headRefOid ? { headRefOid } : {}),
+      ...(baseRefOid ? { baseRefOid } : {}),
+      ...(baseRefName ? { baseRefName } : {}),
       ...(comments ? { comments } : {}),
       source: number ? `gh pr view ${number}` : 'gh pr view',
     }

@@ -1,6 +1,6 @@
 ---
 name: effect-story-four-panel
-description: 剧情四宫格：使用连接的参考，保留主体一致性。 用户要求剧情四宫格时使用。
+description: "围绕同一角色和场景生成四格连贯剧情分镜，一张图看清起承转合。 用户要求剧情四宫格时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 剧情四宫格
         en: Four-beat story
       summary:
-        zh-CN: 剧情四宫格：使用连接的参考，保留主体一致性。
-        en: 'Four-beat story sheet: setup, escalation, climax, aftermath on one 2x2 sheet.'
+        zh-CN: "围绕同一角色和场景生成四格连贯剧情分镜，一张图看清起承转合。"
+        en: "Four linked frames with one cast and one place: setup, build-up, climax, aftermath."
       appliesTo:
       - image
       group:

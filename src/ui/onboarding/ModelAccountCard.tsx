@@ -2,7 +2,6 @@ import React, { type JSX } from 'react'
 import { IconChevronRight, IconDots, IconExternalLink, IconRefresh } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { DesignButton, ICON_TIERS, IconActionButton, VendorLogoImage, WorkbenchMenu } from '../../design'
-import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { ModelAccountBalance } from '../../../electron/shared/contracts/modelSettingsAccount'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
@@ -12,10 +11,15 @@ import { useModelUsage, usageTotal } from './useModelUsage'
 import { ModelStatusMark } from './ModelStatusMark'
 import type { ConnectionStatusPresentation } from '../../../electron/shared/modelStatusPresentation'
 import { formatApimartBalance } from './apimartBalance'
-import { buildApimartUrl, openExternalUrlWithDebounce } from './apimartConnectRoute'
+import { openExternalUrlWithDebounce } from './apimartConnectRoute'
+import type { KnownVendor } from '../../config/knownVendors'
 
-export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onAddress, onManage, onDisconnect, onUsage, readOnly }: {
+export function ModelAccountCard({ vendor, platform, needsTextModel = false, status, name, logo, onReplaceKey, onAddress, onManage, onDisconnect, onUsage, readOnly }: {
   vendor: string
+  /** 供应商清单里这家的首屏声明（充值页、有没有 Key 额度）。 */
+  platform: NonNullable<KnownVendor['home']>
+  /** 这家不能写字、别处也还没有能写字的模型：在卡上说清，别让人接完才发现助手用不了。 */
+  needsTextModel?: boolean
   status: ConnectionStatusPresentation
   name: string
   logo?: string
@@ -62,7 +66,6 @@ export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onA
       {t('settings.modelsHome.retry')}
     </DesignButton>
   )
-  const brandLogo = logo ?? VENDOR_LOGOS.apimart
   const balanceText = formatApimartBalance(t, i18n.language, balance && {
     remainCredits: balance.accountCredits, reportedBalance: balance.reportedBalance, unlimited: false,
   })
@@ -74,7 +77,9 @@ export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onA
   const weekCreditsText = total
     ? total.credits === null
       ? t('settings.modelsHome.pending')
-      : credits(total.credits)
+      : total.unknownRuns > 0
+        ? `${credits(total.credits)} · ${t('settings.modelsHome.unknownRuns', { count: total.unknownRuns })}`
+        : credits(total.credits)
     : periods === undefined
       ? '…'
       : t('settings.modelsHome.unavailable')
@@ -83,7 +88,7 @@ export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onA
     <section data-model-account={vendor} className="overflow-hidden rounded-nomi border border-nomi-line-soft bg-nomi-ink-05/40">
       <header className="flex items-center gap-3 border-b border-nomi-line-soft px-3 py-3">
         <SettingsLogoFrame className="size-8">
-          <VendorLogoImage src={brandLogo} className="size-full" />
+          {logo ? <VendorLogoImage src={logo} className="size-full" /> : null}
         </SettingsLogoFrame>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -125,10 +130,15 @@ export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onA
             { id: 'replace-key', label: t('settings.modelsHome.replaceKey'), onSelect: onReplaceKey, disabled: readOnly },
             { id: 'address', label: t('settings.modelsHome.address'), onSelect: onAddress },
             { id: 'models', label: t('settings.modelsHome.manage'), onSelect: onManage },
-            { id: 'disconnect', label: t('settings.modelsHome.disconnect'), onSelect: onDisconnect, danger: true, disabled: readOnly },
+            { id: 'disconnect', label: t('settings.modelsHome.disconnect', { name: translateModelDisplayText(name) }), onSelect: onDisconnect, danger: true, disabled: readOnly },
           ]}
         />
       </header>
+      {needsTextModel && (
+        <p data-model-account-no-text className="m-0 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-2 text-caption text-nomi-info-ink">
+          {t('settings.modelsHome.noTextModel')}
+        </p>
+      )}
 
       <div
         data-model-account-balance-row
@@ -142,7 +152,7 @@ export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onA
           <strong className="text-body font-semibold tabular-nums text-nomi-ink">{balanceText ?? unknown}</strong>
           {!loading && (balanceText === null || balance?.accountStaleSince != null) && retryButton}
           <a
-            href={buildApimartUrl('/billing')}
+            href={platform.topUpUrl}
             target="_blank"
             rel="noopener noreferrer"
             onClick={event => {
@@ -161,19 +171,21 @@ export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onA
         data-model-account-summary-grid
         className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3 border-t border-nomi-line-soft px-3 py-3 text-caption text-nomi-ink-60"
       >
-        <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-          <p className="m-0">
-            {t('settings.modelsHome.quota')} · <strong className="font-semibold tabular-nums text-nomi-ink">{quotaText}</strong>
-          </p>
-          {balance?.quotaStaleSince ? stale(balance.quotaStaleSince) : null}
-          {balance?.quotaStaleSince ? (
-            retryButton
-          ) : balance?.unlimited ? (
-            <p className="m-0">{t('settings.modelsHome.bound')}</p>
-          ) : !loading && balance?.keyCredits == null ? (
-            retryButton
-          ) : null}
-        </div>
+        {platform.keyQuota && (
+          <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+            <p className="m-0">
+              {t('settings.modelsHome.quota')} · <strong className="font-semibold tabular-nums text-nomi-ink">{quotaText}</strong>
+            </p>
+            {balance?.quotaStaleSince ? stale(balance.quotaStaleSince) : null}
+            {balance?.quotaStaleSince ? (
+              retryButton
+            ) : balance?.unlimited ? (
+              <p className="m-0">{t('settings.modelsHome.bound')}</p>
+            ) : !loading && balance?.keyCredits == null ? (
+              retryButton
+            ) : null}
+          </div>
+        )}
         <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
           <p className="m-0">
             {t('settings.modelsHome.week')} · <strong className="font-semibold tabular-nums text-nomi-ink">{weekCreditsText}</strong>

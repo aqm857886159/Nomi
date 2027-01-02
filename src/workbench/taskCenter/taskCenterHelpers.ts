@@ -3,12 +3,14 @@ import { isProductionRunRecord } from '../../../electron/shared/productionShotPh
 import { joinsBatchRetry, offersPaidRerun, pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
 import type { GenerationErrorAction } from '../../../electron/shared/observability/errorTaxonomy'
 import { sampleFinalResolution } from '../../../electron/shared/videoCapabilities/sampleMode'
+import { spentOf } from '../../../electron/shared/contracts/vendorCharge'
 import type {
   GenerationCanvasNode,
   GenerationNodeResult,
   GenerationNodeRunRecord,
   GenerationNodeStatus,
 } from '../generationCanvas/model/generationCanvasTypes'
+import { isLiveGenerationStatus, isLiveRun } from '../generationCanvas/store/runRecordHelpers'
 import { finalsMadeFrom, sampleExpiry, sampleFactsOf, sampleFinalRetryOf, type SampleExpiry, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
 import { regionEditLandedSince } from '../generationCanvas/regionEdit/regionEditRuns'
 import { waitsForProvider } from '../generationCanvas/model/progressView'
@@ -103,7 +105,7 @@ export function persistedRunRowState(
   isLatestForNode: boolean,
 ): { group: TaskCenterGroup; outcome?: TaskCenterOutcome; recoverable: boolean } {
   const nodeStatus = node.status
-  if (run.status === 'running' || run.status === 'queued') {
+  if (isLiveRun(run)) {
     if (isLatestForNode && nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
     return { group: 'running', recoverable: false }
   }
@@ -207,18 +209,12 @@ function thumbnailForResult(result: GenerationNodeResult | undefined): string | 
   return undefined
 }
 
+/** 任务中心只说真扣了多少；没回数的那一笔不拿报价顶。 */
 function settledCreditsOf(run: GenerationNodeRunRecord | undefined, result: GenerationNodeResult | undefined): number | undefined {
-  if (typeof run?.settledCredits === 'number' && Number.isFinite(run.settledCredits)) return run.settledCredits
-  if (typeof result?.settledCredits === 'number' && Number.isFinite(result.settledCredits)) return result.settledCredits
-  if (
-    result?.provenance?.cost?.unit === 'actual'
-    && result.provenance.cost.currency === 'credits'
-    && typeof result.provenance.cost.amount === 'number'
-    && Number.isFinite(result.provenance.cost.amount)
-  ) {
-    return result.provenance.cost.amount
-  }
-  return undefined
+  const spent = spentOf(result?.provenance?.provider, {
+    settledCredits: run?.settledCredits ?? result?.settledCredits, settledUsd: run?.settledUsd ?? result?.settledUsd, provenance: result?.provenance,
+  })
+  return spent?.actual ? spent.price.credits : undefined
 }
 
 export function readSettlementAndSample(
@@ -261,7 +257,7 @@ function isRunStatusCompatibleWithEntry(
   nodeStatus: GenerationNodeStatus | undefined,
 ): boolean {
   if (entryState === 'cancelled') return runStatus === 'cancelled'
-  if (entryState === 'running') return runStatus === 'running' || runStatus === 'queued' || runStatus === 'recoverable'
+  if (entryState === 'running') return isLiveGenerationStatus(runStatus) || runStatus === 'recoverable'
   if (entryState === 'success') return runStatus === 'success'
   if (entryState === 'error') {
     if (runStatus === 'error' || runStatus === 'recoverable') return true
@@ -374,7 +370,7 @@ export function computeTodayLedger(
     if (!runs || runs.length === 0) continue
     let resultById: ReadonlyMap<string, GenerationNodeResult> | undefined
     for (const run of runs) {
-      if (isProductionRunRecord(run) || run.status === 'cancelled' || run.status === 'running' || run.status === 'queued' || run.status === 'recoverable') {
+      if (isProductionRunRecord(run) || run.status === 'cancelled' || isLiveRun(run) || run.status === 'recoverable') {
         continue
       }
       if (activeProjectId && run.projectId && run.projectId !== activeProjectId) continue

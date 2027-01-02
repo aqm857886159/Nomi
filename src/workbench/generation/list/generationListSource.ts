@@ -1,6 +1,7 @@
 // 生成页列表的数据入口：读画布 + 分镜方案 → 列表投影；切行；在画布里定位一个节点。
 // 只读、不写（写只在大详情的生成框里，经画布 store）。
 import React from 'react'
+import { useGenerationQueueKey } from '../../generationCanvas/components/canvasProductionScope'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { MEDIA_MEASUREMENT_META_KEYS } from '../../generationCanvas/nodes/nodeSizing'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -84,19 +85,20 @@ export function useGenerationListModel(): GenerationListModel {
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const imageModelOptions = useModelOptionsState('image').options
   const videoModelOptions = useModelOptionsState('video').options
+  const queueKey = useGenerationQueueKey()
   return React.useMemo(
-    () => deriveGenerationList({ nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions }),
-    [nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions],
+    () => (void queueKey, deriveGenerationList({ nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions })),
+    [nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions, queueKey],
   )
 }
 
-/** 切回画布并定位这个节点（现役 FOCUS_GENERATION_NODE_EVENT：切分类、选中、居中）。 */
-export function viewNodeInCanvas(nodeId: string): void {
+/** 切回画布并定位这个节点（现役 FOCUS_GENERATION_NODE_EVENT：切分类、选中、居中）。`select: false` = 只去看，不选中。 */
+export function viewNodeInCanvas(nodeId: string, { select = true }: { select?: boolean } = {}): void {
   useGenerationViewStore.getState().setView('canvas')
   void focusCanvasNodeWhenReady({
     nodeId,
     hasNode: () => useGenerationCanvasStore.getState().nodes.some((node) => node.id === nodeId),
-    dispatch: (id) => window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: id } })),
+    dispatch: (id) => window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: id, select } })),
     waitFrame: () => new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve())),
   })
 }

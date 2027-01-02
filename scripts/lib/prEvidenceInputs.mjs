@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 
 import { SELF_WRITTEN_FILE, selfWrittenExpansion } from '../self-written-lib.mjs'
 import { loadManifests } from '../check-board-parity.mjs'
+import { baseRevision, mergeBase } from './baseRevision.mjs'
 import { readTreeSnapshot } from './walkthroughBaselineGuard.mjs'
 import {
   BOARD_ASSET_PATH,
@@ -62,12 +63,10 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
   const baseSha = () => {
     if (cachedBaseSha !== undefined) return cachedBaseSha
     const explicit = env.PR_JUDGEMENT_BASE_REF?.trim()
-    for (const ref of [explicit && !/^0+$/.test(explicit) ? explicit : null, 'origin/main']) {
-      if (!ref) continue
-      try { cachedBaseSha = git(['merge-base', headSha, ref]).trim(); return cachedBaseSha } catch { /* 往下找 */ }
-    }
-    cachedBaseSha = null
-    return null
+    try {
+      cachedBaseSha = explicit && !/^0+$/.test(explicit) ? baseRevision(root, explicit) : mergeBase(root, headSha, 'origin/main')
+    } catch { cachedBaseSha = null }
+    return cachedBaseSha
   }
   const boardsCache = new Map()
   const manifestsAt = (sha) => { try { return sha ? boardsAtHead({ git, sha, cache: boardsCache }) : null } catch { return null } }

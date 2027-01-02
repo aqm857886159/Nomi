@@ -2,7 +2,7 @@ import type { StoryboardDesign } from '../../../workbenchTypes'
 import type { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { findShotFrameNode, findShotNode, findShotKeyframeNode } from './storyboardNodeBinding'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, plannedModelSurface } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { switchNodeModelRecord } from '../../../generationCanvas/nodes/nodeModelRecord'
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
@@ -19,10 +19,17 @@ import { assertKeyframeReferenceBindings, shotReferenceMetaPatch } from '../shot
 import { buildAnchorSheetPrompt, compileShotOutbound, type CompileShotOutboundOptions, type CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { ANCHOR_META_KEYS } from '../../../../../electron/shared/canvas/anchorBible'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
+import { resolveParameterBounds, type ReferenceCounts } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotParams, shotModeControls } from '../../../generationCanvas/agent/storyboardShotScope'
 import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import { upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
+import { placeShotInputs } from '../../../../../electron/shared/storyboard/shotInputPlacement'
+import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGraphSnapshot'
+import { holdRelayFirstFrame, resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
+import { sendArchetypeMode, sentReferenceCounts } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { normalizeReferenceListMeta } from '../../../generationCanvas/nodes/controls/referenceList'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 const PRIMITIVE = new Set(['string', 'number', 'boolean'])
@@ -42,6 +49,7 @@ export function projectAnchorNode(anchor: PlanAnchor, node: GenerationCanvasNode
   let meta: Record<string, unknown> = { ...(node.meta || {}) }
   const planned = storyboardComposerMeta(anchor, entryByKey)
   if (planned.modelKey) meta = writePlannedModel(meta, node, planned)
+  else if (anchor.params) writeRowParameters(meta, anchor.params)
   const staticFeatures = (anchor.staticFeatures || '').trim()
   const dynamicFeatures = (anchor.dynamicFeatures || '').trim()
   if (staticFeatures) meta[ANCHOR_META_KEYS.staticFeatures] = staticFeatures
@@ -58,6 +66,19 @@ function nodeModeControls(meta: Record<string, unknown>) {
     modeId: archetypeChoiceInMeta(meta).modeId, meta })
 }
 
+/** 同一个模型上行编辑覆盖所写参数；没有写的继续用卡上已有值。 */
+function writeRowParameters(meta: Record<string, unknown>, params: Record<string, unknown>): void {
+  const controls = nodeModeControls(meta)
+  const ratioControls = controls ? aspectRatioControlsOf(controls) : []
+  const placed = controls ? placeAspectRatio(params, ratioControls).parameters : params
+  const ratioKey = shapeControlKey(ratioControls)
+  for (const [key, value] of Object.entries(placed)) {
+    if (!PRIMITIVE.has(typeof value)) continue
+    meta[key] = value
+    if (key === ratioKey) meta[ASPECT_EXPLICIT_META_KEY] = true
+  }
+}
+
 function framePlanForPart(shot: PlanShot, part: CompileShotOutboundPart) {
   if (part === 'keyframe') return openingGeneratedFramePlan(shot)
   if (typeof part !== 'object') return null
@@ -69,6 +90,7 @@ function framePlanForPart(shot: PlanShot, part: CompileShotOutboundPart) {
 export function projectFrameForGeneration(
   plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode,
   part: Exclude<CompileShotOutboundPart, 'shot'>, entries: ReadonlyMap<string, AgentModelEntry>, defaults: PlanModelChoice,
+  onCanvas: readonly GenerationCanvasNode[],
 ): Partial<GenerationCanvasNode> {
   const frame = framePlanForPart(shot, part)
   if (!frame) return {}
@@ -80,7 +102,7 @@ export function projectFrameForGeneration(
     ? resolveKeyframeModel(shot, defaults)
     : resolveFrameModel(shot, part.frameId, defaults)
   assertKeyframeReferenceBindings(mode, frame.referenceBindings)
-  return projectShotNode(plan, shot, node, part, entries, mode, { frameDefault })
+  return projectShotNode(plan, shot, node, part, entries, onCanvas, mode, { frameDefault })
 }
 
 function shouldReplaceModel(meta: Record<string, unknown>, choice: PlanModelChoice): boolean {
@@ -90,12 +112,75 @@ function shouldReplaceModel(meta: Record<string, unknown>, choice: PlanModelChoi
   return Boolean((modeId && current.modeId !== modeId) || (variantId && current.variantId !== variantId))
 }
 
-/** Shared projection for plan writes and generation; canvas overrides are never reset. */
+/** 画布明确覆盖的参数才属于画布；保留未投影、未收窄的行意图。 */
+export function rawShotParameters(plan: StoryboardPlan, shot: PlanShot, node?: GenerationCanvasNode | null): Record<string, unknown> {
+  const raw = { ...resolveShotParams(plan, shot) }
+  if (shot.shotKind !== 'image' && shot.durationSec > 0) raw.duration = shot.durationSec
+  if (node) {
+    for (const field of overriddenShotFields(node)) {
+      if (field.startsWith('params.')) raw[field.slice(7)] = nodeShotField(node, field)
+    }
+  }
+  return raw
+}
+
+function numericParameterIssue(mode: ArchetypeMode, raw: Record<string, unknown>, counts?: ReferenceCounts): string | undefined {
+  const { changes, unavailable } = resolveParameterBounds(mode.params, raw, counts, 'numeric')
+  const change = changes[0]
+  if (unavailable || (change && change.to === undefined)) return i18n.t('generationCommon.parameters.chooseBeforeSend')
+  if (change) return i18n.t('generationCommon.parameters.adjustBeforeSend', { from: String(change.from), to: String(change.to) })
+}
+
+/** 旧行没有方式时，先认当前节点的模型，否则认随后落卡的默认模型；未知中转从真实目录认档案。 */
+export function resolveShotParameterMode(
+  shot: PlanShot, node?: GenerationCanvasNode | null, fallback: PlanModelChoice = {}, entries?: ReadonlyMap<string, AgentModelEntry>,
+): ArchetypeMode | null {
+  const row = shotModelChoice(shot, node)
+  const choice = row.modelKey ? row : { ...fallback, modeId: row.modeId }
+  if (!choice.modelKey) return null
+  const onNode = node?.meta?.modelKey === choice.modelKey && (!choice.modelVendor || node.meta?.modelVendor === choice.modelVendor)
+  const modelVendor = choice.modelVendor ?? (onNode ? node?.meta?.modelVendor as string | undefined : undefined)
+  const archetype = (entries && plannedModelSurface({ ...choice, modelKey: choice.modelKey, modelVendor }, entries)?.archetype)
+    ?? archetypeForMeta({ ...(onNode ? node?.meta : {}), modelKey: choice.modelKey, modelVendor,
+      archetype: { ...(onNode ? node?.meta?.archetype as object : {}), variantId: choice.variantId } })
+  return resolveShotModeFromInputs(archetype, { ...shot, ...choice, modelVendor }).mode
+}
+
+/** 行上原数的检查，按实际落槽参考数量限制预算；已落的默认模型也有档案可查。 */
+export function shotParameterIssue(
+  plan: StoryboardPlan, shot: PlanShot, mode: ArchetypeMode | null, node?: GenerationCanvasNode | null,
+): string | undefined {
+  const actualMode = mode ?? resolveShotParameterMode(shot, node)
+  if (!actualMode) return
+  return numericParameterIssue(actualMode, rawShotParameters(plan, shot, node), placeShotInputs(shot, actualMode).counts)
+}
+
+/** 付费草稿保留原数，依实际目标的模型档案和将发送的参考槽计数复核。落位、报价仍可展示投影建议值。 */
+export function draftParameterIssue(
+  node: GenerationCanvasNode, graph: ComposerGraph, raw: Record<string, unknown>,
+): string | undefined {
+  const meta = node.meta ?? {}
+  const archetype = archetypeForMeta(meta)
+  if (!archetype) return
+  const references = resolveGenerationReferences(node, graph)
+  holdRelayFirstFrame(references)
+  const mode = sendArchetypeMode(archetype, node, references)
+  const listMeta = normalizeReferenceListMeta(meta, mode) ?? meta
+  const counts = sentReferenceCounts(listMeta, mode, references)
+  return numericParameterIssue(mode, { ...meta, ...raw }, counts)
+}
+
+/**
+ * Shared projection for plan writes and generation; canvas overrides are never reset.
+ * 方案写进节点只有这一个口：老方案里存着的小图地址在这里按 onCanvas 认回原图，调用方不用各自记得换。
+ */
 export function projectShotNode(
-  plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode,
-  part: CompileShotOutboundPart, entryByKey: ReadonlyMap<string, AgentModelEntry>, mode?: ArchetypeMode | null,
+  plan: StoryboardPlan, savedShot: PlanShot, node: GenerationCanvasNode,
+  part: CompileShotOutboundPart, entryByKey: ReadonlyMap<string, AgentModelEntry>,
+  onCanvas: readonly GenerationCanvasNode[], mode?: ArchetypeMode | null,
   outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'> & { frameDefault?: PlanModelChoice },
 ): Partial<GenerationCanvasNode> {
+  const shot = upgradeShotReferenceUrls(savedShot, onCanvas)
   const isFramePart = part !== 'shot'
   const framePlan = framePlanForPart(shot, part)
   if (isFramePart && !framePlan) return {}
@@ -103,7 +188,7 @@ export function projectShotNode(
   const fields = part === 'shot' ? overriddenShotFields(node) : []
   const compiled = compileShotOutbound(shot, part, part === 'shot' ? { ...outboundOptions, mode } : undefined)
   const prompt = fields.includes('prompt')
-    ? String(effectiveShotValue(shot, node, 'prompt') ?? '')
+    ? upgradePromptReferenceUrls(String(effectiveShotValue(shot, node, 'prompt') ?? ''), onCanvas)
     : part === 'shot'
       ? (compiled.prompt || renderShotNodePrompt(plan, shot))
       : part === 'keyframe'
@@ -123,15 +208,7 @@ export function projectShotNode(
     const planned = buildPlannedNodeMeta({ ...model, params: rowParams }, entryByKey)
     if (planned) meta = writePlannedModel(meta, node, planned)
   } else {
-    const controls = nodeModeControls(meta)
-    const ratioControls = controls ? aspectRatioControlsOf(controls) : []
-    const placed = controls ? placeAspectRatio(rowParams, ratioControls).parameters : rowParams
-    const ratioKey = shapeControlKey(ratioControls)
-    for (const [key, value] of Object.entries(placed)) {
-      if (!PRIMITIVE.has(typeof value)) continue
-      meta[key] = value
-      if (key === ratioKey) meta[ASPECT_EXPLICIT_META_KEY] = true
-    }
+    writeRowParameters(meta, rowParams)
   }
   if (part === 'shot' && !isImageShot && Number.isFinite(shot.durationSec) && shot.durationSec > 0) {
     meta.duration = landedSeconds(nodeModeControls(meta), shot.durationSec)
@@ -162,6 +239,7 @@ export function projectShotOntoNodeByPlanMode(
   plan: StoryboardPlan,
   shot: PlanShot,
   node: GenerationCanvasNode,
+  onCanvas: readonly GenerationCanvasNode[],
   part: CompileShotOutboundPart = 'shot',
   outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'>,
 ): Partial<GenerationCanvasNode> {
@@ -174,7 +252,7 @@ export function projectShotOntoNodeByPlanMode(
       value: resolved.modelKey, label: storedModelName([node], resolved.modelVendor, resolved.modelKey) ?? resolved.modelKey,
       vendor: resolved.modelVendor, kind: 'image',
     }] : []))
-    return projectShotNode(plan, shot, node, part, entries, resolved.mode)
+    return projectShotNode(plan, shot, node, part, entries, onCanvas, resolved.mode)
   }
   // 用的就是节点上这个模型时，认节点上记着的档案（有的模型只有目录行上才记着是哪个档案，光凭名字认不出）。
   const choice = shotModelChoice(shot, node)
@@ -190,7 +268,7 @@ export function projectShotOntoNodeByPlanMode(
     vendor: modelVendor, kind: shot.shotKind ?? 'video', ...(archetype ? { meta: { archetypeId: archetype.id } } : {}),
   }] : []))
   const { mode } = resolveShotModeFromInputs(archetype, { ...shot, ...choice })
-  return projectShotNode(plan, shot, node, 'shot', entries, mode, outboundOptions)
+  return projectShotNode(plan, shot, node, 'shot', entries, onCanvas, mode, outboundOptions)
 }
 
 /** 整方案落画布之后：把每一镜按当前模型 / 模式投影进它落出来的节点（nodeIdOf：clientId → 真实节点 id）。 */
@@ -203,7 +281,7 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
       if (frameNode) {
         edgeFrameIds.add(frame.id)
         if (!hasUsableResult(frameNode)) {
-          store.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(plan, shot, frameNode, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
+          store.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(plan, shot, frameNode, store.nodes, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
         }
       }
     }
@@ -211,13 +289,13 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
     if (node) {
       store.updateNode(
         node.id,
-        projectShotOntoNodeByPlanMode(plan, shot, node, 'shot', edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined),
+        projectShotOntoNodeByPlanMode(plan, shot, node, store.nodes, 'shot', edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined),
         { origin: 'storyboard-projection', history: false },
       )
     }
     if (generatedFrames.length === 0) {
       const keyframe = store.nodes.find(candidate => candidate.id === nodeIdOf(`${stableShotId(shot)}-keyframe`))
-      if (keyframe && !hasUsableResult(keyframe)) store.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(plan, shot, keyframe, 'keyframe'), { origin: 'storyboard-projection', history: false })
+      if (keyframe && !hasUsableResult(keyframe)) store.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(plan, shot, keyframe, store.nodes, 'keyframe'), { origin: 'storyboard-projection', history: false })
     }
   }
 }
@@ -226,18 +304,18 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
 export function projectStoryboardDesign(design: Pick<StoryboardDesign, 'id' | 'plan'>, canvas: ReturnType<typeof useGenerationCanvasStore.getState>): void {
   for (const shot of design.plan.shots) {
     const node = findShotNode(canvas.nodes, design.id, shot)
-    if (node && !node.regeneratedFrom && !node.derivedFrom) canvas.updateNode(node.id, projectShotOntoNodeByPlanMode(design.plan, shot, node), { origin: 'storyboard-projection', history: false })
+    if (node && !node.regeneratedFrom && !node.derivedFrom) canvas.updateNode(node.id, projectShotOntoNodeByPlanMode(design.plan, shot, node, canvas.nodes), { origin: 'storyboard-projection', history: false })
     const generatedFrames = (shot.frames ?? []).filter((frame) => frame.source.kind === 'generate')
     if (generatedFrames.length > 0) {
       for (const frame of generatedFrames) {
         const frameNode = findShotFrameNode(canvas.nodes, design.id, shot, frame.id)
         if (frameNode && !hasUsableResult(frameNode)) {
-          canvas.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(design.plan, shot, frameNode, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
+          canvas.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(design.plan, shot, frameNode, canvas.nodes, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
         }
       }
     } else {
       const keyframe = hasOpeningGeneratedFrame(shot) ? findShotKeyframeNode(canvas.nodes, design.id, shot) : null
-      if (keyframe && !hasUsableResult(keyframe)) canvas.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(design.plan, shot, keyframe, 'keyframe'), { origin: 'storyboard-projection', history: false })
+      if (keyframe && !hasUsableResult(keyframe)) canvas.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(design.plan, shot, keyframe, canvas.nodes, 'keyframe'), { origin: 'storyboard-projection', history: false })
     }
   }
 }

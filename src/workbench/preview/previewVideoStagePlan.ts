@@ -1,4 +1,5 @@
-import { isContinuousClipSplit } from '../player/timelinePlayback'
+import { resolveVisualTracksWithUnderlay } from '../../../electron/shared/timeline/transitionRules'
+import { isContinuousClipSplit, movingEndFrame } from '../player/timelinePlayback'
 import { collectRenderableTransitionEdges, createTimelineLayerReader, type ResolvedTimelineTransition, type VisualLayer } from '../timeline/timelineTransition'
 import { backdropRow, pictureRows, pictureStack, type TimelineClip, type TimelineState } from '../timeline/timelineTypes'
 
@@ -15,7 +16,7 @@ export type PreviewVideoSlot = SegmentClip & {
   | { stageRole: 'standby'; playing: false; bindMediaClock: false; opacity: number }
 )
 
-/** 一行画面这一刻放着哪几段。over = 主行以外的画面行：没画面的地方露出下面那行，转场也不铺黑底。 */
+/** 一行画面这一刻放着哪几段。over = 下面压着别的非空画面行：没画面的地方露出下面那行，转场也不铺黑底。 */
 export type PreviewStageRow = {
   trackId: string
   over: boolean
@@ -48,8 +49,10 @@ export function createPreviewVideoStagePlanner(timeline: TimelineState, missingF
   const renderable = collectRenderableTransitionEdges(timeline)
   const layersAt = createTimelineLayerReader(timeline, renderable)
   const edges = new Map(renderable.map(({ from, to }) => [from.id, to.id]))
+  const stack = pictureStack(timeline)
+  const tracksWithUnderlay = resolveVisualTracksWithUnderlay(stack)
   const [main] = pictureRows(timeline), backdrop = backdropRow(timeline)
-  const rows = pictureStack(timeline).filter(track => track !== backdrop).map((track) => {
+  const rows = stack.filter(track => track !== backdrop).map((track) => {
     const entries: SegmentClip[] = []
     const segmentEnds = new Map<string, number>()
     for (const clip of [...track.clips].sort((a, b) => a.startFrame - b.startFrame)) {
@@ -62,13 +65,13 @@ export function createPreviewVideoStagePlanner(timeline: TimelineState, missingF
       entries.push({ clip, url, segKey })
       segmentEnds.set(segKey, clip.endFrame)
     }
-    return { trackId: track.id, over: track !== main, entries, segmentEnds, byId: new Map(entries.map(entry => [entry.clip.id, entry])) }
+    return { trackId: track.id, over: tracksWithUnderlay.has(track.id), entries, segmentEnds, byId: new Map(entries.map(entry => [entry.clip.id, entry])) }
   })
 
   return function plan(playheadFrame: number, playing: boolean): PreviewVideoStagePlan {
     const layers = layersAt(playheadFrame)
     // 播放头跟着主行那段在放的视频走；主行这会儿没有视频，才轮到别的行。
-    const moving = layers.filter(({ trackId, clip }) => clip.type === 'video' && rows.some(row => row.trackId === trackId))
+    const moving = layers.filter(({ trackId, clip }) => clip.type === 'video' && playheadFrame < movingEndFrame(clip) && rows.some(row => row.trackId === trackId))
     const clock = (moving.find(({ trackId }) => trackId === main?.id) ?? moving[0])?.clip.id
     const planned = rows.map(({ trackId, over, entries, segmentEnds, byId }): PreviewStageRow => {
       const layer = layers.find(item => item.trackId === trackId)
@@ -80,7 +83,7 @@ export function createPreviewVideoStagePlanner(timeline: TimelineState, missingF
         slots.push(standby(from, Math.max(from.clip.startFrame, from.clip.endFrame - 1), videoStageOverlay(transition).outgoing))
       }
       const activeSlot: PreviewVideoSlot | null = active ? {
-        ...active, stageRole: 'visible', playing, bindMediaClock: active.clip.id === clock, playheadFrame,
+        ...active, stageRole: 'visible', playing: playing && playheadFrame < movingEndFrame(active.clip), bindMediaClock: active.clip.id === clock, playheadFrame,
         opacity: over && transition ? transition.incomingOpacity : 1,
       } : null
       if (activeSlot) slots.push(activeSlot)

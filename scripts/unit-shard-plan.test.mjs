@@ -1,11 +1,10 @@
 // 单测分片：不管表多旧，每个文件恰好落在一片；慢的几份分得开；表是从日志读出来的，读不到就报错。
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DurationSequencer, UNIT_DURATIONS, planUnitShards } from './lib/unitShardPlan.mjs'
 import { buildTable, readUnitLogs } from './refresh-unit-durations.mjs'
 import { formatUnitFileLines } from './vitest-headroom-reporter.mjs'
 
-const table = { files: { 'slow.test.ts': 100, 'gone.test.ts': 500 }, otherFileSeconds: 2, besideLastShardSeconds: 60 }
+const table = { files: { 'slow.test.ts': 40, 'gone.test.ts': 500 }, otherFileSeconds: 2 }
 const file = (name) => ({ key: `:${name}`, file: name })
 const names = ['slow.test.ts', ...Array.from({ length: 80 }, (_, index) => `f${index}.test.ts`)]
 
@@ -18,12 +17,11 @@ describe('单测分片', () => {
     }
   })
 
-  it('三片摊匀，最后一片先垫上后面套件的时间；仓库里已经没有的文件不占位', () => {
+  it('三片摊匀；仓库里已经没有的文件不占位', () => {
     const plan = planUnitShards(names.map(file), 3, table)
     const seconds = plan.map((shard) => shard.seconds)
-    expect(seconds.reduce((sum, value) => sum + value, 0)).toBe(100 + 80 * 2 + 60)
+    expect(seconds.reduce((sum, value) => sum + value, 0)).toBe(40 + 80 * 2)
     expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(2)
-    expect(plan[2].keys.size).toBeGreaterThan(plan[0].keys.size)
   })
 
   it('接在 vitest 的分片口子上：几片合起来是全部，文件比片少时有空片也不报错', async () => {
@@ -35,7 +33,6 @@ describe('单测分片', () => {
 
   it('仓库里的表能用', () => {
     expect(UNIT_DURATIONS.otherFileSeconds).toBeGreaterThan(0)
-    expect(UNIT_DURATIONS.besideLastShardSeconds).toBeGreaterThan(0)
     expect(Object.values(UNIT_DURATIONS.files).every((seconds) => seconds > 0)).toBe(true)
   })
 })
@@ -55,17 +52,9 @@ describe('时长表从日志读', () => {
     expect(read.otherFileSeconds).toBe(1.5)
   })
 
-  it('最后一片后面的套件换算成同一种秒', () => {
-    const jobs = [{ steps: [step('Unit tests (full lane, vitest shard)', 25)] }, { steps: [step('Unit tests (full lane, vitest shard)', 25), step('Node test suites (full lane, shard 2)', 30)] }]
-    expect(buildTable({ run: 1, date: '2026-12-27', jobs, logs })).toMatchObject({ besideLastShardSeconds: 60, files: { 'mid.test.ts': 7, 'slow.test.ts': 90 } })
-  })
-
-  it('后面跟着别的套件的，确实是工作流里的最后一片', () => {
-    const workflow = readFileSync(new URL('../.github/workflows/quality-gate.yml', import.meta.url), 'utf8')
-    const shards = JSON.parse(/unit == 'full' && '(\[[\d,]+\])'/u.exec(workflow)[1])
-    const beside = [...workflow.matchAll(/\(full lane, shard (\d+)\)\n\s+if: [^\n]*matrix\.shard == (\d+)/gu)]
-    expect(beside.length).toBeGreaterThan(0)
-    for (const [, named, runs] of beside) expect([Number(named), Number(runs)]).toEqual([shards.at(-1), shards.at(-1)])
+  it('工作流里没有跑单测那一步就报错', () => {
+    expect(buildTable({ run: 1, date: '2026-12-27', jobs: [{ steps: [step('Unit tests (full lane, vitest shard)', 25)] }], logs })).toMatchObject({ files: { 'mid.test.ts': 7, 'slow.test.ts': 90 } })
+    expect(() => buildTable({ run: 1, date: '2026-12-27', jobs: [{ steps: [step('Vitest', 25)] }], logs })).toThrow('工作流改名了')
   })
 
   it('日志里没有那种行就报错，不写空表', () => {

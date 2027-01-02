@@ -9,8 +9,10 @@ import { createRuntimeWalk, CREATION_PANEL, CANVAS_PANEL, COMPOSER, COMPOSER_INP
 import { composerPlus, openPlus, pickThroughPlus } from './_composerPlus.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 
+const POINT = '[data-v4-control="point"]'
 const walk = await createRuntimeWalk('reference-entry')
 const snapshots = []
 let textTargetId
@@ -46,8 +48,8 @@ try {
   await panel.locator('input[type="file"]').setInputFiles(files)
   await expect.poll(() => win.evaluate(async id => (await window.nomiDesktop.assets.list({ projectId:id, limit:100 })).items.filter(item => /^(image|video)\//.test(item.data.contentType)).length, projectId)).toBe(2)
   const input = panel.locator(COMPOSER_INPUT)
-  await expect(panel.locator('[data-reference-entry]')).toHaveText('')
-  await expect(panel.locator('[data-reference-entry] svg')).toBeVisible()
+  await expect(panel.locator(POINT)).toHaveText('')
+  await expect(panel.locator(`${POINT} svg`)).toBeVisible()
   await input.click()
   const atoms = input.locator('[data-storyboard-mention-chip]')
   await expect(atoms).toHaveCount(2)
@@ -164,12 +166,14 @@ try {
   // From creation, the pointer changes surface and must enter point mode on the first click.
   await win.getByRole('button',{name:'创作',exact:true}).click()
   await ensureAgentPanelOpen(win)
-  await panel.locator('[data-reference-entry]').click()
-  await expect(win.locator('[data-canvas-pick-bar]'), 'board:ReferenceEntry/agent.creation.direct').toBeVisible()
-  await expectAbsent(win.getByTestId('asset-picker'), { provenBy:pickerProof, message:'pointer enters the shared canvas pick immediately' })
-  await win.locator(`.react-flow__node[data-id="${sourceId}"]`).click()
+  await panel.locator(POINT).click()
+  const pointed=win.locator(`[data-pointed-layer="${sourceId}"][data-pointing]`)
+  await expect(pointed, 'board:ReferenceEntry/agent.creation.direct').toBeVisible()
+  await expectAbsent(win.getByTestId('asset-picker'), { provenBy:pickerProof, message:'the pointer goes straight to the canvas' })
+  await pointed.click()
   const canvasInput=canvasPanel.locator(COMPOSER_INPUT)
-  await expect(canvasInput.locator('[data-storyboard-mention-chip]')).toHaveCount(1)
+  await expect(canvasInput.locator('[data-thing-tag="node"]')).toHaveCount(1)
+  await win.keyboard.press('Escape')
   expect(await win.locator('.react-flow__node.selected').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-id'))),'board:ReferenceEntry/agent.target.preserved').toEqual(selectedTargetIds)
   await canvasInput.press('End')
   const targetMarker='REFERENCE_ENTRY_TARGETED_EDIT'
@@ -180,13 +184,13 @@ try {
   await canvasInput.press('Enter')
   const targetedWire=await recorded(targeted.received,'targeted inline reference outbound request')
   expect(flattenRequestText(targetedWire.body)).toContain(sourceId)
-  expect(flattenRequestText(targetedWire.body)).toContain('@image1')
+  expect(JSON.stringify(targetedWire.body.messages.filter(message => message.role === 'user').at(-1))).toContain('data:image/')
   await waitForV4TurnIdle(win,{panel:CANVAS_PANEL,settledBy:canvasPanel.getByText('REFERENCE_TARGET_DONE',{exact:true})})
   const targetedInput=readLaneTranscripts(projectRoot).flatMap(session=>session.entries).find(entry=>entry.type==='message'&&entry.message.role==='nomi.input'&&entry.message.content.includes(targetMarker))
   expect(targetedInput.message.context.target,'board:ReferenceEntry/agent.target.sent').toEqual({kind:'canvas',nodeIds:selectedTargetIds})
-  expect(targetedInput.message.context.attachments).toHaveLength(1)
-  expect(targetedInput.message.context.contextSnapshot.handles.some(handle=>handle.targetId===sourceId&&handle.intentRole==='source')).toBe(true)
-  walk.report.targetedEdit={nodeIds:selectedTargetIds,sourceNodeId:sourceId,canonicalAttachments:targetedInput.message.context.attachments}
+  const pointedHandle=targetedInput.message.context.contextSnapshot.handles.find(handle=>handle.targetId===sourceId&&handle.intentRole==='source')
+  expect(pointedHandle?.extensions?.picture?.url,'the card he pointed at travels with his message').toBeTruthy()
+  walk.report.targetedEdit={nodeIds:selectedTargetIds,sourceNodeId:sourceId,pointedHandle}
 
   await win.getByRole('button', { name:/^(设置|Settings)$/ }).first().click()
   await win.locator('[data-settings-tab-id="general"]').click()
@@ -198,11 +202,11 @@ try {
   await win.locator('[data-settings-close]').click()
   await walk.resizeWindow(MIN_WINDOW.width, MIN_WINDOW.height)
   await ensureAgentPanelOpen(win, 'Reopen Nomi at the minimum window size')
-  await expect(canvasPanel.locator('[data-reference-entry]'), 'board:ReferenceEntry/agent.entry.visible').toBeVisible()
-  await expect(canvasPanel.locator('[data-reference-entry]')).toHaveText('')
-  await expect(canvasPanel.locator('[data-reference-entry]')).toHaveAttribute('aria-label', 'Add reference')
-  await canvasPanel.locator('[data-reference-entry]').click()
-  await expect(win.locator('[data-canvas-pick-bar]')).toBeVisible()
+  await expect(canvasPanel.locator(POINT), 'board:ReferenceEntry/agent.entry.visible').toBeVisible()
+  await expect(canvasPanel.locator(POINT)).toHaveText('')
+  await expect(canvasPanel.locator(POINT)).toHaveAttribute('aria-label', uiText('en', 'agentPanelV4.pointing.start'))
+  await canvasPanel.locator(POINT).click()
+  await expect(win.locator('[data-pointed-layer][data-pointing]').first()).toBeVisible()
   await walk.snap('agent-direct-pick-en-dark-narrow')
   await win.keyboard.press('Escape')
   await canvasInput.pressSequentially('@frame')

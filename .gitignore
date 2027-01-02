@@ -14,6 +14,8 @@ dist-local/
 .tmp/
 .turbo/
 coverage/
+# Vitest 5 起把失败附件、分片 blob 这类产物写进仓库根的 .vitest/。
+.vitest/
 test-results/
 playwright-report/
 *.tsbuildinfo
@@ -87,8 +89,6 @@ tests/system/runs/
 .toolbar-order-lab/
 .text-error-lab/
 # nomi-local 协议走查/压测的 fixture 与产出（里面躺着 ~500MB 的 mp4，一次 `git add -A` 就能进库）
-.local-protocol-seek-walk/
-.local-protocol-abort-stress/
 
 # 3D 预设动作校准台的本地输出（pose-lab）
 .pose-lab/
@@ -208,7 +208,7 @@ marketing/assets/demo/
 
 # 官网生成产物（#434）：由 build:site 在发布（Cloudflare Workers Builds）和检查（check:site）时现生成，不入库。
 # 源码与静态输入保留在仓库：marketing/_headers、_redirects、content/、docs-media/、
-# assets/（不含 demo/、community/current.json、video/watch/*.vtt）、
+# assets/（不含 demo/、fonts/、community/current.json、video/watch/*.vtt）、
 # data/{site-data,site-media,release-dates}.json。
 marketing/*.html
 marketing/alternatives/
@@ -217,10 +217,12 @@ marketing/en/
 marketing/ja/
 marketing/models/
 marketing/prompts/
+marketing/publisher/
 marketing/skills/
 marketing/tools/
 marketing/watch/
 marketing/_astro/
+marketing/assets/fonts/
 marketing/pagefind/
 marketing/data/docs-pages.json
 marketing/data/page-dates.json

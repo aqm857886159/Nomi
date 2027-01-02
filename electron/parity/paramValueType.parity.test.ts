@@ -34,6 +34,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
 }));
 
+import { OUTPUT_COUNT_KEYS } from "../shared/contracts/vendorPricePreview";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
 import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
@@ -55,7 +56,8 @@ import { resolveGenerationReferences } from "../../src/workbench/generationCanva
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
 import { parameterChipOptions, parameterChipValue } from "../../src/workbench/generationCanvas/nodes/primaryParameterChips";
 import { composerHeadlineParts } from "../../src/workbench/generationCanvas/nodes/composerHeadlineSummary";
-import { ensureArchetypeNodeMeta, referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { ensureArchetypeNodeMeta } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
 import { readModeChannelBody, vendorMappingsReader } from "../../src/workbench/generationCanvas/nodes/controls/useChannelCreateBody";
 import { archetypeModeChoices, archetypeModeSlotReachByKey } from "../../src/workbench/generationCanvas/nodes/controls/channelModeReach";
 import { isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
@@ -379,7 +381,7 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
       for (const declaredOption of entry.declared.options) {
         const raw = declaredOption.value as string | number;
         const value = admitNumber(raw)!;
-        const outputs = entry.row.kind === "image" && (entry.control.key === "n" || entry.control.key === "output_count") ? value : 1;
+        const outputs = entry.row.kind === "image" && (OUTPUT_COUNT_KEYS as readonly string[]).includes(entry.control.key) ? value : 1;
         const expectedPrice = (pricing.cost + value) * outputs;
         const wire = wireFor(entry, raw);
         const sends: Sent[] = [];
@@ -484,7 +486,7 @@ function createdNode(row: Row, plan: StoryboardPlan, shot: PlanShot): Generation
  */
 function writtenBackNode(row: Row, plan: StoryboardPlan, shot: PlanShot): GenerationCanvasNode {
   const node = canvasNode(row, shot.modeId!, { modelLabel: row.option.label });
-  const projected = projectShotOntoNodeByPlanMode(plan, shot, node);
+  const projected = projectShotOntoNodeByPlanMode(plan, shot, node, []);
   return { ...node, ...projected, meta: { ...(projected.meta ?? metaOf(node)), ...requiredSlotMeta(modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
 }
 

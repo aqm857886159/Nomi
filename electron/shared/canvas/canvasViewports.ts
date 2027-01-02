@@ -14,7 +14,9 @@ export function persistableCategoryViewports(
   live: Record<string, CategoryViewports[string] & { automatic?: true }>,
   stored?: CategoryViewports,
 ): CategoryViewports {
-  return { ...stored, ...Object.fromEntries(Object.entries(live ?? {}).filter(([, view]) => !view.automatic)) }
+  return { ...stored, ...Object.fromEntries(Object.entries(live ?? {}).filter(([, view]) => !view.automatic)
+    // 动画走到头的缩放常差一点点（1 → 0.2 算出 0.19999999999999996）：写进项目之前夹回上下限。
+    .map(([categoryId, view]) => [categoryId, { ...view, zoom: Math.min(CANVAS_MAX_ZOOM, Math.max(CANVAS_MIN_ZOOM, view.zoom)) }])) }
 }
 
 // 退出时只欠视角：沿用项目保存通道，在最新原始记录上合并。不能把打开时的迁移、旧名字或旧游标写回去。

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
 import { gitNameStatus, trackedFiles } from './lib/gitPaths.mjs'
-import { filesReaching } from './pre-push-gate-inputs.mjs'
+import { filesReaching } from './lib/implementationFiles.mjs'
 import { classifyValidationPolicy, isPureTestOrDocFile, LARGE_CHANGE_FILES, packagingManifest, SPEND_WALK_REACHES, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/
@@ -98,6 +98,6 @@ if (process.argv[1] && process.argv[1].endsWith('select-quality-gate-profile.mjs
   const { base, result } = resolveProfileAndBase()
   writeGithubOutput(result, process.env.GITHUB_OUTPUT, base)
   console.log(
-    `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, popup=${result.popup}, orphan=${result.orphan}, hooks=${result.hooks}, evals=${result.evals} (${result.reason}; ${result.files.length} changed files)`,
+    `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, popup=${result.popup}, orphan=${result.orphan}, hooks=${result.hooks} (${result.reason}; ${result.files.length} changed files)`,
   )
 }

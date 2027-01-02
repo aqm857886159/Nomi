@@ -3,12 +3,11 @@
 // 之前手写的 scripts/marketing/site-manifest.mjs 只列了 5 个页面（首页/快速上手/手册），
 // 模型库、提示词库、技能库这些后来加的页面从没进过它——这道口子现在补上（方案 §6）。
 import { alternativesPages } from './alternatives-page.mjs'
-import { calculatorPages } from './calculator-page.mjs'
 import { changelogPages } from './changelog-page.mjs'
 import { docsPages } from './docs-site.mjs'
 import { faqPages } from './faq-page.mjs'
 import { featurePages } from './features.mjs'
-import { metaContent, titleOf } from './html-scan.mjs'
+import { isUnlistedPage, metaContent, titleOf } from './html-scan.mjs'
 import { modelPages } from './library/models-pages.mjs'
 import { promptPages } from './library/prompts-pages.mjs'
 import { skillPages } from './library/skills-pages.mjs'
@@ -30,7 +29,6 @@ export function sitePages(siteData, { rootDir } = {}) {
     { render: renderHomepage, output: { 'zh-CN': 'marketing/index.html', en: 'marketing/en/index.html' } },
     { render: renderQuickstart, output: { 'zh-CN': 'marketing/quickstart.html', en: 'marketing/en/quickstart.html' } },
     ...pricingPages(),
-    ...calculatorPages(),
     ...changelogPages(),
     ...faqPages(),
     ...alternativesPages(siteData),
@@ -69,8 +67,8 @@ export function renderSiteOutputs(siteData, runtimeFacts, localeList) {
   return siteOutputPlan(siteData, localeList).map(({ render, ...item }) => ({ ...item, contents: render(runtimeFacts) }))
 }
 
-const SECOND_TIER_ROUTES = new Set(['/quickstart', '/pricing', '/tools/ai-video-cost-calculator', '/changelog', '/faq'])
-const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/features', '/models', '/models/compare', '/prompts', '/skills'])
+const SECOND_TIER_ROUTES = new Set(['/quickstart', '/pricing', '/changelog', '/faq'])
+const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/features', '/models', '/models/compare', '/prompts', '/skills', '/watch'])
 
 /** sitemap 的 changefreq/priority：首页最高，库首页/上手次之，其余详情页最低——按路由形状分档，不逐页手写。 */
 export function classifyRoute(path) {
@@ -110,8 +108,9 @@ export function computeSitemapEntries({ outputs, previousDates = {}, today, date
   return { dates, entries: sitemapEntriesFor(outputs, (route) => dates[route].date) }
 }
 
+/** 不进搜索的页（公开合集里一条一页的）不写进站点地图。 */
 export function sitemapEntriesFor(outputs, dateOf) {
-  const alternatesByRoute = new Map(outputs.map((item) => [item.route, item.alternates]))
+  const alternatesByRoute = new Map(outputs.filter((item) => !isUnlistedPage(outputPathFromRoute(item.route))).map((item) => [item.route, item.alternates]))
   return [...alternatesByRoute.keys()].sort().map((route) => ({
     path: route,
     updatedAt: dateOf(route),

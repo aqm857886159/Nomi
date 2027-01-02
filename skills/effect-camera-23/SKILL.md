@@ -1,6 +1,6 @@
 ---
 name: effect-camera-23
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求叠化转场时使用。
+description: "前一镜淡出、后一镜同步淡入叠加过渡，柔化时间流逝或记忆切换。 用户要求叠化转场时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 叠化转场
         en: Dissolve
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Dissolve: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "前一镜淡出、后一镜同步淡入叠加过渡，柔化时间流逝或记忆切换。"
+        en: "Fade one shot out as the next fades in, for time passing or a memory."
       appliesTo:
       - video
       group:

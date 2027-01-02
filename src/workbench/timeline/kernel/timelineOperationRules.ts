@@ -1,7 +1,7 @@
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import { framingPatchSchema, hasTextLayout } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming, withFramingAt } from '../clipFraming'
+import { keepFilled, resolveClipFraming, withFramingAt } from '../clipFraming'
 import { viewedAspect, withAspectChosen, withoutAspect } from '../composition'
 import { isFramableClip } from '../framingTarget'
 import { withDefaultLook } from '../textLayout'
@@ -277,14 +277,14 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (!isFramableClip(at.clip)) refuse('clip_framing_unsupported', 'operation.clipId', `${clipId} is sound and has no picture to frame`)
     const patch = framingPatchSchema.safeParse(framing)
     if (!patch.success) return refuse('clip_framing_invalid', 'operation.framing', patch.error.issues[0].message)
-    // 第一次拖动或缩放从眼前的构图开始；没有实际位移时不锁定自动取景。
+    // 第一次拖动或缩放从眼前的构图开始；铺满的画面在内核统一防露黑（人手与助手同一份边界）；没有实际位移时不锁定自动取景。
     const current = resolveClipFraming(at.clip, aspect)
-    const next = {
+    const next = keepFilled(at.clip, aspect, {
       fit: patch.data.fit ?? current.fit,
       scale: patch.data.scale ?? current.scale,
       offsetX: patch.data.offsetX ?? current.offsetX,
       offsetY: patch.data.offsetY ?? current.offsetY,
-    }
+    })
     if (!patch.data.fit && next.scale === current.scale && next.offsetX === current.offsetX && next.offsetY === current.offsetY) return timeline
     return withClip(timeline, at, withFramingAt(at.clip, aspect, next))
   },
@@ -367,7 +367,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   /**
    * 只动这一段（起点和长短不变），多留素材、不够拒绝，取景与音量保留。
-   * 重新生成的结果一定换上：不够长从前放或缩短，即使原来放到素材末尾也不拉长剪好的镜头。
+   * 重拍先往前借素材，仍不够时只缩素材窗口。原剪点、字幕和其他轨原样保留。
    */
   replace(timeline, operation) {
     const { clipId } = operation, at = requireClip(timeline, clipId), { clip: current } = at
@@ -380,15 +380,17 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
     if (left < length && !regenerated) refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
-    const shown = Math.min(left, length)
+    const duration = next.type === 'audio' ? Math.min(length, left) : length
     const { audio: _audio, framings: _framings, ...source } = next
     const swapped: Kept<TimelineClip> = {
-      ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
-      offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
+      ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + duration, frameCount: image ? duration : next.frameCount,
+      offsetStartFrame: from, offsetEndFrame: Math.max(0, left - duration), ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, duration) } : {}),
     }
+    const after = withClip(timeline, at, swapped)
+    if (regenerated && next.type === 'video') return after
     const relinkedClipId = 'relink' in operation && operation.relink && !regenerated
       && current.type === next.type && from === current.offsetStartFrame ? clipId : undefined
-    return { after: withClip(timeline, at, swapped), wordsOnly: true, resized: true, relinkedClipId }
+    return { after, wordsOnly: true, resized: true, relinkedClipId }
   },
 }
 

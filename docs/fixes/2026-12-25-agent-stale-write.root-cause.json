@@ -977,7 +977,7 @@
   },
   "regression_tests": [
     "electron/agentLane/timelineTools.test.ts",
-    "src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.test.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.structure.test.ts",
     "electron/agentLane/laneEditMemory.test.ts",
     "electron/productionRun/productionGenerationOperationStore.test.ts",
     "electron/shared/agentCapabilities/seenWrite.test.ts",
@@ -994,7 +994,7 @@
   ],
   "class_regression_tests": [
     "electron/agentLane/timelineTools.test.ts",
-    "src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.test.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.singleParse.structure.test.ts",
     "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts",
     "src/workbench/generationCanvas/agent/textNodeWrite.integration.test.ts",
     "electron/agentLane/laneEditMemory.test.ts",

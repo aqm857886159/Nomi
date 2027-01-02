@@ -3,7 +3,7 @@ import test from 'node:test'
 import * as film from './short-film.mjs'
 import { meterRehearsal } from './short-film-wire.mjs'
 import { compareShortFilmReports, createShortFilmCap } from './short-film-cap.mjs'
-import { defaultModel, digest, prompts } from './short-film-metrics.mjs'
+import { meteredModel, digest, prompts } from './short-film-metrics.mjs'
 
 // Small in-memory projects. No file, profile, ffprobe or browser required.
 function fixture(n) {
@@ -27,7 +27,7 @@ function fixture(n) {
     contents.push({ role: 'user', parts })
     const usage = { input: 90, cacheRead: 10, output: 1, cacheWrite: 0,
       cost: { total: 0.001, input: 0.001, output: 0, cacheRead: 0, cacheWrite: 0 } }
-    const assistant = { role: 'assistant', timestamp: sentAt, model: defaultModel, provider: 'apimart', usage }
+    const assistant = { role: 'assistant', timestamp: sentAt, model: meteredModel, provider: 'apimart', usage }
     const post = (index, summary = false) => ({
       body: { contents: summary ? [{ role: 'user', parts: [{ text: 'summary' }] }] : structuredClone(contents) },
       startedAt: sentAt + index * 20, endedAt: sentAt + index * 20 + 10, protocol: 'gemini', cacheReported: true,
@@ -47,7 +47,7 @@ function fixture(n) {
 const projects = () => [0, 1, 2].map(fixture)
 
 test('a numeric quote cannot enable the real route, even before the first trial', () => {
-  const route = { provider: 'apimart', modelKey: defaultModel, protocol: 'gemini', via: 'fetch' }
+  const route = { provider: 'apimart', modelKey: meteredModel, protocol: 'gemini', via: 'fetch' }
   assert.throws(() => createShortFilmCap({ ...route, upperMicroUsd: 1 }), /unproven/)
 })
 

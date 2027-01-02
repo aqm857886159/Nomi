@@ -74,6 +74,25 @@ describe('时长控件里的「自动」档', () => {
   })
 })
 
+it('旧卡缺少参考视频时说明如何保留原声，不把尚未采用的自动档画成已选', () => {
+  const modelKey = 'kling-v4-flash'
+  const meta = { modelKey, modelVendor: 'apimart', archetype: { id: modelKey, modeId: 'ref' }, audio_setting: 'origin' }
+  const control = resolveRenderedControls(option(modelKey), meta, false, true, { plannedModeId: 'ref', counts: { video_ref: 0, image_ref: 1 } })
+    .find(item => item.key === 'audio_setting')!
+  const panel = (values: Record<string, unknown>) => renderToStaticMarkup(
+    <MantineProvider env="test">
+      <ParameterPanelGroup control={control} meta={values} onCatalogControlChange={() => undefined} onParameterControlChange={() => undefined} />
+    </MantineProvider>,
+  )
+  const pending = panel(meta)
+  expect(pending).toContain('data-parameter-notice="audio_setting"')
+  expect(pending).not.toContain('aria-checked="true"')
+  expect(pending).not.toContain('origin')
+  const fixed = panel({ ...meta, audio_setting: 'auto' })
+  expect(fixed).not.toContain('data-parameter-notice="audio_setting"')
+  expect(fixed).toContain('aria-checked="true"')
+})
+
 it('renders the old Agnes resolution correction and effective selection in the shared parameter panel', () => {
   const modelKey = 'agnes-video-2.5'
   const option = { value: modelKey, label: modelKey, modelKey, vendor: 'agnes' } as ModelOption

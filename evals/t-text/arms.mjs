@@ -64,7 +64,7 @@ export function hookEnvironment(dir, tree) {
   fs.writeFileSync(ghStub, '#!/usr/bin/env sh\necho "[]"\n', { mode: 0o755 })
   return {
     PATH: `${bin}:${process.env.PATH ?? ''}`, CLAUDE_PROJECT_DIR: tree, NOMI_INTAKE_CACHE: cache, NOMI_PRIVATE_REPO: '',
-    DATED_DEBT_TODAY: '1970-01-01', NOMI_RADAR_NOW: `${today}T09:00:00Z`, TZ: 'UTC',
+    NOMI_RADAR_NOW: `${today}T09:00:00Z`, TZ: 'UTC',
   }
 }
 

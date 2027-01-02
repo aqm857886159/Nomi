@@ -86,7 +86,7 @@ function thumbnailUrlOf(
   if (frame.source.kind === 'asset' || frame.source.kind === 'previous-tail') {
     return frame.source.binding.url || null
   }
-  return frameState?.resultUrl ?? frameImageUrls?.[frame.id] ?? null
+  return frameState?.displayUrl ?? frameImageUrls?.[frame.id] ?? null
 }
 
 function thumbDimensions(frameBox: FrameMediaBox, compact: boolean): { width: number; height: number } {
@@ -387,11 +387,11 @@ export default function ShotFrameStrip({
                       data-shot-frame-generating={frame.id}
                       className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-nomi-paper/65 text-nomi-ink"
                     >
-                      <NomiLoadingMark size={14} label={t('storyboardEditor.frames.generating')} />
+                      <NomiLoadingMark size={14} label={frameState.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frames.generating')} />
                       <span className="text-micro font-medium tabular-nums leading-none">
                         {typeof frameState.progressPercent === 'number'
                           ? `${Math.round(frameState.progressPercent)}%`
-                          : t('storyboardEditor.frames.generating')}
+                          : frameState.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frames.generating')}
                       </span>
                     </span>
                   ) : isFailed ? (

@@ -13,6 +13,7 @@ import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/age
 import type { PlanRow } from '../../shared/PlanRows'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import type { TimelineClip } from '../../timeline/timelineTypes'
+import type { LaneActionOutcome } from '../../../../electron/shared/agentLane/laneToolNextAction'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
@@ -21,6 +22,7 @@ import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/sendCostFormat'
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import type { PointedAsSent } from '../../../../electron/shared/pointedContext'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -90,12 +92,13 @@ export type PermissionTier = ProjectAgentApprovalPolicy['mode']
 export type ComposerPopover = 'model' | 'skill' | 'permission' | 'context'
 
 type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip' | 'node'
-export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index?:number }; id?: string; kind: V4ChipKind; label: string; versionNo?: number; deleted?: true; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
+export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index?:number }; id?: string; kind: V4ChipKind; label: string; canvasNodeId?: string; versionNo?: number; deleted?: true; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
 export type V4ComposerReference = V4Chip & Readonly<{
   id: string
   onRemove: () => void
+  onClearAll?: () => void
   /** 选中的是时间轴上的一段：画它采用的那一版、裁短后的起点。只给选区取图，不进历史消息和发送快照。 */
   timelineClip?: TimelineClip
 }>
@@ -111,6 +114,8 @@ export type ToolReceipt = Readonly<{
   /** 剪辑工具写入，不含读取或通用撤销。图标按具体动作分组，不能用于识别这类回执。 */
   timelineEdit?: true
   status: V4ToolStatus
+  /** 跑完了、做成了什么。只有 `done` 写「完成」；旧对话和没给结果的动作缺席，那一行就不写词。 */
+  outcome?: LaneActionOutcome
   stopOutcome?: import('../../../../electron/shared/agentLane/laneContracts').LaneStopOutcome
   /** 行中摘要（「3 段 · 9.0s」）。 */
   summary?: string
@@ -217,9 +222,9 @@ export type InterventionData = Readonly<{
   estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
-   * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。
+   * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `priceTotalsForDisplay` + `priceTotalsText`，不标成总价 / Total）。
    * 全部算不出或仅本机跑（无已知价）时整块不出。
-   * 已知镜的字就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，绝不写 0）。
+   * 已知镜的字就是发送键上那一格（`sendCostText`）；算不出镜印 `—`（`unit: 'none'`，绝不写 0）。
    */
   price?: Readonly<{
     perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostAmountUnit }>[]
@@ -291,11 +296,13 @@ export type V4PagerState = Readonly<{ index: number; total: number }>
  */
 export type V4FlowItem = { readonly identity?: string } & (
   // `aboutClipId` = 说这句话时在片子里选着的那一段，气泡最前面写它叫什么。
-  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string }
+  // `pointed`：这句话里指着的几样，发的那一刻各是什么样。片子后来怎么改，标签都照它写。
+  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string; pointed?: PointedAsSent }
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
-  | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string }
+  // `picturesUnseen` = 这一轮有图它没看到，气泡下面照实写出来、旁边能换型号。
+  | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string; picturesUnseen?: 'refused' | 'unsupported' }
   | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean; retry?: LaneRetry }
   | { kind: 'tool'; receipt: ToolReceipt }
   // 前面的对话在这里整理成了要点（拍板图 05 / 13）。`text` 是给他看的那份，原话照旧在它上面。
@@ -308,6 +315,8 @@ export type V4FlowItem = { readonly identity?: string } & (
       label: string
       action: V4ActionFamily
       status: V4ToolStatus
+      /** 每一条都是同一个结果时才有。 */
+      outcome?: LaneActionOutcome
       count: number
       /** 行尾那句「全部失败 / 3 次失败 / 全部完成」。 */
       trailing: string
@@ -320,7 +329,7 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 反复试的过程里，模型说给自己听的那几段。收起态就是助手文本的一个状态。
   | {
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
-      /** 哪一步没成（「准备生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
+      /** 哪一步没成（「生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
       failed?: string
       /** 他叫停或关了软件，停在这儿：`label` 就是停在哪、怎么接着来那一句。不是失败。 */
       stopped?: true
@@ -342,6 +351,8 @@ export type V4FlowItem = { readonly identity?: string } & (
 
 export type QueueRowData = Readonly<{
   title: string
+  /** 已经发出去、还排着的那句：里头指到的东西当时叫什么。 */
+  pointed?: PointedAsSent
   status: 'queued' | 'running' | 'complete' | 'draft'
   /** 行尾动作（插队 / 删 / 立即中断）。 */
   actions?: readonly string[]

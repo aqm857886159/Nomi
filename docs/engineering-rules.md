@@ -50,13 +50,14 @@
 - 碰第三方库、模型和框架，看官方现役文档，不看本机装的那一版（栽过：拿旧版 CLI 断言「不支持某模型」，官方新版早已支持）。搜资料只吃近 6–12 个月的，每条标来源日期。
 - **列能力**还包括鉴权、全部变体，参数写到名字 / 类型 / 枚举 / 默认 / 上下限。文档明确拒绝或只能省略的字段标「文档不支持」，不要造控件。
 - **验证分三段，验证不缩小接入范围**：① 文档给依据（出处地址 + 日期落库；报错信息只是线索）；② 零额度覆盖，本次声称交付的每一项都要盖到；③ 付费封印，每条已交付的模型一发最小真实生成，带参考输入的模式优先，产物亲眼看提示词特征和参考特征；没排上写 unverified。验收类测试默认走回环假供应商，要真实生成时显式声明额度。
+- **拍到调参数那一格**：栽过：2026-12-15 接秘塔 H3，时长摆成 27 个数字的一长列。代码、回环、付费真拍都过了，因为只核发出去的值；真窗口截图只拍了设置页，发出去以后才被人看见。
 - 供应商请求在 Electron 主进程发，Playwright 渲染层抓不到，封印要靠主进程埋点。没有档案的模型先补档案再配 mapping。
 
 ### R5.4 接框架：三份交付物
 
 **触发**：引入 / 接入 / 升级任何框架 SDK 运行时，**或用它一个此前没用过的层**。动手前在 `docs/research/` 或 `docs/plan/` 出三份交付物，每格带 `file:line` 或文档 URL：
 
-1. **四列表**（模板 [`framework-research-must-become-gates.md`](lessons/framework-research-must-become-gates.md)）。派工 brief 必须附这张表。结论翻译成 `docs/engineering/framework-boundaries.json` 的规则，跑 `pnpm run check:framework-boundary`；存量按债登记（绑收敛方案和到期日，到期不清零就红）。
+1. **四列表**（模板 [`framework-research-must-become-gates.md`](lessons/framework-research-must-become-gates.md)）。派工 brief 必须附这张表。结论翻译成 `docs/engineering/framework-boundaries.json` 的规则，跑 `pnpm run check:framework-boundary`；存量当场换掉；换不动的登记方案，写清卡在哪。
 2. **参考实现逐层对照**（`docs/research/<日期>-<框架>-reference-implementation-conformance.md`，模板 `docs/research/TEMPLATE-reference-conformance.md`）：框架自带的参考实现按九层（工具 / 转录渲染 / 会话 / 上下文 / 模型与花费 / 控制流 / 扩展 API / 观测与测试 / 安全）逐层摆在我们旁边，每层判「一致 / 有意不同（理由须是领域约束）/ 没想到」；全是「一致」说明抄了，全是「有意不同」说明没看。「没想到」清单是实施阶段的前置门。
 3. **逐字段裁决**：我们用到的那一层，写死或偏离上游默认的字段各写一句领域理由，放进第 2 份文档；照上游默认的不写。
 
@@ -108,8 +109,9 @@
 
 派工切的是概念不是文件夹：两条 lane 改的文件一个都不重叠，也能各长出一份同一概念的实现，`git merge` 看不见，两份测试都绿。
 
-- **设计卡 ★2 格怎么写**：概念 → 唯一 owner（`concept-owners/` 的 id）→ 允许的消费者；owner 落到文件 + 符号，owner 未定标 `pending` 并写清由哪份任务书收口。
+- **设计卡 ★2 格怎么写**：概念 → 唯一 owner→ 允许的消费者；owner 落到文件 + 符号，owner 未定标 `pending` 并写清由哪份任务书收口。
 - **占用**（R33.2）：编排者维护全局占用表；跨概念改动只能由持有者做或等它合并；目录不冲突不是理由。
 - **验收多一问**（R33.3）：这一刀有没有让任何概念多出第二个 owner（第二份状态 / 规则 / 判据，或渲染层替主进程做决定的补偿逻辑）？有就打回，测试绿不作放行理由。
-- **概念登记表** `docs/engineering/concept-owners/`（R33.4；一个概念一个文件 `<subject>.json`，顶层字段在 `_meta.json`，只经 `scripts/concept-registry-lib.mjs` 的 `loadConceptRegistry` 读）与 `check:concept-owners`（**阻断**，用户 2026-10-19 拍板；判据 `scripts/concept-owners-lib.mjs`）：只登记碰到的概念，当场登记；同一概念出现第二个写口即违规；`pending` 条目必须写 `migration_strategy`；owner 只写真实存在的文件。字段：`name` / `subject` / `lifecycle` / `authority_kind` / `trust_domain` / `fact_kind` / `migration_status` / `owner` / `write_api` / `forbidden_derivations` / `allowed_consumers` / `identity_fields`（身份比对必填）/ `parity_test` / `since` / `notes`。门岗只抓形状：同一件事换名字再写一份它看不见，那一半归对拍测试、真实旅程和收货那一问。
+- **归谁管先查这里**（R33.4）：`docs/engineering/concept-owners/`，一个概念一个文件 `<subject>.json`。它是速查，没登记、没更新都不拦；你改的事正好登记过，就把主人和写口顺手改对。换主人时同一次删掉旧的那份。
+- **真拦的只有五件**（`check:concept-owners`，直接扫代码）：选当前生成任务、失败后再发、花钱批准、认项目身份、判失败原因。它只认形状；换个写法再写一份它看不见，靠对拍测试和收货那一问。
 - **对等矩阵**（R33.5）：多入口（Agent 面板 / 画布 / 外部 MCP / 批量）共享同一概念时，要有一条会红的判据证明同源——同一输入 → 各入口出站报文逐字节相同；新入口必须登记。

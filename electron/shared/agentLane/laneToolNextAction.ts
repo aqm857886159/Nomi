@@ -33,8 +33,20 @@ import type { VerbNextAction } from "../agentCapabilities/modelFacingTools";
  */
 export const LANE_TOOL_NEXT_ACTION_REFS = ["changeId", "operationId", "jobId"] as const;
 
+/**
+ * 这一步做成了什么。聊天里那一行只照它写，只有 `done` 写「完成」；必填，新动作不给就编译不过。
+ * 不写进给模型的末行：那边 `userSees` 已经说了。
+ */
+export type LaneActionOutcome =
+  | "done" | "started" | "unchanged" | "not_started" | "nothing_running" | "partly_stopped" | "not_stopped" | "unknown";
+
+declare const builtHere: unique symbol;
+
 export interface LaneToolNextAction {
+  /** 只有 `laneNextAction` 造得出：各工具写不出这个对象字面量（类型上的记号，运行时和存盘里都没有这一格）。 */
+  readonly [builtHere]: true;
   readonly kind: VerbNextAction;
+  readonly outcome: LaneActionOutcome;
   readonly userSees: string;
   /** 给 `undo` 用；`reversible_local` 的写动词必有。名字与 `undo` 收的字段、与契约声明的返回字段同一个词。 */
   readonly changeId?: string;
@@ -46,6 +58,48 @@ export interface LaneToolNextAction {
   readonly jobId?: string;
   /** 撤的是哪一面。给面板那一行用（模型多半没点名，参数里看不出来），不写进末行。 */
   readonly undone?: ChangeKind;
+}
+
+/** 他这台电脑上撤销要按的键。 */
+export function undoShortcut(platform: string): "Cmd+Z" | "Ctrl+Z" {
+  return platform === "darwin" ? "Cmd+Z" : "Ctrl+Z";
+}
+
+/** 说给人听的卡名。只收卡、只吐名字：没有名字的只报几镜，编号从这里出不来。 */
+export function laneCardNames(cards: readonly { readonly title?: string | undefined }[]): string {
+  const named = cards.flatMap((card) => (card.title?.trim() ? [card.title.trim()] : []));
+  const unnamed = cards.length - named.length;
+  return [...named, ...(unnamed ? [`${unnamed} ${named.length ? "more " : ""}shot${unnamed === 1 ? "" : "s"}`] : [])].join(", ");
+}
+
+/** 做成了的这一步怎么撤。做成了就必须答一种，`none` = 没有可撤的，或那一句已经自己交代清楚。 */
+export type LaneUndo =
+  | { readonly by: "key"; readonly platform: string }
+  | { readonly by: "undo_tool" }
+  | { readonly by: "turn_undo" }
+  | { readonly by: "none" };
+
+type LaneNextActionRefs = Partial<Pick<LaneToolNextAction, "kind" | "changeId" | "operationId" | "presentationId" | "jobId" | "undone">>;
+export type LaneNextActionInput = LaneNextActionRefs & { readonly userSees: string } & (
+  /** 可撤的（`by` 不是 none）：`userSees` 是那件事本身、不带句号，怎么撤由这里接上；`after` 接在撤销那句后面。 */
+  | { readonly outcome: "done"; readonly undo: LaneUndo; readonly after?: string }
+  | { readonly outcome: Exclude<LaneActionOutcome, "done">; readonly undo?: never; readonly after?: never }
+);
+
+function sentenceWithUndo(fact: string, undo: LaneUndo | undefined): string {
+  switch (undo?.by) {
+    case "key": return `${fact}; the user can undo it with ${undoShortcut(undo.platform)}.`;
+    case "undo_tool": return `${fact}. It is reversible; call undo to take it back.`;
+    case "turn_undo": return `${fact}. It is reversible: one undo takes back everything you changed on the timeline this turn.`;
+    default: return fact;
+  }
+}
+
+/** 「做成了没有、怎么撤」这一句的唯一造句处。 */
+export function laneNextAction(input: LaneNextActionInput): LaneToolNextAction {
+  const { undo, after, userSees, kind = "none", ...rest } = input;
+  const sentence = sentenceWithUndo(userSees, undo);
+  return { ...rest, kind, userSees: after ? `${sentence} ${after}` : sentence } as unknown as LaneToolNextAction;
 }
 
 /** 信封 → 模型看到的尾行。**唯一渲染点**，`User sees:` 不夹带内部编号，后续工具参数另起一行给程序用。 */

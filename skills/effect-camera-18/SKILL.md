@@ -1,6 +1,6 @@
 ---
 name: effect-camera-18
-description: 用明确的画面结构组织视觉重点。 用户要求前景遮挡时使用。
+description: "在镜头最前方放一层半虚前景遮挡，拉开空间纵深与真实偷拍感。 用户要求前景遮挡时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 前景遮挡
         en: Foreground occlusion
       summary:
-        zh-CN: 用明确的画面结构组织视觉重点。
-        en: 'Foreground occlusion: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "在镜头最前方放一层半虚前景遮挡，拉开空间纵深与真实偷拍感。"
+        en: "Put something half-blurred right in front of the lens, for depth and a candid feel."
       appliesTo:
       - image
       group:

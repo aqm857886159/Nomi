@@ -36,8 +36,9 @@ import { firstString, trim } from "../jsonUtils";
 // 旧分支从 agentChatV2 import 已失效，port 时改指真源（docs/ARCHITECTURE-NOW 的「文本大脑」判据同一处）。
 import { resolveVisionLeg, type VisionLegIdentity } from "./deconstructVisionLeg";
 import type { AppBatchOrigin } from "../productionRun/appSpendDecision";
-import { openDeconstructBatch, shotReadingOf, type DeconstructBatch } from "./deconstructSpend";
-import { findExecutableModel } from "../catalog/executableModel";
+import { openDeconstructBatch, quoteDeconstructBatch, shotReadingOf, type DeconstructBatch } from "./deconstructSpend";
+import { explainedMessageOf } from "../shared/generationDefiniteSendRefusal";
+import { tagNomiError } from "../shared/nomiErrorCodes";
 import { desktopT } from "../i18n";
 import { logError, logInfo } from "../logging/logger";
 
@@ -52,6 +53,8 @@ export type DeconstructVideoPayload = {
   projectId: string;
   /** IPC 的请求号：主进程按「发送方:requestId」登记这次拆解，取消口按它撤（缺了主进程直接拒）。 */
   requestId?: string;
+  /** 继续拆时，点击的按钮上那一批的报价。 */
+  resumeQuoteId?: string;
   /** 切点灵敏度；不传则采用 detectShotCuts 检出的全部切点。 */
   threshold?: number;
   /** 每镜取几帧，默认 3。调到 1 = 省钱档（会漏快闪字幕）。 */
@@ -72,7 +75,7 @@ export type DeconstructVideoPayload = {
    */
   transcribe?: { vendorKey: string; modelKey: string } | "cloud";
   /**
-   * 这次**读图**用哪个模型（与 `transcribe` 同形，2026-10-11）。显式给定 = 用户在分镜表底栏选的：
+   * 这次**读图**用哪个模型（与 `transcribe` 同形，2026-10-11）。显式给定 = 用户在拆解栏选的：
    * 解不出（停用 / 被删）就整次拒绝，不悄悄换别家。缺省 = 先看 `visionPreferred`，再自动挑。
    */
   vision?: VisionLegIdentity;
@@ -131,8 +134,8 @@ type DeconstructResponse = DeconstructVideoResult
   | (Omit<DeconstructVideoResult, "cutCoverage"> & { retryShot: true; cutCoverage?: never });
 
 export class DeconstructError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "DeconstructError";
   }
 }
@@ -144,6 +147,9 @@ export class DeconstructCancelledError extends Error {
     this.name = "DeconstructCancelledError";
   }
 }
+
+/** 报价卡上他说了不：一个请求都没发，不是失败。IPC 侧回 `{ declined: true }`，表上写「你取消了」。 */
+export class DeconstructDeclinedError extends DeconstructCancelledError {}
 
 /** 编排里每一步发之前都过这一下：已取消就不往下走——不起新的本机子进程、不发新的付费调用。 */
 function stopIfCancelled(signal: AbortSignal): void {
@@ -244,7 +250,11 @@ export async function deconstructVideo(payload: DeconstructVideoPayload, options
   } catch (error) {
     recordTaskSettlement('video.deconstruct', Date.now() - startedAt, () =>
       options.signal.aborted || error instanceof DeconstructCancelledError ? { result: 'cancelled' } : failedSettlement(error));
-    if (!options.signal.aborted) throw error;
+    if (!options.signal.aborted) {
+      // 表上那句话按码说原因：码写进消息，才跟得过进程边界。
+      if (!(error instanceof Error) || error instanceof DeconstructError || error instanceof DeconstructCancelledError) throw error;
+      throw new DeconstructError(explainedMessageOf(error), { cause: error });
+    }
     logInfo("tasks", "deconstruct.cancelled", {
       projectId: trim(payload.projectId),
       nodeId: trim(payload.nodeId),
@@ -273,13 +283,8 @@ function savedShotForRetry({ shotIndexes, retryShotRange }: DeconstructVideoPayl
   return { index, startSeconds, endSeconds };
 }
 
-async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructResponse> {
-  const { signal } = options;
-  // 取消之后不再报进度：表已经是「已取消」，迟到的阶段不该把它演回「进行中」。
-  const onPhase = (phase: 0 | 1 | 2, detail?: string): void => { if (!signal.aborted) options.onPhase?.(phase, detail); };
-  const onReading = (reading: DeconstructionReading): void => { if (!signal.aborted) options.onReading?.(reading); };
+async function planDeconstruction(payload: DeconstructVideoPayload, signal: AbortSignal) {
   stopIfCancelled(signal);
-  onPhase(0);
   const { videoUrl, projectId } = payload;
   if (!trim(videoUrl)) throw new DeconstructError("缺少源视频地址");
   if (!trim(projectId)) throw new DeconstructError("缺少 projectId");
@@ -323,47 +328,56 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     coveredSeconds: cutSeconds.at(-1) ?? 0,
   } : null;
 
-  const visionLeg = resolveVisionLeg({ requested: payload.vision, preferred: payload.visionPreferred });
-  if (!visionLeg.ok) {
-    if (visionLeg.reason === "requested-unavailable") {
-      throw new DeconstructError(desktopT("deconstruct.visionModelUnavailable", { model: visionLeg.requested.modelKey, detail: visionLeg.detail }));
-    }
-    throw new DeconstructError("还没有能读图的文本模型。去「接入模型」启用一个（如 Gemini 3.5 Flash）。");
-  }
-  const brain = { vendor: visionLeg.vendor, modelKey: visionLeg.modelKey };
+  const visionIdentity = resolveVisionLeg({ requested: payload.vision, preferred: payload.visionPreferred });
 
   const targets = shotIndexes ? boundaries.filter((shot) => shotIndexes.includes(shot.index)) : boundaries;
   if (!targets.length) throw new DeconstructError("没能切出任何镜头");
 
   const nodeId = trim(payload.nodeId) || `deconstruct-${projectId}`;
-  // 报价用的 vendor/model 必须是 runTask **真会解出来**的那一行，否则卡上的数和真扣的数对不上。
-  const visionModel = findExecutableModel(brain.vendor, brain.modelKey, "text");
-  const visionIdentity = { vendorKey: visionModel.vendor.key, modelKey: visionModel.model.modelKey };
   // 单镜只补画面，保留原表的对白，不重付整片转写费。
-  const transcribeResolution = sourceHasAudio && !savedShot ? resolveTranscribeLeg(payload.transcribe) : null;
+  const wantsDialogue = sourceHasAudio && !savedShot;
   // 点名的转写模型跑不了：和读图腿同一条规矩——**整次拒绝，零报价、零付费调用**，不悄悄换别家，
   // 也不「画面照拆、对白留空」（验收线 C1，2026-10-19：那样用户花了读图的钱，拿回一列自己没选的空白）。
-  // 「一个能转写的都没有」（自动挑不到）不在此列：画面那半仍值得拆，对白列顶上一行说清原因。
-  if (transcribeResolution && !transcribeResolution.ok && transcribeResolution.reason === "requested-unavailable") {
-    throw new DeconstructError(desktopT("deconstruct.transcribeModelUnavailable", { model: transcribeResolution.requested.modelKey, detail: transcribeResolution.detail }));
-  }
-  const transcribeLeg = transcribeResolution?.ok ? { vendorKey: transcribeResolution.vendorKey, modelKey: transcribeResolution.modelKey } : null;
+  // 「一个能转写的都没有」（自动挑不到 = null）不在此列：画面那半仍值得拆，对白列顶上一行说清原因。
+  const transcribeLeg = wantsDialogue ? resolveTranscribeLeg(payload.transcribe) : null;
   const plans = targets.map((shot) => {
     const frameSeconds = sampleSecondsForShot(shot, framesPerShot);
     return { shot, frameSeconds, prompt: buildShotAnalysisPrompt(shot, frameSeconds.length, columns) };
   });
+  const batchPlan = {
+    projectId, nodeId, videoUrl, vision: visionIdentity,
+    // 已经有现成的字幕就不用再买一次转写，也不该算进问他的那几次里。
+    transcribe: transcribeLeg && !hasTranscript(projectId, videoUrl) ? transcribeLeg : null,
+    shots: plans.map(({ shot, prompt, frameSeconds }) => ({ index: shot.index, prompt, frameSeconds })),
+    again: Boolean(payload.shotIndexes),
+    signal,
+  };
+  return { batchPlan, plans, columns, boundaries, cutCoverage, targets, sourceHasAudio, wantsDialogue, transcribeLeg, durationSeconds };
+}
+
+/** 继续拆的只读问价：和真拆解一样选模型、切镜、查字幕、翻账，不领单也不弹卡。 */
+export async function quoteDeconstruction(payload: DeconstructVideoPayload, signal: AbortSignal) {
+  const { batchPlan } = await planDeconstruction(payload, signal);
+  return quoteDeconstructBatch(batchPlan);
+}
+
+async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructResponse> {
+  const { signal } = options;
+  // 取消之后不再报进度：表已经是「已取消」，迟到的阶段不该把它演回「进行中」。
+  const onPhase = (phase: 0 | 1 | 2, detail?: string): void => { if (!signal.aborted) options.onPhase?.(phase, detail); };
+  const onReading = (reading: DeconstructionReading): void => { if (!signal.aborted) options.onReading?.(reading); };
+  stopIfCancelled(signal);
+  onPhase(0);
+  const { videoUrl, projectId } = payload;
+  const { batchPlan, plans, columns, boundaries, cutCoverage, targets, sourceHasAudio, wantsDialogue, transcribeLeg, durationSeconds } =
+    await planDeconstruction(payload, signal);
   // 转写在本机跑时那句「下到哪了 / 听到哪了」。画面还在读时先收着：他只看一行，那一行说读到第几镜。
   let speechDetail: string | undefined;
   let visionDone = false;
   // 报价卡之前、点头之后各看一眼：已取消就不弹卡；卡上确认与取消同时到，也不发。
   stopIfCancelled(signal);
   const batch = await openDeconstructBatch({
-    projectId, nodeId, videoUrl, vision: visionIdentity,
-    // 已经有现成的字幕就不用再买一次转写，也不该算进问他的那几次里。
-    transcribe: transcribeLeg && !hasTranscript(projectId, videoUrl) ? transcribeLeg : null,
-    shots: plans.map(({ shot, prompt, frameSeconds }) => ({ index: shot.index, prompt, frameSeconds })),
-    again: Boolean(payload.shotIndexes),
-    origin: options.origin, signal,
+    ...batchPlan, origin: options.origin, resumeQuoteId: payload.resumeQuoteId,
     // 过了闸的那一次照常发出、照常结算（在途不断开），取消时只记「已发或未知」几次。
     count: { quoted: (calls) => { receipt.quotedCalls = calls; }, admitted: () => { receipt.sentOrUnknown += 1; } },
     onSpeechDetail: (detail) => {
@@ -372,7 +386,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     },
   });
   stopIfCancelled(signal);
-  if (!batch) throw new DeconstructError(desktopT("deconstruct.spendDeclined"));
+  if (!batch) throw new DeconstructDeclinedError();
 
   // 声音那一路和画面那一路并行跑（互不依赖）。
   // `.catch` 当场挂上：transcribeShots 只在取消时 reject，悬空 promise 没人接就会崩主进程（见该函数头注释）。
@@ -387,7 +401,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
         dialogues: assignSegmentsToShots([], boundaries),
         // 有音轨却没有可用的转写模型 —— 这句话必须说出来，不然用户只看到空白的对白列。
         // （点名的模型跑不了已在报价前整次拒绝，走不到这里。）
-        ...(transcribeResolution && !transcribeResolution.ok ? { failureReason: desktopT("deconstruct.noTranscribeModel") } : {}),
+        ...(wantsDialogue ? { failureReason: tagNomiError("unfit-model", "No model serves transcribe", { context: "noTranscribe" }) } : {}),
       });
 
   const shotOf = ({ shot, frameUrls, parsed, failureReason }: AnalyzedShot, line?: ShotDialogue): DeconstructionShot => {
@@ -459,7 +473,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   onPhase(2, speechDetail);
   const audio = await audioPromise;
   // 两条腿都停稳了才整件抛：转写那一单要是已经发出去，等它回来记好账。
-  if (batch.broken) throw new DeconstructError(batch.broken.message);
+  if (batch.broken) throw batch.broken;
   if (transcribeLeg) receipt.transcribe = audio.stopped ? "stopped" : audio.failureReason ? "failed" : "settled";
   const { hasAudio, dialogues } = audio;
   const dialogueByIndex = new Map(dialogues.map((d) => [d.shotIndex, d]));

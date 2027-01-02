@@ -20,7 +20,7 @@ const receipt = (run = '2', sha = 'b'.repeat(40)) => ({ run, sha, attempt: '1', 
 const ids = ['0', '1', '2', '3', 'packaged-mac']
 function evidence(rows, current = receipt()) {
   const batches = ids.map((batch, i) => ({ batch, walks: rows.filter((r, n) => n % ids.length === i && r.walk !== BUILD_GATE_WALK).map((r) => r.walk) }))
-  return { debts: [], receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' } } }
+  return { receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' } } }
 }
 // 状态账按「主人在不在」清旧红（mergeState）：要演「旧红照留」，键得真有主人——应跑清单里的走查、登记表里真有的性能场景。
 const STILL_IN_REPO = nightlyWalkInventory()[0]
@@ -372,7 +372,7 @@ const perfIds = ['perf-a', 'perf-b']
 function perfEvidence(rows, plan, current = receipt()) {
   const walkRows = rows.filter((r) => !perfIds.includes(r.walk))
   const batches = [{ batch: '0', walks: walkRows.map((r) => r.walk) }, { batch: 'packaged-mac', walks: [] }, { batch: 'perf-smoke', walks: perfIds }]
-  return { debts: [], receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: b.batch === 'perf-smoke' ? 'failure' : 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' }, 'perf-smoke': { result: 'failure' } }, perfPlan: plan }
+  return { receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: b.batch === 'perf-smoke' ? 'failure' : 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' }, 'perf-smoke': { result: 'failure' } }, perfPlan: plan }
 }
 test('perf smoke: no-data rows are listed in their own section, keep the walk counts and the overall verdict untouched', () => {
   const rows = [row('tests/ux/a.walk.mjs', 0), row('perf-a', 0), row('perf-b', 1)]
@@ -406,35 +406,14 @@ test('perf smoke: an unfinished perf job (no verdict) is an infrastructure probl
   const broken = summarizeRows(rows, () => null, { ...options, needs: { ...options.needs, 'perf-smoke': { result: 'cancelled' } } })
   assert.equal(broken.integrity.complete, false)
 })
-test('issue writes: only the scheduled run on main may touch the nightly issue; branch and manual runs only write their own summary', () => {
+test('issue writes: only the nightly run on main may touch the nightly issue; branch and manual runs only write their own summary', () => {
   const base = { GH_REPO: 'o/r' }
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), true)
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/ci/nightly-perf-smoke' }), false)
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }), false)
-  assert.equal(mayWriteIssue({ ...base, GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/other' }), false)
-  assert.equal(mayWriteIssue({ GITHUB_EVENT_NAME: 'schedule', GITHUB_REF: 'refs/heads/main' }), false)
-})
-
-test('夜跑全量检查逾期，不把欠账当作走查失败，也不让全绿走查掩盖过期', () => {
-  const rows = [row('a.walk.mjs', 0)]
-  const debts = ['xyflow-react', '@other/ui'].map((id) => ({ id, kind: '参考实现对照', due: '2026-12-15', source: 'docs/registry.json', owner: 'canvas' }))
-  const result = (today) => summarize(rows, { ...evidence(rows), debts, today })
-  const due = result('2026-12-15')
-  assert.equal(due.debtBlocked, false)
-  assert.equal(due.wake.red, false)
-  assert.match(due.markdown, /⚠️ .*14 天内到期.*xyflow-react/)
-  const late = result('2026-12-16')
-  assert.equal(late.debtBlocked, true)
-  assert.equal(late.wake.red, true)
-  assert.equal(late.failed.length, 0)
-  assert.match(late.markdown, /✖ .*xyflow-react.*2026-12-15.*canvas.*registry.json/)
-  assert.match(late.markdown, /✖ .*@other\/ui.*2026-12-15/)
-  assert.equal(late.debtLines.length, 2)
-  const prior = publish([row('a.walk.mjs', 1)]).body
-  const issue = fakeGh(prior)
-  updateIssue({ result: late, repo: 'o/r', run: issue.run })
-  assert.equal(summary.readState(issue.body).state.recovered, false)
-  assert.doesNotMatch(issue.comments.join('\n'), /夜跑已恢复/)
+  const main = { ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'true' }), true)
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'false' }), false)
+  assert.equal(mayWriteIssue(main), false)
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'true', GITHUB_REF: 'refs/heads/ci/nightly-perf-smoke' }), false)
+  assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'true', GH_REPO: '' }), false)
 })
 
 // ── 红了留图（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志、没有图，定不了是卡没出还是确认 / 收起卡住 ──

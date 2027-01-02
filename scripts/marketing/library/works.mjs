@@ -7,7 +7,7 @@ export const WORKS_DIR = new URL('../../../marketing/content/works/', import.met
 // 唯一排除名单常量：作品排序加载器与 check-site-works 门岗共用同一份真源。
 // 只对作品原帖作者本人（work.author）生效，不检查原帖标题或整理合集的策展方（work.via）。
 export const EXCLUDED_WORK_AUTHORS =
-  /tapnow|higgsfield|libtv|krea|krene|freepik|openart|leonardo|pollo|invideo|imagine\.art|flora|flova|weavy|artlist|hedra|lovart|scenario|topmediai/i
+  /tapnow|higgsfield|libtv|krea|krene|freepik|openart|leonardo|pollo|invideo|imagine\.art|flora|flova|weavy|artlist|hedra|lovart|scenario|topmediai|runninghub|rhtv/i
 
 // 搬运厂商官方发布片的非官方账号帖子
 export const EXCLUDED_WORK_URLS = new Set([

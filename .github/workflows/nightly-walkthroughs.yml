@@ -1,10 +1,16 @@
 name: Nightly Walkthroughs
 
+# 按点跑由 main-full-round.yml 每晚北京 3–7 点起一次（scripts/ci/mainFullRound.mjs）。不用 schedule：它在这个仓库晚 7 到 8 小时，落在傍晚最忙的时候。
+# 这个名字用来认「今晚那次」：点名跑、性能对比、手动整晚重跑都叫 manual。
+run-name: ${{ inputs.nightly && 'Nightly Walkthroughs' || 'Nightly Walkthroughs · manual' }}
+
 on:
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
+      nightly:
+        description: '按今晚的夜跑算（红了写进夜跑问题单）；main-full-round 起的时候带上'
+        type: boolean
+        default: false
       walks:
         description: '点名跑：tests/ux 下的走查文件名，用单个空格分开；留空 = 跑夜跑全部'
         type: string
@@ -376,6 +382,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           NIGHTLY_NEEDS: ${{ toJSON(needs) }}
+          NIGHTLY: ${{ inputs.nightly }}
         run: node scripts/nightly-walk-summary.mjs nightly-results nightly-summary.md
       - name: Upload nightly summary
         if: always()

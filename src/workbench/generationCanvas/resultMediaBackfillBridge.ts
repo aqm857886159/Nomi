@@ -26,7 +26,7 @@ import { isProjectExecutionContextCurrent, subscribeProjectOpened, type ProjectE
 import { isRemoteHttpUrl, relocalizedResult, saveRemoteMedia, subscribeRemoteMediaSaved, withCanvasPreview, type SavedRemoteMedia } from './runner/resultAssetLocalization'
 import { playableClip, projectTimelines, useSavedLinks } from '../timeline/timelinePlaybackUrl'
 import { useWorkbenchStore } from '../workbenchStore'
-import { computeMediaMetaPatch, readMediaDimensions } from './nodes/nodeSizing'
+import { computeMediaMetaPatch, readMediaDimensions, resolveNodeVisualSize } from './nodes/nodeSizing'
 import { lastCanvasView, visibleCanvasRect, type CanvasRect } from './store/canvasVisibleArea'
 import { deferredNodeMediaQuietForMs } from './nodes/deferredNodeMediaQueue'
 import {
@@ -61,8 +61,8 @@ export function backfilledPreviewPatch(result: GenerationNodeResult, preview: Pr
 }
 
 /** 换成本机地址：原链接会过期，存盘、进日志。补预览：下次打开还能再要一份，只留在屏幕上。 */
-const SAVED = { history: false, origin: 'runtime' } as const
-const ON_SCREEN = { history: false, persist: false, emit: false } as const
+const SAVED = { screenOnly: false } as const
+const ON_SCREEN = { screenOnly: true } as const
 
 /** 写回前的竞态核对：换了项目、节点没了、结果已被替换 → 放弃。版本列表里同一个 url 的条目一起补。 */
 function writeBack(
@@ -85,11 +85,11 @@ function writeBack(
   })
   if (!resultPatch && !historyChanged) return
   const meta = resultPatch ? metaFor?.(node) : undefined
-  state.updateNode(nodeId, {
+  state.applyRunOutcome(nodeId, { kind: 'writeback', ...write, patch: {
     ...(resultPatch ? { result: resultPatch } : {}),
     ...(meta ? { meta } : {}),
     ...(historyChanged && history ? { history } : {}),
-  }, write)
+  } })
 }
 
 /** 一条网页素材存好了：当前项目里用到它的结果（含旧版本）都换成本机地址。 */
@@ -206,7 +206,7 @@ async function backfillPreview(candidate: PreviewCandidate, session: BackfillSes
 type PreviewCandidate = { nodeId: string; url: string; type: GenerationNodeResult['type']; distance: number; primary: boolean }
 
 function nodeRect(node: GenerationCanvasNode): CanvasRect {
-  return { x: node.position.x, y: node.position.y, width: node.size?.width ?? 320, height: node.size?.height ?? 320 }
+  return { x: node.position.x, y: node.position.y, ...resolveNodeVisualSize(node) }
 }
 
 /** 节点离它所在分类可见区的距离（画布坐标）：可见区里 = 0；舞台未知 → 一律 0，按原顺序。 */

@@ -60,4 +60,11 @@ describe('storyboard frame media decoder boundary', () => {
     expect(html).toContain('<img src="nomi-local://asset/frame.png"')
     expect(html).not.toContain('<video')
   })
+
+  it('只在排队、没有旧结果的那一镜是空框，不盖生成中的灰面', () => {
+    const node = { id: 'node-1', kind: 'image', title: '', position: { x: 0, y: 0 }, status: 'idle', meta: {} } as unknown as GenerationCanvasNode
+    const exec = { ...deriveShotRowExec({ plan: { title: 'fixture', anchors: [], shots: [shot] }, shot, designId: 'design-1', nodes: [node], mode: null }), status: 'generating' as const, queued: true }
+    const html = renderToStaticMarkup(React.createElement(StoryboardShotFrame, { shot, exec, aspect: '16:9', box: { width: 136, height: 77 } }))
+    expect(html).toContain('data-storyboard-frame="queued"')
+  })
 })

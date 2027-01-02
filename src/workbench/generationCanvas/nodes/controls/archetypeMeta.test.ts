@@ -17,10 +17,9 @@ import {
   archetypeVariantChoices,
   buildArchetypeInputParams,
   currentArchetypeVariant,
-  fixDropdownsBeforeSend,
+  projectModeParameters,
   ensureArchetypeNodeMeta,
   hasAnyArchetypeReference,
-  mergeOrderedReferenceImageUrls,
   normalizeArchetypeVariantMeta,
   orderedSentMediaReferenceUrls,
 } from './archetypeMeta'
@@ -133,7 +132,7 @@ describe('applyHumanModeChoice — 只写偏好，参考值全局保留', () => 
 
   // 2026-08-26 走查实测到的真 bug：模式收窄了 select 的**选项**，却没收窄**已存的值**。
   // 火山 Seedance 2.5 的首帧/首尾帧模式官方硬约束 ratio 只能 adaptive。方式按输入现算，渲染层发送前先问方式参数 owner 定键，
-  // 再由 fixDropdownsBeforeSend 修下拉（不写回）：放一张首帧 → 发 adaptive；删了图回文生 → 还是 16:9。主进程不调它。
+  // 再由 projectModeParameters 修下拉（不写回）：放一张首帧 → 发 adaptive；删了图回文生 → 还是 16:9。主进程不调它。
   it('渲染层发送前按现算出的方式修越界的下拉值（不写回）', () => {
     const V25 = getArchetypeById('volcengine-seedance-2-5')!
     const modeOf = (modeId: string) => V25.modes.find((m) => m.id === modeId)!
@@ -143,7 +142,7 @@ describe('applyHumanModeChoice — 只写偏好，参考值全局保留', () => 
     expect(ratioOptionsOf('first')).toEqual(['adaptive'])
 
     const meta = { ...ensureArchetypeNodeMeta({}, V25)!, ratio: '16:9', resolution: '1080p' } // 用户在文生视频里选了 16:9
-    const send = (modeId: string) => fixDropdownsBeforeSend({ archetype: V25, modeId }, effectiveModeParams({ archetype: V25, modeId, stored: meta }).params)
+    const send = (modeId: string) => projectModeParameters({ archetype: V25, modeId }, effectiveModeParams({ archetype: V25, modeId, stored: meta }).params).params
     // 关键断言：16:9 不许按首帧方式发出去；存盘不改（回到文生还是 16:9）。
     expect(send('first').ratio).toBe('adaptive')
     expect(meta.ratio).toBe('16:9')
@@ -157,7 +156,7 @@ describe('applyHumanModeChoice — 只写偏好，参考值全局保留', () => 
   it('Seedream 4.5 APIMart：老文生节点存着 size=auto → 发送前修成 1:1；改图照发 auto', () => {
     const seedream = specializeArchetypeForVendor(getArchetypeById('seedream')!, 'apimart')
     const meta = { size: 'auto', resolution: '4K' }
-    const send = (modeId: string) => fixDropdownsBeforeSend({ archetype: seedream, modeId }, effectiveModeParams({ archetype: seedream, modeId, stored: meta }).params)
+    const send = (modeId: string) => projectModeParameters({ archetype: seedream, modeId }, effectiveModeParams({ archetype: seedream, modeId, stored: meta }).params).params
     expect(send('t2i').size).toBe('1:1')
     expect(send('t2i').resolution).toBe('4K')
     expect(send('edit').size).toBe('auto')
@@ -333,14 +332,6 @@ describe('D1 — 切变体夹取越界参数值（4k→fast 不再漏发被供�
 })
 
 describe('option 2 单源 — 「有序参考图」连线在前、上传在后（面板/@/发送共用）', () => {
-  it('mergeOrderedReferenceImageUrls：边在前、上传在后、去重、截到 maxCap', () => {
-    expect(mergeOrderedReferenceImageUrls(['e1', 'e2'], ['u1', 'u2'], 9)).toEqual(['e1', 'e2', 'u1', 'u2'])
-    expect(mergeOrderedReferenceImageUrls(['e1', 'u1'], ['u1', 'u2'], 9)).toEqual(['e1', 'u1', 'u2']) // u1 去重
-    expect(mergeOrderedReferenceImageUrls(['e1', 'e2', 'e3'], ['u1', 'u2'], 4)).toEqual(['e1', 'e2', 'e3', 'u1']) // 截到 4，连线优先
-    expect(mergeOrderedReferenceImageUrls([], ['u1'], 0)).toEqual(['u1']) // maxCap≤0 不截
-    expect(mergeOrderedReferenceImageUrls([' ', 'e1', ''], ['u1'], 9)).toEqual(['e1', 'u1']) // 空白过滤
-  })
-
   it('omni 的图/视频/音频分别按各自槽顺序编号，顺序与发送输入一致', () => {
     const meta = {
       archetype: { id: 'seedance-2', modeId: 'omni' },
@@ -349,9 +340,9 @@ describe('option 2 单源 — 「有序参考图」连线在前、上传在后�
       referenceAudioUrls: ['u-audio.mp3'],
     }
     expect(orderedSentMediaReferenceUrls(meta, modeWrittenInMeta(meta, SEEDANCE), {
-      image: ['e-image.png'],
-      video: ['e-video.mp4'],
-      audio: ['e-audio.mp3'],
+      referenceImages: ['e-image.png'],
+      referenceVideos: ['e-video.mp4'],
+      referenceAudios: ['e-audio.mp3'],
     })).toEqual([
       { url: 'e-image.png', kind: 'image', index: 1 },
       { url: 'u-image.png', kind: 'image', index: 2 },

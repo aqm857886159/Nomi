@@ -5,7 +5,7 @@
 
 ## 闭环
 
-发现 → 原话入逃逸账本（`tests/ux/full-walk/escapeLedger/<id>.json`，一条一个文件，分类表在 `_meta.json`；candidate）→ 归类（`categories`）→ 人工复核（reviewed）→ 结构性预防 → `check:escape-ledger` 卡住才能结账（fixed）。
+发现 → 原话入逃逸账本（`tests/ux/full-walk/escapeLedger/<id>.json`，一条一个文件，分类表在 `_meta.json`；candidate）→ 归类（`categories`）→ 人工复核（reviewed）→ 结构性预防 → 账本自测卡住才能结账（fixed）。
 
 「结构性预防」= 类型约束、唯一 owner、铁律或门岗级的类检查。只修现场、只加一个单场景回归测试，不算修好——同一类问题还会从别的入口回来。
 
@@ -16,16 +16,12 @@
 | `classCheck` | `kind: "iron-law"`：`ref` 是铁律 ⑩ ⑪ ⑫ 或 `inv:1`…`inv:9`，`file` 必须是该铁律的检查文件，且这条逃逸自己声明过属于这条铁律；`kind: "matrix"`：矩阵 / 普查测试，要有参数化或遍历清单的形状，只测单个场景的不算 |
 | `fixedInPr` | 合入的 PR 号（正整数） |
 
-另外：`since` 是入账日；`candidate` 停留超过 14 天，`check:escape-ledger` 警告，提醒派人复核 / 修。条目格式不合法直接红。
+另外：`since` 是入账日；`candidate` 停留超过 14 天，`node scripts/check-escape-ledger.mjs` 会列出来，发版做规则健康报告时看。条目格式不合法，合并请求直接红。
 
 ## 谁判断（只许一份实现）
 
 - 判据在 `scripts/escape-ledger-lib.mjs`：`validateEscapeLedger`（门岗用）、`fixedTransitions`（账本两版之间 candidate / reviewed → fixed 的转换）。
 - `scripts/check-pr-judgement.mjs`（推送前与云端「PR Body」检查共用）不再看 PR 正文有没有「逃逸 / 用户反馈 / 发版后」这几个词（两头都出错：#1025 正文提到「逃逸账本」被误判，#1026 修用户反馈却因没写这几个词被漏掉），改为按 `ledgerChanges` 看账本状态转换：本 PR 让条目变成 fixed 才算账本结账转换（且不落短档）。
-
-## 门岗体检：advisory 的提示文案要和真实补齐机制对得上
-
-`scripts/run-gates-contracts.mjs` 的 `ADVISORY_FILL` 逐个声明 advisory 门岗的补齐机制：有机器补齐主体才可以说「自动补齐」；要人判断的文案写清谁、怎么补（目前 advisory 名单是空的：`check:concept-owners` 已于 2026-10-19 回到阻断）。`run-gates-contracts.node-test.mjs` 核对「声明 ↔ 工作流是否真的提到它 ↔ 打出来的文案」。
 
 ## 测试路由表（按功能分类决定必交证据）
 
@@ -45,7 +41,7 @@
 - **缺工具的证据**：接受「未验证：工具未建」，同时 `node scripts/check-pr-judgement.mjs --gaps` 和 PR 扫描输出都会列出缺口——缺工具不是永久豁免，缺口账一直挂着，直到工具建成、该证据改成 `exists`。
 - **判据两处同源**：推送前（pre-push 钩子 → `scripts/pre-push-contracts.mjs` → `scripts/check-pr-judgement.mjs`）与云端「PR Body」检查都调 `scripts/pr-body-criteria.mjs` 和 `scripts/pr-judgement-lib.mjs`。#1094 的形状（推送放行、合并才红）靠这一份消灭。#1033 的「规则与门岗改动范围」也在这里。
 - **生效日**：`effectiveFrom`（表里）之前开的 PR 路由只警告；规则与门岗范围不吃宽限。
-- **其他层的工具决定**（调研结论）：功能分类 = 自写路由表 + Playwright tag / annotation 打类别标签（不接 Kiwi、TestLink）；交互预期 = ⑫ `catalog.mjs` + Playwright role/name 定位；体验指标 = 主指标逃逸数 + 关键时刻 User Timing + 用户每次亲手用 30 分钟后填 SUS；测试体系体检 = 汇总 Playwright JSON 报告（每层多久没跑、哪些用例时好时坏），Stryker 先不上、继续手动变异校验。
+- **其他层的工具决定**（调研结论）：功能分类 = 自写路由表 + Playwright tag / annotation 打类别标签（不接 Kiwi、TestLink）；交互预期 = ⑫ `catalog.mjs` + Playwright role/name 定位；体验指标 = 主指标逃逸数 + 关键时刻 User Timing；测试体系体检 = 汇总 Playwright JSON 报告（每层多久没跑、哪些用例时好时坏），Stryker 先不上、继续手动变异校验。
 
 ## 节奏：每个 PR 按路由跑，走查每晚自动跑
 
@@ -57,6 +53,6 @@
 | `manual-full` | 只在用户手动触发的全量跑里跑，PR 正文不要求 | 目前只有真实规模性能（`perf-real-scale`：登记表全量跑，耗时长） |
 
 - **全量入口**：GitHub Actions 的「Full Experience Run」（`.github/workflows/full-experience-run.yml`，只有 `workflow_dispatch`，**没有 `schedule`**）。它调 `pnpm run test:experience:full`（`scripts/experience-full-run.mjs`），把路由表 `fullRun.commands` 里所有零花费层串起来跑，每层独立计结果（一层红了后面照跑），出一份汇总报告（job summary + artifact）；报告末尾列出「没有覆盖的」——付费层和工具还没建的层，免得「没跑」被读成「通过」。本地可 `pnpm run test:experience:full -- --list` 看会跑什么、`--only catalog,laws` 只跑几层。
-- **发版时**：全部层都跑（手动触发一次全量跑），再加真付费抽检（由协调会话亲自跑，先算最小量）和用户亲手用 30 分钟。
+- **发版时**：全部层都跑（手动触发一次全量跑），再加真付费抽检（先算最小量）。
 
 `tool` 字段：`exists` = 已有；`<工具名> (planned)`（或 `missing`）= 还没建，写的是计划接什么，PR 对这类证据可以写「未验证：工具未建」，缺口会被列出来。

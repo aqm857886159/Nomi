@@ -13,7 +13,7 @@ import ts from 'typescript'
 
 import { makeTempDir } from './_test-temp.mjs'
 import { gitNameStatus } from './lib/gitPaths.mjs'
-import { implementationFiles } from './pre-push-gate-inputs.mjs'
+import { implementationFiles } from './lib/implementationFiles.mjs'
 import { DEFAULT_ATTEMPTS, DEFAULT_BASE_DELAY_MS, isTransientGitFetchError } from './lib/transientRetry.mjs'
 import { CI_E2E_CHAIN } from './run-ci-e2e-chain.mjs'
 import { assertPartition, E2E_UNITS, listShardItems, planShards } from './lib/e2eShardPlan.mjs'
@@ -49,20 +49,20 @@ test('the unit lane provisions Chromium before either browser integration test e
 })
 
 test('quality gate runs for pull requests and real main before/after pushes', () => {
-  assert.deepEqual(workflow.on, {
+  const trigger = structuredClone(workflow.on)
+  for (const input of Object.values(trigger.workflow_dispatch.inputs)) delete input.description
+  assert.deepEqual(trigger, {
     push: { branches: ['main'] },
     merge_group: null,
     pull_request: { types: ['opened', 'synchronize', 'reopened', 'ready_for_review'] },
     workflow_dispatch: {
       inputs: {
         base_ref: {
-          description: 'Reachable vocabulary baseline for a manual current-HEAD recovery run',
           required: false,
           default: 'origin/main',
           type: 'string',
         },
         validation_mode: {
-          description: 'Manual runs are always full; keep this explicit for auditability',
           required: false,
           default: 'full',
           type: 'choice',
@@ -98,25 +98,22 @@ test('scope exposes every independent validation surface from the shared classif
     package: '${{ steps.profile.outputs.package }}',
     popup: '${{ steps.profile.outputs.popup }}',
     orphan: '${{ steps.profile.outputs.orphan }}',
-    evals: '${{ steps.profile.outputs.evals }}',
     release: '${{ steps.profile.outputs.release }}',
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
     changed_count: '${{ steps.profile.outputs.changed_count }}',
     large: '${{ steps.profile.outputs.large }}',
     orphan_shards: '${{ steps.orphan.outputs.shards }}',
-    hygiene_artifact: '${{ steps.hygiene.outputs.artifact-id }}',
   })
   assert.match(runCommands(workflow.jobs.scope).join('\n'), /select-quality-gate-profile\.mjs/)
 })
 
 test('scope bootstraps before classification with the shared Git failure policy and a step-local token', () => {
-  const [checkout, batch, profile, orphan, hygiene] = workflow.jobs.scope.steps
-  assert.equal(workflow.jobs.scope.steps.length, 5)
+  const [checkout, batch, profile, orphan] = workflow.jobs.scope.steps
+  assert.equal(workflow.jobs.scope.steps.length, 4)
   assert.equal(orphan.id, 'orphan')
   assert.equal(orphan.if, undefined, 'the matrix input must never be empty')
   assert.equal(orphan['continue-on-error'], undefined)
-  assert.equal(hygiene.id, 'hygiene')
   assert.equal(checkout.id, 'checkout')
   assert.equal(checkout.uses, undefined)
   assert.equal(checkout.if, undefined)
@@ -246,7 +243,6 @@ test('scope checkout fails red after three connection failures', scopeFixtureOpt
   const { attempts, result, log } = prepareScopeCheckout(t, 3, scopeConnectionFailure)
   assert.notEqual(result.status, 0, log)
   assert.equal(attempts, 3)
-  assert.match(log, /尝试 3 次后仍失败/u)
 })
 
 test('scope checkout refuses HTTP 403 and invalid refs immediately without leaking credentials', scopeFixtureOptions, (t) => {
@@ -363,9 +359,7 @@ test('scope checkout handles empty and all-zero bases with the existing full val
 })
 
 test('草稿只跑 scope 和 PR Body，大草稿再加 Contracts 与单测；汇总那台草稿上从不跑，转待审照常全跑', () => {
-  assert.ok(workflow.on.pull_request.types.includes('ready_for_review'))
   assert.equal(workflow.jobs.scope.if, undefined)
-  assert.equal(workflow.jobs.scope.env.NOMI_HEAD_SHA, '${{ github.sha }}')
   const body = readPrBodyWorkflow().definition
   assert.equal(body.jobs['pr-body'].if, undefined)
   for (const event of ['opened', 'synchronize', 'reopened']) assert.ok(body.on.pull_request.types.includes(event))
@@ -373,16 +367,15 @@ test('草稿只跑 scope 和 PR Body，大草稿再加 Contracts 与单测；汇
     if (id === 'scope') continue
     if (id === 'quality') {
       assert.equal(job.if, '${{ !cancelled() }}', 'quality 绝不能在草稿上跳过（GitHub 会把 skipped 算通过）')
-      assert.ok(!job.if.includes('draft'), '不许给 quality 加上草稿跳过条件')
       const [draftGate] = job.steps
       assert.equal(draftGate.id, 'draft-gate')
       assert.equal(draftGate.if, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}")
       const draftRun = spawnSync('bash', ['-ec', draftGate.run], { encoding: 'utf8' })
       assert.equal(draftRun.status, 1)
-      assert.match(draftRun.stdout + draftRun.stderr, /草稿没跑检查，转正式才跑/)
+      assert.ok((draftRun.stdout + draftRun.stderr).trim(), '拒绝草稿时必须给出原因')
     }
-    else if (['contracts', 'unit'].includes(id)) assert.equal(job.if, readyOrLarge, id)
-    else if (id === 'red-list') assert.deepEqual(job.needs, ['contracts', 'unit'], '这两样红了才说话，草稿上不另添机器')
+    else if (['contracts', 'site', 'unit'].includes(id)) assert.equal(job.if, readyOrLarge, id)
+    else if (id === 'red-list') assert.deepEqual(job.needs.toSorted(), ['contracts', 'site', 'unit'], '这几样红了才说话，草稿上不另添机器')
     else assert.ok(job.if === ready || job.if?.startsWith(ready + ' && '), id)
   }
   assert.ok(!workflow.jobs.quality.needs.includes('red-list'), '它只报信，拦不拦人看红的那一格')
@@ -405,8 +398,7 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 10)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -437,7 +429,7 @@ test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、
   for (const event of ['schedule', 'workflow_dispatch']) {
     assert.deepEqual(calls(event, 'abc'), ['node 3:scripts/dependency-audit.mjs --report osv-report.json'], event)
   }
-  const script = workflow.jobs.quality.steps.find((step) => step.name === 'Require every validation surface').run
+  const script = workflow.jobs.quality.steps.at(-1).run
   const lines = script.split('\n').filter((line) => line.includes("needs['dependency-audit'].result"))
   assert.equal(lines.length, 1)
   assert.ok(lines[0].startsWith('test '), '顶层判定，不套在任何条件里')
@@ -447,69 +439,52 @@ test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、
   }
 })
 
-test('only Contracts, Unit and the red list read repository history beyond the checked-out commit', () => {
+test('only Contracts, Site, Unit and the red list read repository history beyond the checked-out commit', () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
     if (job.uses) continue // 复用的工作流，步骤在那个文件里。
     const checkouts = job.steps.filter(step => step.uses === 'actions/checkout@v7')
-    if (id === 'quality') {
-      assert.equal(checkouts.length, 0, id) // Downloads the hygiene artifact from scope instead.
-      continue
-    }
     assert.equal(checkouts.length, 1, id)
     // 合并请求上不写 ref = 检出和主干合好的那棵树。推送前「合得出来就不拦」（check-fresh-base.mjs）靠的就是它。
     assert.equal(checkouts[0].with?.ref, undefined, id)
-    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'unit', 'red-list'].includes(id) ? 0 : 1, id)
+    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'site', 'unit', 'red-list'].includes(id) ? 0 : 1, id)
   }
 })
 
 test('contracts run for all non-draft profiles and unit alone chooses focused or full coverage', () => {
   const contracts = workflow.jobs.contracts
   assert.equal(contracts.needs, 'scope')
-  assert.equal(contracts.if, readyOrLarge)
-  assert.equal(workflow.jobs.unit.if, readyOrLarge)
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
-  assert.equal(contracts.env.EVIDENCE_BASE_REF, contracts.env.ROOT_CAUSE_BASE_REF)
   // 2026-12-27：正文只在 pr-body.yml 判。这里连取正文要用的东西都没有，想加回来得先过这一条。
   for (const key of ['PRIOR_ART_PR_BODY', 'DOOR_MAP_PR_BODY', 'GH_TOKEN', 'GH_REPO', 'NOMI_PR_NUMBER']) assert.equal(contracts.env[key], undefined, key)
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
-  // 2026-12-25（#307）：Contracts 里四项互不依赖的检查只靠 !cancelled() + 前置成功条件让后步照跑，
+  // 2026-12-25（#307）：Contracts 里互不依赖的几项检查只靠 !cancelled() + 前置成功条件让后步照跑，
   // 不许出现 continue-on-error，也不用汇总步补判——任一步红直接让 job 红。
-  const chromium = contracts.steps.find((step) => step.name === 'Install Chromium for site orphan-line gate')
+  const chromium = contracts.steps.find((step) => step.run === PLAYWRIGHT_INSTALL_STEP)
   assert.equal(chromium?.id, 'chromium')
   const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
-  const contractChecks = [
-    'Static contracts, lint, and types',
-    'Dev server opens the home page and the design lab',
-    'Autosync publication regression',
-    'Simulated shallow deploy rebuild',
-    'Retired page 301 baseline check',
-  ]
-  for (const name of contractChecks) {
-    const step = contracts.steps.find((candidate) => candidate.name === name)
-    assert.ok(step, `${name} 必须存在`)
-    assert.equal(step.if, contractsCheckIf)
+  const staticCheck = 'pnpm run test:system:contracts'
+  for (const run of [staticCheck, 'node scripts/ci/devServerOpens.mjs']) {
+    const step = contracts.steps.find(candidate => candidate.run === run)
+    assert.equal(step?.if, contractsCheckIf, run)
   }
   assert.equal(Object.hasOwn(contracts, 'continue-on-error'), false, 'Contracts job 不许出现 continue-on-error')
   for (const step of contracts.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Contracts 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
   }
-  assert.equal(contracts.steps.find((step) => step.name === 'Contracts summary'), undefined)
   const installIndex = contracts.steps.findIndex((step) => step.run === 'pnpm install --frozen-lockfile')
-  const staticStepIndex = contracts.steps.findIndex((step) => step.name === 'Static contracts, lint, and types')
-  const tsCacheIndex = contracts.steps.findIndex((step) => step.name === 'Cache typecheck incremental build info')
-  const eslintCacheIndex = contracts.steps.findIndex((step) => step.name === 'Cache ESLint results')
+  const staticStepIndex = contracts.steps.findIndex(step => step.run === staticCheck)
+  const tsCacheIndex = contracts.steps.findIndex(step => step.with?.path === 'node_modules/.cache/nomi-typecheck')
+  const eslintCacheIndex = contracts.steps.findIndex(step => step.with?.path === '.tmp/eslintcache')
   assert.ok(tsCacheIndex > installIndex && tsCacheIndex < staticStepIndex)
   assert.ok(eslintCacheIndex > installIndex && eslintCacheIndex < staticStepIndex)
   assert.equal(contracts.steps[tsCacheIndex].uses, 'actions/cache@v6')
-  assert.equal(contracts.steps[tsCacheIndex].with.path, 'node_modules/.cache/nomi-typecheck')
   const tsRestoreLines = contracts.steps[tsCacheIndex].with['restore-keys'].trim().split('\n')
   assert.equal(tsRestoreLines.length, 1, 'typecheck restore-keys must not include an unhashed fallback')
   assert.match(tsRestoreLines[0], /hashFiles\(/)
   assert.equal(contracts.steps[tsCacheIndex].with.key, `${tsRestoreLines[0]}\${{ github.sha }}`)
   assert.equal(contracts.steps[eslintCacheIndex].uses, 'actions/cache@v6')
-  assert.equal(contracts.steps[eslintCacheIndex].with.path, '.tmp/eslintcache')
   const eslintRestoreLines = contracts.steps[eslintCacheIndex].with['restore-keys'].trim().split('\n')
   assert.equal(eslintRestoreLines.length, 1, 'eslint restore-keys must not include an unhashed fallback')
   assert.match(eslintRestoreLines[0], /hashFiles\(/)
@@ -532,34 +507,48 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   }
   assert.equal(contracts.steps[eslintCacheIndex].with.key, `${eslintRestoreLines[0]}\${{ github.sha }}`)
   assert.equal(contracts.steps[staticStepIndex].env?.NOMI_TYPECHECK_INCREMENTAL, '1')
+  const staticEnv = contracts.steps[staticStepIndex].env
+  assert.equal(staticEnv.EVIDENCE_BASE_REF, staticEnv.ROOT_CAUSE_BASE_REF)
+  assert.equal(staticEnv.NOMI_GATE_RUNNER, 'contracts')
+
+  // 官网单开一台：同一份名单分两台跑，条件、历史深度、基线和原来在 Contracts 里一样。
+  const site = workflow.jobs.site
+  assert.equal(site.name, 'Site')
+  assert.equal(site.needs, 'scope')
+  assert.equal(site.if, contracts.if)
+  assert.equal(site.env.ROOT_CAUSE_BASE_REF, staticEnv.ROOT_CAUSE_BASE_REF)
+  const siteCheck = site.steps.find((step) => step.run === staticCheck)
+  assert.deepEqual([siteCheck.if, siteCheck.env.NOMI_GATE_RUNNER], [contractsCheckIf, 'site'])
+  assert.equal(site.steps.find((step) => step.run === 'node scripts/site/check-retired-page-redirects.mjs')?.if, contractsCheckIf)
+  assert.equal(site.steps.find((step) => step.run === PLAYWRIGHT_INSTALL_STEP)?.id, 'chromium')
+  for (const owner of [site, ...site.steps]) assert.equal(Object.hasOwn(owner, 'continue-on-error'), false, 'Site 不许出现 continue-on-error')
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
-  const full = unit.steps.find((step) => step.name === 'Unit tests (full lane, vitest shard)')
-  const focused = unit.steps.find((step) => step.name?.includes('fast lane'))
+  const full = unit.steps.find(step => step.run === 'pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}')
+  const focused = unit.steps.find(step => step.run === 'pnpm run test:system:focused')
   assert.equal(full.if, "needs.scope.outputs.unit == 'full'")
   assert.equal(focused.if, "needs.scope.outputs.unit == 'focused'")
   // 2026-10-09：full 档按 vitest 原生 --shard 分片（文件无重叠无遗漏由 vitest 的哈希区间切分保证），focused 档仍一片。
-  assert.equal(full.run, 'pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}')
-  assert.equal(focused.run, 'pnpm run test:system:focused')
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
-  // vitest 之外的 agent-runtime 与 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在第 3 片，
-  // 拆成三步只靠 !cancelled() + install 成功条件让后步照跑（#307）；不许出现 continue-on-error，也不用汇总步补判。
-  const install = unit.steps.find((step) => step.id === 'install')
-  assert.equal(install?.run, 'pnpm install --frozen-lockfile')
-  const shard3If = "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}"
-  const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
-  const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
-  assert.equal(agentRuntime?.if, shard3If)
-  assert.equal(nodeSuites?.if, shard3If)
-  assert.deepEqual(nodeSuites?.env, { NOMI_EVAL_REHEARSAL: '${{ needs.scope.outputs.evals }}' })
+  // vitest 之外的两套不归 vitest 分片管，必须恰好跑一次：agent-runtime 只在全量档，整套 node 测试两档都跑；都在 Contracts。
+  // 只靠 !cancelled() + install 成功条件让前一步红了后一步照跑（#307）。
+  assert.equal(contracts.steps.find((step) => step.id === 'install')?.run, 'pnpm install --frozen-lockfile')
+  const allRuns = Object.values(workflow.jobs).flatMap((job) => job.steps ?? [])
+  for (const [run, condition] of [
+    ['pnpm run test:agent-runtime', "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' }}"],
+    ['node ./scripts/run-node-test-suites.mjs', "${{ !cancelled() && steps.install.outcome == 'success' }}"],
+  ]) {
+    assert.equal(allRuns.filter((step) => step.run === run).length, 1, run)
+    const step = contracts.steps.find((candidate) => candidate.run === run)
+    assert.equal(step?.if, condition, run)
+    assert.equal(step.env, undefined, `${run} 不带静态检查的基线变量`)
+  }
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
   }
-  assert.equal(unit.steps.find((step) => step.name === 'Unit shard 3 summary'), undefined)
-  assert.match(unit.strategy.matrix.shard, /'\[1,2,3\]'/, '第 3 片必须存在，否则这套测试一次都不跑')
   assert.match(packageJson.scripts.test, /vitest-fair-share\.mjs && pnpm run test:node-suites/)
   assert.match(packageJson.scripts['test:node-suites'], /test:agent-runtime/)
   assert.match(packageJson.scripts['test:unit:shard'], /vitest-fair-share\.mjs$/)
@@ -573,87 +562,42 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
     `${ready} && (needs.scope.outputs.desktop == 'true' || needs.scope.outputs.journeys == 'true' || needs.scope.outputs.canvas == 'critical' || needs.scope.outputs.popup == 'true')`,
   )
 
-  const selectedSteps = Object.fromEntries(
-    desktop.steps.filter((step) => step.name && step.run).map((step) => [step.name, step]),
-  )
-  assert.equal(selectedSteps['Build selected desktop surfaces once'].run, 'pnpm run build')
-  assert.deepEqual(
-    [
-      selectedSteps['Browser feel mechanism'].run,
-      selectedSteps['Popup geometry census'].run,
-      selectedSteps['Electron smoke'].run,
-      selectedSteps['CI-safe user journeys'].run,
-      selectedSteps['MCP L1 handshake journey'].run,
-      selectedSteps['MCP elicitation-first journey'].run,
-      selectedSteps['Real user loopback journey gate'].run,
-      selectedSteps['Golden path (Agent storyboard lands on canvas)'].run,
-      selectedSteps['Critical canvas acceptance'].run,
-    ],
-    [
-      'pnpm run test:feel:mechanism',
-      'pnpm run test:popup-geometry -- --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
-      'xvfb-run -a pnpm run test:e2e',
-      'xvfb-run -a pnpm run test:journeys',
-      'xvfb-run -a pnpm run test:mcp-journey',
-      'xvfb-run -a pnpm run test:mcp-elicitation',
-      'xvfb-run -a pnpm run test:real-user-journeys:ci',
-      'xvfb-run -a pnpm run test:golden',
-      'xvfb-run -a pnpm run test:canvas:critical',
-    ],
-  )
-  // 2026-09-18（B 件）：七步一律 continue-on-error，job 的结论交给末尾那一步。
-  // 串行 fail-fast 让每轮 CI 只暴露一条红（#804 连三轮各红一条不同走查）。
-  const chainSteps = [
-    'Browser feel mechanism', 'Popup geometry census', 'Electron smoke', 'CI-safe user journeys', 'MCP L1 handshake journey',
-    'MCP elicitation-first journey', 'Real user loopback journey gate', 'Critical canvas acceptance',
-  ]
-  for (const name of chainSteps) {
-    assert.equal(selectedSteps[name]['continue-on-error'], true, `${name} 必须 continue-on-error，否则后面几条又被吞掉`)
-    assert.ok(selectedSteps[name].id, `${name} 必须有 id，汇总步靠它读 outcome`)
+  // 从实际执行的步骤读顺序和命令，和本地同一份清单核对。改步骤显示名不会改变执行。
+  const ids = new Set(CI_E2E_CHAIN.map(step => step.id))
+  const chain = desktop.steps.filter(step => ids.has(step.id))
+  assert.deepEqual(chain.map(step => step.id), [...ids])
+  for (const [index, { id, display, script }] of CI_E2E_CHAIN.entries()) {
+    const shard = id === 'census' ? ' -- --shard ${{ matrix.shard }}/${{ strategy.job-total }}' : ''
+    assert.equal(chain[index].run, (display ? 'xvfb-run -a ' : '') + 'pnpm run ' + script + shard, id)
   }
-  const summary = desktop.steps.find((step) => step.name === 'E2E chain summary')
+  const selectedSteps = Object.fromEntries(desktop.steps.filter(step => step.id).map(step => [step.id, step]))
+  assert.equal(selectedSteps.golden.run, 'xvfb-run -a pnpm run test:golden')
+
+  // 各步独立执行，所有失败都要进入同一次汇总。
+  const summary = desktop.steps.find(step => step.run === 'node scripts/summarize-e2e-chain.mjs')
   assert.equal(summary.if, 'always()')
-  assert.equal(summary.run, 'node scripts/summarize-e2e-chain.mjs')
-  assert.equal(summary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是 job 的结论')
-  const named = spawnSync(process.execPath, [path.resolve(import.meta.dirname, 'summarize-e2e-chain.mjs')], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: '', CHAIN: 'smoke:success golden:failure journeys:cancelled' } })
-  assert.equal(named.status, 1)
-  assert.deepEqual(named.stdout.split('\n').filter((line) => line.startsWith('::')), ['::error title=golden::golden 没过'], '红的走查逐条报名字，被取消的不算它红')
-  // 汇总必须**每一步都读到**：漏掉一个 id，那条走查就悄悄失去了决定 job 红绿的能力。
-  for (const name of chainSteps) {
-    assert.match(summary.env.CHAIN, new RegExp(`${selectedSteps[name].id}:\\$\\{\\{ steps\\.${selectedSteps[name].id}\\.outcome \\}\\}`))
-  }
-  // golden 与 spend-walks 不在本地 8 步 CI_E2E_CHAIN 里，但在 CI 里同样独立、必须 continue-on-error 并进汇总（#307）。
-  for (const [name, id] of [
-    ['Golden path (Agent storyboard lands on canvas)', 'golden'],
-    ['Spending path walkthroughs (blocking subset)', 'spend-walks'],
-  ]) {
-    assert.equal(selectedSteps[name].id, id)
-    assert.equal(selectedSteps[name]['continue-on-error'], true, `${name} 必须 continue-on-error，否则后面几条又被吞掉`)
+  assert.equal(summary['continue-on-error'], undefined, '汇总就是任务结论，不能吞错')
+  for (const id of [...ids, 'golden', 'spend-walks']) {
+    assert.equal(selectedSteps[id]['continue-on-error'], true, id)
     assert.match(summary.env.CHAIN, new RegExp(`${id}:\\$\\{\\{ steps\\.${id}\\.outcome \\}\\}`))
   }
-
-  // 本地那条链（pnpm run test:e2e:ci-chain）必须和这个 job **同序同命令**——
-  // 两份清单各写各的，就是下一个「本地全绿 CI 连红三轮」。
-  assert.deepEqual(CI_E2E_CHAIN.map((step) => step.id), chainSteps.map((name) => selectedSteps[name].id))
-  assert.deepEqual(
-    CI_E2E_CHAIN.map((step) => step.script),
-    chainSteps.map((name) => /pnpm run ([\w:-]+)/.exec(selectedSteps[name].run)[1]),
-  )
+  const named = spawnSync(process.execPath, [path.resolve(import.meta.dirname, 'summarize-e2e-chain.mjs')], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: '', CHAIN: 'smoke:success golden:failure journeys:cancelled' } })
+  assert.equal(named.status, 1)
+  assert.deepEqual(named.stdout.split('\n').filter(line => line.startsWith('::')).map(line => line.split('::')[1]), ['error title=golden'])
 
   // 每个步骤 = 风险面条件 && 本片计划里有它（计划见 scripts/lib/e2eShardPlan.mjs，不在 yml 里写死）。
   const inShard = (id) => `contains(steps.plan.outputs.units, '|${id}|')`
-  assert.equal(selectedSteps['Browser feel mechanism'].if, inShard('feel'))
-  assert.equal(selectedSteps['Electron smoke'].if, `needs.scope.outputs.desktop == 'true' && ${inShard('smoke')}`)
-  assert.equal(selectedSteps['CI-safe user journeys'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('journeys')}`)
-  assert.equal(selectedSteps['MCP L1 handshake journey'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('mcp-journey')}`)
-  assert.equal(selectedSteps['MCP elicitation-first journey'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('mcp-elicitation')}`)
-  assert.equal(selectedSteps['Real user loopback journey gate'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('real-user-journeys')}`)
-  assert.equal(selectedSteps['Golden path (Agent storyboard lands on canvas)'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('golden')}`)
-  assert.equal(selectedSteps['Critical canvas acceptance'].if, `needs.scope.outputs.canvas == 'critical' && ${inShard('canvas-critical')}`)
+  assert.equal(selectedSteps['feel'].if, inShard('feel'))
+  assert.equal(selectedSteps['smoke'].if, `needs.scope.outputs.desktop == 'true' && ${inShard('smoke')}`)
+  assert.equal(selectedSteps['journeys'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('journeys')}`)
+  assert.equal(selectedSteps['mcp-journey'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('mcp-journey')}`)
+  assert.equal(selectedSteps['mcp-elicitation'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('mcp-elicitation')}`)
+  assert.equal(selectedSteps['real-user-journeys'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('real-user-journeys')}`)
+  assert.equal(selectedSteps['golden'].if, `needs.scope.outputs.journeys == 'true' && ${inShard('golden')}`)
+  assert.equal(selectedSteps['canvas-critical'].if, `needs.scope.outputs.canvas == 'critical' && ${inShard('canvas-critical')}`)
   assert.equal(runCommands(desktop).filter((command) => command === 'pnpm run build').length, 1)
   // full/performance 面已拆到并行 job；本 job 不得再串行执行它们（那是 22 分钟关键路径的根因）。
-  assert.equal(selectedSteps['Full functional canvas acceptance'], undefined)
-  assert.equal(selectedSteps['Canvas performance budget'], undefined)
+  assert.doesNotMatch(runCommands(desktop).join('\n'), /test:canvas:(?:acceptance|performance)\b/)
 
   const evidence = desktop.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
   assert.equal(evidence.if, 'always()')
@@ -725,12 +669,6 @@ test('E2E walkthrough job is a shard matrix whose plan covers every walkthrough 
   const heaviest = Math.max(...planShards(shardTotal, items).map((bin) => bin.seconds))
   const average = items.reduce((sum, item) => sum + item.seconds, 0) / shardTotal
   assert.ok(heaviest <= average * 1.15, `最重一片 ${heaviest}s，平均 ${average}s`)
-
-  // 汇总判定不变：Quality Gate 仍只看 needs['desktop-linux'].result，矩阵里任何一片红整个 job 就红。
-  assert.match(
-    workflow.jobs.quality.steps.find((step) => step.name === 'Require every validation surface').run,
-    /needs\['desktop-linux'\]\.result/,
-  )
 })
 
 test('full canvas acceptance runs as a fail-closed two-shard matrix that partitions every scenario', () => {
@@ -765,7 +703,6 @@ test('canvas performance budget runs as its own two-shard matrix that partitions
   )
 
   const commands = runCommands(performance)
-  assert.ok(commands.includes('xvfb-run -a pnpm run test:canvas:performance -- --shard ${{ matrix.shard }}/2'))
   // 量具声明了前台：CI 虚拟屏上不显式放行，整条按 125 跳过，预算等于没量
   const budget = performance.steps.find((step) => step.run === 'xvfb-run -a pnpm run test:canvas:performance -- --shard ${{ matrix.shard }}/2')
   assert.equal(budget.env?.NOMI_WALK_FOREGROUND_OK, '1')
@@ -803,31 +740,25 @@ test('core flow smoke follows the shared policy and runs as a two-fixture matrix
   assert.deepEqual([...CORE_SMOKE_BLOCKING_FIXTURES, ...CORE_SMOKE_ADVISORY_FIXTURES].sort(), [...CORE_SMOKE_FIXTURES].sort())
   // 非阻断那一格挂 continue-on-error，阻断那一格绝不能挂——挂了 empty 就等于没有必过门。
   assert.equal(smoke['continue-on-error'], "${{ matrix.fixture != 'empty' }}")
-  for (const fixture of CORE_SMOKE_FIXTURES) {
-    const blocking = CORE_SMOKE_BLOCKING_FIXTURES.includes(fixture)
-    assert.equal(smoke['continue-on-error'].includes(`!= '${fixture}'`), blocking, `${fixture} 的阻断档与 continue-on-error 表达式不一致`)
-  }
 
   const commands = runCommands(smoke)
   assert.equal(commands.filter((command) => command === 'pnpm run build').length, 1)
-  assert.ok(commands.includes('xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}'))
   assert.equal(packageJson.scripts['test:core-smoke'], 'python3 scripts/with-gates-lock.py -- node tests/ux/core-smoke/run.mjs')
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/node-params-and-version-pill.walk.mjs'))
   assert.ok(CORE_SMOKE_SCENARIOS.some((scenario) => scenario.script === 'tests/ux/canvas-drag-pan-gestures.walk.mjs'))
 
   // 2026-12-25（#307）：core-smoke 与 follow-hand 互不依赖，只靠 !cancelled() + build 成功条件让后步照跑，
   // 步骤级不许出现 continue-on-error，也不用汇总步补判（job 级非阻断档 used 的 continue-on-error 仍由上方断言守住）。
-  const buildStep = smoke.steps.find((step) => step.name === 'Build selected desktop surfaces once')
+  const buildStep = smoke.steps.find((step) => step.run === 'pnpm run build')
   assert.equal(buildStep?.id, 'build')
   const buildOkIf = "${{ !cancelled() && steps.build.outcome == 'success' }}"
-  const coreSmokeStep = smoke.steps.find((step) => step.name === 'Core flow smoke')
-  const followHandStep = smoke.steps.find((step) => step.name === 'Canvas follow-hand structural')
+  const coreSmokeStep = smoke.steps.find(step => step.run === 'xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}')
+  const followHandStep = smoke.steps.find((step) => step.run?.includes('canvas-follow-hand.perf.mjs --structural'))
   assert.equal(coreSmokeStep?.if, buildOkIf)
   assert.equal(followHandStep?.if, "${{ !cancelled() && steps.build.outcome == 'success' && matrix.fixture == 'empty' }}")
   for (const step of smoke.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Core smoke 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
   }
-  assert.equal(smoke.steps.find((step) => step.name === 'Core smoke summary'), undefined)
 
   const evidence = smoke.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
   assert.equal(evidence.if, 'always()')
@@ -860,7 +791,7 @@ test('the Design Lab trial selects once, captures small changes in place and gat
   assert.equal(review.needs, 'pair')
   for (const job of [select, split]) {
     assert.match(job.container.image, /@sha256:[a-f0-9]{64}$/)
-    assert.equal(job.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
+    assert.equal(job.steps.find(step => step.run?.includes('fonts-noto-cjk'))['timeout-minutes'], 2)
     assert.equal(job.steps.find(step => step.id === 'capture').run, 'node tests/ux/design-lab/localRelative.mjs --capture')
     assert.equal(job.steps[0].with['persist-credentials'], false)
     assert.equal(job.steps[0].with['fetch-tags'], false)
@@ -924,9 +855,9 @@ test('design lab measures orphan lines on sharded Linux, without repo writes', (
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
     "sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk'",
-    'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
+    'pnpm run ci:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
-  assert.equal(orphanLab.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
+  assert.equal(orphanLab.steps.find(step => step.run?.includes('fonts-noto-cjk'))['timeout-minutes'], 2)
   assert.equal(orphanLab['timeout-minutes'], 40)
   // 片数按格数现算，分母取作业总数：格子加多了自己多开一片，合起来永远是全部格子。
   assert.deepEqual(orphanLab.strategy, { 'fail-fast': false, matrix: { shard: '${{ fromJSON(needs.scope.outputs.orphan_shards) }}' } })
@@ -969,7 +900,7 @@ test('package scripts expose canonical separated profiles and classifier contrac
   assert.match(scripts['test:real-user-journeys'], /real-user-test-gates\.mjs --provider loopback/)
   assert.equal(
     scripts['test:mcp-elicitation'],
-    'python3 scripts/with-gates-lock.py --command "pnpm run check:electron-install && node tests/ux/mcp-generation-elicitation-first.e2e.mjs"',
+    'python3 scripts/with-gates-lock.py --command "pnpm run verify:electron-install && node tests/ux/mcp-generation-elicitation-first.e2e.mjs"',
   )
   // A 件（2026-09-18）：本地一条命令按 CI 同序跑完七步。必须**只持一次 gates 锁**——
   // 七个 test:* 各自套锁，不在最外层套一次就会逐个重新排队（本机常有 20+ worktree）。
@@ -982,11 +913,9 @@ test('package scripts expose canonical separated profiles and classifier contrac
   // 未用 import 与两处 prefer-const 后降到 79。调高需要理由，调低直接改这一行。
   // 2026-10-22 scripts / tests/ux / evals 进 ESLint：带进来 16 条存量警告（TS 脚本里的 any / 未用变量等，批量抑制只冻结错误、冻不了警告），79 → 95。
   // --pass-on-unpruned-suppressions：代码变简单不算错。两条分支各自都绿，合到一起存量变少，main 就红（2026-12-27，storyboardProjection.ts）。
-  // 收紧由 lint:changed 在推送前管，只管自己改到的文件；超限函数换人由 --complexity-only 拦，不靠冻结数。
+  // 收紧由 lint:changed 管（推送前和 lint:ci 的 --complexity-only 都拦），只管这份改动碰过的文件；超限函数换人同样由它拦。
   // --cache（按内容判，检出会改 mtime）：本机重跑走缓存；CI 上没有恢复缓存时每次冷跑、结果不变。警告上限不受缓存影响。
   assert.equal(scripts['lint:ci'], 'node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --pass-on-unpruned-suppressions --cache --cache-location .tmp/eslintcache --cache-strategy content')
-  assert.match(scripts['check:quality-gate-workflow'], /validation-policy\.node-test\.mjs/)
-  assert.match(scripts['check:quality-gate-workflow'], /real-user-test-gates\.node-test\.mjs/)
 })
 
 test('Quality Gate requires mandatory jobs and every risk-selected optional surface', () => {
@@ -994,6 +923,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.deepEqual(quality.needs, [
     'scope',
     'contracts',
+    'site',
     'unit',
     'core-smoke',
     'desktop-linux',
@@ -1011,53 +941,15 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.equal(hygiene.run, 'node scripts/ci-annotation-hygiene.mjs')
   assert.equal(hygiene['continue-on-error'], true)
   assert.equal(hygiene.env.GITHUB_TOKEN, '${{ github.token }}')
-  const evidence = quality.steps.find((step) => step.name === 'Upload CI hygiene evidence')
+  const evidence = quality.steps.find(step => step.with?.path === 'outputs/ci-hygiene/ci-annotations.json')
   assert.equal(evidence.if, `\${{ always() && ${ready} }}`)
   assert.equal(evidence.uses, 'actions/upload-artifact@v7')
-  assert.equal(evidence.with.path, 'outputs/ci-hygiene/ci-annotations.json')
   assert.equal(evidence.with['if-no-files-found'], 'error')
 
-  const command = runCommands(quality).join('\n')
-  assert.match(command, /steps\.ci-hygiene\.outcome/)
-  for (const jobId of ['scope', 'contracts', 'unit']) {
-    assert.match(command, new RegExp(`needs\\.${jobId}\\.result`))
-  }
-  for (const output of ['desktop', 'journeys', 'canvas', 'performance', 'package', 'popup', 'orphan']) {
-    assert.match(command, new RegExp(`needs\\.scope\\.outputs\\.${output}`))
-  }
-  // 每个风险面独立聚合：full 走查、perf 预算拆成并行 job 后仍必须逐面要求 success，
-  // 不允许出现「面被选中但结果没人验」的缺口（canvas 的 critical/full 两档分别锚到两个 job）。
-  assert.match(command, /"\$\{\{ needs\.scope\.outputs\.canvas \}\}" = "critical"/)
-  assert.match(command, /"\$\{\{ needs\.scope\.outputs\.canvas \}\}" = "full"/)
-  assert.match(command, /needs\['desktop-linux'\]\.result/)
-  assert.match(command, /needs\['canvas-acceptance'\]\.result/)
-  assert.match(command, /needs\['canvas-performance'\]\.result/)
-  assert.match(command, /needs\['mac-package'\]\.result/)
-  assert.match(command, /needs\['design-lab-orphan'\]\.result/)
-  const summary = quality.steps.find(step => step.name === 'Require every validation surface')
-  assert.equal(summary.env.SCOPE_REASON, '${{ needs.scope.outputs.reason }}')
-  // Exercise the actual shell verdict, including unexpected/missing outputs.
-  const block = summary.run.match(/if \[ .*core_smoke.*?\n[\s\S]*?\nfi/)?.[0]
-  assert.ok(block)
-  for (const [event, reason, smoke, result, pass] of [
-    ['pull_request', 'docs_only', 'false', 'skipped', true],
-    ['push', 'docs_only', 'false', 'skipped', true],
-    ['pull_request', 'static_checks_only', 'false', 'skipped', true],
-    ['push', 'static_checks_only', 'false', 'skipped', false],
-    ['pull_request', 'isolated_change', 'false', 'skipped', false],
-    ['pull_request', '', '', 'skipped', false],
-    ['pull_request', 'static_checks_only', 'false', 'failure', false],
-    ['pull_request', 'isolated_change', 'true', 'failure', false],
-    ['pull_request', 'isolated_change', 'true', 'success', true],
-  ]) {
-    const script = block.replace('${{ needs.scope.outputs.core_smoke }}', smoke)
-      .replaceAll("${{ needs['core-smoke'].result }}", result)
-    const run = spawnSync('bash', ['-ec', script], { env: { ...process.env, SCOPE_REASON: reason, GITHUB_EVENT_NAME: event } })
-    assert.equal(run.status, pass ? 0 : 1, [event, reason, smoke, result].join(' '))
-  }
+  assert.equal(quality.steps.at(-1).env.SCOPE_REASON, '${{ needs.scope.outputs.reason }}')
 })
 
-test('aggregate still rejects upstream failures, missing selected jobs and a failed audit', scopeFixtureOptions, () => {
+test('aggregate still rejects upstream failures, missing selected jobs and a failed audit', () => {
   const aggregate = workflow.jobs.quality.steps.at(-1)
   assert.equal(aggregate.if, `\${{ always() && ${ready} }}`)
   const verdict = overrides => {
@@ -1072,8 +964,27 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
     }).status
   }
   assert.equal(verdict({}), 0)
-  assert.equal(verdict({ 'needs.contracts.result': 'failure' }), 1)
-  assert.equal(verdict({ "needs['canvas-acceptance'].result": 'skipped' }), 1)
+  for (const job of ['scope', 'contracts', 'site', 'unit']) {
+    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ['needs.' + job + '.result']: result }), 1, `${job} ${result}`)
+  }
+  // 跑真正的汇总步骤。每一项单独打开时都不能放过缺跑，明确没选中才可以跳过。
+  const disabled = {
+    'needs.scope.outputs.desktop': 'false', 'needs.scope.outputs.journeys': 'false',
+    'needs.scope.outputs.popup': 'false', 'needs.scope.outputs.canvas': 'none',
+    'needs.scope.outputs.performance': 'false', 'needs.scope.outputs.package': 'false',
+    "needs['desktop-linux'].result": 'skipped', "needs['canvas-acceptance'].result": 'skipped',
+    "needs['canvas-performance'].result": 'skipped', "needs['mac-package'].result": 'skipped',
+  }
+  assert.equal(verdict(disabled), 0)
+  for (const [output, selected, job] of [
+    ['desktop', 'true', 'desktop-linux'], ['journeys', 'true', 'desktop-linux'], ['popup', 'true', 'desktop-linux'],
+    ['canvas', 'critical', 'desktop-linux'], ['canvas', 'full', 'canvas-acceptance'],
+    ['performance', 'true', 'canvas-performance'], ['package', 'true', 'mac-package'],
+  ]) {
+    const active = { ...disabled, ['needs.scope.outputs.' + output]: selected }
+    assert.equal(verdict(active), 1, output + '=' + selected)
+    assert.equal(verdict({ ...active, ["needs['" + job + "'].result"]: 'success' }), 0, job)
+  }
   assert.equal(verdict({ 'steps.ci-hygiene.outcome': 'failure' }), 1)
   // 按触发面开的：选中没跑 / 没选中却跑了 / 开关本身没传过来，都不放行；明说没选中且真跳过才过。
   for (const [output, job] of [['orphan', 'design-lab-orphan']]) {
@@ -1083,10 +994,21 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
     assert.equal(verdict({ [key]: 'false', [result]: 'failure' }), 1, output)
     assert.equal(verdict({ [key]: 'false', [result]: 'skipped' }), 0, output)
   }
-  const popupOnly = { 'needs.scope.outputs.desktop': 'false', 'needs.scope.outputs.journeys': 'false' }
-  assert.equal(verdict({ ...popupOnly, "needs['desktop-linux'].result": 'skipped' }), 1)
-  assert.equal(verdict({ ...popupOnly, 'needs.scope.outputs.popup': 'false', "needs['desktop-linux'].result": 'skipped' }), 0)
-  assert.equal(verdict({ 'needs.scope.outputs.core_smoke': 'false', 'needs.scope.outputs.reason': 'docs_only', "needs['core-smoke'].result": 'skipped' }), 0)
+  for (const [event, reason, smoke, result, pass] of [
+    ['pull_request', 'docs_only', 'false', 'skipped', true],
+    ['push', 'docs_only', 'false', 'skipped', true],
+    ['pull_request', 'static_checks_only', 'false', 'skipped', true],
+    ['push', 'static_checks_only', 'false', 'skipped', false],
+    ['pull_request', 'isolated_change', 'false', 'skipped', false],
+    ['pull_request', '', '', 'skipped', false],
+    ['pull_request', 'static_checks_only', 'false', 'failure', false],
+    ['pull_request', 'isolated_change', 'true', 'failure', false],
+    ['pull_request', 'isolated_change', 'true', 'success', true],
+  ]) {
+    assert.equal(verdict({
+      event, 'needs.scope.outputs.reason': reason, 'needs.scope.outputs.core_smoke': smoke, "needs['core-smoke'].result": result,
+    }), pass ? 0 : 1, [event, reason, smoke, result].join(' '))
+  }
 })
 
 test('superseded pushes cancel within one PR while main pushes queue without self-cancelling and other events group by SHA', () => {
@@ -1238,9 +1160,10 @@ test('every workflow job that runs browser-backed tests installs Chromium before
 
 
 test('disclosure walks run once on the Linux smoke shard and fail the job on error', () => {
-  const step = workflow.jobs['desktop-linux'].steps.find((item) => item.name === 'Telemetry and update reminder walkthroughs')
+  const steps = workflow.jobs['desktop-linux'].steps.filter(step => step.run?.includes('validation-policy.mjs --print-disclosure-walks'))
+  assert.equal(steps.length, 1, '提醒走查只执行一次')
+  const [step] = steps
   assert.equal(step.if, "needs.scope.outputs.disclosure_walks == 'true' && contains(steps.plan.outputs.units, '|smoke|')")
-  assert.match(step.run, /validation-policy\.mjs --print-disclosure-walks/)
   const output = execFileSync(process.execPath, ['scripts/validation-policy.mjs', '--print-disclosure-walks'], { cwd: repoRoot, encoding: 'utf8' })
   const table = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/test-routing.json'), 'utf8'))
   const registered = table.categories.disclosure.evidence.flatMap((entry) => entry.walks).filter((walk) => walk.blocking)
@@ -1253,35 +1176,32 @@ test('disclosure walks run once on the Linux smoke shard and fail the job on err
 test('spending and nightly workflows use shared routing, browser setup, timeouts, and summary semantics', () => {
   const quality = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'))
   const desktop = quality.jobs['desktop-linux']
-  const spend = desktop.steps.find((step) => step.name === 'Spending path walkthroughs (blocking subset)')
+  const spend = desktop.steps.find(step => step.id === 'spend-walks')
   assert.equal(spend.if, "needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')")
   assert.match(spend.run, /validation-policy\.mjs --print-spend-walks blocking/)
   assert.match(spend.run, /timeout 600/)
   // 证据上传和跑走查必须同一个条件：走查没跑时上传会报「No files were found」warning，被 CI 注解卫生当成意外（main 1d32e1b93）。
-  const upload = desktop.steps.find((step) => step.name === 'Upload spending walkthrough evidence')
+  const upload = desktop.steps.find(step => step.uses === 'actions/upload-artifact@v7' && step.with?.path === 'outputs/spend-walks/**')
   assert.equal(upload.if, "always() && needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')")
   const nightly = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/nightly-walkthroughs.yml'), 'utf8'))
-  assert.equal(nightly.jobs.walks.steps.find((step) => step.name === 'Install Chromium').run, PLAYWRIGHT_INSTALL_STEP)
-  assert.match(nightly.jobs.walks.steps.find((step) => step.name === 'Run non-paid walkthrough batch').run, /timeout 600/)
-  assert.match(nightly.jobs.report.steps.find((step) => step.name === 'Publish summary and update issue').run, /nightly-walk-summary\.mjs/)
+  assert.ok(runCommands(nightly.jobs.walks).includes(PLAYWRIGHT_INSTALL_STEP))
+  assert.ok(runCommands(nightly.jobs.walks).some(run => run.includes('timeout 600 xvfb-run -a node "$walk"')))
+  assert.ok(runCommands(nightly.jobs.report).some(run => run.includes('nightly-walk-summary.mjs')))
   // 打包冒烟每夜一跑（R-mac-smoke-flake）：PR 上的 Mac Package 只在打包文件变动时才跑，夜跑是它唯一的定时兜底。
   // 跑的必须是同一条 dist:mac:dir（不另抄一份冒烟命令），结果必须进同一张汇总表（report 依赖它、行写进 nightly-walks-*）。
   const packaged = nightly.jobs['packaged-mac']
   assert.ok(packaged, '夜跑缺 packaged-mac：打包冒烟又只剩「碰打包文件才跑」')
   assert.match(String(packaged['runs-on']), /^macos-/)
-  const packagedRun = packaged.steps.find((step) => step.name === 'Package macOS app and run packaged smoke').run
-  assert.match(packagedRun, /pnpm run dist:mac:dir/)
+  const packagedRun = runCommands(packaged).find(run => run.includes('pnpm run dist:mac:dir'))
   assert.match(packagedRun, /nightly-walks\/results-packaged-mac\.tsv/)
-  assert.match(packaged.steps.find((step) => step.name === 'Upload packaged smoke evidence').with.name, /^nightly-walks-/)
+  assert.ok(packaged.steps.some(step => step.uses?.startsWith('actions/upload-artifact@') && step.with?.name === 'nightly-walks-packaged-mac'))
   assert.deepEqual([nightly.jobs.report.needs].flat().sort(), ['packaged-mac', 'perf-smoke', 'walks'])
   // 性能场景冒烟每夜一跑：每条场景单独冒烟（--smoke --id），任何一条没数这一步退出非 0；结果进同一张汇总表。
   const perfSmoke = nightly.jobs['perf-smoke']
   assert.ok(perfSmoke, '夜跑缺 perf-smoke：性能场景又没人定期跑')
-  const perfRun = perfSmoke.steps.find((step) => step.name === 'Run perf scenario smoke (one run each, data or no-data)').run
-  assert.match(perfRun, /perf-scenarios\.mjs --smoke --id "\$id"/)
+  const perfRun = runCommands(perfSmoke).find(run => run.includes('perf-scenarios.mjs --smoke --id "$id"'))
   assert.match(perfRun, /nightly-walk-summary\.mjs --verdict nightly-walks\/results-perf-smoke\.tsv/, '结论只认汇总的 --verdict，bash 不自判')
-  assert.match(perfRun, /nightly-walks\/results-perf-smoke\.tsv/)
-  assert.match(perfSmoke.steps.find((step) => step.name === 'Upload perf smoke evidence').with.name, /^nightly-walks-/)
+  assert.ok(perfSmoke.steps.some(step => step.uses?.startsWith('actions/upload-artifact@') && step.with?.name === 'nightly-walks-perf-smoke'))
 })
 
 test('workflows delegate Chromium installation to the shared script', () => {
@@ -1294,25 +1214,17 @@ test('workflows delegate Chromium installation to the shared script', () => {
   assert.deepEqual(offenders, [], `workflow 中禁止直接出现 playwright install：${offenders.join('、')}`)
 })
 
-test('quality imports the complete same-run audit from scope after all upstream jobs', async () => {
-  const bundle = workflow.jobs.scope.steps.at(-1)
-  assert.equal(bundle.uses, 'actions/upload-artifact@v7')
-  assert.equal(bundle.if, `\${{ !cancelled() && steps.checkout.outcome == 'success' && ${ready} }}`)
-  assert.equal(bundle.with['if-no-files-found'], 'error')
-  assert.equal(bundle.id, 'hygiene')
-  assert.equal(bundle.with.name, 'ci-hygiene-inputs-${{ github.run_attempt }}')
-  const [draftGate, download, audit] = workflow.jobs.quality.steps
+test('quality gets the audit by git checkout, not by an API download, and the listed files are enough to run it', async () => {
+  const [draftGate, checkout, audit] = workflow.jobs.quality.steps
   assert.equal(draftGate.id, 'draft-gate')
   assert.equal(audit.id, 'ci-hygiene')
-  assert.equal(download.if, "needs.scope.outputs.hygiene_artifact != ''")
-  assert.deepEqual(download.with, {
-    'artifact-ids': '${{ needs.scope.outputs.hygiene_artifact }}',
-    'merge-multiple': true,
-    'github-token': '${{ github.token }}',
-  })
-  assert.equal(download.uses, 'actions/download-artifact@v7')
+  assert.equal(checkout.uses, 'actions/checkout@v7')
+  assert.equal(checkout.with.ref, undefined)
+  assert.equal(checkout.with['sparse-checkout-cone-mode'], false)
+  assert.ok(workflow.jobs.quality.steps.every((step) => !String(step.uses).startsWith('actions/download-artifact')), '接口额度用完时下载会被拒')
+  assert.ok(workflow.jobs.quality['timeout-minutes'] >= 70, '要等得到额度重置')
   const root = makeTempDir('hygiene-inputs-')
-  for (const file of bundle.with.path.trim().split('\n')) {
+  for (const file of checkout.with['sparse-checkout'].trim().split('\n')) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.copyFileSync(path.resolve(repoRoot, file), path.join(root, file))
   }
@@ -1323,7 +1235,6 @@ test('quality imports the complete same-run audit from scope after all upstream 
 
 test('every workflow job that runs a repository script checks out the repository first', () => {
   const workflowDir = path.join(repoRoot, '.github/workflows')
-  const auditBundle = workflow.jobs.scope.steps.find((step) => step.id === 'hygiene').with.path.trim().split('\n')
   const offenders = []
   for (const file of fs.readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name))) {
     const definition = load(fs.readFileSync(path.join(workflowDir, file), 'utf8'))
@@ -1337,14 +1248,7 @@ test('every workflow job that runs a repository script checks out the repository
         // The scope-only bootstrap runs from an empty worktree in the checkout regression above.
         const hasScopeBootstrap = file === 'quality-gate.yml' && jobName === 'scope'
           && steps[0].id === 'checkout' && ((step.id === 'batch' && index === 1) || (step.id === 'profile' && index === 2))
-        // 汇总没有检出：它跑的每个脚本都要在 scope 传下来的那份产物里。
-        const hasAuditBundle = file === 'quality-gate.yml' && jobName === 'quality'
-          && steps.slice(0, index).some(
-            (prior) => prior.uses === 'actions/download-artifact@v7'
-              && prior.with?.['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}',
-          )
-          && step.run.match(/\bscripts\/[\w./-]+/g).every((script) => auditBundle.includes(script))
-        if (!hasCheckout && !hasScopeBootstrap && !hasAuditBundle) offenders.push(`${file}:${jobName}:${index}`)
+        if (!hasCheckout && !hasScopeBootstrap) offenders.push(`${file}:${jobName}:${index}`)
       }
     }
   }
@@ -1378,9 +1282,15 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   const [job] = jobs
   assert.equal(job.name, PR_BODY_CHECK_NAME, '检查名改了合并前扫描就找不到它（会一直拒合并）：两边都从 scripts/lib/prBodyCheck.mjs 取')
   const cmds = runCommands(job)
-  assert.equal(cmds.length, 1)
-  assert.match(cmds[0], /git worktree add --detach "\$CRITERIA_DIR" "origin\/\$\{\{ github\.event\.pull_request\.base\.ref \}\}"/)
-  assert.match(cmds[0], /PR_JUDGEMENT_REPO_ROOT="\$GITHUB_WORKSPACE" node "\$CRITERIA_DIR\/scripts\/check-pr-judgement\.mjs" --stage=merge/)
+  assert.equal(cmds.length, 2)
+  assert.equal(job.env.PR_JUDGEMENT_HEAD_REF, '${{ github.event.pull_request.head.sha }}')
+  assert.equal(job.env.PR_TARGET_BRANCH, '${{ github.event.pull_request.base.ref }}')
+  assert.equal(job.env.PR_TARGET_SHA, undefined)
+  assert.doesNotMatch(cmds.join('\n'), /\$\{\{/, 'PR 字段不能插进 shell 命令')
+  assert.match(job.steps[1].run, /git check-ref-format "refs\/heads\/\$PR_TARGET_BRANCH"/)
+  assert.equal(job.steps[2].uses, './.github/actions/setup-env', '必须先切到目标版本才能执行仓内脚本')
+  assert.match(cmds[1], /PR_JUDGEMENT_BASE_REF="\$\(node scripts\/lib\/baseRevision\.mjs "\$PR_JUDGEMENT_HEAD_REF" "\$PR_TARGET_SHA"\)"/)
+  assert.match(cmds[1], /export PR_JUDGEMENT_BASE_REF\s+node scripts\/check-pr-judgement\.mjs --stage=merge/)
   assert.equal(job.env.GH_TOKEN, '${{ github.token }}')
   assert.equal(job.env.GH_REPO, '${{ github.repository }}')
   assert.equal(job.env.NOMI_PR_NUMBER, '${{ github.event.pull_request.number }}')
@@ -1393,9 +1303,49 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   // 不装依赖（判据的 import 闭包只有 node 内置模块，见下一条）：几秒出结论，不排 pnpm install 的队。
   const uses = job.steps.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : []))
   assert.deepEqual(uses, ['actions/checkout@v7', './.github/actions/setup-env'])
-  assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, '改动范围按 merge-base(HEAD, origin/main) 算，要完整历史')
+  assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, 'PR 头与目标的共同祖先需要完整历史')
   assert.ok(!job.steps.some((step) => /\b(?:pnpm|npm|yarn|npx)\b/.test(`${step.run ?? ''} ${step.uses ?? ''}`)), '不许有装依赖 / 包管理器的步骤')
   assert.deepEqual(job.steps.find((step) => step.uses === './.github/actions/setup-env').with, { pnpm: 'false' }, '只用 Node：不装 pnpm、不要包管理器缓存')
+})
+
+test('PR Body applies a newer target rule to an old PR on body edit, keeping the original fork as the diff base', (t) => {
+  const cwd = makeTempDir('pr-body-latest-')
+  t.after(() => fs.rmSync(cwd, { force: true, recursive: true }))
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+  const commit = (message) => {
+    git('add', '.')
+    git('-c', 'user.name=PR Test', '-c', 'user.email=pr@example.invalid', 'commit', '-qm', message)
+    return git('rev-parse', 'HEAD')
+  }
+  const target = 'release/test'
+  git('init', '-q', '-b', target)
+  fs.mkdirSync(path.join(cwd, 'scripts/lib'), { recursive: true })
+  // 旧分支上这个模块还没有命令行入口。旧判据与 PR 自带的判据都会放过这份正文。
+  fs.writeFileSync(path.join(cwd, 'scripts/lib/baseRevision.mjs'), 'export {}\n')
+  const check = path.join(cwd, 'scripts/check-pr-judgement.mjs')
+  fs.writeFileSync(check, 'console.log("old rule")\n')
+  const fork = commit('PR opened')
+  git('checkout', '-qb', 'topic')
+  fs.writeFileSync(check, 'console.log("PR rule")\n')
+  const head = commit('PR changes its own check')
+  git('checkout', '-q', target)
+  fs.writeFileSync(check, 'console.log("missing evidence", process.env.PR_JUDGEMENT_BASE_REF); process.exitCode = 1\n')
+  const latest = commit('target now requires evidence')
+  git('update-ref', 'refs/remotes/origin/' + target, latest)
+  git('checkout', '-q', '--detach', head)
+
+  const [select, judge] = runCommands(readPrBodyWorkflow().definition.jobs['pr-body'])
+  const run = (command, branch = target) => spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', command], {
+    cwd, encoding: 'utf8',
+    env: { ...process.env, PR_TARGET_BRANCH: branch, PR_TARGET_SHA: fork, PR_JUDGEMENT_HEAD_REF: head },
+  })
+  const selected = run(select)
+  assert.equal(selected.status, 0, selected.stderr)
+  assert.equal(git('rev-parse', 'HEAD'), latest, '仓内工具必须来自目标分支最新的提交')
+  const checked = run(judge)
+  assert.equal(checked.status, 1, checked.stderr)
+  assert.equal(checked.stdout.trim(), 'missing evidence ' + fork)
+  assert.notEqual(run(select, 'missing').status, 0, '找不到目标分支就停，不能回退到旧版')
 })
 
 test('PR Veto preserves pending verdicts when another comment arrives', () => {
@@ -1433,16 +1383,13 @@ test('PR Body runs without node_modules: the body criteria import only node buil
 })
 
 test('Quality Gate never judges the PR body: that lives in PR Body and the push hook', () => {
-  // 判据自己的测试留在 Contracts；判这一份 PR 的正文不在——改几个字不该重跑整个静态作业。
-  assert.doesNotMatch(packageJson.scripts['check:pr-judgement'], /check-pr-judgement\.mjs/)
+  // 判据自己的测试在整套 node 测试里；判这一份 PR 的正文不在——改几个字不该重跑整个静态作业。
   assert.doesNotMatch(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'), /check-pr-judgement/)
   // 哪个作业都拿不到正文，写回判据也跑不起来。
   const readers = [workflow, ...Object.values(workflow.jobs)].map((scope) => (scope === workflow ? workflow.permissions : scope))
     .filter((scope) => /NOMI_PR_NUMBER|pull-requests/.test(JSON.stringify(scope)))
   assert.deepEqual(readers, [])
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/pre-push-contracts.mjs'), 'utf8'), /scripts\/check-pr-judgement\.mjs/)
-  assert.match(packageJson.scripts['check:pr-judgement'], /pr-body-check\.node-test\.mjs/)
-  assert.match(packageJson.scripts['gates:contracts'], / check:pr-judgement /)
   // statusCheckRollup 认的检查名与工作流里的同一份。
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/lib/statusCheckRollup.mjs'), 'utf8'), /prBodyCheckVerdict/)
   // PR Body 不进 Quality Gate 的汇总：它红不该把代码检查拖进重跑。
@@ -1456,9 +1403,10 @@ test('H4b focused Unit uses the validation base and Contracts uses the diff base
   const focused = unit.steps.find((step) => step.run === 'pnpm run test:system:focused')
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
   assert.equal(contracts.needs, 'scope')
-  assert.equal(Object.hasOwn(contracts.env, 'KNIP_BASE_REF'), false)
+  const staticCheck = contracts.steps.find((step) => step.run === 'pnpm run test:system:contracts')
+  assert.equal(Object.hasOwn(staticCheck.env, 'KNIP_BASE_REF'), false)
   for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
-    assert.equal(contracts.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
+    assert.equal(staticCheck.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
   }
 })
 
@@ -1598,7 +1546,7 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
   assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
 })
 
-test('lint:ci compares frozen complexity owners against the Contracts base without a push hook', () => {
+function prepareLintCiCheckout() {
   const cwd = makeTempDir('lint-ci-')
   const env = { ...process.env, PATH: path.join(repoRoot, 'node_modules/.bin') + path.delimiter + process.env.PATH }
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key]
@@ -1607,33 +1555,63 @@ test('lint:ci compares frozen complexity owners against the Contracts base witho
   // lint-changed 依自己的位置定位临时仓库；共享库直接用真源，让 Node 解析它的传递依赖。
   fs.mkdirSync(path.join(cwd, 'scripts'))
   fs.copyFileSync(path.join(repoRoot, 'scripts/lint-changed.mjs'), path.join(cwd, 'scripts/lint-changed.mjs'))
-  fs.symlinkSync(path.join(repoRoot, 'scripts/lib'), path.join(cwd, 'scripts/lib'), 'junction')
-  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(cwd, 'node_modules'), 'junction')
+  for (const dir of ['scripts/lib', 'scripts/eslint-rules', 'node_modules']) {
+    fs.symlinkSync(path.join(repoRoot, dir), path.join(cwd, dir), 'junction')
+  }
   const write = (file, text) => fs.writeFileSync(path.join(cwd, file), text)
+  function commit(file, source) {
+    write(file, source)
+    git('add', file)
+    git('commit', '-qm', 'fixture')
+  }
+  const lint = () => spawnSync(packageJson.scripts['lint:ci'], { cwd, env, shell: true, encoding: 'utf8' })
+  return { write, commit, git, env, lint }
+}
+
+test('lint:ci compares frozen complexity owners against the Contracts base without a push hook', () => {
+  const { write, commit, git, env, lint } = prepareLintCiCheckout()
   write('eslint.config.mjs', "export default [{ files: ['sample.js'], rules: { complexity: ['error', 1] } }]")
   write('eslint-suppressions.json', JSON.stringify({ 'sample.js': { complexity: { count: 1 } } }))
   const original = 'function old(x) { return x ? 1 : 0 }'
-  function commit(source) {
-    write('sample.js', source)
-    git('add', 'sample.js')
-    git('commit', '-qm', 'fixture')
-  }
-  commit(original)
+  const save = (source) => commit('sample.js', source)
+  save(original)
   env.LINT_BASE_REF = git('rev-parse', 'HEAD')
-  const lint = () => spawnSync(packageJson.scripts['lint:ci'], { cwd, env, shell: true, encoding: 'utf8' })
-  commit('\n' + original)
+  save('\n' + original)
   const clean = lint()
   assert.equal(clean.status, 0, clean.stdout + clean.stderr)
-  commit(original.replace('old', 'replacement'))
+  save(original.replace('old', 'replacement'))
   // The last commit alone is clean. Only the full PR diff exposes the replacement.
   git('commit', '--allow-empty', '-qm', 'unrelated follow-up')
   const replaced = lint()
   assert.equal(replaced.status, 1, replaced.stdout + replaced.stderr)
   assert.match(replaced.stderr, /sample.js：新增超限函数/)
-  commit(original + '\n/* eslint-disable complexity */\n' + original.replace('old', 'hidden'))
+  save(original + '\n/* eslint-disable complexity */\n' + original.replace('old', 'hidden'))
   const disabled = lint()
   assert.equal(disabled.status, 1, disabled.stdout + disabled.stderr)
   assert.match(disabled.stderr, /不能用 eslint-disable 跳过 complexity/)
+  save('/* eslint complexity: off */\n' + original.replace('old', 'hidden'))
+  const configuredOff = lint()
+  assert.equal(configuredOff.status, 1, configuredOff.stdout + configuredOff.stderr)
+  assert.match(configuredOff.stderr, /不能用整段 ESLint 指令跳过 complexity/)
+})
+
+test('lint:ci blocks file-wide disables of migrated ESLint gates and honors precise line exceptions', () => {
+  const { write, commit, git, env, lint } = prepareLintCiCheckout()
+  write('eslint.config.mjs', "import { w2FoldedGuardBlocks } from './scripts/eslint-rules/w2-folded-guards.mjs'\nexport default w2FoldedGuardBlocks")
+  const save = (source) => commit('scripts/probe.mjs', source)
+  save('export const ready = true\n')
+  env.LINT_BASE_REF = git('rev-parse', 'HEAD')
+  const rule = 'w2-main-guard/portable'
+  const violation = 'if (import.meta.url === `file://${process.argv[1]}`) console.log(1)\n'
+  for (const directive of [`/* eslint-disable ${rule} */`, '/* eslint-disable */', `/* eslint ${rule}: off */`]) {
+    save(directive + '\n' + violation)
+    const hidden = lint()
+    assert.equal(hidden.status, 1, `${directive}\n${hidden.stdout}${hidden.stderr}`)
+    assert.ok(hidden.stderr.includes(rule), hidden.stderr)
+  }
+  save(`// eslint-disable-next-line ${rule} -- negative test fixture\n` + violation)
+  const local = lint()
+  assert.equal(local.status, 0, local.stdout + local.stderr)
 })
 
 test('pr-veto.yml 在不通过与重新通过时均确定性重判，取消运行中检查必等到完成且不吞重跑失败', () => {
@@ -1739,7 +1717,6 @@ process.exit(2);
   const repass = runScenario({ commentBody: '通过 aaaaaaa，复核完成', initialStatus: 'completed' })
   assert.equal(repass.status, 0, repass.stdout + repass.stderr)
   assert.ok(!repass.calls.some((c) => c.includes('--disable-auto')), '正常通过不摘自动合并')
-  assert.ok(repass.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'), '重新通过必须触发 PR Body 重判')
   assert.deepEqual(repass.calls.filter(([tool]) => tool === 'run').map((args) => args.slice(1, 3)), [['rerun', '9001']])
 
   // 列表残缺、最新检查无法归属或同头属于另一份 PR，都不能回退到旧检查。

@@ -45,10 +45,10 @@ async function pair(native = false) {
   const inspect = async () => (await inspectProjectsSyncBatch(a.settingsRoot, [id], { rootPathOf: () => da }))[id]!;
   const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
   vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
-  registerWorkspaceSyncIpc({ readProject: () => readWorkspaceProject(id, a) });
+  registerWorkspaceSyncIpc();
   const invoke = (name: string, payload: unknown) =>
     handle.mock.calls.find(([channel]) => channel === "nomi:workspace:sync-" + name)![1]({} as IpcMainInvokeEvent, payload);
-  const open = (conflictId: string) => invoke("open-conflict", { projectId: id, conflictId }) as Promise<{ id: string }>;
+  const open = (conflictId: string) => invoke("open-conflict", { projectId: id, conflictId }) as Promise<{ id: string; omitted?: number }>;
   return { a, b, da, db, id, file, sync, inspect, open, adopt: () => invoke("inspect", { projectId: id, adopt: true }) };
 }
 
@@ -406,7 +406,7 @@ it("retains the unseen bytes before saving, survives backup rotation and reopens
   expect(readAssetSidecarMeta(path.join(restored.lastKnownRootPath!, media))).toEqual({ width: 640 });
   expect(fs.readFileSync(path.join(restored.lastKnownRootPath!, media), "utf8")).toBe("own media");
   await saveWorkspaceProject(other, { kind: "content", baseRevision: restored.revision, payload: { shots: [7] } }, a);
-  expect(await open(key)).toEqual({ id: other });
+  expect(await open(key)).toMatchObject({ id: other });
   expect((await inspect()).syncConflictIds).toEqual([key]);
   expect(readWorkspaceProject(other, a)?.payload).toEqual({ shots: [7] });
   expect(readWorkspaceProject(id, a)?.payload).toEqual({ shots: [6] });
@@ -462,4 +462,48 @@ it("accepts a locally prepared save, but cannot overwrite an unseen version if p
   fs.mkdirSync(workspaceProjectOriginalFile(da, "sync", hash(bytes)));
   await expect(saveWorkspaceProject(id, { kind: "content", baseRevision: manifestRevision(bytes), payload: { shots: ["not published"] } }, a)).rejects.toThrow();
   expect(fs.readFileSync(file)).toEqual(bytes);
+});
+
+// 冲突原件另立副本走的是「另存一份」同一段拷贝；这两条只经修之前就有的入口。
+async function conflictWithAssets() {
+  const world = await pair();
+  const { a, b, da, db, id, sync, open } = world;
+  fs.mkdirSync(path.dirname(path.join(da, mediaPath)), { recursive: true });
+  fs.writeFileSync(path.join(da, mediaPath), "used asset");
+  fs.writeFileSync(path.join(da, "assets/imported/not-used-yet.png"), "unused asset");
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: 0, payload: framedStory(id, "B", 1.75) }, b);
+  await legacyDraftEdit(db, "B-old");
+  const remote = fs.readFileSync(workspaceProjectFile(db));
+  await sync();
+  await saveWorkspaceProject(id, { kind: "content", baseRevision: manifestRevision(remote), payload: framedStory(id, "A", 1.25) }, a);
+  return { ...world, openCopy: () => open(hash(remote)) };
+}
+
+it("leaves no half-written folder behind when making the copy fails, and does not touch the original", async () => {
+  const { a, file, openCopy } = await conflictWithAssets();
+  const folders = fs.readdirSync(a.defaultProjectsRoot);
+  const original = fs.readFileSync(file);
+  vi.spyOn(fs.promises, "copyFile").mockRejectedValue(Object.assign(new Error("disk full"), { code: "ENOSPC" }));
+  await expect(openCopy()).rejects.toThrow("disk full");
+  expect(fs.readdirSync(a.defaultProjectsRoot)).toEqual(folders);
+  expect(fs.readFileSync(file)).toEqual(original);
+});
+
+it("carries the whole asset library into the copy, including what the canvas does not use yet", async () => {
+  const { a, openCopy } = await conflictWithAssets();
+  const other = await openCopy();
+  const root = (await readWorkspaceProjectAsync(other.id, a))!.lastKnownRootPath!;
+  expect(fs.readdirSync(path.join(root, "assets/imported"))).toEqual(expect.arrayContaining(["aspect-probe.png", "not-used-yet.png"]));
+});
+
+it("says how many assets did not fit when the disk only holds what the conflict copy uses", async () => {
+  const { a, da, openCopy } = await conflictWithAssets();
+  fs.writeFileSync(path.join(da, "assets/imported/not-used-yet.png"), Buffer.alloc(1_000_000));
+  const disk = await fs.promises.statfs(da);
+  vi.spyOn(fs.promises, "statfs").mockResolvedValue({ ...disk, bsize: 1, bavail: 500_000 });
+  const other = await openCopy();
+  expect(other).toMatchObject({ omitted: 1 });
+  const root = (await readWorkspaceProjectAsync(other.id, a))!.lastKnownRootPath!;
+  expect(fs.existsSync(path.join(root, mediaPath))).toBe(true);
+  expect(fs.existsSync(path.join(root, "assets/imported/not-used-yet.png"))).toBe(false);
 });

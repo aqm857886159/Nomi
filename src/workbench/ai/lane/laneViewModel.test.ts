@@ -68,6 +68,9 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
   return { lane: 'main', parts, running: false, usage: usageOf(), thinking: THINKING, queues: [], ...overrides }
 }
 
+/** 转录里读回来的回执：盘上的旧数据，不经造句处。 */
+const stored = (action: object): LaneToolNextAction => action as LaneToolNextAction
+
 describe('laneViewModel', () => {
   it('only the host receipt can distinguish an explicit stop from an interrupted or old result', () => {
     const cancelled = { code: 'capability_cancelled' }
@@ -154,7 +157,7 @@ describe('laneViewModel', () => {
     }
     expect(summaryOf({})).toBeUndefined()
     for (const [undone, summary] of [['canvas', 'agentResident.toolUndoCanvasSummary'], ['timeline', 'agentResident.toolUndoTimelineSummary'], ['version', 'agentResident.toolUndoVersionSummary']] as const) {
-      expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: { kind: 'none', userSees: 'Back.', undone } } })).toBe(summary)
+      expect(summaryOf({ status: 'completed', text: 'ok', meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'Back.', undone }) } })).toBe(summary)
     }
   })
 
@@ -329,7 +332,7 @@ describe('laneViewModel', () => {
       toolRow({
         toolCallId: 'c1', toolName: 'write_script', args: { where: 'end' }, status: 'completed',
         text: `Applied append to the document. New revision 1.\nUser sees: ${userSees} (changeId=timeline:v1:undo-1)`,
-        meta: { nextAction: { kind: 'none', userSees, changeId: 'timeline:v1:undo-1' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees, changeId: 'timeline:v1:undo-1' }) },
       }),
       toolRow({
         toolCallId: 'c2', toolName: 'read_script', status: 'completed',
@@ -349,15 +352,15 @@ describe('laneViewModel', () => {
       toolRow({
         toolCallId: 'g1', toolName: 'generate', status: 'completed',
         text: 'Generating.\nUser sees: the shots are generating (operationId=op-7)',
-        meta: { nextAction: { kind: 'none', userSees: 'the shots are generating', operationId: 'op-7' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'the shots are generating', operationId: 'op-7' }) },
       }),
       toolRow({
         toolCallId: 'g2', toolName: 'generate', status: 'failed', text: 'failed',
-        meta: { nextAction: { kind: 'none', userSees: 'x', operationId: 'op-8' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'x', operationId: 'op-8' }) },
       }),
       toolRow({
         toolCallId: 'd1', toolName: 'add_shots', status: 'completed', text: 'Drafted.',
-        meta: { nextAction: { kind: 'none', userSees: 'drafted', operationId: 'op-9' } },
+        meta: { nextAction: stored({ kind: 'none', outcome: 'done', userSees: 'drafted', operationId: 'op-9' }) },
       }),
     ]), labels)
     const receipts = model.items.flatMap((item) => (item.kind === 'tool' ? [item.receipt] : []))
@@ -398,7 +401,7 @@ describe('laneViewModel', () => {
       expect(receipt.failure).toBeUndefined()
     })
 
-    const legacy = { kind: 'job_running', jobId: 'op-legacy', userSees: 'Started.' } as const
+    const legacy = stored({ kind: 'job_running', outcome: 'started', jobId: 'op-legacy', userSees: 'Started.' })
 
     it('旧版全自动或整卡批准的 generate 只留下 jobId，也能找到这一次出价', () => {
       expect(reopenedReceipt('generate', false, legacy).generation).toEqual({ operationId: 'op-legacy' })
@@ -587,6 +590,21 @@ describe('laneViewModel', () => {
     expect(answered.kind === 'tool' && answered.receipt.answered).toBe(true)
     expect(answered.kind === 'tool' && answered.receipt.label).toBe(labels.answered)
     expect(answered.kind === 'tool' && answered.receipt.summary).toBe('镜 2 · 推门')
+  })
+
+  it('他在输入框里打字答的：这一行只说「已回答」，不写成「已拒绝」；他的话在下面那条消息里', () => {
+    next = 0
+    const model = laneViewModel(projection([
+      toolRow({
+        toolCallId: 'c1', toolName: 'ask_user',
+        args: { questions: [{ question: '要删哪一个？' }] },
+        status: 'completed', text: 'He typed his answer instead of using the card. It is the next message.',
+      }),
+      part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
+        data: { toolCallId: 'c1', toolName: 'ask_user', decision: 'answered' } }),
+    ]), labels)
+    expect(model.items[0]).toMatchObject({ kind: 'tool', receipt: { answered: true, label: labels.answered } })
+    expect(JSON.stringify(model.items[0])).not.toContain('next message')
   })
 
   it('does not turn a host note into a second bubble saying the same thing twice', () => {
@@ -876,5 +894,38 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     // 这个码已经删了；老转录信封里还带着它，面板说通用的那句本地话，不把码印给创作者。
     expect(laneToolFailureSummary((key) => key, { code: 'surface_authority_denied', recoveryAction: 'feedback' }))
       .toBe('agentToolFailure.unknown')
+  })
+})
+
+describe('这一轮有图型号没看到', () => {
+  const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
+  const reply = (extra: Record<string, unknown>) => ({ role: 'assistant', api: 'openai-completions', provider: 'f', model: 'f', usage,
+    content: [{ type: 'text', text: '好' }], stopReason: 'stop', timestamp: 1, ...extra })
+  const said = { role: 'user', content: '看看', timestamp: 1 }
+  const view = (...messages: unknown[]) => laneViewModel(projectLaneSnapshot({
+    lane: 'main', tipId: 'tip', operation: null, queues: [], faulted: false,
+    configuration: { model: { provider: 'f', modelId: 'f' }, thinkingLevel: 'off', activeToolNames: [] },
+    stats: { messageCount: messages.length, usage },
+    transcript: messages.map((message, seq) => ({ type: 'message', id: String(seq), parentId: null, seq, timestamp: seq, message })),
+  } as never, { pricing: 'unpriced', supportedThinkingLevels: ['off'] }), labels).items
+    .flatMap((item) => item.kind === 'assistant' ? [item.picturesUnseen] : [])
+
+  it('服务商退了图：写在那一轮的回答上，别的轮没有', () => {
+    const refused = reply({ diagnostics: [{ type: 'nomi.pictures-refused', timestamp: 1 }] })
+    expect(view(said, refused, said, reply({}))).toEqual(['refused', undefined])
+  })
+
+  it('退图记在先调工具的那一步上：仍只写一次，写在这一轮最后那句回答上', () => {
+    const called = reply({ content: [{ type: 'toolCall', id: 'r1', name: 'canvas_read', arguments: {} }], stopReason: 'toolUse',
+      diagnostics: [{ type: 'nomi.pictures-refused', timestamp: 1 }] })
+    const result = { role: 'toolResult', toolCallId: 'r1', toolName: 'canvas_read', isError: false, timestamp: 1, content: [{ type: 'text', text: 'ok' }] }
+    expect(view(said, called, result, reply({}))).toEqual(['refused'])
+  })
+
+  it('读了图而型号看不了：同样写在那一轮的回答上', () => {
+    const called = reply({ content: [{ type: 'toolCall', id: 'r1', name: 'read', arguments: { path: 'a.png' } }], stopReason: 'toolUse' })
+    const result = { role: 'toolResult', toolCallId: 'r1', toolName: 'read', isError: false, timestamp: 1,
+      content: [{ type: 'text', text: 'Read image file [image/png]' }], details: { imageUnsupportedByModel: 'blind' } }
+    expect(view(said, called, result, reply({}))).toEqual(['unsupported'])
   })
 })

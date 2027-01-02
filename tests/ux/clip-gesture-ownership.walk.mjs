@@ -14,6 +14,7 @@ import { findCanvasBlankPoint, panCanvasUntilInside, readCanvasViewport, waitFor
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasSetZoomPercent } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { allOf } from './_assert.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const ZOOMS = (process.env.CLIP_GESTURE_ZOOMS ?? '50,100,150').split(',').map(Number)
@@ -352,7 +353,7 @@ async function runZoom(zoomPercent) {
       const lane = node.getByTestId('clip-node-media-lane')
       const laneBox = await box(lane)
       const scrollBox = await box(node.getByTestId('clip-node-axis-content').locator('..'))
-      const clipBoxes = await Promise.all((await lane.getByTestId('clip-node-clip').all()).map(box))
+      const clipBoxes = await Promise.all((await allOf(lane.getByTestId('clip-node-clip'), 3)).map(box))
       const { x: bx, y: by } = blankLanePoint(laneBox, scrollBox, clipBoxes)
       const ph0 = center(await box(playhead)).x
       await win.mouse.move(bx, by)

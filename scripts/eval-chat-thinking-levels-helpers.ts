@@ -327,7 +327,7 @@ export function resolveCellUsageAndCost(params: {
 }
 
 export function parseArgs(argv: readonly string[]) {
-  let tier: ProbeTier | undefined;
+  let tier: ProbeTier = 'single'; // 不带 --mock 就是付费档，只有付费入口接得住
   let maxBudgetUsd = DEFAULT_MAX_BUDGET_USD;
   let maxOutputTokens = DEFAULT_MAX_OUTPUT_TOKENS;
   let modelKeys: UpstreamTextModelKey[] | undefined;
@@ -337,10 +337,6 @@ export function parseArgs(argv: readonly string[]) {
     const arg = argv[i];
     if (arg === '--mock') {
       tier = 'mock';
-    } else if (arg === '--tier') {
-      const next = argv[++i];
-      if (next === 'single') tier = 'single';
-      else throw new Error('Invalid --tier value (expected "single")');
     } else if (arg === '--max-budget-usd') {
       const next = argv[++i];
       if (next === undefined) throw new Error('Missing value for --max-budget-usd (expected positive number)');
@@ -372,11 +368,10 @@ export function parseArgs(argv: readonly string[]) {
       outPath = next;
     } else {
       throw new Error(
-        'Unsupported CLI argument (allowed: --mock, --tier single, --max-budget-usd, --max-output-tokens, --models, --out)',
+        'Unsupported CLI argument (allowed: --mock, --max-budget-usd, --max-output-tokens, --models, --out)',
       );
     }
   }
-  if (!tier) throw new Error('Specify --mock (free rehearsal) or --tier single (paid live run)');
   return { tier, maxBudgetUsd, maxOutputTokens, modelKeys, outPath };
 }
 

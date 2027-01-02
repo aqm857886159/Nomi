@@ -59,6 +59,7 @@ import {
 import {
   HAPPYHORSE_1_1,
   GROK_IMAGINE_1_5,
+  MAGI_25,
   MAGI_2,
   GROK_IMAGINE_VIDEO_1_5_OFFICIAL,
   PIXVERSE_V6,
@@ -93,6 +94,7 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
   OMNI_FLASH_EXT,
   // ── 2026-11-07 最新代补齐（各自照 docs.apimart.ai 当日官方页对账）──
   KLING_V4,
+  MAGI_25,
   MAGI_2,
   KLING_V4_FLASH,
   KLING_V4_5_PREVIEW,

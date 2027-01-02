@@ -10,7 +10,7 @@ import { findCanvasBlankPoint } from './_canvasHit.mjs'
 import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
+import { expectAbsent, proveProbe, waitForVisualQuiescence, checkEvery } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
 /** Real clicks on all three single-card surfaces; the shared submitter alone owns deduplication. */
@@ -79,8 +79,7 @@ export async function singleActionsLockExitJourney(input) {
     const afterSelectionBlank = await findCanvasBlankPoint(page); assert.ok(afterSelectionBlank); await page.mouse.click(afterSelectionBlank.x, afterSelectionBlank.y)
     await generateGroup()
     await expect(dialog).toBeVisible()
-    await expect(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')).toHaveCount(5)
-    for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
+    await checkEvery(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]'), 5)
     assert.equal(await dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]:checked').count(), 5)
     const cancelledAt = proxy.records.length
     await shot('canvas-batch-cancel')
@@ -89,8 +88,7 @@ export async function singleActionsLockExitJourney(input) {
     report.checks.batchCancel = true
     await generateGroup()
     await expect(dialog).toBeVisible()
-    await expect(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')).toHaveCount(5)
-    for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
+    await checkEvery(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]'), 5)
     proxy.rateLimitNextImages(4, { after: 1 })
     await confirm()
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'error').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(4)
@@ -123,8 +121,7 @@ export async function singleActionsLockExitJourney(input) {
     await page.evaluate(() => window.__nomiSetBatchConcurrency(1)); fixture.holdTasks(true)
     await generateGroup()
     await expect(dialog).toBeVisible()
-    await expect(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')).toHaveCount(5)
-    for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
+    await checkEvery(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]'), 5)
     report.queuedSelected = await dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]:checked').count()
     assert.equal(report.queuedSelected, 5, 'The queued wave must include all five selected rows')
     const queuedStart = proxy.records.length

@@ -30,6 +30,7 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { IconChevronRight, IconX } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import type { InterventionData, V4InterventionKind, V4PagerState } from './agentPanelV4Types'
+import { textEntryKey } from '../../../design/textEntry'
 
 // 这个文件**不定义任何按钮长相**。卡上的按钮一律是现役组件：
 // 主动作 = `WorkbenchButton variant="primary" size="sm"`、次动作 = `WorkbenchButton size="sm"`、
@@ -356,7 +357,7 @@ function V4SlotInput({ value, placeholder, control, onChange }: {
       value={value}
       onChange={(event) => onChange(event.target.value)}
       // 回车不提交，也不漏给外层（外层会当成「发出去」，把草稿误发）。
-      onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault() }}
+      onKeyDown={(event) => { if (textEntryKey(event) === 'submit') event.preventDefault() }}
       placeholder={placeholder}
       aria-label={placeholder}
       data-v4-control={control}

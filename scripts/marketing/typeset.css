@@ -1,0 +1,18 @@
+/* 标题、短说明和表格的断行、表格在手机上的排法：主站和教程站共用这一份。断点和列名由 typeset.mjs 写进页面。 */
+:is(h1, h2, h3, h4, th, td), p:is(.lede, .body, .section-intro):lang(zh) { word-break: keep-all; overflow-wrap: break-word; }
+.turn { display: inline-block; } /* 说明、标题里的一截（shell.mjs 的 renderTurns、titleTurns）：放得下就不拆 */
+.short-lead tr > :first-child { white-space: nowrap; }
+.short-lead:not(.row-cards) td + td { overflow-wrap: anywhere; } /* 第一列不让位，长长的代号在自己格里断 */
+@media (max-width: 760px) {
+  .table-wrap:has(> .row-cards) { overflow: visible; border: 0; background: none; }
+  .row-cards, .row-cards :is(tbody, th, td) { display: block; width: auto; }
+  .row-cards :is(tr, th, td) { margin: 0; }
+  .row-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .row-cards tbody { display: grid; gap: var(--space-3); }
+  .row-cards tbody tr { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
+  .row-cards tbody :is(th, td) { min-width: 0; padding: 0; border: 0; }
+  .row-cards tbody tr > :first-child { font: var(--type-body-strong); color: var(--fg-primary); white-space: normal; }
+  .row-cards tbody td[data-label] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); column-gap: var(--space-3); color: var(--fg-primary); }
+  .row-cards td[data-label]::before { content: attr(data-label); word-break: normal; color: var(--fg-secondary); }
+  .row-cards td:empty { display: none; }
+}

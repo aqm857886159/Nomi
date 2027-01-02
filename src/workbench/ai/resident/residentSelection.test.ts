@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { DocumentAnchorRef } from '../../../../electron/shared/capabilityTargeting'
 import { formatAgentContextSnapshot } from '../../../../electron/shared/agentContextSnapshot'
+import i18n from '../../../i18n'
 import { useWorkbenchStore } from '../../workbenchStore'
 import {
   residentSelectionInput,
@@ -99,13 +100,15 @@ describe('助手这一轮的选区只算一遍：目标、快照、芯片是同�
     expect(resolve('preview', sources({ selectedText: 'ghost' })).timelineClipIds).toEqual([])
   })
 
-  it('D3：名字是空白——芯片和快照都回落成 ID，不出现空白芯片', () => {
+  it('D3：空片段保留原有 ID，空白卡的芯片和快照同名', () => {
     const src = sources({ tracks: [media('a', '   ')], textClips: [text('t', '  ')], selectedClips: ['a'], selectedText: 't' })
     const selection = resolve('preview', src)
     expect(selection.snapshot.handles.filter((h) => h.kind === 'timelineClip').map((h) => h.display.title)).toEqual(['a', 't'])
     expect(chipMembers('preview', src).timelineMembers.map((m) => m.title)).toEqual(['a', 't'])
-    const canvas = sources({ nodes: [{ id: 'n1', title: '\t' }], selectedNodes: ['n1'] })
-    expect(resolve('generation', canvas).canvasMembers).toEqual([{ id: 'n1', title: 'n1' }])
+    const canvas = sources({ nodes: [{ id: 'n1', title: '\t' }, { id: 'n2', title: '图片' }], selectedNodes: ['n1', 'n2'] })
+    const names = [i18n.t('agentPanelV4.canvasBlankCard'), '图片']
+    expect(chipMembers('generation', canvas).canvasMembers.map(member => member.title)).toEqual(names)
+    expect(resolve('generation', canvas).snapshot.handles.filter(h => h.kind === 'canvasNode').map(h => h.display.title)).toEqual(names)
   })
 
   it('真实工作台里点选字幕：和上面同一份结果（选中状态来自真 store）', () => {

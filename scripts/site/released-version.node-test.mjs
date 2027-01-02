@@ -7,8 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { loadReleaseEntries, readCommittedReleaseDates } from '../marketing/changelog-page.mjs'
-import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
-import { REBUILD_SCRIPTS, buildCloudflareBuildEnv, compareBuildSnapshots, evaluateShallowMarketingStatus, shouldVerifyRebuild, snapshotGeneratedMarketing } from './check-shallow-site-build.mjs'
+import { REQUIRED_BUILT_FILES } from './check-built-files.mjs'
 import { refreshSiteReleases } from './refresh-releases.mjs'
 import { isReleasedForSite, latestStableVersion, readSiteRelease } from './released-version.mjs'
 
@@ -61,7 +60,7 @@ test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_R
   assert.equal(dates.get('v0.25.0'), '2026-12-11')
   assert.ok(dates.size >= 69)
   const officialReleaseCount = fs.readdirSync(path.join(root, 'docs/release-notes'))
-    .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name)).length
+    .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name) && isReleasedForSite(name.replace(/\.md$/, ''), release.releasedVersion)).length
   assert.ok(officialReleaseCount >= 37)
   const entries = loadReleaseEntries()
   assert.equal(entries.length, officialReleaseCount)
@@ -95,9 +94,10 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   fs.mkdirSync(path.dirname(dataFile), { recursive: true })
   fs.writeFileSync(dataFile, JSON.stringify({ schemaVersion: 1, models: [] }))
   // 独立工作目录 + 新进程，真实读取各自的 package.json、标签和已提交数据，避免模块缓存掩盖主干变更。
-  for (const file of ['marketing/content/prices', 'scripts/marketing', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'src/i18n/locales/agentPanelV4.ts', 'electron/catalog/priceSnapshot.json']) {
+  for (const file of ['marketing/content/prices', 'marketing/content/site-films.json', 'marketing/content/watch-nudge-over-shots.json', 'scripts/marketing', 'scripts/lib/siteStyleRules.mjs', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'scripts/_test-temp.mjs', 'marketing-docs/package.json', 'src/i18n/locales/agentPanelV4.ts', 'electron/catalog/priceSnapshot.json']) {
     fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true })
   }
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(cwd, 'node_modules'), 'junction') // Inter、Fraunces 的版本号
   const render = () => execFileSync(process.execPath, ['--input-type=module', '-e', `
     import { shared } from './scripts/marketing/content.mjs'
     import { renderQuickstart } from './scripts/marketing/template.mjs'
@@ -195,32 +195,7 @@ test('导出脚本按函数参数注入版本：director-3dbox 0.23.1 不导出�
   assert.equal(cliNames.includes('director-3dbox'), true, '构建路径必须忽略 NOMI_SITE_RELEASED_VERSION，只认已提交 site-data.json')
 })
 
-test('浅克隆部署不能放过已跟踪的 Pagefind 修改，触发范围保持不变', () => {
-  assert.deepEqual(evaluateShallowMarketingStatus({ statusLines: [] }), { ok: true, unexpected: [] })
-  const statusLines = [
-    ' D marketing/skills/director-3dbox.html',
-    ' M marketing/changelog.html',
-    ' M marketing/pagefind/pagefind-entry.json',
-  ]
-  assert.deepEqual(evaluateShallowMarketingStatus({ statusLines }), { ok: false, unexpected: statusLines })
-
-  for (const hit of [
-    'marketing/index.html',
-    'marketing-docs/src/content/docs/docs/index.mdx',
-    'scripts/site/export-site-data.mts',
-    'scripts/marketing/changelog-page.mjs',
-    'scripts/build-marketing-site.mjs',
-    'skills/director-3dbox/SKILL.md',
-    'docs/release-notes/v0.25.0.md',
-    'electron/catalog/seedBuiltins.ts',
-    '.github/workflows/site-data-sync.yml',
-  ]) {
-    assert.equal(shouldRunSiteDeployRebuild([hit]), true, `${hit} 必须触发浅克隆官网重建门岗`)
-  }
-  for (const miss of ['src/workbench/timeline/TimelinePanel.tsx', 'docs/lessons/foo.md', 'README.md']) {
-    assert.equal(shouldRunSiteDeployRebuild([miss]), false, `${miss} 无关改动不该白跑官网重建`)
-  }
-
+test('每周官网同步先拉标签、刷新版本，再生成页面', () => {
   const syncWorkflow = fs.readFileSync(path.join(root, '.github/workflows/site-data-sync.yml'), 'utf8')
   const fetchIdx = syncWorkflow.indexOf('git fetch --tags')
   const refreshIdx = syncWorkflow.indexOf('pnpm run site:refresh-releases')
@@ -228,41 +203,13 @@ test('浅克隆部署不能放过已跟踪的 Pagefind 修改，触发范围保�
   assert.ok(fetchIdx >= 0 && refreshIdx > fetchIdx && buildIdx > refreshIdx, 'site-data-sync 必须在拉取标签后先跑 site:refresh-releases 再跑 build:site')
 })
 
-test('模拟部署门岗的构建环境是显式白名单：不带 CI 变量，带 Cloudflare 默认变量，父进程的 ROOT_CAUSE_BASE_REF 传不进去', () => {
-  const env = buildCloudflareBuildEnv({
-    PATH: '/usr/bin',
-    HOME: '/home/x',
-    ROOT_CAUSE_BASE_REF: 'deadbeef',
-    VOCAB_BASE_REF: 'abc',
-    GITHUB_ACTIONS: 'true',
-    GITHUB_EVENT_NAME: 'pull_request',
-    NOMI_SITE_RELEASED_VERSION: '9.9.9',
-  })
-  assert.equal(env.ROOT_CAUSE_BASE_REF, undefined)
-  assert.equal(env.VOCAB_BASE_REF, undefined)
-  assert.equal(env.NOMI_SITE_RELEASED_VERSION, undefined)
-  assert.deepEqual(Object.keys(env).filter((key) => key.startsWith('GITHUB_')), [])
-  assert.equal(env.WORKERS_CI, '1')
-  assert.equal(env.CI, 'true')
-  assert.equal(env.PATH, '/usr/bin')
-  assert.equal(env.NOMI_SITE_QR_STATE, 'committed') // 检查路径不读墙上时间
-})
-
-test('本地不复建，只有 CI 和显式发布检查才复建', () => {
-  assert.equal(shouldVerifyRebuild({}, []), false)
-  assert.equal(shouldVerifyRebuild({ GITHUB_ACTIONS: 'false' }, ['--if-needed']), false)
-  assert.equal(shouldVerifyRebuild({ GITHUB_ACTIONS: 'true' }, ['--if-needed']), true)
-  assert.equal(shouldVerifyRebuild({ WORKERS_CI: '1' }, []), true)
-  assert.equal(shouldVerifyRebuild({}, ['--verify-rebuild']), true)
-})
-
-test('Wrangler 上传前检查这次的成品，开发和生成类型无需先建站', async (t) => {
+test('Wrangler 上传前检查这次的成品，开发和生成类型无需先建站', (t) => {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'wrangler.json'), 'utf8'))
   const command = config.build?.command?.split(' ')
-  assert.deepEqual(command, ['node', 'scripts/site/check-shallow-site-build.mjs', '--wrangler'])
+  assert.deepEqual(command, ['node', 'scripts/site/check-built-files.mjs'])
   const cwd = makeTempDir('site-deploy-')
   t.after(() => cleanupTestTemp(cwd))
-  const run = (action, env = {}) => spawnSync(process.execPath, [path.join(root, command[1]), command[2]], {
+  const run = (action, env = {}) => spawnSync(process.execPath, [path.join(root, command[1])], {
     cwd, encoding: 'utf8', env: { ...process.env, WRANGLER_COMMAND: action, ...env },
   })
   // 干净检出的 marketing/ 里已有静态输入，不能只检查目录存在。
@@ -275,7 +222,6 @@ test('Wrangler 上传前检查这次的成品，开发和生成类型无需先�
     assert.equal(result.status, 1, action)
     assert.match(result.stderr, /marketing\/index\.html/)
   }
-  const { REQUIRED_BUILT_FILES } = await import('./check-shallow-site-build.mjs')
   for (const rel of REQUIRED_BUILT_FILES) {
     const target = path.join(cwd, rel)
     fs.mkdirSync(path.dirname(target), { recursive: true })
@@ -296,73 +242,4 @@ test('Wrangler 上传前检查这次的成品，开发和生成类型无需先�
   assert.equal(partial.status, 1)
   assert.match(partial.stderr, /marketing\/en\/index\.html/)
   assert.match(partial.stderr, /marketing\/sitemap\.xml/)
-})
-
-test('发布模拟保留页面逐份校验，教程、页面和站点地图各执行两遍', () => {
-  const build = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['build:site']
-  const steps = build.split('&&').map((step) => step.trim().replace(/^node\s+/, ''))
-  const renders = [...steps, ...REBUILD_SCRIPTS].filter((step) => step.startsWith('scripts/build-marketing-'))
-  assert.deepEqual(renders.filter((step) => step.startsWith('scripts/build-marketing-site.mjs')), [
-    'scripts/build-marketing-site.mjs',
-    'scripts/build-marketing-site.mjs --check',
-  ])
-  for (const script of ['scripts/build-marketing-docs.mjs', 'scripts/build-marketing-sitemap.mjs']) {
-    assert.equal(renders.filter((step) => step === script).length, 2, script)
-  }
-})
-
-test('教程构建快照识别脚本或样式丢失、索引及二进制逐字节漂移', () => {
-  const repo = makeTempDir('docs-bundle-')
-  try {
-    const put = (file, content) => {
-      const target = path.join(repo, 'marketing', file)
-      fs.mkdirSync(path.dirname(target), { recursive: true })
-      fs.writeFileSync(target, content)
-    }
-    put('_astro/Search.a.js', 'import("./ui-core.a.js")')
-    put('_astro/ui-core.a.js', 'export default 1')
-    put('_astro/common.a.css', 'body{}')
-    put('pagefind/wasm.unknown.pagefind', Buffer.from([0x80]))
-    put('pagefind/index/zh-cn_a.pf_index', Buffer.from([0xfe]))
-    put('pagefind/fragment/en_b.pf_fragment', 'first')
-    const first = snapshotGeneratedMarketing(repo)
-    fs.unlinkSync(path.join(repo, 'marketing/_astro/ui-core.a.js'))
-    put('_astro/common.a.css', 'body{color:red}')
-    put('pagefind/wasm.unknown.pagefind', Buffer.from([0x81]))
-    put('pagefind/index/zh-cn_a.pf_index', Buffer.from([0xff]))
-    put('pagefind/fragment/en_b.pf_fragment', 'second')
-    const { diffs } = compareBuildSnapshots(first, snapshotGeneratedMarketing(repo))
-    assert.deepEqual(diffs.map((diff) => diff.split(' ')[1]), [
-      'marketing/_astro/common.a.css',
-      'marketing/_astro/ui-core.a.js',
-      'marketing/pagefind/fragment/en_b.pf_fragment',
-      'marketing/pagefind/index/zh-cn_a.pf_index',
-      'marketing/pagefind/wasm.unknown.pagefind',
-    ])
-  } finally {
-    cleanupTestTemp(repo)
-  }
-})
-
-test('浅克隆两次构建快照比对：逐字相同与 JSON 等价放行，内容漂移或漏文件判红', () => {
-  const snapA = new Map([
-    ['marketing/index.html', { kind: 'sha256', digest: 'aaa' }],
-    ['marketing/sitemap.xml', { kind: 'sha256', digest: 'bbb' }],
-    ['marketing/pagefind/pagefind-entry.json', { kind: 'json', raw: '{"a":1,"b":2}' }],
-  ])
-  const snapB = new Map([
-    ['marketing/index.html', { kind: 'sha256', digest: 'aaa' }],
-    ['marketing/sitemap.xml', { kind: 'sha256', digest: 'bbb' }],
-    ['marketing/pagefind/pagefind-entry.json', { kind: 'json', raw: '{"b":2,"a":1}' }],
-  ])
-  assert.deepEqual(compareBuildSnapshots(snapA, snapB), { ok: true, diffs: [] })
-
-  const drifted = new Map(snapA)
-  drifted.set('marketing/sitemap.xml', { kind: 'sha256', digest: 'CHANGED' })
-  assert.equal(compareBuildSnapshots(snapA, drifted).ok, false)
-  assert.match(compareBuildSnapshots(snapA, drifted).diffs[0], /sitemap\.xml/)
-
-  const missing = new Map(snapA)
-  missing.delete('marketing/index.html')
-  assert.equal(compareBuildSnapshots(snapA, missing).ok, false)
 })

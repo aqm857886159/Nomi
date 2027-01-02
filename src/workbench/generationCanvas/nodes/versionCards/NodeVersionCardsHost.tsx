@@ -1,3 +1,4 @@
+import { useGenerationNodeActivity } from '../../components/canvasProductionScope'
 import { canvasLayerMayHandleInput, canvasWindowInput } from '../../../shortcutSurface'
 import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
 // 版本卡片接进节点（V2）：图片右上角的数字角标入口（10-07） + 原地铺开的宫格 + 悬停条的三个动作 + 预览。
@@ -91,7 +92,7 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
   const [preview, setPreview] = React.useState<VersionCardEntry | null>(null)
   const anchorRef = React.useRef<HTMLSpanElement | null>(null)
   const altHeld = useAltHeld(expanded && !readOnly)
-  const pending = node.status === 'queued' || node.status === 'running'
+  const { busy: pending } = useGenerationNodeActivity(node)
   const primaryIdentity = node.result ? resultIdentity(node.result) : ''
 
   const items = React.useMemo(
@@ -238,7 +239,7 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
           onDelete={(entry) => { void remove(entry) }}
           onShowAll={() => setShowAll(true)}
           onCopyDragStart={(event, entry) => {
-            beginCanvasResultCopyDrag(event.nativeEvent, { sourceNodeId: node.id, resultIdentity: entry.identity, url: entry.url })
+            beginCanvasResultCopyDrag(event, node.id, entry)
           }}
         />
       ) : null}

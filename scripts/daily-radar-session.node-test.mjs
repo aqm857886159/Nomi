@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { RADARS, cacheSummary, communityQrLinesOrWhy, competitiveRadarLine, fetchNightlyWalk, fetchRadars, latestCompetitiveReportDate, nightlyWalkLine, radarStateFile, readState, runSession, sessionReport, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { RADARS, cacheSummary, communityQrLinesOrWhy, fetchNightlyWalk, fetchRadars, nightlyWalkLine, radarStateFile, readState, runSession, sessionReport, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
 import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { writeInbox } from './lib/intake-radar/inbox.mjs'
@@ -72,73 +72,6 @@ describe('官网群码提醒', () => {
     assert.doesNotMatch(quiet.text, /官网群码/)
     const due = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: () => ['群码将在 X 过期'] })
     assert.match(due.text, /【官网群码】群码将在 X 过期/)
-  })
-})
-
-describe('已过期欠账：每次开场现读本检出，不进每日缓存', () => {
-  const radar = (root, state) => runDailyRadar({
-    root, state, now: NOW, run: okRun(), hasSkill: allSkills,
-    fetchNightly: () => ({ ok: true, text: '夜跑摘要' }), qrLines: () => [],
-  })
-  function fixture(t) {
-    const root = tmp('nomi-radar-debts-')
-    const previous = process.env.DATED_DEBT_TODAY
-    process.env.DATED_DEBT_TODAY = '2026-12-16'
-    t.after(() => {
-      cleanup(root)
-      if (previous === undefined) delete process.env.DATED_DEBT_TODAY
-      else process.env.DATED_DEBT_TODAY = previous
-    })
-    const write = (name, data) => {
-      const file = path.join(root, name)
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
-    }
-    const registry = 'docs/engineering/framework-boundaries.json'
-    const baseline = 'scripts/framework-boundary-baseline.json'
-    const concept = 'docs/engineering/concept-owners/spend.pending.json'
-    write('docs/engineering/concept-owners/_meta.json', {})
-    const register = (due) => {
-      write(registry, { frameworks: [{ id: 'demo' }], referenceConformanceDebt: [{ id: 'ai', due, doc: 'ai.md', plan: 'sdk.md' }] })
-      write(baseline, { debt: [{ identity: 'canvas', due, plan: 'canvas.md' }] })
-      write(concept, { subject: 'spend.pending', owner: { path: 'spend.ts' }, exception_deadlines: [{ id: 'legacy', due, reason: '待迁移' }] })
-    }
-    return { root, write, register, registry, baseline, concept }
-  }
-
-  test('三本登记逐笔点名，当天到期不报，缓存命中也能看到新增和销账', async (t) => {
-    const { root, register } = fixture(t)
-    register('2026-12-16')
-    const first = await radar(root)
-    assert.doesNotMatch(first.text, /已过期欠账/)
-    register('2026-12-15')
-    const cached = await radar(root, first.state)
-    assert.match(cached.text, /2026-10-02 09:05 抓的/)
-    assert.match(cached.text, /^【已过期欠账】⚠️ \[已过期\]/)
-    assert.match(cached.text, /参考实现对照 ai.*2026-12-15.*owner sdk.md.*ai.md/)
-    assert.match(cached.text, /自研债 canvas.*owner canvas.md/)
-    assert.match(cached.text, /概念例外 spend.pending#legacy.*owner spend.ts/)
-    const expired = cached.text.split('\n').filter(line => line.startsWith('【已过期欠账】'))
-    assert.equal(expired.length, 3)
-    for (const line of expired) {
-      assert.match(line, /2026-12-15.*owner /)
-      assert.doesNotMatch(line, /过了 \d+ 天|登记 (?:docs|scripts)\//)
-    }
-    assert.deepEqual(cached.state, first.state)
-    register('2027-01-15')
-    assert.doesNotMatch((await radar(root, cached.state)).text, /已过期欠账/)
-  })
-
-  test('缺本、坏 JSON、坏日期都明说没查成，别的雷达照常输出', async (t) => {
-    const { root, write, register, registry, baseline, concept } = fixture(t)
-    for (const damage of [() => {}, () => write(registry, '{'), () => write(baseline, {}), () => write(concept, '{'), () => register('2026-02-30')]) {
-      damage()
-      const { text } = await radar(root)
-      assert.match(text, /【已过期欠账】今天没查成：.+/)
-      assert.match(text, /【用户反馈雷达】2026-10-02 09:05 抓的/)
-      assert.doesNotMatch(text, /【已过期欠账】.*(?:0 条|没有欠账)/)
-      register('2026-12-15')
-    }
   })
 })
 
@@ -541,7 +474,7 @@ describe('锁', () => {
       const text = await runSession({ root: '/x', env, now: () => NOW, startFetch: () => { started += 1 } })
       assert.equal(started, 0)
       assert.match(text, /后台正在抓/)
-      assert.match(text, /【三日竞品雷达】/)
+      assert.match(text, /【夜跑走查】/)
     } finally { cleanup(cache) }
   })
 })
@@ -576,29 +509,13 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
     assert.equal(modelsLine(present.text), modelsLine(missing.text), '有没有技能，模型雷达这句都一样')
   })
 
-  test('用户反馈雷达、三日竞品雷达：技能在且报告新鲜 → 正常；技能不在 → 明说「在这台机器上没有」', async () => {
-    const present = await runDailyRadar({
-      root: '/x', now: NOW, run, hasSkill: allSkills,
-      privateRepo: '/private',
-      dirExists: (target) => target === path.join('/private', 'research', 'competitive') || target === path.join('/private', 'research', 'competitive', '2026-09-29', 'report.md'),
-      readdir: () => ['2026-09-29'],
-    })
+  test('用户反馈雷达：技能在 → 指向分诊；技能不在 → 明说「在这台机器上没有」；开场不再提三日竞品雷达', async () => {
+    const present = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: allSkills })
     assert.match(present.text, /起 nomi-intake-radar 技能分诊/)
-    assert.match(present.text, /【三日竞品雷达】正常（最新报告 2026-09-29，距今 3 天 ≤ 8 天）。只由协调会话做：/)
     assert.match(present.text, /领到单的机器分诊/)
-    assert.match(present.text, /私有仓的 research\/competitive\/.*绝不在公开主仓提交、绝不开公开 PR/)
     const missing = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: noSkills })
     assert.match(missing.text, /技能 nomi-intake-radar 在这台机器上没有/)
-    assert.match(missing.text, /技能 nomi-competitive-radar 在这台机器上没有，今天没查成/)
-  })
-
-  test('三日竞品雷达：私有仓没设 / 目录不对 -> 明说今天没查成，不给任何输出位置（绝不落回公开仓）', async () => {
-    for (const privateRepo of [undefined, '', '/private']) {
-      const { text } = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: allSkills, privateRepo, dirExists: () => false })
-      assert.match(text, /【三日竞品雷达】今天没查成：环境变量 NOMI_PRIVATE_REPO 没设/)
-      assert.doesNotMatch(text, /只由协调会话做：首轮检查/)
-      assert.doesNotMatch(text, /docs\/research\/competitive|outputs\/competitive-radar/)
-    }
+    for (const { text } of [present, missing]) assert.doesNotMatch(text, /竞品/)
   })
 
   test('skillExists 认三处：仓库 agent-skills、项目 .claude/skills、用户目录 ~/.claude/skills', () => {
@@ -612,82 +529,12 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
     assert.equal(skillExists('x', { root, home, exists: (file) => file === at(root, 'agent-skills', 'other') }), false)
   })
 
-  test('真实仓库里：hook 还会查的两个技能确实存在', () => {
+  test('真实仓库里：hook 还会查的技能确实存在', () => {
     const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
     const home = makeTempDir('nomi-empty-home-')
     try {
       assert.equal(skillExists('nomi-intake-radar', { root: repo, home }), true)
-      assert.equal(skillExists('nomi-competitive-radar', { root: repo, home }), true)
     } finally { cleanup(home) }
-  })
-})
-
-describe('三日竞品雷达：8 天新鲜度门岗', () => {
-  const CHECK_NOW = new Date(2026, 11, 20, 9, 0) // 2026-12-20 09:00 本机时间
-  const makePrivateRepo = (dirs) => {
-    const repo = tmp('nomi-private-competitive-')
-    const competitiveDir = path.join(repo, 'research', 'competitive')
-    fs.mkdirSync(competitiveDir, { recursive: true })
-    for (const [name, files] of Object.entries(dirs)) {
-      const dir = path.join(competitiveDir, name)
-      fs.mkdirSync(dir, { recursive: true })
-      for (const file of files) fs.writeFileSync(path.join(dir, file), 'fixture\n')
-    }
-    return { repo, competitiveDir }
-  }
-
-  test('停更（2026-10-28，距 2026-12-20 为 53 天）→ 红：点名停更日期与超过 8 天，不出现「正常」', () => {
-    const { repo, competitiveDir } = makePrivateRepo({ '2026-10-28': ['report.md'] })
-    try {
-      assert.equal(latestCompetitiveReportDate(competitiveDir), '2026-10-28')
-      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
-      assert.match(line, /【三日竞品雷达】红：已停更（最新报告停在 2026-10-28，距今 53 天，超过 8 天阈值）/)
-      assert.doesNotMatch(line, /正常/)
-    } finally { cleanup(repo) }
-  })
-
-  test('新鲜（2026-12-16，4 天）与边界（2026-12-12，恰好 8 天）→ 正常；第 9 天（2026-12-11）→ 红', () => {
-    for (const [date, age] of [['2026-12-16', 4], ['2026-12-12', 8]]) {
-      const { repo } = makePrivateRepo({ [date]: ['report.md'] })
-      try {
-        const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
-        assert.match(line, new RegExp(`【三日竞品雷达】正常（最新报告 ${date}，距今 ${age} 天 ≤ 8 天）`))
-        assert.match(line, /绝不在公开主仓提交、绝不开公开 PR/)
-        assert.doesNotMatch(line, /红：已停更/)
-      } finally { cleanup(repo) }
-    }
-    const { repo } = makePrivateRepo({ '2026-12-11': ['report.md'] })
-    try {
-      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
-      assert.match(line, /【三日竞品雷达】红：已停更（最新报告停在 2026-12-11，距今 9 天，超过 8 天阈值）/)
-      assert.doesNotMatch(line, /正常/)
-    } finally { cleanup(repo) }
-  })
-
-  test('未完成目录（只有 checkpoint.md）、.run-lock、非法日历日均不算报告；仍按 2026-10-28 判红', () => {
-    const { repo, competitiveDir } = makePrivateRepo({
-      '2026-10-28': ['report.md'],
-      '2026-12-19': ['checkpoint.md'],
-      '.run-lock': ['owner.txt'],
-      '2026-02-30': ['report.md'],
-    })
-    fs.writeFileSync(path.join(competitiveDir, '2026-12-20'), 'not a dir\n')
-    try {
-      assert.equal(latestCompetitiveReportDate(competitiveDir), '2026-10-28')
-      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
-      assert.match(line, /【三日竞品雷达】红：已停更（最新报告停在 2026-10-28，距今 53 天，超过 8 天阈值）/)
-      assert.doesNotMatch(line, /正常/)
-    } finally { cleanup(repo) }
-  })
-
-  test('目录里没有任何 report.md → 红（不是没有更新）', () => {
-    const { repo, competitiveDir } = makePrivateRepo({ '2026-12-19': ['checkpoint.md'] })
-    try {
-      assert.equal(latestCompetitiveReportDate(competitiveDir), null)
-      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
-      assert.match(line, /【三日竞品雷达】红：私有仓 research\/competitive\/ 里没有找到任何 report\.md（不是没有更新）/)
-      assert.doesNotMatch(line, /正常/)
-    } finally { cleanup(repo) }
   })
 })
 
@@ -850,7 +697,7 @@ const NIGHT_NOW = new Date('2026-11-16T01:00:00Z')
 const nightBody = (head = '## 【夜跑整体红】：失败率 32.5% > 20%\n\n') => `<!-- nightly-report:start -->\n${head}本夜：[run 555](https://github.com/o/r/actions/runs/555)；SHA 556bc33880528c20535665899d8d1fae399b5f97；2026-11-15T12:34:57.404Z\nNightly walkthroughs: 212/403 passed; 102 failed; 4 skipped.\n应跑 403，实收有效 318；绿 212，跳过 4，缺失 85。\n<!-- nightly-report:end -->`
 const redLine = (walk, red, green) => `- tests/ux/${walk}.walk.mjs：首次观测红、基线未知；FAIL x；[日志 a.log][logs-1-1]；首红 SHA ${red} / [run 1][run-1] / 2026-11-14T12:00:00.000Z；上次绿 SHA ${green}；建议主人：协调分诊`
 const redComment = (createdAt, ...lines) => ({ createdAt, body: `新增红项（首次观测点，不声明致因提交）：\n${lines.join('\n')}\n\n[run-1]: https://x\n\n${nightlyCommentMark('f'.repeat(64))}` })
-const nightRun = (patch) => ({ databaseId: 555, status: 'completed', headSha: '556bc33880528c20535665899d8d1fae399b5f97', createdAt: '2026-11-16T00:30:00Z', ...patch })
+const nightRun = (patch) => ({ databaseId: 555, status: 'completed', headSha: '556bc33880528c20535665899d8d1fae399b5f97', createdAt: '2026-11-15T19:30:00Z', displayTitle: 'Nightly Walkthroughs', ...patch })
 const fakeGh = (number, issue, runs = [nightRun()]) => (args) => (args[0] === 'run' ? JSON.stringify(runs)
   : args[1] === 'list' ? JSON.stringify([{ number, title: '【夜跑整体红】夜跑走查失败' }]) : JSON.stringify(issue))
 
@@ -917,13 +764,15 @@ describe('夜跑走查', () => {
     const issue = { body: nightBody(), comments: [] }
     const yesterday = nightRun({ createdAt: '2026-11-15T03:20:00Z' })
     const running = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [nightRun({ databaseId: 777, status: 'in_progress', headSha: 'a'.repeat(40) }), yesterday]) })
-    assert.match(running.text, /^今晚的还没跑完：2026-11-16（UTC）这一晚（run 777，提交 aaaaaaaaa）。下面是上一次跑完的，不是今晚的。\n最近一次跑完：2026-11-15，提交 556bc3388/)
+    assert.match(running.text, /^今晚的还没跑完：2026-11-16（北京）这一晚（run 777，提交 aaaaaaaaa）。下面是上一次跑完的，不是今晚的。\n最近一次跑完：2026-11-15，提交 556bc3388/)
     const notStarted = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [yesterday]) })
-    assert.match(notStarted.text, /^今晚的还没跑完：[^\n]*定时运行还没起/)
+    assert.match(notStarted.text, /^今晚的还没跑完：[^\n]*今晚还没起/)
     const unwritten = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [nightRun({ databaseId: 888 })]) })
     assert.match(unwritten.text, /^今晚的 run 888 已结束，但结果还没写进问题单/)
     const current = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue) })
     assert.match(current.text, /^最近一次跑完/)
+    const named = fetchNightlyWalk({ root: '/x', now: NIGHT_NOW, gh: fakeGh(1, issue, [nightRun({ databaseId: 999, displayTitle: 'Nightly Walkthroughs · manual' }), nightRun()]) })
+    assert.match(named.text, /^最近一次跑完/, '点名跑不算今晚的夜跑')
   })
 
   test('和别的雷达同一套：带抓的时间；10 分钟后重查；断网保留上次成功的结果和日期并写明这次没抓成', async () => {

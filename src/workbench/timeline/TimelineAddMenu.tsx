@@ -1,10 +1,11 @@
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconMusic, IconPhoto, IconPlus } from '@tabler/icons-react'
+import { IconLetterCase, IconMusic, IconPhoto, IconPlus } from '@tabler/icons-react'
 import { WorkbenchIconButton, WorkbenchMenu } from '../../design'
 import type { AssetKind } from '../assets/assetTypes'
+import { addTimelineTextAtPlayhead } from './addNodeToTimelineEnd'
 
-/** 时间轴左上角的「＋」：往时间轴里加画面、加声音。字从播放器下面的「文字」加，这里不再放一份。 */
+/** 时间轴左上角的「＋」：往时间轴里加画面、加声音、加文字。 */
 export function TimelineAddMenu({ onAdd }: { onAdd: (kinds: readonly AssetKind[]) => void }): JSX.Element {
   const { t } = useTranslation()
   return (
@@ -15,6 +16,7 @@ export function TimelineAddMenu({ onAdd }: { onAdd: (kinds: readonly AssetKind[]
       items={[
         { id: 'add-picture', label: t('timelineEditor.add.picture'), icon: IconPhoto, onSelect: () => onAdd(['image', 'video']) },
         { id: 'add-sound', label: t('timelineEditor.add.sound'), icon: IconMusic, onSelect: () => onAdd(['audio']) },
+        { id: 'add-text', label: t('timelinePreview.text'), icon: IconLetterCase, onSelect: () => addTimelineTextAtPlayhead('caption') },
       ]}
     />
   )

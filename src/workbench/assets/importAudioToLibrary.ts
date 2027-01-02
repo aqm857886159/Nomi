@@ -2,8 +2,9 @@
 import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
 import { importWorkbenchLocalAssetFile, LocalFileReselectionRequired, type WorkbenchAssetDto, type LocalFileProgress } from '../api/assetUploadApi'
 import { logRendererError } from '../../desktop/rendererLog'
-import { filterImportableMediaFiles, IMPORT_CONCURRENCY, type MediaImportSkip } from './uploadClassification'
+import { IMPORT_CONCURRENCY, type MediaImportSkip } from './uploadClassification'
 import { rememberImportNotice } from './importFileNotice'
+import { LARGE_IMPORT_BYTES, preflightImport } from './assetImportPreflight'
 import { readStorageCapacitySnapshot } from './storageCapacitySnapshot'
 import { isProjectImportCancellation, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 
@@ -59,8 +60,9 @@ export async function importFilesToLibrary(
   const capacity = await readStorageCapacitySnapshot(project.binding.projectId)
   check()
   const label = (file: File) => names?.get(file) || file.name
-  const filtered = filterImportableMediaFiles('asset-library', inputFiles, capacity, names,
+  const filtered = await preflightImport('asset-library', inputFiles, project.binding.projectId, capacity, names,
     file => onSettled?.({ name: label(file), reason: 'duplicate' }))
+  check()
   let noRoom = 0
   for (const { fileName, rejection } of filtered.rejected) {
     if (rejection.reason === 'no-disk-space') noRoom++
@@ -68,7 +70,7 @@ export async function importFilesToLibrary(
   }
   const { claimedBytes, originalBytes } = filtered
   // Before starting any work, confirm a large estimate or an incomplete selection once.
-  if (confirmCopy && filtered.files.length > 0 && (claimedBytes >= 1024 ** 3 || noRoom > 0)) {
+  if (confirmCopy && filtered.files.length > 0 && (claimedBytes >= LARGE_IMPORT_BYTES || noRoom > 0)) {
     const agreed = await confirmCopy({
       count: filtered.files.length, originalBytes, claimedBytes, noRoom, freeBytes: capacity?.freeBytes ?? null,
     })

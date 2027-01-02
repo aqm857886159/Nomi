@@ -12,6 +12,10 @@ import { projectOnboardingConnections } from './onboardingDrawerConnections'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
 import { ModelUsagePage } from './ModelSettingsWorkspacePages'
+import { ModelAccountCard } from './ModelAccountCard'
+import { getKnownVendor } from '../../config/knownVendors'
+import { usageTotal } from './useModelUsage'
+import { formatCreditValue, publicEstimateUsd } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { MoreBuiltinPlatformsPage } from './ModelSettingsSecondaryPages'
 import { ModelSettingsHome } from './ModelSettingsHome'
 
@@ -32,7 +36,7 @@ function project(vendorMeta: Map<string, OnboardingVendorMeta>, local = false) {
     localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' }, openPage: noop })
 }
 function homeView(p: ReturnType<typeof project>, onOpenModel = noop) {
-  return <MantineProvider env="test"><ModelSettingsHome groups={p.groups}
+  return <MantineProvider env="test"><ModelSettingsHome groups={p.groups} featured={p.featured}
     onOpenModel={onOpenModel} connections={p.homeConnections} loaded bridgeMissing={false} loadError={null} readOnly={null} taskCount={0} adapterRuns={[]}
     onAddress={noop} onUsage={noop} onWays={noop} onChanged={noop} onReload={noop} /></MantineProvider>
 }
@@ -42,7 +46,7 @@ const home = (p: ReturnType<typeof project>) => renderToStaticMarkup(homeView(p)
 describe('ModelSurfaces connection ownership', () => {
   it('only offers APIMart for fresh credentials, including machines with disabled local CLI presets', () => {
     const p = project(new Map(['apimart', 'kie', 'codex-local', 'antigravity-cli', 'higgsfield'].map(k => [k, meta(k, false, false)])))
-    expect(p.groups).toEqual({ apimart: [], local: [], custom: [], legacyBuiltin: [] })
+    expect(p.groups).toEqual({ featured: [], local: [], custom: [], legacyBuiltin: [] })
     expect(home(p)).toContain('data-model-home-available="apimart"')
     expect(home(p)).not.toContain('data-model-account=')
   })
@@ -57,7 +61,7 @@ describe('ModelSurfaces connection ownership', () => {
     expect(p.groups.local.map(c => c.vendorKey).sort()).toEqual(['antigravity-cli', 'codex-local'])
     expect(p.groups.custom.map(c => c.vendorKey)).toEqual(['local-39017'])
     expect(p.groups.legacyBuiltin.map(c => c.vendorKey)).toEqual(['kie'])
-    expect(p.groups.apimart.map(c => c.vendorKey)).toEqual(['apimart'])
+    expect(p.groups.featured.map(c => c.vendorKey)).toEqual(['apimart'])
     expect(home(p)).toContain('data-model-account="apimart"')
     const usage = renderToStaticMarkup(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>)
     expect(usage).toContain('data-model-settings-page="usage"')
@@ -111,12 +115,27 @@ describe('ModelSurfaces connection ownership', () => {
     expect(main.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.legacyCount', { count: 2 }))
     expect(main.body.textContent).toContain(i18n.t('settings.modelsHome.legacy'))
     for (const [key, label, tone] of [['kie', 'kie', 'neutral'], ['fal', 'maintenance', 'warning']] as const) {
-      for (const row of [main.querySelector(`[data-model-home-connection="${key}"]`), more.querySelector(`[data-builtin-platform="${key}"]`)]) {
-        expect(row?.querySelector(`[data-maintenance-tone="${tone}"]`)?.textContent).toBe(i18n.t(`settings.modelsHome.${label}`))
-      }
+      expect(main.querySelector(`[data-model-home-connection="${key}"] [data-maintenance-tone="${tone}"]`)?.textContent).toBe(i18n.t(`settings.modelsHome.${label}`))
     }
+    expect(more.querySelector('[data-builtin-platform="kie"] [data-maintenance-tone="neutral"]')?.textContent).toBe(i18n.t('settings.modelsHome.kie'))
     expect(more.querySelector('[data-builtin-platform="kie"]')?.textContent).toContain(i18n.t('settings.modelsHome.connected'))
     expect(more.body.textContent).not.toMatch(/保持兼容维护|remain maintained/)
+  })
+
+  it.each(['zh-CN', 'en'])('says the unmaintained sentence once, as the title of that group (%s)', async lang => {
+    await i18n.changeLanguage(lang)
+    const platforms = project(new Map(['fal', 'kie', 'runway', 'agnes'].map(k => [k, meta(k, false, false)]))).moreBuiltinPlatforms
+    const stale = platforms.filter(p => p.maintenance === 'unmaintained').map(p => p.vendorKey)
+    expect(stale.length).toBeGreaterThan(1)
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(<MantineProvider env="test">
+      <MoreBuiltinPlatformsPage platforms={platforms} onBack={noop} />
+    </MantineProvider>), 'text/html')
+    const sentence = i18n.t('settings.modelsHome.maintenance')
+    expect(doc.body.textContent!.split(sentence)).toHaveLength(2)
+    const group = doc.querySelector('[data-settings-section="unmaintained"]')
+    expect(group?.querySelector('h3')?.textContent).toBe(sentence)
+    expect([...group!.querySelectorAll('[data-builtin-platform]')].map(row => row.getAttribute('data-builtin-platform'))).toEqual(stale)
+    expect(doc.querySelectorAll('[data-builtin-platform]')).toHaveLength(platforms.length)
   })
 
   it('finds translated model labels, expands all matches and opens the selected model identity', async () => {
@@ -179,7 +198,7 @@ describe('ModelSurfaces connection ownership', () => {
       await i18n.changeLanguage('en')
       const projection = project(new Map([['apimart', meta('APIMart', true, true)]]))
       const kinds = ['image', 'video', 'audio', 'text'] as const
-      projection.groups.apimart[0].models = kinds.flatMap((kind, i) => Array.from({ length: [24, 28, 9, 24][i] }, (_, j) => ({
+      projection.groups.featured[0].models = kinds.flatMap((kind, i) => Array.from({ length: [24, 28, 9, 24][i] }, (_, j) => ({
         kind, vendorKey: 'apimart', modelKey: kind + j, labelZh: kind, enabled: true, availability: { usable: true as const },
       })))
       await act(async () => root.render(homeView(projection)))
@@ -245,5 +264,137 @@ describe('ModelSurfaces connection ownership', () => {
       expect(sentence).not.toMatch(/[\u200B-\u200D\u2060\uFEFF]/)
     }
     expect(i18n.t('settings.ai.defaultModels.hint')).not.toMatch(/[\u200B-\u200D\u2060\uFEFF]/)
+  })
+
+  it('shows billed failures and pending receipts without wiping known totals in both zh-CN and en', async () => {
+    const previousLanguage = i18n.language
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const rows = [
+      { modelKey: 'gpt-image-2', runs: 4, credits: 4.5, unknownRuns: 1, failedChargedRuns: 1 },
+      { modelKey: 'whisper-1', runs: 1, credits: null, unknownRuns: 1 },
+    ]
+    expect(usageTotal(rows)).toEqual({ runs: 5, credits: 4.5, unknownRuns: 2, failedChargedRuns: 1 })
+    vi.stubGlobal('nomiDesktop', { onboarding: {
+      modelUsage: () => ({ today: rows, 7: rows, 30: rows }),
+      modelUnitPrices: () => [{ modelKey: 'gpt-image-2', label: 'GPT Image 2', kind: 'image', preview: null }],
+    } })
+    try {
+      await i18n.changeLanguage('zh-CN')
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain('4.5 积分')
+      expect(container.textContent).toContain('含 1 笔扣了钱、没出来')
+      expect(container.textContent).toContain('另有 1 笔供应商没回扣费')
+      expect(container.textContent).toContain('另有 2 笔供应商没回扣费')
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+
+      await i18n.changeLanguage('en')
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain('4.5 credits')
+      expect(container.textContent).toContain('incl. 1 charged, no output')
+      expect(container.textContent).toContain('plus 1 with charge not reported')
+      expect(container.textContent).toContain('plus 2 with charge not reported')
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.rateHint'))
+
+      // 公开单价表只有 APIMart 有；别家的用量页不能挂一句「APIMart 公开价」。
+      vi.stubGlobal('nomiDesktop', { onboarding: { modelUsage: () => ({ today: [], 7: [], 30: [] }), modelUnitPrices: () => [] } })
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage key="metaso" vendor="metaso" name="秘塔 AI" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.noRates'))
+      expect(container.textContent).not.toMatch(/APIMart/i)
+    } finally {
+      await act(async () => root.unmount())
+      vi.unstubAllGlobals()
+      await i18n.changeLanguage(previousLanguage)
+    }
+  })
+
+  it('renders chat estimate row asynchronously with calculating placeholder, credits/USD/unpriced/at-least/empty states, while keeping home card actual-only', async () => {
+    const previousLanguage = i18n.language
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const genRows = [{ modelKey: 'gpt-image-2', runs: 2, credits: 3.3 }]
+    let resolveChat: ((value: Record<string, unknown> | null) => void) | undefined
+    let currentPeriods: Record<string, unknown> = { today: genRows, 7: genRows, 30: genRows }
+    let chatPromise: Promise<Record<string, unknown> | null> = new Promise(resolve => { resolveChat = resolve })
+    vi.stubGlobal('nomiDesktop', { onboarding: {
+      modelAccount: () => ({ keySuffix: 'f3a9', accountCredits: 52.3, unlimited: true }),
+      modelUsage: () => currentPeriods,
+      modelChatUsage: () => chatPromise,
+      modelUnitPrices: () => [{ modelKey: 'gpt-image-2', label: 'GPT Image 2', kind: 'image', preview: null }],
+    } })
+    try {
+      for (const lang of ['zh-CN', 'en'] as const) {
+        await i18n.changeLanguage(lang)
+        // 1. Two-stage load: generation rows appear immediately while chat row holds its slot with "calculating"
+        chatPromise = new Promise(resolve => { resolveChat = resolve })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`c-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.textContent).toContain(i18n.t('settings.modelsHome.credits', { amount: formatCreditValue(3.3, lang) }))
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(i18n.t('settings.modelsHome.chatCalculating'))
+
+        // Resolve with priced credits + 1 unknown message
+        await act(async () => {
+          resolveChat!({ 7: { messages: 37, estimatedUsd: 1.48, estimatedCredits: 14.8, unit: 'credits', unknownMessages: 1 } })
+          await Promise.resolve()
+        })
+        const chatRow = container.querySelector('[data-usage-chat]')
+        expect(chatRow).toBeTruthy()
+        const knownCredits = i18n.t('settings.modelsHome.chatAboutCredits', { amount: formatCreditValue(14.8, lang) })
+        expect(chatRow!.textContent).toContain(i18n.t('settings.modelsHome.chatRow'))
+        expect(chatRow!.textContent).toContain(i18n.t('settings.modelsHome.chatWithUnknown', { amount: knownCredits, count: 1 }))
+        expect(chatRow!.textContent).toContain(i18n.t('settings.modelsHome.chatMessages', { count: 37 }))
+        expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+
+        // 2. Incomplete read shows "at least N credits" (never silently dropped)
+        chatPromise = Promise.resolve({ 7: { messages: 5, estimatedUsd: 1.505, estimatedCredits: 15.05, unit: 'credits', incomplete: true } })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`inc-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(
+          i18n.t('settings.modelsHome.chatAtLeastCredits', { amount: formatCreditValue(15.05, lang) }),
+        )
+
+        // 3. All-unpriced chat shows price unknown (never 0)
+        currentPeriods = { today: [], 7: [], 30: [] }
+        chatPromise = Promise.resolve({ 7: { messages: 2, estimatedUsd: null, estimatedCredits: null, unit: 'credits', unknownMessages: 2 } })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`u-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(i18n.t('settings.modelsHome.chatPriceUnknown'))
+
+        // 4. Vendor without snapshot exchange rate prints USD via publicEstimateUsd
+        chatPromise = Promise.resolve({ 7: { messages: 4, estimatedUsd: 1.505, estimatedCredits: null, unit: 'usd' } })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`d-${lang}`} vendor="openai" name="OpenAI" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(
+          i18n.t('settings.modelsHome.chatAboutAmount', { amount: publicEstimateUsd({ unit: 'usd', usd: 1.505 }, lang) }),
+        )
+
+        // 5. Zero chat messages hides the chat row completely
+        currentPeriods = { today: genRows, 7: genRows, 30: genRows }
+        chatPromise = Promise.resolve({})
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`e-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')).toBeNull()
+      }
+
+      // Settings home account card weekly total stays actual generation only
+      await i18n.changeLanguage('zh-CN')
+      chatPromise = Promise.resolve({ 7: { messages: 37, estimatedUsd: 1.48, estimatedCredits: 14.8, unit: 'credits' } })
+      await act(async () => {
+        root.render(<MantineProvider><ModelAccountCard vendor="apimart" platform={getKnownVendor('apimart')!.home!} name="APIMart" status={{ state: 'ready', tone: 'success', labelKey: 'onboardingProviders.modelStatus.ready' }}
+          onReplaceKey={noop} onAddress={noop} onManage={noop} onDisconnect={noop} onUsage={noop} readOnly={false} /></MantineProvider>)
+        await Promise.resolve()
+      })
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.credits', { amount: formatCreditValue(3.3, 'zh-CN') }))
+      expect(container.textContent).not.toContain(formatCreditValue(14.8, 'zh-CN'))
+      expect(container.textContent).not.toContain(formatCreditValue(18.1, 'zh-CN'))
+    } finally {
+      await act(async () => root.unmount())
+      vi.unstubAllGlobals()
+      await i18n.changeLanguage(previousLanguage)
+    }
   })
 })

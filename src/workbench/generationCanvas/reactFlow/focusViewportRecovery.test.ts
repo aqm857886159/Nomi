@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { composerFocusFootprint } from '../nodes/composerCanvasPlacement'
 import { NODE_COMPOSER_WIDTH } from '../nodes/nodeSizing'
-import { resolveCanvasFocusViewport, resolveFreeViewRect, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
+import { resolveCanvasBatchViewport, resolveCanvasFocusViewport, resolveFreeViewRect, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
 
 const node = (id: string, categoryId = 'shots') => ({
   id,
@@ -78,7 +78,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
   it('the 3D shot node: the submit arrow is inside the free area and not covered by any overlay', () => {
     const view = resolveFreeViewRect(stage, [agentFloat, zoomBar])
     const box = { x: 900, y: 600, width: 320, height: 180 }
-    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view })
+    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view, editing: true })
     const arrow = submitCenter(next, box, 'video')
     expect(inside(arrow, view)).toBe(true)
     expect(covers(arrow, agentFloat)).toBe(false)
@@ -88,7 +88,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
   it('never zooms in past 100%, however small the node or the current zoom', () => {
     const view = resolveFreeViewRect(stage, [])
     for (const box of [{ x: 0, y: 0, width: 60, height: 40 }, { x: 0, y: 0, width: 320, height: 180 }]) {
-      expect(resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('image'), view }).zoom).toBe(1)
+      expect(resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('image'), view, editing: true }).zoom).toBe(1)
     }
   })
 
@@ -100,7 +100,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
       for (const size of sizes) {
         for (const kind of ['image', 'video']) {
           const box = { x: 1234, y: -567, ...size }
-          const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint(kind), view })
+          const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint(kind), view, editing: true })
           const arrow = submitCenter(next, box, kind)
           expect(inside(arrow, view), `${kind} ${size.width}x${size.height}`).toBe(true)
         }
@@ -110,7 +110,7 @@ describe('focus keeps the node and its composer in the visible area', () => {
 
   it('a node that has no composer is just centred at actual size', () => {
     const view = resolveFreeViewRect(stage, [])
-    const next = resolveCanvasFocusViewport({ node: { x: 0, y: 0, width: 300, height: 200 }, composer: composerFocusFootprint('whiteboard'), view })
+    const next = resolveCanvasFocusViewport({ node: { x: 0, y: 0, width: 300, height: 200 }, composer: composerFocusFootprint('whiteboard'), view, editing: true })
     expect(next.zoom).toBe(1)
     expect(next.x + 150).toBeCloseTo(640)
     expect(next.y + 100).toBeCloseTo(466.5)
@@ -119,9 +119,69 @@ describe('focus keeps the node and its composer in the visible area', () => {
   it('fits oversized nodes down to the floor, and the composer end stays on screen', () => {
     const view = resolveFreeViewRect(stage, [])
     const box = { x: 0, y: 0, width: 300, height: 5000 }
-    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view })
+    const next = resolveCanvasFocusViewport({ node: box, composer: composerFocusFootprint('video'), view, editing: true })
     expect(next.zoom).toBeCloseTo(0.2)
     expect(inside(submitCenter(next, box, 'video'), view)).toBe(true)
+  })
+})
+
+describe('only looking: no composer opens, so none is reserved', () => {
+  const at = (stage: { width: number; height: number }, size: { width: number; height: number }, editing: boolean) => {
+    const view = resolveFreeViewRect(stage, [])
+    return { view, next: resolveCanvasFocusViewport({ node: { x: 300, y: 40, ...size }, composer: composerFocusFootprint('image'), view, editing }) }
+  }
+  // 时间轴开着、助手停在右边时画布剩下的那一块；最窄窗口；三种画幅。
+  const stages = [{ width: 984, height: 512 }, { width: 420, height: 560 }]
+  const sizes = [{ width: 519, height: 519 }, { width: 412, height: 232 }, { width: 292, height: 519 }]
+
+  it('shows the card larger than when it opens for editing', () => {
+    for (const stage of stages) for (const size of sizes) {
+      expect(at(stage, size, false).next.zoom, `${stage.width} / ${size.width}x${size.height}`).toBeGreaterThan(at(stage, size, true).next.zoom)
+    }
+  })
+
+  it('the whole card is in view and a neighbour 40px away still shows on both sides', () => {
+    for (const stage of stages) for (const size of sizes) {
+      const { view, next } = at(stage, size, false)
+      const left = next.x + 300 * next.zoom
+      const right = left + size.width * next.zoom
+      const top = next.y + 40 * next.zoom
+      expect(top).toBeGreaterThanOrEqual(view.top)
+      expect(top + size.height * next.zoom).toBeLessThanOrEqual(view.top + view.height)
+      expect(left - 40 * next.zoom).toBeGreaterThan(view.left + 20)
+      expect(right + 40 * next.zoom).toBeLessThan(view.left + view.width - 20)
+    }
+  })
+})
+
+describe('looking at a whole batch', () => {
+  // 普通笔记本窗口、助手停在右边时画布剩下的那一块；一行六张往下排。
+  const view = { left: 0, top: 0, width: 690, height: 560 }
+  const grid = (count: number) => Array.from({ length: count }, (_, i) => ({ x: (i % 6) * 460, y: Math.floor(i / 6) * 330, width: 412, height: 266 }))
+  const shown = (cards: ReturnType<typeof grid>, at: { x: number; y: number; zoom: number }) => cards.filter((card) =>
+    at.x + card.x * at.zoom >= view.left && at.x + (card.x + card.width) * at.zoom <= view.width
+    && at.y + card.y * at.zoom >= view.top && at.y + (card.y + card.height) * at.zoom <= view.height)
+
+  it('fits every card when they stay readable', () => {
+    for (const count of [1, 3, 4]) {
+      const cards = grid(count)
+      const next = resolveCanvasBatchViewport(cards, view)!
+      expect(next.zoom).toBeLessThanOrEqual(1)
+      expect(shown(cards, next)).toHaveLength(count)
+    }
+  })
+
+  it('stops at 25% and keeps the first screen of a long batch', () => {
+    const cards = grid(60)
+    const next = resolveCanvasBatchViewport(cards, view)!
+    expect(next.zoom).toBe(0.25)
+    expect(shown(cards, next)).toContain(cards[0])
+    expect(shown(cards, next).length).toBeGreaterThan(20)
+  })
+
+  it('a first card moved far from the rest is still on that screen', () => {
+    const cards = [{ x: 6000, y: 4000, width: 412, height: 266 }, ...grid(60)]
+    expect(shown(cards, resolveCanvasBatchViewport(cards, view)!)).toContain(cards[0])
   })
 })
 

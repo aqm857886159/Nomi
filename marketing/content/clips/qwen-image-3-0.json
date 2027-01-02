@@ -29,6 +29,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "f551a0ae08b9c12543f5c499c4f91d8fda5a377c7b8dec671420dd0aa6f5ec4b",
+        "names": []
+      },
+      "cover": {
+        "of": "f551a0ae08b9c12543f5c499c4f91d8fda5a377c7b8dec671420dd0aa6f5ec4b",
+        "at": 3.8,
+        "sha256": "ca703ba5a2e55358ebdd9b5fb7fb1faf19d2983062c563c359d978fd36544eb8",
+        "bytes": 63388
       }
     },
     {
@@ -59,6 +69,14 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "312e216a3ca17160970f1f298ec8a0b7e002bdf57175322de70dabcaa32cc2ed",
+        "names": []
+      },
+      "cover": {
+        "of": "312e216a3ca17160970f1f298ec8a0b7e002bdf57175322de70dabcaa32cc2ed",
+        "at": null
       }
     },
     {
@@ -89,6 +107,21 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "9827e0678dfa377c54dd059aea5a0362ad7ff441b3c591e3a93c338b34c23670",
+        "names": [
+          [
+            7.7,
+            "This is Qwen-Image-3.0."
+          ]
+        ]
+      },
+      "cover": {
+        "of": "9827e0678dfa377c54dd059aea5a0362ad7ff441b3c591e3a93c338b34c23670",
+        "at": 0.3,
+        "sha256": "13a2acfc3f586d914a6fbdf00eaead5c0d9cba7cb902d0e1acc17da2eed24210",
+        "bytes": 54306
       }
     }
   ]

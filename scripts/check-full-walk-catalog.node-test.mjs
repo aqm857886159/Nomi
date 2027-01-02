@@ -4,8 +4,9 @@ import test from 'node:test'
 
 import { CLICK_TARGET_CONTRACT, FULL_WALK_INVENTORY, FULL_WALK_JOURNEYS, FULL_WALK_PLAYBOOKS, STORYBOARD_CLICK_TARGETS } from '../tests/ux/full-walk/catalog.mjs'
 import { loadDictionaries } from '../tests/ux/full-walk/invariants.mjs'
+import { runFullWalk } from '../tests/ux/full-walk/run.mjs'
 import { USER_REPORTED_ISSUES } from '../tests/ux/full-walk/userReports.mjs'
-import { checkFullWalkCatalog, checkRuleRegistry, hasI18nKey, loadTelemetryEventNames, symbolDeclared } from './check-full-walk-catalog.mjs'
+import { checkFullWalkCatalog, checkRuleRegistry, fullWalkProblems, hasI18nKey, loadTelemetryEventNames, symbolDeclared } from './check-full-walk-catalog.mjs'
 
 const dictionaries = loadDictionaries()
 const telemetryEvents = loadTelemetryEventNames()
@@ -14,7 +15,11 @@ const real = { journeys: FULL_WALK_JOURNEYS, playbooks: FULL_WALK_PLAYBOOKS, inv
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
 test('the checked-in catalog holds', () => {
-  assert.deepEqual(check(real), [])
+  assert.deepEqual(fullWalkProblems(), [])
+})
+
+test('目录坏了，整趟走查不开跑', () => {
+  assert.throws(() => runFullWalk({ only: ['没有这一条'], catalogProblems: () => ['旅程 x：坏了一处'] }), /走查目录不成立（1 处）[\s\S]*旅程 x：坏了一处/)
 })
 
 test('an owner symbol that is not declared in its file is caught', () => {

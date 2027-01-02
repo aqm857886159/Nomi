@@ -1,5 +1,4 @@
 import { useResidentComposerContext } from './resident/ResidentComposerContext'
-import { isPromptCompositionKey } from '../assets/promptSuggestionMenu'
 import { useAgentSlashMenu } from './resident/agentSlashMenu'
 // 常驻 Agent 面板的容器。
 //
@@ -11,11 +10,8 @@ import { useAgentSlashMenu } from './resident/agentSlashMenu'
 // 「宿主真相怎么变成一行收据」这件事只能靠截图证明。拆开之后那部分是纯函数、有单测；
 // 这里剩下的都是**只有真实运行时才有的东西**（DOM 尺寸、事件桥、文件选择器）。
 import { useOpenProjectId } from '../project/useOpenProjectId'
-import { canvasNodeToAssetRefs } from '../assets/assetTypes'
-import { listNodeMediaResults } from '../generationCanvas/model/nodeResultLifecycle'
 import { machineHold } from '../../ui/app-shell/shell/agentFormStore'
-import { enterCanvasPickMode } from '../generationCanvas/store/canvasPickMode'
-import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { startPointing, stopPointing, thingsIn, usePointing } from './pointer/pointedThings'
 import React, { type JSX } from 'react'
 import type { NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useTranslation } from 'react-i18next'
@@ -44,7 +40,7 @@ import { AgentPanelPermissionMenu } from './v4/AgentPanelPermissionMenu'
 import { AgentPanelV4FocusTag } from './v4/AgentPanelV4FocusTag'
 import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
 import { useShotFocusTag } from '../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag'
-import { useAgentPanelV4Data } from './v4/useAgentPanelV4Data'
+import { spokenRow, useAgentPanelV4Data } from './v4/useAgentPanelV4Data'
 import { openAgentPanelFeedback, projectActionFailure, useAgentPanelV4Actions } from './v4/useAgentPanelV4Actions'
 import { LANE_ERROR_TEXT_KEY, LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
@@ -54,6 +50,8 @@ import { useRegionEditAskSlot } from './v4/useRegionEditAskSlot'
 import { V4ComposerBanner } from './v4/AgentPanelV4SandboxNotice'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useResidentLaunchers } from './resident/useResidentLaunchers'
+import { AgentPanelV4NextStep } from './v4/AgentPanelV4NextStep'
+import { useNextStepCard } from './v4/useNextStepCard'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
@@ -64,6 +62,7 @@ import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/a
 import { useHasTextModel } from '../library/useHasTextModel'
 import { usePausedFeature } from '../../desktop/pausedFeatureStore'
 import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel'
+import { isImeComposing } from '../../design/textEntry'
 
 export default function ProjectAgentResidentShell({ surface, projectName }: { surface: ResidentSurface; projectName?: string }): JSX.Element {
   const { t } = useTranslation()
@@ -104,7 +103,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
   const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
-    title: entry.displayText || entry.text || (entry.skill ? data.skillLabel(entry.skill.key) : '') || t('agentPanelV4.queueUntitled'), status: 'draft' as const,
+    ...spokenRow(entry, (entry.skill ? data.skillLabel(entry.skill.key) : '') || t('agentPanelV4.queueUntitled')), status: 'draft' as const,
     actions: [t('agentPanelV4.recoveredDraftTakeBack')], destructiveAction: t('agentPanelV4.recoveredDraftDiscard'),
     actionsDisabled: admitting,
   }))]
@@ -193,8 +192,6 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
   const historyIdentity = data.snapshot.workspaceId && conversation
     ? JSON.stringify([data.snapshot.workspaceId, conversation.laneName, conversation.sessionId, surface]) : undefined
-  const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
-  const [pendingReferencePick, setPendingReferencePick] = React.useState<{ projectId:string | null; threadId:string | null } | null>(null)
   const [referenceError, setReferenceError] = React.useState('')
   // 3D-BOX：导演台里选中了计划镜头 → 输入框上「正在改：镜头 N」（画布面才有导演台）
   const shotFocusTag = useShotFocusTag()
@@ -242,48 +239,30 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const attachmentApi = useComposerAttachments({ surface: 'agent-composer', attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
   const conversationId = `${openProjectId}:${data.activeThreadId}`
   const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
-  // 草稿一个项目一份，换对话照旧跟着；身份带上对话，换了对话撤销从头记，退不出别的对话已经发出去的话。
-  // 输入框的 owner：store 里此刻的草稿（不是渲染时的 draft），编辑经 mentions.onChange 写回（它顺带删掉被删 @ 的附件），并同步「/」弹层状态。
+  // 草稿一个项目一份，换对话照旧跟着，输入框也不换；换了对话只清撤销记录，退不出别的对话已经发出去的话。
+  // 输入框的 owner：store 里此刻的草稿（不是渲染时的 draft），编辑经 mentions.onChange 写回（它顺带删掉被删 @ 的附件）。
   const mentionsOnChange = mentions.onChange
-  const handleSlashDraftWrite = slashMenu.handleDraftWrite
   const draftOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
-    id: conversationId,
+    id: openProjectId ?? '',
+    history: conversationId,
     subscribe: useWorkbenchStore.subscribe,
     getSnapshot: () => useWorkbenchStore.getState().projectAgentDraft,
-    write: (next, previous) => {
-      mentionsOnChange(next, previous())
-      handleSlashDraftWrite(next)
-    },
-  }), [conversationId, handleSlashDraftWrite, mentionsOnChange])
-  const addInlineReference = mentions.addReference
-  const pickReferenceOnCanvas = () => {
+    write: (next, previous) => mentionsOnChange(next, previous()),
+  }), [openProjectId, conversationId, mentionsOnChange])
+  const togglePointing = () => {
+    if (usePointing.getState().pointing) { stopPointing(); return }
     setPopover(null)
-    setPendingReferencePick({ projectId:openProjectId, threadId:data.activeThreadId })
-    // 挑图要看得见对话（收着时挑图模式会被收起取消）：机器把生成页的 Nomi 临时摆出来，不改人存的收没收起。
-    machineHold('generation', 'open')
-    useWorkbenchStore.getState().setWorkspaceMode('generation')
+    // 要指的东西在画布和时间轴上：剪辑页有时间轴，留在原地；别的页去生成页，指的时候对话要看得见（机器临时摆出来，不改人存的收没收起）。
+    if (surface !== 'preview') {
+      machineHold('generation', 'open')
+      useWorkbenchStore.getState().setWorkspaceMode('generation')
+    }
+    startPointing()
   }
   React.useEffect(() => {
     setReferenceError('')
-    return () => { cancelReferencePick.current?.(); cancelReferencePick.current = undefined }
-  }, [openProjectId, data.activeThreadId, surface, collapsed])
-  React.useEffect(() => {
-    if (!pendingReferencePick) return
-    if (pendingReferencePick.projectId !== openProjectId || pendingReferencePick.threadId !== data.activeThreadId) {
-      setPendingReferencePick(null)
-      return
-    }
-    if (surface !== 'generation') return
-    setPendingReferencePick(null)
-    const candidate = (nodeId: string) => {
-      const node = useGenerationCanvasStore.getState().nodes.find(item => item.id === nodeId)
-      return node && canvasNodeToAssetRefs(node).slice(0, 1).find(asset => asset.kind !== 'model3d' && listNodeMediaResults(node).some(result=>result.url===asset.renderUrl))
-    }
-    cancelReferencePick.current = enterCanvasPickMode({ resident: true, eligible: nodeId => Boolean(candidate(nodeId)), onPick: nodeId => {
-      const asset = candidate(nodeId)
-      if (asset) addInlineReference(asset)
-    } })
-  }, [pendingReferencePick, surface, openProjectId, data.activeThreadId, addInlineReference])
+    return stopPointing
+  }, [openProjectId, data.activeThreadId])
   const timelineEditHighlight = useTimelineAgentEditHighlight(surface, t('agentResident.timelineEditHighlight'))
 
   useResidentLaunchers(surface, actions.send)
@@ -391,11 +370,21 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const { submit: submitSentence, ...awaitingModel } = useSentencesAwaitingModel({
     draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
   })
+  const { card: nextCard, dismiss: dismissNext } = useNextStepCard({
+    projectId: openProjectId, send: actions.send, addAsset: attachmentApi.addAsset, attachedCount: attachments.length, hasTextModel,
+    blindModel: data.selectedModel?.cannotSeePictures === true, switchModel: () => slashMenu.togglePopover('model', true),
+    blocked: Boolean(activeSlot || data.running || queue.length || sendBlockedReason || referenceError || panelFailure || admitting)
+      || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane),
+    refuse: setReferenceError,
+    directSpend: actions.permission === 'direct',
+  })
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     if (readError || !draft.trim()) return
     setReferenceError('')
+    stopPointing()
+    dismissNext()
     submitSentence(choice)
-  }, [draft, readError, submitSentence])
+  }, [dismissNext, draft, readError, submitSentence])
   const replaceEmptyWithAwaiting = Boolean(awaitingModel.tail)
     && (inConversation.length > recovered.length || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane))
 
@@ -436,7 +425,8 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
    * 这一格待用户拍板（PR 正文里单独标出）。
    */
   const setThinkingLevel = actions.setThinkingLevel
-  const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  const blindToPointed = data.selectedModel?.cannotSeePictures === true && thingsIn(draft).some(({ thing }) => thing.kind !== 'time')
+  const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel, blindToPointed), [data, t, setThinkingLevel, blindToPointed])
   // 查询中、失败或局部目录都不证明没有模型。图片或视频有得选时仍要能改默认。
   const connectOnly = data.catalogReady && !modelRows.some(row =>
     row.kind !== 'reasoning' && row.options?.some(option => option.value !== '' && !option.disabled))
@@ -512,7 +502,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
       data-agent-approval-mode={actions.permission}
       {...attachmentApi.dropTarget}
       onKeyDownCapture={(event) => {
-        if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
+        if (event.key === 'Escape' && !isImeComposing(event)) {
           const target = event.target as HTMLElement | null
           // 从搜索框移进结果行后，第一次 Esc 仍交给模型菜单清空查询。
           if (target?.closest('[data-v4-popover="model"]')?.querySelector<HTMLInputElement>('[data-v4-model-search] input')?.value) return
@@ -537,7 +527,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
           return laneClient.projection().history?.before
         } : undefined}
         flowTail={flow.length > 0 ? <>{shotVerifyFeedback}{awaitingModel.tail}</> : shotVerifyFeedback}
-        empty={collapsed ? null : replaceEmptyWithAwaiting ? awaitingModel.tail : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
+        empty={collapsed ? null : replaceEmptyWithAwaiting ? awaitingModel.tail : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height} wholeConsent={Boolean(nextCard)}
           connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
         {...(projectName ? { filmName: projectName } : {})}
         card={card}
@@ -545,7 +535,8 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         quoteOutlet={!collapsed && !activeSlot ? showQuoteHere : undefined}
         {...(paidSlot?.body ? { slotBody: paidSlot.body } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
-        composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}
+        nextStep={nextCard ? <AgentPanelV4NextStep {...nextCard} /> : undefined}
+        composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} onSwitchModel={blindToPointed ? () => slashMenu.togglePopover('model', true) : undefined} />}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         persona={useProjectedOverride
@@ -602,7 +593,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
           ...awaitingModel.placeholder,
           onStop: actions.stop,
           ...attachmentApi.composerEntry,
-          onAddReference: pickReferenceOnCanvas,
+          onPoint: togglePointing,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
             : data.modelLabel,

@@ -1,16 +1,16 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { StoryboardFailureActions } from './StoryboardFrameActions'
-import { shotPresentation } from '../shotPresentation'
+import { missingSlotText, needsReferenceText, shotPresentation } from '../shotPresentation'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
+import { IconAlertTriangle, IconChevronUp, IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
+import { WorkbenchButton } from '../../../../design/actions'
 import { NomiImage } from '../../../../design/media'
 import { ICON_TIERS } from '../../../../design/iconTiers'
 import { DeferredNodeVideo } from '../../../generationCanvas/nodes/DeferredNodeMedia'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
-import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
@@ -39,6 +39,7 @@ type Props = {
   /** 整张表共用的预览框（整片默认画幅的框，宽档尺寸；窄档在这里按行的档位缩）。行不自己算，算了就又不齐了。 */
   box: FrameMediaBox
   /** 结果态双击 → 放大预览（AssetPreviewDialog，编辑器统一挂）。 */
+  onRevealAnchor?: ((anchorId: string) => void) | undefined
   onRecover?: (() => void) | undefined
   onOpenPreview?: (() => void) | undefined
   selected?: boolean
@@ -50,6 +51,7 @@ export default function StoryboardShotFrame({
   exec,
   aspect,
   box,
+  onRevealAnchor,
   onRecover,
   onOpenPreview,
   selected,
@@ -71,11 +73,11 @@ export default function StoryboardShotFrame({
   // One decoder boundary for final results and retained media during a rerun.
   // A raw video URL is never an image; an explicit thumbnail can use NomiImage.
   const renderResult = (className: string, alt: string): JSX.Element | null => {
-    if (!exec.resultUrl) return null
+    if (!exec.displayUrl) return null
     const result = exec.node?.result
     return result?.type === 'video' && !result.thumbnailUrl ? (
       <DeferredNodeVideo
-        src={exec.resultUrl}
+        src={exec.displayUrl}
         className={className}
         muted
         playsInline
@@ -83,7 +85,7 @@ export default function StoryboardShotFrame({
         aria-label={alt || undefined}
       />
     ) : (
-      <NomiImage src={exec.resultUrl} alt={alt} className={className} />
+      <NomiImage src={exec.displayUrl} alt={alt} className={className} />
     )
   }
 
@@ -119,7 +121,7 @@ export default function StoryboardShotFrame({
     </div>
   )
 
-  if (exec.resultUrl && (exec.status === 'done' || exec.status === 'locked')) {
+  if (exec.displayUrl && (exec.status === 'done' || exec.status === 'locked')) {
     const locked = exec.status === 'locked'
     return column(
       exec.status,
@@ -154,7 +156,8 @@ export default function StoryboardShotFrame({
     )
   }
 
-  if (exec.status === 'generating') {
+  // 只在排队、也没有旧结果可垫的那一镜还是空框（设计系统：排队 = 空卡，灰的等待面只给生成中）。
+  if (exec.status === 'generating' && !(exec.queued && !exec.displayUrl)) {
     return column(
       'generating',
       <div
@@ -223,6 +226,27 @@ export default function StoryboardShotFrame({
     )
   }
 
+  if (exec.status === 'waiting-reference' && exec.waitingFor) {
+    const { id, name } = exec.waitingFor
+    const label = needsReferenceText(name.trim() || id)
+    return column(
+      exec.status,
+      <div className="relative" style={mediaStyle} data-storyboard-frame-media={aspect || 'default'} data-storyboard-visual-box="true">
+        {indexBadge(true)}
+        <WorkbenchButton
+          size="sm"
+          iconTier="corner"
+          className="h-full w-full gap-1 whitespace-normal rounded-nomi border-dashed border-nomi-ink-20 bg-nomi-ink-05 font-normal text-nomi-ink-80 hover:border-nomi-ink-40 hover:text-nomi-accent"
+          title={label}
+          onClick={() => onRevealAnchor?.(id)}
+        >
+          <span className="min-w-0 line-clamp-3 break-words">{label}</span>
+          <IconChevronUp className="shrink-0" aria-hidden />
+        </WorkbenchButton>
+      </div>,
+    )
+  }
+
   if (exec.status === 'missing-required') {
     return column(
       'missing-required',
@@ -235,9 +259,7 @@ export default function StoryboardShotFrame({
       >
         {indexBadge(true)}
         <span className="text-micro text-workbench-danger leading-normal">
-          {t('storyboardEditor.row.missingRequired', {
-            slot: translateModelDisplayText(exec.missingSlots[0]?.label ?? ''),
-          })}
+          {missingSlotText(exec.missingSlots[0]?.label)}
         </span>
       </div>,
     )
@@ -245,7 +267,7 @@ export default function StoryboardShotFrame({
 
   // ready：虚线占位框按画幅撑出尺寸（合同 §2.4）。「生成」不在这里——同一行只有一颗，在提示词框底栏右端。
   return column(
-    'ready',
+    exec.queued ? 'queued' : 'ready',
     <div
       className={cn('relative grid place-items-center rounded-nomi bg-nomi-ink-05', !ownAspect && 'border border-dashed border-nomi-ink-20')}
       style={mediaStyle}

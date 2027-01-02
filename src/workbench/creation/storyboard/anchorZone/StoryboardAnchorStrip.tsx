@@ -38,13 +38,13 @@ export default function StoryboardAnchorStrip({ cards, filterAnchorId, onFilterB
         const stat = !card.visual
           ? t('storyboardEditor.anchor.stat.textOnly')
           : card.generating
-            ? t('storyboardEditor.frame.generating')
+            ? card.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frame.generating')
             : card.failed
               ? t('storyboardEditor.frame.failed')
               // 可找回是中性态：不进红、也不写「失败」——钱已经花了，只是还没拉回来。
               : card.recoverable
                 ? t('storyboardEditor.frame.recoverable')
-                : card.resultUrl
+                : card.displayUrl
                   ? t('storyboardEditor.anchor.stat.generated')
                   : t('storyboardEditor.anchor.stat.ungenerated')
         return (
@@ -61,8 +61,8 @@ export default function StoryboardAnchorStrip({ cards, filterAnchorId, onFilterB
             )}
           >
             <span className="relative size-10 shrink-0 overflow-hidden rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05">
-              {card.resultUrl ? (
-                <NomiImage src={card.resultUrl} alt={name} className="absolute inset-0 h-full w-full object-cover" />
+              {card.displayUrl ? (
+                <NomiImage src={card.displayUrl} alt={name} className="absolute inset-0 h-full w-full object-cover" />
               ) : (
                 <span className="grid h-full w-full place-items-center text-nomi-ink-30">
                   {card.visual ? <KindIcon size={16} stroke={1.6} /> : <IconLetterCase size={16} stroke={1.6} />}

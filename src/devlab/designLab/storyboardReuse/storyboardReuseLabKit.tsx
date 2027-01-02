@@ -105,7 +105,7 @@ export function ShotRows({ plan, width }: { plan: StoryboardPlan; width: number 
 /** 锚区三张：林薇（已出图）· 后巷（默认模型、未生成）· 全片风格（仅文字）。 */
 export function reuseAnchorCards(): AnchorCardRuntime[] {
   return [
-    labAnchorRuntime(REUSE_ANCHORS[0], { resultUrl: LINWEI_RESULT, referencedByCount: 2 }),
+    labAnchorRuntime(REUSE_ANCHORS[0], { displayUrl: LINWEI_RESULT, referencedByCount: 2 }),
     labAnchorRuntime(REUSE_ANCHORS[1], { referencedByCount: 1 }),
     labAnchorRuntime(REUSE_ANCHORS[2]),
   ]
@@ -141,7 +141,7 @@ export function AnchorThenShot({ plan, width }: { plan: StoryboardPlan; width: n
     <ReuseStage width={width}>
       <div className="p-3 pb-0">
         <StoryboardAnchorZone
-          cards={[labAnchorRuntime(REUSE_ANCHORS[0], { resultUrl: LINWEI_RESULT, referencedByCount: 1 })]}
+          cards={[labAnchorRuntime(REUSE_ANCHORS[0], { displayUrl: LINWEI_RESULT, referencedByCount: 1 })]}
           aspect="16:9"
           imageModelOptions={REUSE_IMAGE_MODELS}
           expanded

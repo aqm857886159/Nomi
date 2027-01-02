@@ -16,6 +16,7 @@ import { IconBooks, IconCheck, IconX, IconExternalLink, IconRefresh, IconAlertTr
 import { DecisionBar } from '../../design'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { prepareComfyVerification, type OpenComfyVerification } from './comfyuiVerification'
 import { notify } from '../notificationPolicy'
 import { resolvePrecheckGateAction } from './precheckGate'
 
@@ -37,7 +38,7 @@ type Props = {
   /** 已启用的模型名（判重复）。 */
   modelLabels: string[]
   onImported: () => void
-  onVerificationRequested?: () => void
+  onVerificationRequested?: OpenComfyVerification
 }
 
 /** 一次展示多少条（几百条全渲染会卡；用户靠分类+搜索收窄，不需要无限滚动）。 */
@@ -102,8 +103,6 @@ export function ComfyuiTemplateLibrary({ vendorKey, modelLabels, onImported, onV
   if (list === null) return null // 这台 ComfyUI 没有模板包/没连上 → 整块不出现（不占位、不报错）
 
   const enable = async (entry: TemplateEntry, d: Detail) => {
-    const prepare = getDesktopBridge()?.onboarding?.integrationSessionPrepareComfy
-    if (!prepare) return
     report(entry.name, '')
     setBusy(true)
     try {
@@ -111,10 +110,10 @@ export function ComfyuiTemplateLibrary({ vendorKey, modelLabels, onImported, onV
       const analyzed = catalog.analyzeComfyWorkflow?.(d.apiText)
       if (!analyzed || !analyzed.ok) { report(entry.name, t('onboardingProviders.comfyTemplates.analyzeFailed')); return }
       const binding = (analyzed.analysis as { suggested?: unknown }).suggested
-      await prepare({ vendorKey, name: entry.title, workflow: d.apiText, binding, enumOptions: d.enumOptions, uiWorkflow: d.uiWorkflowText })
+      const prepared = await prepareComfyVerification({ vendorKey, name: entry.title, workflow: d.apiText, binding, enumOptions: d.enumOptions, uiWorkflow: d.uiWorkflowText })
       if (currentVendor.current !== vendorKey) return
       onImported()
-      onVerificationRequested?.()
+      onVerificationRequested?.(prepared)
     } catch (error) {
       report(entry.name, error instanceof Error ? error.message : String(error))
     } finally { setBusy(false) }

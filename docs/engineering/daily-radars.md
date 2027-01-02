@@ -1,17 +1,17 @@
-# 每日雷达与三日竞品雷达（L2）
+# 每日雷达（L2）
 
 > 从 CLAUDE.md 搬来。**现在由 SessionStart hook（`scripts/claude-hooks/daily-radar.sh`）注入会话**，不再靠 agent 自觉在第一条消息里去跑。**抓和看分开**：hook 只读最近一次成功的结果（写明哪天几点抓的；超过一天没抓到，第一行就说几天没抓到），今天还没抓齐就起一个脱离会话的后台进程去抓（整台机器同时一个，上限 30 分钟，到点结束整棵进程并记原因）；抓完的结果从下一次开会话起看得到。失败时明说「没查成」，不盖掉上次成功的结果。本文是细则与分诊规矩。
 >
 > **hook 的三条不变量**（`scripts/daily-radar-session.mjs`）：
 > 1. **一台机器一天成功一次，结果放仓库外**（intake 缓存目录下的 `daily-radar-latest.json`，`NOMI_INTAKE_CACHE` 可改）；所有会话读同一份（带抓的时间）。因为用户反馈雷达的增量状态（seenKeys）是整台机器共享的——结果若放在各自的 worktree 里，先开的会话会把「新反馈」吃掉，后开的协调会话就只看到「新增 0」。失败的不记成功，下次会话重试。
-> 2. **hook 不动工作树里任何文件**：模型雷达的运行结果（`latest.json`、`liveness.json`）也在仓库外（intake 缓存目录下的 `model-radar/`，唯一输出位置）；供应商基线快照（如 `docs/research/model-radar/{apimart,kie}.json`） 照旧进仓库，只由 `-- --update-baseline` 写。
+> 2. **hook 不动工作树里任何文件**：模型雷达的运行结果（`latest.json`、`liveness.json`）也在仓库外（intake 缓存目录下的 `model-radar/`，唯一输出位置）；供应商基线快照（如 `docs/research/model-radar/apimart.json`） 照旧进仓库，只由 `-- --update-baseline` 写。
 > 3. **hook 路径里没有扣费请求**。钩子和手动运行 `pnpm run radar:models` 都只取公开文档索引，不读本机模型资料、不探活。环境中有密钥也一样。
 >
 > 用户反馈、供应商模型和模型文档漂移并行检查。**查出新东西由定时任务自动开「排队」单，同一件事只一张；领到单的机器分诊，开会话看到不另开单、不写待办。**
 >
 > **【夜跑走查】段**：后台抓取用 `gh`（只读）按标题「夜跑走查失败」找夜跑问题单（不写死号），带出最近一次跑完的 run、提交、结论、应跑 / 绿 / 红 / 缺、最近 3 晚新转红的走查（最多 12 条）；当天（UTC）那一晚的定时运行还没跑完就写「今晚的还没跑完」。和别的雷达同一套抓法、锁和结果文件，只是结果当天会变，过 10 分钟就重查。新转红由协调会话当天定责，其他会话不动手。
 >
-> **技能不在就明说，不叫人去跑**：hook 对仍有技能的两个雷达（用户反馈 `nomi-intake-radar`、三日竞品 `nomi-competitive-radar`）先查 `agent-skills/<名>/SKILL.md`、`.claude/skills/<名>/SKILL.md`、`~/.claude/skills/<名>/SKILL.md`；不在就输出「技能 X 在这台机器上没有，今天没查成」。**论文雷达改为按需（2026-10-01 用户拍板），不再每日提醒**——用户想看时由协调会话跑；**模型雷达不恢复技能，分诊由协调会话按下文「供应商模型雷达」执行**。三日竞品雷达、分诊这几句要动手的提醒前面都有「只由协调会话做」。
+> **技能不在就明说，不叫人去跑**：hook 对仍有技能的用户反馈雷达（`nomi-intake-radar`）先查 `agent-skills/<名>/SKILL.md`、`.claude/skills/<名>/SKILL.md`、`~/.claude/skills/<名>/SKILL.md`；不在就输出「技能 X 在这台机器上没有，今天没查成」。**论文雷达改为按需（2026-10-01 用户拍板），不再每日提醒**——用户想看时由协调会话跑；**模型雷达不恢复技能，分诊由协调会话按下文「供应商模型雷达」执行**。分诊这几句要动手的提醒前面都有「只由协调会话做」。
 
 **③ 用户反馈雷达**：（SessionStart hook 已跑） `pnpm run intake:radar`（从 Cloudflare 增量拉用户反馈 / 匿名用量事件 / Agent 轨迹，算成功率、错误码排行、和上一窗口比的突增）。凭据由官方 `npx wrangler auth token --json` 提供（OAuth 过期由 Wrangler 自动刷新；账号 id 用 `NOMI_CF_ACCOUNT_ID` 或 `npx wrangler whoami`），脚本不读 Wrangler 配置文件；npx 在缓存目录里起。Agent 轨迹只下没下过的，缓存里只存归一后的分诊事实（`trajectory-facts/`，不含对话原文），桶里过期的跟着删。确定性脚本，不烧额度；待分诊不为 0 或有突增时才起 `nomi-intake-radar` 技能做分诊（归真 bug / 配置问题 / 体验问题 / 数据上报问题，挂私有待办）。脚本报错 = 明说「今天没查成」，**不许**说成「没有新反馈」。原始数据与报告只落仓库外缓存目录（`%LOCALAPPDATA%\nomi-intake\`，可用 `NOMI_INTAKE_CACHE` 改），不进仓库、不进提交。
 
@@ -21,7 +21,7 @@
 
 - **发现与覆盖**。SessionStart 运行默认的 `pnpm run radar:models`。
   由确定性脚本抓取供应商索引、剥离语言镜像去重、与基线做差并判断覆盖。
-  apimart / kie 的文档索引关注生图、生视频和音频（含 TTS），排除聊天与 3D。
+  apimart 的文档索引关注生图、生视频和音频（含 TTS），排除聊天与 3D。KIE 自 2026-12-31 起只保留存量旧连接兼容老用户，不再接入任何新模型，模型雷达亦不再抓取 `docs.kie.ai`。
   文档路径与实际模型 ID 可能不同。双方归一为小写并去除非字母数字字符，按供应商比对目录 `modelKey`、档案（archetype）的
   `identifierPatterns`、变体 `variants.modelKey` 和模式实际 ID `modes.modelEnum`，勿只数目录行。
 - **额外查鉴权目录**。运行 `pnpm run radar:models -- --with-authenticated-catalogs`，仅从环境变量
@@ -43,8 +43,6 @@
 
 **① 论文雷达**：**改为按需（2026-10-01 用户拍板），不再每日提醒**；用户想看时由协调会话跑，出 `docs/research/<今天>-radar.md`（筛选维度：最新·火不火·有没有用·成熟度，低于 bar 的筛掉）。
 
-## 三日竞品学习雷达
+## 同类产品
 
-**私有仓的 `research/competitive/ROSTER.md` 列的是定期必查的对象。每轮还要照协作仓 `peers/怎么做调研.md` 跨行业找新线索。公开主仓不写竞品名。** 产品、设计、引导、功能交互、Agent、生态、社区与自媒体营销统一走 [`nomi-competitive-radar`](../../agent-skills/nomi-competitive-radar/SKILL.md)。**报告与原始抓取只落私有仓的 `research/competitive/<日期>/`，绝不在公开主仓提交、绝不开公开 PR**；本机定位私有仓读环境变量 `NOMI_PRIVATE_REPO`，没设就明说「今天没查成」，不许落回公开仓。公开仓 docs 下的 [竞品资料目录](../research/competitive/README.md) 只留一个指路 README，`check:skills-format` 守这一条。每个 Nomi session 首轮检查到期/未完成周期；每 3 天扫描全部对象并轮换深挖，和本机定时器共用规程中的去重/锁/检查点。用户明确只建流程时不展开调研。实际交互要鼠标操作与录屏回看，自媒体用 TikHub + 原站观看；失败不能记“无更新”，研究建议不能自动变成开发或发布授权。
-
-每轮三日竞品雷达除上述维度外，也产出 `海外漫剧案例`，同样只落私有仓 `research/competitive/<日期>/`。
+三日竞品雷达 2026-12-23 后停跑，开场不再提醒；同类产品的更新并进协作仓每周那页。产出仍只落私有仓（用户 2026-10-15 拍板），公开主仓不写竞品名。

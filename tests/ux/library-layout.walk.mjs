@@ -358,6 +358,8 @@ try {
   const mineDetail = win.locator('[data-prompt-preview="user-walk-qcard"]')
   await expect(mineDetail, '键盘 Enter 没打开详情').toBeVisible()
   await expect(mineDetail.locator('[data-prompt-detail-meta]')).toHaveText('我的 · 网页提取 · 图片')
+  // 弹窗淡入时带缩放，两个按钮的间距也跟着缩：停稳了再量。
+  await waitForVisualQuiescence(win)
   const deleteBox = await box(mineDetail.locator('[data-prompt-detail-delete]'))
   const addBox = await box(mineDetail.locator('[data-prompt-detail-add]'))
   expect(deleteBox.x, '删除不在底栏最左').toBeLessThan(addBox.x - 200)

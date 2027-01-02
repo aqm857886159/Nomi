@@ -119,6 +119,8 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'ad-structure-skills-real-model.walk.mjs': { endsAt: 'brain', why: '几份广告结构技能换个产品走一遍：停在报价卡，只花大脑模型的文字费' },
   'agent-param-eval-real-model.walk.mjs': { endsAt: 'brain', why: '写参数评测：生成一律停在付费确认卡，只花大脑模型的文字费' },
   'agent-editing-eval.paid.mjs': { endsAt: 'brain', why: '剪辑评测的 3 次小样：Agent 读时间轴、改时间轴、说话，只花文字模型的钱，不生成媒体' },
+  'agent-stop-real-brain.paid.mjs': { endsAt: 'brain', why: '两镜已发、第三镜没发时说「停掉」：大脑是真的，出片走本机假供应商，只花文字模型的钱' },
+  'chat-thinking-levels.paid.mjs': { endsAt: 'brain', why: '一个聊天模型的思考档实测：低、高两档各一次请求，只花文字模型的钱' },
   'agent-gpt6-responses-real.paid.mjs': { endsAt: 'brain', why: 'GPT-6.1 Sol 走 Responses 的一轮 Agent 任务（3 次大脑请求、2 次工具调用）：只花文字模型的钱，不生成媒体' },
   'agent-long-chat-real.paid.mjs': { endsAt: 'brain', why: '长对话的 token / 时长数字：只花文字模型的钱，不生成媒体' },
   'agent-prompt-language.paid.mjs': { endsAt: 'brain', why: '三条用例都停在草稿（起草提示词语言 + search_library）：只花文字模型的钱，不生成媒体' },
@@ -128,9 +130,14 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'creation-ai-rewrite-real.paid.mjs': { endsAt: 'brain', why: '写作区 AI 编辑：一次文字模型调用' },
   'deconstruct-real.paid.mjs': { endsAt: 'brain', why: '拆解：读图模型的对话请求就是它花钱的那条' },
   'look-at-canvas-selection-real.paid.mjs': { endsAt: 'brain', why: '只看工具写对率、回合成功率：只花文字模型的钱' },
+  'agent-storyboard-card-links.paid.mjs': { endsAt: 'brain', why: '书店四镜图片分镜，只起草，逐个点击六张实卡；三轮只准文字' },
   'agent-storyboard-draft-real.paid.mjs': { endsAt: 'brain', why: '挂分镜技能起草 13 镜、只起草不生成：只看 add_shots 第一次收不收、关键帧有无 unrecognized_keys，只花文字模型的钱' },
+  'point-and-say-real.paid.mjs': { endsAt: 'brain', why: '指着东西说五句话：出图的停在报价卡，只花文字模型的钱' },
+  'remake-on-request-real.paid.mjs': { endsAt: 'brain', why: '「重做一张」的几种说法：停在报价卡、一律关掉，只花文字模型的钱' },
   'storyboard-agent-bulk-real.paid.mjs': { endsAt: 'brain', why: '只让 Agent 编辑当前分镜，不提交媒体生成' },
   'text-tasks-pi-ai-real.paid.mjs': { endsAt: 'brain', why: '文本任务单次调用：只花文字模型的钱' },
+  'default-assistant-real.paid.mjs': { endsAt: 'brain', why: '新装没挑过助手，用默认那个先看画布再改一镜的字：只花文字模型的钱，不生成媒体' },
+  'script-to-film-real.paid.mjs': { endsAt: 'brain', why: '从贴剧本拆镜到出首帧、出视频、排时间轴、导出 MP4 整条走完；演练由本机替身应答对话与媒体生成，一直走到导出和成片校验' },
   'tool-schema-real.paid.mjs': { endsAt: 'brain', why: '一回合文字模型的工具调用，不生成媒体' },
 })
 export function rehearsalEndpointOf(script, table = REHEARSAL_ENDPOINTS) {
@@ -205,7 +212,7 @@ export function assertPaidRunAllowed(script, env = process.env, isNomiRunning = 
   // 不要 Key 的演练走假钥匙的 env-key 路：不读真实资料目录，所以也不问「用户的 Nomi 开着没有」。
   const envKeyRoute = rehearsal === 'no-key' || paidCredentialSource(env) === 'env-key'
   const wouldCopyProfile = !env.CI && (rehearsal ? rehearsal === 'real-key' && env[SPEND_OPT_IN_ENV] !== '1' : env[SPEND_OPT_IN_ENV] === '1')
-  const refusal = paidRunRefusal(script, { env, nomiRunning: !envKeyRoute && wouldCopyProfile && isNomiRunning() })
+  const refusal = paidRunRefusal(script, { env, nomiRunning: !envKeyRoute && wouldCopyProfile && isNomiRunning(profile) })
   if (refusal) throw new Error(refusal)
   // env-key 路从头到尾不读真实资料目录：没有指纹可记，也就没有「跑后比对」。
   if (envKeyRoute) return { realProfileBefore: null, assertRealProfileUntouched: () => null }
@@ -470,6 +477,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
   // env-key 路：被测 App 的环境里把 key 这一项清成空串——key 只留在本进程的闭包里，子进程（含它的崩溃转储、诊断包）拿不到。
   const childEnv = {
     NOMI_WALK_ALLOW_ORIGINS: allow.join(','), NOMI_WALK_NET_LOG: netLog,
+    // 装好的包里烤着用量统计的地址，开发形态没有：不关掉，它一往外报就被闸挡下、App 当场关，走查的用量也不该混进真统计里。
+    NOMI_INTAKE_ENDPOINT: '', NOMI_INTAKE_TOKEN: '',
     ...(recordAllowedBodies ? { NOMI_WALK_NET_BODIES: '1' } : {}),
     ...Object.fromEntries(ENV_KEY_VENDORS.map(({ variable }) => [variable, ''])),
     ...standIn?.env,

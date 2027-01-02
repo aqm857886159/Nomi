@@ -23,6 +23,10 @@ vi.mock("./runtime", () => ({
 import type { TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { oneAdmission } from "./tasks/approvedRunTestUtils";
 import { executeTextTask, runTextTaskStream } from "./textTaskRunner";
+import * as vendorCallTrace from "./events/vendorCallTrace";
+import { setEventLogProjectDirResolverForTests, streamProjectEvents } from "./events/eventLogRepository";
+import { summarizeModelUsage } from "./ai/onboarding/modelSettingsUsage";
+import { makeTempDir } from "../scripts/_test-temp.mjs";
 
 // 流式那条会记账：账落在这一轮的临时目录里。
 const settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-text-runner-"));
@@ -185,5 +189,82 @@ describe("一张准入发一次", () => {
     mocks.findExecutableModelForTask.mockReturnValue(selected);
     mocks.callModelOnce.mockResolvedValue({ message: { role: "assistant", content: [], stopReason: "error", errorMessage: "relay is busy" } });
     await expect(runTextTaskStream("text-failed-0001", { vendor: "v", request: { kind: "chat", prompt: "p", extras: { modelKey: "m" } } })).rejects.toThrow("relay is busy");
+  });
+
+  it("识图任务记录 vendor 调用事件，供花费页统计", async () => {
+    const reqSpy = vi.spyOn(vendorCallTrace, "traceVendorRequested").mockImplementation(() => undefined);
+    const doneSpy = vi.spyOn(vendorCallTrace, "traceVendorCompleted").mockImplementation(() => undefined);
+    try {
+      const vision = modelSelection("apimart", "gemini-3.8-flash");
+      await executeTextTask({
+        admission: oneAdmission(),
+        ...vision,
+        kind: "image_to_prompt",
+        taskId: "task-vision-trace",
+        request: { kind: "image_to_prompt", prompt: "看图", extras: { projectId: "proj-1", nodeId: "node-1", referenceImages: [genericReference] } },
+      });
+      expect(reqSpy).toHaveBeenCalledWith("proj-1", expect.objectContaining({
+        runId: "task-vision-trace",
+        nodeId: "node-1",
+        recipe: expect.objectContaining({ vendorKey: "apimart", modelKey: "gemini-3.8-flash" }),
+      }));
+      expect(doneSpy).toHaveBeenCalledWith("proj-1", expect.objectContaining({
+        runId: "task-vision-trace",
+        nodeId: "node-1",
+        status: "succeeded",
+        assetCount: 0,
+      }));
+    } finally {
+      reqSpy.mockRestore();
+      doneSpy.mockRestore();
+    }
+  });
+
+  it("长剧本与长对话不写进项目日志，单条事件不到 500 字符且用量页照样数得到", async () => {
+    const projectDir = makeTempDir("text-trace-slim-");
+    setEventLogProjectDirResolverForTests((id) => (id === "proj-slim" ? projectDir : null));
+    try {
+      const longScript = "场一 夜景 码头风声。".repeat(4000); // > 40,000 字符
+      const longMessages = Array.from({ length: 40 }, (_, i) => ({
+        role: i % 2 === 0 ? "user" : "assistant",
+        content: `第 ${i + 1} 轮长对话内容：${"细节描述。".repeat(200)}`,
+      }));
+      await executeTextTask({
+        admission: oneAdmission(),
+        ...modelSelection("apimart", "gemini-3.8-flash"),
+        kind: "chat",
+        taskId: "task-long-script",
+        request: {
+          kind: "chat",
+          prompt: longScript,
+          extras: {
+            projectId: "proj-slim",
+            nodeId: "node-script",
+            systemPrompt: "系统规则。".repeat(1000),
+            messages: longMessages,
+          },
+        },
+      });
+      const logFile = path.join(projectDir, ".nomi", "events", "log-0.jsonl");
+      const lines = fs.readFileSync(logFile, "utf8").trim().split("\n");
+      const requestedLine = lines.find((line) => line.includes('"vendor.call.requested"'));
+      expect(requestedLine).toBeTruthy();
+      expect(requestedLine!.length).toBeLessThan(500);
+      expect(fs.existsSync(path.join(projectDir, ".nomi", "events", "sidecar"))).toBe(false);
+      const parsed = JSON.parse(requestedLine!) as { payload: { recipe: Record<string, unknown> } };
+      expect(parsed.payload.recipe).toEqual({
+        vendorKey: "apimart",
+        modelKey: "gemini-3.8-flash",
+        kind: "chat",
+        prompt: "",
+        params: {},
+      });
+      const usage = await summarizeModelUsage("apimart", [
+        streamProjectEvents("proj-slim", new Set(["vendor.call.requested", "vendor.call.completed"])),
+      ]);
+      expect(usage[7]).toEqual([{ modelKey: "gemini-3.8-flash", runs: 1, credits: null, unknownRuns: 1 }]);
+    } finally {
+      setEventLogProjectDirResolverForTests(undefined as never);
+    }
   });
 });

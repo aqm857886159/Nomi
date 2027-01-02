@@ -13,7 +13,7 @@ import { canvasFitView, collapseAgentPanel, switchGenerationView, switchWorkspac
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { waitForVisualQuiescence, expectAbsent, proveProbe } from './_assert.mjs'
+import { waitForVisualQuiescence, expectAbsent, proveProbe, checkEvery } from './_assert.mjs'
 import { closeRailDrawer } from './_shell.mjs'
 
 /** Independent queue/refusal/recovery walk; it does not rerun the four-stage rehearsal. */
@@ -100,8 +100,9 @@ export async function threePageLockExitJourney(input) {
 
     await canvas(); await page.evaluate(() => window.__nomiSetBatchConcurrency(null)); proxy.setLimit(1)
     await generateGroup()
-    const checks = page.locator(`${dialog} input[type="checkbox"]`)
-    for (const checkbox of await checks.all()) if (!(await checkbox.isDisabled())) await checkbox.check()
+    // 都出过图的镜默认不勾；弹窗还没画出来就去数，数到 0 个、一个没勾，「生成」就一直是灰的。
+    const checks = page.locator(`${dialog} [data-v4-block="plan-rows"] input[type="checkbox"]`)
+    await checkEvery(checks, 5)
     proxy.rateLimitNextImages(4, { after: 1 })
     await confirm()
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'error').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(4)

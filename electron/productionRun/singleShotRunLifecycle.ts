@@ -3,7 +3,7 @@ import { productionRunPaths } from "./productionRunPaths";
 import { envelopeRefFor } from "./productionGenerationBinding";
 import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE, tagNomiError } from "../shared/nomiErrorCodes";
-import { jobAwaitsRetrieval, productionJobOpenAs } from "../shared/productionShotPhase";
+import { isProductionArtifactReady, isProductionJobDone, jobAwaitsRetrieval, productionJobOpenAs } from "../shared/productionShotPhase";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import { ProductionRunLockBusyError, ProductionRunLockLostError, runLockHeldByOtherLiveProcess } from "./productionRunLock";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionRun, type RunCommand, type RunCommandResult } from "./productionRunTypes";
@@ -158,7 +158,7 @@ export function markSingleShotCompleted(
   // one ready/adopted job and its local artifact.  This prevents an observer
   // race or a malformed provider response from turning a still-running Run
   // into a false success.
-  const readyJobs = run.jobs.filter((job) => ["ready", "adopted"].includes(job.status));
+  const readyJobs = run.jobs.filter((job) => isProductionJobDone(job.status));
   const targetJob = options.jobId
     ? readyJobs.find((job) => job.jobId === options.jobId)
     : readyJobs.length === 1 ? readyJobs[0] : undefined;
@@ -166,7 +166,7 @@ export function markSingleShotCompleted(
   const targetArtifact = run.artifacts.find((artifact) =>
     artifact.jobId === targetJob.jobId
       && (!options.artifactId || artifact.artifactId === options.artifactId)
-      && ["ready", "adopted"].includes(artifact.status)
+      && isProductionArtifactReady(artifact.status)
       && Boolean(artifact.contentHash)
       && Boolean(artifact.projectRelativePath || artifact.thumbnailRelativePath),
   );

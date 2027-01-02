@@ -13,7 +13,7 @@ import { tscCommand } from './lib/tsc-run.mjs'
 import { TYPECHECK_PROJECTS, TYPECHECK_STARTED } from './lib/typecheckProjects.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { TYPECHECK_JOBS, runTypecheckJobs, typecheckJobs, withTypecheckSlot } from './typecheck.mjs'
-import { GATE_TIMEOUT_MS, SCAN_TESTS } from './pre-push-contracts.mjs'
+import { GATE_TIMEOUT_MS, localChecks } from './pre-push-contracts.mjs'
 import { gateTimer } from './lib/gateProcess.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -68,8 +68,9 @@ test('五份检查一份都不少：app / electron / electron-pi（--noEmit）/ 
   }
 })
 
-test('只有草稿的 IPC 调用选相应工程，手动和正式推送仍并发五份', () => {
-  const scan = SCAN_TESTS.find(({ name }) => name === 'typecheck')
+test('推送使用完整 IPC 类型检查，直接调用类型工具仍可分工程验证', () => {
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+  const scan = localChecks(scripts).find(({ name }) => name === 'typecheck')
   const both = [...scan.argv, '--draft-app', '--draft-tests']
   const names = (...args) => typecheckJobs([...scan.argv, ...args], true).map((job) => job.name)
   assert.deepEqual(names('--draft-app'), ['tsc app'])
@@ -79,13 +80,10 @@ test('只有草稿的 IPC 调用选相应工程，手动和正式推送仍并发
   assert.equal(typecheckJobs(scan.argv, true), TYPECHECK_JOBS)
 })
 
-test('package.json：typecheck 走编排器；gates:contracts 里 typecheck 在、check:test-types 不再单列（由 typecheck 带起）', () => {
+test('package.json：typecheck 走编排器，测试的类型由它带起，不单列一道重跑', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
   assert.equal(pkg.scripts.typecheck, 'node ./scripts/typecheck.mjs')
-  assert.match(pkg.scripts['check:test-types'], /check-test-types\.mjs/)
-  const gates = pkg.scripts['gates:contracts'].split(/\s+/)
-  assert.ok(gates.includes('typecheck'))
-  assert.ok(!gates.includes('check:test-types'), 'check:test-types 已并入 typecheck，不许同时再跑一遍')
+  assert.equal(pkg.scripts['check:test-types'], undefined)
 })
 
 test('跨树只准一份整库类型检查，同时进来得等，失败或进程异常退出都不留锁', async () => {
@@ -147,14 +145,4 @@ test('并发而不早退：先红的不阻止后面的跑完；任何一份红�
 test('没跑起来也算红（失败方向只有一个）', async () => {
   const outcome = await runTypecheckJobs(TYPECHECK_JOBS.slice(0, 1), { run: async (job) => ({ name: job.name, code: 1, output: 'spawn failed', ms: 1 }) })
   assert.equal(outcome.failed.length, 1)
-})
-
-// ── 推送前不挑份（旧案 #1799、merge 后红 main 都出在「这次挑哪几份」）──────────────────────────────
-test('动过任何代码 / JSON / 锁文件就选中 typecheck，含没有任何工程直接收录的间接依赖与已删文件；只改文档不选', async () => {
-  const { touchesGateInputs } = await import('./pre-push-gate-inputs.mjs')
-  for (const file of ['electron/agentLane/laneHostDrive.mts', 'tests/setup/modalTitleAssertions.ts', 'src/ui/app-shell/shell/ShellTopBar.tsx',
-    'electron/agentLane/deleted-file.mts', 'tests/ux/fixtures/deep/nested.tsx', 'tsconfig.app.json', 'package.json', 'pnpm-lock.yaml']) {
-    assert.equal(touchesGateInputs('typecheck', [file]), true, file)
-  }
-  assert.equal(touchesGateInputs('typecheck', ['docs/engineering/x.md', 'src/styles/app.css']), false)
 })

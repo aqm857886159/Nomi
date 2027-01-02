@@ -1,6 +1,7 @@
-// 三个库共用的页面零件：页头、面包屑、节点卡片、出处与许可证、下载条。
+// 各页拼页面用的零件：页头、面包屑、分组跳转、卡片、出处与许可证、下载条、提示词块。样式都在 styles.mjs。
 import { contentByLocale } from '../content.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath } from '../shell.mjs'
+import { labelledCell } from '../typeset.mjs'
 import { libraryCopyByLocale } from './copy.mjs'
 
 export const copyFor = (locale) => libraryCopyByLocale[locale]
@@ -12,6 +13,15 @@ export function apiVendors(model, locale) {
     .filter((vendor) => vendor.authType !== 'none')
     .map((vendor) => ({ ...vendor, name: names[vendor.key] ?? vendor.name }))
 }
+
+const normalizeResolution = (value) => String(value).trim().replace(/^(\d+)\s*[pP]$/, '$1p').replace(/^(\d+)\s*[kK]$/, '$1K')
+const resolutionRank = (value) => {
+  const progressive = /^(\d+)p$/.exec(value)
+  if (progressive) return Number(progressive[1])
+  const k = /^(\d+(?:\.\d+)?)K$/.exec(value)
+  return k ? Number(k[1]) * 1000 : 0
+}
+export const sortedResolutions = (values) => [...new Set(values.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
 
 export function durationMaxOf(duration, { includeOptions = true } = {}) {
   if (!duration) return null
@@ -91,49 +101,71 @@ export function renderBreadcrumbs(crumbs, locale) {
 /** 两段标题之间：中文不留空格（「23 条运镜提示词」），英文留（「Models at … price」前面要有空格）。页头和下载条共用。 */
 const titleJoiner = (locale) => (locale === 'en' ? ' ' : '')
 
-/** 库页页头：比首页首屏矮一截。`anchors` 是分组锚点条 [{ id, label, count }]。 */
-export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], actions = [], crumbs, locale }) {
-  const chips = anchors.length
-    ? `<nav class="group-anchors" aria-label="${escapeAttr(eyebrow ?? crumbs?.at(-1)?.name ?? titleLead)}">${anchors.map((anchor) => `<a href="#${escapeAttr(anchor.id)}">${escapeText(anchor.label)}${anchor.count != null ? `<span>${anchor.count}</span>` : ''}</a>`).join('')}</nav>`
-    : ''
+/** 分组跳转：一排小按钮 [{ id 或 href, label, count }]。 */
+export function renderJump(anchors, label) {
+  return `<nav class="jump" aria-label="${escapeAttr(label)}">${anchors.map((anchor) => `<a href="${escapeAttr(anchor.href ?? `#${anchor.id}`)}">${escapeText(anchor.label)}${anchor.count != null ? `<span>${anchor.count}</span>` : ''}</a>`).join('')}</nav>`
+}
+
+/** 每一页的开头：面包屑、一句大标题、一句小字、按钮、分组跳转。`media` 给了就放右半边（左边一句话，右边就是这句话的样子）。 */
+/** 标题里的那个总数标出来，搜的时候由 finder.mjs 跟着结果改。 */
+export const markCount = (html, count) => count == null ? html : html.replace(new RegExp(`(?<![\\d.])${count}(?![\\d.])`), `<span data-count-of="">${count}</span>`)
+
+export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '', after = '', liveCount }) {
   const actionRow = actions.length
-    ? `<div class="hero-actions">${actions.map((action) => `<a class="button ${action.primary ? 'primary' : 'quiet'}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
+    ? `<div class="actions">${actions.map((action) => action.copyText !== undefined
+      ? renderCopyButton(action.copyFallbackId, locale, { label: action.label, text: action.copyText })
+      : `<a class="button${action.primary ? ' primary' : ''}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
   // A model number next to a collection count must not read as one larger number.
   const separator = /\d$/.test(titleLead) && /^\d/.test(titleEmphasis) ? ' · ' : titleJoiner(locale)
   const emphasis = titleEmphasis ? `${separator}<em>${escapeText(titleEmphasis)}</em>` : ''
-  return `<section class="lib-hero">
+  const copy = [
+    `<h1${attrs}><span>${markCount(escapeText(titleLead), liveCount)}</span>${emphasis}</h1>`,
+    lede ? `<p class="lede">${escapeText(lede)}</p>` : '',
+    chips.length ? `<ul class="chips">${chips.map((chip) => `<li>${escapeText(chip)}</li>`).join('')}</ul>` : '',
+    actionRow,
+  ].filter(Boolean).join('\n    ')
+  const jump = anchors.length ? renderJump(anchors, crumbs?.at(-1)?.name ?? titleLead) : ''
+  return `<section class="page-hero">
   <div class="wrap">
-    ${crumbs ? renderBreadcrumbs(crumbs, locale) : ''}${eyebrow ? `\n    <p class="eyebrow">${escapeText(eyebrow)}</p>` : ''}
-    <h1 class="display lib-title"><span>${escapeText(titleLead)}</span>${emphasis}</h1>${lede ? `\n    <p class="lede">${escapeText(lede)}</p>` : ''}
-    ${actionRow}
-    ${chips}
+    ${[crumbs ? renderBreadcrumbs(crumbs, locale) : '', media ? `<div class="pair"><div>${copy}</div>${media}</div>` : copy, jump, after].filter(Boolean).join('\n    ')}
   </div>
 </section>`
 }
 
+/** 一张卡：有真画面放画面，没有就只有字。`href` 为空时整张不可点（例如还没写介绍的模型）。 */
+export function renderCard({ id, title, maker, body, samples = [], chips = [], media, href, meta, locale, className = '', kind, find, findMore, uncounted = false, eager = false }) {
+  const tag = href ? 'a' : 'article'
+  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}${findMore ? ` data-find-more="${escapeAttr(findMore)}"` : ''}${uncounted ? ' data-uncounted' : ''}`
+  const text = [
+    `<h3>${escapeText(title)}</h3>`,
+    maker ? `<p class="card-maker">${escapeText(maker)}</p>` : '',
+    body ? `<p class="card-text">${escapeText(body)}</p>` : '',
+    samples.length ? `<ul class="card-samples">${samples.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>` : '',
+    chips.length ? `<ul class="chips">${chips.map((chip) => `<li>${escapeText(chip)}</li>`).join('')}</ul>` : '',
+    meta ? `<p class="card-meta">${escapeText(meta)}</p>` : '',
+  ].filter(Boolean).join('')
+  if (!media) return `<${tag} class="card${className}"${attrs}>${text}</${tag}>`
+  return `<${tag} class="media-card${className}"${attrs}><div class="card-media"><img src="${escapeAttr(media.src)}" alt="${escapeAttr(media.alt)}"${eager ? '' : ' loading="lazy"'} decoding="async" width="${media.width ?? 640}" height="${media.height ?? 360}" /></div><div class="card-body">${text}</div></${tag}>`
+}
+
+const CARDS_PER_ROW = 3
+
 /**
- * 一张库卡片，长得像 Nomi 画布上的节点：节点标题在框外左上，框的左右各一个连接点。
- * `media` 为 { src, alt } 或 null；`href` 为空时整张卡不可点（例如还没写介绍的模型）。
+ * 一组卡。同一行要么都有画面、要么都只有字（混着放标题就对不齐）：有画面的凑满整行排在前面，其余只留字排在后面。
+ * 只有两张或四张时排成两列，不剩半行（`halves: false` 一律三列：模型库上下两组要同宽）。`foldAfter`：先露几张，其余带 .is-extra，由页面脚本收起（不开脚本就全露着）。
  */
-export function renderNodeCard({ nodeTitle, title, subtitle, body, chips = [], media, href, meta, locale }) {
-  const tag = href ? 'a' : 'div'
-  const hrefAttr = href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''
-  const image = media ? `<div class="card-media"><img src="${escapeAttr(media.src)}" alt="${escapeAttr(media.alt)}" loading="lazy" decoding="async" width="640" height="360" /></div>` : ''
-  const chipRow = chips.length ? `<ul class="chips">${chips.map((chip) => `<li>${escapeText(chip)}</li>`).join('')}</ul>` : ''
-  return `<article class="lib-card${href ? ' linked' : ''}">
-  <p class="node-title">${escapeText(nodeTitle ?? '')}</p>
-  <${tag} class="card-frame"${hrefAttr}>
-    ${image}
-    <div class="card-body">
-      <h3>${escapeText(title)}</h3>
-      ${subtitle ? `<p class="card-subtitle">${escapeText(subtitle)}</p>` : ''}
-      ${body ? `<p class="card-text">${escapeText(body)}</p>` : ''}
-      ${chipRow}
-      ${meta ? `<p class="card-meta">${escapeText(meta)}</p>` : ''}
-    </div>
-  </${tag}>
-</article>`
+export function renderCardGrid(cards, { foldAfter = 0, halves = true, eagerFirstRow = false } = {}) {
+  const pictured = cards.filter((card) => card.media)
+  const keep = pictured.length === cards.length ? pictured.length : pictured.length - (pictured.length % CARDS_PER_ROW)
+  const first = pictured.slice(0, keep)
+  const rest = cards.filter((card) => !first.includes(card)).map((card) => ({ ...card, media: null }))
+  let index = 0
+  return [first, rest].filter((group) => group.length).map((group) => {
+    const allExtra = foldAfter > 0 && index >= foldAfter
+    const html = group.map((card, position) => renderCard({ ...card, eager: eagerFirstRow && position < CARDS_PER_ROW, className: foldAfter > 0 && index++ >= foldAfter ? ' is-extra' : '' })).join('\n')
+    return `<div class="card-grid${halves && (group.length === 2 || group.length === 4) ? ' two' : ''}${allExtra ? ' is-extra' : ''}">${html}</div>`
+  }).join('\n')
 }
 
 /**
@@ -154,46 +186,53 @@ const repositoryLabel = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)/.exec(u
  * 出处与许可证：原仓库（钉到提交）、作者、Nomi 改了什么；非 AGPL 的附许可证全文（折叠）。
  * `authors` 是这一块署名对应的全部作者（同一个来源地址下可能有好几位，页面按来源地址合并成一块，一位都不能丢）。
  */
-export function renderAttribution({ source, authors = [source.author], license, licenseText, repositoryPath, locale, shared }) {
+export function renderAttribution({ source, authors = [source.author], license, licenseText, repositoryPath, locale, shared, changes = source.changes, pictures = '' }) {
   const copy = copyFor(locale)
   const credits = [...new Set(authors)].map(authorCredit)
   const named = credits.filter((credit) => !credit.url)
   const posted = credits.filter((credit) => credit.url)
-  const sourceLabel = named.length ? named.map((credit) => credit.name).join(' · ') : repositoryLabel(source.url)
+  const rawSourceLabel = named.length ? named.map((credit) => credit.name).join(' · ') : repositoryLabel(source.url)
+  const sourceLabel = locale === 'ja'
+    ? (rawSourceLabel === 'Nomi contributors' ? 'Nomi コントリビューター' : `${rawSourceLabel}（出典）`)
+    : rawSourceLabel
   const postedRow = posted.length
     ? `<div><dt>${escapeText(copy.authors)}</dt><dd>${posted.map((credit) => `<a href="${escapeAttr(credit.url)}" ${externalAttrs}>${escapeText(credit.name)}</a>`).join(' · ')}</dd></div>`
     : ''
   const revision = source.revision ? ` · <code>${escapeText(source.revision.slice(0, 7))}</code>` : ''
   const fileLink = repositoryPath ? `<a href="${escapeAttr(`${shared.repositoryUrl}/tree/main/${repositoryPath}`)}" ${externalAttrs}>${escapeText(copy.viewOnGithub)} ↗</a>` : ''
   const fullText = licenseText && license !== 'AGPL-3.0-only'
-    ? `<details class="license-text"><summary>${escapeText(copy.licenseText)}</summary><pre>${escapeText(licenseText)}</pre></details>`
+    ? `<details class="license-text"><summary>${escapeText(copy.licenseText)}</summary><pre><code>${escapeText(licenseText)}</code></pre></details>`
     : ''
   return `<aside class="attribution" aria-label="${escapeAttr(copy.source)}">
   <dl>
     <div><dt>${escapeText(copy.source)}</dt><dd><a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(sourceLabel)}</a>${revision}</dd></div>
     ${postedRow}
     <div><dt>${escapeText(copy.license)}</dt><dd>${escapeText(license)}</dd></div>
-    ${source.changes ? `<div><dt>${escapeText(copy.changes)}</dt><dd>${escapeText(source.changes)}</dd></div>` : ''}
+    ${changes ? `<div><dt>${escapeText(copy.changes)}</dt><dd>${escapeText(changes)}</dd></div>` : ''}
+    ${pictures ? `<div><dt>${escapeText(copy.pictures)}</dt><dd>${escapeText(pictures)}</dd></div>` : ''}
   </dl>
   ${fileLink}
   ${fullText}
 </aside>`
 }
 
-/** 页底保留下载入口。只有首页传入主标题。 */
-export function renderDownloadBand(locale, { titleLines, id } = {}) {
+/** 页底下载条：一句话 + 一颗按钮，全站同一条。 */
+export function renderDownloadBand(locale, { title, body, id, actions, centered = false } = {}) {
   const content = contentByLocale[locale]
-  const button = `<a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>`
-  if (!titleLines) return `<div class="wrap library-download">${button}</div>`
-  return `<section class="download-band"${id ? ` id="${escapeAttr(id)}"` : ''}>
+  const heading = title ?? copyFor(locale).downloadBand.title
+  const line = body ?? copyFor(locale).downloadBand.body
+  return `<section class="block download-band${centered ? ' centered' : ''}"${id ? ` id="${escapeAttr(id)}"` : ''}>
   <div class="wrap download-band-inner">
     <div>
-      <h2>${escapeText(titleLines.join(titleJoiner(locale)))}</h2>
+      <h2${centered ? ' class="t-big"' : ''}>${escapeText(heading)}</h2>${line ? `\n      <p>${escapeText(line)}</p>` : ''}
     </div>
-    ${button}
+    <div class="actions">${actions ?? `<a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>`}</div>
   </div>
 </section>`
 }
+
+/** 技能库、提示词库页底那条：装上 Nomi 这些都在里面。 */
+export const renderLibraryBand = (locale) => renderDownloadBand(locale, copyFor(locale).libraryBand)
 
 /** 带槽位的提示词原文：`{品牌名}` 这类待填的地方用强调色标出来。原文先转义，再只给槽位包一层。 */
 export function renderPromptText(text, id) {
@@ -201,25 +240,31 @@ export function renderPromptText(text, id) {
   return `<pre class="prompt-text" id="${escapeAttr(id)}">${marked}</pre>`
 }
 
-export function renderCopyButton(targetId, locale) {
+/** 不带 `text` 时抄 `targetId` 那块字；带了就抄 `text`，`targetId` 只在剪贴板被拒时用（是链接就带人过去）。 */
+export function renderCopyButton(targetId, locale, { label, text } = {}) {
   const copy = copyFor(locale)
-  return `<button class="copy-button" type="button" data-copy="${escapeAttr(targetId)}"><span class="copy-idle">${escapeText(copy.copy)}</span><span class="copy-done">${escapeText(copy.copied)}</span></button>`
+  const whole = text === undefined ? '' : ` data-copy-text="${escapeAttr(text)}"`
+  return `<button class="button copy-button" type="button" data-copy="${escapeAttr(targetId)}"${whole}><span class="copy-idle">${escapeText(label ?? copy.copy)}</span><span class="copy-done">${escapeText(copy.copied)}</span></button>`
 }
 
-/** 对比表（全站所有对比页同一份写法）：宽屏是表格；窄屏一项一块，上面写比什么，下面每行「列名：内容」，不横滑。 */
-export function renderCompareTable({ locale, tableClass = '', headHtml, cols, rows }) {
-  const colon = locale === 'en' ? ': ' : '：'
+/** 提示词原文 + 复制按钮。 */
+export function renderPromptBlock(text, id, locale) {
+  return `<div class="prompt-block">${renderPromptText(text, id)}${renderCopyButton(id, locale)}</div>`
+}
+
+/** 对比表（全站所有对比页同一份写法）：宽屏是表格；窄屏一项一块（typeset.css 的 row-cards）。 */
+export function renderCompareTable({ tableClass = '', headHtml, cols, rows }) {
   const body = rows.map((row) => {
     const cells = row.cells.map((cell, index) => {
       const extra = cell.className ? ` class="${cell.className}"` : ''
-      return `<td${extra} data-label="${escapeAttr(`${cols[index + 1]}${colon}`)}">${cell.html}</td>`
+      return labelledCell({ label: cols[index + 1], html: cell.html, attrs: extra })
     }).join('')
     return `<tr><th scope="row">${row.headHtml}</th>${cells}</tr>`
   }).join('\n')
-  return `<table class="cmp-table${tableClass ? ` ${tableClass}` : ''}">
+  return `<div class="table-wrap"><table class="cmp-table row-cards${tableClass ? ` ${tableClass}` : ''}">
         <thead><tr>${headHtml ?? cols.map((col) => `<th scope="col">${escapeText(col)}</th>`).join('')}</tr></thead>
         <tbody>
 ${body}
         </tbody>
-      </table>`
+      </table></div>`
 }
