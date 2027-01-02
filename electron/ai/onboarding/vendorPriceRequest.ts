@@ -115,6 +115,41 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   markup_url: '除已核计费页的模型外未核过标注图是否计费',
 }
 
+const METASO_SEEDANCE_MODELS: ReadonlySet<string> = new Set([
+  'seedance-2.0-mini',
+  'seedance-2.0-fast',
+  'seedance-2.0',
+  'seedance-2.5',
+])
+
+/**
+ * 秘塔 4 款 Seedance 的 `model_parameters` 约价分类：
+ * - `seed`、`output_format` 与默认的 `generate_audio: true` 不影响单价（照旧报原价）；
+ * - `generate_audio: false` 官方未单列无声价，按有声单价报「约」（`rough`）；
+ * - 出现其余未核键或非法结构一律拒收，不静默放行。
+ */
+function classifyMetasoSeedanceModelParams(
+  body: Record<string, unknown>,
+  vendorKey: string,
+  modelId: string,
+): 'absent' | 'ignored' | 'rough' | 'invalid' {
+  if (body.model_parameters === undefined) return 'absent'
+  if (builtinVendorKeyOfKey(vendorKey) !== 'metaso' || !METASO_SEEDANCE_MODELS.has(modelId)) return 'invalid'
+  if (!isJsonRecord(body.model_parameters)) return 'invalid'
+  let silentAudio = false
+  for (const [key, value] of Object.entries(body.model_parameters)) {
+    if (value === undefined) continue
+    if (key === 'seed' || key === 'output_format') continue
+    if (key === 'generate_audio') {
+      if (typeof value !== 'boolean') return 'invalid'
+      if (value === false) silentAudio = true
+      continue
+    }
+    return 'invalid'
+  }
+  return silentAudio ? 'rough' : 'ignored'
+}
+
 /** 视频参考键：触发 hasVideoInput 与 hasVideoReference。 */
 const PRICE_VIDEO_INPUT_KEYS: ReadonlySet<string> = new Set([
   'video_url', 'video_urls', 'reference_video', 'reference_video_urls',
@@ -477,7 +512,9 @@ export function priceQueryFromFinalRequest(
   if ('reason' in input) return input
   // Seedance 样片转成片按 token 单价结算，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
+  const metasoSeedanceParams = classifyMetasoSeedanceModelParams(body, vendorKey, modelId)
   const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(modelId, key, resolvedSnapshot))
+    || (key === 'model_parameters' && (metasoSeedanceParams === 'ignored' || metasoSeedanceParams === 'rough'))
     || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
@@ -628,7 +665,7 @@ export function priceQueryFromFinalRequest(
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof resolution === 'string' ? resolution : undefined,
       ...(dynamicRange ? { dynamicRange } : {}),
-      ...(assumedOptions || snapshotOnlyUnit || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
+      ...(assumedOptions || metasoSeedanceParams === 'rough' || snapshotOnlyUnit || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || mediaInput,
       ...(referenceVideoDurations ? { referenceVideoDurations } : {}),

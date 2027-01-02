@@ -244,29 +244,55 @@ function metaDocSource(meta: unknown): DocSourceRef | null {
   return typeof url === "string" && url.trim() ? { url: url.trim(), checkedAt: typeof checkedAt === "string" ? checkedAt : "" } : null;
 }
 
+/** 当前持续维护并每日抓取文档漂移的供应商范围（其余供应商代码保留不动，日常文档雷达不再抓取与报缺）。 */
+export const MAINTAINED_DOC_VENDORS: ReadonlySet<string> = new Set(["apimart", "metaso"]);
+
+/** 仅抓取 APIMart 与秘塔两家自有域名的官方文档与公开价目接口，不抓 KIE / fal / Runway 等其余供应商域名。 */
+export function isMaintainedDocUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return host === "apimart.ai" || host.endsWith(".apimart.ai")
+      || host === "metaso.cn" || host.endsWith(".metaso.cn");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 纯函数（可测）：档案来源 + 目录里的按 token 计价出处 + 非档案模型 meta.docSource 出处 → 去重的来源地址；
  * 没有任何来源地址的已接入模型单列（缺口本身）。`isLocal` 为 true 的（本机运行，没有上游文档）不算缺口。
+ * 指定 `onlyVendors` / `allowedSourceUrl` 时只抓取这些供应商及其自有文档地址。
  */
 export function buildDocSources(input: {
   archetypes: readonly ArchetypeLike[];
   models: readonly SeedModelLike[];
   resolveArchetype: (model: SeedModelLike) => ArchetypeLike | null;
   isLocalVendor: (vendorKey: string) => boolean;
+  /** 仅收集这些供应商的文档与价目来源；省略时保持全量收集。 */
+  onlyVendors?: ReadonlySet<string>;
+  /** 过滤允许抓取的文档地址；省略时不按域名过滤。 */
+  allowedSourceUrl?: (url: string) => boolean;
   /** 供应商不要 Key 的公开价目地址（有就纳入指纹：计费单位 / 单价 / 档位）；没有 = null。不算「有文档来源」。 */
   priceUrlFor?: (model: { vendorKey: string; modelKey: string }) => string | null;
 }): { sources: DocSource[]; unsourced: UnsourcedModel[] } {
   const byUrl = new Map<string, { models: Set<string>; checked: string }>();
   const add = (url: string, who: string, checkedAt: string) => {
+    if (input.allowedSourceUrl && !input.allowedSourceUrl(url)) return;
     const cur = byUrl.get(url) ?? { models: new Set<string>(), checked: "" };
     cur.models.add(who);
     if (checkedAt > cur.checked) cur.checked = checkedAt;
     byUrl.set(url, cur);
   };
-  for (const a of input.archetypes) for (const s of a.sources ?? []) add(s.url, a.id, s.checkedAt);
+  if (!input.onlyVendors) {
+    for (const a of input.archetypes) for (const s of a.sources ?? []) add(s.url, a.id, s.checkedAt);
+  }
   const unsourced: UnsourcedModel[] = [];
   for (const m of input.models) {
+    if (input.onlyVendors && !input.onlyVendors.has(m.vendorKey)) continue;
     const archetype = input.resolveArchetype(m);
+    if (input.onlyVendors && archetype) {
+      for (const s of archetype.sources ?? []) add(s.url, archetype.id, s.checkedAt);
+    }
     const hasArchetypeSource = (archetype?.sources?.length ?? 0) > 0;
     const price = m.tokenPricing?.source;
     if (price) add(price.url, `${m.vendorKey}/${m.modelKey}`, price.checkedAt);
@@ -287,7 +313,7 @@ export function buildDocSources(input: {
 /** APIMart 公开价目接口（官方文档写明「不需要认证、不要发 Authorization」）：GET /api/pricing/model?model=<id>。 */
 export const apimartPriceUrl = (modelKey: string): string => `https://api.apimart.ai/api/pricing/model?model=${encodeURIComponent(modelKey)}`;
 
-/** 真实目录的来源（生产入口）；重依赖放这里面懒加载，单测不用拉。 */
+/** 真实目录的来源（生产入口）；重依赖放这里面懒加载，单测不用拉。只抓 APIMart 与秘塔两家文档。 */
 export async function collectDocSources(): Promise<{ sources: DocSource[]; unsourced: UnsourcedModel[]; modelCount: number; priced: TokenPriced[] }> {
   const [{ applyBuiltinSeeds }, entry, { BUILTIN_VENDOR_SEEDS, isLocalSeed }] = await Promise.all([
     import("../electron/catalog/seedBuiltins.ts"),
@@ -296,19 +322,22 @@ export async function collectDocSources(): Promise<{ sources: DocSource[]; unsou
   ]);
   const state = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-01-01T00:00:00.000Z").state;
   const localKeys = new Set(BUILTIN_VENDOR_SEEDS.filter((seed) => isLocalSeed(seed)).map((seed) => seed.key));
+  const maintainedModels = (state.models as unknown as SeedModelLike[]).filter((m) => MAINTAINED_DOC_VENDORS.has(m.vendorKey));
   const built = buildDocSources({
     archetypes: entry.everyBuiltInArchetype(),
     models: state.models as unknown as SeedModelLike[],
     resolveArchetype: (m) => entry.resolveModelArchetype(m, { variant: entry.EVERY_VARIANT }),
     isLocalVendor: (key) => localKeys.has(key),
+    onlyVendors: MAINTAINED_DOC_VENDORS,
+    allowedSourceUrl: isMaintainedDocUrl,
     priceUrlFor: (m) => (m.vendorKey === "apimart" ? apimartPriceUrl(m.modelKey) : null),
   });
-  const priced = (state.models as unknown as SeedModelLike[]).flatMap((m) => {
+  const priced = maintainedModels.flatMap((m) => {
     if (m.vendorKey !== "apimart" || !m.tokenPricing) return [];
     const { source: _source, ...declared } = m.tokenPricing as TokenPriced["declared"] & { source?: unknown };
     return [{ modelKey: m.modelKey, declared }];
   });
-  return { ...built, modelCount: state.models.length, priced };
+  return { ...built, modelCount: maintainedModels.length, priced };
 }
 
 // ---------------------------------------------------------------------------

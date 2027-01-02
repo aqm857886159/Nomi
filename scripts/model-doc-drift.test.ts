@@ -192,29 +192,28 @@ describe("来源收集", () => {
     expect(unsourced).toEqual([{ vendorKey: "v", modelKey: "m3", kind: "image" }]);
   });
 
-  it("真实内置目录走唯一档案入口收集来源后，新缺口归零且不再误把带显式档案的 Metaso / fal 模型判成无来源", async () => {
+  it("真实内置目录仅收集 APIMart 与秘塔两家来源，新缺口归零且不再抓取其余未维护供应商文档", async () => {
     const { sources: realSources, unsourced } = await collectDocSources();
     const table = readFingerprintTable();
     const acknowledged = new Set(table.unsourcedAcknowledged);
     const newUnsourced = unsourced.filter((m) => !acknowledged.has(`${m.vendorKey}/${m.modelKey}`));
     expect(newUnsourced).toEqual([]);
+    for (const m of unsourced) {
+      expect(["apimart", "metaso"]).toContain(m.vendorKey);
+    }
     const unsourcedKeys = new Set(unsourced.map((m) => `${m.vendorKey}/${m.modelKey}`));
     for (const sourced of [
       "metaso/MiniMax-H3-Context-IR",
       "metaso/seedance-2.0-mini",
       "metaso/seedance-2.0-fast",
       "metaso/seedance-2.0",
-      "minimax/MiniMax-H3",
-      "fal/bytedance/seedream/v5/pro",
-      "fal/fal-ai/kling-video/v3/pro",
-      "fal/google/gemini-omni-flash/v1.1",
-      "fal/fal-ai/elevenlabs/sound-effects/v2",
     ]) {
       expect(unsourcedKeys.has(sourced), `${sourced} 应已具备文档来源`).toBe(false);
     }
     const metasoEntry = realSources.find((s) => s.url === "https://metaso.cn/minimax-h3/api-docs/llms.txt");
     expect(metasoEntry?.models).toContain("metaso/MiniMax-H3-Context-IR");
     expect(metasoEntry?.models).toContain("seedance-2.0-metaso");
+    expect(realSources.some((s) => /docs\.kie\.ai|fal\.ai\/models|docs\.dev\.runwayml\.com/i.test(s.url))).toBe(false);
   });
 });
 
