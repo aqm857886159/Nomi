@@ -513,13 +513,6 @@
         },
         "audio": true,
         "variants": [],
-        "audioVendors": [
-          "kie",
-          "apimart",
-          "volcengine",
-          "fal",
-          "runway"
-        ],
         "resolutionsByVendor": {
           "kie": [
             "480p",
@@ -3504,12 +3497,6 @@
           "Mini",
           "Seedance 2.0",
           "Fast"
-        ],
-        "audioVendors": [
-          "kie",
-          "apimart",
-          "volcengine",
-          "runninghub"
         ],
         "durationByVendor": {
           "kie": {
@@ -7227,7 +7214,7 @@
           "min": 4,
           "max": 15
         },
-        "audio": false,
+        "audio": true,
         "variants": []
       }
     },
@@ -7287,7 +7274,7 @@
           "min": 4,
           "max": 15
         },
-        "audio": false,
+        "audio": true,
         "variants": []
       }
     },

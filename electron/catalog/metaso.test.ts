@@ -327,12 +327,31 @@ it.each(generationCases)("validates %s limits and keeps local estimates aligned 
   if (audioOnly) expect(transform(newVideo, audio)).toHaveProperty("content.1.role", "reference_audio");
   else rejects(newVideo, audio);
   if (model !== "happywan") {
-    for (const bad of [{ last_frame_url: frames.last_frame_url }, { ratio: "adaptive" }, { aigc_watermark: true }, { model_parameters: {} }]) {
+    for (const bad of [{ last_frame_url: frames.last_frame_url }, { ratio: "adaptive" }, { aigc_watermark: true }]) {
       rejects(newVideo, { ...body, ...bad });
     }
     expect(transform(newVideo, { ...body, aigc_watermark: false })).toEqual({
       model, duration: 4, ratio: "16:9", resolution: "480p", generate_tail_frame: false, content: [{ type: "text", text: body.prompt }],
     });
+    // 默认 generate_audio=true 且未指定 seed / output_format 时保持精简报文（与官方示例一致、默认约价稳定）
+    expect(transform(newVideo, { ...body, generate_audio: true })).toEqual({
+      model, duration: 4, ratio: "16:9", resolution: "480p", generate_tail_frame: false, content: [{ type: "text", text: body.prompt }],
+    });
+    // 显式关闭伴随音频或指定随机种子时，按官方规范打包进 model_parameters
+    const withParams = { generate_audio: false, seed: 42 };
+    expect(transform(newVideo, { ...body, ...withParams })).toEqual(transform(newVideo, { ...body, model_parameters: withParams }));
+    expect(transform(newVideo, { ...body, ...withParams })).toMatchObject({ model_parameters: withParams });
+    if (model === "seedance-2.5") {
+      expect(transform(newVideo, { ...body, output_format: "mp4" })).toMatchObject({ model_parameters: { output_format: "mp4" } });
+      rejects(newVideo, { ...body, output_format: "mov" });
+      rejects(newVideo, { ...body, model_parameters: { output_format: "mov" } });
+    } else {
+      rejects(newVideo, { ...body, output_format: "mp4" });
+      rejects(newVideo, { ...body, model_parameters: { output_format: "mp4" } });
+    }
+    for (const badParams of [null, { generate_audio: 1 }, { seed: 1.5 }, { seed: "42" }, { unknown: true }]) {
+      rejects(newVideo, { ...body, model_parameters: badParams });
+    }
   }
   const preview = { ...context, request: { kind: "text_to_video" as const, prompt: "", extras: { modelKey: model } } };
   expect(() => validateRequestTransformSync(newVideo, { ...body, prompt: "" }, preview)).toThrow();

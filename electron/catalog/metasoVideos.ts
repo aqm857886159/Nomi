@@ -1,5 +1,5 @@
 import "./metasoRequestTransforms";
-import { METASO_VIDEO_TRANSFORM, METASO_VIDEOS } from "../shared/catalog/metasoH3";
+import { METASO_SOURCE, METASO_VIDEO_TRANSFORM, METASO_VIDEOS } from "../shared/catalog/metasoH3";
 import { metasoMappings, METASO_VIDEO_STATUS } from "./metasoVendor";
 import type { HttpOperation } from "./types";
 
@@ -43,7 +43,8 @@ export const METASO_VIDEO_MODELS = [
     }),
   },
   {
-    modelKey: refine, labelZh: "MiniMax H3 · Context-IR 提示词增强", kind: "text" as const, meta: { promptRefineOnly: true },
+    modelKey: refine, labelZh: "MiniMax H3 · Context-IR 提示词增强", kind: "text" as const,
+    meta: { promptRefineOnly: true, docSource: METASO_SOURCE },
     mappings: metasoMappings(refine, ["prompt_refine"], {
       ...poll, endpoint: "h3_context_ir", transform: "metaso-h3-context-ir-content", body: generation,
       query: { method: query.method, path: query.path, response_mapping: { ...result, prompt: "task.content.prompt", text: "task.content.prompt" } },
@@ -64,11 +65,11 @@ export const METASO_VIDEO_MODELS = [
       body: {
         ...generation, model: modelKey, resolution: "{{request.params.resolution}}",
         generate_tail_frame: "{{request.params.return_last_frame}}",
-        ...(modelKey === "happywan" ? {
-          aigc_watermark: "{{request.params.watermark}}", generate_audio: "{{request.params.generate_audio}}",
-          seed: "{{request.params.seed}}", output_format: "{{request.params.output_format}}",
-          model_parameters: "{{request.params.model_parameters}}",
-        } : {}),
+        generate_audio: "{{request.params.generate_audio}}",
+        seed: "{{request.params.seed}}",
+        model_parameters: "{{request.params.model_parameters}}",
+        ...(modelKey === "happywan" || modelKey === "seedance-2.5" ? { output_format: "{{request.params.output_format}}" } : {}),
+        ...(modelKey === "happywan" ? { aigc_watermark: "{{request.params.watermark}}" } : {}),
       },
     }),
   })),

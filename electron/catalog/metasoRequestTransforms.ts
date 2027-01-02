@@ -36,7 +36,7 @@ function checkMetadata(input: JsonRecord, spec?: MetasoVideo) {
   if (spec) {
     const unsupported = ["fast_mode", "context_ir_enabled", "source_task_id", "base_video_url"];
     if (spec.modelKey !== "happywan") {
-      unsupported.push("model_parameters");
+      if (spec.modelKey !== "seedance-2.5") unsupported.push("output_format");
       for (const flag of [input.aigc_watermark, input.watermark]) {
         if (flag !== undefined && flag !== false) throw new Error(desktopT("metaso.watermark"));
       }
@@ -126,6 +126,13 @@ const happyWanParameters = z.strictObject({
   seed: z.int().min(0).max(HAPPY_WAN_MAX_SEED).optional(),
   output_format: z.literal("mp4").optional(),
 });
+const seedance20Parameters = z.strictObject({
+  generate_audio: z.boolean().optional(),
+  seed: z.int().optional(),
+});
+const seedance25Parameters = seedance20Parameters.extend({
+  output_format: z.literal("mp4").optional(),
+});
 
 function definedEntries(record: Record<string, unknown> | undefined) {
   if (!record) return {};
@@ -144,7 +151,21 @@ function vendorVideo(body: JsonRecord, spec: MetasoVideo) {
     duration: z.int().min(spec.min).max(spec.max).parse(body.duration),
     generate_tail_frame: videoParams.shape.generate_tail_frame.parse(switchValue(body.generate_tail_frame, body.return_last_frame)),
   };
-  if (spec.modelKey !== "happywan") return common;
+  if (spec.modelKey !== "happywan") {
+    const schema = spec.modelKey === "seedance-2.5" ? seedance25Parameters : seedance20Parameters;
+    const nested = schema.optional().parse(body.model_parameters);
+    const merged = schema.parse({
+      ...definedEntries(z.object(schema.shape).parse(body)),
+      ...definedEntries(nested),
+    });
+    // 官方默认 generate_audio=true；当只有默认有声且无 seed/output_format 时省略 model_parameters，
+    // 既与官方示例一致、保持幂等，也确保未核价的 generate_audio=false 才触发独立扩展字段。
+    const normalized = definedEntries({
+      ...merged,
+      generate_audio: merged.generate_audio === true ? undefined : merged.generate_audio,
+    });
+    return Object.keys(normalized).length > 0 ? { ...common, model_parameters: normalized } : common;
+  }
   if (content.filter(item => item.type === "text").length !== 1) throw new Error(desktopT("metaso.singleText"));
   const nested = happyWanParameters.optional().parse(body.model_parameters);
   const model_parameters = happyWanParameters.parse({

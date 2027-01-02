@@ -781,6 +781,29 @@ describe("Metaso video credits from the final request", () => {
       }, catalog)).toMatchObject({ kind: "unknown", reason: "auto-param", asOf: "2026-12-16" });
     }
   });
+
+  it.each([
+    ["seedance-2.0-mini", "720p", 10, 552.3],
+    ["seedance-2.0-fast", "480p", 10, 480.9],
+    ["seedance-2.0", "720p", 10, 1713.9],
+    ["seedance-2.5", "720p", 10, 2607.2],
+  ] as const)("quotes metaso %s default/seed/output_format as exact price and generate_audio=false as rough (never unknown)", (modelKey, resolution, duration, credits) => {
+    const base = (extraParams: Record<string, unknown> = {}) => quoteFinalRequest({
+      vendorKey: "metaso",
+      request: { kind: "text_to_video", prompt: "", extras: { modelKey, resolution, duration, ...extraParams } },
+    }, catalog);
+    const defaultQuote = base();
+    expect(defaultQuote).toMatchObject({ kind: "estimate", unit: "credits", origin: "snapshot" });
+    if (defaultQuote?.kind === "estimate") expect(defaultQuote.credits).toBeCloseTo(credits, 2);
+
+    const seedQuote = base({ seed: 42, ...(modelKey === "seedance-2.5" ? { output_format: "mp4" } : {}) });
+    expect(seedQuote).toMatchObject({ kind: "estimate", unit: "credits", origin: "snapshot" });
+    if (seedQuote?.kind === "estimate") expect(seedQuote.credits).toBeCloseTo(credits, 2);
+
+    const muteQuote = base({ generate_audio: false });
+    expect(muteQuote).toMatchObject({ kind: "rough", basis: "flag-assumed", unit: "credits", origin: "snapshot" });
+    if (muteQuote?.kind === "rough") expect(muteQuote.credits).toBeCloseTo(credits, 2);
+  });
 });
 
 describe("读一张图（拆片逐镜读画面）按 token 结算：给约数，不给准价", () => {

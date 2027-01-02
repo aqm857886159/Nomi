@@ -280,7 +280,8 @@ const textModels: ApimartTextModel[] = [
   // 的 `isPromptRefineOnlyModel` 明确把它挡在 Agent 主控之外（electron/ai/textBrainResolver.ts:26-31）。
   // 不按 token 计费也不是「免费」，所以两个字段都不声明——价目门岗按同一个生产判据豁免它。
   {
-    modelKey: "MiniMax-H3-Context-IR", labelZh: "MiniMax H3 · Context-IR 提示词增强", meta: { promptRefineOnly: true },
+    modelKey: "MiniMax-H3-Context-IR", labelZh: "MiniMax H3 · Context-IR 提示词增强",
+    meta: { promptRefineOnly: true, docSource: { url: "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/context-ir", checkedAt: "2027-01-02" } },
     evidence: {
       protocolDoc: "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/context-ir",
       pricingApi: apimartTextPricingApi("MiniMax-H3-Context-IR"),

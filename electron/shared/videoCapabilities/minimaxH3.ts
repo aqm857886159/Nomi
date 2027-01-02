@@ -48,6 +48,13 @@ export const MINIMAX_H3_ARCHETYPE: ModelArchetype = {
   family: "minimax",
   label: "MiniMax H3",
   kind: "video",
+  sources: [
+    {
+      url: "https://platform.minimaxi.com/docs/guides/video-generation",
+      checkedAt: "2026-11-16",
+      covers: "MiniMax H3 video generation modes, resolutions, durations and multimodal reference limits",
+    },
+  ],
   defaultModeId: "t2v",
   transportTaskKind: "text_to_video",
   identifierPatterns: [
