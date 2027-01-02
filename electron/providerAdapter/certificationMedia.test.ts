@@ -581,4 +581,36 @@ describe("certifyMediaArtifact", () => {
     expect(error.reasonCode).toBe("media_fetch_failed" satisfies CertificationMediaReasonCode);
     expect(`${error.message}${JSON.stringify(error.params)}`).not.toMatch(/secret|<html>|\/tmp|cdn\.example/);
   });
+
+  it("certifies Ogg Opus audio declared as audio/ogg while rejecting forged payloads and wrong expectedKind", async () => {
+    const oggOpus = transcodeFixture("valid.wav", ["-c:a", "libopus", "-f", "ogg"]);
+    const evidence = await certifyMediaArtifact(
+      { source: { bytes: oggOpus, contentType: "audio/ogg" }, expectedKind: "audio" },
+      deps(),
+    );
+    expect(evidence).toMatchObject({ kind: "audio", contentType: "audio/ogg" });
+    expect(evidence.metadata.durationSeconds).toBeGreaterThan(0);
+
+    // Wrong expectedKind must still fail closed.
+    const wrongKind = await reasonOf(certifyMediaArtifact(
+      { source: { bytes: oggOpus, contentType: "audio/ogg" }, expectedKind: "video" },
+      deps(),
+    ));
+    expect(wrongKind.reasonCode).toBe("media_kind_mismatch");
+
+    // Forged OggS + OpusHead bytes still fail real probe/decode.
+    const forgedOpus = Buffer.from("OggS\0\x02\0\0\0\0\0\0\0\0OpusHead\x01\x01\0\0\x80\xbb\0\0", "latin1");
+    const forgedError = await reasonOf(certifyMediaArtifact(
+      { source: { bytes: forgedOpus, contentType: "audio/ogg" }, expectedKind: "audio" },
+      deps(),
+    ));
+    expect(["media_corrupt", "media_decode_failed"]).toContain(forgedError.reasonCode);
+
+    // Markup masquerade declared as audio/ogg still fails at masquerade gate.
+    const markupError = await reasonOf(certifyMediaArtifact(
+      { source: { bytes: fixture("http-200-html.txt"), contentType: "audio/ogg" }, expectedKind: "audio" },
+      deps(),
+    ));
+    expect(markupError.reasonCode).toBe("media_markup_masquerade");
+  });
 });

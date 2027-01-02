@@ -11,6 +11,7 @@ import type {
   ProviderAdapterModelSelection,
 } from "../providerAdapter/types";
 import { VENDOR_AUTH_TYPE_SET } from "../shared/catalog/vendorAuth";
+import { sameConnectionBaseUrl } from "../shared/builtinVendorIdentity";
 import { hasCompilerLanguageModel } from "../providerAdapter/serviceLanguageModels";
 import {
   cancelCertifyingRun,
@@ -372,14 +373,11 @@ export function createRuntimeIntegrationSessionService(
 }
 /** Install the process-wide runtime instance used by RPC, stdio and trusted UI IPC. */
 export function installRuntimeIntegrationSessionService(service: IntegrationSessionService): IntegrationSessionService {
-  singleton = service;
-  return service;
+  return (singleton = service);
 }
-const WRITE_STAGES = new Set<IntegrationStage>([
-  ...INTEGRATION_STAGES.filter(
-    (stage) => !["certifying", "committing", "completed", "partial", "failed", "cancelled"].includes(stage),
-  ),
-]);
+const WRITE_STAGES = new Set<IntegrationStage>(
+  INTEGRATION_STAGES.filter((stage) => !["certifying", "committing", "completed", "partial", "failed", "cancelled"].includes(stage)),
+);
 const AUTH_FIELD_NAME = /^[A-Za-z][A-Za-z0-9!#$%&'*+.^_`|~-]{0,199}$/;
 function digest(value: unknown): string {
   return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -391,10 +389,11 @@ function clone<T>(value: T): T {
 /** Only an explicit return from self-check can replace a pending draft. A URL alone never identifies one. */
 function returnedWorkflow(open: IntegrationSession[], sessionId: string, config: IntegrationSession["config"]): IntegrationSession {
   const previous = open.find((entry) => entry.id === sessionId);
-  if (!previous || previous.stage !== "ready_to_certify" || previous.childRunRef ||
-      !config.modelKey || previous.config.modelKey !== config.modelKey ||
-      previous.config.workflowVendorKey !== config.workflowVendorKey || previous.config.baseUrl !== config.baseUrl)
-    throw new Error("comfy_return_target_changed");
+  if (
+    !previous || previous.stage !== "ready_to_certify" || previous.childRunRef || !config.modelKey
+    || previous.config.modelKey !== config.modelKey || previous.config.workflowVendorKey !== config.workflowVendorKey
+    || ((previous.config.baseUrl || config.baseUrl) && !sameConnectionBaseUrl(previous.config.baseUrl, config.baseUrl))
+  ) throw new Error("comfy_return_target_changed");
   return previous;
 }
 
@@ -705,7 +704,7 @@ export class IntegrationSessionService {
     const open = this.state.sessions.filter((entry) =>
       entry.ownerClientId === owner && entry.kind === input.kind && !isTerminalIntegrationStage(entry.stage));
     if (input.kind === "http-api-provider" && baseUrl) {
-      const found = open.find((entry) => String(entry.config.baseUrl || "").replace(/\/+$/, "") === baseUrl);
+      const found = open.find((entry) => sameConnectionBaseUrl(entry.config.baseUrl, baseUrl));
       if (found) return this.get(found.id, owner);
     }
     const submission = input.kind === "comfyui-workflow" && input.comfyWorkflow;

@@ -11,6 +11,7 @@ import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
 // image_to_prompt / transcribe 这类「吃媒体但通道写死在运行期」的 kind 该不该要声明。
 import { PROFILE_KIND_REFERENCE_CHANNEL } from "../shared/contracts/modelAccessCapabilities";
 import { VENDOR_AUTH_TYPES } from "../shared/catalog/vendorAuth";
+import { sameConnectionOrigin } from "../shared/builtinVendorIdentity";
 import {
   DECLARABLE_INGESTION_STRATEGIES,
   declaredAssetIngestionSchema,
@@ -242,7 +243,7 @@ function assertSafePath(path: string, providerBaseUrl: string): void {
     throw new Error("Operation path traversal is not allowed");
   }
   if (/^https?:\/\//i.test(path)) {
-    if (new URL(path).origin !== new URL(providerBaseUrl).origin) {
+    if (!sameConnectionOrigin(path, providerBaseUrl)) {
       throw new Error("Absolute operation URL must use the provider's same origin");
     }
     return;
@@ -452,8 +453,7 @@ function validateDraft(
   options: { providerBaseUrl: string; selectedModelKeys: readonly string[] },
 ): ProviderAdapterDraft {
   const parsed = schema.parse(input);
-  const expectedOrigin = new URL(options.providerBaseUrl).origin;
-  if (new URL(parsed.provider.baseUrl).origin !== expectedOrigin) {
+  if (!sameConnectionOrigin(parsed.provider.baseUrl, options.providerBaseUrl)) {
     throw new Error("Adapter provider base URL must use the configured provider's same origin");
   }
   const sourceUrls = new Set(parsed.sources.map((source) => source.url));

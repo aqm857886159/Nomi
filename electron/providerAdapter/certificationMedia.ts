@@ -5,7 +5,14 @@ import { chmod, lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 
 import { validateAntigravityImage } from "../ai/antigravityArtifacts";
 import { Model3DValidationError, validateGlbStructure } from "../shared/contracts/model3dValidation";
-import { contentTypeFromMagicBytes, extensionFromContentType, isCertifiableMediaContentType, isMarkupMasquerade, MEDIA_TYPES } from "../assets/mediaTypes";
+import {
+  contentTypeFromMagicBytes,
+  extensionFromContentType,
+  isCertifiableMediaContentType,
+  isCompatibleDeclaredAndDetectedMediaType,
+  isMarkupMasquerade,
+  MEDIA_TYPES,
+} from "../assets/mediaTypes";
 import { decodeMediaBytes, decodeMediaFile, probeMediaBytes, probeMediaMetadata, type MediaProbeMetadata } from "../export/mediaProbe";
 import { hardenedFetch, type HardenedFetchResult } from "../hardenedFetch";
 import { isCanonicalBase64Body } from "./base64";
@@ -189,12 +196,6 @@ function kindForContentType(contentType: string): CertificationMediaKind | null 
   return null;
 }
 
-function isAmbiguousContainerMatch(declaredType: string, detectedType: string, expectedKind: CertificationMediaKind): boolean {
-  return (expectedKind === "audio" && declaredType === "audio/mp4" && detectedType === "video/mp4")
-    || (expectedKind === "audio" && declaredType === "audio/webm" && detectedType === "video/webm")
-    || (expectedKind === "video" && declaredType === "video/ogg" && detectedType === "audio/ogg");
-}
-
 function assertDeclaredAndDetectedTypes(
   bytes: Buffer,
   declaredTypeRaw: string,
@@ -215,22 +216,22 @@ function assertDeclaredAndDetectedTypes(
     throw new CertificationMediaError("media_unsupported_format", { detectedType });
   }
   const detectedKind = kindForContentType(detectedType);
-  const ambiguousContainer = isAmbiguousContainerMatch(declaredType, detectedType, expectedKind);
-  if (!detectedKind || (detectedKind !== expectedKind && !ambiguousContainer)) {
+  const compatibleContainer = isCompatibleDeclaredAndDetectedMediaType(declaredType, detectedType, expectedKind);
+  if (!detectedKind || (detectedKind !== expectedKind && !compatibleContainer)) {
     throw new CertificationMediaError("media_kind_mismatch", {
       expectedKind,
       detectedKind: detectedKind || "unknown",
     });
   }
-  if (declaredType !== "application/octet-stream" && declaredType !== detectedType && !ambiguousContainer) {
+  if (declaredType !== "application/octet-stream" && declaredType !== detectedType && !compatibleContainer) {
     throw new CertificationMediaError("media_mime_mismatch", { declaredType: safeDeclaredTypeParam(declaredType), detectedType });
   }
-  if (declaredKind && declaredKind !== expectedKind && !ambiguousContainer) {
+  if (declaredKind && declaredKind !== expectedKind && !compatibleContainer) {
     throw new CertificationMediaError("media_kind_mismatch", { expectedKind, declaredKind });
   }
   return {
     detectedType,
-    contentType: ambiguousContainer ? declaredType : detectedType,
+    contentType: compatibleContainer ? declaredType : detectedType,
   };
 }
 

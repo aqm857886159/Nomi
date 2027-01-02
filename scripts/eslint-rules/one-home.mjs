@@ -61,6 +61,45 @@ const hardChinese = (context, message) => {
   }
 }
 
+const BASE_URL_NAME = /baseUrl/i
+const mentionsBaseUrl = (node) => {
+  const it = bare(node)
+  if (!it) return false
+  if (it.type === 'Identifier') return BASE_URL_NAME.test(it.name)
+  if (it.type === 'MemberExpression') return (!it.computed && BASE_URL_NAME.test(it.property.name)) || mentionsBaseUrl(it.object)
+  if (it.type === 'CallExpression') return mentionsBaseUrl(it.callee) || it.arguments.some(mentionsBaseUrl)
+  if (it.type === 'NewExpression') return it.arguments.some(mentionsBaseUrl)
+  if (it.type === 'LogicalExpression') return mentionsBaseUrl(it.left) || mentionsBaseUrl(it.right)
+  return false
+}
+const isEmptyOrLiteral = (node) => {
+  const it = bare(node)
+  return !it || it.type === 'Literal' || (it.type === 'Identifier' && it.name === 'undefined')
+}
+const isHostScopeCall = (node) => {
+  const it = bare(node)
+  return it?.type === 'CallExpression' && bare(it.callee)?.name === 'connectionHostScope'
+}
+const isBaseUrlOrigin = (node) => {
+  const it = bare(node)
+  return it?.type === 'MemberExpression' && !it.computed && it.property.name === 'origin'
+    && bare(it.object)?.type === 'NewExpression' && bare(it.object).callee?.name === 'URL'
+    && bare(it.object).arguments.some(mentionsBaseUrl)
+}
+
+/** 两个连接地址是不是同一个（原样比 / 去尾斜杠比 / 抽 origin 比 / 比 connectionHostScope）只归 builtinVendorIdentity。 */
+const baseUrlCompare = (context, message) => ({
+  BinaryExpression(node) {
+    if (!/^[!=]==$/.test(node.operator)) return
+    if (isEmptyOrLiteral(node.left) || isEmptyOrLiteral(node.right)) return
+    if ((mentionsBaseUrl(node.left) && mentionsBaseUrl(node.right))
+      || isHostScopeCall(node.left) || isHostScopeCall(node.right)
+      || isBaseUrlOrigin(node.left) || isBaseUrlOrigin(node.right)) {
+      context.report({ node, message })
+    }
+  },
+})
+
 const WORKBENCH_CANVAS = 'src/workbench/generationCanvas'
 const DONE_EXCEPT = any({ 'productionShotPhase.ts': '主人自己', 'decideShotClaim.ts': '每种状态都列全了，少一种编译不过', 'productionRunE2eFixture.ts': '走查用的固定件' })
 const DONE_OWNERS = ['electron/shared/productionShotPhase.ts']
@@ -78,6 +117,23 @@ const REMAINING_ROWS = [
     any(Object.fromEntries(['customCallDispatch.ts', 'useGenerationFeedback.ts', 'generationScopeFacts.ts', 'canvasSnapshotNormalizer.ts', 'comfyuiProgressBridge.ts', 'taskCancelRoute.ts', 'sampleFacts.ts', 'regionEditRuns.ts', 'localImageOpPhase.ts', 'storyboardNodeBinding.ts', 'perfScene.ts', 'generationReceiptFacts.ts', 'buildClipFromGenerationNode.ts', 'useNodeImageEditing.ts', 'NodeStageSurface.tsx', 'generationRunController.ts', 'generationPromptChange.ts', 'taskCenterEntries.ts', 'taskCenterHelpers.ts', 'productionGenerationMaterialization.ts', 'productionRunRuntimeEnvelope.ts', 'comfyCandidateTest.ts', 'responseParsing.ts'].map((file) => [file, '问的是另一件事，12-31 逐处看过'])))),
   row('job-done-again', '这一镜跑到哪了', '这笔出好了没有自己列一遍', DONE_OWNERS, ['src', 'electron'], asksBoth('ready', 'adopted', (text) => !ABOUT_ARTIFACT.test(text)), DONE_EXCEPT),
   row('artifact-done-again', '这一镜跑到哪了', '这张成品算好没有自己列一遍', DONE_OWNERS, ['src', 'electron'], asksBoth('ready', 'adopted', (text) => ABOUT_ARTIFACT.test(text)), DONE_EXCEPT),
+  row('own-base-url-compare', '接一个模型', '是不是同一个连接地址自己比（原样 / 去尾斜杠 / origin / 主机名）', 'electron/shared/builtinVendorIdentity.ts', ['src', 'electron'],
+    baseUrlCompare,
+    any({
+      'comfyuiProgressSocket.ts': '同一个字符串做键，比的是自己',
+      'builtinVendorSeeds.ts': '内置种子含 local:// 非 http 地址',
+      'localTextEndpoints.ts': '本机探测候选地址精确对照',
+      'credentialBinding.ts': '凭据去向安全底线',
+      'submitDeclaration.ts': '凭据去向安全底线',
+      'customCallRunner.ts': '脚本恢复来源安全底线',
+      'paidSubmissionReceipt.ts': '付费回执来源安全底线',
+      'acceptedTaskResult.ts': '任务回执来源安全底线',
+      'apimartGenerationProvider.ts': '凭据去向与出站同源安全底线',
+    })),
+  row('own-media-type-match', '接一个模型', '声明的媒体类型和魔数认出来的算不算一样，自己另写例外', 'electron/assets/mediaTypes.ts', ['electron'], [
+    "BinaryExpression[operator=/^[!=]==$/][left.name=/^(declaredType|detectedType)$/][right.value=/^(audio|video)\\//]",
+    "BinaryExpression[operator=/^[!=]==$/][right.name=/^(declaredType|detectedType)$/][left.value=/^(audio|video)\\//]",
+  ]),
 ]
 
 export const ONE_HOME_ROWS = [...errorTextRules, ...REMAINING_ROWS]

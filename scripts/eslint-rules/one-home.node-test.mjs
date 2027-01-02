@@ -33,3 +33,17 @@ test('主人文件没了直接报错，不会悄悄数成 0', async () => {
   const { assertOwnersExist } = await import('./one-home.mjs')
   assert.throws(() => assertOwnersExist([{ id: 'x', owners: ['electron/no-such-owner.ts'] }]), /主人不在了：electron\/no-such-owner\.ts/)
 })
+
+test('接一个模型：另写 baseUrl 比对或媒体类型兼容例外会红，主人文件放行', async () => {
+  const direct = await oneHome('electron/providerAdapter/probeUrl.ts', 'export const f = (a: { baseUrl: string }, b: { baseUrl: string }) => a.baseUrl !== b.baseUrl\n')
+  assert.deepEqual(direct.map((message) => message.ruleId), ['one-home/own-base-url-compare'])
+  const origin = await oneHome('electron/providerAdapter/probeUrl.ts', 'export const f = (baseUrl: string, expectedOrigin: string) => new URL(baseUrl).origin !== expectedOrigin\n')
+  assert.deepEqual(origin.map((message) => message.ruleId), ['one-home/own-base-url-compare'])
+  const host = await oneHome('src/ui/onboarding/probeHost.ts', 'declare function connectionHostScope(u: string): string; export const f = (u: string, host: string) => connectionHostScope(u) === host\n')
+  assert.deepEqual(host.map((message) => message.ruleId), ['one-home/own-base-url-compare'])
+  assert.deepEqual(await oneHome('electron/shared/builtinVendorIdentity.ts', 'export const f = (a: { baseUrl: string }, b: { baseUrl: string }) => a.baseUrl === b.baseUrl\n'), [])
+
+  const media = await oneHome('electron/providerAdapter/probeMedia.ts', 'export const f = (declaredType: string, detectedType: string) => declaredType === "audio/ogg" && detectedType === "audio/opus"\n')
+  assert.deepEqual(media.map((message) => message.ruleId), ['one-home/own-media-type-match', 'one-home/own-media-type-match'])
+  assert.deepEqual(await oneHome('electron/assets/mediaTypes.ts', 'export const f = (declaredType: string, detectedType: string) => declaredType === "audio/ogg" && detectedType === "audio/opus"\n'), [])
+})

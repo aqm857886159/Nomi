@@ -56,6 +56,67 @@ export function connectionHostScope(baseUrl: string | null | undefined): string 
   return LOOPBACK_HOSTS.has(host) ? `${host}:${parsed.port || "80"}` : host;
 }
 
+/**
+ * 规范化一条连接的地址（协议 + 主机 + 非默认端口 + 去尾斜杠的路径 + 查询串）。
+ * 解析不出 http(s) 地址返回空串，调用方据此拒绝，绝不把两个空串当成同一个地址。
+ */
+export function normalizeConnectionBaseUrl(baseUrl: string | null | undefined): string {
+  const value = String(baseUrl ?? "").trim();
+  if (!value) return "";
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return "";
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+  const pathname = parsed.pathname.replace(/\/+$/, "");
+  return `${parsed.origin}${pathname}${parsed.search}`;
+}
+
+/** 两条连接是不是指向同一个接入地址（协议、主机、端口、去尾斜杠路径与查询串一致）。 */
+export function sameConnectionBaseUrl(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): boolean {
+  const a = normalizeConnectionBaseUrl(left);
+  const b = normalizeConnectionBaseUrl(right);
+  return Boolean(a) && a === b;
+}
+
+/** 一条连接地址的 origin（协议 + 主机 + 非默认端口）；解析不出 http(s) 地址返回空串。 */
+export function connectionOrigin(baseUrl: string | null | undefined): string {
+  const value = String(baseUrl ?? "").trim();
+  if (!value) return "";
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return "";
+  }
+  return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.origin : "";
+}
+
+/** 两条连接是不是同源（协议 + 主机 + 端口一致，不计路径）。 */
+export function sameConnectionOrigin(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): boolean {
+  const a = connectionOrigin(left);
+  const b = connectionOrigin(right);
+  return Boolean(a) && a === b;
+}
+
+/** 两条连接是不是落在同一个主机归属组（同域名，回环地址含端口）。 */
+export function sameConnectionHostScope(
+  left: string | null | undefined,
+  right: string | null | undefined,
+): boolean {
+  const a = connectionHostScope(left);
+  const b = connectionHostScope(right);
+  return Boolean(a) && a === b;
+}
+
 /** root 与连接名之间的分隔符。用双连字符是为了和 host 自己的连字符分得开（`gw-example-com`）。 */
 export const CONNECTION_KEY_SEPARATOR = "--";
 
