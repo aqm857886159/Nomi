@@ -192,6 +192,7 @@ export const zhGenerationCommon = {
     edge: {
       select: '选择连接线：{{source}} 到 {{target}}',
       disconnect: '断开连接：{{source}} 到 {{target}}',
+      disconnectedUndo: '已断开连线',
       modes: {
         reference: '素材参考',
         first_frame: '首帧',
@@ -2514,6 +2515,7 @@ export const enGenerationCommon = {
     edge: {
       select: 'Select connection: {{source}} to {{target}}',
       disconnect: 'Disconnect: {{source}} to {{target}}',
+      disconnectedUndo: 'Connection disconnected',
       modes: {
         reference: 'Asset reference',
         first_frame: 'First frame',

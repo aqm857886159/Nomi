@@ -39,7 +39,8 @@ vi.mock('../nodeOutsideRows', () => ({ useNodeOutsideRowsHidden: () => false }))
 vi.mock('../../runner/generationRunController', () => ({ confirmAndRunNode: vi.fn() }))
 vi.mock('../composerRun', () => ({ startGenerationFromComposer: vi.fn() }))
 
-const { NodeBelowFailureStrip, NodeSampleRow } = await import('./NodeSampleRow')
+const { NodeSampleRow } = await import('./NodeSampleRow')
+const { NodeBelowFailureStrip } = await import('../NodeBelowFailureStrip')
 
 const sampleArchetype = { id: 'seedance-2.5-apimart-sample', modeId: 'text_to_video' }
 

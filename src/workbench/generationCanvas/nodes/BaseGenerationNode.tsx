@@ -21,7 +21,8 @@ import { useShouldMountGenerationComposer } from './generationComposerVisibility
 import { TechnicalReviewBadge } from './TechnicalReviewBadge'
 import { DerivedReadyBadge } from '../quickActions/DerivedReadyBadge'
 import { isDerivedPromptReady } from '../quickActions/deriveFromNode'
-import { NodeBelowFailureStrip, NodeSampleRow } from './sampleRow/NodeSampleRow'
+import { NodeSampleRow } from './sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip } from './NodeBelowFailureStrip'
 import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { getNodeResizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { NodeDerivedCopyBadge } from './NodeDerivedCopyBadge'
@@ -110,7 +111,7 @@ function BaseGenerationNodeImpl({
   const [sampleRowSpace, setSampleRowSpace] = React.useState(0)
   const [failureStripSpace, setFailureStripSpace] = React.useState(0)
   const belowRowSpace = sampleRowSpace + failureStripSpace
-  const hasPreservedResultFailure = Boolean(nodePreservedResultFailure(node))
+  const hasPreservedResultFailure = Boolean(nodePreservedResultFailure(node) || (node.status === 'recoverable' && node.result?.url))
   const hasBelowNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim() || hasPreservedResultFailure)
   const clearBelowNotices = React.useCallback(() => {
     setFeedback(null)
@@ -201,6 +202,7 @@ function BaseGenerationNodeImpl({
         onDismissFailure={dismissInlineFailure}
         info={feedback}
         onDismissInfo={dismissFeedback}
+        onFeedback={reportFeedback}
         readOnly={readOnly}
         offsetTop={sampleRowSpace}
         onSpace={composerWanted ? setFailureStripSpace : undefined}

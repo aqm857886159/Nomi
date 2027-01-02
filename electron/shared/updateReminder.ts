@@ -34,9 +34,124 @@ export type VersionNotes = Readonly<{
 }>;
 
 export type UpdaterPhase = "idle" | "checking" | "up-to-date" | "available" | "downloading" | "downloaded" | "error";
-export type UpdaterErrorStage = "check" | "download" | "install";
+export type UpdaterErrorStage = "check" | "download" | "open-download" | "install";
+export type UpdaterRetryAction = "check" | "download" | "open-download" | "install";
+export type UpdaterFailureSurface = "check" | "download" | "install";
 /** 失败的人话分类：没连上网 / 连接中途断了 / 其他。界面按它挑话术，不把技术原文当正文。 */
 export type UpdaterErrorReason = "offline" | "interrupted" | "other";
+
+/** 失败后点「重试」该执行什么动作：唯一决定点，避免各界面按阶段猜测或走错下载通道。 */
+export function updaterRetryAction(state: Pick<UpdaterState, "errorStage">, canAutoInstall = true): UpdaterRetryAction {
+  if (state.errorStage === "install") return "install";
+  if (state.errorStage === "open-download") return "open-download";
+  if (state.errorStage === "download") return canAutoInstall ? "download" : "open-download";
+  return "check";
+}
+
+/** 失败该按哪一类文案与入口展示：检查失败在设置页就地说明，其余进入顶栏胶囊与更新弹窗。 */
+export function updaterFailureSurface(stage: UpdaterErrorStage | null | undefined): UpdaterFailureSurface {
+  if (stage === "install") return "install";
+  if (stage === "check" || stage == null) return "check";
+  return "download";
+}
+
+/** 是否处于「有新版详情可看」的状态：顶栏胶囊、更新弹窗和关于页共用这一处判断。 */
+export function isUpdaterDetailState(state: Pick<UpdaterState, "phase" | "errorStage">): boolean {
+  if (state.phase === "available" || state.phase === "downloading" || state.phase === "downloaded") return true;
+  return state.phase === "error" && updaterFailureSurface(state.errorStage) !== "check";
+}
+
+/** 打开抢先体验开关后，是否可以立刻触发一次检查而不打断正在进行的更新流程。 */
+export function canAutoCheckAfterEarlyAccess(state: Pick<UpdaterState, "phase" | "errorStage">): boolean {
+  return state.phase !== "checking" && !isUpdaterDetailState(state);
+}
+
+export type UpdaterActivityKind = "silent-check" | "manual-check" | "download" | "prepare-cached" | "install-preparing";
+
+export type UpdaterActivity =
+  | { readonly kind: "idle" }
+  | { readonly kind: "silent-check"; readonly runId: number }
+  | { readonly kind: "manual-check"; readonly runId: number }
+  | { readonly kind: "download"; readonly runId: number; readonly withdrawn: boolean }
+  | { readonly kind: "prepare-cached"; readonly runId: number; readonly withdrawn: boolean }
+  | { readonly kind: "install-preparing"; readonly runId: number; readonly withdrawn: boolean };
+
+/** 主进程更新流程的唯一运行态：替代散落的布尔开关，按 runId 隔离并发与撤回，防止后台错误泄漏到界面。 */
+export type UpdaterRuntime = Readonly<{
+  nextRunId: number;
+  activity: UpdaterActivity;
+}>;
+
+export const INITIAL_UPDATER_RUNTIME: UpdaterRuntime = { nextRunId: 1, activity: { kind: "idle" } };
+
+export function beginUpdaterActivity(runtime: UpdaterRuntime, kind: UpdaterActivityKind): { runtime: UpdaterRuntime; runId: number } {
+  const runId = runtime.nextRunId;
+  const activity: UpdaterActivity = kind === "silent-check" || kind === "manual-check"
+    ? { kind, runId }
+    : { kind, runId, withdrawn: false };
+  return { runtime: { nextRunId: runId + 1, activity }, runId };
+}
+
+export function finishUpdaterActivity(runtime: UpdaterRuntime, runId: number): UpdaterRuntime {
+  if (runtime.activity.kind === "idle" || runtime.activity.runId !== runId) return runtime;
+  return { ...runtime, activity: { kind: "idle" } };
+}
+
+export function withdrawUpdaterActivity(runtime: UpdaterRuntime): UpdaterRuntime {
+  const { activity } = runtime;
+  if (activity.kind === "download" || activity.kind === "prepare-cached" || activity.kind === "install-preparing") {
+    return { ...runtime, activity: { ...activity, withdrawn: true } };
+  }
+  return runtime;
+}
+
+export function isUpdaterRunWithdrawn(runtime: UpdaterRuntime, runId: number): boolean {
+  const { activity } = runtime;
+  if (activity.kind === "idle" || activity.runId !== runId) return true;
+  return "withdrawn" in activity && activity.withdrawn;
+}
+
+export function isAutoCheckBusy(runtime: UpdaterRuntime, state: Pick<UpdaterState, "phase">): boolean {
+  return runtime.activity.kind !== "idle" || state.phase === "downloading" || state.phase === "downloaded";
+}
+
+export type UpdaterEventPolicy = Readonly<{
+  broadcastCheckLifecycle: boolean;
+  broadcastAvailable: boolean;
+  silentAvailable: boolean;
+  broadcastProgress: boolean;
+  acceptDownloaded: boolean;
+  broadcastDownloaded: boolean;
+  errorStage: "check" | null;
+}>;
+
+const SILENT_POLICY: UpdaterEventPolicy = {
+  broadcastCheckLifecycle: false,
+  broadcastAvailable: false,
+  silentAvailable: false,
+  broadcastProgress: false,
+  acceptDownloaded: false,
+  broadcastDownloaded: false,
+  errorStage: null,
+};
+
+/** 当前活动状态下对底层更新器事件的唯一分发策略。 */
+export function updaterEventPolicy(runtime: UpdaterRuntime): UpdaterEventPolicy {
+  const { activity } = runtime;
+  switch (activity.kind) {
+    case "idle":
+      return { ...SILENT_POLICY, broadcastCheckLifecycle: true, broadcastAvailable: true, broadcastProgress: true, acceptDownloaded: true, broadcastDownloaded: true, errorStage: "check" };
+    case "manual-check":
+      return { ...SILENT_POLICY, broadcastCheckLifecycle: true, broadcastAvailable: true, acceptDownloaded: true, broadcastDownloaded: true, errorStage: "check" };
+    case "silent-check":
+      return { ...SILENT_POLICY, broadcastAvailable: true, silentAvailable: true, acceptDownloaded: true };
+    case "download":
+      return { ...SILENT_POLICY, broadcastProgress: !activity.withdrawn, acceptDownloaded: !activity.withdrawn, broadcastDownloaded: !activity.withdrawn };
+    case "prepare-cached":
+    case "install-preparing":
+      return { ...SILENT_POLICY, acceptDownloaded: !activity.withdrawn };
+  }
+}
 
 /** 主进程广播的更新事件（渲染层只读）。 */
 export type UpdateEvent =
