@@ -239,7 +239,7 @@ function RemoveBackgroundProgressMark({ progress, compact = false }: { progress?
         )}
         aria-hidden="true"
       >
-        <NomiLoadingMark size={compact ? 14 : 28} />
+        <NomiLoadingMark size={compact ? 14 : 28} decorative />
       </div>
     )
   }

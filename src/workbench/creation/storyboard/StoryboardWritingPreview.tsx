@@ -14,7 +14,7 @@ export function StoryboardWritingProgress({ writing, className }: { writing: Pic
   const shot = writing.shots.at(-1)
   return (
     <span role="status" className={`inline-flex shrink-0 items-center gap-1 ${className ?? ''}`} data-storyboard-writing="true">
-      <NomiLoadingMark size={11} />
+      <NomiLoadingMark size={11} decorative />
       {shot ? t('storyboardEditor.writing.shot', { index: shot.index })
         : t(writing.cards.length ? 'storyboardEditor.writing.anchors' : 'storyboardEditor.writing.start')}
     </span>

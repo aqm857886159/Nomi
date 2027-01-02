@@ -109,7 +109,7 @@ export function AnchorCheckpointCard({ model, onApprove, onDefer, onRework, layo
                       className={cn('grid h-full w-full place-items-center bg-[repeating-linear-gradient(45deg,var(--nomi-ink-05)_0_10px,var(--nomi-ink-10)_10px_20px)]')}
                       aria-hidden
                     >
-                      <NomiLoadingMark size={16} />
+                      <NomiLoadingMark size={16} decorative />
                     </span>
                   )}
                 </button>

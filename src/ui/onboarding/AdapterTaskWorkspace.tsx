@@ -13,7 +13,7 @@ import { SettingsPageHeader } from '../../workbench/settings/SettingsPrimitives'
 import type { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
 
 function taskIcon(run: DesktopHttpCertificationRun): JSX.Element {
-  if (!isAdapterRunTerminal(run.stage)) return <NomiLoadingMark size={16} />
+  if (!isAdapterRunTerminal(run.stage)) return <NomiLoadingMark size={16} decorative />
   if (run.stage === 'completed') return <IconCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
   return <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
 }

@@ -277,7 +277,7 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
                     {asset.status === 'error' ? (
                       <span className="block h-1.5 w-1.5 shrink-0 rounded-pill bg-workbench-danger" aria-hidden="true" />
                     ) : (
-                      <NomiLoadingMark size={11} />
+                      <NomiLoadingMark size={11} decorative />
                     )}
                     <span className="min-w-0 flex-1 truncate">
                       <span className="block truncate text-caption font-medium text-nomi-ink-80">{asset.title}</span>

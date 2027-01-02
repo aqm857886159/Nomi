@@ -310,7 +310,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const status = !items.length && (!loaded || loading) ? (
     <div data-library-loading>
       <DesignEmptyState
-        icon={<NomiLoadingMark size={28} />}
+        icon={<NomiLoadingMark size={28} decorative />}
         title={t('workspace.loading', { label: t('sidebar.skillLibrary') })}
         density="inline"
       />

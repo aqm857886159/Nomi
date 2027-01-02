@@ -115,7 +115,7 @@ export function V4SpendBar({
   )
   // 标题前的图标只在两种时候有（板 card.progress / card.failure）：正在发出（转圈）、没成（警示）。
   const titleIcon = data.progress
-    ? <span className="shrink-0 self-center text-nomi-accent" data-v4-block="slot-title-icon"><NomiLoadingMark size={14} /></span>
+    ? <span className="shrink-0 self-center text-nomi-accent" data-v4-block="slot-title-icon"><NomiLoadingMark size={14} decorative /></span>
     : data.failed
       ? <span className="shrink-0 self-center text-nomi-danger-ink" data-v4-block="slot-title-icon"><IconAlertTriangle size={14} aria-hidden="true" /></span>
       : null
@@ -128,7 +128,7 @@ export function V4SpendBar({
         // 条上没有标题时转圈挪到这一行。这一句是条上唯一的一句话：正文字号、加粗、墨色（样张的 `.st` / `.spin`）。
         <>
           <span className="flex min-w-0 items-center gap-1.5 text-body-sm font-semibold text-nomi-ink" data-v4-block="slot-progress">
-            {title ? null : <span className="shrink-0 text-nomi-ink" data-v4-block="slot-title-icon"><NomiLoadingMark size={12} /></span>}
+            {title ? null : <span className="shrink-0 text-nomi-ink" data-v4-block="slot-title-icon"><NomiLoadingMark size={12} decorative /></span>}
             {data.progress.hint}
           </span>
           <span className="flex-1" />

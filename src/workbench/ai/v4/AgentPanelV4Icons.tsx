@@ -93,7 +93,7 @@ export function ToolStatusIcon({ status, outcome, size = 12 }: { status: V4ToolS
   if (status === 'output-error') return <IconAlertTriangle size={size} aria-hidden="true" />
   if (status === 'output-denied') return <IconX size={size} aria-hidden="true" />
   if (status === 'output-available') return <IconCheck size={size} aria-hidden="true" />
-  return <NomiLoadingMark size={size} />
+  return <NomiLoadingMark size={size} decorative />
 }
 
 export {

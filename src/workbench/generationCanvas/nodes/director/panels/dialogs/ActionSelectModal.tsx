@@ -118,7 +118,7 @@ export function ActionSelectModal({ open, onClose, onPick, title, confirmLabel, 
             {open && selected ? <ActionPreview actionId={selected.id} resetSignal={resetSignal} onReady={onReady} /> : null}
             {!ready ? (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-caption text-nomi-paper/70">
-                <NomiLoadingMark size={16} />
+                <NomiLoadingMark size={16} decorative />
                 {t('director.action.previewLoading')}
               </div>
             ) : null}

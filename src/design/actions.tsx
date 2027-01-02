@@ -42,7 +42,7 @@ export const IconActionButton = forwardRef<HTMLButtonElement, IconActionButtonPr
       variant={variant}
       aria-busy={isLoading || undefined}
     >
-      {isLoading ? <NomiLoadingMark size={14} /> : icon}
+      {isLoading ? <NomiLoadingMark size={14} decorative /> : icon}
     </ActionIcon>
   )
 })
@@ -108,7 +108,7 @@ export const DesignButton = forwardRef<HTMLButtonElement, DesignButtonProps>(fun
         disabled={disabled || isLoading}
         leftSection={leftSection}
         loading={isLoading}
-        loaderProps={{ children: <NomiLoadingMark size={14} />, ...props.loaderProps }}
+        loaderProps={{ children: <NomiLoadingMark size={14} decorative />, ...props.loaderProps }}
         radius={radius}
         variant={variant}
         aria-busy={isLoading || undefined}
@@ -260,7 +260,7 @@ export const WorkbenchButton = forwardRef<HTMLButtonElement, WorkbenchButtonProp
       disabled={disabled || loading}
       aria-busy={loading || undefined}
     >
-      {loading ? <span data-loading-overlay="" className="pointer-events-none absolute inset-0 grid place-items-center"><NomiLoadingMark size={14} /></span> : null}
+      {loading ? <span data-loading-overlay="" className="pointer-events-none absolute inset-0 grid place-items-center"><NomiLoadingMark size={14} decorative /></span> : null}
       {children}
       {chevron ? <IconChevronDown data-button-chevron="" aria-hidden="true" /> : null}
     </button>

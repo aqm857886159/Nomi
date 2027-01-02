@@ -267,7 +267,7 @@ export function PointerFaceArt({
           face.feedback.phase === 'queued' ? (
             <IconClock size={11} stroke={1.8} aria-hidden="true" className="shrink-0" />
           ) : (
-            <NomiLoadingMark size={11} className="shrink-0" />
+            <NomiLoadingMark size={11} decorative className="shrink-0" />
           ),
           undefined,
           false,

@@ -336,7 +336,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         ) : null}
         {onRemoveBackground ? (
           <ToolbarButton
-            icon={removeBackgroundBusy ? <NomiLoadingMark size={I.size} /> : <IconScissors size={I.size} stroke={I.stroke} />}
+            icon={removeBackgroundBusy ? <NomiLoadingMark size={I.size} decorative /> : <IconScissors size={I.size} stroke={I.stroke} />}
             label={removeBackgroundBusy ? t('generationCommon.imageToolbar.removingBackground') : t('generationCommon.imageToolbar.removeBackground')}
             title={t('generationCommon.imageToolbar.removeBackgroundHint')}
             disabled={busy}

@@ -279,7 +279,7 @@ export function NodeVersionGrid({
             <div key="pending" className="absolute" style={style} data-version-card="pending">
               <CardShell className="grid place-items-center bg-nomi-ink-05">
                 <span className="flex flex-col items-center gap-1 text-caption text-nomi-ink-60" role="status">
-                  <NomiLoadingMark size={18} />
+                  <NomiLoadingMark size={18} decorative />
                   <b className="font-semibold text-nomi-ink-80">{t('generationCommon.versionCards.pending')}</b>
                   <span className="text-micro">{t('generationCommon.versionCards.pendingCaption')}</span>
                 </span>

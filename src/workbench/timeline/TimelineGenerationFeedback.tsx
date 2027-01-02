@@ -35,7 +35,7 @@ export function TimelineGenerationFeedback({ text, percent, left, width, top, he
           : 'sr-only'}
         style={written ? undefined : { paddingInline: 2 }}
       >
-        {percent === undefined || !written ? <NomiLoadingMark size={MARK_WIDTH} /> : null}
+        {percent === undefined || !written ? <NomiLoadingMark size={MARK_WIDTH} decorative /> : null}
         {written ? <span aria-hidden={written === text ? undefined : true}>{written}</span> : null}
         {written === text ? null : <span className="sr-only">{text}</span>}
       </span>

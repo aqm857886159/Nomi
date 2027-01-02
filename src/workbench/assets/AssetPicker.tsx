@@ -126,7 +126,7 @@ export default function AssetPicker({ projectId, accept, onPick, onUpload, onBro
 
       <label className={cn('relative flex items-center justify-center gap-[6px] h-[34px] rounded-nomi-sm border border-dashed border-nomi-ink-20 bg-nomi-paper text-nomi-ink-60 text-xs cursor-pointer hover:border-nomi-ink-30 hover:text-nomi-accent')}>
         {/* pending 规范 #1:上传中统一品牌转圈(对齐 AttachmentRail),不再纯文字 */}
-        {uploading ? <NomiLoadingMark size={15} label={t('assetLibrary.picker.uploading')} /> : <IconUpload size={15} stroke={2} />}
+        {uploading ? <NomiLoadingMark size={15} decorative /> : <IconUpload size={15} stroke={2} />}
         {uploading ? t('assetLibrary.picker.uploadingEllipsis') : t('assetLibrary.picker.uploadLocal')}
         <input
           type="file"

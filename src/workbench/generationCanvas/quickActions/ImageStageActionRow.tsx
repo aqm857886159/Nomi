@@ -58,7 +58,7 @@ export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Elemen
     >
       {props.onRemoveBackground ? (
         <ToolbarButton
-          icon={props.removeBackgroundBusy ? <NomiLoadingMark size={I.size} /> : <IconScissors size={I.size} stroke={I.stroke} />}
+          icon={props.removeBackgroundBusy ? <NomiLoadingMark size={I.size} decorative /> : <IconScissors size={I.size} stroke={I.stroke} />}
           label={props.removeBackgroundBusy ? t('generationCommon.imageToolbar.removingBackground') : t('generationCommon.imageToolbar.removeBackground')}
           title={t('generationCommon.imageToolbar.removeBackgroundHint')}
           disabled={busy}

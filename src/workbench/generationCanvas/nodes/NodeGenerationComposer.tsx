@@ -618,7 +618,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         >
           {/* pending 规范 #1:上传中统一品牌转圈,不再纯文字 */}
           <span className={cn('inline-flex items-center gap-1.5 text-caption text-nomi-ink-60')}>
-            {isUploading ? <NomiLoadingMark size={14} label={t('generationCommon.composer.uploading')} /> : null}
+            {isUploading ? <NomiLoadingMark size={14} decorative /> : null}
             {isUploading ? t('generationCommon.composer.uploadingEllipsis') : t('generationCommon.composer.dropToAddReference')}
           </span>
         </div>

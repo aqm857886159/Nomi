@@ -27,7 +27,7 @@ export function NodePromptOptimizer({ assist }: { assist: NodePromptAssist }) {
     <NodePromptToolIconButton
       toolId="optimize"
       data-board="write.n"
-      icon={running ? <NomiLoadingMark size={16} /> : <PromptAssistIcon />}
+      icon={running ? <NomiLoadingMark size={16} decorative /> : <PromptAssistIcon />}
       label={label}
       tip={cost && !running ? `${label} · ${cost}` : label}
       disabled={!controller}

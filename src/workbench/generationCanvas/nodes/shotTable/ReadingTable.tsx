@@ -44,7 +44,7 @@ const ReadingRow = React.memo(function ReadingRow({ shot, current, film, onRetry
     </span> : <>
       <span className={cn('min-w-0 truncate px-2 text-body-sm text-nomi-ink', WIDE_ONLY)}>{shot.read ? shot.read.shotSize || '—' : <Bone shot={shot.index} />}</span>
       <span className="min-w-0 px-2 text-body-sm leading-[18px] text-nomi-ink">{shot.read ? <span className="line-clamp-2">{shot.read.visual || '—'}</span>
-        : current ? <span className="flex items-center gap-2 text-nomi-ink-80"><NomiLoadingMark size={14} />{t('shotTable.readingNow')}</span> : <Bone shot={shot.index} />}</span>
+        : current ? <span className="flex items-center gap-2 text-nomi-ink-80"><NomiLoadingMark size={14} decorative />{t('shotTable.readingNow')}</span> : <Bone shot={shot.index} />}</span>
       <span className={cn('min-w-0 px-2 text-body-sm leading-[18px] text-nomi-ink-60', WIDE_ONLY)}>{shot.words === undefined ? <Bone shot={shot.index} /> : <span className="line-clamp-2">{shot.words || '—'}</span>}</span>
     </>}
   </div>

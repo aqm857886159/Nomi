@@ -60,7 +60,7 @@ export function ProduceButton({ control }: { control: ProduceControl }): JSX.Ele
   return (
     <div className="pointer-events-auto inline-flex shrink-0 overflow-hidden rounded-nomi-lg shadow-nomi-md" role="group" aria-label={t('director.view.produce')} data-testid="director-produce" data-state={busy ? 'rendering' : state}>
       <button type="button" className={cn(SEGMENT, 'min-w-0 gap-1.5 whitespace-nowrap px-3 py-2')} disabled={disabled} title={hint} data-testid="director-produce-main" onClick={control.onProduce}>
-        {busy ? <NomiLoadingMark size={12} /> : null}
+        {busy ? <NomiLoadingMark size={12} decorative /> : null}
         {label}
       </button>
       <Popover

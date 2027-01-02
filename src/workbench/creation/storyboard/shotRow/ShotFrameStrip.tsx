@@ -387,7 +387,7 @@ export default function ShotFrameStrip({
                       data-shot-frame-generating={frame.id}
                       className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-nomi-paper/65 text-nomi-ink"
                     >
-                      <NomiLoadingMark size={14} label={frameState.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frames.generating')} />
+                      <NomiLoadingMark size={14} decorative />
                       <span className="text-micro font-medium tabular-nums leading-none">
                         {typeof frameState.progressPercent === 'number'
                           ? `${Math.round(frameState.progressPercent)}%`

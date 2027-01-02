@@ -160,7 +160,7 @@ export function ProductionRunTaskCard({
             tonePill[view.tone],
           )}
         >
-          {view.group === 'running' ? <NomiLoadingMark size={10} /> : null}
+          {view.group === 'running' ? <NomiLoadingMark size={10} decorative /> : null}
           {t(`taskCenter.groups.${view.group}`)}
         </span>
       </div>

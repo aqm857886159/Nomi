@@ -112,7 +112,7 @@ export const BrowserAssetTile = React.memo(function BrowserAssetTile({
             : renderAssetFallbackIcon(asset, 17)}
           {loading ? (
             <span className="absolute inset-0 grid place-items-center bg-nomi-paper/70">
-              <NomiLoadingMark size={14} />
+              <NomiLoadingMark size={14} decorative />
             </span>
           ) : null}
           {selected ? (
@@ -181,7 +181,7 @@ export const BrowserAssetTile = React.memo(function BrowserAssetTile({
         ) : null}
         {loading ? (
           <div className="absolute inset-0 grid place-items-center bg-nomi-paper/70 text-nomi-ink-40 backdrop-blur-[1px]">
-            <NomiLoadingMark size={20} label={t('browserAssets.downloading')} />
+            <NomiLoadingMark size={20} decorative />
           </div>
         ) : null}
         {failed ? (

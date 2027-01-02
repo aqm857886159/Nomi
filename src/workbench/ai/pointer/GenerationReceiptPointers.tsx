@@ -201,7 +201,7 @@ export function GenerationReceiptPointers({ operationId, presentationId, stopped
       data-receipt-phase={line.phase}
     >
       {Icon === NomiLoadingMark ? (
-        <span className="inline-flex shrink-0"><NomiLoadingMark size={ICON_TIERS.corner.size} /></span>
+        <span className="inline-flex shrink-0"><NomiLoadingMark size={ICON_TIERS.corner.size} decorative /></span>
       ) : Icon ? (
         <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
       ) : null}
