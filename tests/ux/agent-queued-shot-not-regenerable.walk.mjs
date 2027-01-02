@@ -136,7 +136,7 @@ async function expectGenerateDoorsClosed(win, walk, { frame, nodeIds, locale, la
     if (snap) await snapCloseUp(win, await walk.snap(`${snap}-selected-${shotId}-${locale}`), [node, button])
     // 还在排队的镜归制作流程，钮必须置灰；已交到供应商、在生成的镜归画布（3797fde0c，用户 2026-11-02）：钮不置灰，
     // 按下去先问「再发一次」，没确认供应商一笔不多收。两种都量「不会悄悄再发一次」，不钉钮的样子。
-    const queued = (await nodeFace(win, nodeId)).placeholder === 'queued'
+    const queued = (await nodeFace(win, nodeId)).phase === 'queued'
     if (queued || await button.isDisabled()) await expect(button, `${label}：${shotId} 排队中，生成钮按不下去`).toBeDisabled()
     else await expectGeneratingUpAsksBeforeResend(win, button, { label: `${label}：${shotId}`, locale, countRequests: () => requestsOfShot(walk, shotId).length })
     await deselect(win)
@@ -232,7 +232,7 @@ try {
   walk.fixture.holdSubmits(true)
   await pressPrimary(card, '卡上的「生成 2 张」（只按这一次）')
   await expect.poll(() => requestsOfShot(walk, 'shot-1').length, { message: '第一镜的生成请求到了供应商', timeout: stationTimeout({ operations: 4 }) }).toBe(1)
-  await expect.poll(async () => (await nodeFace(win, nodeIds['shot-2'])).placeholder, { message: '第二镜挂着「排队中」', timeout: stationTimeout({ operations: 4 }) }).toBe('queued')
+  await expect.poll(async () => (await nodeFace(win, nodeIds['shot-2'])).phase, { message: '第二镜挂着「排队中」', timeout: stationTimeout({ operations: 4 }) }).toBe('queued')
   // 第一镜在供应商那边（提交中，等一会儿状态行会改说「生成中 · 已等 N 秒」）——两个字都是「已经在路上」，只要不是排队 / 空闲。
   expect((await nodeFace(win, nodeIds['shot-1'])).phase, '第一镜已经在路上（提交中 / 生成中），不是排队').toMatch(/^(submitting|generating)$/)
   // 确认条在报进度（进度数字 k/N 会随第一镜的状态行一起走，不钉数字；钉「正在发出」那一行和「取消」，它们在整个批次进行中都在）。
@@ -254,7 +254,7 @@ try {
   const headerZh = await expectHeaderGenerateAllSendsNothing(win, walk, { frame, locale: 'zh', label: 'zh 排队时' })
   await switchAppLocale(win, LOCALE.en)
   await expect(card.locator(CARD_PROGRESS), '英文界面：确认条还在报进度').toContainText(say(LOCALE.en, 'agentPanelV4.spendBatchProgressImage', { current: 2, total: 2 }).split(' ')[0])
-  expect((await nodeFace(win, nodeIds['shot-2'])).placeholder, '切语言没动批次：第二镜仍在排队').toBe('queued')
+  expect((await nodeFace(win, nodeIds['shot-2'])).phase, '切语言没动批次：第二镜仍在排队').toBe('queued')
   await expectGenerateDoorsClosed(win, walk, { frame, nodeIds, locale: 'en', label: 'en 排队时', snap: 'queued' })
   const headerEn = await expectHeaderGenerateAllSendsNothing(win, walk, { frame, locale: 'en', label: 'en 排队时' })
   expect(perShot(walk), '排队的整个过程里，画布没有替任何一镜再发一次').toEqual({ 'shot-1': 1, 'shot-2': 0 })
@@ -268,7 +268,7 @@ try {
   await expect.poll(async () => runJobsLine(await canvasRunsOf(win, projectId, operationId)).join(),
     { message: '画布单镜 Run：第一镜的作业在供应商那边查询，第二镜还是 0 个作业', timeout: stationTimeout({ operations: 4 }) }).toMatch(/^shot-1:(provider_accepted|polling),shot-2:$/)
   await expect.poll(async () => (await nodeFace(win, nodeIds['shot-1'])).phase, { message: '第一镜状态行说「生成中」', timeout: stationTimeout({ operations: 4 }) }).toBe('generating')
-  expect((await nodeFace(win, nodeIds['shot-2'])).placeholder, '第二镜仍排在第一镜后面').toBe('queued')
+  expect((await nodeFace(win, nodeIds['shot-2'])).phase, '第二镜仍排在第一镜后面').toBe('queued')
   expect(perShot(walk), '第一镜 1 个、第二镜还没轮到').toEqual({ 'shot-1': 1, 'shot-2': 0 })
   await expectGenerateDoorsClosed(win, walk, { frame, nodeIds, locale: 'en', label: 'en 第一镜生成中、第二镜排队', snap: 'inflight' })
   walk.report.inFlightMoment = {
