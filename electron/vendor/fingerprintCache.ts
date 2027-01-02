@@ -7,6 +7,7 @@
 import crypto from "node:crypto";
 import { LRUCache } from "lru-cache";
 import { traceVendorCached } from "../events/vendorCallTrace";
+import { logWarn } from "../logging/logger";
 import type { NormalizedRecipe } from "./provenance";
 
 /** 结构兼容 runtime.TaskResult(该类型 runtime 私有,这里按形状对齐)。 */
@@ -63,6 +64,25 @@ export function recipeFingerprint(recipe: NormalizedRecipe): string {
 
 const key = (projectId: string, fingerprint: string) => `${projectId}\0${fingerprint}`;
 
+/**
+ * 缓存复制兜底：`raw` 是 unknown（自定义接法可能塞进函数、Response 等 structuredClone 复制不了的对象），
+ * 而 rememberTaskResult 跑在钱已付完、结果已拿到之后——存不进缓存只能少省一次，绝不许抛错让已付费订单失败；
+ * 读取命中时复制失败同理按未命中返回 null。
+ */
+function cloneTaskResult(
+  value: TaskResultLike,
+  op: "read" | "write",
+  projectId: string,
+  fingerprint: string,
+): TaskResultLike | null {
+  try {
+    return structuredClone(value);
+  } catch (error) {
+    logWarn("vendor", "fingerprint-cache-clone-failed", { op, projectId, fingerprint }, error);
+    return null;
+  }
+}
+
 /** 命中读取:forceRerun(强制重跑)/无 projectId(资产不落项目,缓存路径无意义)→ 不读。 */
 export function readCachedTaskResult(input: {
   projectId: string;
@@ -73,7 +93,8 @@ export function readCachedTaskResult(input: {
   if (!input.projectId || input.extras?.forceRerun === true) return null;
   const hit = cache.get(key(input.projectId, input.fingerprint));
   if (!hit) return null;
-  const result = structuredClone(hit);
+  const result = cloneTaskResult(hit, "read", input.projectId, input.fingerprint);
+  if (!result) return null;
   // P3 修跨节点 provenance 泄漏:缓存键是 projectId:fingerprint(不含 nodeId,刻意如此——
   // 同配方跨节点要能复用资产、省 vendor 调用)。但被复用资产的 provenance.vendorRequestId 指向的是
   // **原始那次** vendor 调用;若原样返回,当前节点会冒称自己发过那次请求(张冠李戴)。资产可复用,
@@ -89,7 +110,9 @@ export function readCachedTaskResult(input: {
 export function rememberTaskResult(projectId: string, fingerprint: string | undefined, result: TaskResultLike): void {
   if (!projectId || !fingerprint) return;
   if (result.status !== "succeeded" || !Array.isArray(result.assets) || result.assets.length === 0) return;
-  cache.set(key(projectId, fingerprint), structuredClone(result));
+  const cloned = cloneTaskResult(result, "write", projectId, fingerprint);
+  if (!cloned) return;
+  cache.set(key(projectId, fingerprint), cloned);
 }
 
 /** @internal 只给测试用 */

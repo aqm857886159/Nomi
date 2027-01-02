@@ -138,4 +138,22 @@ describe("fingerprintCache — S8 指纹缓存", () => {
     expect(readCachedTaskResult({ projectId: "p1", fingerprint: "fp-0" })).toBeNull();
     expect(readCachedTaskResult({ projectId: "p1", fingerprint: "fp-599" })?.id).toBe("task-599");
   });
+
+  it("raw 含不可克隆对象（如函数）时不抛错、不入缓存，照常不阻断已付费结果返回", () => {
+    const withFunction = { ...result("task-fn"), raw: { callback: () => "non-cloneable" } };
+    expect(() => rememberTaskResult("p1", "fp-fn", withFunction)).not.toThrow();
+    expect(readCachedTaskResult({ projectId: "p1", fingerprint: "fp-fn" })).toBeNull();
+  });
+
+  it("读取命中副本克隆失败时按未命中返回 null，不抛错", () => {
+    rememberTaskResult("p1", "fp-clone-fail", result("task-cf"));
+    const cloneSpy = vi.spyOn(globalThis, "structuredClone").mockImplementationOnce(() => {
+      throw new DOMException("mock clone failure", "DataCloneError");
+    });
+    try {
+      expect(readCachedTaskResult({ projectId: "p1", fingerprint: "fp-clone-fail", nodeId: "n1" })).toBeNull();
+    } finally {
+      cloneSpy.mockRestore();
+    }
+  });
 });
