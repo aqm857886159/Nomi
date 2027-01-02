@@ -9,6 +9,7 @@ import React from 'react'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { canvasNodeToAssetRefs, type AssetKind, type AssetRef } from './assetTypes'
 import { withoutImageSuffix } from './promptMentions'
+import { canvasReferenceAssets } from '../../../electron/shared/canvas/canvasReferenceUrl'
 import { nameFromUrl } from '../../../electron/shared/referenceFailure'
 
 export { nameFromUrl }
@@ -69,12 +70,17 @@ export function resolveReferenceInfos(args: {
     const source: ReferenceSource = canvasHit ? 'canvas' : libraryHit ? 'library' : 'upload'
     return { reference, name, source, fromEdge: Boolean(viaEdge) }
   })
-  const clipped = dedupeChipNames(rows.map((row) => clipReferenceName(withoutImageSuffix(row.name))))
+  // 同一张图的两种写法（老项目的词里记着小图地址，参考栏是原图）是一张：跟先出现的那个同名，「·N」只按张数编。
+  const assets = canvasReferenceAssets(nodes)
+  const pictures = rows.map((row) => assets.identify(row.reference.url) ?? row.reference.url)
+  const first = pictures.map((picture) => pictures.indexOf(picture))
+  const distinct = [...new Set(first)]
+  const clipped = dedupeChipNames(distinct.map((index) => clipReferenceName(withoutImageSuffix(rows[index]!.name))))
   return new Map(rows.map((row, index) => [row.reference.url, {
     url: row.reference.url,
     kind: row.reference.kind,
-    name: row.name,
-    chipName: clipped[index]!,
+    name: rows[first[index]!]!.name,
+    chipName: clipped[distinct.indexOf(first[index]!)]!,
     source: row.source,
     fromEdge: row.fromEdge,
   }]))
