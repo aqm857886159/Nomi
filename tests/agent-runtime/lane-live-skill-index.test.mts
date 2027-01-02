@@ -13,7 +13,9 @@ import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { createLaneSkillIndexSource, laneSkillUnlockReason } from '../../electron/agentLane/laneSkillCatalog.mjs';
 import { createLaneCodingPaths } from '../../electron/agentLane/laneCodingPaths.mjs';
+import { createLaneCodingTools, loadPiCodingToolFactories } from '../../electron/agentLane/laneCodingTools.mjs';
 import { openLaneNativeDesktop } from '../../electron/agentLane/laneNativeDesktop.mjs';
+import { createLocalBashOperations } from '@earendil-works/pi-coding-agent';
 import { createLaneFixture } from './laneFixture.mjs';
 import type { SkillRecord } from '../../electron/skills/skillStore.js';
 
@@ -208,4 +210,118 @@ test('内置、用户自装、带脚本三种技能：开场白只含逻辑位�
   assert.match(scriptOut, /helper-ok/);
   assert.equal(scriptOut.includes(settingsRoot), false, '读技能子脚本不含宿主路径');
   assert.equal(laneSkillUnlockReason(entries, ['scripted-guide']), 'skill-requires-scripts');
+});
+
+test('带脚本技能（路径含 Application Support 空格）在 bash 里按 skill:// 跑得动：未引号/单引号/双引号全对，输出与报错不漏真路径', async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), 'nomi-live-script-run-'));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const projectDir = path.join(base, 'project');
+  const outsideDir = path.join(base, 'outside');
+  const skillsDir = path.join(base, 'Application Support', 'Nomi', 'skills');
+  await mkdir(projectDir, { recursive: true });
+  await mkdir(outsideDir, { recursive: true });
+  await mkdir(skillsDir, { recursive: true });
+
+  const skill = await landSkill(skillsDir, 'scripted-space', {
+    scripts: true,
+    body: '---\nname: scripted-space\ndescription: 带脚本技能\n---\n执行 scripts/helper.mjs 与 bin/run.mjs。',
+  });
+  await mkdir(path.join(skill.packageDir, 'bin'), { recursive: true });
+  await writeFile(
+    path.join(skill.packageDir, 'scripts', 'helper.mjs'),
+    'console.log("HELPER_OK:" + process.argv.slice(2).join(",") + "|ARGV1=" + process.argv[1] + "|URL=" + import.meta.url);\n',
+  );
+  await writeFile(
+    path.join(skill.packageDir, 'bin', 'run.mjs'),
+    'console.log("BIN_OK:" + process.argv.slice(2).join(","));\n',
+  );
+  await writeFile(
+    path.join(skill.packageDir, 'scripts', 'boom.mjs'),
+    'throw new Error("boom at " + process.argv[1]);\n',
+  );
+  await writeFile(path.join(outsideDir, 'evil.mjs'), 'console.log("ESCAPED");\n');
+  await symlink(path.join(outsideDir, 'evil.mjs'), path.join(skill.packageDir, 'scripts', 'escape.mjs'));
+
+  const source = createLaneSkillIndexSource(() => [skill]);
+  await source.refresh();
+  const promptSection = source.current().promptSection;
+  assert.match(promptSection, /<location>skill:\/\/scripted-space<\/location>/);
+  assert.equal(promptSection.includes('Application Support'), false);
+
+  const localOps = createLocalBashOperations();
+  const tools = await createLaneCodingTools({
+    projectDir,
+    trustedSkillRoots: () => source.current().trustedSkillRoots,
+    trustedSkillLocations: () => source.current().skillLocations,
+    sandbox: {
+      active: true,
+      operations: {
+        exec: (command, cwd, options) => localOps.exec(command, cwd, {
+          ...options,
+          ...(options.timeout === undefined ? {} : { timeout: options.timeout / 1_000 }),
+        }),
+      },
+      close: async () => undefined,
+    },
+    bashTimeoutMs: 10_000,
+    factories: await loadPiCodingToolFactories(),
+  });
+  const bash = tools.find((tool) => tool.name === 'bash')!;
+  const signal = new AbortController().signal;
+
+  // 1) 未加引号 / 单引号 / 双引号，三种都真跑通且输出把真路径换回 skill://scripted-space
+  for (const [label, command] of [
+    ['unquoted', 'node skill://scripted-space/scripts/helper.mjs unquoted'],
+    ['single', "node 'skill://scripted-space/scripts/helper.mjs' single"],
+    ['double', 'node "skill://scripted-space/scripts/helper.mjs" double'],
+  ] as const) {
+    const partials: string[] = [];
+    const res = await bash.execute(`run-${label}`, { command } as never, signal, (partial) => {
+      partials.push(JSON.stringify(partial));
+    });
+    const text = JSON.stringify(res);
+    assert.match(text, new RegExp(`HELPER_OK:${label}`), `${label} 没跑通：${text}`);
+    assert.match(text, /ARGV1=skill:\/\/scripted-space\/scripts\/helper\.mjs/, `${label} argv[1] 未换回逻辑位置：${text}`);
+    assert.match(text, /URL=skill:\/\/scripted-space\/scripts\/helper\.mjs/, `${label} import.meta.url 未换回逻辑位置：${text}`);
+    assert.equal(text.includes('Application Support'), false, `${label} 输出泄漏宿主路径：${text}`);
+    assert.equal(text.includes('Application%20Support'), false, `${label} 输出泄漏 file:// 编码宿主路径：${text}`);
+    for (const chunk of partials) {
+      assert.equal(chunk.includes('Application Support'), false, `${label} 流式输出泄漏宿主路径：${chunk}`);
+      assert.equal(chunk.includes('Application%20Support'), false, `${label} 流式输出泄漏 file:// 路径：${chunk}`);
+    }
+  }
+
+  // 2) bin/ 与 --flag=skill:// 形式同样可用
+  const binRes = JSON.stringify(await bash.execute(
+    'run-bin',
+    { command: 'node skill://scripted-space/bin/run.mjs --ref=skill://scripted-space/scripts/helper.mjs' } as never,
+    signal,
+  ));
+  assert.match(binRes, /BIN_OK:--ref=skill:\/\/scripted-space\/scripts\/helper\.mjs/);
+  assert.equal(binRes.includes('Application Support'), false);
+
+  // 3) 脚本抛错（含 ESM stack trace 里的 file:///...Application%20Support/...）同样把真路径换回 skill://
+  await assert.rejects(
+    async () => {
+      const res = await bash.execute('run-boom', { command: 'node skill://scripted-space/scripts/boom.mjs' } as never, signal);
+      const serialized = JSON.stringify(res);
+      if (serialized.includes('boom at')) throw new Error(serialized);
+    },
+    (error: unknown) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      return msg.includes('boom at skill://scripted-space/scripts/boom.mjs')
+        && !msg.includes('Application Support')
+        && !msg.includes('Application%20Support');
+    },
+  );
+
+  // 4) 不在 skillLocations 表里的、越界 `..` 的、软链逃逸的一律拒绝，不会起进程
+  for (const denied of [
+    'node skill://not-installed/scripts/helper.mjs',
+    "node 'skill://not-installed/scripts/helper.mjs'",
+    'node "skill://scripted-space/../../outside/evil.mjs"',
+    'node skill://scripted-space/scripts/escape.mjs',
+  ]) {
+    await assert.rejects(bash.execute('denied', { command: denied } as never, signal), /outside this project/, `应当拒绝：${denied}`);
+  }
 });

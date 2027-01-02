@@ -118,6 +118,185 @@ export function redactSkillHostPathText(text: string, hostPath: string, logicalL
   return next;
 }
 
+export type SkillShellDialect = "bash" | "powershell";
+
+export type SkillShellRewriteEntry = {
+  readonly logicalRef: string;
+  readonly skillId: string;
+  readonly hostPath: string;
+};
+
+export type SkillShellRewriteResult = {
+  readonly command: string;
+  readonly resolved: readonly SkillShellRewriteEntry[];
+};
+
+const SHELL_TOKEN_DELIMITERS = new Set([" ", "\t", "\r", "\n", "'", '"', ";", "&", "|", "<", ">", "(", ")", "`", "$", "{", "}"]);
+
+function joinSkillHostPath(filePath: string, subpath: readonly string[]): string {
+  if (subpath.length === 0) return filePath;
+  const sep = filePath.includes("\\") ? "\\" : "/";
+  const lastSep = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
+  const dir = lastSep > 0 ? filePath.slice(0, lastSep) : lastSep === 0 ? sep : "";
+  if (dir === "/") return `/${subpath.join("/")}`;
+  return [dir, ...subpath].filter(Boolean).join(sep);
+}
+
+function formatSkillHostPathForShell(
+  hostPath: string,
+  dialect: SkillShellDialect,
+  quote: "none" | "single" | "double",
+): string {
+  if (dialect === "bash") {
+    if (quote === "none") return `'${hostPath.replace(/'/g, "'\\''")}'`;
+    if (quote === "single") return hostPath.replace(/'/g, "'\\''");
+    return hostPath.replace(/([\\"$`])/g, "\\$1");
+  }
+  if (quote === "none") return `'${hostPath.replace(/'/g, "''")}'`;
+  if (quote === "single") return hostPath.replace(/'/g, "''");
+  return hostPath.replace(/([`"$])/g, "`$1");
+}
+
+/**
+ * 在起 shell 进程前，把命令里的 `skill://<id>[/subpath]` 按现有 `skillLocations` 表替换成真实宿主路径。
+ * 保留引号语义（未加引号 / 单引号 / 双引号），适配含空格路径与 POSIX bash / Windows PowerShell；
+ * 不在表里或非法越界引用一律返回 `'deny'`。
+ */
+export function rewriteSkillLocationsInShellCommand(
+  command: string,
+  locations: Readonly<Record<string, string>>,
+  dialect: SkillShellDialect,
+  resolveHostPath?: (logicalRef: string, defaultHostPath: string) => string,
+): SkillShellRewriteResult | "deny" {
+  let quote: "none" | "single" | "double" = "none";
+  let out = "";
+  const resolved: SkillShellRewriteEntry[] = [];
+  let i = 0;
+
+  while (i < command.length) {
+    const ch = command[i]!;
+    if (
+      command.slice(i, i + SKILL_LOCATION_SCHEME.length).toLowerCase() === SKILL_LOCATION_SCHEME
+      && (i === 0 || !/[A-Za-z0-9_.-]/.test(command[i - 1]!))
+    ) {
+      let end = i + SKILL_LOCATION_SCHEME.length;
+      while (end < command.length && !SHELL_TOKEN_DELIMITERS.has(command[end]!)) end += 1;
+      const rawRef = command.slice(i, end);
+      const target = resolveSkillLogicalTarget(rawRef, locations, false);
+      if (target === "deny" || target === null) return "deny";
+      const parsed = parseSkillLogicalLocation(rawRef);
+      if (!parsed) return "deny";
+      const defaultHostPath = joinSkillHostPath(target.filePath, target.subpath);
+      const hostPath = resolveHostPath ? resolveHostPath(rawRef, defaultHostPath) : defaultHostPath;
+      resolved.push({ logicalRef: rawRef, skillId: parsed.skillId, hostPath });
+      out += formatSkillHostPathForShell(hostPath, dialect, quote);
+      i = end;
+      continue;
+    }
+
+    if (quote === "none") {
+      if (ch === "'") { quote = "single"; out += ch; i += 1; continue; }
+      if (ch === '"') { quote = "double"; out += ch; i += 1; continue; }
+      if (((dialect === "bash" && ch === "\\") || (dialect === "powershell" && ch === "`")) && i + 1 < command.length) {
+        out += command.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+    } else if (quote === "single") {
+      if (dialect === "powershell" && ch === "'" && command[i + 1] === "'") {
+        out += "''";
+        i += 2;
+        continue;
+      }
+      if (ch === "'") { quote = "none"; out += ch; i += 1; continue; }
+    } else {
+      if (((dialect === "bash" && ch === "\\") || (dialect === "powershell" && ch === "`")) && i + 1 < command.length) {
+        out += command.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      if (dialect === "powershell" && ch === '"' && command[i + 1] === '"') {
+        out += '""';
+        i += 2;
+        continue;
+      }
+      if (ch === '"') { quote = "none"; out += ch; i += 1; continue; }
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return { command: out, resolved };
+}
+
+function fileUrlVariants(hostPath: string): string[] {
+  const normalized = hostPath.replace(/\\/g, "/");
+  const encodeSegments = (raw: string) =>
+    raw.split("/").map((seg) => encodeURIComponent(seg)).join("/");
+  if (/^[A-Za-z]:\//.test(normalized)) {
+    const drive = normalized[0]!;
+    const rest = encodeSegments(normalized.slice(2));
+    return [
+      `file:///${drive.toUpperCase()}:${rest}`,
+      `file:///${drive.toLowerCase()}:${rest}`,
+    ];
+  }
+  if (normalized.startsWith("/")) {
+    return [`file://${encodeSegments(normalized)}`];
+  }
+  return [];
+}
+
+function expandHostPathCandidates(hostPath: string): string[] {
+  const out = new Set<string>();
+  if (!hostPath) return [];
+  out.add(hostPath);
+  if (hostPath.includes("\\")) {
+    out.add(hostPath.replace(/\\/g, "/"));
+    out.add(hostPath.replace(/\\/g, "\\\\"));
+  }
+  for (const url of fileUrlVariants(hostPath)) out.add(url);
+  return [...out];
+}
+
+/** 把输出与报错里出现的任意已知技能真实宿主路径（含 canonical/Windows/file:// 写法）换回 `skill://<id>`。 */
+export function redactSkillLocationsInText(
+  text: string,
+  locations: Readonly<Record<string, string>>,
+  extraMappings: ReadonlyArray<{ readonly hostPath: string; readonly logicalLocation: string }> = [],
+): string {
+  if (!text) return text;
+  const pairs = new Map<string, string>();
+  const register = (hostPath: string, logicalLocation: string) => {
+    for (const candidate of expandHostPathCandidates(hostPath)) {
+      if (!pairs.has(candidate)) pairs.set(candidate, logicalLocation);
+    }
+  };
+  for (const { hostPath, logicalLocation } of extraMappings) {
+    register(hostPath, logicalLocation);
+  }
+  for (const [skillId, filePath] of Object.entries(locations)) {
+    if (!filePath) continue;
+    let logical: SkillLogicalLocation;
+    try { logical = formatSkillLogicalLocation(skillId); } catch { continue; }
+    register(filePath, logical);
+    if (/(?:^|[/\\])SKILL\.md$/.test(filePath)) {
+      const lastSep = Math.max(filePath.lastIndexOf("/"), filePath.lastIndexOf("\\"));
+      if (lastSep > 0) register(filePath.slice(0, lastSep), logical);
+    }
+  }
+  if (pairs.size === 0) return text;
+  const ordered = [...pairs.entries()].sort((a, b) => b[0].length - a[0].length);
+  let next = text;
+  for (const [candidate, logical] of ordered) {
+    if (candidate && next.includes(candidate)) {
+      next = next.split(candidate).join(logical);
+    }
+  }
+  return next;
+}
+
 export function redactSkillHostPath<T extends { content?: ReadonlyArray<{ type: string; text?: string }>; structuredContent?: unknown }>(
   result: T,
   hostPath: string,
