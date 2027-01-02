@@ -1,3 +1,4 @@
+import { foreignFailureCode, type LaneFailureCode } from '../shared/agentLane/laneToolContract';
 import { desktopT } from "../i18n";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
@@ -18,7 +19,7 @@ export type PiTranscriptReadTransportAdapter = Readonly<{
   dispose(): void;
 }>;
 
-function failure(code: string, message = code): Extract<RuntimeToolDecision, { ok: false }> {
+function failure(code: LaneFailureCode, message: string = code): Extract<RuntimeToolDecision, { ok: false }> {
   return { ok: false, code, message };
 }
 
@@ -137,10 +138,10 @@ export function createPiTranscriptReadTransportAdapter(projectId: string): PiTra
         return { ok: true, result, silent: true };
       } catch (error) {
         if (error instanceof TranscriptServiceError) {
-          return failure(error.code, error.message);
+          return failure(foreignFailureCode(error.code), error.message);
         }
         return failure(
-          "transcript_read_failed",
+          "tool_execution_failed",
           error instanceof Error ? error.message : String(error),
         );
       }

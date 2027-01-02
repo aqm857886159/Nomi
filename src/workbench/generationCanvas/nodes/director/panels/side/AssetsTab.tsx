@@ -40,6 +40,7 @@ import { canMoveAssetFolder, matchingAssetFolders } from '../../model/assetFolde
 import { readFileAsDataUrl } from '../imageFile'
 import { useLinkedAssets } from '../LinkedAssetsContext'
 import { Popover, PopoverItem } from '../Popover'
+import { textEntryKey } from '../../../../../../design/textEntry'
 
 type AssetMove = { kind: 'item' | 'folder'; id: string }
 const ASSET_DRAG_TYPE = 'application/x-nomi-director-asset'
@@ -113,8 +114,9 @@ function InlineRename({ value, onCommit, onCancel }: { value: string; onCommit: 
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => onCommit(draft)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') onCommit(draft)
-        else if (event.key === 'Escape') onCancel()
+        const key = textEntryKey(event)
+        if (key === 'submit') onCommit(draft)
+        else if (key === 'cancel') onCancel()
       }}
     />
   )

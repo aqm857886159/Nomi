@@ -26,5 +26,5 @@ export function stampUpstreamRefSnapshot(
   if (Object.keys(snapshot).length > 0) meta.refSnapshot = snapshot
   else if ('refSnapshot' in meta) delete meta.refSnapshot
   else return // 无上游版本也无旧戳：不写空 meta（避免无谓 store churn）
-  useGenerationCanvasStore.getState().updateNode(nodeId, { meta })
+  useGenerationCanvasStore.getState().applyRunOutcome(nodeId, { kind: 'writeback', patch: { meta } })
 }

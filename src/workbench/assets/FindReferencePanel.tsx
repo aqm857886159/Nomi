@@ -31,6 +31,7 @@ import {
   REFERENCE_PLATFORM_FACTS,
   type ReferenceSearchResult,
 } from '../../../electron/shared/contracts/referenceSearch'
+import { isImeComposing } from '../../design/textEntry'
 
 /** 指标语义 token → 文案键。UI 只认 token，不认平台（见文件头约束②）。 */
 const METRIC_KEY: Record<ReferenceEvidence['metric'], string | null> = {
@@ -178,7 +179,7 @@ export function FindReferencePanel({
   }
 
   const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return
+    if (event.key !== 'Enter' || isImeComposing(event) || event.repeat) return
     event.preventDefault()
     void runSearch()
   }

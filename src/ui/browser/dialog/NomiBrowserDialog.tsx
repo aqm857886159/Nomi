@@ -41,6 +41,7 @@ import {
   type BrowserTabContextMenu,
   type NomiBrowserDialogProps,
 } from './NomiBrowserDialogModel'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): JSX.Element | null {
   const { t } = useTranslation()
   const browserBridge = getDesktopBridge()?.browser
@@ -462,7 +463,7 @@ export function NomiBrowserDialog({ opened, onClose }: NomiBrowserDialogProps): 
       if (event.key.toLowerCase() !== 'c') return
       if (!event.ctrlKey && !event.metaKey) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('input,textarea,select,[contenteditable="true"]')) return
+      if (isShortcutTextTarget(target)) return
       event.preventDefault()
       event.stopPropagation()
       browserBridge.captureResource?.({ viewId })

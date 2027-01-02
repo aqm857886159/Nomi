@@ -115,6 +115,10 @@ export function nomiErrorParams(message: string): Record<string, string> {
   }
 }
 
+/** 供应商收了单、没给任务号时消息正文的固定开头。码还是 `submission-unknown`（处置一样），只有说给人听的那一句不同。 */
+export const MISSING_TASK_ID_MESSAGE = 'The provider accepted this but gave no job ID.'
+export const isMissingTaskId = (message: string | null | undefined): boolean => String(message || '').includes(MISSING_TASK_ID_MESSAGE)
+
 /** 「这一次问不了」那一句（查询方抛、账本存都用它）：固定英文，不带任何外部原文。给人看的话在词表里，按码选。 */
 export const RETRIEVAL_UNAVAILABLE_MESSAGE = tagNomiError('retrieval-unavailable', 'Nomi cannot ask the provider about this accepted task right now')
 

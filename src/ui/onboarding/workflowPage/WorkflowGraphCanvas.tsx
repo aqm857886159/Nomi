@@ -37,6 +37,7 @@ import { MENU_WIDTH, WorkflowNodeMenu } from './WorkflowNodeMenu'
 import { ROLE_TONES } from './roleTone'
 import type { FieldChoice, RoleChoice, WorkflowCandidate, WorkflowRole } from '../comfyuiWorkflowBinding'
 import { isClickOnOwnSurface } from '../../../design/ownSurfaceClick'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 const ZOOM_STEP = 0.2
 const MENU_GAP = 6
@@ -120,7 +121,7 @@ export function WorkflowGraphCanvas({
     if (!element) return
     const onWheel = (event: WheelEvent): void => {
       // Node cards are buttons: don't exclude buttons generally. Menus/fields own their scrolling.
-      if (event.target instanceof Element && event.target.closest('[role="menu"], [role="listbox"], input, textarea, select, [contenteditable="true"]')) return
+      if (isShortcutTextTarget(event.target) || (event.target instanceof Element && event.target.closest('[role="menu"], [role="listbox"]'))) return
       event.preventDefault()
       if (resolveWheelIntent(gestureScheme, event) === 'pan') {
         const dx = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX

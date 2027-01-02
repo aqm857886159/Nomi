@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react'
 import { hasPrimaryModifier } from '../../../../design/platformShortcut'
-import { isShortcutTextTarget } from '../../../shortcutSurface'
+import { FORM_CONTROL_SELECTOR, isImeComposing, isShortcutTextTarget } from '../../../../design/textEntry'
 
 /**
  * 行级 Enter 快捷键（「回车 = 去改提示词」）**不许抢走已经聚焦的控件的那一下**。
@@ -14,8 +14,7 @@ import { isShortcutTextTarget } from '../../../shortcutSurface'
  * 按钮、链接、combobox 的 Enter 都是它们自己的。行自己是个 `div`，不在这张名单里，
  * 所以焦点真落在行上时快捷键照旧。
  */
-const ENTER_BELONGS_TO_CONTROL =
-  'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="combobox"], [role="option"], [role="switch"]'
+const ENTER_BELONGS_TO_CONTROL = `${FORM_CONTROL_SELECTOR}, button, a[href], [role="button"], [role="combobox"], [role="option"], [role="switch"]`
 
 type RowKeyActions = {
   /** 这一行现在能开的生成；锁定、缺参考、忙着时为空，快捷键也就开不出来。 */
@@ -28,7 +27,7 @@ type RowKeyActions = {
 
 /** 弹出菜单经 portal 冒上来的键不是行的；组字中的键归输入法。 */
 function ownsKey(event: KeyboardEvent<HTMLElement>): boolean {
-  return event.target instanceof Node && event.currentTarget.contains(event.target) && !event.nativeEvent.isComposing
+  return event.target instanceof Node && event.currentTarget.contains(event.target) && !isImeComposing(event)
 }
 
 /** 分镜行的全部快捷键。 */

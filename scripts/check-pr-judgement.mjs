@@ -20,7 +20,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath } from './escape-ledger-lib.mjs'
-import { prMergeBase } from './check-fresh-base.mjs'
+import { comparisonTarget, prMergeBase } from './check-fresh-base.mjs'
 import { baseRevision } from './lib/baseRevision.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
@@ -93,7 +93,7 @@ function main() {
     console.log(`⏭️ PR 正文判据跳过（${pr.reason}）`)
     return 0
   }
-  const base = resolveBase(headRef, pr.baseRefOid)
+  const base = resolveBase(headRef, comparisonTarget(repoRoot, pr))
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
   const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }

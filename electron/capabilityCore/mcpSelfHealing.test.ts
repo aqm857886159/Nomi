@@ -1,3 +1,4 @@
+import { foreignFailureCode } from '../shared/agentLane/laneToolContract';
 import fs from 'node:fs'
 import os from 'node:os'
 import { join } from 'node:path'
@@ -155,7 +156,7 @@ for (const error of [
   cases.push(['MCP ' + label, () => mcp(error), error === zod ? /full.*selection/ : /\S/])
   cases.push(['Agent ' + label, () => lane(valid, fail(error)), error === zod ? /full.*selection/ : /\S/])
 }
-const denied = { code: 'human_approval_required', nextAction: 'nomi://settings/automation', capability: 'gate_decide' }
+const denied = { code: foreignFailureCode('human_approval_required'), nextAction: 'nomi://settings/automation', capability: 'gate_decide' }
 const decision = () => laneFailureFromDecision({
   toolName: 'read_script', code: 'capability_execution_failed', message: trace, nextAction: validator,
   fallbackCode: 'tool_execution_failed', diagnostics: [{ path, code: 'invalid_value', message: trace }],
@@ -196,7 +197,7 @@ cases.push(
   ['Spend declined', () => generationDenialOutcome('declined', 'en'), /"nextAction":"stop"/],
   ['Spend timeout', () => generationDenialOutcome('timeout', 'en'), /"nextAction":"ask_user"/],
   ['Permission', () => mcp(denied), /nomi:\/\/settings\/automation/],
-  ['Lane permission', () => lane(valid, async () => ({ ok: false, failure: { code: 'human_approval_required', message: 'User approval required.', nextAction: 'Wait for the user.' } })), /Wait for the user/],
+  ['Lane permission', () => lane(valid, async () => ({ ok: false, failure: { code: foreignFailureCode('human_approval_required'), message: 'User approval required.', nextAction: 'Wait for the user.' } })), /Wait for the user/],
   ['Canonical', () => { try { buildCanonicalMcpToolResult(schema, {}) } catch (error) { return mcp(error) } }, /capability_output_invalid/],
 )
 for (const code of ['confirmation_required', 'gate_denied', 'spend_blocked']) {

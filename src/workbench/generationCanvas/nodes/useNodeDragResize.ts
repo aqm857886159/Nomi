@@ -22,6 +22,7 @@ import {
   type NodeSizeBounds,
   type ResizeDirection,
 } from './nodeSizing'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 type StoreUpdate = (nodeId: string, patch: Partial<GenerationCanvasNode>, options?: CanvasMutationOptions) => void
 
@@ -131,7 +132,7 @@ export function useNodeDragResize({
     if (flowManagedDrag) return
     const target = event.target as HTMLElement
     // C5 安全坑：放行 contenteditable / ProseMirror，否则点正文会被当成拖拽、吞掉光标。
-    if (target.closest('button, input, textarea, select, [contenteditable="true"], .ProseMirror')) return
+    if (isShortcutTextTarget(target) || target.closest('button, .ProseMirror')) return
     // 视频不再整块拦截（原 `tagName==='VIDEO' return` 让视频节点拖不动也选不中——用户真机反馈）。
     // 放行 → 节点可拖可选、参数框正常弹；视频 play/pause 点击(无位移)仍工作(拖拽有位移阈值，dragging:false)。
     event.stopPropagation()

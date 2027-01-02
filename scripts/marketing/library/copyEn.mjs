@@ -221,6 +221,7 @@ export const english = {
     upstream: 'Upstream repository',
   },
   skills: {
+    finder: { search: 'Search skills: storyboard, ad, voice', empty: 'Nothing found. Try another word.', showAll: 'Clear' },
     path: '/skills',
     name: 'Skills',
     metaTitle: (count) => `${count} AI video skills by production stage | Nomi`,
@@ -241,7 +242,9 @@ export const english = {
     useInNomi: 'In Nomi',
     useInNomiBody: 'The agent uses it when a task calls for it. You can also open it under Skills on the left and ask the agent to follow it.',
     useElsewhere: 'In other assistants',
-    useElsewhereBody: 'It is a standard SKILL.md package. Put the whole folder into the skills directory of an assistant that supports skills, such as Claude Code or Codex.',
+    useElsewhereBody: 'It is a standard SKILL.md package. “Copy this skill” above gives you the instructions file; if it comes with reference files, put the whole folder into the skills directory of an assistant that supports skills, such as Claude Code or Codex.',
+    take: 'Copy this skill',
+    folderOnGithub: 'Folder on GitHub',
     useElsewhereNomiTools: 'This skill calls Nomi’s own tools, so it only runs inside Nomi.',
     toc: 'On this page',
     method: 'Method',

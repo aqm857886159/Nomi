@@ -10,6 +10,7 @@ import {
   APPROVAL_CARD, COMPOSER, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, CREATION_PANEL,
   DOCUMENT, INTERVENTION_CONFIRM, STORYBOARD_PANEL, chooseAssistantModel, closeSpendCard,
 } from './agent-runtime-walk-support.mjs'
+import { refuseCommandCard } from './_commandCard.mjs'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -64,7 +65,7 @@ export async function pasteScriptAndSplit({ win, projectRoot, recordStep, snap }
         await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER_SEND}, ${STORYBOARD_PANEL} ${COMPOSER_SEND}`).first(), '回复助手反问')
       } else if (kind === 'spend') {
         await closeSpendCard(intervention, '拆镜阶段绝不点助手报价卡')
-      } else if (kind) {
+      } else if (kind && !await refuseCommandCard(intervention)) {
         await clickOrFail(intervention.locator(INTERVENTION_CONFIRM), `确认助手 ${kind}`)
       }
     }

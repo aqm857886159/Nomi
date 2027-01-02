@@ -132,7 +132,7 @@ describe.each(['v0.24.1', 'v0.25.1'])('%s 的老项目：卡上用着自带的�
 
   it.each([
     ['dubDefault', { voice: 'speaker://zh_female_vv_uranus_bigtts', rate: 0, line: '用 @音频1（Vivi）的音色朗读：“海风轻拂，她终于回到了这座小城。”' }],
-    ['dubOnyx', { voice: 'speaker://zh_male_cixingjieshuonan_uranus_bigtts', rate: 20, line: 'Use the voice in @音频1 (Deep male narrator) to say “The harbor was quiet that night.”' }],
+    ['dubOnyx', { voice: 'speaker://zh_male_cixingjieshuonan_uranus_bigtts', rate: 20, line: 'Use the voice in @音频1 to say “The harbor was quiet that night.”' }],
     ['dubEmpty', { voice: 'speaker://zh_female_wenroushunv_uranus_bigtts', rate: 0, line: '用 @音频1（温柔淑女）的音色朗读：“别回头，一直往前走。”' }],
   ] as const)('配音卡 %s：不换发不出去；换成后继之后真的受理，发出去的是新模型和最像的嗓子', async (name, expected) => {
     await openOldProject(release)

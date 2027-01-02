@@ -209,6 +209,11 @@ describe("built-in skill packs", () => {
     expect(generation).not.toMatch(/排时间轴：无对应动词|没有对应的动词/);
     expect(generation).toContain("read_timeline");
     expect(generation).toContain("add_clips");
+    // 首尾帧接力早就实现了；模型和画幅是整批写一次的参数，不是每镜一格（技能只写做法，参数以工具说明为准）。
+    expect(generation).not.toMatch(/当前未实现|每个节点给 `model`|每镜 `aspectRatio`|id 取 `add_shots` 返回/);
+    const planner = fs.readFileSync(path.join(SKILLS_DIR, "workbench-storyboard-planner", "SKILL.md"), "utf8");
+    expect(planner).not.toMatch(/最多 40|含锚与镜头|时长 = 算出值/);
+    expect(creation).toContain("就照那个来，不套三幕");
 
     // search_media / inspect_media 只报文件数据与有声帧、从不描述看得见听得见什么；技能说它能「看画面」，助手就会以为自己看过了。
     for (const dir of dirs) {

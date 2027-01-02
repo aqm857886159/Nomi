@@ -6,6 +6,7 @@ import {
   resolveCanvasContextMenuTarget,
 } from './canvasPointerGestureModel'
 import type { CanvasContextMenuTarget } from './canvasPointerGestureModel'
+import { FORM_CONTROL_SELECTOR } from '../../../design/textEntry'
 
 type Offset = { x: number; y: number }
 
@@ -67,7 +68,7 @@ type UseCanvasContextNodeMenuArgs = {
 // 现在节点改为分流到「节点操作」菜单，空白仍是「添加节点」菜单。
 // 仍然排除的是：工具条/浮条/边、以及所有可交互控件——它们有自己的语义，右键不该被画布接管。
 const CONTEXT_TARGET_GUARD =
-  '.generation-canvas-v2-toolbar, .generation-canvas-v2__zoom-bar, .generation-canvas-v2__selection-toolbar, .generation-canvas-v2__edge, .generation-canvas-v2__edge-preview, button, input, textarea, select, [role="menu"], [role="menuitem"]'
+  `${FORM_CONTROL_SELECTOR}, .generation-canvas-v2-toolbar, .generation-canvas-v2__zoom-bar, .generation-canvas-v2__selection-toolbar, .generation-canvas-v2__edge, .generation-canvas-v2__edge-preview, button, [role="menu"], [role="menuitem"]`
 /** 节点根元素上带 data-node-id；右键命中它就把 id 记进 pending 菜单。 */
 const NODE_SELECTOR = '.generation-canvas-v2-node'
 /** 框体上带 data-group-id（与拖线落点同一套命中法）。 */

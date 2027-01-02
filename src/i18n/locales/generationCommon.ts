@@ -542,6 +542,7 @@ export const zhGenerationCommon = {
       },
       submissionUnknown: {
         reason: '上一次没等到结果，可能扣费',
+        reason_noTaskId: '供应商收了单，但没给单号，可能已扣费',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} 没连上', hint: '到模型接入填上密钥，再生成。', hint_resave: '密钥存着但用不了，到模型接入重新填一次。' },
@@ -2821,6 +2822,7 @@ export const enGenerationCommon = {
       },
       submissionUnknown: {
         reason: 'No reply. You may have been charged.',
+        reason_noTaskId: 'The provider accepted this but gave no job ID. You may have been charged.',
         hint: '',
       },
       apiKeyMissing: { reason: '{{subject}} isn’t connected', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },

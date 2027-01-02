@@ -35,6 +35,7 @@
     "已经生成的那段，不会再发一次": "agent-spend-generate-remaining.walk.mjs",
     "接的是别家时，付费卡照样能用": "agent-spend-nonapimart-vendor.walk.mjs",
     "点了的才生成，去掉的不生成": "agent-spend-per-shot.walk.mjs",
+    "后来加的那一镜也算进价、生成得出来": "agent-spend-appended-shot.walk.mjs",
     "有价目时，卡上的数算得对": "agent-spend-priced-card.walk.mjs",
     "生成到一半点停，剩下的不再发": "agent-spend-stop-midway.walk.mjs",
     "算不出价时，不写 0、不拦着": "agent-spend-unknown-price.walk.mjs",

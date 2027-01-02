@@ -2,11 +2,11 @@
 //
 // 2026-09-14 的 20 动词改名（afe85411d8，不留别名）把模型目录读从 `nomi_read target=models` 改成了
 // `list_models`，这句提示词没跟上：每一轮都在叫模型去调一个不存在的工具（2026-09-24 同类扫描发现）。
-import { describe, expect, it } from 'vitest'
+import { vi, describe, expect, it } from 'vitest'
 import { MODEL_FACING_TOOL_SPECS, modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { resolveModelHandle } from '../shared/agentCapabilities/modelHandle'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
-import { formatLaneModelDelta, formatLaneModelIndex } from './laneModelContext'
+import { formatSelectedPicturePaths, formatLaneModelDelta, formatLaneModelIndex } from './laneModelContext'
 import { LANE_TOOL_REQUEST_TOOL_NAME } from './laneToolGroups.mjs'
 
 const context = {
@@ -136,5 +136,27 @@ describe('索引、默认段、变化段印的都是完整名字（2026-11-15 �
       expect(copied).not.toContain('显示名')
       expect(copied).not.toContain('\n')
     }
+  })
+})
+
+describe('画布上选中的图', () => {
+  const url = (project: string, file: string) => `nomi-local://asset/${project}/${file}`
+  const nodes = () => [
+    { id: 'n1', result: { id: 'r1', url: url('p1', 'assets/tube.png') } },
+    { id: 'n2', result: { id: 'r2', url: url('other', 'assets/far.png') } },
+    { id: 'n3', result: { id: 'r3', url: url('p1', 'assets/take.mp4') } },
+    { id: 'n4', result: { id: 'r4', url: url('p1', 'assets/unselected.png') } },
+  ]
+
+  it('只给选中的、本项目里的图片路径', () => {
+    const text = formatSelectedPicturePaths({ target: { kind: 'canvas', nodeIds: ['n1', 'n2', 'n3'] } } as never, 'p1', nodes)
+    expect(text).toContain('n1: assets/tube.png')
+    expect(text).not.toMatch(/far\.png|take\.mp4|unselected|nomi-local/)
+  })
+
+  it('没选中东西就不读画布', () => {
+    const read = vi.fn(nodes)
+    expect(formatSelectedPicturePaths({ target: { kind: 'canvas', nodeIds: [] } } as never, 'p1', read)).toBe('')
+    expect(read).not.toHaveBeenCalled()
   })
 })

@@ -293,6 +293,16 @@ jobs:
           playwright: 'true'
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      # 转换结果跨次缓存（Vitest 5 默认开）：云端机器每次是新的，要把这个目录存下来才跨得了次。
+      # 缓存按文件内容和配置认，旧条目只会用不上，不会用错。每片上百兆：只有主线存，合并请求只取，
+      # 免得把依赖和浏览器那几份缓存挤出仓库配额。
+      - name: Restore Vitest transform results
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules/.vitest-cache
+          key: vitest-transform-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vitest.config.ts') }}-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            vitest-transform-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vitest.config.ts') }}-${{ matrix.shard }}-
       - name: Install Chromium for browser integration tests
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
@@ -305,6 +315,12 @@ jobs:
           NOMI_CHANGED_BASE: ${{ needs.scope.outputs.base_sha }}
           NOMI_CHANGED_HEAD: ${{ github.sha }}
         run: pnpm run test:system:focused
+      - name: Save Vitest transform results
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: node_modules/.vitest-cache
+          key: vitest-transform-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vitest.config.ts') }}-${{ matrix.shard }}-${{ github.sha }}
 
   # 不拦谁，Quality Gate 也不等它：Contracts、官网或单测红了，就把每条红的写进这一轮的总结，
   # 带上这份检查上次改是哪天、这次谁碰了它读的文件。一眼分清是产品坏了，还是检查过期了。

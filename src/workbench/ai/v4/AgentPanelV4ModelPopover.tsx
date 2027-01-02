@@ -18,9 +18,9 @@ import {
 import { cn } from '../../../utils/cn'
 import { IconCheck, IconChevronRight, IconPlus, IconSparkles } from './AgentPanelV4Icons'
 import { compactModelLabel } from './agentPanelV4ModelLabel'
-import { isPromptCompositionKey } from '../../assets/promptSuggestionMenu'
 import { askOptionIndexForArrow } from './agentPanelV4AskModel'
 import { V4Row } from './AgentPanelV4Row'
+import { isImeComposing } from '../../../design/textEntry'
 
 /** 模型列表超过此阈值才露出内联搜索框（避免 2-5 个模型时多占一行）。 */
 const MODEL_SEARCH_THRESHOLD = 8
@@ -188,7 +188,7 @@ function V4ReasoningPills({ reasoning }: { reasoning: V4ModelRow }): JSX.Element
           role="radiogroup"
           aria-label={reasoning.slot}
           onKeyDown={event => {
-            if (isPromptCompositionKey(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey) return
+            if (isImeComposing(event) || event.altKey || event.ctrlKey || event.metaKey) return
             if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
             event.preventDefault()
             event.stopPropagation()
@@ -278,7 +278,7 @@ export function V4ModelPopover({
   }
 
   const navigate = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (isPromptCompositionKey(event.nativeEvent) || event.altKey || event.ctrlKey || event.metaKey) return
+    if (isImeComposing(event) || event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === 'Escape' && search.current && query) {
       event.preventDefault()
       event.stopPropagation()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ProductionRun, ProductionRunStatus } from '../../../electron/shared/contracts/productionRunTypes'
-import { RETRIEVAL_UNAVAILABLE_MESSAGE } from '../../../electron/shared/nomiErrorCodes'
+import { MISSING_TASK_ID_MESSAGE, RETRIEVAL_UNAVAILABLE_MESSAGE, tagNomiError } from '../../../electron/shared/nomiErrorCodes'
 import type { TaskCenterGroup } from '../taskCenter/taskCenterProjection'
 import { buildProductionRunView, isProductionRunTask, productionRunStatusGroup, type ProductionRunTone } from './productionRunView'
 import { transitionRun } from '../../../electron/productionRun/productionRunState'
@@ -306,6 +306,13 @@ describe('production run view', () => {
       descriptionKey: 'generationCommon.production.description.contractDeclined',
       primaryAction: null,
     })
+  })
+
+  it('says the provider gave no job ID when the job records that', () => {
+    const value = run({ jobs: [{ ...run().jobs[0], status: 'submission_unknown', progressPercent: undefined,
+      errorMessage: tagNomiError('submission-unknown', MISSING_TASK_ID_MESSAGE) }] })
+
+    expect(buildProductionRunView(value, now).titleKey).toBe('generationCommon.observability.error.submissionUnknown.reason_noTaskId')
   })
 
   it('stops on submission_unknown and never suggests retry', () => {

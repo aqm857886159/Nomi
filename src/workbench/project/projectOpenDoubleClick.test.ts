@@ -23,11 +23,11 @@ describe('project card double-click and recency commit boundary (#250)', () => {
       app.indexOf('useProjectNotificationTarget('),
     )
     const guardIndex = openProjectBlock.indexOf('if (openingProjectIdRef.current === projectId) return')
-    const modeIndex = openProjectBlock.indexOf("setWorkspaceMode('generation')")
-    const hydrateCallIndex = openProjectBlock.indexOf('hydrateProject(projectId)')
+    const hydrateCallIndex = openProjectBlock.indexOf('hydrateProject(projectId, { workspaceMode })')
     expect(guardIndex).toBeGreaterThan(-1)
-    expect(modeIndex).toBeGreaterThan(guardIndex)
-    expect(hydrateCallIndex).toBeGreaterThan(modeIndex)
+    expect(hydrateCallIndex).toBeGreaterThan(guardIndex)
+    // 切页在 hydrateProject 里、拿到条子以后（projectExit.contract.test 守着），这里不许先切。
+    expect(openProjectBlock).not.toContain('setWorkspaceMode(')
 
     // Notifications and external switches call hydrateProject directly, so they can still supersede.
     expect(app).toContain('useProjectNotificationTarget({ activeProjectId: activeProjectIdRef, isHydrating: hydratingProjectRef, hydrateProject })')
