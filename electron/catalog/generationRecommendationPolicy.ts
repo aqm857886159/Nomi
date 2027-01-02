@@ -6,7 +6,7 @@ import { resolveCustomCallExecution } from "./customCallMode";
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { selectTaskMapping, type Mapping, type Model } from "./types";
 
-export { IMAGE_AUTO_MODEL_LADDER, VIDEO_AUTO_MODEL_LADDER, type ModelAilingProbe } from "../shared/generationRecommendationRules";
+export type { ModelAilingProbe } from "../shared/generationRecommendationRules";
 
 export type GenerationRecommendationRow = Model & RankableRow;
 
