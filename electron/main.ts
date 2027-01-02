@@ -65,7 +65,7 @@ import { registerCustomMcpProfileIpc, watchMcpProfiles } from "./capabilityCore/
 import { registerLocalProtocol } from "./protocol/localProtocol";
 import { installMainWindowInteractions } from "./mainWindowInteractions";
 import { DEFAULT_DEV_RENDERER_URL, getMainWindow, resolveExplicitRendererUrl } from "./appWindowRegistry";
-import { adoptMainWindow, hasOpenDesktopWindows, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow } from "./mainWindowPresence";
+import { adoptMainWindow, hasOpenDesktopWindows, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow, sendToMainWindow } from "./mainWindowPresence";
 import { assertTrustedFireAndForget, assertTrustedSender, assertTrustedSync, assertTrustedUiSender } from "./ipcSenderGuard";
 import { registerDirectorMobileIpc } from "./director/mobileBridgeIpc";
 import { registerScreenshotIpc } from "./screenshot/screenshotIpc";
@@ -599,9 +599,7 @@ if (hasSingleInstanceLock)
       installConnectivitySource({ isOnline: () => net.isOnline() });
       powerMonitor.on("resume", () => {
         notifyNetworkWake("resume");
-        for (const win of BrowserWindow.getAllWindows()) {
-          if (!win.isDestroyed()) win.webContents.send("nomi:app:system-resume");
-        }
+        sendToMainWindow("nomi:app:system-resume", undefined);
       });
       // 外部 capability RPC 不是首窗依赖，且它一旦 listen 就可能收到会解析凭据的 models/generation 请求。
       // 必须在窗口完成后才暴露；失败显式消化，不能反向拖垮已经可用的首窗。低内存模式仍默认跳过。

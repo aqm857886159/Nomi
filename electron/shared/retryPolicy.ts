@@ -298,13 +298,15 @@ function runWithBackoff<T>(
   });
 }
 
-/** After a positive clipped wait, preserve the final read at the observation boundary. */
+/** After a positive clipped wait, preserve the final read at the observation boundary unless disabled. */
 export async function pollWithBackoff<T>(
   read: () => T | Promise<T>,
   shouldContinue: (value: T) => boolean,
   options: BackoffOptions & {
     horizonMs: number;
     delayAfterFailure?: (error: unknown, attempt: number) => number | null;
+    /** 默认 true（到边界补查一次）；严格预算路径（如试跑 40s 共享预算）传 false，到点即停不超发。 */
+    finalReadAtHorizon?: boolean;
   },
 ): Promise<T> {
   const pending = new Error("Poll is pending");
@@ -319,7 +321,7 @@ export async function pollWithBackoff<T>(
       retries: Infinity,
       shouldRetry: (error) =>
         error === pending && (options.initialDelayMs > 0 || options.delayAfterFailure !== undefined),
-    }, true);
+    }, options.finalReadAtHorizon ?? true);
   } catch (error) {
     if (error === pending) return last!;
     throw error;

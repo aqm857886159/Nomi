@@ -14,6 +14,7 @@ import {
   createPollErrorTracker,
   exponentialBackoffMs,
   pollWithBackoff,
+  waitForPollOrWake,
   type NetworkWakeReason,
 } from '../shared/retryPolicy'
 import { isTerminalTaskStatus } from '../shared/taskStatus'
@@ -51,6 +52,9 @@ export async function pollTaskToTerminal(input: {
   if (!result.status || isTerminalTaskStatus(result.status)) {
     return { result, ended: 'terminal', waitedMs: 0 }
   }
+  if (input.timeoutMs <= 0) {
+    return { result, ended: 'timeout', waitedMs: 0 }
+  }
   const startedAt = Date.now()
   let offlinePausedAt: number | null = null
   let pausedTotalMs = 0
@@ -73,13 +77,25 @@ export async function pollTaskToTerminal(input: {
   }
   const errorTracker = createPollErrorTracker(activeNow)
 
+  // 与主线一致：刚提交完先等一个查询间隔（截断在剩余预算内）再发第一次查询，保证不比主线多查、不超预算。
+  // 系统断网时跳过这段在线等待，直接交由下方循环停表等联网/唤醒。
+  if (input.intervalMs > 0 && classifyPollConnectivity({ isOnline: input.isOnline }) !== 'offline') {
+    await waitForPollOrWake(Math.min(input.intervalMs, input.timeoutMs), {
+      subscribeWake: input.subscribeWake,
+    })
+    if (classifyPollConnectivity({ isOnline: input.isOnline }) !== 'offline' && activeNow() - startedAt >= input.timeoutMs) {
+      return { result, ended: 'timeout', waitedMs: Math.max(0, activeNow() - startedAt) }
+    }
+  }
+
   const read = async (): Promise<TaskResultLike> => {
     if (classifyPollConnectivity({ isOnline: input.isOnline }) === 'offline') {
       errorTracker.reset()
       pauseClock()
       return result
     }
-    const remaining = Math.max(1, startedAt + input.timeoutMs - activeNow())
+    const remaining = Math.max(0, startedAt + input.timeoutMs - activeNow())
+    if (remaining <= 0) return result
     let budgetTimer: ReturnType<typeof setTimeout> | undefined
     try {
       // 每一次查询自己也有截止时间（剩余预算）：否则一次卡住的查询能把总等待拖过上限。
@@ -124,10 +140,11 @@ export async function pollTaskToTerminal(input: {
         }
         return Math.max(0, input.intervalMs)
       },
-      horizonMs: input.timeoutMs,
+      horizonMs: Math.max(0, input.timeoutMs - (activeNow() - startedAt)),
       now: activeNow,
       wakeOnNetwork: true,
       subscribeWake: input.subscribeWake,
+      finalReadAtHorizon: false,
     },
   )
   const waitedMs = Math.max(0, activeNow() - startedAt)
