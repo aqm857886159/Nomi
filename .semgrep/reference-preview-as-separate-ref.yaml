@@ -1,0 +1,41 @@
+rules:
+  - id: reference-preview-as-separate-ref
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      不要自己拿小图地址（thumbnailUrl）建映射或按裸 URL 给参考图去重/计数，
+      同一张图的小图和原图会被当成两张参考图多收钱。统一走
+      electron/shared/canvas/canvasReferenceUrl.ts 的 canvasReferenceAssets 或 spendReferenceKey。
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/canvas/canvasReferenceUrl.ts
+        - src/workbench/generationCanvas/nodes/referencePicture.ts
+    pattern-either:
+      # 1. 手写 thumbnailUrl -> 原图 URL 映射表（#588 修前 storyboardAutoReference.ts）
+      - patterns:
+          - pattern: $MAP.set($THUMB, $FULL)
+          - pattern-not: $MAP.set($THUMB, { ... })
+          - pattern-inside: |
+              const $THUMB = <... $ENTRY.thumbnailUrl ...>
+              ...
+      # 2. 按 [providerUrl, url, thumbnailUrl] 裸建 URL -> 节点映射（#588 修前 referenceImageUrlsToEdges.ts）
+      - patterns:
+          - pattern: |
+              for (const $C of [..., $X.thumbnailUrl, ...]) {
+                ...
+              }
+          - pattern-not-inside: |
+              function $FN(...) {
+                ...
+                canvasReferenceAssets(...)
+                ...
+              }
+      # 3. 参考行统计里用裸 fill.url 放进 Set 去重，没按素材身份归一（#588 修前 referenceRowModel.ts）
+      - patterns:
+          - pattern: 'new Set($FILLS.flatMap(($ITEM) => ($F.url ? [$F.url] : [])))'
+      # 4. 直接拿 candidate.references.length 与上限比较，未按 spendReferenceKey 合并同图（#588 修前 executionContract.ts）
+      - patterns:
+          - pattern: $MAX !== undefined && $CAND.references.length > $MAX

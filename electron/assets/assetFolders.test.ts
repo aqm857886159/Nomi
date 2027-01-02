@@ -73,6 +73,8 @@ describe("assetFolders · per-project .nomi/folders.json", () => {
     const loaded = getAssetFolders({ projectId: "proj-a" });
     expect(loaded.ok).toBe(false);
     expect(loaded.error).toMatch(/corrupt/i);
+    expect(loaded.reason).toBe("corrupt");
+    expect(loaded.filePath).toBe(file);
     expect(fs.readFileSync(file, "utf8")).toBe(broken);
 
     const blocked = saveAssetFolders({

@@ -3,6 +3,8 @@
 `src/design/index.ts` 是共用视觉积木的公开入口。
 形态规格见 `docs/design/nomi-design-system.md` §3。
 
+在仓根运行 `pnpm run storybook:catalog` 可查组件和状态示例。预览和 MCP 的用法见 [Storybook 组件目录](../../.storybook/README.md)。
+
 ## 公开导出
 
 | 模块 | 值导出 | 类型导出 |

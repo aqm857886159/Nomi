@@ -1,0 +1,36 @@
+rules:
+  - id: batch-quote-missing-upstream
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      同一批任务不能拆开各自估价（会漏掉「前一步会产出、后一步要用」的上游参考图）。
+      整批问价统一走 shownQuote.ts 的 planQuotes / graphAwaiting(graph, upstreamInBatch(plan, id))
+      或给 useSpendCardPrices 传入 PriceBatch。
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/workbench/generationCanvas/spend/shownQuote.ts
+    pattern-either:
+      # 1. 确认卡批量问价漏传第 3 个参数 PriceBatch（df9a3c624b 修前 useAgentPanelSpendCard.ts）
+      - pattern: useSpendCardPrices($IDS, $TIERS)
+      # 2. 批量组件直接调 useNodesPricePreview 逐卡问价，未带同批上游投影（useFilmCost.ts / useNextStepCard.ts）
+      - patterns:
+          - pattern: useNodesPricePreview($IDS)
+          - pattern-not: useNodesPricePreview([$SINGLE])
+          - pattern-not: useNodesPricePreview(React.useMemo(() => [$SINGLE], ...))
+      # 3. 批量价格选择器里直接拿原图 graph 问每一张卡，未经过 prepare / graphAwaiting（df9a3c624b 修前 useNodePricePreview.ts）
+      - patterns:
+          - pattern-either:
+              - pattern: $REQS($NODE, $GRAPHS[$I]!)
+              - pattern: $REQS($NODE, $GRAPHS[$I])
+          - pattern-inside: |
+              function createPriceRequestsSelector(...) {
+                ...
+              }
+          - pattern-not-inside: |
+              function createPriceRequestsSelector(...) {
+                ...
+                prepare(...)
+                ...
+              }

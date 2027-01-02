@@ -50,12 +50,13 @@ Object.assign(window, { nomiDesktop: {
     // 导入在建卡**之前**先量磁盘余量：这道闸不放，选择器还开着、卡还没建（「建卡前」那一段）。null = 量不到，不拦。
     storageCapacity: async () => { calls.capacity += 1; await capacityGate.promise; return null },
     // 落盘：卡已建好、正在拷文件（「建卡后、完成前」那一段）。放行后回一张能显示的落盘回执。
-    importFile: async (request: { fileName: string; bytes: ArrayBuffer }) => {
+    importFile: async (request: { fileName: string; bytes: ArrayBuffer; projectId: string }) => {
       calls.importFile += 1
       await uploadGate.promise
-      const url = URL.createObjectURL(new Blob([request.bytes], { type: 'image/png' }))
+      const url = `nomi-local://asset/${encodeURIComponent(request.projectId)}/assets/${encodeURIComponent(request.fileName)}`
+      const thumbnailUrl = URL.createObjectURL(new Blob([request.bytes], { type: 'image/png' }))
       return { ok: true, asset: { id: `asset-${calls.importFile}`, name: request.fileName, userId: 'local', createdAt: 'now', updatedAt: 'now',
-        data: { url, previewState: 'source', width: 64, height: 48 } } }
+        projectId: request.projectId, data: { url, thumbnailUrl, previewState: 'ready', width: 64, height: 48 } } }
     },
   },
 } })

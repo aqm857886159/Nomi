@@ -10,38 +10,63 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { USER_FILE_MODE, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { fetchAssetBytes, isDirectory, sanitizeDownloadName } from "./downloadAsset";
-import { currentAutoSaveRevision, getAutoSavePrefs } from "./downloadPrefs";
+import { currentAutoSaveOffGeneration, currentAutoSaveRevision, getAutoSavePrefs } from "./downloadPrefs";
 import { publishStagedFile } from "./publishStagedFile";
 import { logCrash } from "../crashLog";
 import type { AutoSaveOutcome, AutoSaveSettings } from "../shared/contracts/autoSave";
 
-/** 先写完整同目录暂存件再独占发布（wx 占名 + 原子改名），盘满不留半截文件，同名自动换 -1/-2…。 */
-async function writeNewFile(dir: string, name: string, bytes: Buffer, revision: number): Promise<AutoSaveOutcome> {
-  if (revision !== currentAutoSaveRevision()) {
-    return { ok: false, reason: getAutoSavePrefs().enabled ? "failed" : "off" };
+const MAX_DIR_SWITCH_RETRIES = 16;
+
+class AutoSaveSettingsChangedError extends Error {
+  constructor() {
+    super("auto-save settings changed mid-publish");
   }
+}
+
+/**
+ * 先写完整同目录暂存件再独占发布（wx 占名 + 原子改名），盘满不留半截文件，同名自动换 -1/-2…。
+ * 途中关掉自动另存 → 停止并清理暂存；途中换了文件夹 → 清掉老目录暂存，用已在手里的字节按新设置重来一遍。
+ */
+async function writeNewFile(name: string, bytes: Buffer, offGeneration: number): Promise<AutoSaveOutcome> {
   const { name: base, ext } = path.parse(name);
-  const staged = path.join(dir, `.nomi-autosave-${crypto.randomUUID()}.tmp`);
-  let published = false;
-  try {
-    await writeJsonBytesAtomicAsync(staged, bytes, { mode: USER_FILE_MODE });
-    for (let i = 0; ; i += 1) {
-      // 每次发布前都重新核对，包括同名文件占用后换后缀的重试。
-      if (revision !== currentAutoSaveRevision()) {
-        return { ok: false, reason: getAutoSavePrefs().enabled ? "failed" : "off" };
+  for (let attempt = 0; attempt < MAX_DIR_SWITCH_RETRIES; attempt += 1) {
+    if (offGeneration !== currentAutoSaveOffGeneration()) return { ok: false, reason: "off" };
+    const { enabled, dir, folderMissing } = readAutoSaveSettings();
+    if (!enabled || !dir) return { ok: false, reason: "off" };
+    if (folderMissing) return { ok: false, reason: "folder-missing" };
+
+    const dirRevision = currentAutoSaveRevision();
+    const staged = path.join(dir, `.nomi-autosave-${crypto.randomUUID()}.tmp`);
+    let published = false;
+    try {
+      await writeJsonBytesAtomicAsync(staged, bytes, { mode: USER_FILE_MODE });
+      for (let i = 0; ; i += 1) {
+        if (offGeneration !== currentAutoSaveOffGeneration()) return { ok: false, reason: "off" };
+        if (dirRevision !== currentAutoSaveRevision()) break;
+        const target = path.join(dir, i ? `${base}-${i}${ext}` : name);
+        try {
+          await publishStagedFile(staged, target, {
+            beforePublish: () => {
+              if (offGeneration !== currentAutoSaveOffGeneration() || dirRevision !== currentAutoSaveRevision()) {
+                throw new AutoSaveSettingsChangedError();
+              }
+            },
+          });
+          published = true;
+          return { ok: true, path: target };
+        } catch (error) {
+          if (error instanceof AutoSaveSettingsChangedError) {
+            if (offGeneration !== currentAutoSaveOffGeneration()) return { ok: false, reason: "off" };
+            break;
+          }
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        }
       }
-      const target = path.join(dir, i ? `${base}-${i}${ext}` : name);
-      try {
-        await publishStagedFile(staged, target);
-        published = true;
-        return { ok: true, path: target };
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
+    } finally {
+      if (!published) await fs.rm(staged, { force: true }).catch(() => undefined);
     }
-  } finally {
-    if (!published) await fs.rm(staged, { force: true }).catch(() => undefined);
   }
+  return { ok: false, reason: "failed" };
 }
 
 /** 补扩展名：suggestedName 无扩展名时从 url 补（与 downloadAssetToDisk 同口径）。 */
@@ -68,16 +93,16 @@ export function readAutoSaveSettings(prefs = getAutoSavePrefs()): AutoSaveSettin
 export async function autoSaveAssetToDisk(
   url: string,
   suggestedName: string,
-  revision = currentAutoSaveRevision(),
+  offGeneration = currentAutoSaveOffGeneration(),
 ): Promise<AutoSaveOutcome> {
   try {
     const { enabled, dir, folderMissing } = readAutoSaveSettings();
     if (!enabled || !dir) return { ok: false, reason: "off" };
-    if (revision !== currentAutoSaveRevision()) return { ok: false, reason: "failed" };
+    if (offGeneration !== currentAutoSaveOffGeneration()) return { ok: false, reason: "off" };
     if (folderMissing) return { ok: false, reason: "folder-missing" };
     const rawUrl = String(url || "").trim();
     const bytes = await fetchAssetBytes(rawUrl);
-    return await writeNewFile(dir, autoSaveFileName(suggestedName, rawUrl), bytes, revision);
+    return await writeNewFile(autoSaveFileName(suggestedName, rawUrl), bytes, offGeneration);
   } catch (error) {
     logCrash("assets:auto-save", error);
     return { ok: false, reason: "failed" };

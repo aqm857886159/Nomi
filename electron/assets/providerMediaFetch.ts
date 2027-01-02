@@ -66,7 +66,7 @@ export async function fetchProviderMedia(url: string, options: ProviderMediaFetc
   const limit = attachment === undefined ? null : MEDIA_IMPORT_SURFACES["agent-composer"].hardCapBytes;
   const providerRoute = options.providerNetwork ? providerDispatcher({ network: options.providerNetwork }) : undefined;
   try {
-    return await hardenedFetch(url, {
+    const result = await hardenedFetch(url, {
       // 响应头到达之前还不知道多大：总上限先按字节上限那一档给，到了再按声明大小重算；
       // 线路一个字节都不来，空闲时限先拦住，不陪到总上限。
       timeoutMs: PROVIDER_MEDIA_RETRIEVAL_MAX_MS,
@@ -77,6 +77,10 @@ export async function fetchProviderMedia(url: string, options: ProviderMediaFetc
       ...(options.onChunk ? { onChunk: options.onChunk } : {}),
       ...(providerRoute ? { dispatcher: providerRoute } : {}),
     });
+    if (result.truncated) {
+      throw new Error("Response truncated at provider media byte limit");
+    }
+    return result;
   } catch (error) {
     if (attachment !== undefined) {
       const response = hardenedFetchDiagnostics(error);

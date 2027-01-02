@@ -11,6 +11,7 @@ import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { persistNodeImageFile } from '../../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../../adapters/assetImportAdapter'
 import { withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
+import { userFailureText } from '../../../observability/userText'
 import WhiteboardDrawingTool, { type WhiteboardDrawingToolHandle } from './WhiteboardDrawingTool'
 import type { WhiteboardResultLibraryItem } from './whiteboardTypes'
 import type { WhiteboardInitialImage, WhiteboardState } from './whiteboardTypes'
@@ -265,7 +266,7 @@ export default function InlineWhiteboard({
   )
 
   const handleClose = React.useCallback(async (): Promise<boolean> => {
-    if (savingRef.current) return false
+    if (savingRef.current || projectLifetime?.signal.aborted) return false
     if (drawingRef.current?.isBusy()) { reportFeedback(t('generationCommon.whiteboard.operationInProgress')); return false }
     setFeedback(null)
     const currentWhiteboardState = drawingRef.current?.getState() || null
@@ -277,10 +278,10 @@ export default function InlineWhiteboard({
       onClose()
       return true
     }
-    savingRef.current = true
-    setScreenshotBusy(true)
     let closed = false
     await withProjectAction(async (project) => {
+      savingRef.current = true
+      setScreenshotBusy(true)
       try {
         await saveImageWhiteboardSnapshot(currentWhiteboardState, project, { skipIfUnchanged: true })
         project.assertCurrent()
@@ -288,21 +289,22 @@ export default function InlineWhiteboard({
         closed = true
       } catch (error) {
         if (project.signal.aborted || isProjectImportCancellation(error)) return
-        reportFeedback(error instanceof Error && error.message ? error.message : t('generationCommon.whiteboard.drawingSaveFailed'))
+        reportFeedback(userFailureText('generationCommon.whiteboard.drawingSaveFailed', error, null))
       } finally {
         savingRef.current = false
         if (!project.signal.aborted) setScreenshotBusy(false)
       }
     })
     return closed
-  }, [nodeId, onClose, persistWhiteboardState, reportFeedback, saveImageWhiteboardSnapshot, t])
+  }, [nodeId, onClose, persistWhiteboardState, projectLifetime, reportFeedback, saveImageWhiteboardSnapshot, t])
 
   React.useEffect(() => registerWhiteboardFinish(handleClose), [handleClose])
 
   const handleCreateScreenshotNode = React.useCallback(async () => {
-    if (screenshotBusy) return null
+    if (savingRef.current || projectLifetime?.signal.aborted) return null
     if (drawingRef.current?.isBusy()) { reportFeedback(t('generationCommon.whiteboard.operationInProgress')); return null }
     return await withProjectAction(async (project) => {
+      savingRef.current = true
       setScreenshotBusy(true)
       setFeedback(null)
       try {
@@ -385,15 +387,13 @@ export default function InlineWhiteboard({
       } catch (error) {
         if (project.signal.aborted || isProjectImportCancellation(error)) return null
         // The camera saves the drawing on an image entry and makes a screenshot node on a board entry; say which one failed.
-        reportFeedback(
-          error instanceof Error && error.message
-            ? error.message
-            : sourceKind === 'image'
-              ? t('generationCommon.whiteboard.drawingSaveFailed')
-              : t('generationCommon.whiteboard.screenshotSaveFailed'),
-        )
+        const action = sourceKind === 'image'
+          ? 'generationCommon.whiteboard.drawingSaveFailed'
+          : 'generationCommon.whiteboard.screenshotSaveFailed'
+        reportFeedback(userFailureText(action, error, null))
         return null
       } finally {
+        savingRef.current = false
         if (!project.signal.aborted) setScreenshotBusy(false)
       }
     })
@@ -403,8 +403,8 @@ export default function InlineWhiteboard({
     nodeId,
     patchBaseline,
     persistWhiteboardState,
+    projectLifetime,
     saveImageWhiteboardSnapshot,
-    screenshotBusy,
     reportFeedback,
     sourceKind,
     t,

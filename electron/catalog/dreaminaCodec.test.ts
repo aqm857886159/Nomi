@@ -232,9 +232,10 @@ describe("登录 / 账户状态解析", () => {
 });
 
 describe("describeDreaminaFailure（治「用不了」黑洞）", () => {
-  it("静默失败（exit≠0 + 输出全空）→ 给会员/网页授权两条最可能原因，不甩 exit=1", () => {
-    const msg = describeDreaminaFailure(1, "", "");
-    expect(msg).not.toMatch(/^即梦 CLI 调用失败：exit=1$/);
+  it("静默提交先核对是否受理，保留可能原因供排查", () => {
+    const msg = describeDreaminaFailure(1, "", "", "create");
+    expect(msg).toMatch(/^NOMI_ERR::submission-unknown::/);
+    expect(msg).toMatch(/核对即梦生成记录/);
     expect(msg).toMatch(/会员/);
     expect(msg).toMatch(/授权/);
     expect(msg).toMatch(/exit=1/); // 仍带原始码便于排错
@@ -267,12 +268,10 @@ describe("describeDreaminaFailure（治「用不了」黑洞）", () => {
   });
 });
 
-describe("describeDreaminaFailure — 登录态失效签名（2026-07-06 实测 exit=0 只打一行）", () => {
-  it("authsdk refresh failed → 登录指引", () => {
-    expect(describeDreaminaFailure(0, "", "authsdk: refresh failed: protocol transport: do request")).toMatch(/登录/);
-  });
-  it("isLoginExpired 认 authsdk/未登录/token expired；不误伤普通输出", () => {
-    expect(isLoginExpired("authsdk: refresh failed")).toBe(true);
+describe("isLoginExpired — 登录态失效签名", () => {
+  it("isLoginExpired 只认明确拒绝，单独刷新失败不够", () => {
+    expect(isLoginExpired("authsdk: refresh failed")).toBe(false);
+    expect(isLoginExpired("authsdk: token expired")).toBe(true);
     expect(isLoginExpired("please login first")).toBe(true);
     expect(isLoginExpired('{"submit_id":"x"}')).toBe(false);
   });

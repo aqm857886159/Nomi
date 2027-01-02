@@ -68,8 +68,11 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
     vi.unstubAllGlobals()
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s：视频卡参考齐全、保存的模型断连 → 发送键灰且原因=modelUnavailable，悬停高亮并点击聚焦模型钮', async (lng) => {
+  it.each(['zh-CN', 'en'] as const)('%s：旧稿即梦断连保留原名，同型号供应商须手动换，禁用发送键指向模型钮', async (lng) => {
     await i18n.changeLanguage(lng)
+    const modelKey = 'dreamina-seedance-2.0'
+    const originalLabel = 'Dreamina Seedance 2.0'
+    const alternativeLabel = 'Seedance 2.0 (Relay)'
     const keyframe = {
       id: 'k1', kind: 'image', title: 'k1', position: { x: 0, y: 0 }, prompt: 'harbor',
       result: { id: 'r1', type: 'image', url: 'nomi-local://asset/p/harbor.png', createdAt: 1 },
@@ -77,10 +80,9 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
     const videoShot = {
       id: 'v1', kind: 'video', title: 'v1', position: { x: 240, y: 0 }, prompt: 'waves rolling in',
       meta: {
-        modelVendor: 'apimart',
-        modelKey: 'doubao-seedance-2.0',
-        modelLabel: 'Seedance 2.0',
-        archetype: { id: 'seedance-2-apimart', modeId: 'i2v' },
+        modelVendor: 'dreamina',
+        modelKey,
+        modelLabel: originalLabel,
         firstFrameUrl: 'nomi-local://asset/p/harbor.png',
       },
     } as GenerationCanvasNode
@@ -92,11 +94,21 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
       selectedNodeIds: ['v1'],
     })
 
-    seedModelCatalogForTests(
-      HEALTH,
-      [{ kind: 'video', requiredMode: 'image_to_video', options: [usableOption('video', 'kling-v4', 'Kling 4.0')] }],
-      [unavailableRow('apimart', 'doubao-seedance-2.0', 'Seedance 2.0', 'video')],
-    )
+    const dates = { createdAt: '2026-01-01', updatedAt: '2026-01-01' }
+    const original: ModelCatalogModelDto = {
+      ...dates, modelKey, vendorKey: 'dreamina', labelZh: originalLabel, kind: 'video',
+      enabled: true, published: true, publishedModes: ['image_to_video', 'text_to_video'], availability: { usable: true },
+    }
+    const alternative = { ...original, vendorKey: 'apimart', labelZh: alternativeLabel }
+    const connected: ModelCatalogSnapshotDto = {
+      revision: 1,
+      vendors: [
+        { ...dates, key: 'dreamina', name: 'Dreamina', enabled: true, authType: 'none', hasApiKey: false },
+        { ...dates, key: 'apimart', name: 'APIMart', enabled: true, authType: 'bearer', hasApiKey: true },
+      ],
+      models: [original, alternative], mappings: [], health: HEALTH,
+    }
+    expect(applyPushedCatalogSnapshot(connected)).toBe('applied')
 
     await act(async () => root.render(
       <MantineProvider env="test">
@@ -108,6 +120,14 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
         />
       </MantineProvider>,
     ))
+
+    await act(async () => {
+      expect(applyPushedCatalogSnapshot({
+        ...connected,
+        revision: 2,
+        models: [{ ...original, availability: { usable: false, reason: 'connection_required' } }, alternative],
+      } satisfies ModelCatalogSnapshotDto)).toBe('applied')
+    })
 
     const expectedReason = i18n.t('generationCommon.composer.modelUnavailable')
     const sendButton = stage.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')
@@ -122,6 +142,8 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
     expect(sendWrapper?.getAttribute('title')).not.toBe(i18n.t('generationCommon.composer.videoReferenceRequired'))
     expect(modelButton).not.toBeNull()
     expect(modelButton!.getAttribute('title')).toBe(expectedReason)
+    expect(modelButton!.textContent).toContain(originalLabel)
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === 'v1')?.meta).toMatchObject({ modelVendor: 'dreamina', modelKey })
 
     // 悬停禁用发送键 → 高亮左侧模型钮；移出取消高亮
     await act(async () => {
@@ -142,6 +164,16 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
     expect(mocks.startGenerationFromComposer).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(modelButton)
     expect(modelSegment?.getAttribute('data-model-pointed')).toBe('true')
+
+    await act(async () => modelButton!.click())
+    const modelRows = [...document.querySelectorAll<HTMLElement>('[data-nomi-select-dropdown] [role="option"]')]
+    const savedRow = modelRows.find(option => option.textContent?.includes(originalLabel))
+    const alternativeRow = modelRows.find(option => option.textContent?.includes(alternativeLabel))
+    expect(savedRow?.hasAttribute('data-combobox-disabled')).toBe(true)
+    expect(alternativeRow).toBeDefined()
+    await act(async () => alternativeRow!.click())
+    expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === 'v1')?.meta).toMatchObject({ modelVendor: 'apimart', modelKey })
+    expect(mocks.startGenerationFromComposer).not.toHaveBeenCalled()
   })
 
   it('图片卡参考齐全、保存的模型断连 → 发送键禁用原因为 modelUnavailable（不是缺参考图）', async () => {

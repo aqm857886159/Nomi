@@ -396,9 +396,22 @@ export async function launchCoreSmoke({ name, seed = null, needs = [], preferenc
     tempRoot,
     ...dirs,
     openProject,
-    async close() {
-      await app.close().catch(() => undefined)
-      await provisioned.close()
-    },
+    close: () => closeCoreSmoke(launched, provisioned),
   }
+}
+
+export async function closeCoreSmoke(launched, provisioned) {
+  const errors = []
+  try {
+    await launched.close()
+  } catch (error) {
+    errors.push(error)
+  }
+  try {
+    await provisioned.close()
+  } catch (error) {
+    errors.push(error)
+  }
+  if (errors.length > 1) throw new AggregateError(errors, 'Core smoke launcher and provider cleanup both failed')
+  if (errors.length === 1) throw errors[0]
 }

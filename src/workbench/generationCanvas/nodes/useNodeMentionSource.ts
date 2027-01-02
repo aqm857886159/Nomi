@@ -9,6 +9,8 @@
  * 编号一致性也在这里守住：建立引用之后**重新问一次有序参考数组**拿最终下标，
  * 而不是拿建立前的长度猜——槽位排序（边按 order、上传补空位）不保证新来的就在最后。
  */
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
+import { LocalFileReselectionRequired } from '../../api/assetUploadApi'
 import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import type { TFunction } from 'i18next'
@@ -202,7 +204,9 @@ function toMentionLibraryAssets(assets: readonly AssetRef[]): MentionLibraryAsse
   return next
 }
 
-export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback: (message: string) => void, writeAccess: NodeWriteAccess | undefined, graph: ComposerGraph, editor: Editor | null) {
+export type ReferenceImportRetry = { fileName: string; run: () => void }
+
+export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback: (message: string, retry?: ReferenceImportRetry) => void, writeAccess: NodeWriteAccess | undefined, graph: ComposerGraph, editor: Editor | null) {
   const inheritedAccess = useNodeWriteAccess()
   const access = writeAccess ?? inheritedAccess
   const { t } = useTranslation()
@@ -239,6 +243,7 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
   )
 
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const importing = React.useRef(false)
   const disposePick = React.useRef<(() => void) | undefined>(undefined)
   React.useEffect(() => () => disposePick.current?.(), [node.id])
   const consumeTrigger = () => {
@@ -272,31 +277,46 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
         },
       })
     },
-    upload() { if (consumeTrigger()) inputRef.current?.click() },
+    upload() { if (!importing.current && consumeTrigger()) inputRef.current?.click() },
   }
-  function onUpload(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file || !editor || editor.isDestroyed || access.canWrite?.() === false) return
+  function uploadReference(file: File, context: ProjectExecutionContext): void {
+    if (importing.current || !editor || editor.isDestroyed || !editor.isEditable ||
+        access.canWrite?.() === false || !access.latestNode(node.id) || !isProjectExecutionContextCurrent(context)) return
     const kind = dropKindFromFile(file)
     if (!kind) return reportFeedback(t('generationCommon.node.assetDrop.unsupported'))
-    const selection = withProjectAction(async context => {
+    importing.current = true
+    reportFeedback('')
+    const selection = (async () => {
       try {
         const url = await importNodeReferenceFile(file, node.id, context)
         if (editor.isDestroyed || !editor.isEditable) return null
-        if (!url) { reportFeedback(t('generationCommon.node.assetDrop.missingUrl')); return null }
+        if (!url) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
         return { url, index: () => {
+          if (!isProjectExecutionContextCurrent(context) || editor.isDestroyed || !editor.isEditable) return null
           const index = onMentionSelect({ key: url, group: 'upload', label: file.name, kind, url })
           return typeof index === 'number' ? index : null
         } }
       } catch (error) {
-        if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
-          reportFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
+        if (!editor.isDestroyed && access.latestNode(node.id) &&
+            isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
+          const mustReselect = error instanceof LocalFileReselectionRequired
+          const message = userFailureText('generationCommon.node.assetDrop.uploadFailed', error,
+            mustReselect ? 'assetLibrary.importReselectLocal' : null)
+          const retry = mustReselect ? undefined : { fileName: file.name, run: () => uploadReference(file, context) }
+          reportFeedback(message, retry)
         }
         return null
+      } finally {
+        importing.current = false
       }
-    })
-    if (selection) insertAssetMentionWhenReady(editor, selection, kind)
+    })()
+    insertAssetMentionWhenReady(editor, selection, kind)
+  }
+
+  function onUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (file) withProjectAction(context => uploadReference(file, context))
   }
   return { orderedReferenceUrls, orderedMediaReferences, mentionSearch, onMentionSelect, actions, inputRef, onUpload }
 }

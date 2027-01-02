@@ -69,7 +69,8 @@ describe('导入中的节点不得伪装成排队中的生成', () => {
     // 直接问那套派生：导入中的节点不该被判成「有生成在跑」，生成等待层因此不会挂上来。
     expect(generationFeedback(node, Date.now())?.active ?? false).toBe(false)
 
-    release({ id: 'a1', name: 'shot.png', createdAt: '', updatedAt: '', userId: 'local', data: { url: 'nomi-local://p/shot.png' } })
+    release({ id: 'a1', name: 'shot.png', createdAt: '', updatedAt: '', userId: 'local', projectId: 'project-a',
+      data: { url: 'nomi-local://asset/project-a/assets/shot.png' } })
     await pending
     expect(useGenerationCanvasStore.getState().nodes[0].status).toBe('success')
   })

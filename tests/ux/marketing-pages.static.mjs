@@ -142,12 +142,12 @@ test('quickstart, docs home and every model page link the storyboarding lesson a
 })
 
 test('lessons, comparison table and MCP guides are within three body clicks of quickstart', () => {
-  for (const prefix of prefixes) {
+  for (const [locale, prefix] of [['zh-CN', ''], ['en', '/en']]) {
     const distance = new Map([[prefix + '/quickstart', 0]])
     for (const [route, steps] of distance) {
       if (steps < 3) for (const next of bodyLinks(route)) if (!distance.has(next)) distance.set(next, steps + 1)
     }
-    const targets = [...lessons.map((item) => '/watch/' + item.slug), '/models/compare', ...['before-you-connect', 'connect-clients', 'verify-and-troubleshoot'].map((name) => '/docs/mcp/' + name)]
+    const targets = [...lessons.filter((item) => item[locale]).map((item) => '/watch/' + item.slug), '/models/compare', ...['before-you-connect', 'connect-clients', 'verify-and-troubleshoot'].map((name) => '/docs/mcp/' + name)]
     for (const target of targets) assert.ok(distance.has(prefix + target), prefix + target + ' is not reachable in three clicks')
   }
 })

@@ -9,9 +9,17 @@ import { ASSET_LIBRARY_DRAG_MIME, parseAssetLibraryDragItems } from './assetLibr
 
 const EMPTY_FOLDERS_STATE: DesktopAssetFoldersState = { version: 1, folders: [], assignments: {} }
 
+export type AssetFoldersReadError = {
+  reason: 'corrupt' | 'unreadable'
+  filePath?: string
+}
+
 type UseAssetFoldersResult = {
   state: DesktopAssetFoldersState
   available: boolean
+  readOnly: boolean
+  readError: AssetFoldersReadError | null
+  reload: () => void
   createFolder: (label: string) => void
   deleteFolder: (folderId: string) => void
   assignAssets: (renderUrls: readonly string[], folderId: string | null) => void
@@ -47,36 +55,46 @@ function makeFolderId(): string {
 export function useAssetFolders(projectId: string | null): UseAssetFoldersResult {
   const bridge = getDesktopBridge()
   const [readOnly, setReadOnly] = React.useState(false)
+  const [readError, setReadError] = React.useState<AssetFoldersReadError | null>(null)
   const available = Boolean(projectId && !readOnly && bridge?.assets?.foldersGet && bridge?.assets?.foldersSave)
   const [state, setState] = React.useState<DesktopAssetFoldersState>(EMPTY_FOLDERS_STATE)
+  const loadSeqRef = React.useRef(0)
 
-  React.useEffect(() => {
-    let cancelled = false
-    setState(EMPTY_FOLDERS_STATE)
-    setReadOnly(false)
-    if (!projectId || !bridge?.assets?.foldersGet) return undefined
+  const reload = React.useCallback((): void => {
+    const seq = ++loadSeqRef.current
+    if (!projectId || !bridge?.assets?.foldersGet) return
     void bridge.assets.foldersGet({ projectId })
       .then((result) => {
-        if (cancelled) return
+        if (loadSeqRef.current !== seq) return
         if (result?.ok) {
           setState(result.state)
           setReadOnly(false)
+          setReadError(null)
         } else {
           setReadOnly(true)
+          setReadError(result?.reason ? { reason: result.reason, filePath: result.filePath } : null)
           logRendererError('asset-folders-read-failed', result?.error ?? 'unknown')
         }
       })
       .catch((error: unknown) => {
-        if (cancelled) return
+        if (loadSeqRef.current !== seq) return
         setReadOnly(true)
+        setReadError({ reason: 'unreadable' })
         logRendererError('asset-folders-read-failed', error)
       })
-    return () => {
-      cancelled = true
-    }
     // bridge 是模块级单例引用,依赖 projectId 即可。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
+
+  React.useEffect(() => {
+    setState(EMPTY_FOLDERS_STATE)
+    setReadOnly(false)
+    setReadError(null)
+    reload()
+    return () => {
+      loadSeqRef.current += 1
+    }
+  }, [reload])
 
   const persist = React.useCallback(
     (updater: (current: DesktopAssetFoldersState) => DesktopAssetFoldersState): void => {
@@ -87,19 +105,20 @@ export function useAssetFolders(projectId: string | null): UseAssetFoldersResult
           void bridge.assets.foldersSave({ projectId, state: next })
             .then((saved) => {
               if (!saved?.ok) {
-                setState(current)
                 logRendererError('asset-folders-save-failed', saved?.error ?? 'unknown')
+                // 写失败时重新读盘上的真值，绝不拿旧快照覆盖期间已经成功的后续修改。
+                reload()
               }
             })
             .catch((error: unknown) => {
-              setState(current)
               logRendererError('asset-folders-save-failed', error)
+              reload()
             })
         }
         return next
       })
     },
-    [bridge, projectId, readOnly],
+    [bridge, projectId, readOnly, reload],
   )
 
   const createFolder = React.useCallback((label: string): void => {
@@ -133,7 +152,7 @@ export function useAssetFolders(projectId: string | null): UseAssetFoldersResult
     })
   }, [persist])
 
-  return { state, available, createFolder, deleteFolder, assignAssets }
+  return { state, available, readOnly, readError, reload, createFolder, deleteFolder, assignAssets }
 }
 
 /**

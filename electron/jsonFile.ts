@@ -104,13 +104,14 @@ export async function writeJsonBytesAtomicAsync(
   bytes: Buffer | Readable,
   options: WriteJsonFileAtomicOptions & { beforeReplace?: () => Promise<void> } = {},
 ): Promise<void> {
-  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
   const stage = createTempPathTracker(stagedPaths);
   const isStream = bytes instanceof Readable;
   let streamError: unknown = null;
   let streamEnded = false;
   let sourceStream: Readable;
+  // 必须在任何 await（如 mkdir）之前同步挂上源流监听，否则在 mkdir 尚未返回时
+  // 上游 destroy(err) 会既抛出未捕获异常，又让后续 pipe 永远等不到 end。
   if (isStream) {
     const pass = new PassThrough();
     const abortStream = (error: unknown) => {
@@ -124,10 +125,21 @@ export async function writeJsonBytesAtomicAsync(
     bytes.on("close", () => {
       if (!streamEnded && !streamError) abortStream(new Error("Source stream closed before completion"));
     });
-    bytes.pipe(pass);
+    if (bytes.errored) {
+      abortStream(bytes.errored);
+    } else if (bytes.destroyed && !bytes.readableEnded) {
+      abortStream(new Error("Source stream closed before completion"));
+    } else {
+      bytes.pipe(pass);
+    }
     sourceStream = pass;
   } else {
     sourceStream = Readable.from([bytes]);
+  }
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  if (streamError) {
+    if (isStream && !bytes.destroyed) bytes.destroy();
+    throw streamError;
   }
   // An external sync client can deliver a revision during a slow write or fsync.
   // For a checked publish or streaming write, prepare the bytes in the same directory

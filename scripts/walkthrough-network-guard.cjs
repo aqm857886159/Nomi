@@ -23,13 +23,17 @@ const { scrubText: scrubUrlText } = module.require('./walkthrough-url-shape.cjs'
 const { allowsHostPort, allowsUrl, parseAllowlist } = require('../electron/shared/walkAllowlist.cjs')
 
 const LOG = process.env.NOMI_WALK_NET_LOG || ''
+let logWriteFailed = false
 
 function note(entry) {
-  if (!LOG) return
+  if (!LOG || logWriteFailed) return
   try {
     fs.appendFileSync(LOG, `${JSON.stringify({ ...entry, pid: process.pid, at: new Date().toISOString() })}\n`)
-  } catch {
-    // 记账失败不能影响被测 App；走查末尾会因为缺 guard-loaded 记录而判「未证明零调用」。
+  } catch (error) {
+    logWriteFailed = true
+    // A failed file cannot attest to the run. Carry the same error record over the existing stderr pipe.
+    const code = /^[A-Z][A-Z0-9_]{0,31}$/.test(error?.code) ? error.code : 'UNKNOWN'
+    process.stderr.write(`${JSON.stringify({ kind: 'guard-error', layer: 'log-write', code, pid: process.pid })}\n`)
   }
 }
 
