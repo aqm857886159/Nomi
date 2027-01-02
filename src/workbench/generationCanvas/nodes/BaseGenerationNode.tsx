@@ -201,6 +201,7 @@ function BaseGenerationNodeImpl({
         onDismissFailure={dismissInlineFailure}
         info={feedback}
         onDismissInfo={dismissFeedback}
+        onFeedback={reportFeedback}
         readOnly={readOnly}
         offsetTop={sampleRowSpace}
         onSpace={composerWanted ? setFailureStripSpace : undefined}

@@ -31,7 +31,11 @@ export function BatchCounts({ done, failed, retry }: { done: number; failed: num
   )
 }
 
-/** The same scope rows drive the checklist and tell us when Generate all would re-charge a completed shot. */
+/**
+ * 画布分组框 / 列表分区的计数：数的是这组里的「画布卡」（可含任意独立卡、变体、非分镜卡），
+ * 不是分镜的「镜」（分镜镜由 `storyboardRowStatus.isShotRowCompleted` 统一判），所以不与分镜口径合并；
+ * 底层「有没有可用成品」仍经 `scopeFactsOf` 读同一个 `hasUsableResult`，重出失败不倒退。
+ */
 export function GroupBatchCounts({ ids, origin }: {
   ids: readonly string[]
   origin: { kind: 'list'; key: string } | { kind: 'frame'; groupId: string }

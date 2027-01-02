@@ -262,7 +262,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
                 {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
                   <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}
-                <NodeBelowFailureStrip node={node} failure={inlineFailure} onDismissFailure={dismissInlineFailure} inFlow />
+                <NodeBelowFailureStrip node={node} failure={inlineFailure} onDismissFailure={dismissInlineFailure} onFeedback={reportFeedback} inFlow />
                 {nodeHasGenerationComposer(node.kind) || regionEditOpen ? (
                   <div ref={composerRef} className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
                     <LazyNodeGenerationComposer

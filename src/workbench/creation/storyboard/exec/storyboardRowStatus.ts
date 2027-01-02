@@ -114,6 +114,17 @@ function resultDisplayUrl(node: GenerationCanvasNode | null): string | null {
   return typeof url === 'string' && url ? url : null
 }
 
+/**
+ * 「这一镜拍完没有」的唯一判断（分镜表场组头、分镜表底栏、助手面板共用）：
+ * - 绑定的主节点（按当前 `shot.shotKind` 绑定，整版从图改成视频后旧图不在 `exec.node` 里、不算）有可用成品即算拍完；
+ * - 正在重出、重出失败、结果待找回时只要老成品还在，已完成数不倒退；
+ * - 未挂画布节点的合成行（测试）按 `done` / `locked` 或已有 `displayUrl` 判定。
+ */
+export function isShotRowCompleted(exec: Pick<ShotRowExec, 'status' | 'node' | 'displayUrl'>): boolean {
+  if (exec.node) return hasUsableResult(exec.node)
+  return exec.status === 'done' || exec.status === 'locked' || Boolean(exec.displayUrl)
+}
+
 function deriveShotFrameStates(
   shot: PlanShot,
   designId: string,
@@ -482,8 +493,7 @@ type StoryboardBatchView<T extends StoryboardRowWithExec = StoryboardRowRuntime>
      */
     recoverable: number
   }
-  doneCount: number
-  /** 按状态计数（组头/标题小结用同一份）。 */
+  /** 按状态计数（底栏/批量进度用同一份）。 */
   countByStatus: Record<ShotRowStatus, number>
 }
 
@@ -494,7 +504,6 @@ export function deriveStoryboardBatch<T extends StoryboardRowWithExec>(
   const view: StoryboardBatchView<T> = {
     runnable: [],
     excluded: { missingRequired: 0, locked: 0, generating: 0, queued: 0, recoverable: 0 },
-    doneCount: 0,
     countByStatus,
   }
   // 谁进批次由共用主人的 storyboard-batch 意图定（可找回的已付费、不进；生成中 / 缺必填参考 / 已出图 / 定了妆的不进）；这里只按原因分桶计数。
@@ -502,30 +511,23 @@ export function deriveStoryboardBatch<T extends StoryboardRowWithExec>(
   rows.forEach((row, index) => {
     countByStatus[row.exec.status] += 1
     const decided = scope[index]
-    const hasGoodResult = Boolean(row.exec.displayUrl)
     if (decided.state === 'checked') {
       view.runnable.push(row)
-      if (hasGoodResult) view.doneCount += 1
       return
     }
     switch (decided.reason) {
       case 'generating':
         view.excluded[row.exec.queued ? 'queued' : 'generating'] += 1
-        if (hasGoodResult) view.doneCount += 1
         break
       case 'recoverable':
         view.excluded.recoverable += 1
-        if (hasGoodResult) view.doneCount += 1
         break
       case 'missing-required':
         view.excluded.missingRequired += 1
         break
       case 'frozen':
         view.excluded.locked += 1
-        if (hasGoodResult) view.doneCount += 1
         break
-      default:
-        view.doneCount += 1
     }
   })
   return view

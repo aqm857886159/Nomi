@@ -23,11 +23,8 @@ import { useGenerationFeedbackClockValue } from '../../../observability/useGener
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
-import { dismissRecoverableNode, recoverNodeResult } from '../../runner/recoverTaskActions'
-import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
-import { NodeErrorReport } from '../NodeErrorReport'
-import { NodeRecoverableReport } from '../NodeRecoverableReport'
+import { BoundNodeRecoverableReport, NodeErrorReport } from '../NodeErrorReport'
 import { requestNodePromptFocus } from '../nodePromptFocus'
 import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
 import type { NodeInlineFailure } from '../useNodeImageEditing'
@@ -103,6 +100,7 @@ export function NodeBelowFailureStrip({
   onDismissFailure,
   info,
   onDismissInfo,
+  onFeedback,
   inFlow = false,
   readOnly = false,
   offsetTop = 0,
@@ -113,6 +111,7 @@ export function NodeBelowFailureStrip({
   onDismissFailure?: () => void
   info?: string | null
   onDismissInfo?: () => void
+  onFeedback?: (message: string) => void
   inFlow?: boolean
   readOnly?: boolean
   offsetTop?: number
@@ -121,6 +120,12 @@ export function NodeBelowFailureStrip({
   const { t, i18n } = useTranslation()
   const hidden = useNodeOutsideRowsHidden() && !inFlow
   const stripRef = React.useRef<HTMLDivElement>(null)
+  const [localFeedback, setLocalFeedback] = React.useState<string | null>(null)
+  React.useEffect(() => { setLocalFeedback(null) }, [node.id, node.status])
+  const reportBelowFeedback = React.useCallback((message: string) => {
+    if (onFeedback) onFeedback(message)
+    else setLocalFeedback(message)
+  }, [onFeedback])
   const regenFailure = nodePreservedResultFailure(node)
   const preservedRecoverable = Boolean(node.status === 'recoverable' && node.result?.url)
   const inlineFailure = failure?.message.trim() ? failure : null
@@ -177,20 +182,17 @@ export function NodeBelowFailureStrip({
     )
   }
 
-  // 已有成品时重生成进入「不知道成没成 / 出了没存下」（recoverable）：保留原图，在下方复用同一张可找回卡。
+  // 已有成品时重生成进入「不知道成没成 / 出了没存下」（recoverable）：保留原图，在下方复用同一张可找回卡与同一套动作。
   if (!readOnly && !inlineFailure && preservedRecoverable) {
+    const resendNotice = info?.trim() || localFeedback
     return (
       <div ref={stripRef} data-node-below-failure-strip="true" className={position} style={rowStyle} onPointerDown={(event) => event.stopPropagation()}>
-        <NodeRecoverableReport
-          belowResult
-          node={node}
-          onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}
-          onReleaseRegenerate={() => {
-            requestNodePromptFocus(node.id, 'caret')
-            void confirmAndRunNode(node.id, { initiator: 'user', resend: true })
-          }}
-          onDismiss={() => dismissRecoverableNode(node.id)}
-        />
+        <BoundNodeRecoverableReport belowResult node={node} onFeedback={reportBelowFeedback} />
+        {resendNotice ? (
+          <p role="status" data-node-below-feedback="true" className="mt-1 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-danger-ink shadow-nomi-sm [overflow-wrap:anywhere]">
+            {resendNotice}
+          </p>
+        ) : null}
       </div>
     )
   }

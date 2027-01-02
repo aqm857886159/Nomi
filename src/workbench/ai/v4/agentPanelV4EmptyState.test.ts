@@ -5,7 +5,7 @@ import { modelFacingToolSpecs } from '../../../../electron/shared/agentCapabilit
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { createEmptyStoryboardPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { deriveShotRowExec } from '../../creation/storyboard/exec/storyboardRowStatus'
+import { deriveShotRowExec, isShotRowCompleted } from '../../creation/storyboard/exec/storyboardRowStatus'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import { filmLineParts, FIRST_FILMS, NEXT_STEPS, nextStep, projectGlance, type ShotCell } from './agentPanelV4EmptyState'
@@ -106,12 +106,28 @@ describe('这个项目拍到哪了', () => {
     }))
     const count = (shotKind: 'image' | 'video') => {
       const edited = { ...plan, shots: plan.shots.map((row) => ({ ...row, shotKind })) }
-      const table = edited.shots.filter((shot) => ['done', 'locked'].includes(deriveShotRowExec({ plan: edited, shot, designId: 'd', nodes, mode: null }).status)).length
+      const table = edited.shots.filter((shot) => isShotRowCompleted(deriveShotRowExec({ plan: edited, shot, designId: 'd', nodes, mode: null }))).length
       const panel = projectGlance({ nodes, edges: [] }, { doc: [design('d', edited)] }, 'd', empty).shots
       return { table, panel: panel.filter(({ done }) => done).length, total: panel.length }
     }
     expect(count('image')).toEqual({ table: 2, panel: 2, total: 2 })
     expect(count('video')).toEqual({ table: 0, panel: 0, total: 2 })
+  })
+
+  it('已有成品的镜头在重出中或重出失败时，助手面板也不把已完成数往回掉', () => {
+    const plan = { ...planOf('雨夜', ['s1', 's2']), shots: planOf('雨夜', ['s1', 's2']).shots.map((row) => ({ ...row, shotKind: 'image' as const })) }
+    const nodes = [
+      video('s1', 1, {
+        kind: 'image', status: 'running', meta: { storyboardDesignId: 'd', shotId: 's1' },
+        result: { id: 's1-r', type: 'image', url: 'nomi-local://a.png', createdAt: 1 },
+      }),
+      video('s2', 2, {
+        kind: 'image', status: 'error', error: 'HTTP 500', meta: { storyboardDesignId: 'd', shotId: 's2' },
+        result: { id: 's2-r', type: 'image', url: 'nomi-local://b.png', createdAt: 1 },
+      }),
+    ]
+    const panel = projectGlance({ nodes, edges: [] }, { doc: [design('d', plan)] }, 'd', empty).shots
+    expect(panel.filter(({ done }) => done)).toHaveLength(2)
   })
 
   it('新项目自带的两行空分镜不算镜头：什么都没有就还是第一次，画布上直接加的镜头照样数得到', () => {

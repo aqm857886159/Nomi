@@ -452,6 +452,32 @@ export function NodeErrorReport({
   )
 }
 
+/** 「不知道成没成 / 出了没存下」卡的唯一动作接线：正文（无成品）与卡下方（保好图）共用同一套三个回调。 */
+export function BoundNodeRecoverableReport({
+  node,
+  onFeedback,
+  belowResult = false,
+}: {
+  node: Pick<GenerationCanvasNode, 'id' | 'runs' | 'error' | 'meta'>
+  onFeedback: (message: string) => void
+  belowResult?: boolean
+}): JSX.Element {
+  return (
+    <NodeRecoverableReport
+      belowResult={belowResult}
+      node={node}
+      onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}
+      onReleaseRegenerate={() => {
+        requestNodePromptFocus(node.id, 'caret')
+        void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch((error) => {
+          onFeedback(userFailureText('generationCommon.batchPlan.runFailed', error))
+        })
+      }}
+      onDismiss={() => dismissRecoverableNode(node.id)}
+    />
+  )
+}
+
 /** The canvas and list inspector host the same recovery surface and retry route. */
 export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
   node: GenerationCanvasNode
@@ -496,14 +522,6 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
           }}
     />
   </>
-  if (node.status === 'recoverable') return <NodeRecoverableReport node={node}
-    onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}
-    onReleaseRegenerate={() => {
-      requestNodePromptFocus(node.id, 'caret')
-      void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch((error) => {
-        onFeedback(userFailureText('generationCommon.batchPlan.runFailed', error))
-      })
-    }}
-    onDismiss={() => dismissRecoverableNode(node.id)} />
+  if (node.status === 'recoverable') return <BoundNodeRecoverableReport node={node} onFeedback={onFeedback} />
   return null
 }

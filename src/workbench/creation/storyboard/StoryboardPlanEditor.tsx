@@ -45,6 +45,7 @@ import {
   deriveStoryboardBatch,
   deriveStoryboardRowRuntimes,
   batchProgressText,
+  isShotRowCompleted,
   type AnchorCardRuntime,
   type StoryboardRowRuntime,
 } from './exec/storyboardRowStatus'
@@ -602,7 +603,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
 
       <div ref={setSelectionHost} data-storyboard-selection-host className="min-w-0" />
       <StoryboardPlanEditorFooter
-        done={batch.countByStatus.done + batch.countByStatus.locked}
+        done={rows.filter((row) => isShotRowCompleted(row.exec)).length}
         failed={batch.countByStatus.failed}
         progress={batchProgressText(batch, t)}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}

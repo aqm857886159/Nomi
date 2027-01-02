@@ -18,7 +18,8 @@ import { NodeVideoSessionProvider } from '../nodes/NodeVideoSession'
 import { NodeStageHostContext } from '../nodes/nodeStageHostContext'
 import { buildContactSheetNode } from '../nodes/buildContactSheetNode'
 import StoryboardShotTable from '../../creation/storyboard/StoryboardShotTable'
-import { deriveStoryboardBatch, type StoryboardRowRuntime } from '../../creation/storyboard/exec/storyboardRowStatus'
+import { StoryboardPlanEditorFooter } from '../../creation/storyboard/StoryboardPlanEditorFooter'
+import { isShotRowCompleted, type StoryboardRowRuntime } from '../../creation/storyboard/exec/storyboardRowStatus'
 import type { StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 
 const mocks = vi.hoisted(() => ({
@@ -397,31 +398,36 @@ describe('Issue #392 regressions: undo toasts, edge disconnect safety, variant p
       },
     ]
 
-    expect(deriveStoryboardBatch(rows).doneCount).toBe(2)
+    const completedCount = rows.filter((row) => isShotRowCompleted(row.exec)).length
+    expect(completedCount).toBe(2)
 
     await act(async () => {
       root.render(
         <MantineProvider env="test">
-          <StoryboardShotTable
-            plan={plan}
-            planSource={{ subscribe: () => () => {}, getSnapshot: () => plan }}
-            rows={rows}
-            anchorCards={[]}
-            emptyPromptShots={new Set()}
-            imageModelOptions={[]}
-            videoModelOptions={[]}
-            onChange={vi.fn()}
-            onGenerateRow={vi.fn()}
-            onRegenerateRow={vi.fn()}
-            onToggleFrozenRow={vi.fn()}
-            onOpenPreviewRow={vi.fn()}
-            onRerunFreshRefsRow={vi.fn()}
-            onDeleteSelected={vi.fn()}
-          />
+          <>
+            <StoryboardShotTable
+              plan={plan}
+              planSource={{ subscribe: () => () => {}, getSnapshot: () => plan }}
+              rows={rows}
+              anchorCards={[]}
+              emptyPromptShots={new Set()}
+              imageModelOptions={[]}
+              videoModelOptions={[]}
+              onChange={vi.fn()}
+              onGenerateRow={vi.fn()}
+              onRegenerateRow={vi.fn()}
+              onToggleFrozenRow={vi.fn()}
+              onOpenPreviewRow={vi.fn()}
+              onRerunFreshRefsRow={vi.fn()}
+              onDeleteSelected={vi.fn()}
+            />
+            <StoryboardPlanEditorFooter progress="" done={completedCount} failed={1} />
+          </>
         </MantineProvider>,
       )
     })
 
     expect(container.textContent).toContain(i18n.t('storyboardEditor.sceneGroup.doneCount', { count: 2 }))
+    expect(container.textContent).toContain(i18n.t('generationCommon.batchPlan.doneCount', { count: 2 }))
   })
 })

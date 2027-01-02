@@ -4,7 +4,7 @@
 // 下一步：整个产品只有这一处判断（输入框上的卡、分镜页右上那颗钮都问它），一次只给一步。
 // 凡是要模型做的话都各自写明靠哪个已注册能力，`agentPanelV4EmptyState.test.ts` 逐条对着能力表和模型手里的工具查，能力改名 / 下架当场红。
 import type { TranslationKey } from '../../../i18n/translationKey'
-import { deriveShotRowExec } from '../../creation/storyboard/exec/storyboardRowStatus'
+import { deriveShotRowExec, isShotRowCompleted } from '../../creation/storyboard/exec/storyboardRowStatus'
 import { resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
@@ -109,7 +109,7 @@ export function projectGlance(
   const shots = new Map<number | string, ShotCell>()
   for (const [position, drawn] of [...cells, ...planned].entries()) {
     const row = drawn.number === undefined ? undefined : rows.get(drawn.number)
-    const done = row ? row.status === 'done' || row.status === 'locked' : drawn.done
+    const done = row ? isShotRowCompleted(row) : drawn.done
     // 拍好的那一镜，画和「上没上时间轴」都取分镜表认的那张卡。
     const owner = done ? row?.node : null
     const cell = owner
