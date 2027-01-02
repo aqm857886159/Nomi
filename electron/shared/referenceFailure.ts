@@ -8,7 +8,8 @@ export function nameFromUrl(url: string): string {
   if (url.startsWith('data:')) return ''
   try {
     const last = decodeURIComponent(new URL(url, 'http://x').pathname.split('/').filter(Boolean).pop() ?? '')
-    return last.replace(/\.[A-Za-z0-9]{1,5}$/, '')
+    // 画布小图叫「X.preview.jpg」：人认得的名字是 X，参考栏和两道门的那句话用同一个。
+    return last.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/\.preview$/i, '')
   } catch {
     return ''
   }
@@ -35,7 +36,7 @@ export function referenceFailure(input: {
   ambiguous?: boolean
 }): Error {
   // 小图自己的文件名尾巴（.preview）不是名字的一部分。
-  const name = input.name || nameFromUrl(input.address).replace(/\.preview$/i, '')
+  const name = input.name || nameFromUrl(input.address)
   return new Error(tagNomiError('asset-invalid', input.message(name), {
     ref: referencePictureRef(input.address),
     name,
