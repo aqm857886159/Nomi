@@ -12,13 +12,21 @@ import { makeTempDir } from "../../scripts/_test-temp.mjs";
 import { restoreProjectBackup } from "../../tests/world/replicateProject";
 import { copyOldUserData, resolveOldUserData } from "../../tests/world/oldUserData.mjs";
 import { desktopT } from "../desktopStrings";
+import { deleteProject, listProjects } from "../projects/repository";
+import { readProjectForOpening } from "../projects/projectOpenRead";
+import { resetLegacyDiscoveryGuard } from "./legacyProjectMigration";
+import { registerOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSource";
+import { legacyDraftInstance, legacyProjectFile, removedFromLibraryMarkerPath } from "./legacyProjectSnapshot";
 import { createWorkspacePicker } from "./workspaceIpc";
+import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
+import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import * as workspaceSyncBaseline from "./workspaceSyncBaseline";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
-import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { prepareOpenedWorkspaceIdentity } from "./workspaceProjectIdentity";
-import { bindWorkspaceLocation, listRecentWorkspaces, recentWorkspacesPath } from "./workspaceRegistry";
+import { bindWorkspaceLocation, listRecentWorkspaces, listRegisteredWorkspaceRoots, recentWorkspacesPath } from "./workspaceRegistry";
 import { inspectWorkspaceRecovery, prepareWorkspaceRegistration, type RegistrationRefusal } from "./workspaceRegistryRecovery";
-import { createWorkspaceProjectAsync, readWorkspaceProjectAsync } from "./workspaceRepository";
+import { createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProject, readWorkspaceProjectAsync, resolveWorkspaceProjectDir } from "./workspaceRepository";
 
 const OLD_ID = "workspace-28b80026-eb11-4e70-bacc-7965fa2cee0a";
 const OLD_NAME = "示例：修好一个小机器人";
@@ -189,6 +197,376 @@ describe("库里别的工程不挡住加一个正常的", () => {
 });
 
 describe("老工程本身选得进来", () => {
+  it("仅加入后刷新项目库，显示随包示例封面，但直到打开才迁移图片", async () => {
+    const folder = oldProject(path.join(base, "robot"));
+    const before = fingerprint(folder);
+    registerOnboardingDemoAssetSourceDir(() => path.resolve("resources/onboarding-demo"));
+    try {
+      await add(folder);
+      const [card] = await listWorkspaceProjects(deps);
+      const other = path.join(base, "other");
+      await goodProject(other);
+      await add(other);
+      expect(await listWorkspaceProjects(deps)).toHaveLength(2);
+      expect(fingerprint(folder)).toEqual(before);
+      expect(card).toMatchObject({ id: OLD_ID, name: OLD_NAME, thumbnail: expect.stringMatching(/^data:image\/jpeg;base64,/) });
+      expect(await readWorkspaceProjectAsync(OLD_ID, deps)).toMatchObject({ id: OLD_ID });
+      expect(fs.readFileSync(workspaceProjectFile(folder), "utf8")).toContain("nomi-local://asset/");
+    } finally {
+      registerOnboardingDemoAssetSourceDir(null);
+    }
+  });
+
+  it("只有根目录旧稿也能加入和重选，打开才迁移，升级后丢了正本不能拿旧稿顶替", async () => {
+    const folder = path.join(base, "first-cut");
+    const copy = path.join(base, "other-copy");
+    const draft = { id: "first-cut", name: "初剪", version: 1, createdAt: 100, updatedAt: 200, payload: { cut: 1 } };
+    for (const root of [folder, copy]) {
+      fs.mkdirSync(root);
+      await overwrite(root, legacyProjectFile, JSON.stringify(draft));
+      fs.rmdirSync(workspaceNomiDir(root));
+    }
+    const before = fingerprint(folder);
+    await add(folder);
+    expect(await listWorkspaceProjects(deps)).toMatchObject([{ id: draft.id, name: draft.name, missing: false }]);
+    expect(await pick(folder)).toMatchObject({ result: { id: draft.id }, shown: [] });
+    expect(fingerprint(folder)).toEqual(before);
+    const opened = await readWorkspaceProjectAsync(draft.id, deps);
+    expect(opened).toMatchObject({ id: draft.id, payload: draft.payload });
+    const identity = await prepareOpenedWorkspaceIdentity(draft.id, opened)();
+    expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(folder), "utf8"))).toMatchObject({
+      id: draft.id, immutableProjectUuid: identity.immutableProjectUuid, payload: draft.payload,
+    });
+    await refused(copy, "same-project", { name: draft.name, rootPath: folder });
+    fs.unlinkSync(workspaceProjectFile(folder));
+    await refused(folder, "main-missing");
+    fs.unlinkSync(workspaceProjectBackupFile(folder));
+    const remaining = fingerprint(folder);
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull();
+    expect(readWorkspaceProject(draft.id, deps)).toBeNull();
+    expect(fingerprint(folder)).toEqual(remaining);
+  });
+
+  const rootDraft = async (folder: string, marker = false) => {
+    const draft = { id: "root-only-cut", name: "初剪", version: 1, createdAt: 100, updatedAt: 200, payload: { cut: 1 } };
+    fs.mkdirSync(folder, { recursive: true });
+    await overwrite(folder, legacyProjectFile, JSON.stringify(draft));
+    if (marker) {
+      await overwrite(folder, removedFromLibraryMarkerPath, "removed");
+    } else fs.rmdirSync(workspaceNomiDir(folder));
+    return draft;
+  };
+
+  it("整个旧项目目录通过链接登记过，查路径不写盘，第一次打开才迁移目标目录", async () => {
+    const actual = path.join(base, "original");
+    const alias = path.join(base, "linked-project");
+    const draft = await rootDraft(actual);
+    const before = fingerprint(actual);
+    fs.symlinkSync(actual, alias, "junction");
+    register(alias, draft.id, draft.name);
+    expect(resolveWorkspaceProjectDir(draft.id, deps)).toBe(alias);
+    expect(fingerprint(actual)).toEqual(before);
+    const stat = fs.promises.stat.bind(fs.promises);
+    let denied = false;
+    const refuseMetadata = vi.spyOn(fs.promises, "stat").mockImplementation(async (...args) => {
+      if (String(args[0]) === alias) {
+        denied = true;
+        throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+      }
+      return stat(...args);
+    });
+    try { expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull(); }
+    finally { refuseMetadata.mockRestore(); }
+    expect(denied).toBe(true);
+    expect(fingerprint(actual)).toEqual(before);
+    const missing = path.join(base, "missing-target");
+    fs.unlinkSync(alias);
+    fs.symlinkSync(missing, alias, "junction");
+    expect(legacyDraftInstance(alias)).toBeUndefined();
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull();
+    expect(fs.existsSync(missing)).toBe(false);
+    fs.unlinkSync(alias);
+    fs.symlinkSync(actual, alias, "junction");
+    const opened = await readProjectForOpening(draft.id);
+    expect(opened).toMatchObject({ id: draft.id, payload: draft.payload, nativeDirectoryInstance: expect.any(String) });
+    const identity = await prepareOpenedWorkspaceIdentity(draft.id, opened)();
+    for (const file of [workspaceProjectFile(actual), workspaceProjectBackupFile(actual)]) {
+      expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({
+        id: draft.id, payload: draft.payload, immutableProjectUuid: identity.immutableProjectUuid,
+      });
+    }
+    const rootDraftPath = path.relative(actual, legacyProjectFile(actual));
+    expect(fingerprint(actual)[rootDraftPath]).toBe(before[rootDraftPath]);
+    expect(fs.lstatSync(alias).isSymbolicLink()).toBe(true);
+  });
+
+  it.each(["missing", "empty", "invalid", "different-id", "different-uuid", "different-generation"])(
+    "opens the primary only when backup damage carries no conflicting identity (%s)", async (kind) => {
+      const folder = path.join(base, "modern");
+      const id = await goodProject(folder);
+      await add(folder);
+      const main = fs.readFileSync(workspaceProjectFile(folder));
+      const primary = JSON.parse(main.toString("utf8"));
+      const backup = workspaceProjectBackupFile(folder);
+      const foreign = {
+        ...primary,
+        ...(kind === "different-id" && { id: "other-project" }),
+        ...(kind === "different-uuid" && { immutableProjectUuid: "12345678-1234-4234-8234-123456789abc" }),
+        ...(kind === "different-generation" && { projectGeneration: primary.projectGeneration + 1 }),
+      };
+      if (kind === "missing") fs.unlinkSync(backup);
+      else fs.writeFileSync(backup, kind === "empty" ? "" : kind === "invalid" ? "{truncated" : JSON.stringify(foreign));
+      const originalBackup = fs.existsSync(backup) ? fs.readFileSync(backup) : undefined;
+      if (kind.startsWith("different")) {
+        await expect(readProjectForOpening(id)).rejects.toMatchObject({ name: "WorkspaceProjectIdentityUnavailableError" });
+      } else {
+        const opened = await readProjectForOpening(id);
+        expect(opened).toMatchObject({ id, payload: { cut: 1 } });
+        await expect(prepareOpenedWorkspaceIdentity(id, opened)()).resolves.toMatchObject({ projectId: id });
+      }
+      expect(fs.readFileSync(workspaceProjectFile(folder))).toEqual(main);
+      if (originalBackup) expect(fs.readFileSync(backup)).toEqual(originalBackup);
+    },
+  );
+
+  it("recognizes the exact moved version on the first check and still exposes a later side copy", async () => {
+    const folder = path.join(base, "before-the-move");
+    const moved = path.join(base, "after-the-move");
+    const { id } = await createWorkspaceProjectAsync(
+      { rootPath: folder, record: { name: "剪辑", payload: { cut: 1 } }, origin: { source: "folder" } }, deps);
+    await deleteProject(id, "unbind");
+    fs.renameSync(folder, moved);
+    const file = workspaceProjectFile(moved);
+    const prior = JSON.parse(fs.readFileSync(file, "utf8"));
+    await overwrite(moved, workspaceProjectFile, JSON.stringify({ ...prior, revision: prior.revision + 1, payload: { cut: 2 } }));
+    expect((await pick(moved)).result).toEqual({ registeredOnly: true });
+    const inspect = async () => (await inspectProjectsSyncBatch(deps.settingsRoot, [id], {
+      rootPathOf: () => moved, readOnly: true, libraryView: true,
+    }))[id];
+    expect(await inspect()).toMatchObject({ status: "ready" });
+    expect(await readProjectForOpening(id)).toMatchObject({ id, payload: { cut: 2 } });
+
+    fs.writeFileSync(path.join(path.dirname(file), "project (other copy).json"), JSON.stringify({ ...prior, payload: { cut: 3 } }));
+    expect(await inspect()).toMatchObject({ status: "ready", syncConflictIds: [expect.stringMatching(/^[a-f0-9]{64}$/)] });
+  });
+
+  it("把「仅加入」的第二笔写卡住时，后台同步检查绝不能在两笔之间看到「有新版本」", async () => {
+    const folder = path.join(base, "before-race-move");
+    const moved = path.join(base, "after-race-move");
+    const { id } = await createWorkspaceProjectAsync(
+      { rootPath: folder, record: { name: "剪辑", payload: { cut: 1 } }, origin: { source: "folder" } }, deps);
+    await deleteProject(id, "unbind");
+    fs.renameSync(folder, moved);
+    const file = workspaceProjectFile(moved);
+    const prior = JSON.parse(fs.readFileSync(file, "utf8"));
+    await overwrite(moved, workspaceProjectFile, JSON.stringify({ ...prior, revision: prior.revision + 1, payload: { cut: 2 } }));
+
+    const realWrite = workspaceSyncBaseline.writeWorkspaceSyncBaselineAsync;
+    let reachedBaseline!: () => void;
+    let releaseBaseline!: () => void;
+    const baselineEntered = new Promise<void>(resolve => { reachedBaseline = resolve; });
+    const baselineHold = new Promise<void>(resolve => { releaseBaseline = resolve; });
+    const spy = vi.spyOn(workspaceSyncBaseline, "writeWorkspaceSyncBaselineAsync").mockImplementation(async (...args) => {
+      if (args[1] === id) {
+        reachedBaseline();
+        await baselineHold;
+      }
+      return realWrite(...args);
+    });
+    const registryFile = recentWorkspacesPath(deps.settingsRoot);
+    const realRenameSync = fs.renameSync;
+    let inspectedBeforeRegistry = false;
+    let registeredBeforeRegistryWrite: string | undefined;
+    const renameSpy = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (String(to) === registryFile && !inspectedBeforeRegistry) {
+        inspectedBeforeRegistry = true;
+        registeredBeforeRegistryWrite = listRegisteredWorkspaceRoots(deps.settingsRoot).get(id);
+      }
+      return realRenameSync(from, to);
+    });
+
+    try {
+      const picking = pick(moved);
+      await baselineEntered;
+      const midBatch = await inspectProjectsSyncBatch(deps.settingsRoot, [id], {
+        rootPathOf: pid => listRegisteredWorkspaceRoots(deps.settingsRoot).get(pid) ?? null,
+        libraryView: true,
+      });
+      expect(midBatch[id]?.status).not.toBe("external-change");
+      expect(listRegisteredWorkspaceRoots(deps.settingsRoot).get(id)).toBeUndefined();
+      releaseBaseline();
+      expect((await picking).result).toEqual({ registeredOnly: true });
+      expect(inspectedBeforeRegistry).toBe(true);
+      expect(registeredBeforeRegistryWrite).toBeUndefined();
+    } finally {
+      releaseBaseline();
+      spy.mockRestore();
+      renameSpy.mockRestore();
+    }
+
+    const afterBatch = await inspectProjectsSyncBatch(deps.settingsRoot, [id], {
+      rootPathOf: pid => listRegisteredWorkspaceRoots(deps.settingsRoot).get(pid) ?? null,
+      libraryView: true,
+    });
+    expect(afterBatch[id]).toMatchObject({ status: "ready" });
+  });
+
+  it("异步新建把基线写卡住时，后台查新项目也不会误报「有新版本」", async () => {
+    const folder = path.join(base, "fresh-order");
+    const id = "fresh-order-project";
+    const realWrite = workspaceSyncBaseline.writeWorkspaceSyncBaselineAsync;
+    let reached!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>(resolve => { reached = resolve; });
+    const hold = new Promise<void>(resolve => { release = resolve; });
+    const spy = vi.spyOn(workspaceSyncBaseline, "writeWorkspaceSyncBaselineAsync").mockImplementation(async (...args) => {
+      if (args[1] === id) {
+        reached();
+        await hold;
+      }
+      return realWrite(...args);
+    });
+    try {
+      const creating = createWorkspaceProjectAsync(
+        { rootPath: folder, record: { id, name: "新片", payload: { cut: 1 } }, origin: { source: "folder" } },
+        deps,
+      );
+      await entered;
+      const midBatch = await inspectProjectsSyncBatch(deps.settingsRoot, [id], {
+        rootPathOf: pid => listRegisteredWorkspaceRoots(deps.settingsRoot).get(pid) ?? null,
+        readOnly: true,
+        libraryView: true,
+      });
+      expect(midBatch[id]?.status).not.toBe("external-change");
+      release();
+      await creating;
+    } finally {
+      release();
+      spy.mockRestore();
+    }
+    expect(listRegisteredWorkspaceRoots(deps.settingsRoot).get(id)).toBe(folder);
+    expect(await readWorkspaceSyncBaselineAsync(deps.settingsRoot, id, folder)).toMatchObject({ rootPath: folder, revision: 0 });
+  });
+
+  it("does not treat an empty modern manifest as a first-migration claim in another settings directory", async () => {
+    const folder = path.join(base, "upgraded-on-other-computer");
+    const draft = await rootDraft(folder);
+    await add(folder);
+    expect(await readProjectForOpening(draft.id)).toMatchObject({ id: draft.id, payload: draft.payload });
+    const secondSettings = path.join(base, "second-settings");
+    bindWorkspaceLocation(secondSettings, { id: draft.id, name: draft.name, rootPath: folder, origin: { source: "folder" } });
+    vi.stubEnv("NOMI_SETTINGS_DIR", secondSettings);
+    const backup = workspaceProjectBackupFile(folder);
+    await overwrite(folder, workspaceProjectFile, "");
+    fs.unlinkSync(backup);
+    for (const backupBytes of [undefined, ""]) {
+      if (backupBytes !== undefined) await overwrite(folder, workspaceProjectBackupFile, backupBytes);
+      const before = fingerprint(folder);
+      const outcome = await readProjectForOpening(draft.id);
+      expect(outcome).toBeNull();
+      expect(fingerprint(folder)).toEqual(before);
+    }
+    expect(fs.existsSync(path.join(secondSettings, "workspace-sync-baseline.json"))).toBe(false);
+  });
+
+  it("整目录链接重定向，即便两个目录指向同一份旧稿文件也要认出换了目标", async () => {
+    const [first, second, alias] = ["first", "second", "alias"].map(name => path.join(base, name));
+    await rootDraft(first);
+    fs.mkdirSync(second);
+    fs.linkSync(legacyProjectFile(first), legacyProjectFile(second));
+    fs.symlinkSync(first, alias, "junction");
+    const original = legacyDraftInstance(alias);
+    expect(original).toBeDefined();
+    fs.unlinkSync(alias);
+    fs.symlinkSync(second, alias, "junction");
+    expect(legacyDraftInstance(alias)).not.toBe(original);
+  });
+
+  it.skipIf(process.platform === "win32")("只链接旧稿文件时拒绝通过旧稿文件链接读取目录外内容", async () => {
+    const [outside, folder] = ["outside", "folder"].map(name => path.join(base, name));
+    const draft = await rootDraft(outside);
+    fs.mkdirSync(folder);
+    fs.symlinkSync(legacyProjectFile(outside), legacyProjectFile(folder), "file");
+    register(folder, draft.id, draft.name);
+    expect(resolveWorkspaceProjectDir(draft.id, deps)).toBeNull();
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull();
+    expect(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
+  });
+
+  it("没打开过的根目录旧稿只解除登记、留下 marker，重启不回来，手选后直到打开才迁移", async () => {
+    const folder = path.join(deps.defaultProjectsRoot, "draft");
+    const draft = await rootDraft(folder);
+    const before = fingerprint(folder);
+    await add(folder);
+    await listProjects();
+    await deleteProject(draft.id, "unbind");
+    const { [path.relative(folder, removedFromLibraryMarkerPath(folder))]: marker, ...files } = fingerprint(folder);
+    expect(marker).toBeDefined();
+    expect(files).toEqual(before);
+    resetLegacyDiscoveryGuard();
+    expect((await listProjects()).map(project => project.id)).toEqual([]);
+    await add(folder);
+    expect(fingerprint(folder)).toEqual({ ...files, [path.relative(folder, removedFromLibraryMarkerPath(folder))]: marker });
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ id: draft.id, payload: draft.payload });
+    expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(true);
+  });
+
+  it("仅有移出标记的旧稿可手选搬过来的位置，后台发现仍跳过它", async () => {
+    const folder = path.join(deps.defaultProjectsRoot, "moved-draft");
+    const draft = await rootDraft(folder, true);
+    const before = fingerprint(folder);
+    resetLegacyDiscoveryGuard();
+    expect((await listProjects()).map(project => project.id)).toEqual([]);
+    await add(folder);
+    expect(await listWorkspaceProjects(deps)).toMatchObject([{ id: draft.id, name: draft.name }]);
+    expect(fingerprint(folder)).toEqual(before);
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ id: draft.id, payload: draft.payload });
+  });
+
+  it("在首次打开前被换入另一个编号的根目录旧稿，原件和素材一个字节都不写", async () => {
+    const folder = path.join(base, "draft");
+    const draft = await rootDraft(folder);
+    await add(folder);
+    await overwrite(folder, legacyProjectFile, JSON.stringify({ ...draft, id: "another-cut", payload: { cut: 2, image: "data:image/png;base64,aGVsbG8=" } }));
+    const before = fingerprint(folder);
+    expect(resolveWorkspaceProjectDir(draft.id, deps)).toBeNull();
+    expect(readWorkspaceProject(draft.id, deps)).toBeNull();
+    await expect(readWorkspaceProjectAsync(draft.id, deps)).resolves.toBeNull();
+    expect(fingerprint(folder)).toEqual(before);
+  });
+
+  /** 模拟旧客户端/同步盘，不借本次 Nomi 清单锁送达另一份真实文件。 */
+  const deliver = (files: [string, string][]) => {
+    const child = spawnSync(process.execPath, ["-e", "const fs=require('node:fs'); for(const [file, bytes] of JSON.parse(process.argv[1])) fs.writeFileSync(file, bytes);", JSON.stringify(files)], { encoding: "utf8" });
+    expect(child.status, child.stderr).toBe(0);
+  };
+
+  it("首次打开旧稿迁入媒体时外部送达同编号新稿，不能写旧主备或确认基线", async () => {
+    const folder = path.join(base, "draft-race");
+    const draft = { ...await rootDraft(folder), revision: 2, payload: { cut: 1, image: "data:image/png;base64,aGVsbG8=" } };
+    await overwrite(folder, legacyProjectFile, JSON.stringify(draft));
+    await add(folder);
+    const newer = JSON.stringify({ ...draft, revision: 3, payload: { cut: 2 } });
+    const openFile = fs.promises.open.bind(fs.promises);
+    let delivered = false;
+    const hook = vi.spyOn(fs.promises, "open").mockImplementation(async (...args) => {
+      if (!delivered && String(args[0]).startsWith(path.join(folder, "assets") + path.sep)) {
+        expect(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
+        delivered = true;
+        deliver([[legacyProjectFile(folder), newer]]);
+      }
+      return openFile(...args);
+    });
+    const opened = readWorkspaceProjectAsync(draft.id, deps);
+    const outcome = await opened.then(record => ({ record }), error => ({ error })).finally(() => hook.mockRestore());
+    expect(delivered).toBe(true);
+    expect(fs.readFileSync(legacyProjectFile(folder), "utf8")).toBe(newer);
+    expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
+    expect(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
+    expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(false);
+    expect(await readWorkspaceSyncBaselineAsync(deps.settingsRoot, draft.id, folder)).toBeNull();
+  });
+
   it("加进来时一个字节不动，点开以后才补上备份和身份", async () => {
     const folder = oldProject(path.join(base, "from-old-computer", "robot"));
     const before = fingerprint(folder);
@@ -270,6 +648,17 @@ describe("所选文件夹自己有问题：说是哪个、缺什么坏了什么�
 });
 
 describe("同一个工程仍然只登记一份，说清和哪个撞、它在哪", () => {
+  it("老工程升级到一半，只有备份带着原件身份，仍能认出另一份", async () => {
+    const rootPath = path.join(base, "original");
+    register(rootPath, await goodProject(rootPath), "原件");
+    const folder = oldProject(path.join(base, "robot"));
+    const backup = JSON.parse(fs.readFileSync(workspaceProjectBackupFile(rootPath), "utf8"));
+    await overwrite(folder, workspaceProjectBackupFile, JSON.stringify({ ...backup, id: OLD_ID }));
+    const before = fingerprint(folder);
+    await refused(folder, "same-project", { name: "原件", rootPath });
+    expect(fingerprint(folder)).toEqual(before);
+  });
+
   it("老工程已在库里，再选它的另一份", async () => {
     const rootPath = oldProject(path.join(base, "client", "robot"));
     register(rootPath, OLD_ID, OLD_NAME);

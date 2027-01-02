@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -215,4 +216,43 @@ export function workspaceAssetsImportedDir(workspaceRoot: string, date: Date = n
 export function workspaceExportsDir(workspaceRoot: string): string {
   const root = assertWorkspaceRoot(workspaceRoot);
   return assertInsideWorkspace(root, path.join(root, "exports"));
+}
+
+function directories(root: string) {
+  return [path.dirname(root), root, path.join(root, ".nomi")];
+}
+
+function instanceKey(root: string, stats: fs.BigIntStats[]): string | undefined {
+  const parent = path.dirname(root);
+  if (!path.isAbsolute(root) || root !== path.resolve(root) || parent === root || /^(?:\\\\|\/\/)/.test(root)
+    || stats.some(s => !s.isDirectory() || !s.ino || !s.dev || s.birthtimeNs <= 0n || s.dev !== stats[0].dev)) return;
+  // 父目录、项目目录和 .nomi 均不能是链接。保留 bigint 精度，不包含会因改名变化的目录名和 ctime。
+  const stamps = stats.map(s => [s.dev, s.ino, s.birthtimeNs].map(String));
+  return crypto.createHash("sha256").update(JSON.stringify([parent, stamps])).digest("hex");
+}
+
+export function nativeDirectoryInstance(root: string) {
+  try { return instanceKey(root, directories(root).map(workspaceEntryStatSync)); }
+  catch { return undefined; }
+}
+
+export async function nativeDirectoryInstanceAsync(root: string) {
+  try { return instanceKey(root, await Promise.all(directories(root).map(dir => fsp.lstat(dir, { bigint: true })))); }
+  catch { return undefined; }
+}
+
+export function legacyJsonFingerprint(value: unknown): string {
+  return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+}
+
+/** 显式打开的整目录链接可以绑定目标实体。同步基线仍只授予原生目录身份。 */
+export async function openedWorkspaceDirectoryInstance(rootPath: string) {
+  const instance = await nativeDirectoryInstanceAsync(rootPath);
+  if (instance) return instance;
+  try {
+    const canonical = await fsp.realpath(rootPath);
+    return canonical !== rootPath ? nativeDirectoryInstanceAsync(canonical) : undefined;
+  } catch {
+    return undefined;
+  }
 }

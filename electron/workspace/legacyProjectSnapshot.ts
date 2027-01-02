@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { lstatIfPresent } from "../fileIdentity";
+import { lstatIfPresent, lstatIfPresentAsync, statIfPresent, statIfPresentAsync } from "../fileIdentity";
+import { readJsonFile } from "../jsonFile";
+import { legacyJsonFingerprint } from "./workspacePaths";
 import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
@@ -60,26 +62,87 @@ export function toWorkspaceRecord(rootPath: string, raw: LegacyProjectRecord): W
   });
 }
 
-/** 尚无 .nomi 时，用项目目录和这份旧稿认定卡片。取迁移锁会创建 .nomi，不能用目录修改时间。 */
-export function legacyDraftInstance(rootPath: string): string | undefined {
-  const root = lstatIfPresent(rootPath);
-  const draft = lstatIfPresent(legacyProjectFile(rootPath));
-  if (!root?.isDirectory() || !draft?.isFile() || isLegacyProjectSuppressed(rootPath) || hasEverHadManifest(rootPath)) return;
+function draftStamp(root: fs.BigIntStats | undefined, draft: fs.BigIntStats | undefined): string | undefined {
+  if (!root?.isDirectory() || !draft?.isFile()) return;
   return crypto.createHash("sha256").update([root.dev, root.ino, root.birthtimeNs, workspaceFileStamp(draft)].join(":")).digest("hex");
 }
 
-/** 列卡和查同步共用的只读快照。不取锁、不迁入内嵌素材，也不给旧稿登记新版清单的指纹。 */
-export async function readLegacyProjectSnapshot(rootPath: string, projectId: string) {
+/** 迁移期间只认目录实体与源稿，不受本次刚发布备份的影响。 */
+export function legacyDraftSourceInstance(rootPath: string): string | undefined {
+  // 与异步读取使用同一种 stat；整目录链接认目标实体，旧稿文件自身仍不能是链接。
+  return draftStamp(statIfPresent(rootPath), lstatIfPresent(legacyProjectFile(rootPath)));
+}
+
+export async function legacyDraftSourceInstanceAsync(rootPath: string): Promise<string | undefined> {
+  const [root, draft] = await Promise.all([
+    statIfPresentAsync(rootPath),
+    lstatIfPresentAsync(legacyProjectFile(rootPath)),
+  ]);
+  return draftStamp(root, draft);
+}
+
+/** 还未出现新版清单时，才用根目录旧稿认定卡片。 */
+export function legacyDraftInstance(rootPath: string): string | undefined {
+  const instance = legacyDraftSourceInstance(rootPath);
+  return !instance || hasEverHadManifest(rootPath) ? undefined : instance;
+}
+
+export async function legacyDraftInstanceAsync(rootPath: string): Promise<string | undefined> {
+  const instance = await legacyDraftSourceInstanceAsync(rootPath);
+  return !instance || hasEverHadManifest(rootPath) ? undefined : instance;
+}
+
+function legacyRecord(rootPath: string, raw: unknown, instance: string, projectId?: string) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || typeof raw.id !== "string"
+    || !raw.id || raw.id.trim() !== raw.id) return null;
+  if (projectId === undefined ? !("version" in raw && raw.version === 1 && "payload" in raw) : raw.id !== projectId) return null;
+  return { ...toWorkspaceRecord(rootPath, raw), nativeDirectoryInstance: instance };
+}
+
+/** 手选文件夹或检查已登记项目的只读快照。移出标记只阻后台发现，不阻用户手选过的旧稿。 */
+export async function readLegacyProjectSnapshot(rootPath: string, projectId?: string) {
+  return (await readDraftSnapshot(rootPath, projectId, legacyDraftInstanceAsync))?.summary ?? null;
+}
+
+/** The source is read-only even when a modern path exists; only the migration owner can authorize using it. */
+export async function readLegacyMigrationSource(rootPath: string, projectId: string) {
+  const snapshot = await readDraftSnapshot(rootPath, projectId, legacyDraftSourceInstanceAsync);
+  return snapshot && { ...snapshot.summary, sourceHash: legacyJsonFingerprint(snapshot.raw) };
+}
+
+async function readDraftSnapshot(rootPath: string, projectId: string | undefined, instanceOf: typeof legacyDraftInstanceAsync) {
   try {
-    const instance = legacyDraftInstance(rootPath);
+    const instance = await instanceOf(rootPath);
     if (!instance) return null;
     const bytes = await fs.promises.readFile(legacyProjectFile(rootPath));
-    const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || raw.id !== projectId
-      || legacyDraftInstance(rootPath) !== instance) return null;
-    const { payload: _payload, ...summary } = toWorkspaceRecord(rootPath, raw);
-    return { ...summary, nativeDirectoryInstance: instance };
+    if (await instanceOf(rootPath) !== instance) return null;
+    const raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const record = legacyRecord(rootPath, raw, instance, projectId);
+    if (!record) return null;
+    const { payload: _payload, ...summary } = record;
+    return { summary, raw };
   } catch {
     return null;
   }
+}
+
+/** 同步旧稿只在内存里升级结构。不取写锁，也不将嵌入媒体迁入磁盘。 */
+export function readLegacyProjectRecordSync(rootPath: string, projectId: string) {
+  try {
+    const instance = legacyDraftInstance(rootPath);
+    if (!instance) return null;
+    const raw = readJsonFile(legacyProjectFile(rootPath));
+    return legacyDraftInstance(rootPath) === instance ? legacyRecord(rootPath, raw, instance, projectId) : null;
+  } catch {
+    return null;
+  }
+}
+
+
+/** 同步目录查询不消费旧稿正文，只用同一份核验结果。 */
+export function readLegacyProjectSnapshotSync(rootPath: string, projectId: string) {
+  const record = readLegacyProjectRecordSync(rootPath, projectId);
+  if (!record) return null;
+  const { payload: _payload, ...summary } = record;
+  return summary;
 }

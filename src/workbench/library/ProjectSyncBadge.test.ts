@@ -44,7 +44,19 @@ describe('同步角标：角标说状态，完整那句退到悬停与浮层', (
     }
   })
 
-  /** `conflict` 与 `corrupt-manifest` 是同一句话：这份项目文件此刻读不下去。 */
+  it('点名缺少或读不出的正本，只有发现备份才提示点开恢复', () => {
+    for (const backupExists of [true, false]) {
+      const broken = { ...inspection('corrupt-manifest'), backupExists }
+      const missing = syncFaceOf({ ...broken, manifestExists: false, manifestProblem: 'main-missing' }, t)
+      const damaged = syncFaceOf({ ...broken, manifestProblem: 'main-damaged' }, t)
+      expect(missing.title).toBe('library.syncMainMissing')
+      expect(damaged.title).toBe('library.syncMainDamaged')
+      expect(missing.hint).toBe(backupExists ? 'library.syncTryBackup' : 'library.syncPutBack')
+      expect(damaged.hint).toBe(backupExists ? 'library.syncTryBackup' : 'library.syncReplaceDamaged')
+    }
+  })
+
+  /** 冲突和清单损坏共用短角标，各自的处理办法留在浮层里。 */
   it('conflict 走和 corrupt 一样的说法，不掉进没人认领的分支', () => {
     expect(syncFaceOf(inspection('conflict'), t).badge).toBe('library.syncBadgeCorrupt')
   })

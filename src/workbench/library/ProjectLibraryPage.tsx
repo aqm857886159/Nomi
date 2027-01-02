@@ -90,7 +90,7 @@ export default function ProjectLibraryPage({
   const normalizedQuery = query.trim()
   const syncInspectionByProject = useLibrarySyncInspections()
   const [openSyncProjectId, setOpenSyncProjectId] = React.useState<string | null>(null)
-  const { openAttempt, recheckSync, syncRecheckFailedId, openConflict } = useProjectSyncActions(projects, onOpenProject, setOpenSyncProjectId)
+  const { openAttempt, recheckSync, syncRecheckFailedId, openConflict } = useProjectSyncActions(onOpenProject, setOpenSyncProjectId)
   const [openCheckFailedId, setOpenCheckFailedId] = React.useState<string | null>(null)
   const searchedProjects = React.useMemo(() => {
     // The usage hook is a renderer invalidation signal; keep it in this memo's
@@ -141,18 +141,23 @@ export default function ProjectLibraryPage({
     { id: 'native', label: t('library.local'), count: sourceCounts.native },
     { id: 'folder', label: t('library.folders'), count: sourceCounts.folder },
   ]
+  const projectsRef = React.useRef(projects)
+  projectsRef.current = projects
   const openProject = React.useCallback((projectId: string): void => {
     const attempt = ++openAttempt.current
     setOpenCheckFailedId(null)
-    const status = syncInspectionByProject[projectId]?.status
-    if (status && syncStatusBlocksOpen(status)) {
+    const workspace = getDesktopBridge()?.workspace
+    const canChooseCopy = Boolean(workspace?.syncOpenConflict)
+    const cached = syncInspectionByProject[projectId]
+    const project = projects.find((item) => item.id === projectId)
+    // 只有宿主没有单项目实时只读检查口时，才退回看上次缓存的角标。
+    if (!workspace?.syncInspect && cached && syncStatusBlocksOpen(cached, canChooseCopy)) {
       setOpenSyncProjectId(projectId)
       return
     }
-    // 首屏可能早于后台检查。点卡不能用「重新检查」的 adopt:true 确认外改。
-    const workspace = getDesktopBridge()?.workspace
-    const project = projects.find((item) => item.id === projectId)
-    if (!status && project?.rootPath && workspace) {
+    // 角标只代表上次检查。点卡时必须拿刚查的只读结果，旧缓存既不放过新变动，也不拦住已就绪的卡。
+    // 清单读不下去的卡仍由打开流程提供备份恢复。
+    if (project?.rootPath && workspace && (workspace.syncInspect || !cached)) {
       const check = workspace.syncInspect
         ? workspace.syncInspect({ projectId, adopt: false })
         : workspace.syncInspectMany?.([projectId]).then((batch) => batch[projectId])
@@ -162,17 +167,19 @@ export default function ProjectLibraryPage({
       }
       void check.then((inspection) => {
         if (attempt !== openAttempt.current) return
+        const latestProject = projectsRef.current.find((item) => item.id === projectId)
+        if (!latestProject || latestProject.rootPath !== project.rootPath || latestProject.missing || latestProject.unreadableReason) return
         if (!inspection) {
           setOpenCheckFailedId(projectId)
           return
         }
-        // 后台可能在点卡检查期间先发现分叉。未知不能撤掉它，也不能留下就绪徽标。
-        const current = librarySyncInspect.snapshot()[projectId]
-        if (current && syncStatusBlocksOpen(current.status)) {
-          setOpenSyncProjectId(projectId)
-          return
-        }
         if (inspection.status === 'registration-unknown') {
+          // 后台可能在点卡检查期间先发现分叉。未知不能撤掉它，也不能留下就绪徽标。
+          const current = librarySyncInspect.snapshot()[projectId]
+          if (current && syncStatusBlocksOpen(current, canChooseCopy)) {
+            setOpenSyncProjectId(projectId)
+            return
+          }
           if (inspection.projectId !== projectId || inspection.rootPath !== project.rootPath) {
             setOpenCheckFailedId(projectId)
             return
@@ -191,9 +198,12 @@ export default function ProjectLibraryPage({
           }
           return
         }
-        librarySyncInspect.set(project, inspection)
-        if (syncStatusBlocksOpen(inspection.status)) setOpenSyncProjectId(projectId)
-        else onOpenProject(projectId)
+        librarySyncInspect.set(latestProject, inspection)
+        if (syncStatusBlocksOpen(inspection, canChooseCopy)) setOpenSyncProjectId(projectId)
+        else {
+          setOpenSyncProjectId((current) => current === projectId ? null : current)
+          onOpenProject(projectId)
+        }
       }).catch(() => {
         if (attempt === openAttempt.current) setOpenCheckFailedId(projectId)
       })
@@ -209,7 +219,7 @@ export default function ProjectLibraryPage({
     else if (pendingDeepLink?.kind === 'prompt') setTab('prompts')
   }, [pendingDeepLink])
   const listFailed = Boolean(projectsError)
-  React.useEffect(() => () => { openAttempt.current += 1 }, [openAttempt, tab, projects, listFailed])
+  React.useEffect(() => () => { openAttempt.current += 1 }, [openAttempt, tab, listFailed])
   const projectsTab = React.useRef<HTMLButtonElement>(null)
   React.useImperativeHandle(chooseProjectRef, () => () => {
     setTab('projects')
@@ -460,8 +470,11 @@ export default function ProjectLibraryPage({
                         openAttempt.current += 1
                         setOpenSyncProjectId((current) => current === project.id ? null : project.id)
                       }}
-                      onClose={() => setOpenSyncProjectId(current => current === project.id ? null : current)}
-                      onRecheck={() => { void recheckSync(project.id) }}
+                      onClose={() => {
+                        openAttempt.current += 1
+                        setOpenSyncProjectId(current => current === project.id ? null : current)
+                      }}
+                      onRecheck={() => { void recheckSync(project) }}
                       onOpenConflict={openConflict && ((id) => openConflict(project, id))}
                       onOpenFolder={reveal}
                       recheckFailed={syncRecheckFailedId === project.id}

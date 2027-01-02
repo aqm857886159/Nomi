@@ -113,3 +113,8 @@ export function manifestIdentity(record: Record<string, unknown> | null): Manife
     projectGeneration: parsed.data.projectGeneration,
   };
 }
+
+/** 快照、选文件夹与同步检查共用：只有结构完整且身份没有缺半边的正本才能代表项目。 */
+export function isValidMainManifest(raw: Record<string, unknown> | null): raw is z.infer<typeof workspaceProjectRecordSchema> {
+  return !!raw && workspaceProjectRecordSchema.safeParse(raw).success && manifestIdentity(raw).state !== "partial";
+}

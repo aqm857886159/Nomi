@@ -33,13 +33,14 @@ import {
   removeWorkspaceReference,
 } from "../workspace/workspaceRegistry";
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
-import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
+import { assertUserOwnedLocation, isPathInside } from "../workspace/workspaceLocationPolicy";
 import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
 import { resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir, workspaceProjectFile } from "../workspace/workspacePaths";
 import { projectNameAfterSave } from "../shared/projectNaming";
 import { copyAsNewProject, type ProjectCopyResult } from "./projectCopy";
 import { prepareWorkspaceConflict } from "../workspace/workspaceSync";
 import { hasWorkspaceReadTarget } from "../workspace/workspaceSyncBaseline";
+import { readLegacyProjectSnapshot } from "../workspace/legacyProjectSnapshot";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
 import type { ResolveTrustedCase } from "./prepareCaseProject";
@@ -455,15 +456,21 @@ export async function updateProject(
  * 清单丢了但备份认得出是它的目录也算：根目录的旧稿会让下次启动的发现又把它找回来。
  * 目录在但读不出来（损坏）、或 `.nomi` 指到根外（越界）= null：不往里面写东西，下次启动的发现也只坏它自己。
  */
-function folderToSuppress(id: string, deps: ReturnType<typeof getWorkspaceRepositoryDeps>): string | null {
+async function folderToSuppress(id: string, deps: ReturnType<typeof getWorkspaceRepositoryDeps>) {
   try {
+    const registered = findRecentWorkspace(deps.settingsRoot, id);
+    // 根目录旧稿尚未升级。不经打开路径认它，只记下目录与文件身份供解除登记后写 marker。
+    if (registered && !hasEverHadManifest(registered.rootPath)) {
+      const draft = await readLegacyProjectSnapshot(registered.rootPath, id);
+      return draft ? { rootPath: registered.rootPath, draftInstance: draft.nativeDirectoryInstance } : null;
+    }
     const dir = resolveWorkspaceProjectDir(id, deps) ?? legacyProjectDirById(id);
     if (dir) {
       workspaceNomiDir(dir);
-      return dir;
+      return { rootPath: dir };
     }
     const lost = diagnoseWorkspaceProject(id, deps);
-    return lost.status === "missing-manifest" && lost.recoverable ? lost.rootPath ?? null : null;
+    return lost.status === "missing-manifest" && lost.recoverable && lost.rootPath ? { rootPath: lost.rootPath } : null;
   } catch {
     return null;
   }
@@ -483,11 +490,14 @@ async function unbindProject(id: string): Promise<{ id: string; deleted: false }
       { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
   }
   const renamed = registered?.missing ? await renamedNativeForRemoval(registered, deps.settingsRoot, deps.defaultProjectsRoot) : undefined;
-  const workspaceDir = pending || registered?.missing ? null : folderToSuppress(id, deps);
+  const folder = pending || registered?.missing ? null : await folderToSuppress(id, deps);
+  const workspaceDir = folder?.rootPath;
   if (registered || pending) await removeWorkspaceReference(deps.settingsRoot, id, undefined, { observed: registered });
-  if (renamed && !findRecentWorkspace(deps.settingsRoot, id)) suppressLegacyProjectRediscovery(renamed.rootPath, renamed.instance);
-  const insideDefaultRoot = workspaceDir !== null && path.resolve(workspaceDir).startsWith(`${path.resolve(deps.defaultProjectsRoot)}${path.sep}`);
-  if (workspaceDir && (insideDefaultRoot || fs.existsSync(path.join(workspaceDir, PROJECT_FILE)))) suppressLegacyProjectRediscovery(workspaceDir);
+  if (renamed && !findRecentWorkspace(deps.settingsRoot, id)) await suppressLegacyProjectRediscovery(renamed.rootPath, renamed.instance);
+  const insideDefaultRoot = workspaceDir !== undefined && isPathInside(deps.defaultProjectsRoot, workspaceDir);
+  if (workspaceDir && !findRecentWorkspace(deps.settingsRoot, id) && (insideDefaultRoot || fs.existsSync(path.join(workspaceDir, PROJECT_FILE)))) {
+    await suppressLegacyProjectRediscovery(workspaceDir, undefined, folder?.draftInstance);
+  }
   return { id, deleted: false };
 }
 
@@ -522,7 +532,7 @@ export async function deleteProject(projectId: string, intent: unknown): Promise
     const result = await deleteWorkspaceProject(id, deps, moveProjectFolderToTrash);
     // 仅外部文件夹(未真删、目录仍在)需抑制下次 list 的 legacy 重发现;native 已真删无需抑制。
     if (!result.deleted && workspaceDir && fs.existsSync(path.join(workspaceDir, PROJECT_FILE))) {
-      suppressLegacyProjectRediscovery(workspaceDir);
+      await suppressLegacyProjectRediscovery(workspaceDir);
     }
     return result;
   }

@@ -239,7 +239,8 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
       if (result.status === "committed") return { registeredOnly: true };
       return reject(result.status === "backup-failed" ? "failed" : result.status);
     }
-    if ((choice.status === "existing") !== hasManifest || (hasManifest && payload.initialize)
+    const expectsManifest = choice.status === "existing" && !choice.proof.legacy;
+    if (expectsManifest !== hasManifest || (choice.status === "existing" && payload.initialize)
       || hasManifest !== hasWorkspaceManifest(rootPath)
       || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
     if (choice.status === "existing") {
@@ -410,7 +411,7 @@ function describeLocation(item: RecoveryItem): string {
   const state = item.state === "blocked" ? "blockedItem" : item.state;
   const label = [recoveryText(state), recoveryText(source), plain(item.name)].filter(Boolean).join(" · ");
   const before = item.previousRoot && item.previousRoot !== item.rootPath ? [plain(item.previousRoot) + " →"] : [];
-  return [label, ...before, plain(item.rootPath), ...(item.differs ? ["", recoveryText("differs")] : [])].join("\n");
+  return [label, ...before, plain(item.rootPath), ...(item.changedVersion ? ["", recoveryText("differs")] : [])].join("\n");
 }
 
 // 只接受主目录同卷的普通本地目录。拒绝 UNC、已知云盘和中途改道；归档目标的排他创建归位置主人。

@@ -102,7 +102,10 @@ function createTempPathTracker(stagedPaths: string[]): (targetPath: string) => s
 export async function writeJsonBytesAtomicAsync(
   filePath: string,
   bytes: Buffer | Readable,
-  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => Promise<void> } = {},
+  options: WriteJsonFileAtomicOptions & (
+    | { beforeReplace?: () => Promise<void>; publishStaged?: never }
+    | { publishStaged: (ready: string, target: string) => Promise<void>; beforeReplace?: never }
+  ) = {},
 ): Promise<void> {
   const stagedPaths: string[] = [];
   const stage = createTempPathTracker(stagedPaths);
@@ -144,15 +147,20 @@ export async function writeJsonBytesAtomicAsync(
   // An external sync client can deliver a revision during a slow write or fsync.
   // For a checked publish or streaming write, prepare the bytes in the same directory
   // and verify completion immediately before each rename attempt, including Windows retries.
-  const { beforeReplace } = options;
-  const effectiveBeforeReplace = isStream
+  const { beforeReplace, publishStaged } = options;
+  const assertStreamComplete = () => {
+    if (!isStream) return;
+    if (streamError) throw streamError;
+    if (!streamEnded) throw new Error("Incomplete stream write");
+  };
+  const effectiveBeforeReplace = !publishStaged && isStream
     ? async () => {
-        if (streamError) throw streamError;
-        if (!streamEnded) throw new Error("Incomplete stream write");
+        assertStreamComplete();
         if (beforeReplace) await beforeReplace();
       }
     : beforeReplace;
-  const ready = effectiveBeforeReplace ? stage(filePath) : filePath;
+  const checked = Boolean(effectiveBeforeReplace || publishStaged);
+  const ready = checked ? stage(filePath) : filePath;
   try {
     await writeFile(ready, sourceStream, {
       chown: false,
@@ -160,10 +168,13 @@ export async function writeJsonBytesAtomicAsync(
       fsync: isDurable(),
       fsyncWait: true,
       timeout: SHARING_RETRY_BUDGET_MS,
-      tmpCreate: effectiveBeforeReplace ? () => stage(filePath) : stage,
+      tmpCreate: checked ? () => stage(filePath) : stage,
       tmpPurge: false,
     });
-    if (effectiveBeforeReplace) {
+    if (publishStaged) {
+      assertStreamComplete();
+      await publishStaged(ready, filePath);
+    } else if (effectiveBeforeReplace) {
       // Match atomically's asynchronous rename jitter (0–200 ms), but rerun
       // the destination checks on every attempt, including a sharing retry.
       let budget = SHARING_RETRY_BUDGET_MS;
@@ -192,7 +203,7 @@ export async function writeJsonBytesAtomicAsync(
 export async function writeJsonFileAtomicAsync(
   filePath: string,
   value: unknown,
-  options: WriteJsonFileAtomicOptions = {},
+  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => Promise<void> } = {},
 ): Promise<void> {
   return writeJsonBytesAtomicAsync(filePath, serializeJsonBytes(value), options);
 }

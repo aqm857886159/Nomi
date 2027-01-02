@@ -6,7 +6,9 @@ import { mkdirSync, mkdtempSync, writeFileSync, cpSync, existsSync, readFileSync
 import os from 'node:os'
 import path from 'node:path'
 import { expect } from '@playwright/test'
+import { uiText } from './full-walk/invariants.mjs'
 
+const ready = (win) => win.getByRole('button', { name: uiText('zh-CN', 'library.syncReady'), exact: true })
 const root = makeTempDir('nomi-cross-device-e2e-')
 const shared = path.join(root, 'shared')
 const machineA = path.join(root, 'machine-a')
@@ -36,8 +38,8 @@ let b = await launchNomiApp({ name: 'cross-device-b', userDataDir: path.join(roo
 try {
   await a.win.getByText('Film One', { exact: true }).first().waitFor({ timeout: 10000 })
   await b.win.getByText('Film One', { exact: true }).first().waitFor({ timeout: 10000 })
-  assert(await a.win.getByText('可在另一台电脑继续', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false), '机器 A 显示项目可跨设备继续')
-  assert(await b.win.getByText('可在另一台电脑继续', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false), '机器 B 显示项目可跨设备继续')
+  assert(await ready(a.win).first().waitFor({ state: 'visible' }).then(() => true, () => false), '机器 A 显示项目可跨设备继续')
+  assert(await ready(b.win).first().waitFor({ state: 'visible' }).then(() => true, () => false), '机器 B 显示项目可跨设备继续')
 
   await a.win.getByRole('button', { name: '设置', exact: true }).click()
   assert(await a.win.getByText('文件与保存', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false), '设置打开文件与保存页')
@@ -76,17 +78,17 @@ try {
   changedManifest.updatedAt = 300
   changedManifest.payload = { generationCanvas: { nodes: [{ id: 'hero', type: 'image', result: { type: 'image', url: 'nomi-local://asset/cross-device-project/assets/imported/hero.png' } }] }, title: 'updated on machine B' }
   writeFileSync(path.join(machineB, 'Film One', '.nomi', 'project.json'), JSON.stringify(changedManifest, null, 2))
-  await b.win.evaluate(() => window.dispatchEvent(new Event('focus')))
-  await b.win.getByText('另一台电脑有新版本', { exact: true }).waitFor({ timeout: 10000 })
-  assert(await b.win.getByText('另一台电脑有新版本', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false), '检测到另一台电脑的新版本')
-  await b.win.getByRole('button', { name: '另一台电脑有新版本', exact: true }).click()
-  assert(await expect(b.win.getByRole('dialog', { name: '发现另一台电脑的项目更新', exact: true })).toHaveCount(1).then(() => true, () => false), '点击状态打开就近提示')
-  await b.win.getByRole('button', { name: '重新检查', exact: true }).click()
-  await b.win.getByText('可在另一台电脑继续', { exact: true }).waitFor({ timeout: 10000 })
-  assert(await b.win.getByText('可在另一台电脑继续', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false), '重新检查后恢复可继续状态')
-
   await b.win.getByText('Film One', { exact: true }).first().click()
-  await b.win.waitForTimeout(1200)
+  await expect(b.win.getByRole('button', { name: uiText('zh-CN', 'library.syncExternalChange'), exact: true })).toBeVisible()
+  const syncDialog = b.win.getByRole('dialog', { name: uiText('zh-CN', 'library.syncDetailsExternal'), exact: true })
+  await expect(syncDialog).toBeVisible()
+  await b.win.keyboard.press('Escape')
+  await expect(syncDialog).toBeHidden()
+  await b.win.getByRole('button', { name: uiText('zh-CN', 'library.syncExternalChange'), exact: true }).click()
+  await expect(syncDialog).toBeVisible()
+  await syncDialog.getByRole('button', { name: uiText('zh-CN', 'library.syncRecheck'), exact: true }).click()
+  await expect(syncDialog).toBeHidden()
+  await expect(b.win.locator('[data-shell-project-menu]')).toBeVisible()
   console.log(`  URL after open: ${b.win.url()}`)
   assert(await b.win.getByRole('button', { name: '创作', exact: false }).first().isVisible(), '机器 B 已进入工作台')
   assert(await b.win.getByRole('button', { name: '预览', exact: false }).first().isVisible(), '机器 B 工作台预览入口可见')
@@ -102,8 +104,9 @@ try {
   })
   await b.win.getByText('Film One', { exact: true }).first().waitFor({ timeout: 10000 })
   assert(await b.win.getByText('Film One', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false), '冷启动后恢复同一项目记录')
+  await expect(ready(b.win), '重新检查后恢复可继续状态').toBeVisible()
   await b.win.getByText('Film One', { exact: true }).first().click()
-  await b.win.waitForTimeout(1200)
+  await expect(b.win.locator('[data-shell-project-menu]')).toBeVisible()
   assert(await b.win.getByRole('button', { name: '创作', exact: false }).first().isVisible(), '冷启动后可重新进入工作台')
   assert(JSON.parse(readFileSync(path.join(machineB, 'Film One', '.nomi', 'project.json'), 'utf8')).payload.title === 'updated on machine B', '冷启动后磁盘状态仍保留机器 B 的编辑')
   await b.win.screenshot({ path: screenshot('machine-b-project-after-restart.png'), fullPage: true })

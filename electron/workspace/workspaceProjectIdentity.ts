@@ -5,7 +5,7 @@ import path from "node:path";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import type { WorkspaceReadRecord } from "./workspaceProjectSummary";
 import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
-import { hasWorkspaceReadTarget, nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
+import { hasWorkspaceReadTarget, openedWorkspaceDirectoryInstance } from "./workspaceSyncBaseline";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { readSettledWorkspaceIdentity, withWorkspaceManifestStagedMutation } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
@@ -111,7 +111,7 @@ async function checkOpenedRoot(settingsRoot: string, expected: OpenedWorkspace):
   let observed: string | undefined;
   if (await findRegisteredWorkspaceRootAsync(settingsRoot, projectId) !== rootPath
     || !await hasWorkspaceReadTarget(settingsRoot, projectId, rootPath, value => { observed = value; })
-    || ("instance" in expected && (observed ?? await nativeDirectoryInstanceAsync(rootPath)) !== expected.instance)) {
+    || ("instance" in expected && (observed ?? await openedWorkspaceDirectoryInstance(rootPath)) !== expected.instance)) {
     throw identityUnavailable("Workspace project directory changed while opening");
   }
 }
@@ -171,7 +171,7 @@ export async function ensureWorkspaceProjectIdentity(
         const backupIdentity = context.currentBackup ? requireCompleteOrLegacy(context.currentBackup) : null;
 
         if (mainIdentity) {
-          if (!backupIdentity) {
+          if (!backupIdentity && !context.backupDamaged) {
             context.replaceBackup({
               ...(context.currentBackupRaw ?? context.currentRaw),
               immutableProjectUuid: mainIdentity.immutableProjectUuid,
@@ -186,7 +186,7 @@ export async function ensureWorkspaceProjectIdentity(
           immutableProjectUuid: (options.randomUuid ?? (() => crypto.randomUUID()))(),
           projectGeneration: 1,
         };
-        if (!backupIdentity) {
+        if (!backupIdentity && !context.backupDamaged) {
           context.replaceBackup({
             ...(context.currentBackupRaw ?? context.currentRaw),
             immutableProjectUuid: selectedIdentity.immutableProjectUuid,
@@ -209,7 +209,12 @@ export async function ensureWorkspaceProjectIdentity(
         return projectIdentity(persistedComplete, context.canonicalRootPath);
       },
       options.lockOptions,
-      { localizeEmbeddedMedia: false, sync: settingsRoot ? { settingsRoot, rootPath: actualRootPath, kind: "identity", beforeCommit: verify } : undefined },
+      { localizeEmbeddedMedia: false, allowDamagedBackup: true,
+        sync: settingsRoot ? { settingsRoot, rootPath: actualRootPath, kind: "identity", beforeCommit: verify } : undefined },
+      expected ? async canonicalRoot => {
+        if (canonicalRoot !== openedRoot) throw identityUnavailable("Workspace project root changed while opening");
+        await verify?.();
+      } : undefined,
     );
     if (verify) await verify();
     if (expected && await fs.promises.realpath(expected.rootPath) !== identity.canonicalRootPath) {

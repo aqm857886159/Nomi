@@ -77,6 +77,36 @@ describe("workspace repository", () => {
     expect(readWorkspaceProject(id, config)?.id).toBe(id);
   });
 
+  it.each(["directory", "draft", "registration"])("rechecks a registered legacy draft before trash when its %s changes", async (change) => {
+    const config = deps();
+    const rootPath = path.join(config.defaultProjectsRoot, "original");
+    const parked = path.join(config.defaultProjectsRoot, "other");
+    const id = "legacy-trash";
+    const origin = { source: "native" as const, nativeRootPath: config.defaultProjectsRoot };
+    const draft = JSON.stringify({ id, name: "Old", version: 1, revision: 2, payload: { cut: 1 } });
+    fs.mkdirSync(rootPath);
+    fs.writeFileSync(path.join(rootPath, "project.json"), draft);
+    bindWorkspaceLocation(config.settingsRoot, { id, name: "Old", rootPath, origin });
+    const move = vi.fn(async () => undefined);
+    const removing = deleteWorkspaceProject(id, config, move);
+    // 真回收之前有一个异步的收据查询，另一写者可以在此时更换源稿或登记。
+    if (change === "draft") {
+      fs.writeFileSync(path.join(rootPath, "project.json"), draft.replace('"revision":2', '"revision":3'));
+    } else if (change === "directory") {
+      fs.renameSync(rootPath, parked);
+      fs.cpSync(parked, rootPath, { recursive: true });
+    } else {
+      fs.cpSync(rootPath, parked, { recursive: true });
+      const registry = recentWorkspacesPath(config.settingsRoot);
+      const [entry] = JSON.parse(fs.readFileSync(registry, "utf8"));
+      fs.writeFileSync(registry, JSON.stringify([{ ...entry, rootPath: parked }]));
+    }
+    await expect(removing).rejects.toThrow(/ProjectDeleteStateChangedError:/);
+    expect(move).not.toHaveBeenCalled();
+    expect(fs.readdirSync(rootPath)).toEqual(["project.json"]);
+    expect(findRecentWorkspace(config.settingsRoot, id)?.rootPath).toBe(change === "registration" ? parked : rootPath);
+  });
+
   it("keeps projects under a previous default root native after the default location changes", async () => {
     const settingsRoot = makeTempDir("nomi-workspace-repository-settings-");
     const oldDefaultRoot = makeTempDir("nomi-workspace-old-default-");

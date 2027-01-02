@@ -16,6 +16,26 @@ beforeEach(() => {
 })
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
 
+it.each([false, true])('preserves the synchronous callback contract (keepStaged=%s)', async keepStaged => {
+  const beforePublish = vi.fn()
+  await publishStagedFile(staged, target, { keepStaged, beforePublish })
+  expect(beforePublish.mock.calls).toEqual(Array.from({ length: keepStaged ? 4 : 2 }, () => []))
+  expect(fs.readFileSync(target, 'utf8')).toBe('this import')
+})
+
+it('awaits both identity-check phases without exposing the reserved target as published', async () => {
+  const observed: string[] = []
+  await publishStagedFile(staged, target, {
+    async beforePublishAsync(phase) {
+      if (phase === 'beforeClaim') expect(fs.existsSync(target)).toBe(false)
+      else expect(await fs.promises.readFile(target)).toHaveLength(0)
+      observed.push(phase)
+    },
+  })
+  expect(observed).toEqual(['beforeClaim', 'beforeRename'])
+  expect(fs.readFileSync(target, 'utf8')).toBe('this import')
+})
+
 it('does not replace a different empty file that took the reserved name', async () => {
   await expect(publishStagedFile(staged, target, {
     beforePublish() {

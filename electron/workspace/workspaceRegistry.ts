@@ -2,7 +2,6 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import pLimit from "p-limit";
 import { readJsonFile, retryOnSharingViolation, retryOnSharingViolationAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
 import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDeleteIntent";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
@@ -13,8 +12,10 @@ import { assertFreshBinding, type FreshBinding, editLocation, verifiedEditLocati
 export type { WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
 import { nativeOrigins, relocateWorkspaceBaselines, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import {
-  acquireRegistryLockAsync, assertPreviousWriter, checkLock, checkOrphan, currentMarker, registryBusy, registryLockOptions,
-  registryWriter, releaseRegistryLockAsync, retryLock, type HeldRegistryLock,
+  acquireRegistryLockAsync, activeAsyncRegistryLocks, assertPreviousWriter, checkLock, checkOrphan, currentMarker,
+  recentWorkspacesPath, registryAsyncQueues, registryBusy, registryLockDir, registryLockOptions, registryResult,
+  registryWriter, releaseRegistryLockAsync, retryLock, transitioningRegistryLocks, withRegistryLockAsync,
+  type ActiveAsyncRegistryLock, type HeldRegistryLock, type RegistryOutcome,
 } from "./workspaceRegistryLock";
 import { workspaceEntryStatSync, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
@@ -22,19 +23,7 @@ import {
   type RecentWorkspaceEntry,
 } from "./workspaceTypes";
 
-type ActiveAsyncRegistryLock = {
-  entries: RecentWorkspaceEntry[] | null;
-  syncEpoch: number;
-  owner: fs.BigIntStats;
-};
-
-const activeAsyncRegistryLocks = new Map<string, ActiveAsyncRegistryLock>();
-const transitioningRegistryLocks = new Set<string>();
-const registryAsyncQueues = new Map<string, ReturnType<typeof pLimit>>();
-
-function registryLockDir(settingsRoot: string): string {
-  return `${recentWorkspacesPath(settingsRoot)}.lock`;
-}
+export { recentWorkspacesPath };
 
 // 只记本进程见过的表，不能据此恢复目录或项目。原件消失时禁止把重试当作首次启动。
 const observedRegistries = new Set<string>();
@@ -148,18 +137,6 @@ function releaseRegistryLock(lock: string, { lease, owner }: HeldRegistryLock) {
   } finally { registryWriter.release(lease); }
 }
 
-type RegistryOutcome<T> = { value: T } | { error: unknown };
-
-// 正文失败优先。正文已完成后，释放失败必须交给调用方，不能据此重放写入。
-function registryResult<T>(outcome: RegistryOutcome<T>, releaseFailure?: { error: unknown }): T {
-  if ("error" in outcome) {
-    if (releaseFailure) logWarn("workspace", "registry-lock-release-failed", undefined, releaseFailure.error);
-    throw outcome.error;
-  }
-  if (releaseFailure) throw releaseFailure.error;
-  return outcome.value;
-}
-
 function withRegistryLock<T>(settingsRoot: string, fn: (owner: fs.BigIntStats) => T): T {
   const lockDir = registryLockDir(settingsRoot);
   const active = activeAsyncRegistryLocks.get(lockDir);
@@ -181,41 +158,6 @@ function withRegistryLock<T>(settingsRoot: string, fn: (owner: fs.BigIntStats) =
     return registryResult(outcome, { error });
   }
   return registryResult(outcome);
-}
-
-async function withRegistryLockAsync<T>(
-  settingsRoot: string,
-  run: (owner: fs.BigIntStats) => Promise<T>,
-): Promise<T> {
-  const lockDir = registryLockDir(settingsRoot);
-  const limit = registryAsyncQueues.get(lockDir) ?? pLimit(1);
-  registryAsyncQueues.set(lockDir, limit);
-  try {
-    return await limit(async () => {
-      transitioningRegistryLocks.add(lockDir);
-      try {
-        const held = await acquireRegistryLockAsync(lockDir);
-        let outcome: RegistryOutcome<T>;
-        try {
-          outcome = { value: await run(held.owner) };
-        } catch (error) {
-          outcome = { error };
-        }
-        try {
-          await releaseRegistryLockAsync(lockDir, held);
-        } catch (error) {
-          return registryResult(outcome, { error });
-        }
-        return registryResult(outcome);
-      } finally {
-        transitioningRegistryLocks.delete(lockDir);
-      }
-    });
-  } finally {
-    if (registryAsyncQueues.get(lockDir) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
-      registryAsyncQueues.delete(lockDir);
-    }
-  }
 }
 
 function mutateRegistryAsync<T>(
@@ -254,10 +196,6 @@ function withMissingState(entry: RecentWorkspaceEntry): RecentWorkspaceEntry {
     ...entry,
     missing: !fs.existsSync(entry.rootPath),
   };
-}
-
-export function recentWorkspacesPath(settingsRoot: string): string {
-  return path.join(path.resolve(settingsRoot), "recent-workspaces.json");
 }
 
 /** @internal 只给测试用：产品代码走 listRecentWorkspacesAsync。 */
@@ -561,8 +499,9 @@ export async function bindWorkspaceLocations(
     const { entries: next, conflicts, changed } = applyWorkspaceBindingsBatch(scan.entries, accepted);
     if (changed || scan.entries !== entries) {
       checkLock(owner, await fsp.lstat(registryLockDir(settingsRoot), { bigint: true }));
-      await writeRecentWorkspacesAsync(settingsRoot, next);
+      // 先迁基线再写登记表：后台按登记表查同步状态时绝不撞见「新路径配旧基线」的半截态。
       if (scan.upgrades.length && !relocateWorkspaceBaselines(settingsRoot, scan.upgrades)) throw new Error("Workspace folder changed");
+      await writeRecentWorkspacesAsync(settingsRoot, next);
       // 写入登记成功后才消费线索。若两步间退出，下次发现跳过已经登记的项目。
       if (restoredIds.size) {
         try { await updateTrashReceipts(settingsRoot, restoredIds); }
@@ -674,7 +613,14 @@ export async function inspectRegistryForRecovery(settingsRoot: string, allowExis
   return {
     entries: entries.map(entry => ({ ...entry })), damaged, rejected, readOnly,
     missingNames: missingNames.map(row => ({ ...row })),
-    async publish(bindings: WorkspaceLocationBinding[], backupPath: string | null, verify: () => Promise<boolean>, isSafe: () => boolean, move?: WorkspaceRelocation) {
+    async publish(
+      bindings: WorkspaceLocationBinding[],
+      backupPath: string | null,
+      verify: () => Promise<boolean>,
+      isSafe: () => boolean,
+      move?: WorkspaceRelocation,
+      beforeRegister?: () => Promise<boolean>,
+    ) {
       let next: RecentWorkspaceEntry[] | undefined;
       let attempted = false;
       try {
@@ -709,11 +655,17 @@ export async function inspectRegistryForRecovery(settingsRoot: string, allowExis
           }
           if (!await verify() || !await unchanged()) return "changed" as const;
           if (backupPath && bytes && !await archiveMatches(backupPath, bytes)) return "backup-failed" as const;
-          // 异步复核后最后一次问授权，再由旧写口验锁、原子发布。两者之间不能交还事件循环。
           if (!isSafe()) return "changed" as const;
+          if (beforeRegister) {
+            if (!await beforeRegister()) return "changed" as const;
+            if (!await unchanged()) return "changed" as const;
+            checkLock(owner, await fsp.lstat(lockDir, { bigint: true }));
+            if (!isSafe()) return "changed" as const;
+          }
+          // 异步复核后最后一次问授权，再由旧写口验锁、原子发布。两者之间不能交还事件循环。
           attempted = true;
           writeRecentWorkspaces(settingsRoot, merged, owner);
-          // 位置写成后才迁移凭据。失败时旧凭据仍拦住写入，再选同一个目录可以重试。
+          // 已在库内换址的登记保持先落登记再迁凭据；失败时旧凭据仍拦住写入，再选同一个目录可以重试。
           if (move && !relocateWorkspaceBaselines(settingsRoot, [move])) return "unverified" as const;
           next = merged;
           return "committed" as const;

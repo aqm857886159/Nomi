@@ -1,14 +1,15 @@
-import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { sameFileIdentity } from "../fileIdentity";
 import { retryOnSharingViolationAsync } from "../jsonFile";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
-import { manifestPairProblem, readWorkspaceManifestSnapshotAsync, type WorkspaceManifestProblem } from "./workspaceManifest";
+import { legacyProjectFile, readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
+import { inspectManifestPair, readWorkspaceManifestSnapshotAsync, type WorkspaceManifestProblem } from "./workspaceManifest";
 import { resolveWorkspaceReadFile } from "./workspacePaths";
 import type { WorkspaceProjectRecordV2 } from "./workspaceTypes";
-import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
+import { inspectWorkspaceSync, workspaceFingerprint } from "./workspaceSync";
+import { nativeDirectoryInstanceAsync, nativeOrigins, writeWorkspaceSyncBaselineAsync, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { verifiedWorkspaceSnapshot } from "./workspaceRegistryOrigins";
 import { registeredLocationPath } from "./workspaceRegistryFile";
 import { inspectRegistryForRecovery, type WorkspaceLocationBinding } from "./workspaceRegistry";
@@ -18,8 +19,8 @@ export type RecoveryItem = {
   id: string; name: string; rootPath: string; previousRoot?: string;
   source: "native" | "folder" | "unknown";
   state: "add" | "keep" | "missing" | "blocked";
-  /** 这台电脑上次打开过它，所选这份的内容不是那时的样子。 */
-  differs?: true;
+  /** 只在加入时向用户指出差异。保留这次比较的两端，确认不能延伸到后来换进来的版本。 */
+  changedVersion?: { previous: { revision: number; contentHash: string }; selectedHash: string };
 };
 export type RecoveryResult = { status: "committed"; ids: string[] } |
   { status: "changed" | "unavailable" | "backup-failed" | "unverified" | "blocked" };
@@ -69,8 +70,8 @@ async function folderEntries(root: string, observed?: DirectoryEntry) {
   if (meta && !meta.isDirectory()) throw new Error("Invalid metadata directory");
   const [removed, main, backup] = await Promise.all(
     ["removed-from-library", "project.json", "project.backup.json"].map(name => stat(path.join(metadata, name))));
-  const empty = !main && !backup && !await stat(path.join(root, "project.json"));
-  return { directory, removed, main, backup, empty, lock: path.join(metadata, "manifest-transaction.lock") };
+  const draft = !main && !backup ? await stat(legacyProjectFile(root)) : null;
+  return { directory, removed, main, backup, draft, empty: !main && !backup && !draft, lock: path.join(metadata, "manifest-transaction.lock") };
 }
 const stamps = (files: Array<DirectoryEntry | null>) =>
   files.map(file => file && [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs]);
@@ -104,7 +105,7 @@ async function identifyManifest(root: string): Promise<{ owner: ManifestOwner | 
       const target = await resolveWorkspaceReadFile(root, file);
       if (!target) return null;
       const bytes = await retryOnSharingViolationAsync(() => fsp.readFile(target));
-      seen.contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
+      seen.contentHash = workspaceFingerprint(bytes);
       seen.raw = JSON.parse(bytes.toString("utf8"));
     } catch {
       // 读不出就是认不出，不用另报：留空交回去，problem 会说清是哪个文件缺了、坏了。
@@ -114,20 +115,27 @@ async function identifyManifest(root: string): Promise<{ owner: ManifestOwner | 
   };
   const [main, backup] = await Promise.all([read("manifest"), read("backup")]);
   const named = [main, backup].map(file => file?.raw).find(raw => typeof raw?.id === "string" && raw.id.trim());
-  const { id, name, immutableProjectUuid, projectGeneration } = (named ?? {}) as Partial<WorkspaceProjectRecordV2>;
+  const pair = inspectManifestPair(main?.raw ?? null, backup);
+  const { id, name } = (named ?? {}) as Partial<WorkspaceProjectRecordV2>;
+  const { immutableProjectUuid, projectGeneration } = pair.identity?.state === "complete"
+    ? pair.identity : (named ?? {}) as Partial<WorkspaceProjectRecordV2>;
   return {
     owner: id ? { id, name: String(name ?? ""), ...(immutableProjectUuid ? { immutableProjectUuid, projectGeneration } : {}) } : null,
-    problem: !main ? "main-missing" : manifestPairProblem(main.raw, backup) ?? (id === main.raw?.id && id === id?.trim() ? null : "main-damaged"),
+    problem: !main ? "main-missing" : pair.problem ?? (id === main.raw?.id && id === id?.trim() ? null : "main-damaged"),
     contentHash: main?.contentHash ?? "",
   };
 }
 
 /** 加一个用：只认这个文件夹是哪个工程。缺备份、缺身份不算坏，打开那一步会补；这里一个字节都不写。 */
 async function identifyFolder(root: string) {
-  const { directory, removed, main, backup, empty } = await folderEntries(root);
+  const { directory, removed, main, backup, draft, empty } = await folderEntries(root);
   if (removed && !removed.isFile()) throw new Error("Invalid removal marker");
   if (empty) return null;
-  return { directory, ...await identifyManifest(root), removed: Boolean(removed), files: stamps([main, backup]) };
+  const proof = { directory, removed: Boolean(removed), files: stamps([main, backup, draft]) };
+  if (!draft) return { ...proof, ...await identifyManifest(root), legacy: false };
+  const record = await readLegacyProjectSnapshot(root);
+  const owner: ManifestOwner | null = record && { id: record.id, name: record.name };
+  return { ...proof, legacy: true, owner, problem: owner ? null : "main-damaged" as const, contentHash: null };
 }
 type IdentifiedFolder = NonNullable<Awaited<ReturnType<typeof identifyFolder>>>;
 
@@ -145,7 +153,7 @@ export async function restoredWorkspaceSnapshot(settingsRoot: string, id: string
 
 /**
  * 只有用户亲手选回时才允许变更位置。库里还登记着的，原址父目录也读不到时不能把断开的盘当作已迁走，内容也得是确认过的那份。
- * 他已经把那一条移出库的，旧位置不再代表这个工程：只把凭据接到新位置，记着的内容指纹不动，和上次不同时打开会照常提示。
+ * 他已经把那一条移出库的，旧位置不再代表这个工程。这里仅迁移位置凭据，内容确认由「仅加入」在登记成功后交给同步检查。
  */
 async function relocation(snapshot: Snapshot, settingsRoot: string, id: string, rootPath: string) {
   const prior = (await nativeOrigins(settingsRoot)).confirmed(id);
@@ -350,6 +358,8 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
     if (renamed) return refuse("same-project", renamed);
     const origins = await nativeOrigins(deps.settingsRoot);
     const prior = origins.confirmed(id);
+    // 这台电脑已经见过它的新版清单，不能把遗留在根目录的旧稿当成当前版本。
+    if (chosen.legacy && prior && (!registered || samePath(registered.rootPath, selected))) return refuse("main-missing");
 
     const candidate = async (source: "native" | "folder", move?: WorkspaceRelocation, moving = false): Promise<RegistrationInspection> => {
       const clash = await sameProject(snapshot, chosen, owner);
@@ -357,7 +367,9 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
       const item: RecoveryItem = { id, name: owner.name, rootPath: selected, source, state: "add",
         // 只有库里还登记着的才是换位置；移出过的已经没有那一行，算加一个。
         ...(move && registered ? { previousRoot: registered.rootPath } : {}),
-        ...(prior && prior.contentHash !== chosen.contentHash ? { differs: true } : {}) };
+        ...(prior && chosen.contentHash && prior.contentHash !== chosen.contentHash ? { changedVersion: {
+          previous: { revision: prior.revision, contentHash: prior.contentHash }, selectedHash: chosen.contentHash,
+        } } : {}) };
       let used = false;
       return { status: "candidate", item, ...(moving ? { relocation: move } : {}), async commit(options) {
         if (used || options?.confirmed !== true || typeof options.isSafe !== "function") return blocked();
@@ -368,8 +380,31 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
           // 只复核所选的还是刚才那个。库里多出一条由登记表自己比出来；别的工程这时保存了、拔盘了，都不作废这一次。
           const verify = async () => isSafe() === true && isDeepStrictEqual(chosen, await identifyFolder(selected))
             && (!move || isDeepStrictEqual(move, await relocation(snapshot, deps.settingsRoot, id, selected))) && isSafe() === true;
+          // 未在库里的新加项：把同步基线（含换址和已确认的新版本）在写登记表之前一次性落完，避免两笔之间被后台查成「有新版本」。
+          const beforeRegister = !registered && prior && (move || item.changedVersion) ? async () => {
+            let revision = prior.revision;
+            let contentHash = prior.contentHash;
+            if (item.changedVersion) {
+              const check = await inspectWorkspaceSync(selected, id, { revision: prior.revision, contentHash: prior.contentHash });
+              if (check.status === "external-change" && check.observedRevision !== null
+                && check.contentHash === item.changedVersion.selectedHash && !check.syncConflictIds?.length) {
+                revision = check.observedRevision;
+                contentHash = check.contentHash;
+              } else if (!move) {
+                return true;
+              }
+            }
+            if (!await verify()) return false;
+            return await writeWorkspaceSyncBaselineAsync(
+              deps.settingsRoot,
+              id,
+              { rootPath: selected, revision, contentHash },
+              { relocated: { prior, ...(move ? { instance: move.instance } : {}) } },
+            );
+          } : undefined;
           const status = await snapshot.publish([{ id, name: owner.name, rootPath: selected,
-            origin: source === "native" ? { source, nativeRootPath: deps.defaultProjectsRoot } : { source } }], null, verify, isSafe, move);
+            origin: source === "native" ? { source, nativeRootPath: deps.defaultProjectsRoot } : { source } }],
+          null, verify, isSafe, registered ? move : undefined, beforeRegister);
           return status === "committed"
             ? { status, ids: [...snapshot.entries.map(row => row.id).filter(other => other !== id), id] } : { status };
         } catch { return { status: "unavailable" }; }

@@ -9,23 +9,28 @@ import { creationSnapshot, type WorkspaceCreation } from "./workspaceRegistryOri
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
 import {
-  openedInDirectory, openedRecord, readWorkspaceProjectAsync, readWorkspaceProjectSummary, verifiedOpenedInstance,
-  type WorkspaceProjectSummary, type WorkspaceReadRecord,
+  openedInDirectory,
+  readManifestByPath,
+  readWorkspaceProject,
+  readWorkspaceProjectAsync,
+  readWorkspaceProjectSummary,
+  type WorkspaceProjectSummary,
+  type WorkspaceReadRecord,
+  type WorkspaceRepositoryDeps,
 } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
-import crypto from "node:crypto";
 import path from "node:path";
+import crypto from "node:crypto";
 import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
-import { hasEverHadManifest, migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { hasEverHadManifest, legacyDraftInstance, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
   initializeWorkspaceAsync,
-  readWorkspaceManifest,
-  readWorkspaceManifestSnapshot,
   recoverWorkspaceManifest,
   recoveryProjectIdDiffers,
   withWorkspaceManifestStagedMutation,
@@ -39,31 +44,61 @@ import {
   findRecentWorkspace,
   findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
-  registeredProjectNames,
   listRecentWorkspacesAsync,
+  registeredProjectNames,
   readWorkspaceFolderProjectId,
   removeWorkspaceReference,
 } from "./workspaceRegistry";
 import {
   normalizeWorkspaceProjectRecord,
   workspaceProjectRecordSchema,
+  type RecentWorkspaceEntry,
   type WorkspaceOrigin,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
-import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { lstatIfPresent } from "../fileIdentity";
+import { sameRegistration } from "./workspaceRegistryOrigins";
 import {
   drainWorkspaceSyncBaselines, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
-  readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
+  readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
 } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 import type { WorkspaceProjectDiagnostic } from "../shared/contracts/projectDiagnostic";
 
-export type WorkspaceRepositoryDeps = {
-  settingsRoot: string;
-  defaultProjectsRoot: string;
+export {
+  readWorkspaceProject,
+  readWorkspaceProjectAsync,
+  type WorkspaceRepositoryDeps,
 };
+
+/**
+ * 项目库一次列举里，同时在飞的盘读个数上限（线程池默认 4 个线程，再多只是排队、还会和别的读盘抢）。
+ * @internal 只给测试用
+ */
+export const WORKSPACE_LIST_IO_CONCURRENCY = 6;
+
+/**
+ * 列出全部已登记项目的摘要（项目库的唯一读面，**异步**：清单快照、文件夹在不在都走线程池，
+ * 限并发读，列举期间主进程事件循环照常转——此前是同步一口气扫完，41 个项目约占主进程 340–480ms，
+ * 保存 / 生成事件 / 别的 IPC 全在后面排队）。
+ * 列卡只读快照。内嵌媒体和旧版示例图片留到打开项目时迁移。
+ */
+export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Promise<WorkspaceProjectSummary[]> {
+  backfillWorkspaceOrigins(deps.settingsRoot, deps.defaultProjectsRoot);
+  const limit = pLimit(WORKSPACE_LIST_IO_CONCURRENCY);
+  const entries = await listRecentWorkspacesAsync(deps.settingsRoot, limit);
+  const summaries = await Promise.all(
+    entries.map((entry) => limit(() => readWorkspaceProjectSummary(entry, deps.settingsRoot))),
+  );
+  // 读面只给事实、不做展示上的取舍：所有登记过的项目都在（V-plibrary2 r3，用户 2026-10-22 拍板 B）。
+  // 项目库页面、全部项目素材、MCP 项目列表、工作流来源名、走查都读这一份，都默认「列表 = 所有登记过的项目」；
+  // 曾在这里藏「零编辑空白草稿」，刚新建、还没保存的项目就从 MCP 与走查的列表里消失了。
+  // 列表也不删任何东西（N1：回收挂在列举上会和排队中的保存并发，删掉用户刚保存的草稿）。
+  return summaries;
+}
 
 function readValidProjectRecord(filePath: string, projectId: string): WorkspaceProjectRecordV2 | null {
   if (!fs.existsSync(filePath)) return null;
@@ -114,25 +149,10 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
   return normalizeWorkspaceProjectRecord({ ...recovered, lastKnownRootPath: diagnostic.rootPath });
 }
 
-export { readWorkspaceProjectAsync, type WorkspaceProjectSummary };
-
 function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   // 先按 id 找，再只探测目标目录。单项目读写不应同步等待库里其他盘，仍要求原 id 严格相等。
   const entry = findWorkspaceForEdit(deps.settingsRoot, projectId)?.entry;
   return entry?.id === projectId ? entry : null;
-}
-
-function readManifestOrMigrateLegacy(
-  rootPath: string,
-  registered?: { settingsRoot: string; projectId: string },
-): WorkspaceReadRecord | null {
-  // 同步查询没有发布授权。已有清单的媒体迁移只走异步打开的登记核验与提交。
-  const manifest = readWorkspaceManifestSnapshot(rootPath);
-  if (manifest) return manifest;
-  if (hasEverHadManifest(rootPath)) {
-    return readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false });
-  }
-  return migrateLegacyProjectFolder(rootPath, registered);
 }
 
 function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): WorkspaceOrigin {
@@ -232,59 +252,6 @@ export async function createWorkspaceProjectAsync(
     }
     return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && await nativeDirectoryInstanceAsync(rootPath));
   })());
-}
-
-/** 项目库一次列举里，同时在飞的盘读个数上限（线程池默认 4 个线程，再多只是排队、还会和别的读盘抢）。 */
-export const WORKSPACE_LIST_IO_CONCURRENCY = 6;
-
-/**
- * 列出全部已登记项目的摘要（项目库的唯一读面，**异步**：清单快照、文件夹在不在都走线程池，
- * 限并发读，列举期间主进程事件循环照常转——此前是同步一口气扫完，41 个项目约占主进程 340–480ms，
- * 保存 / 生成事件 / 别的 IPC 全在后面排队）。
- * 例外：快照读不出来（含内嵌 data URL 需要加锁瘦身、构建产物地址需要迁移）的那一个项目仍走加锁异步读，
- * 它是项目自己的一次性修复，不是每次列表的常态成本。
- */
-export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Promise<WorkspaceProjectSummary[]> {
-  backfillWorkspaceOrigins(deps.settingsRoot, deps.defaultProjectsRoot);
-  const limit = pLimit(WORKSPACE_LIST_IO_CONCURRENCY);
-  const entries = await listRecentWorkspacesAsync(deps.settingsRoot, limit);
-  const summaries = await Promise.all(
-    entries.map((entry) => limit(() => readWorkspaceProjectSummary(entry, deps.settingsRoot))),
-  );
-  // 读面只给事实、不做展示上的取舍：所有登记过的项目都在（V-plibrary2 r3，用户 2026-10-22 拍板 B）。
-  // 项目库页面、全部项目素材、MCP 项目列表、工作流来源名、走查都读这一份，都默认「列表 = 所有登记过的项目」；
-  // 曾在这里藏「零编辑空白草稿」，刚新建、还没保存的项目就从 MCP 与走查的列表里消失了。
-  // 列表也不删任何东西（N1：回收挂在列举上会和排队中的保存并发，删掉用户刚保存的草稿）。
-  return summaries;
-}
-
-export function readWorkspaceProject(
-  projectId: string,
-  deps: WorkspaceRepositoryDeps,
-): WorkspaceReadRecord | null {
-  const entry = findRecentEntry(projectId, deps);
-  if (!entry || entry.missing) {
-    return null;
-  }
-  let instance: string | undefined;
-  try {
-    readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
-  } catch (error) {
-    // 只有只读快照证实登记指向另一项目，才是查无此项。同号副本或身份不明都不能降级为缺失。
-    if (error instanceof WorkspaceFolderChangedError) {
-      const other = readWorkspaceManifestSnapshot(entry.rootPath);
-      if (other && other.id !== projectId) return null;
-    }
-    throw error;
-  }
-  instance ??= nativeDirectoryInstance(entry.rootPath);
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath, { settingsRoot: deps.settingsRoot, projectId });
-  if (!manifest || manifest.id !== projectId) {
-    return null;
-  }
-  const opened = verifiedOpenedInstance(instance, manifest.nativeDirectoryInstance);
-  const record = openedRecord(manifest, entry.rootPath);
-  return openedInDirectory(record, opened, opened && nativeDirectoryInstance(entry.rootPath));
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
@@ -430,6 +397,7 @@ function writeWorkspaceProject(
     const outcome = await withWorkspaceManifestStagedMutation<WorkspaceWriteResult | null>(
       rootPath, context => stageWorkspaceWrite(context, projectId, rootPath, command, resolvedProjectDirs.get(key)?.ticket), {}, {
         localizeEmbeddedMedia: kind === "content",
+        allowDamagedBackup: true,
         sync: {
           settingsRoot: deps.settingsRoot, rootPath, kind,
           expectedFingerprint: command.kind === "rename" ? command.undoOf?.fingerprint : undefined,
@@ -502,37 +470,61 @@ export async function deleteWorkspaceProject(
 ): Promise<{ id: string; deleted: boolean }> {
   backfillWorkspaceOrigins(deps.settingsRoot, deps.defaultProjectsRoot);
   const entry = findRecentWorkspace(deps.settingsRoot, projectId);
-  const dir = resolveWorkspaceProjectDir(projectId, deps); // 解析必须在解绑引用之前
-  const resolved = dir ? path.resolve(dir) : null;
+  const selected = resolveWorkspaceDirectory(projectId, deps); // 解析必须在解绑引用之前
+  const resolved = selected ? path.resolve(selected.rootPath) : null;
   const nativeRoot = entry?.source === "native" && entry.nativeRootPath ? path.resolve(entry.nativeRootPath) : null;
   const isNative = Boolean(resolved && nativeRoot && resolved !== nativeRoot && resolved.startsWith(`${nativeRoot}${path.sep}`));
-  if (!resolved || !isNative) {
+  if (!selected || !resolved || !isNative) {
     await removeWorkspaceReference(deps.settingsRoot, projectId, undefined, { observed: entry }); // 外部文件夹 / 解析不出：只解绑，不碰用户内容
     return { id: projectId, deleted: false };
   }
-  // Capturing recovery evidence yields to other opens and file replacements. Reuse the manifest
-  // identity already checked by resolveWorkspaceProjectDir before handing a path to the OS.
-  const selected = resolvedProjectDirs.get(resolvedProjectDirKey(projectId, deps))?.manifestStamp;
+  // Capturing recovery evidence yields to other opens and file replacements. Keep the exact
+  // identity that resolved the location, including a still-unmigrated root draft.
   const receipt = entry && entry.rootPath === resolved
     ? await nativeTrashReceipt(deps.settingsRoot, entry, deps.defaultProjectsRoot) : undefined;
-  const live = findRecentWorkspace(deps.settingsRoot, projectId);
-  if (!selected || selected !== manifestStamp(resolved) || !live || live.rootPath !== resolved
-    || live.source !== "native" || live.nativeRootPath !== entry?.nativeRootPath) {
-    throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project changed before trash; refresh and confirm again`),
-      { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
-  }
+  assertTrashSelection(selected, entry, projectId, deps);
   // 别的写者此刻正锁着这个项目（另一个 Nomi 窗口 / 另一台电脑经同步盘）：照常报「正被别处占用」，不删。
   // 这一步只拿来探「别处占用」，所以**只把 WorkspaceManifestLockBusyError 往外抛**：取锁 / 放锁碰到别的错（只读卷、没权限写
   // .nomi：EROFS / EACCES / EPERM…）不是占用，往外抛会绕过回收站那一步的分类，界面把真原因说成「可能有别的程序正占用它的
   // 文件夹」（V-library-trash 建议 1，真只读卷实测）。这里吞掉，让 moveToTrash 去试、去报真原因（进不了就抛，登记不摘、文件不动）。
   try {
-    releaseWorkspaceManifestLock(tryAcquireWorkspaceManifestLock(resolved));
+    // A root-only draft has no writer lock until .nomi exists. Do not create it merely to delete.
+    if (!selected.draftInstance || lstatIfPresent(workspaceNomiDir(resolved))) {
+      releaseWorkspaceManifestLock(tryAcquireWorkspaceManifestLock(resolved));
+    }
   } catch (error) {
     if (error instanceof WorkspaceManifestLockBusyError) throw error;
   }
+  assertTrashSelection(selected, entry, projectId, deps);
   await moveToTrash(resolved); // 失败就抛：登记不摘、文件不动
   await removeWorkspaceReference(deps.settingsRoot, projectId, receipt, { observed: entry, movedToTrash: true });
   return { id: projectId, deleted: true };
+}
+
+type WorkspaceDirectorySelection = { rootPath: string; manifestStamp: string | null; draftInstance?: never }
+  | { rootPath: string; manifestStamp?: never; draftInstance: string };
+
+function selectionStillMatches(selected: WorkspaceDirectorySelection, projectId: string, deps: WorkspaceRepositoryDeps): boolean {
+  const { rootPath, draftInstance } = selected;
+  if (!draftInstance) return !!selected.manifestStamp && selected.manifestStamp === manifestStamp(rootPath);
+  try {
+    const root = lstatIfPresent(rootPath);
+    const meta = lstatIfPresent(workspaceNomiDir(rootPath));
+    return Boolean(root?.isDirectory() && (!meta || meta.isDirectory())
+      && readWorkspaceSyncBaseline(deps.settingsRoot, projectId, rootPath, "registered") === null
+      && legacyDraftInstance(rootPath) === draftInstance);
+  } catch {
+    return false;
+  }
+}
+
+function assertTrashSelection(selected: WorkspaceDirectorySelection, observed: RecentWorkspaceEntry | null, projectId: string, deps: WorkspaceRepositoryDeps) {
+  const live = findRecentWorkspace(deps.settingsRoot, projectId);
+  if (!live || live.rootPath !== path.resolve(selected.rootPath) || live.source !== "native"
+    || !sameRegistration(live, observed) || !selectionStillMatches(selected, projectId, deps)) {
+    throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project changed before trash; refresh and confirm again`),
+      { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
+  }
 }
 
 /**
@@ -584,7 +576,7 @@ export function resolvedWorkspaceProjectName(binding: ProjectBinding, deps: Pick
   return label && sameProjectAgentBinding(label, binding) ? label.name.trim() || null : null;
 }
 
-export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRepositoryDeps): string | null {
+function resolveWorkspaceDirectory(projectId: string, deps: WorkspaceRepositoryDeps): WorkspaceDirectorySelection | null {
   const key = resolvedProjectDirKey(projectId, deps);
   const entry = findRecentEntry(projectId, deps);
   if (!entry || entry.missing) {
@@ -593,14 +585,24 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
   }
   const stamp = manifestStamp(entry.rootPath);
   const known = resolvedProjectDirs.get(key);
-  if (known && stamp && known.manifestStamp === stamp) return entry.rootPath;
+  if (known && stamp && known.manifestStamp === stamp) return { rootPath: entry.rootPath, manifestStamp: stamp };
   projectDirManifestReads += 1;
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath, { settingsRoot: deps.settingsRoot, projectId });
+  // 查位置不升级旧稿。真正打开时才迁移；查到的旧稿只能是登记里没有新版凭据的那份。
+  if (!hasEverHadManifest(entry.rootPath)) {
+    if (readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered") !== null) return null;
+    const draft = readLegacyProjectSnapshotSync(entry.rootPath, projectId);
+    return draft ? { rootPath: entry.rootPath, draftInstance: draft.nativeDirectoryInstance } : null;
+  }
+  const manifest = readManifestByPath(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
     resolvedProjectDirs.delete(key);
     return null;
   }
-  // 旧格式迁移会新写项目文件：迁移前没有凭据，这一次不记，下一次按迁移后的文件认一次再记。
+  // 只记住读前读后的同一份清单凭据。
   rememberResolvedProjectDir(key, entry.rootPath, stamp, manifest);
-  return entry.rootPath;
+  return { rootPath: entry.rootPath, manifestStamp: resolvedProjectDirs.get(key)?.manifestStamp ?? null };
+}
+
+export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRepositoryDeps): string | null {
+  return resolveWorkspaceDirectory(projectId, deps)?.rootPath ?? null;
 }

@@ -324,6 +324,30 @@ describe("删项目进系统回收站", () => {
     expect(fs.existsSync(path.join(legacyRoot, "project.json"))).toBe(true);
   });
 
+  it("已登记但未打开的旧稿直接回收，目录和源稿字节原样保留", async () => {
+    const root = path.join(projectsRoot, "Registered Legacy");
+    const id = "registered-legacy-trash-id";
+    const draft = JSON.stringify({ id, name: "Legacy", version: 1, revision: 2, payload: { scene: "cut" } });
+    fs.mkdirSync(root);
+    fs.writeFileSync(path.join(root, "project.json"), draft);
+    expect((await listProjects()).some(card => card.id === id)).toBe(true);
+
+    trash.failWith = new Error("Operation was aborted");
+    const error = await deleteProject(id, "delete-files").then(() => null, (caught: unknown) => caught);
+    expect(projectTrashFailureReason(error)).toBe("no-trash");
+    expect(fs.readdirSync(root)).toEqual(["project.json"]);
+    expect(fs.readFileSync(path.join(root, "project.json"), "utf8")).toBe(draft);
+    expect(findRecentWorkspace(settingsRoot, id)?.rootPath).toBe(root);
+
+    trash.failWith = null;
+    await expect(deleteProject(id, "delete-files")).resolves.toEqual({ id, deleted: true });
+    const [binned] = fs.readdirSync(trash.dir);
+    const recovered = path.join(trash.dir, binned);
+    expect(fs.readdirSync(recovered)).toEqual(["project.json"]);
+    expect(fs.readFileSync(path.join(recovered, "project.json"), "utf8")).toBe(draft);
+    expect(findRecentWorkspace(settingsRoot, id)).toBeNull();
+  });
+
   it("确认「只移除」：不进回收站、不删，只从项目库移除", async () => {
     const { project, root } = nativeProjectWithAsset("只移除");
     await expect(deleteProject(project.id, "unbind")).resolves.toEqual({ id: project.id, deleted: false });

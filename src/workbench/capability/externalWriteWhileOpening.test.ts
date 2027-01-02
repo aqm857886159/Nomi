@@ -389,8 +389,8 @@ describe('first opening a project without a UUID', () => {
 
   type OldProject = Awaited<ReturnType<typeof registeredOldProject>>
 
-  /** 沿 workspaceSyncConflict.test 的 beforeStage，在写正本临时文件前读取已经落盘的预记。 */
-  async function listMediaProject(project: OldProject, replaceBeforePublish?: () => void) {
+  /** 沿 workspaceSyncConflict.test 的 beforeStage，在写正本临时文件前读取已经落盘的预记。列库零写盘，媒体迁移只在首次打开时发布。 */
+  async function migrateMediaOnOpen(project: OldProject, replaceBeforePublish?: () => void) {
     const { id, revision, rootPath, file, registered, hash } = project
     const a = project.confirmed(1)
     const canonical = fs.realpathSync(file)
@@ -406,8 +406,11 @@ describe('first opening a project without a UUID', () => {
     }) as typeof fs.open)
     try {
       const card = (await listProjects()).find(item => item.id === id)
-      expect(card).toMatchObject({ id, rootPath, missing: false })
-      if (!replaceBeforePublish) expect(card).toMatchObject({ revision, nativeDirectoryInstance: expect.any(String) })
+      expect(card).toMatchObject({ id, rootPath, missing: false, revision })
+      expect(observations).toHaveLength(0)
+      expect(hash()).toBe(a.contentHash)
+      const opened = await readProjectForOpening(id).catch(() => null)
+      if (!replaceBeforePublish) expect(opened).toMatchObject({ id, revision, nativeDirectoryInstance: expect.any(String) })
     } finally {
       observer.mockRestore()
     }
@@ -426,7 +429,7 @@ describe('first opening a project without a UUID', () => {
     const { id, name, rootPath, revision, read, old, backup, confirmed } = project
     let listed: WorkspaceSyncBaseline | undefined
     if (fromLibrary) {
-      const staged = await listMediaProject(project)
+      const staged = await migrateMediaOnOpen(project)
       listed = confirmed(1)
       expect(listed.contentHash).toBe(staged)
       expect(read()).not.toHaveProperty('immutableProjectUuid')
@@ -580,7 +583,7 @@ describe('first opening a project without a UUID', () => {
       delivered = true
     }
     if (when === 'during publication') {
-      await listMediaProject(project, deliver)
+      await migrateMediaOnOpen(project, deliver)
     } else {
       deliver()
       expect((await listProjects()).find(card => card.id === id)).toMatchObject({ id, revision: 1, rootPath, missing: false })

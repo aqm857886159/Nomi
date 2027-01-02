@@ -19,13 +19,27 @@ function makeRoot(): string {
 }
 
 function writeManifest(root: string, payload: unknown): void {
-  fs.writeFileSync(workspaceProjectFile(root), JSON.stringify({ id: "project-1", version: 2, revision: 2, payload }), "utf8");
+  fs.writeFileSync(workspaceProjectFile(root), JSON.stringify({ id: "project-1", name: "Film", version: 2, createdAt: 1, updatedAt: 2, revision: 2, payload }), "utf8");
 }
 
 describe("workspace sync inspection", () => {
   it("reports a missing manifest as corrupt-manifest", async () => {
     const root = makeRoot();
     expect((await inspectWorkspaceSync(root, "project-1")).status).toBe("corrupt-manifest");
+  });
+
+  it.each([false, true])("distinguishes missing and damaged project.json without adopting either (backup: %s)", async (backupExists) => {
+    const root = makeRoot();
+    if (backupExists) {
+      writeManifest(root, {});
+      fs.renameSync(workspaceProjectFile(root), workspaceProjectBackupFile(root));
+    }
+    const unreadable = { status: "corrupt-manifest", backupExists, observedRevision: null, contentHash: null };
+    expect.soft(await inspectWorkspaceSync(root, "project-1")).toMatchObject({ ...unreadable, manifestProblem: "main-missing" });
+    for (const bytes of ["{", JSON.stringify({ id: "project-1", version: 2, revision: 2 })]) {
+      fs.writeFileSync(workspaceProjectFile(root), bytes);
+      expect.soft(await inspectWorkspaceSync(root, "project-1")).toMatchObject({ ...unreadable, manifestProblem: "main-damaged" });
+    }
   });
 
   it("counts local assets and reports missing references", async () => {
