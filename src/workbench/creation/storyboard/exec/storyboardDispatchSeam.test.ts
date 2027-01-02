@@ -20,7 +20,10 @@ import { generationFailureActions } from '../../../observability/generationFailu
 import { offersPaidRerun } from '../../../../../electron/shared/generationFailureCopy'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { PRICED_SHOT } from './storyboardLandingTestUtils'
+import { PRICED_SHOT, pricedCatalog } from './storyboardLandingTestUtils'
+import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
+import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import i18n from '../../../../i18n'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn(), defaultImage: { modelKey: 'gpt-image-2', modelVendor: 'apimart' } as { modelKey: string; modelVendor: string } }))
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
@@ -35,19 +38,27 @@ vi.mock('../../../library/localProjectStore', () => ({
 vi.mock('../../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.unknown, consentCanvasShots: calls.consent, withdrawCanvasShots: calls.withdraw, releaseCanvasShotRun: calls.release }))
 vi.mock('../../../generationCanvas/runner/generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 vi.mock('../../../generationCanvas/runner/nodeModelHealth', () => ({ recordNodeModelFailure: vi.fn(), recordNodeModelSuccess: vi.fn() }))
-vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: vi.fn(async () => []) }))
+vi.mock('../../../../config/useModelOptions', async original => ({ ...await original<typeof import('../../../../config/useModelOptions')>(), preloadModelOptions: vi.fn(async () => []) }))
 vi.mock('../../../../ui/notificationPolicy', async original => ({ ...await original<typeof import('../../../../ui/notificationPolicy')>(), notify: calls.notify }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
   resolveStoryboardImageDefault: async () => calls.defaultImage, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => (await import('./storyboardLandingTestUtils')).pricedCatalog()),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
-    const { landedMeta } = await import('./storyboardLandingTestUtils')
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[]; edges?: { sourceClientId: string; targetClientId: string; mode?: string }[] }, gesture?: CanvasGestureContext) => {
+    const index = buildModelEntryIndex([
+      ...pricedCatalog(),
+      ...buildAgentModelEntries([{ value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor: 'apimart', modelKey: 'doubao-seedance-2.0', kind: 'video' }]),
+    ])
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: (node.kind ?? 'image') as GenerationCanvasNode['kind'], prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: (node.kind ?? 'image') as GenerationCanvasNode['kind'], prompt: node.prompt ?? 'fixture', meta: plannedNodeMetaOf(node as Parameters<typeof plannedNodeMetaOf>[0], index) }).id
+      }
+      for (const edge of args.edges ?? []) {
+        const sourceId = clientIdToNodeId[edge.sourceClientId] ?? edge.sourceClientId
+        const targetId = clientIdToNodeId[edge.targetClientId] ?? edge.targetClientId
+        useGenerationCanvasStore.getState().connectNodes(sourceId, targetId, (edge.mode ?? 'reference') as never)
       }
       return { clientIdToNodeId }
     }
@@ -376,6 +387,133 @@ describe('点过头以后变了', () => {
     cards[0](answer); await batch; await quiet()
     expect(sends('shot-1')).toBe(sent)
     expect(calls.consent).toHaveBeenCalledTimes(1 + sent)
+  })
+})
+
+describe('首帧先出、视频后出期间改第 3 镜', () => {
+  const keyframeVideoPlan = (): StoryboardPlan => {
+    vi.mocked(listAvailableModelsForAgent).mockResolvedValue([
+      ...pricedCatalog(),
+      ...buildAgentModelEntries([{ value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor: 'apimart', modelKey: 'doubao-seedance-2.0', kind: 'video' }]),
+    ])
+    return {
+      title: 'KeyframeVideo',
+      anchors: [],
+      shots: [1, 2, 3].map(index => ({
+        index,
+        shotId: `shot-${index}`,
+        shotKind: 'video' as const,
+        durationSec: 5,
+        anchorIds: [],
+        prompt: `Video shot ${index}`,
+        modelKey: 'doubao-seedance-2.0',
+        modelVendor: 'apimart',
+        frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: `Opening frame ${index}` } }],
+      })),
+    }
+  }
+  const holdKeyframes = () => {
+    const hold = deferred()
+    calls.execute.mockImplementation(async (node: GenerationCanvasNode) => {
+      if (node.meta?.storyboardKeyframe) await hold.promise
+      return [{
+        id: `res-${node.id}`,
+        type: node.kind === 'video' ? 'video' : 'image',
+        url: node.kind === 'video' ? `https://fixture.invalid/${node.id}.mp4` : `https://fixture.invalid/${node.id}.png`,
+        createdAt: 1,
+      }] as const
+    })
+    return () => hold.resolve()
+  }
+  const editShot3 = (mutate: (shot: StoryboardPlan['shots'][number]) => StoryboardPlan['shots'][number]) => {
+    const latest = readCurrentPlan()
+    useWorkbenchStore.getState().setStoryboardPlan({
+      ...latest,
+      shots: latest.shots.map(shot => (shot.shotId === 'shot-3' ? mutate(shot) : shot)),
+    }, 'doc', 'design')
+  }
+
+  it.each([
+    ['改词', () => editShot3(shot => ({ ...shot, prompt: 'Video shot 3 rewritten' }))],
+    ['换型号', () => editShot3(shot => ({ ...shot, modelKey: 'viduq3', durationSec: 8 }))],
+    ['换首帧', () => editShot3(shot => ({ ...shot, frames: [{ id: 'frame-1', source: { kind: 'asset', binding: { url: 'https://fixture.invalid/new-opening.png' } } }] }))],
+  ] as const)('首帧在出、视频还没发时第 3 镜%s：第 3 镜视频离开本批不发不报错不弹窗，行回生成，其余两镜照走', async (_label, mutate) => {
+    const current = keyframeVideoPlan(); seed(current)
+    const release = holdKeyframes()
+    const batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(3))
+    mutate()
+    release(); await batch; await quiet()
+    const shot3 = nodeOfShot('shot-3')
+    const row3 = rowsOf(readCurrentPlan()).find(row => row.shot.shotId === 'shot-3')!
+    expect(confirmCards).toHaveLength(1)
+    expect([sends('shot-1'), sends('shot-2'), sends('shot-3')]).toEqual([1, 1, 0])
+    expect(shot3.status).toBe('idle')
+    expect(shot3.error).toBeFalsy()
+    expect(shot3.runs ?? []).toHaveLength(0)
+    expect(row3.exec.status).toBe('ready')
+    expect(notified().filter(n => n.type === 'error' || n.type === 'warning')).toEqual([])
+    expect(failures).toEqual([])
+  })
+
+  it('首帧在出时第 3 镜改了又改回原样：算没改，三镜视频照发、不弹窗', async () => {
+    const current = keyframeVideoPlan(); seed(current)
+    const release = holdKeyframes()
+    const batch = editor(current).runBatch()
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(3))
+    const original = readCurrentPlan()
+    editShot3(shot => ({ ...shot, prompt: 'Temp rewrite', durationSec: 8 }))
+    useWorkbenchStore.getState().setStoryboardPlan(original, 'doc', 'design')
+    release(); await batch; await quiet()
+    expect(confirmCards).toHaveLength(1)
+    expect([sends('shot-1'), sends('shot-2'), sends('shot-3')]).toEqual([1, 1, 1])
+    expect(nodeOfShot('shot-3').status).toBe('success')
+  })
+
+  it('助手起的那批在首帧出图期间改第 3 镜：第 3 镜离开本批不发不报错，提示第 3 镜改过没发', async () => {
+    const current = keyframeVideoPlan(); seed(current)
+    const release = holdKeyframes()
+    const guard = createStoryboardActionGuard({
+      plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!),
+      readPlan: async () => readCurrentPlan(),
+      editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null,
+    })
+    const batch = runStoryboardBatch(
+      { initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: ids => guard.assertCurrent(ids), assertAuthorCurrent: guard.assertAuthorCurrent },
+      rowsOf(current),
+    )
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(3))
+    editShot3(shot => ({ ...shot, prompt: 'Agent batch shot 3 edited' }))
+    release(); await batch; await quiet()
+    expect([sends('shot-1'), sends('shot-2'), sends('shot-3')]).toEqual([1, 1, 0])
+    expect(nodeOfShot('shot-3').status).toBe('idle')
+    expect(notified().filter(n => n.type === 'error' || n.type === 'warning')).toEqual([])
+    expect(notified().some(n => n.message === i18n.t('storyboardEditor.batch.editedLeftBatch', { shots: '3', count: 1 }))).toBe(true)
+  })
+
+  it('助手起的那批里第 2 镜被删掉：不发第 2 镜，也不说成「第 2 镜改过，没发」', async () => {
+    const current = priced(); seed(current)
+    const release = holdAnchors()
+    const guard = createStoryboardActionGuard({
+      plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!),
+      readPlan: async () => readCurrentPlan(),
+      editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null,
+    })
+    const leftOut: string[] = []
+    const batch = runStoryboardBatch(
+      { initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: ids => guard.assertCurrent(ids), assertAuthorCurrent: guard.assertAuthorCurrent },
+      rowsOf(current),
+      undefined,
+      undefined,
+      ids => leftOut.push(...ids),
+    )
+    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+    const latest = readCurrentPlan()
+    useWorkbenchStore.getState().setStoryboardPlan({ ...latest, shots: latest.shots.filter(shot => shot.shotId !== 'shot-2') }, 'doc', 'design')
+    release(); await batch; await quiet()
+    expect([sends('shot-1'), sends('shot-2')]).toEqual([1, 0])
+    expect(leftOut).toEqual([])
+    expect(notified().some(n => n.reason === 'shot-edited-left-batch')).toBe(false)
   })
 })
 

@@ -123,6 +123,10 @@ export type RunGenerationNodeOptions = GenerationRunInputOptions & {
 class QueueGateStoppedError extends Error {}
 
 // target 必填：运行属于哪个项目在提交那一刻就定死。
+function isEditedBeforeDispatch(rawMessage: string): boolean {
+  return !requiresGenerationRequote(rawMessage) && (rawMessage === 'storyboard_content_conflict' || rawMessage === 'generation_input_changed')
+}
+
 export async function runGenerationNode(
   nodeId: string,
   options: RunGenerationNodeOptions,
@@ -324,6 +328,13 @@ export async function runGenerationNode(
       }
       throw error
     }
+    if (isEditedBeforeDispatch(rawMessage)) {
+      // D-0102：点头后、发出前这一镜被用户改过 → 退出本批，收回出价，节点干净回原态（不标错、不留失败记录）。
+      if (options.ledger === 'run') withdrawCanvasShots({ projectId: target.projectId, runRecordIds: [run.id], by: 'stopped' })
+      await own.neverSent()
+      queue.markSettled(batchId, id, 'cancelled', { countsTowardBrake: false })
+      throw error
+    }
     const kind = classifyGenerationError(rawMessage).kind
     if (kind !== 'local-refusal' && isRunTargetLoaded(target)) recordNodeModelFailure(run.attempt)
     // Store the RAW message (describeOpaqueFailure only fills in when there is none): NodeErrorReport
@@ -458,6 +469,10 @@ export async function runGenerationNodesBatch(
         if (isOpenGenerationRefusal(normalizedError.message)) {
           const confirmation = requiresResendConfirmation(normalizedError)
           skipped.push({ nodeId, because: confirmation ? 'confirmation-required' : 'already-running' })
+          continue
+        }
+        if (isEditedBeforeDispatch(normalizedError.message)) {
+          skipped.push({ nodeId, because: 'changed' })
           continue
         }
         if (isLocalTaskCancelledError(error)) skipped.push({ nodeId, because: error.textKept ? 'text-kept' : 'stopped' })

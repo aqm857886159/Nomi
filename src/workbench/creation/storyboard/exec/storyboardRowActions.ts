@@ -50,7 +50,7 @@ import {
   type PreparedShotRow,
 } from './storyboardRowDrafts'
 import {
-  cardsBeforeShots, cardsLinkedAbove, firstFrameMatchesApproved, linkedStillFree, reportEditedLeftBatch,
+  cardsBeforeShots, cardsLinkedAbove, editedShotsForNodes, firstFrameMatchesApproved, linkedStillFree, reportEditedLeftBatch,
   shotEditedByUser, snapshotBatchCanvas, storyboardNodeRunUnclaimed, type LandedAnchor,
 } from './storyboardBatchSelection'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
@@ -468,11 +468,7 @@ async function runConfirmedShots(
     ctx.targetCurrent?.(stableShotId(row.shot)) !== false &&
     storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot)))
   const keptRows: StoryboardRowRuntime[] = []
-  const editedLeftBatch: PlanShot[] = landing?.placementOnly
-    ? []
-    : confirmed.rows
-      .filter(orig => !currentRows.some(row => stableShotId(row.shot) === stableShotId(orig.shot)))
-      .map(orig => orig.shot)
+  const editedLeftBatch: PlanShot[] = []
   // 连着的卡和镜头同一批：先后由共用主人排，哪张没出成，等着它的镜头也不发。
   const linked = linkedStillFree(confirmed)
   const runIds: string[] = linked.map(card => card.nodeId)
@@ -576,5 +572,9 @@ async function runConfirmedShots(
   // 第一张卡上人已经勾过这几行（已出图的也可能被他勾上重跑）：按人勾的算（shot-row 意图：有结果的也进），不再按「默认进不进批」筛一遍。
   const plan = planCanvasGenerationScope('shot-row', runIds, { nodes, edges })
   // 每一镜现在要发的还是整批卡上报过的那一份，就不再弹；换了模型、清晰度、参考，照现在的价再弹一张能勾选的。
-  return confirmAndRunPlan(plan, { ...storyboardBatchGuards(ctx), filterBeforeEnqueue, shown, itemized: { rows: groupGenerateRows(plan) }, ...(onConsented ? { onConsented } : {}) })
+  const onEditedSkipped = async (nodeIds: readonly string[]) => {
+    const livePlan = ctx.actionGuard ? await ctx.actionGuard.readPlan().catch(() => undefined) : ctx.plan
+    reportEditedLeftBatch(ctx.designId, editedShotsForNodes(ctx.designId, livePlan, keptRows, nodeIds), confirmationGuards(ctx).initiator, onLeftOut)
+  }
+  return confirmAndRunPlan(plan, { ...storyboardBatchGuards(ctx), filterBeforeEnqueue, shown, itemized: { rows: groupGenerateRows(plan) }, onEditedSkipped, ...(onConsented ? { onConsented } : {}) })
 }

@@ -10,6 +10,7 @@ import { fittedOptionsHeight } from './anchoredPopoverPlacement'
 import { NomiIdentityIcon, type NomiIdentityIconSource } from './NomiIdentityIcon'
 import { ICON_TIERS } from './iconTiers'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
+import { isImeComposing } from './textEntry'
 
 /**
  * NomiSelect —— 设计系统的「选择面板」组件（27 个文件在用，是本仓选择器的主力）。
@@ -546,7 +547,7 @@ export function NomiSelect({
       </Combobox.Target>
 
       <Combobox.Dropdown ref={dropdownRef} data-nomi-select-dropdown className="nokey" onKeyDown={inlineRows ? event => {
-        if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+        if (event.key === 'Escape' && !isImeComposing(event)) {
           event.stopPropagation()
           combobox.closeDropdown()
         }

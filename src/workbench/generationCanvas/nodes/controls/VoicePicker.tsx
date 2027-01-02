@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { tabbable } from 'tabbable'
 import { DesignTextInput, NomiSelect, WorkbenchIconButton } from '../../../../design'
 import { NOMI_SELECT_WHOLE_ROWS } from '../../../../design/NomiSelect'
+import { isImeComposing, textEntryKey } from '../../../../design/textEntry'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import type { DynamicParameterControl } from './parameterControlModel'
 import type { ParameterNotice } from './ParameterControlBody'
@@ -48,11 +49,15 @@ function CustomVoice({ control, initial, focusRequest, canClear, onCommit, close
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={() => setComposing(false)}
         onKeyDown={ev => {
-          if (ev.key !== 'Enter' && ev.key !== 'Escape') return
+          const action = textEntryKey(ev)
+          if (!action) {
+            if (isImeComposing(ev) || composing) ev.stopPropagation()
+            return
+          }
           ev.stopPropagation()
-          if (ev.nativeEvent.isComposing || ev.nativeEvent.keyCode === 229 || composing) return
+          if (composing) return
           ev.preventDefault()
-          if (ev.key === 'Enter') apply()
+          if (action === 'submit') apply()
           else close()
         }}
       />

@@ -29,6 +29,8 @@ export type BatchPlanOptions = GenerationConfirmationGuards & {
   filterBeforeEnqueue?: (nodeIds: string[]) => string[]
   concurrency?: number
   onConsented?: (runIds: string[]) => void
+  /** 点头后、后续波次发出前被用户改过而离开本批的节点 id（由调用方按需给助手发「第 N 镜改过，没发」）。 */
+  onEditedSkipped?: (nodeIds: readonly string[]) => void | Promise<void>
   /** 前一张卡上他看过价的那几份（分镜整批、任务中心「全部重试」）：现在要发的每一份都还是它，就不再弹第二张。 */
   shown?: ShownQuotes
   /** 前一张卡上已经写明发不出去、没算在里面的那几个：不因为它们再弹一张，也不替他发。 */
@@ -350,6 +352,7 @@ async function runWithPrices(
     priceCardShown,
     unsendable,
     concurrency: options.concurrency,
+    onEditedSkipped: options.onEditedSkipped,
   })
   return 'started'
 }
@@ -381,6 +384,7 @@ export async function runPlanWithToasts(
     priceCardShown?: boolean
     unsendable?: ReadonlyMap<string, Error>
     concurrency?: number
+    onEditedSkipped?: (nodeIds: readonly string[]) => void | Promise<void>
     project: ProjectExecutionContext
   },
 ): Promise<void> {
@@ -408,6 +412,8 @@ export async function runPlanWithToasts(
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
     })
     const okCount = result.successes.length
+    const changedIds = result.skipped.filter(entry => entry.because === 'changed').map(entry => entry.nodeId)
+    if (changedIds.length) await options.onEditedSkipped?.(changedIds)
     const refused = result.failures.filter(failure => requiresResendConfirmation(failure.error))
     const failures = result.failures.filter(failure => !refused.includes(failure) && classifyGenerationError(failure.error.message).kind !== 'local-refusal')
     const skippedOf = (because: (typeof result.skipped)[number]['because']) => result.skipped.filter(entry => entry.because === because).length

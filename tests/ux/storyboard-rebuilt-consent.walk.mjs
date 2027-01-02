@@ -21,6 +21,7 @@ const cases = [
   { name: 'changed', old: FIXTURE_APIMART_MODEL, next: 'gemini-nano-banana-2.1-ext', known: true },
   { name: 'unknown-changed', old: FIXTURE_APIMART_MODEL, next: 'gemini-nano-banana-2.1-ext', known: false },
   { name: 'unknown-same', old: FIXTURE_APIMART_MODEL, next: FIXTURE_APIMART_MODEL, known: false },
+  { name: 'keyframe-edit', old: FIXTURE_APIMART_MODEL, next: FIXTURE_APIMART_MODEL, known: true, keyframeEdit: true },
 ]
 const selected = process.env.NOMI_CONSENT_CASE
 if (selected && !cases.some(item => item.name === selected)) throw new Error(`unknown scenario: ${selected}`)
@@ -43,13 +44,22 @@ async function runScenario(scenario) {
   const record = (step, value) => { report.checkpoints.push({ step, value }); console.log(scenario.name, step, JSON.stringify(value)) }
   const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: fixtureSettings, userDataDir, appName: 'nomi', generationProvider: 'apimart' })
   let app, win
-  const plan = {
-    title: 'Consent proof', anchors: [{ id: 'actor', name: 'Actor', kind: 'character', carrier: 'visual', description: 'Reference proof actor', modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR }],
-    shots: [
-      { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks, Consent proof shot one', modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR },
-      { index: 2, shotId: 'shot-2', shotKind: 'image', durationSec: 2, anchorIds: [], prompt: PROMPT },
-    ],
-  }
+  const plan = scenario.keyframeEdit
+    ? {
+        title: 'Keyframe edit proof',
+        anchors: [],
+        shots: [
+          { index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: 'Keyframe edit shot one keeps running', modelKey: 'doubao-seedance-2.0', modelVendor: FIXTURE_APIMART_VENDOR, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: 'Opening frame one' } }] },
+          { index: 2, shotId: 'shot-2', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: PROMPT, modelKey: 'doubao-seedance-2.0', modelVendor: FIXTURE_APIMART_VENDOR, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: 'Opening frame two' } }] },
+        ],
+      }
+    : {
+        title: 'Consent proof', anchors: [{ id: 'actor', name: 'Actor', kind: 'character', carrier: 'visual', description: 'Reference proof actor', modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR }],
+        shots: [
+          { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks, Consent proof shot one', modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR },
+          { index: 2, shotId: 'shot-2', shotKind: 'image', durationSec: 2, anchorIds: [], prompt: PROMPT },
+        ],
+      }
   const old = {
     id: OLD_NODE, kind: 'image', title: 'Old shot two', prompt: PROMPT, position: { x: 300, y: 100 }, status: 'error', error: 'HTTP 429',
     runs: [{ id: 'old-run', status: 'error', startedAt: 1, completedAt: 1, attempt: { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: scenario.old } }],
@@ -60,7 +70,7 @@ async function runScenario(scenario) {
     payload: {
       workbenchDocuments: [{ id: 'doc-1', version: 1, title: 'Consent proof', updatedAt: 1, contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [] }] } }],
       activeDocumentId: 'doc-1', timeline: null,
-      generationCanvas: { nodes: [old], edges: [], selectedNodeIds: [], groups: [] },
+      generationCanvas: { nodes: scenario.keyframeEdit ? [] : [old], edges: [], selectedNodeIds: [], groups: [] },
       storyboardDesignsByDocumentId: { 'doc-1': [{ id: DESIGN, documentId: 'doc-1', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] },
     },
   }
@@ -121,6 +131,44 @@ async function runScenario(scenario) {
     await snap('01-first-approval')
     fixture.holdTasks(true)
     await clickOrFail(card.locator('[data-spend-confirm-action="confirm"]'), '批准第一张卡')
+    if (scenario.keyframeEdit) {
+      // 首帧波先出：等两张首帧都发出去，视频还没发；此时在分镜表直接改第 2 镜视频的词。
+      await expect.poll(() => fixture.images.length, { timeout, message: '两镜首帧均已发到本机供应商' }).toBe(2)
+      expect(fixture.videos, '首帧未完前视频不该发').toHaveLength(0)
+      const row2 = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="2"]')
+      await expect(row2).toBeVisible({ timeout })
+      const editorBox = row2.locator('[data-prompt-box="true"] [contenteditable="true"]')
+      await editorBox.click()
+      await win.keyboard.type(' edited while keyframe running')
+      await expect.poll(
+        async () => (await readProject(win, PROJECT)).payload.storyboardDesignsByDocumentId['doc-1'][0].plan.shots[1].prompt,
+        { timeout, message: '第 2 镜改过的词落入方案' },
+      ).toContain('edited while keyframe running')
+      await snap('02-shot2-edited')
+      fixture.releaseVideos()
+      fixture.holdTasks(false)
+      await expect.poll(() => fixture.videos.length, { timeout, message: '未改动的第 1 镜视频照常发出' }).toBe(1)
+      expect(String(fixture.videos[0].body?.prompt ?? '')).toContain('Keyframe edit shot one keeps running')
+      await expect.poll(
+        async () => (await nodes()).find(node => node.meta?.shotId === 'shot-1' && !node.meta?.storyboardKeyframe)?.status,
+        { timeout, message: '第 1 镜视频真实出片落地' },
+      ).toBe('success')
+      expect(await card.isVisible(), '改过退出本批不再弹窗').toBe(false)
+      expect(fixture.videos.filter(row => String(row.body?.prompt ?? '').includes(PROMPT)), '改过的第 2 镜视频一笔都不能发').toHaveLength(0)
+      await expect.poll(
+        async () => (await nodes()).find(node => node.meta?.shotId === 'shot-2' && !node.meta?.storyboardKeyframe)?.status,
+        { timeout, message: '第 2 镜节点干净回 idle，不标错' },
+      ).toBe('idle')
+      const shot2Node = (await nodes()).find(node => node.meta?.shotId === 'shot-2' && !node.meta?.storyboardKeyframe)
+      expect(shot2Node?.error).toBeFalsy()
+      expect(shot2Node?.runs ?? []).toHaveLength(0)
+      const send2 = row2.getByRole('button', { name: uiTextWith(locale, 'storyboardEditor.frame.generateAria', { index: 2 }) })
+      await expect(send2).toBeEnabled({ timeout })
+      record('after-keyframe-edit', { videos: fixture.videos.map(row => row.body), shot2Status: shot2Node?.status, row2: await row2.innerText() })
+      await snap('03-keyframe-edit-left-batch')
+      report.passed = true
+      return
+    }
     await expect.poll(() => fixture.images.length, { timeout, message: '参考卡已真发到本机供应商' }).toBe(1)
     expect(shotPosts()).toHaveLength(0)
     record('anchor-post', fixture.images[0].body)
@@ -186,6 +234,7 @@ async function runScenario(scenario) {
     fixture.holdTasks(false)
     if (app) await app.close().catch(() => {})
     report.posts = fixture.images.map(row => row.body)
+    report.videoPosts = fixture.videos.map(row => row.body)
     fs.writeFileSync(path.join(evidence, 'report.json'), JSON.stringify(report, null, 2))
     await fixture.close()
     if (fs.existsSync(log)) {

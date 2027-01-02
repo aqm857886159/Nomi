@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { DesignNumberInput, DesignSlider, NomiSegmented } from '../../../../design'
+import { textEntryKey } from '../../../../design/textEntry'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { displayedAmount, fitsRange, rawRangeValue, type ParameterRange } from './parameterPresentation'
 import { isCompleteNumericDraft } from './numericDraft'
@@ -86,11 +87,11 @@ export function ParameterRangeInput({ name, label, detail, range, value, onCommi
           }}
           onChange={setDraft}
           onKeyDown={event => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key !== 'Escape' && event.key !== 'Enter') return
+            const action = textEntryKey(event)
+            if (!action) return
             event.stopPropagation()
             event.preventDefault()
-            cancelled.current = event.key === 'Escape'
+            cancelled.current = action === 'cancel'
             event.currentTarget.blur()
           }}
           onBlur={() => {

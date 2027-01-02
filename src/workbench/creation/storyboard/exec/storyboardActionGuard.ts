@@ -81,6 +81,7 @@ export function createStoryboardActionGuard(input: {
       baseline = structuredClone(await currentPlan())
       return baseline
     },
+    readPlan: input.readPlan,
   }
 }
 export type StoryboardActionGuard = ReturnType<typeof createStoryboardActionGuard>

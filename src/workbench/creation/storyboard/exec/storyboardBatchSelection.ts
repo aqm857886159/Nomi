@@ -192,6 +192,27 @@ export async function firstFrameMatchesApproved(
   return Boolean(frameDraft && sameApprovedDrafts(approvedDrafts, [frameDraft], landedCards))
 }
 
+/** 从画布节点 id 找回仍在当前方案里的被改过镜头（已删的镜不归「改过」，不误报）。 */
+export function editedShotsForNodes(
+  designId: string,
+  plan: StoryboardPlan | undefined,
+  keptRows: readonly Pick<StoryboardRowRuntime, 'shot'>[],
+  nodeIds: readonly string[],
+): PlanShot[] {
+  if (!plan || !nodeIds.length) return []
+  const byId = new Map(canvasState().nodes.map(node => [node.id, node]))
+  const hitShotIds = new Set(nodeIds.flatMap(id => {
+    const meta = byId.get(id)?.meta
+    return meta?.storyboardDesignId === designId && typeof meta.shotId === 'string' ? [meta.shotId] : []
+  }))
+  return keptRows.flatMap(row => {
+    const shotId = stableShotId(row.shot)
+    if (!hitShotIds.has(shotId)) return []
+    const current = plan.shots.find(candidate => stableShotId(candidate) === shotId)
+    return current ? [current] : []
+  })
+}
+
 /** 点头后被他改过而离开本批的镜头：回传给助手 leftOut，并在助手发起时给一句双语提示。 */
 export function reportEditedLeftBatch(
   designId: string,

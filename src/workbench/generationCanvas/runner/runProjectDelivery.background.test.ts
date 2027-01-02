@@ -195,9 +195,11 @@ it.each([0, 1])('batch validates author target before every wave (allowed attemp
     assertAuthorCurrent: async (graph, executingNodeId) => { expect(graph.nodes.some(value => value.id === executingNodeId)).toBe(true); if (executor.mock.calls.length >= allowed) throw new Error('storyboard_content_conflict') },
   })
   expect(executor).toHaveBeenCalledTimes(allowed)
-  expect(outcome.failures.map(item => item.nodeId)).toEqual(ids.slice(allowed))
-  // 分波只由依赖来（共用主人规划）：第二波依赖第一波。核到哪一波拦下，那一波报内容冲突；它下游的不执行、按「上游失败」收。
-  expect(outcome.failures[0].error.message).toBe('storyboard_content_conflict')
+  expect(outcome.failures).toEqual([])
+  // 分波只由依赖来（共用主人规划）：第二波依赖第一波。核到哪一波改过退出（changed），它下游的不执行、按「上游未出（upstream）」收，不标错。
+  expect(outcome.skipped).toEqual(allowed === 0
+    ? [{ nodeId: ids[0], because: 'changed' }, { nodeId: ids[1], because: 'upstream' }]
+    : [{ nodeId: ids[1], because: 'changed' }])
 })
 
 
