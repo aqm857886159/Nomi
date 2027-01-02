@@ -6,7 +6,7 @@ import { arrangeMenuItem } from './arrangeableShots'
 import { resolveOpenSeams } from './timelineVisualFeedback'
 import { requestTimelineCopy, timelineKeyLabel } from './timelineShortcuts'
 import { spansFrame } from './kernel/timelineGeometry'
-import { hasSpokenCaptions } from './kernel/timelineFollow'
+import { spokenCaptionsFor } from './kernel/timelineFollow'
 import type { TimelineFileChoice } from './useTimelineFilePicker'
 import { isFileClip } from './clipSource'
 import { useClipSourceNode } from './useTimelineClipName'
@@ -107,14 +107,14 @@ export function TimelineContextMenu({
   if (target.kind === 'clip') {
     const sourceActions: MenuItem[] = []
     if (clip && isFileClip(clip, node) && onChooseFile) {
-      const spoken = hasSpokenCaptions(timeline, clip)
+      const spoken = spokenCaptionsFor(timeline, clip)
       const trackId = target.trackId
-      if (spoken) sourceActions.push({
-        id: 'relink-file', label: t('timelineEditor.relinkFile'), onClick: () => onChooseFile({ clip, trackId, relink: true }),
+      if (spoken.length > 0) sourceActions.push({
+        id: 'relink-file', label: t('timelineEditor.relinkFile'), onClick: () => onChooseFile({ clip, trackId, spoken, relink: true }),
       })
       sourceActions.push({
-        id: 'choose-file', label: t(spoken ? 'timelineEditor.replaceFile' : 'timelineEditor.chooseFile'),
-        onClick: () => onChooseFile({ clip, trackId, relink: false }),
+        id: 'choose-file', label: t(spoken.length > 0 ? 'timelineEditor.replaceFile' : 'timelineEditor.chooseFile'),
+        onClick: () => onChooseFile({ clip, trackId, spoken, relink: false }),
       })
     } else if (node && getGenerationNodeExecutionKind(node.kind) && onRegenerate) {
       sourceActions.push({ id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate(target.clipId) })

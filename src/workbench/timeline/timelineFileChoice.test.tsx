@@ -339,35 +339,58 @@ it('does not start an import if the picker returns while viewing an older cut', 
   expect(useWorkbenchStore.getState().timeline).toBe(timeline)
 })
 
-it.each(['row', 'version', 'project'])('does not replace after a mid-import change of %s', async change => {
+it.each(['row', 'version', 'project', 'picker words', 'import words', 'new words'])('does not replace after a pending change of %s', async change => {
   const drawer = document.createElement('div')
   drawer.textContent = 'batch result'
   const timeline = openLayeredTimeline(drawer)
   const { importNativeFile } = desktopFiles()
+  const state = useWorkbenchStore.getState
+  const clip = findClip(timeline, 'music')!.clip
+  const addWords = () => act(() => {
+    expect(state().addSpokenCaptions(new Map([[clip.url!, [{ start: 1, end: 1.5, text: '第7站' }]]]))).toBe(2)
+  })
+  const duringPicker = change === 'picker words'
+  const hadWords = duringPicker || change === 'import words'
+  if (hadWords) addWords()
+  const picker = hadWords ? clickChoice(fileChoices('music').at(-1)!) : openPicker('music')
+
   let finish!: () => void
-  importNativeFile.mockImplementationOnce(file => new Promise(resolve => {
-    finish = () => resolve({ ok: true, asset: receipt(file.name) })
-  }))
-  await choose('pending.wav')
-  expect(importNativeFile).toHaveBeenCalledTimes(1)
-  expect(host.textContent).toContain('pending.wav')
-  expect(drawer.textContent).toBe('batch result')
-  if (change === 'row') {
-    act(() => useWorkbenchStore.getState().moveTimelineClipByRow('music', 'up'))
-    expect(findClip(useWorkbenchStore.getState().timeline, 'music')?.track.id).toBe('audioTrack')
+  if (!duringPicker) {
+    importNativeFile.mockImplementationOnce(file => new Promise(resolve => {
+      finish = () => resolve({ ok: true, asset: receipt(file.name) })
+    }))
+    await pickFile(picker, 'pending.wav', 'audio/wav')
+    expect(importNativeFile).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('pending.wav')
+    expect(drawer.textContent).toBe('batch result')
+  }
+
+  const changedWords = hadWords || change === 'new words'
+  if (changedWords) {
+    if (!hadWords) addWords()
+    const line = state().timeline.textClips.find(item => item.startFrame === 75)!
+    act(() => state().updateTimelineTextClip(line.id, '第9站'))
+    expect(findClip(state().timeline, 'music')?.clip).toBe(clip)
+    expect(state().timeline.textClips.find(item => item.id === line.id)).toMatchObject({ spoken: true, text: '第9站' })
+  } else if (change === 'row') {
+    act(() => state().moveTimelineClipByRow('music', 'up'))
+    expect(findClip(state().timeline, 'music')?.track.id).toBe('audioTrack')
   } else if (change === 'version') {
     act(() => useWorkbenchStore.setState({ timelineVersionsOpen: { viewed: { id: 'v', timeline, from: 0 } } }))
   } else {
     await act(async () => { await project.open('q') })
   }
-  const before = useWorkbenchStore.getState()
+
+  const before = state()
   const count = before.timelineHistory.entries.pastStates.length
-  await act(async () => finish())
-  const after = useWorkbenchStore.getState()
+  if (duringPicker) await pickFile(picker, 'pending.wav', 'audio/wav')
+  else await act(async () => finish())
+  const after = state()
   expect(after.timeline).toBe(before.timeline)
   expect(after.persistRevision).toBe(before.persistRevision)
   expect(after.timelineHistory.entries.pastStates).toHaveLength(count)
-  if (change === 'row') expect(host.querySelector('[data-timeline-action-feedback]')?.textContent).toBe(i18n.t('timelineEditor.fileTargetChanged'))
+  if (duringPicker) expect(importNativeFile).not.toHaveBeenCalled()
+  if (change === 'row' || changedWords) expect(host.querySelector('[data-timeline-action-feedback]')?.textContent).toBe(i18n.t('timelineEditor.fileTargetChanged'))
   else expect(host.querySelector('[data-timeline-action-feedback]')).toBeNull()
 })
 
