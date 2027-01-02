@@ -791,12 +791,51 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
     expect(result.url).toBe('https://x/out.mp4')
   })
 
+  it('拿到任务号以后断网 65 秒再恢复 → 不落待取回、等恢复后拿回成片、提交次数恰好 1', async () => {
+    let submitCount = 0
+    const startAt = Date.now()
+    const progressEvents: Array<{ phase?: string; message?: string }> = []
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => {
+        submitCount += 1
+        return { id: 'up-offline-65s', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+      },
+      fetchTaskResult: async () => {
+        if (Date.now() - startAt < 65_000) throw new TypeError('Failed to fetch')
+        return {
+          vendor: 'asyncv',
+          result: {
+            id: 'up-offline-65s',
+            kind: 'text_to_video' as const,
+            status: 'succeeded' as const,
+            assets: [{ type: 'video' as const, url: 'https://x/recovered-after-65s.mp4' }],
+            raw: {},
+          },
+        }
+      },
+      onProgress: (event) => {
+        if ('heartbeat' in event && event.heartbeat) {
+          progressEvents.push({ phase: event.heartbeat.phase, message: event.heartbeat.message })
+        }
+      },
+      pollIntervalMs: 3000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 120_000,
+    })
+    await vi.advanceTimersByTimeAsync(75_000)
+    const [result] = await pending
+    expect(submitCount).toBe(1)
+    expect(result.url).toBe('https://x/recovered-after-65s.mp4')
+    expect(progressEvents.some((event) => event.phase === 'generating' && Boolean(event.message))).toBe(true)
+  })
+
   it('轮询持续失败 → 落 RecoverableTimeoutError（可找回，非重发），runTask 仍只一次', async () => {
     const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
     let submitCount = 0
     const pending = runCatalogGenerationTask(videoNode, { projectTarget: TEST_TARGET,
       runTask: async (_v, req) => { submitCount += 1; return { id: 'up-2', kind: req.kind, status: 'queued' as const, assets: [], raw: {} } },
-      fetchTaskResult: async () => { throw new TypeError('Failed to fetch') }, // 查结果一直失败
+      fetchTaskResult: async () => { throw new Error('Provider request failed (HTTP 502): bad gateway') }, // 查结果持续服务端失败（非断网）
       pollIntervalMs: 1,
       pollTimeoutMs: 4,
     }).catch((e) => e)

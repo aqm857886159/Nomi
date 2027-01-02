@@ -15,7 +15,7 @@ const JOB_TRANSITIONS: Record<ProductionJobStatus, readonly ProductionJobStatus[
   // 在这之前 `submitting` 只有「成了」和「不知道」两条出路，于是一次根本没发生过的提交
   // 也只能被记成 `submission_unknown`（见 `submissionOutbox.markNotDispatched`）。
   submitting: ["provider_accepted", "submission_unknown", "needs_attention"],
-  provider_accepted: ["polling", "ready", "needs_attention", "cancel_requested"],
+  provider_accepted: ["polling", "retry_wait", "ready", "needs_attention", "cancel_requested"],
   polling: ["downloading", "ready", "retry_wait", "needs_attention", "cancel_requested"],
   retry_wait: ["polling", "needs_attention", "cancel_requested"],
   downloading: ["validating_technical", "needs_attention"],

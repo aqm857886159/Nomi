@@ -21,6 +21,8 @@ import {
   DISPATCH_CONSENT_WINDOW_MS,
   DispatchConsentLapsedError,
 } from "../shared/productionDispatchConsent";
+import { requestJson, VendorRequestError } from "../vendor/vendorHttp";
+import type { Vendor } from "../catalog/types";
 
 /** 目标：图出得慢也交得到账上；请求出去以后丢了锁，结局只能是「拿到了」或「不知道」，且只交一次。 */
 const roots: string[] = [];
@@ -115,6 +117,55 @@ it("limits the busy provider independently and drains waiters when a slot opens"
   release();
   await expect(Promise.all([pending, waiting])).resolves.toEqual(["accepted", "next"]);
   expect(second).toHaveBeenCalledTimes(1);
+});
+
+it("recovers provider concurrency gradually after consecutive successes", async () => {
+  // 同一波突发里：先触发一次 429 压到 capacity=1，再连着 3 次成功回升到 capacity=2，确认随后两条能并行进入。
+  let busyTriggered = false;
+  let inFlight = 0;
+  let peakConcurrent = 0;
+  const gates: Array<() => void> = [];
+  let releaseBlocker!: () => void;
+  const firstDone = new Promise<void>((resolve) => { releaseBlocker = resolve; });
+  const runBatch = [
+    submitWhenAvailable("aimd-wave", async () => {
+      if (!busyTriggered) {
+        busyTriggered = true;
+        throw new ProviderBusyError("busy", { retryAfterMs: 100 });
+      }
+      return "ok-1";
+    }),
+    submitWhenAvailable("aimd-wave", async () => "ok-2"),
+    submitWhenAvailable("aimd-wave", async () => "ok-3"),
+    submitWhenAvailable("aimd-wave", async () => {
+      releaseBlocker();
+      return "ok-4";
+    }),
+  ];
+  // 先让前 4 条里至少 3 条连续成功把 capacity 从 1 升到 2，同时再挂两条并发探针（在 lane 仍活跃时入队）
+  const probes = [
+    submitWhenAvailable("aimd-wave", async () => {
+      await firstDone;
+      inFlight += 1;
+      peakConcurrent = Math.max(peakConcurrent, inFlight);
+      await new Promise<void>((resolve) => { gates.push(resolve); });
+      inFlight -= 1;
+      return "probe-1";
+    }),
+    submitWhenAvailable("aimd-wave", async () => {
+      await firstDone;
+      inFlight += 1;
+      peakConcurrent = Math.max(peakConcurrent, inFlight);
+      await new Promise<void>((resolve) => { gates.push(resolve); });
+      inFlight -= 1;
+      return "probe-2";
+    }),
+  ];
+  await vi.advanceTimersByTimeAsync(300);
+  await vi.waitFor(() => expect(gates.length).toBe(2));
+  expect(peakConcurrent).toBe(2);
+  gates.forEach((resolve) => resolve());
+  await expect(Promise.all([...runBatch, ...probes])).resolves.toEqual(["ok-1", "ok-2", "ok-3", "ok-4", "probe-1", "probe-2"]);
 });
 
 describe("slow synchronous provider", () => {
@@ -468,5 +519,78 @@ describe("the lock is lost after the request left", () => {
     expect(fs.readFileSync(file, "utf8")).toBe(sealed);
     expect(run.job().status).toBe("submitting");
     expect(run.submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("429 带错误码 1002 按 Retry-After 排队发出去且成功 1 次；同样的 429 换成余额不足立刻说没钱、不重试", async () => {
+    const httpVendor: Vendor = {
+      key: "metaso", name: "秘塔 AI", enabled: true, createdAt: "", updatedAt: "",
+      baseUrlHint: "https://metaso.cn", authType: "none",
+    };
+    const makeSubmission = (fetchImpl: typeof fetch) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-429-queue-"));
+      roots.push(root);
+      const now = () => new Date().toISOString();
+      const repository = createProductionRunRepository({ projectDirResolver: (id) => id === "project-1" ? root : null });
+      const candidate: PlanCandidate = {
+        candidateId: "candidate-1", revision: 1, moduleId: "generation.single-shot", providerId: "fixture-provider",
+        modelId: "fixture-model", mode: "text-to-image", prompt: "A paper boat", parameters: {}, references: [],
+      };
+      const contract = compileExecutionContract(candidate, registry);
+      repository.createGenerationDraft({
+        operationId: "op-1", projectId: "project-1", origin: { host: "semantic-mcp" }, candidate,
+        policy: { trustedHosts: ["semantic-mcp"], allowedProviders: ["fixture-provider"], allowedModels: ["fixture-model"], maxSpend: 0, maxAttemptsPerJob: 2 },
+      });
+      sealAndApproveProductionGeneration({
+        repository, projectId: "project-1", operationId: "op-1", immutableProjectUuid: "uuid-1", projectGeneration: 1, projectRevision: 0,
+        candidate, contract, now: now(),
+        providers: [{ providerId: "fixture-provider", capabilities, buildRequest: (value) => value, submit: async () => ({ providerTaskId: "unused" }) }],
+      });
+      let accepted = 0;
+      const submit = vi.fn(async () => {
+        const payload = await requestJson(httpVendor, "", "POST", "https://metaso.cn/api/minimax/v2/image_generation", {}, {}, { prompt: "A paper boat" }, undefined, { fetchImpl }) as { task_id: string };
+        accepted += 1;
+        return { providerTaskId: payload.task_id };
+      });
+      const submission = createProductionGenerationSubmission({
+        repository, projectRoot: root, immutableProjectUuid: "uuid-1", projectGeneration: 1, intentMacKey: "test-intent-key",
+        now,
+        provider: { providerId: "fixture-provider", capabilities, buildRequest: (value) => value, submit },
+      });
+      return { repository, submission, submit, acceptedCount: () => accepted };
+    };
+
+    // 1) 429 + 秘塔错误码 1002 + Retry-After: 3 → 排队等 3 秒后再发，总成功提交 1 次
+    let busyCalls = 0;
+    const busyRun = makeSubmission(vi.fn(async () => {
+      busyCalls += 1;
+      if (busyCalls === 1) {
+        return Response.json({ code: 1002, message: "请求频率超限" }, { status: 429, headers: { "Retry-After": "3" } });
+      }
+      return Response.json({ task_id: "metaso-task-1" }, { status: 200 });
+    }) as unknown as typeof fetch);
+    const busyPending = busyRun.submission.start({ ...input, admission: await landedAdmission(busyRun.repository, "project-1", "op-1") });
+    await vi.waitFor(() => expect(busyCalls).toBe(1));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(busyCalls).toBe(1); // 遵守 Retry-After: 3，2 秒时不能提前重发
+    await vi.advanceTimersByTimeAsync(1_200);
+    await expect(busyPending).resolves.toMatchObject({ providerTaskId: "metaso-task-1" });
+    expect(busyCalls).toBe(2);
+    expect(busyRun.acceptedCount()).toBe(1);
+
+    // 2) 同样的 429 换成余额不足 → 立刻报 balance、不重试
+    let balanceCalls = 0;
+    const balanceRun = makeSubmission(vi.fn(async () => {
+      balanceCalls += 1;
+      return Response.json(
+        { error: { code: "insufficient_quota", message: "账户余额不足，请充值" } },
+        { status: 429, headers: { "Retry-After": "1" } },
+      );
+    }) as unknown as typeof fetch);
+    const balanceErr = await balanceRun.submission.start({ ...input, admission: await landedAdmission(balanceRun.repository, "project-1", "op-1") }).catch((e) => e);
+    expect(balanceErr).toBeInstanceOf(VendorRequestError);
+    expect((balanceErr as VendorRequestError).structured).toMatchObject({ category: "balance", retryable: false });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(balanceCalls).toBe(1);
+    expect(balanceRun.acceptedCount()).toBe(0);
   });
 });

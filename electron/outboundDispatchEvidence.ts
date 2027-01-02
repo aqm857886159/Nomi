@@ -148,6 +148,15 @@ export function rejectedForConcurrency(error: unknown): boolean {
   return answer?.httpStatus === 429 && !answer.taskIdReturned && answer.concurrencyBusy === true;
 }
 
+/** Read the provider-supplied Retry-After delay (ms) only from this direct concurrency rejection. */
+export function providerBusyRetryAfterMs(error: unknown): number | undefined {
+  const answer = readProviderAnswer(asErrorLike(error)?.providerAnswer);
+  if (!answer || answer.httpStatus !== 429 || answer.taskIdReturned || answer.concurrencyBusy !== true) return undefined;
+  return typeof answer.retryAfterMs === "number" && Number.isFinite(answer.retryAfterMs) && answer.retryAfterMs >= 0
+    ? answer.retryAfterMs
+    : undefined;
+}
+
 /**
  * 第四档的正证据：「供应商答了、结果就在那一次回答里，Nomi 本机把它落进项目失败」（2026-10-28，同步供应商）。
  * 模块私有：只有挂得上的人认得它，正文里写什么都伪造不出来（不从错误码 / 文字推断）。

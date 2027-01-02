@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { observeSingleShotGeneration } from "./singleShotGenerationObserver";
+import { notifyNetworkWake } from "../shared/retryPolicy";
+import { VendorRequestError } from "../shared/vendorFailure";
 
 describe("single-shot generation observation", () => {
   it("stops between polls when its lifecycle signal is aborted", async () => {
@@ -228,5 +230,62 @@ describe("single-shot generation observation", () => {
     expect(result.nextAction).toBe("observe");
     // 墙钟口径：第 4 次 poll 后已 12000ms > 10000ms，停——而不是让 sleep 只攒 3ms。
     expect(submission.poll.mock.calls.length).toBe(4);
+  });
+
+  it("pauses horizon while offline and resumes immediately on system resume wake without submitting", async () => {
+    vi.useFakeTimers();
+    try {
+      let online = false;
+      const onRetryWait = vi.fn();
+      const submission = {
+        poll: vi.fn(async () => ({
+          operationId: "op-1", runId: "op-1", jobId: "job-1", providerTaskId: "task-1",
+          providerStatus: "completed", nextAction: "materialize" as const,
+        })),
+        materialize: vi.fn(async () => ({
+          operationId: "op-1", runId: "op-1", jobId: "job-1", providerTaskId: "task-1",
+          artifactId: "artifact-1", contentHash: "hash-1", nextAction: "completed" as const,
+        })),
+      };
+      const pending = observeSingleShotGeneration({
+        submission,
+        input: { projectId: "project-1", operationId: "op-1" },
+        isOnline: () => online,
+        onRetryWait,
+        pollHorizonMs: 10_000,
+        initialDelayMs: 5_000,
+        maxDelayMs: 15_000,
+      });
+      await vi.advanceTimersByTimeAsync(65_000);
+      expect(onRetryWait).toHaveBeenCalled();
+      expect(submission.poll).not.toHaveBeenCalled();
+      online = true;
+      notifyNetworkWake("resume");
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(pending).resolves.toMatchObject({ nextAction: "completed", polls: 1 });
+      expect(submission.materialize).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops immediately when provider explicitly reports HTTP 404 task not found", async () => {
+    const notFound = new VendorRequestError("Provider request failed (HTTP 404)", {
+      vendorKey: "apimart", method: "GET", url: "https://api.apimart.ai/v1/tasks/missing",
+      httpStatus: 404, upstreamMsg: "task not found", category: "input", retryable: false,
+    });
+    const onRetryWait = vi.fn();
+    const submission = {
+      poll: vi.fn(async () => { throw notFound; }),
+      materialize: vi.fn(),
+    };
+    await expect(observeSingleShotGeneration({
+      submission,
+      input: { projectId: "project-1", operationId: "op-1" },
+      onRetryWait,
+      pollHorizonMs: 10_000,
+    })).rejects.toBe(notFound);
+    expect(onRetryWait).not.toHaveBeenCalled();
+    expect(submission.poll).toHaveBeenCalledTimes(1);
   });
 });

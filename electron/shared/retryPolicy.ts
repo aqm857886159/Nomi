@@ -1,4 +1,136 @@
 import pRetry from "p-retry";
+import { isOfflineQueryError } from "./vendorFailure";
+
+export type NetworkWakeReason = "online" | "resume";
+
+export type ConnectivitySource = {
+  /** 只有返回 false 才可信（代表系统确认无网）；返回 true 不证明上游真可达。 */
+  isOnline: () => boolean;
+  subscribeWake?: (listener: (reason: NetworkWakeReason) => void) => () => void;
+};
+
+let connectivitySource: ConnectivitySource | null = null;
+let unsubscribeSourceWake: (() => void) | null = null;
+const wakeListeners = new Set<(reason: NetworkWakeReason) => void>();
+
+/** 全仓唯一的网络在线与唤醒源装配口（主进程在 electron/main.ts 接 net.isOnline + powerMonitor resume）。 */
+export function installConnectivitySource(source: ConnectivitySource | null): () => void {
+  unsubscribeSourceWake?.();
+  unsubscribeSourceWake = null;
+  connectivitySource = source;
+  if (source?.subscribeWake) {
+    unsubscribeSourceWake = source.subscribeWake((reason) => notifyNetworkWake(reason));
+  }
+  return () => {
+    if (connectivitySource !== source) return;
+    unsubscribeSourceWake?.();
+    unsubscribeSourceWake = null;
+    connectivitySource = null;
+  };
+}
+
+/** 只有明确返回 false 才算已知断网（主进程 net.isOnline() 或渲染层 navigator.onLine）。 */
+export function isKnownOffline(): boolean {
+  if (connectivitySource) {
+    try {
+      if (connectivitySource.isOnline() === false) return true;
+    } catch {
+      /* ignore probe errors */
+    }
+  }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
+  return false;
+}
+
+/**
+ * 「现在算不算断网」全仓唯一主人：
+ * 主进程 net.isOnline()（或渲染层 navigator.onLine）报 false，加上查询报出来的连不上。
+ * true 不等于真能连，只有 false 可信。
+ */
+export function isNetworkOffline(lastError?: unknown): boolean {
+  return isKnownOffline() || (lastError !== undefined && isOfflineQueryError(lastError));
+}
+
+/** 联网或系统从休眠唤醒（powerMonitor resume）时立即唤醒所有等待中的轮询。 */
+export function notifyNetworkWake(reason: NetworkWakeReason): void {
+  for (const listener of [...wakeListeners]) {
+    try {
+      listener(reason);
+    } catch {
+      /* one listener must not block sibling polls from waking */
+    }
+  }
+}
+
+export function subscribeNetworkWake(listener: (reason: NetworkWakeReason) => void): () => void {
+  wakeListeners.add(listener);
+  return () => {
+    wakeListeners.delete(listener);
+  };
+}
+
+/** 等一段时间，或被联网 / 系统唤醒提前叫醒；不留悬挂定时器与监听。 */
+export function waitForPollOrWake(
+  ms: number,
+  options: {
+    signal?: AbortSignal;
+    sleep?: (ms: number) => Promise<void>;
+    unref?: boolean;
+    subscribeWake?: (listener: (reason: NetworkWakeReason) => void) => () => void;
+  } = {},
+): Promise<{ woken: boolean; reason?: NetworkWakeReason }> {
+  const { signal, sleep, unref } = options;
+  const subscribe = options.subscribeWake ?? subscribeNetworkWake;
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribeWake: (() => void) | undefined;
+    const dispose = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+      unsubscribeWake?.();
+      unsubscribeWake = undefined;
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const finish = (result: { woken: boolean; reason?: NetworkWakeReason }) => {
+      if (settled) return;
+      settled = true;
+      dispose();
+      resolve(result);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      dispose();
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    unsubscribeWake = subscribe((reason) => finish({ woken: true, reason }));
+    if (settled) return;
+    const wait = sleep
+      ? Promise.resolve().then(() => {
+        signal?.throwIfAborted();
+        return sleep(ms);
+      })
+      : new Promise<void>((done) => {
+        timer = setTimeout(done, ms);
+        if (unref) timer.unref?.();
+      });
+    void wait.then(
+      () => finish({ woken: false }),
+      (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        dispose();
+        reject(error);
+      },
+    );
+  });
+}
 
 type BackoffOptions = {
   initialDelayMs: number;
@@ -8,6 +140,9 @@ type BackoffOptions = {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   unref?: boolean;
+  /** 收到联网/唤醒事件时提前结束当前等待，立刻接着问。 */
+  wakeOnNetwork?: boolean;
+  subscribeWake?: (listener: (reason: NetworkWakeReason) => void) => () => void;
 };
 
 type RetryOptions = BackoffOptions & {
@@ -22,7 +157,15 @@ export function exponentialBackoffMs(initialDelayMs: number, step: number, capMs
   return initialDelayMs === 0 ? 0 : Math.min(capMs, initialDelayMs * 2 ** step);
 }
 
-function waitForRetry(ms: number, { signal, sleep, unref }: BackoffOptions): Promise<void> {
+function waitForRetry(ms: number, options: BackoffOptions): Promise<void> {
+  if (ms <= 0 && !options.sleep) {
+    options.signal?.throwIfAborted();
+    return Promise.resolve();
+  }
+  if (options.wakeOnNetwork || options.subscribeWake) {
+    return waitForPollOrWake(ms, options).then(() => undefined);
+  }
+  const { signal, sleep, unref } = options;
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,7 +224,7 @@ function runWithBackoff<T>(
       throw retryMarker;
     }
   }, {
-    retries: forever ? 1 : retries,
+    retries: forever ? 1024 : retries,
     forever,
     minTimeout: customWait ? 0 : Math.min(initialDelayMs, maxDelayMs),
     maxTimeout: customWait || initialDelayMs === 0 ? 0 : maxDelayMs,
@@ -109,7 +252,10 @@ function runWithBackoff<T>(
 export async function pollWithBackoff<T>(
   read: () => T | Promise<T>,
   shouldContinue: (value: T) => boolean,
-  options: BackoffOptions & { horizonMs: number },
+  options: BackoffOptions & {
+    horizonMs: number;
+    delayAfterFailure?: (error: unknown, attempt: number) => number | null;
+  },
 ): Promise<T> {
   const pending = new Error("Poll is pending");
   let last: T;
@@ -121,7 +267,8 @@ export async function pollWithBackoff<T>(
     }, {
       ...options,
       retries: Infinity,
-      shouldRetry: (error) => error === pending && options.initialDelayMs > 0,
+      shouldRetry: (error) =>
+        error === pending && (options.initialDelayMs > 0 || options.delayAfterFailure !== undefined),
     }, true);
   } catch (error) {
     if (error === pending) return last!;

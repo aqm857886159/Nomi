@@ -73,6 +73,79 @@ describe('single-shot observation outlives the provider', () => {
     drivers.stop()
   })
 
+  it('主进程观察里查询连着抛网络错再恢复 → 转 retry_wait 接着查、不落 needs_attention、提交次数恰好 1', async () => {
+    let current: ProductionRun = {
+      ...pollingRun('polling'),
+      generationPlan: {
+        operationId: 'run-1',
+        state: 'submitted',
+        candidate: { candidateId: 'c1', revision: 1, moduleId: 'm', providerId: 'apimart', modelId: 'kling-v3', mode: 'i2v', prompt: '', parameters: {}, references: [] },
+        updatedAt: '2026-09-25T00:00:00.000Z',
+      },
+    }
+    const seenJobStatuses: string[] = []
+    const seenRunStatuses: string[] = []
+    const repository = {
+      read: () => current,
+      execute: vi.fn((_projectId: string, _runId: string, command: { type: string; payload: Record<string, unknown> }) => {
+        if (command.type === 'job.status') {
+          const nextStatus = command.payload.status as ProductionRun['jobs'][number]['status']
+          seenJobStatuses.push(nextStatus)
+          current = {
+            ...current,
+            revision: current.revision + 1,
+            jobs: current.jobs.map((job) => job.jobId === command.payload.jobId ? { ...job, status: nextStatus } : job),
+          }
+        } else if (command.type === 'run.status') {
+          const nextStatus = command.payload.status as ProductionRun['status']
+          seenRunStatuses.push(nextStatus)
+          current = { ...current, revision: current.revision + 1, status: nextStatus }
+        }
+        return { run: current }
+      }),
+    }
+    let pollAttempts = 0
+    const submission = {
+      start: vi.fn(),
+      poll: vi.fn(async () => {
+        pollAttempts += 1
+        if (pollAttempts <= 3) {
+          throw Object.assign(new TypeError('fetch failed'), {
+            cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), { code: 'ECONNREFUSED', syscall: 'connect' }),
+          })
+        }
+        return {
+          operationId: 'run-1', runId: 'run-1', jobId: 'job-1', providerTaskId: 'task-1',
+          providerStatus: 'completed', nextAction: 'materialize' as const,
+        }
+      }),
+      materialize: vi.fn(async () => {
+        current = {
+          ...current,
+          jobs: current.jobs.map((job) => ({ ...job, status: 'ready' as const })),
+          artifacts: [{ artifactId: 'art-1', stageId: 'generate', kind: 'video', jobId: 'job-1', status: 'ready', contentHash: 'h', projectRelativePath: 'assets/v.mp4', createdAt: '2026-09-25T00:01:00.000Z' }],
+        }
+        return {
+          operationId: 'run-1', runId: 'run-1', jobId: 'job-1', providerTaskId: 'task-1',
+          artifactId: 'art-1', contentHash: 'h', nextAction: 'completed' as const,
+        }
+      }),
+    }
+    const drivers = createRunObservationDrivers({
+      repository: repository as never,
+      buildSchedulerForRun: () => null,
+    })
+    drivers.observeSingleShotRun(submission as never, 'proj-1', 'run-1')
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(seenJobStatuses).toContain('retry_wait')
+    expect(seenJobStatuses).not.toContain('needs_attention')
+    expect(seenRunStatuses).not.toContain('needs_attention')
+    expect(current.status).toBe('completed')
+    expect(submission.materialize).toHaveBeenCalledTimes(1)
+    expect(submission.start).not.toHaveBeenCalled()
+    drivers.stop()
+  })
+
   it('观察窗到了供应商还没给结论 → 歇一会儿接着问；供应商一出片就物化（只查不交，绝不再 start）', async () => {
     const { submission, drivers, finishAtProvider } = setup()
     drivers.observeSingleShotRun(submission as never, 'proj-1', 'run-1')

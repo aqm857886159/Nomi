@@ -20,6 +20,8 @@ export type ProviderAnswer = {
   /** 响应里有没有任务号。有任务号就可能已经受理，不算拒绝。 */
   taskIdReturned: boolean;
   concurrencyBusy?: boolean;
+  /** 供应商在 429/503 响应头（retry-after-ms / Retry-After）里给的等待时长（毫秒）。 */
+  retryAfterMs?: number;
 };
 
 export type VendorErrorCategory = "auth" | "balance" | "quota" | "input" | "server" | "network" | "timeout" | "unknown";
@@ -178,15 +180,186 @@ export function detectBalance(message: string): boolean {
   return ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text);
 }
 
-/** Only positive evidence of capacity rejection can authorize another paid dispatch. */
-export function providerConcurrencyBusy(status: number, fields: { message: string; code?: string; type?: string }): boolean {
+const MAX_RETRY_AFTER_MS = 5 * 60_000;
+
+/**
+ * 按 OpenAI / AWS 官方 SDK 约定解析 `retry-after-ms` 与 `Retry-After`（秒数或 HTTP 日期）。
+ * 缺失、非法或过去日期的负值归一化（非负封顶），不抛错。
+ */
+export function parseRetryAfterMs(
+  headers: { get(name: string): string | null } | null | undefined,
+  nowMs: number = Date.now(),
+): number | undefined {
+  if (!headers) return undefined;
+  const rawMs = headers.get("retry-after-ms")?.trim();
+  if (rawMs) {
+    const parsedMs = Number(rawMs);
+    if (Number.isFinite(parsedMs) && parsedMs >= 0) {
+      return Math.min(MAX_RETRY_AFTER_MS, Math.ceil(parsedMs));
+    }
+  }
+  const raw = headers.get("retry-after")?.trim();
+  if (!raw) return undefined;
+  if (/^\d+(?:\.\d+)?$/.test(raw)) {
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.min(MAX_RETRY_AFTER_MS, Math.ceil(seconds * 1000));
+    }
+  }
+  const parsedDate = Date.parse(raw);
+  if (Number.isFinite(parsedDate)) {
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, Math.ceil(parsedDate - nowMs)));
+  }
+  return undefined;
+}
+
+const BUSY_ERROR_CODES: ReadonlySet<string> = new Set([
+  "1002", // 秘塔 / MiniMax 并发或频率超限
+  "rate_limit_exceeded",
+  "rate_limit_error",
+  "rate_limit",
+  "too_many_requests",
+  "slow_down",
+  "throttling",
+  "throttled",
+  "throttling_exception",
+  "concurrency_limit_exceeded",
+  "concurrent_limit_exceeded",
+  "too_many_concurrent_requests",
+  "max_concurrency_exceeded",
+  "concurrent_requests_exceeded",
+]);
+
+/** Only positive evidence of capacity or rate-limit rejection can authorize another paid dispatch. */
+export function providerConcurrencyBusy(
+  status: number,
+  fields: { message: string; code?: string; type?: string; logicalCode?: number | string },
+): boolean {
   if (status !== 429 || matchesIdentifiers(fields, BALANCE_IDENTIFIERS) || matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return false;
   if ([fields.code, fields.type].some((id) => Boolean(id && (detectBalance(id) || /balance|credit|quota|billing|payment/i.test(id))))) return false;
   if (detectBalance(fields.message) || /quota|billing|余额|配额|积分|充值|timeout|timed out/i.test(fields.message)) return false;
+  const codes = [fields.code, fields.type, fields.logicalCode !== undefined ? String(fields.logicalCode) : undefined]
+    .filter((value): value is string => Boolean(value && value.trim()))
+    .map((value) => value.trim().toLowerCase());
+  if (codes.some((code) => BUSY_ERROR_CODES.has(code))) return true;
   const reason = fields.message.replace(/[_-]+/g, " ").trim();
   return /^too many (?:concurrent|simultaneous) (?:video |image )?(?:requests|tasks|jobs)\b/i.test(reason)
     || /^(?:maximum |max )?(?:concurrent|concurrency|simultaneous)(?: (?:video|image|generation|task|job|request)s?){0,3} limit (?:has been |is )?(?:reached|exceeded)\b/i.test(reason)
     || /^并发(?:任务|请求|数|量)*(?:已达上限|超限|限制|达到上限)/.test(reason);
+}
+
+const OFFLINE_ERROR_CODES: ReadonlySet<string> = new Set([
+  "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT",
+  "EHOSTUNREACH", "ENETUNREACH", "EPIPE", "ECONNABORTED",
+  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT", "UND_ERR_SOCKET",
+  "ERR_INTERNET_DISCONNECTED", "ERR_NETWORK_CHANGED", "ERR_NAME_NOT_RESOLVED",
+  "ERR_CONNECTION_REFUSED", "ERR_CONNECTION_RESET", "ERR_TIMED_OUT",
+]);
+
+const TASK_NOT_FOUND_CODES: ReadonlySet<string> = new Set([
+  "not_found", "not_found_error", "task_not_found", "job_not_found", "invalid_task_id",
+]);
+
+type StructuredFailureLite = Partial<Pick<VendorErrorStructured, "httpStatus" | "logicalCode" | "upstreamCode" | "category" | "retryable" | "upstreamMsg">>;
+
+function decodeIpcVendorStructured(message: string): StructuredFailureLite | null {
+  const start = message.indexOf(VENDOR_ERROR_IPC_MARKER);
+  if (start < 0) return null;
+  const rest = message.slice(start + VENDOR_ERROR_IPC_MARKER.length);
+  const end = rest.indexOf("::");
+  if (end < 0) return null;
+  try {
+    const binary = atob(rest.slice(0, end));
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as StructuredFailureLite;
+  } catch {
+    return null;
+  }
+}
+
+function errorChain(error: unknown): Array<Record<string, unknown>> {
+  const nodes: Array<Record<string, unknown>> = [];
+  let current: unknown = error;
+  while (current && typeof current === "object" && !nodes.includes(current as Record<string, unknown>) && nodes.length < 6) {
+    const record = current as Record<string, unknown>;
+    nodes.push(record);
+    current = record.cause;
+  }
+  return nodes;
+}
+
+function extractStructuredFailure(error: unknown): StructuredFailureLite | null {
+  for (const node of errorChain(error)) {
+    if (node instanceof VendorRequestError) return node.structured;
+    if (node.structured && typeof node.structured === "object") return node.structured as StructuredFailureLite;
+    if (typeof node.message === "string") {
+      const decoded = decodeIpcVendorStructured(node.message);
+      if (decoded) return decoded;
+    }
+  }
+  return typeof error === "string" ? decodeIpcVendorStructured(error) : null;
+}
+
+/**
+ * 这次查询报错是不是「连不上 / 断网」：全仓唯一的错误层判据。
+ * 服务商回了 HTTP 状态码、或被本机策略/凭据守卫拒发，都不是断网。
+ */
+export function isOfflineQueryError(error: unknown): boolean {
+  if (error == null) return false;
+  const structured = extractStructuredFailure(error);
+  if (structured) {
+    if (structured.httpStatus !== undefined || structured.logicalCode !== undefined) return false;
+    if (structured.retryable === false) return false;
+    if (structured.category === "network" || structured.category === "timeout") return true;
+  }
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (/NOMI_ERR::(?:outbound-blocked|credential-redirect|retrieval-unavailable|retrieval-download|model-|api-key-missing|asset-upload-failed|request-header-invalid|network-not-ready)/i.test(message)) {
+    return false;
+  }
+  if (/\bHTTP\s+[45]\d\d\b/i.test(message)) return false;
+  for (const node of errorChain(error)) {
+    const code = typeof node.code === "string" ? node.code : "";
+    if (code && OFFLINE_ERROR_CODES.has(code)) return true;
+    const nodeMsg = typeof node.message === "string" ? node.message : "";
+    if (node instanceof TypeError && /\bfetch\b/i.test(nodeMsg)) return true;
+    if (/\b(?:failed to fetch|fetch failed|network\s*(?:error|request failed)|socket hang up|other side closed|err_internet_disconnected|err_network_changed|err_name_not_resolved|econnrefused|econnreset|enotfound|enetunreach|ehostunreach|etimedout)\b/i.test(nodeMsg)) {
+      return true;
+    }
+  }
+  return /\b(?:failed to fetch|fetch failed|network\s*(?:error|request failed)|socket hang up|other side closed|err_internet_disconnected|err_network_changed|err_name_not_resolved|econnrefused|econnreset|enotfound|enetunreach|ehostunreach|etimedout)\b/i.test(message);
+}
+
+/** 供应商明说「没有这个任务」（404 / task_not_found），才是取不回来的确定结论。 */
+export function isProviderTaskNotFoundError(error: unknown): boolean {
+  if (error == null) return false;
+  const structured = extractStructuredFailure(error);
+  if (structured) {
+    if (structured.httpStatus === 404 || structured.logicalCode === 404 || structured.logicalCode === "404") return true;
+    const code = structured.upstreamCode?.trim().toLowerCase();
+    if (code && TASK_NOT_FOUND_CODES.has(code)) return true;
+    if (structured.httpStatus !== undefined && structured.httpStatus >= 400 && structured.httpStatus < 500
+      && structured.upstreamMsg && /\b(?:task|job)\s+(?:not\s+found|does\s+not\s+exist)|unknown\s+task\b/i.test(structured.upstreamMsg)) {
+      return true;
+    }
+  }
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return /\bHTTP\s+404\b|\btask_not_found\b|\bnot_found_error\b/i.test(message);
+}
+
+/** 主进程查询时「一时查不到」：断网、超时、429 限流、5xx 服务端抖动——转 retry_wait 接着问，不落 needs_attention。 */
+export function isTransientPollError(error: unknown): boolean {
+  if (error == null || isProviderTaskNotFoundError(error)) return false;
+  if (isOfflineQueryError(error)) return true;
+  const structured = extractStructuredFailure(error);
+  if (structured) {
+    if (structured.retryable === false) return false;
+    if (structured.httpStatus === 429 || (structured.httpStatus !== undefined && structured.httpStatus >= 500)) return true;
+    if (structured.category === "server" || structured.category === "quota") return true;
+    return false;
+  }
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  if (/NOMI_ERR::/i.test(message)) return false;
+  return /\bHTTP\s+(?:429|5\d\d)\b/i.test(message);
 }
 
 /**

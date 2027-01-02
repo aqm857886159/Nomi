@@ -126,7 +126,7 @@ export type BatchDerivationResult = {
  * `reconciling`/`cancel_requested` have their own recovery flows (resume/reconcile/cancel), and
  * pre-submission statuses belong to `needsDispatch`. Requires a providerTaskId (poll needs one).
  */
-const OBSERVABLE = new Set<ProductionJob["status"]>(["provider_accepted", "polling"]);
+const OBSERVABLE = new Set<ProductionJob["status"]>(["provider_accepted", "polling", "retry_wait"]);
 
 /** The current attempt for a shot = its attemptCount (a per-shot new_attempt bumps this), min 1. */
 function currentAttemptOf(shot: ProductionGenerationShot): number {

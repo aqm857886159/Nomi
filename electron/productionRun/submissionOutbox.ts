@@ -3,7 +3,7 @@ import { isSharingViolation } from "../sharingRetry";
 import { AnsweredScriptStall, definitiveAnsweredFailure, receiptQueryMapping, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { CustomCallScriptError } from "../catalog/customCallScriptError";
 import { dedupeSubmission } from "../submissionLedger";
-import { answeredSubmissionFailure, providerExplicitlyRejected, rejectedForConcurrency, type NotDispatchedReason } from "../outboundDispatchEvidence";
+import { answeredSubmissionFailure, providerBusyRetryAfterMs, providerExplicitlyRejected, rejectedForConcurrency, type NotDispatchedReason } from "../outboundDispatchEvidence";
 import { observeGenerationSubmission, ProviderBusyError } from "../tasks/generationSettlement";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { authorizeSubmission } from "./approvalPolicy";
@@ -619,7 +619,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
           case "provider_busy": {
             const providerBusyCount = (job.providerBusyCount ?? 0) + 1;
             jobCommand(request, `provider-busy:${providerBusyCount}`, "authorized", { providerBusyCount });
-            throw new ProviderBusyError(message);
+            throw new ProviderBusyError(message, { retryAfterMs: providerBusyRetryAfterMs(error) });
           }
           case "provider_rejected":
             run = requiredRun(deps.repository, request.projectId, request.runId);

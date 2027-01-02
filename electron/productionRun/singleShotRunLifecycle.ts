@@ -58,19 +58,45 @@ export function isObservationContention(error: unknown): boolean {
   return error instanceof ProductionRunLockBusyError || error instanceof ProductionRunLockLostError || isRevisionConflict(error);
 }
 
+const KNOWN_PROVIDER_LABELS: Readonly<Record<string, string>> = {
+  apimart: "APIMart",
+  metaso: "秘塔 AI",
+  kie: "KIE",
+  volcengine: "火山方舟",
+  ark: "火山方舟",
+  openai: "OpenAI",
+  google: "Google",
+  gemini: "Google Gemini",
+  runway: "Runway",
+  kling: "可灵",
+  minimax: "MiniMax",
+  fal: "fal.ai",
+  higgsfield: "Higgsfield",
+  runninghub: "RunningHub",
+};
+
+function providerConsoleLabel(providerId: string | undefined): string {
+  const clean = String(providerId ?? "").replace(/^canvas:/, "").trim();
+  if (!clean) return "";
+  const root = clean.split("--", 1)[0]?.toLowerCase() ?? "";
+  return KNOWN_PROVIDER_LABELS[root] ?? clean;
+}
+
 /**
  * 观察这一笔失败了（查不到 / 取不回 / 落不下），任务号还在：它只差取回，不是失败。**不写人话**：界面按机器码说话（zh / en 都走词表）。
  * 这一次连问都问不了（模型 / Key 用不了）就说这个，它是眼下最新的事实；供应商说过做完了才说「已经生成」；否则只知道这次没查成
- * （`narrate` 的 `retrieval-incomplete`，用户 10-22 拍板不说「已经生成」）。原因只取机器码，不存原文。
+ * （`narrate` 的 `retrieval-incomplete`，用户 10-22 拍板不说「已经生成」）。原因只取机器码，不存原文，并带上服务商名让用户知道去哪家后台找。
  */
-function retrievalAttentionPatch(job: Pick<ProductionJob, "providerStatus">, cause: unknown): { errorCode: string; errorMessage: string } {
+function retrievalAttentionPatch(job: Pick<ProductionJob, "providerStatus" | "provider">, cause: unknown): { errorCode: string; errorMessage: string } {
   const finished = classifyUpstreamTaskStatus(job.providerStatus ?? "") === "succeeded";
   const unavailable = matchNomiErrorCode(cause instanceof Error ? cause.message : "") === "retrieval-unavailable";
+  const provider = providerConsoleLabel(job.provider);
+  const params = provider ? { provider } : undefined;
   return {
     errorCode: OUTPUT_RETRIEVAL_FAILED,
     errorMessage: unavailable ? RETRIEVAL_UNAVAILABLE_MESSAGE : finished
-      ? tagNomiError("output-retrieval-failed", "The provider finished this task, but Nomi could not retrieve the result")
-      : tagNomiError("retrieval-query", "Nomi could not check this accepted task this time"),
+      ? tagNomiError("output-retrieval-failed", "The provider finished this task, but Nomi could not retrieve the result", params)
+      : tagNomiError("retrieval-query", "Nomi could not check this accepted task this time", params),
   };
 }
 
@@ -204,6 +230,32 @@ export function markSingleShotCompleted(
       : null, now) ?? run;
   }
   return run;
+}
+
+/**
+ * 查询一时查不到（断网 / 超时 / 429 / 5xx）：把在途作业转入 `retry_wait` 接着问，不落 `needs_attention`。
+ * Run 保持原状态（running），绝不重新提交。
+ */
+export function markSingleShotRetryWait(
+  repository: SingleShotRunLifecycleRepository,
+  projectId: string,
+  runId: string,
+  jobId?: string,
+  options: { now?: () => string } = {},
+): ProductionRun | null {
+  const now = options.now ?? defaultNow;
+  return mutate(repository, projectId, runId, (current) => {
+    const target = jobId
+      ? current.jobs.find((candidate) => candidate.jobId === jobId)
+      : current.jobs.find((candidate) => Boolean(candidate.providerTaskId) && (candidate.status === "provider_accepted" || candidate.status === "polling"));
+    if (!target || !target.providerTaskId) return null;
+    if (target.status !== "provider_accepted" && target.status !== "polling") return null;
+    return {
+      type: "job.status",
+      payload: { jobId: target.jobId, status: "retry_wait", patch: {} },
+      tag: `job-retry-wait-${target.jobId}`,
+    };
+  }, now);
 }
 
 /**

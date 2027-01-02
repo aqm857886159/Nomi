@@ -9,7 +9,7 @@ import {
   looksLikeLogicalError,
   redactRequestSecrets,
 } from "../ai/requestPipeline";
-import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
+import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType, readNestedRecord } from "../jsonUtils";
 import { fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { appFetch } from "../appFetch";
 import type { HttpOperation, Vendor } from "../catalog/types";
@@ -29,7 +29,7 @@ import { VENDOR_SUBMIT_TIMEOUT_MS } from "../shared/vendorSubmitTimeout";
 import type { Dispatcher } from "undici";
 import { authorizeSubmitDestination } from "./vendorOutboundGuard";
 import { insidePaidSubmission, isTransportLevelFailure, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
-import { VendorRequestError, categorizeVendorFailure, providerConcurrencyBusy } from "../shared/vendorFailure";
+import { VendorRequestError, categorizeVendorFailure, parseRetryAfterMs, providerConcurrencyBusy } from "../shared/vendorFailure";
 // 失败的结构化事实（错误类、类别查表、穿 IPC 的编码）住 shared/vendorFailure：它不碰网络，pi 岛也要引；这里照旧转出去，已有的 import 不用改。
 export { VendorRequestError, categorizeVendorFailure, encodeStructuredErrorMessage, encodeVendorErrorMessage } from "../shared/vendorFailure";
 export type { VendorErrorCategory, VendorErrorStructured } from "../shared/vendorFailure";
@@ -442,7 +442,21 @@ async function requestVendor(
     // and status so the failure is diagnosable instead of opaque.
     const detail = rawUpstream && rawUpstream !== "No message available" ? rawUpstream : `(no detail from provider)`;
     const upstreamCode = pickUpstreamCode(record);
-    const fields = { code: upstreamCode, type: pickUpstreamType(record), message: rawUpstream };
+    const rawBusinessCode = [
+      logicalCode,
+      readNestedRecord(record, ["error", "code"]),
+      readNestedRecord(record, ["response", "error", "code"]),
+      readNestedRecord(record, ["errors", "code"]),
+      readNestedRecord(record, ["base_resp", "status_code"]),
+      record.code,
+    ].find((value): value is number | string => (typeof value === "number" && Number.isFinite(value)) || (typeof value === "string" && value.trim() !== ""));
+    const fields = {
+      code: upstreamCode,
+      type: pickUpstreamType(record),
+      message: rawUpstream,
+      ...(rawBusinessCode !== undefined ? { logicalCode: rawBusinessCode } : {}),
+    };
+    const retryAfterMs = parseRetryAfterMs(response.headers);
     const { category, retryable } = categorizeVendorFailure(response.ok ? undefined : response.status, logicalCode ?? undefined, fields);
     throw new VendorRequestError(`Provider request failed (${statusLabel}) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${detail}`, {
       vendorKey: vendor.key,
@@ -460,6 +474,7 @@ async function requestVendor(
       envelopeFailure: logicalCode != null,
       taskIdReturned: hasReturnedTaskId(json, options.acceptanceOperation),
       ...(canRetry && providerConcurrencyBusy(response.status, fields) ? { concurrencyBusy: true } : {}),
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
     });
   }
   return responseKind === "binary" ? { bytes, contentType } : json;

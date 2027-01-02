@@ -35,6 +35,8 @@ export type ProgressNarrationContext = {
   totalNodes?: number
   /** comfyui-queued：前面还有几个任务。 */
   queueAhead?: number
+  /** 查结果时断网暂停等待：沿用现有的「在做」状态行，只换一句话说明在等网。 */
+  waitingForNetwork?: boolean
 }
 
 /** C1: backend stages stay stable; this is the sole user-facing phase vocabulary. */
@@ -64,6 +66,7 @@ function queuedNarration(ctx: ProgressNarrationContext): string {
 }
 
 function generatingNarration(ctx: ProgressNarrationContext): string {
+  if (ctx.waitingForNetwork) return i18n.t('generationCommon.observability.progress.waitingForNetwork')
   return typeof ctx.elapsedMs === 'number' && Number.isFinite(ctx.elapsedMs) && ctx.elapsedMs >= 0
     ? i18n.t('generationCommon.observability.progress.generatingElapsed', { seconds: Math.floor(ctx.elapsedMs / 1000) })
     : i18n.t('generationCommon.observability.progress.generating')
@@ -81,11 +84,13 @@ const NARRATE_PROGRESS: Record<GenerationProgressPhase, (ctx: ProgressNarrationC
   requesting: submittingNarration,
   waiting: submittingNarration,
   generating: generatingNarration,
-  'still-generating': (ctx) => typeof ctx.elapsedMs === 'number' && Number.isFinite(ctx.elapsedMs)
-    ? ctx.elapsedMs < 60000
-      ? i18n.t('generationCommon.observability.progress.stillGeneratingSeconds', { seconds: Math.max(0, Math.floor(ctx.elapsedMs / 1000)) })
-      : i18n.t('generationCommon.observability.progress.stillGeneratingElapsed', { minutes: Math.floor(ctx.elapsedMs / 60000) })
-    : i18n.t('generationCommon.observability.progress.stillGenerating'),
+  'still-generating': (ctx) => ctx.waitingForNetwork
+    ? i18n.t('generationCommon.observability.progress.waitingForNetwork')
+    : typeof ctx.elapsedMs === 'number' && Number.isFinite(ctx.elapsedMs)
+      ? ctx.elapsedMs < 60000
+        ? i18n.t('generationCommon.observability.progress.stillGeneratingSeconds', { seconds: Math.max(0, Math.floor(ctx.elapsedMs / 1000)) })
+        : i18n.t('generationCommon.observability.progress.stillGeneratingElapsed', { minutes: Math.floor(ctx.elapsedMs / 60000) })
+      : i18n.t('generationCommon.observability.progress.stillGenerating'),
   retrying: generatingNarration,
   finalizing: () => i18n.t('generationCommon.observability.progress.finalizing'),
   'comfyui-node': generatingNarration,

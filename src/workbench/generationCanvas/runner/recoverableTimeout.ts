@@ -37,7 +37,8 @@ export class RecoverableTimeoutError extends Error {
   /** 宽限到期前最后一次取回失败的原错误（没有则为 undefined）。 */
   readonly lastError: unknown
   constructor(detail: RecoverableTimeoutDetail, reason: RecoverableTimeoutReason = {}) {
-    super(reason.message ?? lastErrorMessage(reason.lastError) ?? tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.timedOut', { taskId: detail.taskId })))
+    const providerParams = detail.vendor?.trim() ? { provider: detail.vendor.trim() } : undefined
+    super(reason.message ?? lastErrorMessage(reason.lastError) ?? tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.timedOut', { taskId: detail.taskId }), providerParams))
     this.name = 'RecoverableTimeoutError'
     this.detail = detail
     this.lastError = reason.lastError

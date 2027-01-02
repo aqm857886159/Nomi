@@ -26,7 +26,10 @@ import {
   isObservationContention,
   markSingleShotAttention,
   markSingleShotCompleted,
+  markSingleShotRetryWait,
 } from '../productionRun/singleShotRunLifecycle'
+import { isNetworkOffline, subscribeNetworkWake } from '../shared/retryPolicy'
+import { isTransientPollError } from '../shared/vendorFailure'
 
 // 慢供应商未到静止点时定时重踢；Run lock、intent log 与 commandId 保证重启/并发幂等。
 const REKICK_DELAY_MS = 15_000
@@ -57,7 +60,16 @@ export function createRunObservationDrivers(deps: {
   // 2026-09-25 之前只有多镜这一半——单镜观察窗一过就静静退出、没有人再问，
   // 一段要跑 6 分钟的 15 秒视频在供应商那边早就出好了，节点却永远停在「生成中」，
   // 任务卡还说「Nomi 仍会查询已有任务」（其实已经没人在查）。
-  const rekickTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const rekickTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; kick: () => void }>()
+  // 联网或系统从休眠唤醒（powerMonitor resume）时，立刻重踢所有等待中的单镜/多镜观察，不再干等 15s。
+  const unsubscribeWake = subscribeNetworkWake(() => {
+    const pending = [...rekickTimers.entries()]
+    rekickTimers.clear()
+    for (const [, entry] of pending) {
+      clearTimeout(entry.timer)
+      entry.kick()
+    }
+  })
   // Single-shot submissions intentionally return the durable provider receipt
   // immediately. Keep observation outside the MCP turn, but dedupe it by Run
   // so a replay/reconnect can never start two poll/materialize loops. The
@@ -82,6 +94,13 @@ export function createRunObservationDrivers(deps: {
       logWarn('production-run', 'single-shot-attention-status-failed', undefined, error)
     }
   }
+  const settleSingleShotRetryWait = (projectId: string, runId: string, jobId?: string): void => {
+    try {
+      markSingleShotRetryWait(repository, projectId, runId, jobId)
+    } catch (error) {
+      logWarn('production-run', 'single-shot-retry-wait-status-failed', undefined, error)
+    }
+  }
   const activeSingleShotJobId = (projectId: string, runId: string): string | undefined => {
     try {
       const run = repository.read(projectId, runId)
@@ -97,7 +116,7 @@ export function createRunObservationDrivers(deps: {
       kick()
     }, REKICK_DELAY_MS)
     timer.unref?.()
-    rekickTimers.set(key, timer)
+    rekickTimers.set(key, { timer, kick })
   }
   const scheduleBatchRekick = (projectId: string, runId: string): void => {
     scheduleRekick(`batch:${projectId}:${runId}`, () => kickSchedulerForRun(projectId, runId))
@@ -189,6 +208,9 @@ export function createRunObservationDrivers(deps: {
           input: { projectId, operationId: runId },
           signal,
           isCurrent,
+          onRetryWait: () => {
+            if (isCurrent()) settleSingleShotRetryWait(projectId, runId, activeSingleShotJobId(projectId, runId))
+          },
           // 出片落盘之后画布怎么跟上，不归观察者管：物化写进 Run 的那一下经过仓库 execute 的事件旁路，
           // 画布落地的跟随者（canvasLandingHost.followRunChange）据此把结果投到节点上——多镜、单镜、
           // 恢复、返工都走那一条，这里不再另投一次。
@@ -215,9 +237,17 @@ export function createRunObservationDrivers(deps: {
           logInfo('production-run', 'single-shot-observation-contended')
           return
         }
-        // Poll/materialization failures are durable attention, not a silent
-        // promise rejection that causes the same provider task to be retried
-        // forever on the next project reopen. Never submit from this path.
+        // 一时查不到（断网 / 超时 / 429 / 5xx）：转 retry_wait 接着问，绝不落 needs_attention、绝不重发。
+        if (isTransientPollError(error) || isNetworkOffline(error)) {
+          if (isCurrent()) {
+            settleSingleShotRetryWait(projectId, runId, activeSingleShotJobId(projectId, runId))
+            askAgainLater()
+          }
+          logInfo('production-run', 'single-shot-observation-retry-wait')
+          return
+        }
+        // Definite provider/materialization failures (e.g., 404 task not found)
+        // settle durable attention. Never submit from this path.
         if (isCurrent()) settleSingleShotAttention(projectId, runId, activeSingleShotJobId(projectId, runId), error)
         logWarn('production-run', 'single-shot-observation-failed', undefined, error)
       }
@@ -236,8 +266,9 @@ export function createRunObservationDrivers(deps: {
     kickSchedulerForRun,
     observeSingleShotRun,
     stop: () => {
+      unsubscribeWake()
       singleShotObservationLifecycle.stop()
-      for (const timer of rekickTimers.values()) clearTimeout(timer)
+      for (const entry of rekickTimers.values()) clearTimeout(entry.timer)
       rekickTimers.clear()
     },
   }

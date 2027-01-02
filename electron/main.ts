@@ -1,5 +1,5 @@
 import { isE2eModeEnabled, isE2eMultiInstanceAllowed } from "./shared/productionRunE2eFixtureGate";
-import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, session } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, net, powerMonitor, protocol, session } from "electron";
 import MIN_WINDOW_SIZE from "./shared/mainWindowSize.json";
 import { mainWindowWebPreferences } from "./mainWindowWebPreferences";
 import { mainWindowChromeOptions, registerMainWindowChromeIpc } from "./mainWindowChrome";
@@ -102,6 +102,7 @@ import { beginAppSessionExitTracking, recordAppStartupFailure } from "./telemetr
 import { registerStartupRescueIpc } from "./telemetry/startupRescueIpc";
 import { installMainQuitOwner } from "./quitOwnerMain";
 import { backgroundWindowOptions, disposeBackgroundLifecycle, installBackgroundLifecycle, installBackgroundWindowBehavior, isBackgroundLaunch, touchBackgroundActivity } from "./backgroundLaunch";
+import { installConnectivitySource, notifyNetworkWake } from "./shared/retryPolicy";
 // profile 重定向必须排在 installMainProcessLifecycle **之前**：崩溃处理与日志一装上就会写盘，
 // 晚一步重定向，这次会话的头几行（含会话表头）会落在被隔离掉的那个目录里。
 const configuredUserDataDir = String(process.env.NOMI_ELECTRON_USER_DATA_DIR || "").trim();
@@ -429,6 +430,10 @@ function registerIpc(): void {
     if (!assertTrustedFireAndForget(event, "nomi:app:hard-reload-window", assertTrustedSender)) return;
     hardReloadWindow(event.sender);
   });
+  ipcMain.handle("nomi:app:is-online", (event) => {
+    assertTrustedSender(event);
+    return net.isOnline();
+  });
   // 读目录的 IPC 是**纯读**：种子对账（写盘）只在启动期跑一次。挂在读上时，盘上版本比应用新就会
   // 让每次读都抛 → 设置页全空零报错（判据住 electron/catalogReadChannelsPureRead.test.ts）。
   ipcMain.handle("nomi:model-catalog:vendors:list", (event) => { assertTrustedSender(event); return listModelCatalogVendors(); }); // 目录读一律异步：sendSync 会卡住整个渲染进程
@@ -588,6 +593,13 @@ if (hasSingleInstanceLock)
       allowFirstWindow();
       await openMainWindow();
       installBackgroundLifecycle({ hasInFlightWork: isProductionWorkBusy, quit: () => app.quit() });
+      installConnectivitySource({ isOnline: () => net.isOnline() });
+      powerMonitor.on("resume", () => {
+        notifyNetworkWake("resume");
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) win.webContents.send("nomi:app:system-resume");
+        }
+      });
       // 外部 capability RPC 不是首窗依赖，且它一旦 listen 就可能收到会解析凭据的 models/generation 请求。
       // 必须在窗口完成后才暴露；失败显式消化，不能反向拖垮已经可用的首窗。低内存模式仍默认跳过。
       if (!capabilityCoreDisabled) {
