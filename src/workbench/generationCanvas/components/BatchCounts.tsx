@@ -38,15 +38,18 @@ export function GroupBatchCounts({ ids, origin }: {
 }): JSX.Element {
   const runs = useProductionCanvasLandingStore(state => state.runs)
   const nodes = useGenerationCanvasStore(useShallow(state => ids.flatMap(id => selectCanvasNodeById(state, id) ?? [])))
-  const rows = classifyGenerationScope('group', scopeFactsOf({ nodes, edges: [] }, { runs }).items)
-  const done = rows.filter(row => row.reason === 'done')
+  const items = scopeFactsOf({ nodes, edges: [] }, { runs }).items
+  const rows = classifyGenerationScope('group', items)
+  const hasResultIds = new Set(items.filter(item => item.generatable && item.hasResult).map(item => item.id))
+  const doneRows = rows.filter(row => row.reason === 'done')
+  const doneCount = rows.filter(row => row.reason === 'done' || hasResultIds.has(row.id)).length
   const failed = rows.filter(row => row.reason === 'failed')
   const failedIds = new Set(failed.map(row => row.id))
   const eligible = nodes.filter(node => failedIds.has(node.id) && canBatchRetryNode(node))
   const retry = eligible.length ? {
     count: eligible.length,
-    explicit: eligible.length === failed.length && done.some(row => row.state === 'checked'),
+    explicit: eligible.length === failed.length && doneRows.some(row => row.state === 'checked'),
     run: () => runGroupGenerate(ids, batchPlacement(origin), 'retry-failed'),
   } : undefined
-  return <BatchCounts done={done.length} failed={failed.length} retry={retry} />
+  return <BatchCounts done={doneCount} failed={failed.length} retry={retry} />
 }

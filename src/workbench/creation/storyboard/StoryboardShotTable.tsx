@@ -394,7 +394,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     const folded = foldedScenes.has(sceneKey)
     const groupRows = groupRowsOf(group)
     const missingCount = groupRows.filter((row) => row.exec.status === 'missing-required').length
-    const doneCount = groupRows.filter((row) => row.exec.status === 'done' || row.exec.status === 'locked').length
+    const doneCount = groupRows.filter((row) => row.exec.status === 'done' || row.exec.status === 'locked' || Boolean(row.exec.displayUrl)).length
     const lockedCount = groupRows.filter((row) => row.exec.status === 'locked').length
     return (
       <div className="flex w-full items-center gap-2 bg-nomi-ink-05/60 px-3 py-1.5 hover:bg-nomi-ink-05">

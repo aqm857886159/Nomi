@@ -570,4 +570,31 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     expect(liveNode.progress?.report?.percent).toBe(42)
     expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
   })
+
+  it('keeps good image uncovered when re-generation enters recoverable state, rendering recoverable actions below the card', async () => {
+    const recoverableWithGoodImage = goodImageNode({
+      status: 'recoverable',
+      error: 'Polling timed out',
+      runs: [{ id: 'run-2', taskId: 'provider-task-42', status: 'recoverable', startedAt: 2, updatedAt: 3 }],
+    })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [recoverableWithGoodImage], edges: [], groups: [], selectedNodeIds: [] })
+
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <BaseGenerationNode node={recoverableWithGoodImage} selected={false} />
+        </MantineProvider>,
+      )
+    })
+
+    // Preview must NOT be covered by an absolute inset-0 recoverable overlay.
+    expect(container.querySelector('.generation-canvas-v2-node__preview [role="status"]')).toBeNull()
+    const belowStrip = container.querySelector<HTMLElement>('[data-node-below-failure-strip="true"]')
+    expect(belowStrip).not.toBeNull()
+    expect(belowStrip!.textContent).toContain(i18n.t('generationCommon.production.runAction.retry-retrieval'))
+    expect(belowStrip!.textContent).toContain(i18n.t('generationCommon.observability.action.releaseRegenerate.main'))
+    // The overlay itself inside below-strip must NOT use absolute inset-0.
+    const recoverableCard = belowStrip!.querySelector<HTMLElement>('[role="status"]')
+    expect(recoverableCard?.className).not.toContain('inset-0')
+  })
 })

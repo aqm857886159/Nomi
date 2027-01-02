@@ -2,6 +2,7 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { importLocalFilesToGenerationCanvas } from './canvasStageDrop'
 import { createConnectedNode } from '../quickActions/nodeInputActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { notifyCanvasNodesDeleted } from './canvasFeedback'
 import type { ConnectionAnchorSide } from '../store/canvasStoreTypes'
 import type { CanvasContextNodeMenu } from './useCanvasContextNodeMenu'
 import type { NodeContextMenuAction } from './NodeContextMenu'
@@ -77,7 +78,11 @@ export function buildCanvasMenuActions(input: CanvasMenuActionsInput): {
     else if (action === 'cut') input.cutSelectedNodes()
     else if (action === 'paste') input.pasteAtClientPoint({ x: clientX, y: clientY })
     else if (action === 'group') input.groupSelectedNodes()
-    else if (action === 'delete') input.deleteSelectedNodes()
+    else if (action === 'delete') {
+      const removedCount = useGenerationCanvasStore.getState().selectedNodeIds.length
+      input.deleteSelectedNodes()
+      notifyCanvasNodesDeleted(removedCount)
+    }
     else if (action === 'duplicate-variant') {
       // 浮条上「复制为变体」同一个动作（带上游连线、不带结果、一个撤销点）；菜单只是它的第二个发现入口。
       const [only, ...rest] = useGenerationCanvasStore.getState().selectedNodeIds

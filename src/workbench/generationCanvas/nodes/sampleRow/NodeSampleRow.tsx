@@ -23,8 +23,11 @@ import { useGenerationFeedbackClockValue } from '../../../observability/useGener
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
+import { dismissRecoverableNode, recoverNodeResult } from '../../runner/recoverTaskActions'
+import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { NodeErrorReport } from '../NodeErrorReport'
+import { NodeRecoverableReport } from '../NodeRecoverableReport'
 import { requestNodePromptFocus } from '../nodePromptFocus'
 import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
 import type { NodeInlineFailure } from '../useNodeImageEditing'
@@ -51,6 +54,43 @@ type NodeSampleRowProps = {
 export function NodeSampleRow({ node, onFeedback, flowWidth, readOnly = false, onSpace }: NodeSampleRowProps): JSX.Element | null {
   const facts = React.useMemo(() => sampleRowOf(node), [node])
   return facts ? <SampleRowBody key={JSON.stringify([facts.sample.vendorKey, facts.sample.modelKey, facts.sample.draftTaskId])} node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
+}
+
+type BelowStripAction = { label: string; onClick: () => void; boardAnchor: 'retired.fail-switch-successor' | undefined }
+
+function resolveBelowFailureAction(args: {
+  readOnly: boolean
+  nodeId: string
+  inlineFailure: NodeInlineFailure | null
+  retiredSuccessor: ReturnType<typeof useRetiredSuccessor>
+  regenPrimary: ReturnType<typeof generationFailureActions>['primary'] | undefined
+  t: (key: string) => string
+}): BelowStripAction | null {
+  const { readOnly, nodeId, inlineFailure, retiredSuccessor, regenPrimary, t } = args
+  if (readOnly) return null
+  if (inlineFailure) {
+    return inlineFailure.onRetry
+      ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
+      : null
+  }
+  if (retiredSuccessor) {
+    return {
+      label: narrateErrorActionLabel('switch-same-capability', 'primary', { model: retiredSuccessor.option.label }),
+      onClick: retiredSuccessor.apply,
+      boardAnchor: 'retired.fail-switch-successor',
+    }
+  }
+  if (regenPrimary === 'open-model-access') {
+    return { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess(), boardAnchor: undefined }
+  }
+  if (regenPrimary === 'retry') {
+    return {
+      label: t('generationCommon.observability.action.retry.main'),
+      onClick: () => { void confirmAndRunNode(nodeId, { initiator: 'user' }) },
+      boardAnchor: undefined,
+    }
+  }
+  return null
 }
 
 /**
@@ -82,10 +122,11 @@ export function NodeBelowFailureStrip({
   const hidden = useNodeOutsideRowsHidden() && !inFlow
   const stripRef = React.useRef<HTMLDivElement>(null)
   const regenFailure = nodePreservedResultFailure(node)
+  const preservedRecoverable = Boolean(node.status === 'recoverable' && node.result?.url)
   const inlineFailure = failure?.message.trim() ? failure : null
   const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
   const retiredSuccessor = useRetiredSuccessor(regenActions?.kind === 'model-retired' ? node.id : undefined)
-  const hasFailure = Boolean(inlineFailure || regenFailure)
+  const hasFailure = Boolean(inlineFailure || regenFailure || preservedRecoverable)
   const infoMessage = !hasFailure && info?.trim() ? info : null
   const active = hasFailure || Boolean(infoMessage)
 
@@ -136,6 +177,24 @@ export function NodeBelowFailureStrip({
     )
   }
 
+  // 已有成品时重生成进入「不知道成没成 / 出了没存下」（recoverable）：保留原图，在下方复用同一张可找回卡。
+  if (!readOnly && !inlineFailure && preservedRecoverable) {
+    return (
+      <div ref={stripRef} data-node-below-failure-strip="true" className={position} style={rowStyle} onPointerDown={(event) => event.stopPropagation()}>
+        <NodeRecoverableReport
+          belowResult
+          node={node}
+          onRecover={() => { withProjectAction((project) => { void recoverNodeResult(node.id, project) }) }}
+          onReleaseRegenerate={() => {
+            requestNodePromptFocus(node.id, 'caret')
+            void confirmAndRunNode(node.id, { initiator: 'user', resend: true })
+          }}
+          onDismiss={() => dismissRecoverableNode(node.id)}
+        />
+      </div>
+    )
+  }
+
   // 上一笔可能已扣费。保留成品，在其下复用原确认与查任务入口，不降为普通重试。
   if (!readOnly && regenFailure && regenActions?.primary === 'release-regenerate') {
     return (
@@ -158,23 +217,14 @@ export function NodeBelowFailureStrip({
       : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
     : null
   const message = inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
-  const action = readOnly
-    ? null
-    : inlineFailure
-      ? inlineFailure.onRetry
-        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
-        : null
-      : retiredSuccessor
-        ? {
-            label: narrateErrorActionLabel('switch-same-capability', 'primary', { model: retiredSuccessor.option.label }),
-            onClick: retiredSuccessor.apply,
-            boardAnchor: 'retired.fail-switch-successor' as const,
-          }
-        : regenActions?.primary === 'open-model-access'
-          ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess(), boardAnchor: undefined }
-          : regenActions?.primary === 'retry'
-            ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) }, boardAnchor: undefined }
-            : null
+  const action = resolveBelowFailureAction({
+    readOnly,
+    nodeId: node.id,
+    inlineFailure,
+    retiredSuccessor,
+    regenPrimary: regenActions?.primary,
+    t,
+  })
 
   const handleDismiss = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()

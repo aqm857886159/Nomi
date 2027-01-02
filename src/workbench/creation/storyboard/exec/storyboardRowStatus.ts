@@ -502,22 +502,27 @@ export function deriveStoryboardBatch<T extends StoryboardRowWithExec>(
   rows.forEach((row, index) => {
     countByStatus[row.exec.status] += 1
     const decided = scope[index]
+    const hasGoodResult = Boolean(row.exec.displayUrl)
     if (decided.state === 'checked') {
       view.runnable.push(row)
+      if (hasGoodResult) view.doneCount += 1
       return
     }
     switch (decided.reason) {
       case 'generating':
         view.excluded[row.exec.queued ? 'queued' : 'generating'] += 1
+        if (hasGoodResult) view.doneCount += 1
         break
       case 'recoverable':
         view.excluded.recoverable += 1
+        if (hasGoodResult) view.doneCount += 1
         break
       case 'missing-required':
         view.excluded.missingRequired += 1
         break
       case 'frozen':
         view.excluded.locked += 1
+        if (hasGoodResult) view.doneCount += 1
         break
       default:
         view.doneCount += 1

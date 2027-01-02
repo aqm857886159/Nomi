@@ -110,7 +110,7 @@ function BaseGenerationNodeImpl({
   const [sampleRowSpace, setSampleRowSpace] = React.useState(0)
   const [failureStripSpace, setFailureStripSpace] = React.useState(0)
   const belowRowSpace = sampleRowSpace + failureStripSpace
-  const hasPreservedResultFailure = Boolean(nodePreservedResultFailure(node))
+  const hasPreservedResultFailure = Boolean(nodePreservedResultFailure(node) || (node.status === 'recoverable' && node.result?.url))
   const hasBelowNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim() || hasPreservedResultFailure)
   const clearBelowNotices = React.useCallback(() => {
     setFeedback(null)
