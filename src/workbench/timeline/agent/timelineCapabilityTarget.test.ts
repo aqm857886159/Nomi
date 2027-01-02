@@ -4,10 +4,17 @@ import { createTimelineHistory } from '../../history/historyMiddleware'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
-import { timelineReadResultSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
+import i18n from '../../../i18n'
+import { timelineObservation, timelineReadResultSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import { TIMELINE_RECEIPT_LIMIT, timelineWriteResultSchema } from '../../../../electron/shared/agentCapabilities/timelineWrite'
+import { assetSourceId } from '../clipSource'
+import { readingTime } from './timelineReading'
 import { editTimeline, timelineRevision } from '../kernel/timelineKernel'
 import { loadTimeline } from '../kernel/timelineSavedForm'
+import { storyboardLabelSource, timelineClipName } from '../../generation/list/storyboardLabels'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import type { StoryboardDesign } from '../../workbenchTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import {
   executeTimelineReadTarget,
@@ -43,7 +50,7 @@ const fixture = (textClips: unknown[] = [], clips: unknown[] = [
     endFrame: 54, frameCount: 24, offsetStartFrame: 0, offsetEndFrame: 0,
     url: '/private/fixtures/project-b.mp4',
   },
-]) => loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips }], textClips }).timeline
+], fps = 30) => loadTimeline({ fps, tracks: [{ id: 'videoTrack', type: 'video', clips }], textClips }).timeline
 
 /** 内容变了、但撤销栈顶还是 Agent 那一步：节点被删、换了新产物时就是这样。 */
 const changeWithoutUndoEntry = (startFrame: number) => useWorkbenchStore.setState((state) => ({
@@ -155,6 +162,149 @@ describe('canonical Timeline capability target', () => {
       timelineHistory: createTimelineHistory(),
       persistRevision: 0,
     })
+  })
+
+  const node = (id: string, shotIndex: number, meta: Record<string, unknown>): GenerationCanvasNode =>
+    ({ id, kind: 'video', title: 'Shot 99', categoryId: 'shots', position: { x: 0, y: 0 }, shotIndex, meta })
+  const plan = (id: string): StoryboardDesign => ({
+    id, documentId: 'doc', title: id, committed: true, status: 'draft', createdAt: 1, updatedAt: 1, sourceDocumentUpdatedAt: 1,
+    plan: { title: id, anchors: [], shots: [{ shotId: 's', index: 3, shotKind: 'image', durationSec: 3, anchorIds: [], prompt: 'Shot 99' }] },
+  })
+
+  it('跨分类副本沿用界面的分镜号，未绑定的人物、参考图和锚点不报号', () => {
+    const canvas = useGenerationCanvasStore.getState()
+    const previous = canvas.readDocumentSnapshot()
+    const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId
+    const tables = { doc: [plan('Rain'), plan('Sun')] }
+    const binding = { storyboardDesignId: 'Rain', shotId: 's' }
+    try {
+      canvas.restoreSnapshot({ nodes: [node('original', 17, binding)], edges: [], groups: [] })
+      const copy = canvas.copyNodeToCategory('original', 'cast')!
+      expect(copy).not.toHaveProperty('shotIndex')
+      const clip = { ...shot('copy', 0, 30), sourceNodeId: copy.id }
+      useWorkbenchStore.setState({ timeline: fixture([], [clip]), storyboardDesignsByDocumentId: tables })
+      const name = timelineClipName(clip, copy, storyboardLabelSource(tables), i18n.t.bind(i18n))
+      expect(name).toMatchObject({ storyboard: 'Rain', shot: '镜 03' })
+      const read = () => timelineReadResultSchema.parse(executeTimelineReadTarget({ operation: 'read_timeline' }))
+      expect(read()).toMatchObject({ pictures: [{ shot: `${name.storyboard} · ${name.shot}`, time: '0.00–1.00 s' }] })
+      for (const meta of [{}, { ...binding, referenceSheet: true }, { ...binding, productionShotRole: 'anchor' }]) {
+        useGenerationCanvasStore.setState({ nodes: [{ ...copy, shotIndex: 17, meta }] })
+        const result = read()
+        if (result.operation !== 'read_timeline') throw new Error('missing timeline')
+        expect(result.pictures[0]).not.toHaveProperty('shot')
+      }
+    } finally {
+      canvas.restoreSnapshot(previous)
+      useWorkbenchStore.setState({ storyboardDesignsByDocumentId: designs })
+    }
+  })
+
+  it('同一版时间轴读写共用镜号和实际秒段，断链和跨镜不猜', async () => {
+    const { nodes: previous, edges: previousEdges } = useGenerationCanvasStore.getState()
+    const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId
+    const caption = (id: string, startFrame: number, endFrame: number) => ({ id, style: 'caption', text: 'Shot 99', startFrame, endFrame })
+    const timeline = fixture([caption('inside', 6, 12), caption('crosses', 18, 36)], undefined, 24)
+    const a = node('node-a', 8, { productionShotId: 'direct' })
+    const b = node('node-b', 17, { storyboardDesignId: 'Rain', shotId: 's' })
+    try {
+      useGenerationCanvasStore.setState({ nodes: [b, a] })
+      useWorkbenchStore.setState({ timeline, storyboardDesignsByDocumentId: { doc: [plan('Rain'), plan('Sun')] } })
+      const read = () => timelineReadResultSchema.parse(executeTimelineReadTarget({ operation: 'read_timeline' }))
+      const zh = read()
+      expect(zh).toMatchObject({
+        durationFrames: 54, durationSeconds: 2.25, playheadSeconds: 0,
+        pictures: [{ shot: '镜 08', time: '0.00–1.00 s' }, { shot: 'Rain · 镜 03', time: '1.25–2.25 s' }],
+      })
+      const language = i18n.language
+      try {
+        await i18n.changeLanguage('en')
+        const en = read()
+        expect(en).toMatchObject({ pictures: [{ shot: 'Shot 08' }, { shot: 'Rain · Shot 03' }] })
+        expect(timelineObservation(en)).toEqual(timelineObservation(zh))
+      } finally {
+        await i18n.changeLanguage(language)
+      }
+      const part = timelineReadResultSchema.parse(executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 6, endFrame: 19 }))
+      if (part.operation !== 'inspect_timeline_range') throw new Error('missing range')
+      expect(part).toMatchObject({ fps: 24, time: '0.25–0.79 s' })
+      expect(part.textClips[0]).toMatchObject({ shot: '镜 08', startFrame: 6, endFrame: 12, time: '0.25–0.50 s' })
+      expect(part.textClips[1]).not.toHaveProperty('shot')
+      useGenerationCanvasStore.setState({ nodes: [
+        node('node-a', 8, { referenceSheet: true }),
+        node('node-b', 17, { storyboardDesignId: 'Rain', shotId: 'deleted' }),
+      ] })
+      const unnumbered = read()
+      if (unnumbered.operation !== 'read_timeline') throw new Error('missing timeline')
+      for (const item of unnumbered.pictures) expect(item).not.toHaveProperty('shot')
+      expect(timelineObservation(unnumbered)).toEqual(timelineObservation(zh))
+      expect(timelineObservation(zh).fields.map(field => field.field)).not.toContain('time')
+      useGenerationCanvasStore.setState({ nodes: [node('node-b', 17, { storyboardDesignId: 'Missing', shotId: 's' })] })
+      const broken = read()
+      if (broken.operation !== 'read_timeline') throw new Error('missing timeline')
+      for (const item of [...broken.pictures, ...broken.textClips]) expect(item).not.toHaveProperty('shot')
+      const imported = assetSourceId('node-a')
+      useGenerationCanvasStore.setState({ nodes: [node(imported, 8, {})] })
+      useWorkbenchStore.setState({ timeline: fixture([], [{ ...shot('a', 0, 24), sourceNodeId: imported }]) })
+      const asset = read()
+      if (asset.operation !== 'read_timeline') throw new Error('missing timeline')
+      expect(asset.pictures[0]).toMatchObject({ sourceNodeId: imported, time: '0.00–0.80 s' })
+      expect(asset.pictures[0]).not.toHaveProperty('shot')
+      // 单独把无表首帧图放上时间轴。只改连线，图上残留的 99 不能成为它的镜号。
+      const frame: GenerationCanvasNode = { ...a, kind: 'image', shotIndex: 99, meta: { storyboardKeyframe: true } }
+      const direct = node('direct', 4, {})
+      const link = { id: 'frame-b', source: frame.id, target: b.id, mode: 'first_frame' as const }
+      const other = { ...link, id: 'frame-direct', target: direct.id }
+      const still = { ...shot('a', 0, 24), type: 'image', url: 'nomi://project/project-a/assets/frame.png' }
+      const saved = loadTimeline({ tracks: [{ id: 'imageTrack', type: 'image', clips: [still] }] })
+      expect(saved.timeline.tracks.flatMap(track => track.clips)).toMatchObject([{ type: 'image', sourceNodeId: frame.id }])
+      useWorkbenchStore.setState({ timeline: saved.timeline })
+      useGenerationCanvasStore.setState({ nodes: [frame, b, direct], edges: [link] })
+      expect(read()).toMatchObject({ pictures: [{ shot: 'Rain · 镜 03 · 首帧图' }] })
+      useGenerationCanvasStore.setState({ edges: [other] })
+      expect(read()).toMatchObject({ pictures: [{ shot: '镜 04 · 首帧图' }] })
+      for (const edges of [[link, other], []]) {
+        useGenerationCanvasStore.setState({ edges })
+        const ambiguous = read()
+        if (ambiguous.operation !== 'read_timeline') throw new Error('missing timeline')
+        expect(ambiguous.pictures[0]).not.toHaveProperty('shot')
+      }
+      useGenerationCanvasStore.setState({ nodes: [a, b], edges: [] })
+      const base = fixture([], undefined, 24)
+      useWorkbenchStore.setState({ timeline: base })
+      const input = { planId: 'move-b', summary: 'Move', baseRevision: timelineRevision(base), operations: [{ kind: 'move' as const, clipId: 'clip-b', startFrame: 24 }] }
+      const preview = timelineReadResultSchema.parse(await previewTimelineEditPlan(input, executionGuard))
+      expect(preview).toMatchObject({ preview: { pictures: [{ shot: '镜 08' }, { shot: 'Rain · 镜 03', time: '1.00–2.00 s' }] } })
+      const receipt = timelineWriteResultSchema.parse(await turnEdit('move-b', 'clip-b', 24))
+      expect(receipt).toMatchObject({ totalFrames: 48, durationSeconds: 2, changed: [{ clipId: 'clip-b', startFrame: 24, endFrame: 48, shot: 'Rain · 镜 03', time: '1.00–2.00 s' }] })
+    } finally {
+      useGenerationCanvasStore.setState({ nodes: previous, edges: previousEdges })
+      useWorkbenchStore.setState({ storyboardDesignsByDocumentId: designs })
+    }
+  })
+
+  it('reports the actual subtitle seconds and total length without rounding the exclusive frame boundary', () => {
+    const text = { id: 'subtitle', text: 'Line', style: 'caption', startFrame: 1109, endFrame: 1142 }
+    const shot = { id: 'video', type: 'video', sourceNodeId: 'gone', label: 'Shot 99', startFrame: 1007, endFrame: 1711, frameCount: 704, offsetStartFrame: 0, offsetEndFrame: 0 }
+    useWorkbenchStore.setState({ timeline: fixture([text], [shot]) })
+    const result = timelineReadResultSchema.parse(executeTimelineReadTarget({ operation: 'read_timeline' }))
+    expect(result).toMatchObject({ durationSeconds: 57.03, durationFrames: 1711, textClips: [{ startFrame: 1109, endFrame: 1142, time: '36.97–38.07 s' }] })
+    if (result.operation !== 'read_timeline') throw new Error('missing timeline')
+    expect(result.pictures[0]?.label).toBe('')
+    expect(result.textClips[0]).not.toHaveProperty('shot')
+  })
+
+  it('reads fractional fps without changing the exact boundaries', () => {
+    useWorkbenchStore.setState({ timeline: fixture([], undefined, 29.97) })
+    const result = timelineReadResultSchema.parse(executeTimelineReadTarget({ operation: 'inspect_timeline_range', startFrame: 1109, endFrame: 1142 }))
+    expect(result).toMatchObject({ fps: 29.97, time: '37.00–38.10 s', startFrame: 1109, endFrame: 1142 })
+  })
+
+  it('does not invent seconds when the source clock is invalid', () => {
+    for (const fps of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const clock = readingTime(fps)
+      expect(clock.range({ startFrame: 0, endFrame: 24 })).toBeUndefined()
+      expect(clock.duration(24)).toEqual({})
+    }
   })
 
   it.each(['add', 'time'] as const)('lands overlapping text %s exactly as previewed', async (action) => {

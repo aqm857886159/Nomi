@@ -280,38 +280,41 @@ try {
   const shotEdits = [
     {
       name: 'append', prompt: '把跟拍近景的前 3 秒接到片尾', edit: ['add_clips', { clips: [{ sourceId: 'node-spare', sourceEndFrame: 90 }] }],
-      line: planLine('place', { clip: spareName, start: '0:12.00', end: '0:15.00' }), receipt: ['"startFrame":360,"endFrame":450'],
+      line: planLine('place', { clip: spareName, start: '0:12.00', end: '0:15.00' }), receipt: { changed: { startFrame: 360, endFrame: 450, time: '12.00–15.00 s' } },
       pictures: [...shotsBefore, ['node-spare', 360, 450, 0]], caption: [[120, 180]], marks: ['added:360'], plays: ['spare.mp4', 0],
     },
     {
       name: 'insert', prompt: '把跟拍近景的前 3 秒插到推门近景前面', edit: ['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-spare:node-spare-r1', sourceEndFrame: 90 }] }],
-      line: planLine('place', { clip: spareName, start: '0:04.00', end: '0:07.00' }), receipt: ['"pushed":[{"clipId":"clip-b","startFrame":210,"wasStartFrame":120}', '"captionsMoved":[{"clipId":"caption-2","startFrame":210,"wasStartFrame":120}'],
+      line: planLine('place', { clip: spareName, start: '0:04.00', end: '0:07.00' }), receipt: {
+        pushed: { clipId: 'clip-b', startFrame: 210, wasStartFrame: 120, time: '7.00–11.00 s' },
+        captionsMoved: { clipId: 'caption-2', startFrame: 210, wasStartFrame: 120, time: '7.00–9.00 s' },
+      },
       pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 210, 0], ['node-clip-b', 210, 330, 0], ['node-clip-c', 330, 450, 15]], caption: [[210, 270]], marks: ['added:120'], plays: ['spare.mp4', 0],
     },
     {
       name: 'replace', prompt: '推门近景换成跟拍近景，从第 1 秒放起', edit: ['swap_clip_media', { clipId: 'clip-b', sourceId: 'node-spare-r1', sourceStartFrame: 30 }],
-      line: planLine('spanKept', { change: planLine('replace', { clip: '推门近景', source: spareName }) }), receipt: ['"op":"replace","clipId":"clip-b","sourceId":"node-spare","startFrame":120,"endFrame":240'],
+      line: planLine('spanKept', { change: planLine('replace', { clip: '推门近景', source: spareName }) }), receipt: { changed: { op: 'replace', clipId: 'clip-b', sourceId: 'node-spare', startFrame: 120, endFrame: 240, time: '4.00–8.00 s' } },
       pictures: [['node-clip-a', 0, 120, 20], ['node-spare', 120, 240, 30], ['node-clip-c', 240, 360, 15]], caption: [[120, 180]], marks: ['changed:120'], plays: ['spare.mp4', 1],
     },
     {
       name: 'source-ends', partial: true, prompt: '眼神反应再长 2 秒', edit: ['set_clip_properties', { items: [{ clipId: 'clip-c', durationFrames: 180 }] }],
-      line: planLine('missLonger', { clip: '眼神反应', asked: '2.00', got: '0.50', why: planLine('why_source_end') }), receipt: ['clip-c got 15 of the 60 frames longer'],
+      line: planLine('missLonger', { clip: '眼神反应', asked: '2.00', got: '0.50', why: planLine('why_source_end') }), receipt: { notes: 'clip-c got 0.50 s of the requested 2.00 s longer' },
       pictures: [...shotsBefore.slice(0, 2), ['node-clip-c', 240, 375, 15]], caption: [[120, 180]], marks: ['changed:240'], plays: ['short.mp4', 0.5],
     },
     {
       name: 'taken', partial: true, prompt: '把眼神反应放到第 3 秒', edit: ['move_clips', { moves: [{ clipId: 'clip-c', startFrame: 90 }] }],
-      line: planLine('missPlace', { clip: '眼神反应', landed: planLine('textTime', { start: '0:04.00', end: '0:08.00' }), asked: planLine('textTime', { start: '0:03.00', end: '0:07.00' }), why: planLine('why_taken', { clips: planLine('named', { clip: '开场远景' }) }) }), receipt: ['clip-c is at 120-240, not 90-210: clip-a (0-120) is there'],
+      line: planLine('missPlace', { clip: '眼神反应', landed: planLine('textTime', { start: '0:04.00', end: '0:08.00' }), asked: planLine('textTime', { start: '0:03.00', end: '0:07.00' }), why: planLine('why_taken', { clips: planLine('named', { clip: '开场远景' }) }) }), receipt: { notes: 'clip-c is at 4.00–8.00 s, not 3.00–7.00 s: clip-a (0.00–4.00 s) is there' },
       pictures: [['node-clip-a', 0, 120, 20], ['node-clip-c', 120, 240, 15], ['node-clip-b', 240, 360, 0]], caption: [[240, 300]], marks: ['changed:120'], plays: ['short.mp4', 0.5],
     },
     {
       // 配乐比画面长：删掉最后一段以后那一处只剩声音，播放头退到前面最后一帧画面。
       name: 'drop-last', prompt: '删掉眼神反应', edit: ['remove_clips', { clipIds: ['clip-c'] }],
-      line: planLine('remove', { clips: planLine('named', { clip: '眼神反应' }) }), receipt: ['music now runs 120 frames past the last picture'],
+      line: planLine('remove', { clips: planLine('named', { clip: '眼神反应' }) }), receipt: { notes: 'music now runs 4.00 s past the last picture' },
       pictures: shotsBefore.slice(0, 2), caption: [[120, 180]], marks: ['removed:240'], plays: ['long.mp4', 4],
     },
     {
       name: 'seam', prompt: '推门近景和眼神反应之间加一秒淡入淡出', edit: ['set_transitions', { items: [{ fromClipId: 'clip-b', toClipId: 'clip-c', type: 'fade', durationFrames: 30 }] }],
-      line: planLine('transitionSet', { from: '推门近景', to: '眼神反应', effect: planLine('transitionFor', { type: copy('timelineEditor.transition.types.fade'), seconds: '1.00' }) }), receipt: [],
+      line: planLine('transitionSet', { from: '推门近景', to: '眼神反应', effect: planLine('transitionFor', { type: copy('timelineEditor.transition.types.fade'), seconds: '1.00' }) }), receipt: {},
       pictures: shotsBefore, caption: [[120, 180]], marks: ['added:240'], plays: ['short.mp4', 0.5],
     },
   ]
@@ -320,7 +323,12 @@ try {
     const planToolId = `walk-shot-${edit.name}`
     const landed = await proposePlan({ prompt: edit.prompt, readToolId: `walk-read-${edit.name}`, planToolId, edits: [edit.edit], doneText: `WALK_SHOT_${edit.name}` })
     const wire = await recorded(landed.received, `${edit.name} 的结果回到模型`)
-    for (const part of ['"applied":true', ...edit.receipt]) expect(toolResultText(wire.body, planToolId), `${edit.name}：回执要写明落在哪、动了谁`).toContain(part)
+    const result = JSON.parse(toolResultText(wire.body, planToolId).split('\n', 1)[0])
+    expect(result.applied, `${edit.name}：操作要实际生效`).toBe(true)
+    for (const [column, item] of Object.entries(edit.receipt)) {
+      const match = column === 'notes' ? expect.stringContaining(item) : expect.objectContaining(item)
+      expect(result[column], `${edit.name}：回执要写明落在哪、动了谁`).toContainEqual(match)
+    }
     await expect.poll(pictures, { message: `${edit.name}：盘上的画面要落在该在的位置`, timeout: DEFAULT_TIMEOUT_MS }).toEqual(edit.pictures)
     expect(await captionSpan(), `${edit.name}：字幕要跟着自己那一镜`).toEqual(edit.caption)
     // 只改接缝时，画面片段本来就没变，单看 pictures() 无法证明落盘和撤销。

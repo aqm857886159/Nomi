@@ -3,7 +3,7 @@
 //   1. 它读的是真解析器的第一名（不是另一套复刻的优先级）；
 //   2. 没配 KIE 时视频**必须**如实报成 Nomi 公共 Relay（不能粉饰为私有）；
 //   3. 配了 KIE 之后图片和视频都收敛到 KIE。
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { describeAssetTransportChannels } from "./assetTransportDescribe";
 
@@ -15,6 +15,20 @@ const byKind = (rows: ReturnType<typeof describeAssetTransportChannels>, kind: s
   rows.find((row) => row.kind === kind);
 
 describe("describeAssetTransportChannels", () => {
+  it("自建上传只给设置页主机和端口，路径和连接凭据不进通道名", () => {
+    vi.stubEnv("NOMI_ASSET_RELAY_URL", "https://example-user:example-pass@upload.example.invalid:8443/private/submit?key=private-query#secret");
+    vi.stubEnv("NOMI_ASSET_RELAY_TOKEN", "test-only");
+    try {
+      const rows = describeWith({});
+      expect(rows).toHaveLength(3);
+      for (const row of rows) {
+        expect(row).toMatchObject({ vendorKey: "nomi-relay", host: "upload.example.invalid:8443", visibility: "public-provider", ttlSeconds: 86400 });
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("一个 key 都没有时：图片和视频先落到 Nomi 公共 Relay，并如实标 public-provider", () => {
     const rows = describeWith({});
     for (const kind of ["image", "video"]) {

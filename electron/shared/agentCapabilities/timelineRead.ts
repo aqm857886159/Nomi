@@ -14,6 +14,13 @@ const revisionSchema = canonicalIdSchema.max(64);
 const nonNegativeFrameSchema = z.int().nonnegative();
 const positiveFrameSchema = z.int().positive();
 
+/** 只给人读的投影。旧记录没有它，编辑和核对手改仍只认原字段。 */
+export const timelineLocationFields = {
+  time: z.string().min(1).optional(),
+  shot: z.string().min(1).optional(),
+};
+export const durationSecondsSchema = z.number().nonnegative().optional();
+
 export const timelineEditPlanSchema = z
   .strictObject({
     planId: canonicalIdSchema.max(120),
@@ -108,7 +115,7 @@ const previewFacts = {
   /** 这一截里量过几条字幕的位置；出画的在 `findings` 里。 */
   captionsChecked: nonNegativeFrameSchema,
   /** `time` 是同一截的几分几秒：创作者问的、听的都是第几秒，不让模型自己换算。 */
-  findings: z.array(filmFindingSchema.extend({ time: z.string().min(1) })),
+  findings: z.array(filmFindingSchema.extend({ shot: timelineLocationFields.shot, time: z.string().min(1) })),
   findingsOmitted: nonNegativeFrameSchema,
   unfinished: z.string().min(1).optional(),
 };
@@ -194,6 +201,7 @@ const projectedClipSchema = z
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
     durationFrames: nonNegativeFrameSchema,
+    ...timelineLocationFields,
     sourceWindow: sourceWindowSchema,
     audio: projectedClipAudioSchema.optional(),
     framing: framingSchema.optional(),
@@ -209,6 +217,7 @@ const projectedTextClipSchema = z
     text: z.string(),
     style: z.enum(["caption", "title"]),
     ...textLayoutSchema.partial().shape,
+    ...timelineLocationFields,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
   });
@@ -231,6 +240,8 @@ const projectedTimelineFields = {
   fps: z.number().positive(),
   scale: z.number().positive(),
   playheadFrame: nonNegativeFrameSchema,
+  playheadSeconds: durationSecondsSchema,
+  durationSeconds: durationSecondsSchema,
   durationFrames: nonNegativeFrameSchema,
   valid: z.boolean(),
   diagnostics: z.array(timelineDiagnosticSchema).optional(),
@@ -256,6 +267,8 @@ export const timelineReadResultSchema = z.discriminatedUnion("operation", [
       revision: revisionSchema,
       startFrame: nonNegativeFrameSchema,
       endFrame: nonNegativeFrameSchema,
+      fps: projectedTimelineFields.fps.optional(),
+      time: timelineLocationFields.time,
       ...projectedContents,
     }),
   z
@@ -302,14 +315,18 @@ export function timelineTextFields(id: string, values: Record<string, unknown>):
     ({ target: textTarget(id), field, stamp: stamp(value), coverage: 'full' }))
 }
 
+function editable<T extends { time?: string; shot?: string; label?: string }>({ time: _time, shot: _shot, label: _label, ...fields }: T) {
+  return fields
+}
+
 // Only compactTextClip omits known defaults. Patches and addition receipts are sparse.
 function readTextValues(clip: z.infer<typeof projectedTextClipSchema>) {
-  return textValues({ ...clip, sourceNodeId: clip.sourceNodeId, position: clip.position ?? DEFAULT_TEXT_POSITION[clip.style],
+  return textValues({ ...editable(clip), sourceNodeId: clip.sourceNodeId, position: clip.position ?? DEFAULT_TEXT_POSITION[clip.style],
     scale: clip.scale ?? 1, fontFamily: clip.fontFamily ?? DEFAULT_TEXT_FONT_ID })
 }
 
 function sequence(read: Extract<TimelineReadResult, { operation: 'read_timeline' }>) {
-  return stamp([read.fps, read.aspectRatio, read.pictures, read.sounds, read.transitions])
+  return stamp([read.fps, read.aspectRatio, read.pictures.map(editable), read.sounds.map(editable), read.transitions])
 }
 
 export function timelineObservation(read: TimelineReadResult): Observation {

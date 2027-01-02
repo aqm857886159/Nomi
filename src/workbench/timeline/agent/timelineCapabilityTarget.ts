@@ -24,17 +24,11 @@ import {
 } from '../kernel/timelineKernel'
 import { viewedAspect } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
-import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
-import type { PreviewAspectRatio } from '../../workbenchTypes'
+import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { layerOf } from '../kernel/timelineClips'
 import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
-import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
-import { isFramableClip } from '../framingTarget'
 import { isPortrait } from '../kernel/timelineReading'
-import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
-import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
-import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
 import { goBackToCut } from '../versions/goBackToCut'
 import { openVersionKeeper } from '../versions/timelineVersionKeeper'
@@ -42,12 +36,18 @@ import { useTimelineVersionStore } from '../versions/timelineVersionStore'
 import { landingFrame } from './timelinePlanPreview'
 import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
-import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
 import { readImageAspectRatio, readVideoMetadata } from '../../../media/videoDurationProbe'
 import { remapOrigin, resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
+import { isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
+import i18n from '../../../i18n'
+import { formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource, timelineClipName } from '../../generation/list/storyboardLabels'
+import { fullClipName } from '../timelineClipFace'
+import { selectFrameOwner } from '../../generation/list/useDisplayShotLabel'
+import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { compactClip, compactTextClip, readingTime, timelineReading, type ShotName } from './timelineReading'
 import { timelineNotes, timelineReceipt } from './timelineReceipt'
 
 type JsonRecord = Record<string, unknown>
@@ -163,50 +163,35 @@ type PagedItem = {
   item: JsonRecord
 }
 
-function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined): JsonRecord {
-  const durationFrames = clip.endFrame - clip.startFrame
-  const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
-  const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
-  return {
-    id: clip.id,
-    type: clip.type,
-    sourceNodeId: clip.sourceNodeId,
-    label: clip.label,
-    startFrame: clip.startFrame,
-    endFrame: clip.endFrame,
-    durationFrames,
-    ...(clip.type === 'image'
-      ? { sourceWindow: null }
-      : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
-    ...(clip.text ? { text: clip.text } : {}),
-    ...(layer ? { layer } : {}),
-    ...(framing && !isDefaultFraming(framing) ? { framing } : {}),
-    ...(audio && !isDefaultClipAudio(audio) ? { audio } : {}),
-    sourceAvailable: Boolean(clip.url),
-  }
-}
-
-function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord {
-  const { position, scale } = resolveOverlayTransform(clip, portrait)
-  const defaultPosition = DEFAULT_TEXT_POSITION[clip.style]
-  const fontFamily = normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID
-  return {
-    id: clip.id,
-    sourceNodeId: clip.sourceNodeId,
-    text: clip.text,
-    style: clip.style,
-    ...(clip.look ? { look: clip.look } : {}),
-    ...(position.x !== defaultPosition.x || position.y !== defaultPosition.y ? { position: { ...position } } : {}),
-    ...(scale !== 1 ? { scale } : {}),
-    ...(fontFamily !== DEFAULT_TEXT_FONT_ID ? { fontFamily } : {}),
-    startFrame: clip.startFrame,
-    endFrame: clip.endFrame,
+/** 只认同一次读取的分镜表和画布连线。来源删了、换了或不唯一时，不按排列位置猜镜号。 */
+export function snapshotShotNames(): ShotName {
+  const canvas = useGenerationCanvasStore.getState()
+  const source = storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId)
+  const t = i18n.t.bind(i18n)
+  return id => {
+    const node = selectCanvasNodeById(canvas, id)
+    if (!node || node.meta?.productionShotRole === 'anchor') return undefined
+    const owner = selectFrameOwner(canvas, node)
+    if (owner?.meta?.productionShotRole === 'anchor') return undefined
+    const label = resolveDisplayShotLabel(node, source, owner)
+    if (!label || !isValidShotIndex(label.number) || (label.scoped && !label.designTitle)) return undefined
+    const title = label.designTitle
+    const designTitle = title.length > 80 ? Array.from(title).slice(0, 79).join('') + '…' : title
+    return formatStoryboardShotLabel(t, { ...label, designTitle })
   }
 }
 
 /** 助手读到的黑边、字幕位置，是正在看的那种画幅里的。 */
 function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
   const { tracks, textClips } = timeline
+  const canvas = useGenerationCanvasStore.getState()
+  const source = storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId)
+  const t = i18n.t.bind(i18n)
+  const location = timelineReading(timeline, snapshotShotNames())
+  const clipLabel = (clip: TimelineClip) => {
+    const node = clip.sourceNodeId ? selectCanvasNodeById(canvas, clip.sourceNodeId) : undefined
+    return fullClipName(timelineClipName(clip, node, source, t, node ? selectFrameOwner(canvas, node) : undefined))
+  }
   const aspect = viewedAspect(timeline)
   const clips = tracks.flatMap((track) => track.clips.filter(shown).map((clip) => ({ clip, layer: layerOf(timeline, track.id) }))).sort((left, right) => byStart(left.clip, right.clip))
   const items: PagedItem[] = [
@@ -214,13 +199,13 @@ function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolea
       kind: clip.type === 'audio' ? 'sounds' : 'pictures',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactClip(clip, aspect, layer),
+      item: { ...compactClip(clip, aspect, layer, clipLabel(clip)), ...location(clip) },
     })),
     ...textClips.filter(shown).map((clip): PagedItem => ({
       kind: 'textClips',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactTextClip(clip, isPortrait(aspect)),
+      item: { ...compactTextClip(clip, isPortrait(aspect)), ...location(clip) },
     })),
   ]
   return items.sort((left, right) =>
@@ -242,6 +227,8 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, 
   const durationFrames = computeTimelineDuration(normalized)
   const start = Math.max(0, offset)
   const items = projectedItemsOf(normalized)
+  const clock = readingTime(normalized.fps)
+  const playhead = clock.seconds(normalized.playheadFrame)
   const base: JsonRecord = {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
@@ -249,6 +236,8 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, 
     scale: normalized.scale,
     playheadFrame: normalized.playheadFrame,
     durationFrames,
+    ...clock.duration(durationFrames),
+    ...(playhead ? { playheadSeconds: Number(playhead) } : {}),
     valid: validation.ok,
     pictures: [],
     sounds: [],
@@ -454,9 +443,11 @@ export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { op
   if (input.operation === 'read_timeline') {
     return { operation: input.operation, ...projectTimeline(timeline, input.offset ?? 0, true, beside) }
   }
+  const time = readingTime(timeline.fps).range(input)
   return {
     operation: input.operation,
     revision: timelineRevision(timeline),
+    ...(time ? { fps: timeline.fps, time } : {}),
     startFrame: input.startFrame,
     endFrame: input.endFrame,
     ...contentsOf(timeline, (item) => item.startFrame < input.endFrame && input.startFrame < item.endFrame),
@@ -566,6 +557,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     result,
     planStoryboardTimeline(nodes, edges, storyboardLabelSource(storyboardDesignsByDocumentId), { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId),
     sourceRatios,
+    snapshotShotNames(),
   )
   const remember = () => {
     if (request.turnId) {

@@ -5570,8 +5570,12 @@
       "reason": "把改动名单说成聊天回执里按片段名和秒数的一行，没照要求落下的说停在哪、为什么"
     },
     {
+      "path": "src/workbench/timeline/agent/timelineReading.ts",
+      "reason": "把同一版时间轴里的画面、字幕和改动说成镜号与秒段。镜号按分镜和连线归属，跨镜字幕不猜，秒数沿用 timelineSeconds。"
+    },
+    {
       "path": "src/workbench/timeline/agent/timelineReceipt.ts",
-      "reason": "说清这次放了哪几个镜头、在第几帧、推后了谁，以及画布上哪些镜头还没放、哪些放了两次"
+      "reason": "说清这次放了哪几个镜头、在哪几秒、推后了谁，以及画布上哪些镜头还没放、哪些放了两次，保留精确执行帧"
     },
     {
       "path": "src/workbench/timeline/buildClipFromAssetRef.ts",

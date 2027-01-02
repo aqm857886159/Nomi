@@ -4,8 +4,9 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 走查跑在全新临时 userDataDir 上 → 一个 key 都没有 → 默认先走受限公共 Relay。
 // 这正是最该被如实说出来的一态，断言就按它锁死：卡片敢粉饰成「私有链接」就报红。
-import { applyColorSchemeForShot, expect, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
+import { applyColorSchemeForShot, expect, expectAbsent, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -63,11 +64,19 @@ try {
   await expect(upload.getByRole('switch', { name: /用公共临时托管前先问我|Ask before using public temporary hosting/ })).toBeChecked()
 
   // The resolver can choose different routes by kind. Check the group containing each kind.
+  const channels = await getWin().evaluate(() => window.nomiDesktop.assetTransport.describeChannels())
+  const locale = await getWin().evaluate(() => document.documentElement.lang)
+  const service = uiText(locale, 'settings.ai.upload.channel.uploadService')
   for (const kind of ['image', 'video', 'audio']) {
     const group = upload.locator('[data-settings-upload-channels] > div').filter({ has: getWin().locator('[data-upload-channel="' + kind + '"]') })
     await expectVisible(group, kind + ' 上传通道')
     await expectText(group, /任何人可访问|Anyone can open it/, kind + ' 公开链接必须可辨认')
-    await expectText(group, /nomi-relay/i, kind + ' 当前通道主机')
+    const host = channels.find(channel => channel.kind === kind)?.host
+    expect(host, kind + ' 当前通道有主机名').toBeTruthy()
+    const label = group.getByText(`${service} · ${host}`, { exact: true })
+    await expectVisible(label, kind + ' 上传用途与当前通道主机')
+    const proof = await proveProbe(label, kind + ' 上传用途与当前通道主机')
+    await expectAbsent(group.getByText('nomi-relay', { exact: true }), { provenBy: proof, message: kind + ' 不再直显内部通道名 nomi-relay' })
   }
   await upload.scrollIntoViewIfNeeded()
   await screenshotSettled(dialog(), { path: path.join(shotsDir, '01-ai-upload-guidance-light.png') })

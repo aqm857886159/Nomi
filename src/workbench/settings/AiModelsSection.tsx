@@ -49,6 +49,10 @@ function channelHostLabel(
   vendorNameOf: (vendorKey: string) => string,
   t: TFunction,
 ): string {
+  if (channel.vendorKey === 'nomi-relay') {
+    // 自建与默认服务共用通道键。只展示通道声明的主机，不回显完整上传地址。
+    return [t('settings.ai.upload.channel.uploadService'), channel.host].filter(Boolean).join(' · ')
+  }
   if (channel.vendorKey) return vendorNameOf(channel.vendorKey)
   if (!channel.host) return t('settings.ai.upload.channel.none')
   return t('settings.ai.upload.channel.publicHost', { host: channel.host })
@@ -244,7 +248,7 @@ export function AiModelsSection({
                       {index > 0 && t('settings.ai.upload.channel.separator')}{t(`settings.ai.upload.channel.kind.${item.kind}`)}
                     </span>)}
                   </span>
-                  <span className="rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro font-medium text-nomi-ink-80">{channelHostLabel(channel, vendorNameOf, t)}</span>
+                  <span className="min-w-0 rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro font-medium text-nomi-ink-80 [overflow-wrap:anywhere]">{channelHostLabel(channel, vendorNameOf, t)}</span>
                   {(channel.host || channel.vendorKey) && <span className="inline-flex items-center gap-1 text-micro">
                     {isPublic && <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-nomi-warning-ink" aria-hidden="true" />}
                     {t(isPublic ? 'settings.ai.upload.channel.publicLease' : 'settings.ai.upload.channel.privateLease', {

@@ -277,19 +277,19 @@ describe('跟着镜头走：其余', () => {
     expect([changed, pushed, captionsMoved, captionsRemoved].map(ids)).toEqual(['a pa va', 'b c vb vc', 'tb tc', 'ta'])
   })
 
-  it('回执说清谁被压短、谁挪开了，现在几帧到几帧：字幕、声音、图片同一句话；条数多时写前五条和总数', () => {
+  it('回执说清谁被压短、谁挪开了，现在几秒到几秒：字幕、声音、图片同一句话；条数多时写前五条和总数', () => {
     const yielded = (lanes: Lanes, operations: TimelineOperation[]) => noted(film(lanes), operations, NO_ROOM)
     expect(yielded({ ...ABC, text: 'tb 120-140 | tb2 170-190' }, trim('right', -50)))
-      .toBe('No room at their own place (2): tb shortened to 115-130; tb2 moved to 130-150')
-    expect(yielded({ ...MUSIC_THEN_VOICE, audio: 'm 0-200 | vd 210-250' }, move('d', 0))).toBe('No room at their own place (1): vd moved to 200-240')
+      .toBe('No room at their own place (2): tb shortened to 3.83–4.33 s; tb2 moved to 4.33–5.00 s')
+    expect(yielded({ ...MUSIC_THEN_VOICE, audio: 'm 0-200 | vd 210-250' }, move('d', 0))).toBe('No room at their own place (1): vd moved to 6.67–8.00 s')
     expect(yielded({ video: 'b 0-300', text: 't1 160-170 | t2 180-190 | t3 200-210 | t4 220-230 | t5 240-250 | t6 260-270 | t7 280-290' }, trim('right', -230)))
-      .toBe('No room at their own place (7): t1 moved to 0-10; t2 moved to 10-20; t3 moved to 20-30; t4 moved to 30-40; t5 moved to 40-50; …')
+      .toBe('No room at their own place (7): t1 moved to 0.00–0.33 s; t2 moved to 0.33–0.67 s; t3 moved to 0.67–1.00 s; t4 moved to 1.00–1.33 s; t5 moved to 1.33–1.67 s; …')
   })
 
   it('回执说清声音比最后一个画面长出多少；这次没让它更长就不说', () => {
     const base = film({ ...ABC, audio: 'm 0-300' })
-    expect(noted(base, cut(['a']), 'past the last picture')).toMatch(/\bm\b.*\b100 frames/)
-    expect(noted(base, [...cut(['a']), ...cut(['b'])], 'past the last picture')).toMatch(/\bm\b.*\b200 frames/)
+    expect(noted(base, cut(['a']), 'past the last picture')).toMatch(/\bm\b.*\b3\.33 s/)
+    expect(noted(base, [...cut(['a']), ...cut(['b'])], 'past the last picture')).toMatch(/\bm\b.*\b6\.67 s/)
     expect(noted(film({ ...ABC, audio: 'm 0-350' }), move('a', 250), 'past the last picture')).toBe('')
   })
 
