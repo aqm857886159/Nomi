@@ -57,7 +57,20 @@ describe("normalizeApimartModel", () => {
       resolution_paid_prices: { "480P": 0.09608, "720P": 0.216, "1080P": 0.5346, "4K": 0.86088, "480P-input": 0.0576, "720P-input": 0.1296, "1080P-input": 0.3192, "4K-input": 0.52768 } } };
     expect(normalizeApimartModel("seedance-2.5", detail, null))
       .toMatchObject({ billing: "per-unit", category: "video", hasInputTier: true, imageRefKeepsTier: true, tokenSettledTiers: ["4k"],
-        inputVideoUnitRates: { "480p": 0.0576, "720p": 0.1296, "1080p": 0.3192, "4k": 0.52768 } });
+        inputVideoUnitRates: { "480p": 0.0576, "720p": 0.1296, "1080p": 0.3192, "4k": 0.52768 },
+        inputVideoBilling: { formula: "sum", rounding: "none", maxInputSeconds: 30, source: { checkedAt: "2027-01-02" } } });
+  });
+  it.each([
+    ["kling-v4", "at-least-output", "ceil"],
+    ["kling-v4-flash", "at-least-output", "ceil"],
+    ["apimart-zoe", "at-least-two-thirds-output", "floor"],
+  ] as const)("emits verified inputVideoBilling on refresh for %s and leaves unverified models without it", (model_name, formula, rounding) => {
+    const data = { model_name, membership: { category: "video" }, billing_type: "per_second", resolution_enabled: true,
+      resolution_paid_prices: { "720P": 0.2, "720P-input": 0.1 } };
+    expect(normalizeApimartModel(model_name, { success: true, data }, null))
+      .toMatchObject({ inputVideoBilling: { formula, rounding, source: { checkedAt: "2027-01-02" } } });
+    const unverified = normalizeApimartModel("seedance-2.0", { success: true, data: { ...data, model_name: "seedance-2.0" } }, null);
+    expect(unverified).not.toHaveProperty("inputVideoBilling");
   });
   it("Seedance 2.0 Mini: only uploaded videos have their own tier, so an image reference is quoted as a floor (doc-verified)", () => {
     const row = priceSnapshot.vendors.apimart.models["seedance-2.0-mini"];

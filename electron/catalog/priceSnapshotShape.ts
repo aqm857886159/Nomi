@@ -10,6 +10,33 @@ export type SnapshotUnit = "usd" | "credits";
 export type DatedRate = { rate: number; asOf: string };
 export type DurationMultiplierRule = { afterSeconds: number; multiplier: number };
 export type InputImagePricingRule = { freeCount: number; ratePerExtra: number };
+/**
+ * 参考视频计费秒数的官方公式（D = 输出秒数，R = 参考视频合计取整后秒数）：
+ * - `sum`：`D + R`（Seedance 2.5）；
+ * - `at-least-output`：`D + max(D, R)`（可灵 4.0 / 4.0 Flash）；
+ * - `at-least-two-thirds-output`：`D + max(R, ceil(D × 2/3))`（zoe）。
+ */
+export type InputVideoBillingFormula = "sum" | "at-least-output" | "at-least-two-thirds-output";
+/** 多段参考视频合计秒数的官方取整方式（先求和再取整）。 */
+export type InputVideoDurationRounding = "none" | "ceil" | "floor";
+export type InputVideoBillingRule = {
+  formula: InputVideoBillingFormula;
+  rounding: InputVideoDurationRounding;
+  /** 官方明写的参考视频总时长上限（秒），如 Seedance 2.5 / 可灵 4.0 为 30，可灵 4.0 Flash 为 20。 */
+  maxInputSeconds?: number;
+  /** 无全局总时长上限时，官方明写的单段最长秒数与最多条数（如 zoe：参考 15.2s / 编辑 30.2s，最多 10 段）。 */
+  maxPerClipSeconds?: number;
+  maxClips?: number;
+  editMaxPerClipSeconds?: number;
+  /** 编辑模式省略 duration 时输出秒数跟随输入视频（如可灵 4.0 / 4.0 Flash）。 */
+  editFollowsInput?: true;
+  /** 编辑模式省略 duration（或 duration = -1）时的官方预扣输出秒数（如 zoe 为 30）。 */
+  editReserveDurationSec?: number;
+  /** 视频续写（extend）按标准档 × 新增秒数计费，不走 `-input` 档（如可灵 4.0 / 4.0 Flash）。 */
+  extendUsesStandardRate?: true;
+  /** 官方计费原文地址与核对日期。 */
+  source: { url: string; checkedAt: string };
+};
 export type SnapshotRequestShape = {
   allowedTransforms?: readonly string[];
   /** 未核实完整计费语义的变换只供粗估。 */
@@ -32,8 +59,10 @@ export type SnapshotUnitRow = {
   quoteSource?: { url: string; asOf: string };
   /** 价目另有「带输入视频」档（`-input`）：价目只写了它存在，没写图片参考算不算它。 */
   hasInputTier: boolean;
-  /** 带参考视频时切换到的每秒单价表（`-input` 档，按输入视频秒数 + 输出秒数计费）。 */
+  /** 带参考视频时切换到的每秒单价表（`-input` 档）。 */
   inputVideoUnitRates?: Readonly<Record<string, number>>;
+  /** 已核实官方计费原文的参考视频秒数算法与取整方式；缺此字段时一律只报「约」，不报准价也不报「最多」。 */
+  inputVideoBilling?: InputVideoBillingRule;
   /** 官方计费页明写「参考图不改档」的模型才为真（见刷新脚本里的出处）：带图片参考时可给下限。 */
   imageRefKeepsTier: boolean;
   /** 这几档（小写）官方说按实际 token 结算，预扣价仅供粗估。 */
@@ -132,6 +161,27 @@ function validInputImagePricing(value: unknown): value is InputImagePricingRule 
     && finiteNonNegative(value.ratePerExtra);
 }
 
+const INPUT_VIDEO_FORMULAS = new Set<string>(["sum", "at-least-output", "at-least-two-thirds-output"]);
+const INPUT_VIDEO_ROUNDINGS = new Set<string>(["none", "ceil", "floor"]);
+
+function validInputVideoBilling(value: unknown): value is InputVideoBillingRule {
+  if (!isJsonRecord(value)) return false;
+  if (typeof value.formula !== "string" || !INPUT_VIDEO_FORMULAS.has(value.formula)) return false;
+  if (typeof value.rounding !== "string" || !INPUT_VIDEO_ROUNDINGS.has(value.rounding)) return false;
+  if (value.maxInputSeconds !== undefined && !finitePositive(value.maxInputSeconds)) return false;
+  if (value.maxPerClipSeconds !== undefined && !finitePositive(value.maxPerClipSeconds)) return false;
+  if (value.maxClips !== undefined && (!Number.isSafeInteger(value.maxClips) || (value.maxClips as number) < 1)) return false;
+  if (value.editMaxPerClipSeconds !== undefined && !finitePositive(value.editMaxPerClipSeconds)) return false;
+  if (value.editFollowsInput !== undefined && value.editFollowsInput !== true) return false;
+  if (value.editReserveDurationSec !== undefined && !finitePositive(value.editReserveDurationSec)) return false;
+  if (value.extendUsesStandardRate !== undefined && value.extendUsesStandardRate !== true) return false;
+  return isJsonRecord(value.source)
+    && typeof value.source.url === "string"
+    && URL.canParse(value.source.url)
+    && new URL(value.source.url).protocol === "https:"
+    && validDate(value.source.checkedAt);
+}
+
 function validRequestShape(value: unknown): value is SnapshotRequestShape {
   if (!isJsonRecord(value)) return false;
   if (value.allowedTransforms !== undefined && !nonEmptyStrings(value.allowedTransforms)) return false;
@@ -182,6 +232,7 @@ function validRow(row: unknown): row is SnapshotModelRow {
       if (!Array.isArray(row.tokenSettledTiers) || !row.tokenSettledTiers.every((t) => typeof t === "string" && t in (row.unitRates as object))) return false;
       if (row.inputVideoRate !== undefined && (row.category !== "video" || !finiteNonNegative(row.inputVideoRate))) return false;
       if (row.inputVideoUnitRates !== undefined && (row.category !== "video" || !rateTable(row.inputVideoUnitRates))) return false;
+      if (row.inputVideoBilling !== undefined && (row.category !== "video" || !validInputVideoBilling(row.inputVideoBilling))) return false;
       if (row.inputImageRate !== undefined && !finiteNonNegative(row.inputImageRate)) return false;
       if (row.editWithoutSizeUsesMinTier !== undefined && typeof row.editWithoutSizeUsesMinTier !== "boolean") return false;
       if (row.durationMultiplier !== undefined && !validDurationMultiplier(row.durationMultiplier)) return false;

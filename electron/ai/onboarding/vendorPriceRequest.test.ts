@@ -200,8 +200,8 @@ describe('image-to-video prices use the final image count and the selected input
     expect(verified.quote).toMatchObject({ kind: 'estimate', usd: 0.4 })
     for (const result of [
       price('happywan', { generation_type: 'frame', image_with_roles: frames, resolution: '720p' }),
-      price('kling-v4-flash', reference),
-      price('kling-v4-flash', { audio_setting: 'origin', video_urls: ['clip.mp4'] }),
+      price('happywan', { ...reference, resolution: '720p' }),
+      price('happywan', { audio_setting: 'origin', video_urls: ['clip.mp4'], resolution: '720p' }),
     ]) {
       expect(result.query.assumedOptions).toBe(true)
       expect(result.quote).toMatchObject({ kind: 'rough', basis: 'flag-assumed' })

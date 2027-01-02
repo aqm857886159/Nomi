@@ -1,5 +1,5 @@
 import { isJsonRecord } from "../jsonUtils";
-import type { RoughEstimateSpec, SnapshotCategory, SnapshotModelRow, SnapshotUnitRow } from "./priceSnapshotShape";
+import type { InputVideoBillingRule, RoughEstimateSpec, SnapshotCategory, SnapshotModelRow, SnapshotUnitRow } from "./priceSnapshotShape";
 
 /**
  * APIMart 公开价目（`apimartVendor.ts` 声明的 listPath / modelPath 两个免费 GET）→ 我们自己的归一行。
@@ -20,15 +20,74 @@ import type { RoughEstimateSpec, SnapshotCategory, SnapshotModelRow, SnapshotUni
  *   「480P / 720P & uploaded videos」四行，写「Without a reference video, the estimate is based on output duration」——
  *   带参考**视频**才换那一档，参考图一句未提，同 2.5 只给下限。
  */
-const VERIFIED_PER_SECOND: Readonly<Record<string, { imageRefKeepsTier: boolean; inputVideoRate?: number; tokenSettledTiers: readonly string[]; unquotableFlags?: readonly string[] }>> = {
+const VERIFIED_PER_SECOND: Readonly<Record<string, {
+  imageRefKeepsTier: boolean;
+  inputVideoRate?: number;
+  inputVideoBilling?: InputVideoBillingRule;
+  tokenSettledTiers: readonly string[];
+  unquotableFlags?: readonly string[];
+}>> = {
   // https://apimart.ai/model/magi-2-5 (2026-12-31): a separate rate per rounded source second.
   "magi-2": { imageRefKeepsTier: true, tokenSettledTiers: [], inputVideoRate: 0 },
   "magi-2.5": { imageRefKeepsTier: true, tokenSettledTiers: [], inputVideoRate: 0.05 },
-  "seedance-2.5": { imageRefKeepsTier: true, tokenSettledTiers: ["4k"] },
+  // 2027-01-02 核 /en/api-reference/videos/seedance-2-5/generation.md Billing：
+  // 参考视频按 R(合计≤30) + D 走 -input 档；4K 按实际 token 结算（tokenSettledTiers 强制粗估）。
+  "seedance-2.5": {
+    imageRefKeepsTier: true,
+    tokenSettledTiers: ["4k"],
+    inputVideoBilling: {
+      formula: "sum",
+      rounding: "none",
+      maxInputSeconds: 30,
+      source: { url: "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md", checkedAt: "2027-01-02" },
+    },
+  },
+  // 2027-01-02 核 seedance-2-0/generation.md 无计费节，seedance-2-6/generation.md 未写输入秒数公式：均不登记 inputVideoBilling，带参考视频一律只报「约」。
   "seedance-2.0-mini": { imageRefKeepsTier: true, tokenSettledTiers: [] },
   "seedance-2-6": { imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] },
-  // 2026-12-20 核 /en/api-reference/videos/kling-v4/generation.md Billing：T2V / I2V 同按输出秒数 × 清晰度计费。
-  "kling-v4": { imageRefKeepsTier: true, tokenSettledTiers: [] },
+  // 2027-01-02 核 /en/api-reference/videos/kling-v4/generation.md Billing：
+  // T2V/I2V/纯图音参考按标准档 × 输出秒数；续写按标准档 × 新增秒数；编辑与带参考视频按 D + max(D, ceil(sum R, ≤30)) 走 -input 档，编辑省略 duration 跟随输入片。
+  "kling-v4": {
+    imageRefKeepsTier: true,
+    tokenSettledTiers: [],
+    inputVideoBilling: {
+      formula: "at-least-output",
+      rounding: "ceil",
+      maxInputSeconds: 30,
+      editFollowsInput: true,
+      extendUsesStandardRate: true,
+      source: { url: "https://docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md", checkedAt: "2027-01-02" },
+    },
+  },
+  // 2027-01-02 核 /en/api-reference/videos/kling-v4-flash/generation.md Billing：
+  // 纯图参考与续写走标准档；编辑与参考视频按 D + max(D, ceil(sum R, ≤20)) 走 -input 档，编辑省略 duration 跟随输入片。
+  "kling-v4-flash": {
+    imageRefKeepsTier: true,
+    tokenSettledTiers: [],
+    inputVideoBilling: {
+      formula: "at-least-output",
+      rounding: "ceil",
+      maxInputSeconds: 20,
+      editFollowsInput: true,
+      extendUsesStandardRate: true,
+      source: { url: "https://docs.apimart.ai/en/api-reference/videos/kling-v4-flash/generation.md", checkedAt: "2027-01-02" },
+    },
+  },
+  // 2027-01-02 核 /en/api-reference/videos/apimart-zoe/generation.md L210-216/254/420+：
+  // 无参考视频按 D，带参考视频按 D + max(floor(sum R), ceil(D×2/3))；auto/reference 单段 1.8–15.2s、edit 单段 3.8–30.2s、最多 10 段；自动时长与编辑按 30s 预扣。
+  "apimart-zoe": {
+    imageRefKeepsTier: true,
+    tokenSettledTiers: [],
+    inputVideoBilling: {
+      formula: "at-least-two-thirds-output",
+      rounding: "floor",
+      maxPerClipSeconds: 15.2,
+      maxClips: 10,
+      editMaxPerClipSeconds: 30.2,
+      editReserveDurationSec: 30,
+      source: { url: "https://docs.apimart.ai/en/api-reference/videos/apimart-zoe/generation.md", checkedAt: "2027-01-02" },
+    },
+  },
 };
 
 // 2026-12-19 核对 https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md
@@ -250,6 +309,7 @@ function normalizePerUnitRow(
     billing: "per-unit", category, unitRates: rates.table,
     hasInputTier: rates.hasInputTier,
     ...(rates.inputTable ? { inputVideoUnitRates: rates.inputTable } : {}),
+    ...(rates.inputTable && verified?.inputVideoBilling ? { inputVideoBilling: verified.inputVideoBilling } : {}),
     imageRefKeepsTier: verified?.imageRefKeepsTier ?? false,
     tokenSettledTiers: verified?.tokenSettledTiers.filter((tier) => tier in rates.table) ?? [],
     ...(defaultResolution ? { defaultResolution } : {}),

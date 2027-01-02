@@ -61,8 +61,13 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   'gemini-omni-1.2-flash-ext': new Set(['system_prompt']),
   // HappyWan：model_parameters（generate_audio / seed / output_format）不改 credits 单价。
   'happywan': new Set(['model_parameters']),
-  // Seedance 2.5：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
-  'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
+  // Seedance 2.5：2027-01-02 核 Billing：seconds × resolution tier，参考视频按 R(≤30)+D 走 -input 档；
+  // nsfw_check 审核接口不计费；output_format / return_last_frame / omni_reference_task_type 不另加价。
+  'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check', 'omni_reference_task_type']),
+  // 可灵 4.0 / 4.0 Flash：2027-01-02 核 Billing：edit / reference / extend 的计费规则由价目行 inputVideoBilling 投影到
+  // applyReferenceVideoPricing；audio_setting（auto / origin）不改变每秒单价。
+  'kling-v4': new Set(['omni_reference_task_type', 'audio_setting']),
+  'kling-v4-flash': new Set(['omni_reference_task_type', 'audio_setting']),
   // Seedance 2.6：2026-12-20 核官方文档 /en/api-reference/videos/seedance-2-6/generation.md Billing ——
   // 「reserves an amount using the per-second rate for the resolution; requests with reference videos use the input tier」，成功后按
   // completion_tokens（输出）结算：计费因素只有清晰度、秒数、参考视频（首尾帧由快照 imageRefKeepsTier 控制）。
@@ -554,6 +559,7 @@ export function priceQueryFromFinalRequest(
   let contentImages = 0
   let contentMedia = false
   let contentVideo = false
+  let contentVideoCount = 0
   if (body.content !== undefined) {
     if (Array.isArray(body.content)) {
       for (const item of body.content) {
@@ -564,7 +570,10 @@ export function priceQueryFromFinalRequest(
           contentImages += 1
         } else if (CONTENT_MEDIA_TYPES.has(itemType)) {
           contentMedia = true
-          if (CONTENT_VIDEO_TYPES.has(itemType)) contentVideo = true
+          if (CONTENT_VIDEO_TYPES.has(itemType)) {
+            contentVideo = true
+            contentVideoCount += 1
+          }
         } else {
           return { reason: 'not-listed' }
         }
@@ -608,8 +617,16 @@ export function priceQueryFromFinalRequest(
   const duration = autoCeiling ?? (agnesVideo25 ? body.seconds : body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
   // 带蒙版改图、报文里不发清晰度的模型（Nano Banana 3）成图和原图一样大，按像素面积落 1K / 2K 档：档位由发起方照原图写在参数里。
   const maskedResolution = hasMediaValue(body.mask_url) ? rendered?.request.extras?.resolution : undefined
-  // 视频编辑模式省略 duration 时输出长度取决于源视频，绝不按硬编码 5s 误报。
-  if (kind === 'video' && duration === undefined && body.omni_reference_task_type === 'edit') {
+  const videoTaskType = body.omni_reference_task_type === 'edit'
+    || body.omni_reference_task_type === 'extend'
+    || body.omni_reference_task_type === 'reference'
+    ? body.omni_reference_task_type
+    : undefined
+  const totalReferenceVideoCount = referenceVideoCount + contentVideoCount
+  const hasEditBillingRule = row?.billing === 'per-unit'
+    && Boolean(row.inputVideoBilling?.editFollowsInput || row.inputVideoBilling?.editReserveDurationSec)
+  // 视频编辑模式省略 duration 时输出长度取决于源视频，绝不按硬编码 5s 误报；仅已核实编辑计费规则的型号交给 applyReferenceVideoPricing 裁决。
+  if (kind === 'video' && duration === undefined && videoTaskType === 'edit' && !hasEditBillingRule) {
     return { reason: 'auto-param' }
   }
   // 只反查已渲染的单图尺寸，不回填请求或套到分层。
@@ -653,6 +670,8 @@ export function priceQueryFromFinalRequest(
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || mediaInput,
       ...(referenceVideoDurations ? { referenceVideoDurations } : {}),
+      ...(totalReferenceVideoCount > 0 ? { referenceVideoCount: totalReferenceVideoCount } : {}),
+      ...(videoTaskType ? { videoTaskType } : {}),
       ...(maxReferenceVideoSeconds ? { maxReferenceVideoSeconds } : {}),
       hasVideoReference: contentVideo || videoInput,
       ...(Object.keys(flags).length > 0 ? { flags } : {}),

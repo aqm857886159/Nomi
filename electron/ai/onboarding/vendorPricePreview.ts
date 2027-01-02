@@ -5,6 +5,7 @@ import { parsePriceSnapshot, snapshotModelId, type SnapshotUnitRow, type VendorP
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
 import { channelVideoTier } from "./channelPriceFacts";
+import { applyReferenceVideoPricing } from "./referenceVideoPricing";
 import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
 import {
   taskRequestOutputCount,
@@ -307,17 +308,16 @@ function priceSizeQuality(
   return buildSnapshotQuote({ kind: "output-estimate" }, amount, ctx.vendor, ctx.source, undefined, ctx.vendorName) ?? ctx.none("not-listed");
 }
 
-function resolveUnitTier(row: SnapshotUnitRow, ctx: SnapshotPriceContext): { tier: string; assumedParam: boolean } | null {
-  let assumedParam = ctx.video && !ctx.validDuration;
+function resolveUnitTier(row: SnapshotUnitRow, ctx: SnapshotPriceContext): { tier: string; assumedTier: boolean } | null {
   const sizeTier = !ctx.video && typeof ctx.query.size === "string" ? ctx.query.size.trim().toLowerCase() : "";
   const resolutionFromSize = ctx.autoResolution && sizeTier && sizeTier !== "auto" && sizeTier in row.unitRates ? sizeTier : "";
   const effectiveResolution = resolutionFromSize || ctx.resolution;
   const effectiveAutoResolution = !effectiveResolution || effectiveResolution === "auto";
-  if ("*" in row.unitRates) return { tier: "*", assumedParam };
+  if ("*" in row.unitRates) return { tier: "*", assumedTier: false };
   const keys = Object.keys(row.unitRates);
   const audioRate = keys.some((k) => k.endsWith("-audio"));
-  // 省略 / auto 清晰度仍记 assumedParam（rough），仅把粗估基准切到声明的 defaultResolution，不把未选参数冒充为正式报价。
-  assumedParam ||= effectiveAutoResolution || (audioRate && typeof ctx.query.hasAudio !== "boolean");
+  // 省略 / auto 清晰度仍记 assumedTier（rough），仅把粗估基准切到声明的 defaultResolution，不把未选参数冒充为正式报价。
+  const assumedTier = effectiveAutoResolution || (audioRate && typeof ctx.query.hasAudio !== "boolean");
   const channelTier = ctx.video ? channelVideoTier(
     builtinVendorKeyOfKey(ctx.query.vendorKey), ctx.modelId, ctx.query.flags?.draft === true,
     effectiveAutoResolution ? undefined : effectiveResolution, row.defaultResolution,
@@ -332,7 +332,7 @@ function resolveUnitTier(row: SnapshotUnitRow, ctx: SnapshotPriceContext): { tie
   if (channelTier?.requireVideoRate && ctx.hasVideoReference && !v2vTier) return null;
   const refVideoTier = ctx.hasVideoReference && `${base}-refvideo` in row.unitRates ? `${base}-refvideo` : undefined;
   const tier = (v2vTier ?? refVideoTier ?? base) + (audioRate && ctx.query.hasAudio ? "-audio" : "");
-  return { tier, assumedParam };
+  return { tier, assumedTier };
 }
 
 function computeUnitExtras(row: SnapshotUnitRow, ctx: SnapshotPriceContext, autoDuration: boolean):
@@ -364,46 +364,6 @@ function computeUnitExtras(row: SnapshotUnitRow, ctx: SnapshotPriceContext, auto
   return { assumedMedia, extraImageCost, flagSurcharge, quoteKind };
 }
 
-type ReferenceVideoPricing =
-  | { readonly unitRate: number; readonly totalSeconds: number; readonly videoCost: number; readonly quoteKind: PriceQuoteKindFields; readonly assumedMedia?: true }
-  | { readonly abort: PriceUnknownReason };
-
-function applyReferenceVideoPricing(
-  row: SnapshotUnitRow,
-  ctx: SnapshotPriceContext,
-  tier: string,
-  effectiveRate: number,
-  quoteKind: PriceQuoteKindFields,
-): ReferenceVideoPricing {
-  if (ctx.video && ctx.hasVideoReference && row.inputVideoUnitRates) {
-    const inputRate = row.inputVideoUnitRates[tier];
-    if (inputRate === undefined) return { abort: "not-listed" };
-    const clips = ctx.query.referenceVideoDurations;
-    if (clips?.length && clips.every(seconds => Number.isFinite(seconds) && seconds > 0)) {
-      return { unitRate: inputRate, totalSeconds: ctx.seconds + clips.reduce((sum, seconds) => sum + seconds, 0), videoCost: 0, quoteKind };
-    }
-    const maxRef = ctx.query.maxReferenceVideoSeconds;
-    if (typeof maxRef !== "number" || !Number.isFinite(maxRef) || maxRef <= 0) return { abort: "input-media" };
-    const totalSeconds = ctx.seconds + maxRef;
-    // 量不到参考片时长时按档案参考片最长秒数算出上限（「最多约 X」）；若与未计价参考图下限冲突则降级粗估（仍给约价）。
-    if (quoteKind.kind === "lower-bound") {
-      return { unitRate: inputRate, totalSeconds, videoCost: 0, quoteKind, assumedMedia: true };
-    }
-    return { unitRate: inputRate, totalSeconds, videoCost: 0, quoteKind: { kind: "upper-bound", bound: { by: "auto-duration", seconds: totalSeconds } } };
-  }
-  if (row.inputVideoRate && ctx.hasVideoReference) {
-    const clips = ctx.query.referenceVideoDurations;
-    if (!clips?.length || clips.some(seconds => !Number.isFinite(seconds) || seconds <= 0)) return { abort: "input-media" };
-    return {
-      unitRate: effectiveRate,
-      totalSeconds: ctx.seconds,
-      videoCost: row.inputVideoRate * clips.reduce((sum, seconds) => sum + Math.round(seconds), 0),
-      quoteKind,
-    };
-  }
-  return { unitRate: effectiveRate, totalSeconds: ctx.seconds, videoCost: 0, quoteKind };
-}
-
 function pricePerUnit(row: SnapshotUnitRow, ctx: SnapshotPriceContext): SnapshotPricePreview {
   if (ctx.query.layerSplit) {
     if (ctx.query.assumedOptions) return ctx.none("not-listed");
@@ -413,7 +373,7 @@ function pricePerUnit(row: SnapshotUnitRow, ctx: SnapshotPriceContext): Snapshot
   const assumedFlag = ctx.query.assumedOptions || row.unquotableFlags?.some((flag) => ctx.query.flags?.[flag] === true);
   const resolved = resolveUnitTier(row, ctx);
   if (!resolved) return ctx.none("not-listed");
-  const { tier, assumedParam } = resolved;
+  const { tier, assumedTier } = resolved;
   const rate = row.unitRates[tier];
   if (rate === undefined) return ctx.none("not-listed");
   if (ctx.video && row.maxDurationByTier) {
@@ -440,11 +400,13 @@ function pricePerUnit(row: SnapshotUnitRow, ctx: SnapshotPriceContext): Snapshot
   // 请求级加价（超出免费张数的输入图、提示词增强等）按次计费，不乘以输出份数 query.count。
   const refPricing = applyReferenceVideoPricing(row, ctx, tier, effectiveRate, extras.quoteKind);
   if ("abort" in refPricing) return ctx.none(refPricing.abort);
+  const assumedParam = assumedTier || (ctx.video && !ctx.validDuration && !refPricing.resolvedDuration);
   const assumedMedia = extras.assumedMedia || refPricing.assumedMedia === true;
   const amount = (refPricing.totalSeconds * refPricing.unitRate * durationFactor + refPricing.videoCost) * ctx.query.count + extras.extraImageCost + extras.flagSurcharge;
   if (assumedFlag) return ctx.rough("flag-assumed", amount, durationMultiplierNotice);
   if (row.tokenSettledTiers.includes(tier)) return ctx.rough("token-settled-reserve", amount, durationMultiplierNotice);
   if (assumedParam) return ctx.rough("auto-param-default", amount, durationMultiplierNotice);
+  if (refPricing.forceRough) return ctx.rough("input-media-assumed", amount, durationMultiplierNotice);
   if (assumedMedia) return autoDuration ? ctx.none("auto-param") : ctx.rough("input-media-assumed", amount, durationMultiplierNotice);
   return buildSnapshotQuote(refPricing.quoteKind, amount, { ...ctx.vendor, asOf: ctx.asOf }, ctx.source, durationMultiplierNotice, ctx.vendorName)
     ?? ctx.none("not-listed");

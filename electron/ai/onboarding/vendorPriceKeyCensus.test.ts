@@ -39,7 +39,12 @@ describe('every priced image and video template key is classified for price quot
       'wan3.0-video-prime/generation_type',
       'magi-2.5/omni_reference_task_type',
       'magi-2/omni_reference_task_type',
+      'seedance-2.5/omni_reference_task_type',
       'seedance-2-6/omni_reference_task_type',
+      'kling-v4/omni_reference_task_type',
+      'kling-v4/audio_setting',
+      'kling-v4-flash/omni_reference_task_type',
+      'kling-v4-flash/audio_setting',
     ])
     const seen = new Set<string>()
     for (const m of rows.filter(m => m.taskKind === 'image_to_video')) {

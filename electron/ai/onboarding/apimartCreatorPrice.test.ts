@@ -252,4 +252,212 @@ describe('APIMart creator price previews', () => {
     expect(unBatchTotals.subtotals[0]?.credits).toBeCloseTo(45.36, 4)
     expect(unAgentCard.totals.subtotals[0]?.credits).toBeCloseTo(45.36, 4)
   })
+
+  it('matches official per-model reference-video billing examples (kling-v4, kling-v4-flash, apimart-zoe, seedance-2.5)', () => {
+    // 1) 可灵 4.0 编辑 3.04 秒、不写时长 → 向上取整 4 秒，输出跟随 4 秒，4 + 4 = 8 秒（8 × $0.084 = $0.672）
+    const klingEdit304 = video('kling-v4', 'edit', {
+      referenceVideoUrls: [clip],
+      referenceVideoSeconds: { [clip]: 3.04 },
+    })
+    expect(quoteFinalRequest(klingEdit304, catalog)).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(8 * 0.084, 6),
+    })
+
+    // 2) 可灵 4.0 Flash 3.04 秒、时长 3 秒 → 向上取整 4 秒，3 + max(3, 4) = 7 秒（7 × $0.0571432 = $0.4000024）
+    const flashEdit304 = priceFromSnapshot({
+      vendorKey, modelId: 'kling-v4-flash', kind: 'video', resolution: '720p', durationSec: 3, count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoDurations: [3.04], videoTaskType: 'edit',
+    }, snapshot)
+    expect(flashEdit304).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(7 * 0.0571432, 6),
+    })
+    const flashRef304 = quoteFinalRequest(video('kling-v4-flash', 'ref', {
+      archetypeInput: { duration: 3, video_urls: [clip] },
+      referenceVideoSeconds: { [clip]: 3.04 },
+    }), catalog)
+    expect(flashRef304).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(7 * 0.0571432, 6),
+    })
+    const flashEditAuto304 = quoteFinalRequest(video('kling-v4-flash', 'edit', {
+      referenceVideoUrls: [clip],
+      referenceVideoSeconds: { [clip]: 3.04 },
+    }), catalog)
+    expect(flashEditAuto304).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(8 * 0.0571432, 6),
+    })
+
+    // 3) apimart-zoe 成片 8 秒、参考 2.8 + 3.8 秒 → 合计 6.6 向下取整为 6 秒，8 + max(6, ceil(8×2/3)) = 14 秒（14 × $0.1088 = $1.5232）
+    const zoeOfficial = priceFromSnapshot({
+      vendorKey, modelId: 'apimart-zoe', kind: 'video', resolution: '720p', durationSec: 8, count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoDurations: [2.8, 3.8],
+    }, snapshot)
+    expect(zoeOfficial).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(14 * 0.1088, 6),
+    })
+    // zoe 2 秒参考出 5 秒片：5 + max(2, ceil(10/3)=4) = 9 秒
+    const zoeShortRef = priceFromSnapshot({
+      vendorKey, modelId: 'apimart-zoe', kind: 'video', resolution: '720p', durationSec: 5, count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoDurations: [2],
+    }, snapshot)
+    expect(zoeShortRef).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(9 * 0.1088, 6),
+    })
+
+    // 4) 可灵 4.0 2 秒参考出 5 秒片 → 5 + max(5, 2) = 10 秒（10 × $0.084 = $0.840）
+    const klingRef2 = quoteFinalRequest(video('kling-v4', 'reference', {
+      archetypeInput: { resolution: '720p', duration: 5, video_urls: [clip] },
+      referenceVideoSeconds: { [clip]: 2 },
+    }), catalog)
+    expect(klingRef2).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(10 * 0.084, 6),
+    })
+
+    // 可灵续写按标准单价 × 新增秒数，不走 -input 档
+    const klingExtend = quoteFinalRequest(video('kling-v4', 'extend', {
+      resolution: '720p', duration: 8, referenceVideoUrls: [clip],
+    }), catalog)
+    expect(klingExtend).toMatchObject({
+      kind: 'estimate', unit: 'usd', usd: expect.closeTo(8 * 0.14, 6),
+    })
+
+    // Seedance 2.5 4K 带参考视频按实际 token 结算，只能写「约」（rough），不报准价
+    const seedance4k = quoteFinalRequest(video('doubao-seedance-2.5', 'omni', {
+      archetypeInput: { resolution: '4k', duration: 5, generate_audio: true, video_urls: [clip] },
+      referenceVideoSeconds: { [clip]: 5 },
+    }, 'seedance-2.5-apimart'), catalog)
+    expect(seedance4k).toMatchObject({
+      kind: 'rough', basis: 'token-settled-reserve', unit: 'usd', usd: expect.closeTo(10 * 0.52768, 6),
+    })
+  })
+
+  it('always quotes rough (never estimate or upper-bound) for any inputVideoUnitRates model without a verified billing formula', () => {
+    const unverifiedModels: string[] = []
+    for (const [modelId, row] of Object.entries(snapshot.models)) {
+      if (row.billing !== 'per-unit' || !row.inputVideoUnitRates || row.inputVideoBilling) continue
+      unverifiedModels.push(modelId)
+      const tier = row.defaultResolution ?? Object.keys(row.inputVideoUnitRates)[0]!
+      const rate = row.inputVideoUnitRates[tier]!
+      const measured = priceFromSnapshot({
+        vendorKey, modelId, kind: 'video', resolution: tier, durationSec: 5, count: 1,
+        referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoDurations: [5],
+      }, snapshot)
+      expect(measured, `${modelId} measured`).toMatchObject({
+        kind: 'rough', basis: 'input-media-assumed', usd: expect.closeTo(10 * rate, 6),
+      })
+      const unmeasuredWithCeiling = priceFromSnapshot({
+        vendorKey, modelId, kind: 'video', resolution: tier, durationSec: 5, count: 1,
+        referenceCount: 0, hasVideoInput: true, hasVideoReference: true, maxReferenceVideoSeconds: 15,
+      }, snapshot)
+      expect(unmeasuredWithCeiling, `${modelId} unmeasured ceiling`).toMatchObject({
+        kind: 'rough', basis: 'input-media-assumed', usd: expect.closeTo(20 * rate, 6),
+      })
+      const unmeasuredBare = priceFromSnapshot({
+        vendorKey, modelId, kind: 'video', resolution: tier, durationSec: 5, count: 1,
+        referenceCount: 0, hasVideoInput: true, hasVideoReference: true,
+      }, snapshot)
+      expect(unmeasuredBare, `${modelId} unmeasured bare`).toMatchObject({
+        kind: 'rough', basis: 'input-media-assumed',
+      })
+    }
+    expect(unverifiedModels).toEqual(expect.arrayContaining([
+      'seedance-2-6', 'seedance-2.0', 'seedance-2.0-fast', 'seedance-2.0-mini', 'seedance-2.0-face', 'seedance-2.0-fast-face',
+    ]))
+
+    // 以后价目里新冒出的型号只带 inputVideoUnitRates、未登记算法时，自动只报「约」
+    const syntheticSnapshot = {
+      ...snapshot,
+      models: {
+        ...snapshot.models,
+        'future-video-model': {
+          billing: 'per-unit' as const,
+          category: 'video' as const,
+          unitRates: { '720p': 0.2 },
+          hasInputTier: true,
+          inputVideoUnitRates: { '720p': 0.12 },
+          imageRefKeepsTier: true,
+          tokenSettledTiers: [],
+          defaultResolution: '720p',
+        },
+      },
+    }
+    expect(priceFromSnapshot({
+      vendorKey, modelId: 'future-video-model', kind: 'video', resolution: '720p', durationSec: 5, count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoDurations: [5],
+    }, syntheticSnapshot)).toMatchObject({
+      kind: 'rough', basis: 'input-media-assumed', usd: expect.closeTo(10 * 0.12, 6),
+    })
+
+    // seedance-2-6 与 seedance-2.0 走完整请求路径（已测、未测、自动时长）也一律只报「约」，不报准价或「最多」
+    for (const req of [
+      video('seedance-2-6', 'omni', {
+        archetypeInput: { resolution: '720p', duration: 5, generate_audio: true, video_urls: [clip] },
+        referenceVideoSeconds: { [clip]: 15 },
+      }, 'seedance-2-6-apimart'),
+      video('seedance-2-6', 'omni', {
+        archetypeInput: { resolution: '720p', duration: 5, generate_audio: true, video_urls: [clip] },
+      }, 'seedance-2-6-apimart'),
+      video('seedance-2-6', 'omni', {
+        archetypeInput: { resolution: '720p', duration: -1, generate_audio: true, video_urls: [clip] },
+        referenceVideoSeconds: { [clip]: 5 },
+      }, 'seedance-2-6-apimart'),
+      video('doubao-seedance-2.0', 'omni', {
+        archetypeInput: { resolution: '720p', duration: 5, generate_audio: true, video_urls: [clip] },
+        referenceVideoSeconds: { [clip]: 5 },
+      }, 'seedance-2-apimart'),
+    ]) {
+      expect(quoteFinalRequest(req, catalog)).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+    }
+  })
+
+  it('applies each verified model formula to unmeasured reference-video ceilings including apimart-zoe per-clip limits and edit mode', () => {
+    // 可灵 4.0（上限 30s）：5 + max(5, 30) = 35s
+    const klingUnmeasured = quoteFinalRequest(video('kling-v4', 'reference', {
+      archetypeInput: { resolution: '720p', duration: 5, video_urls: [clip] },
+    }), catalog)
+    expect(klingUnmeasured).toMatchObject({
+      kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 35 }, usd: expect.closeTo(35 * 0.084, 6),
+    })
+
+    // 可灵 4.0 Flash（上限 20s）：5 + max(5, 20) = 25s
+    const flashUnmeasured = quoteFinalRequest(video('kling-v4-flash', 'ref', {
+      archetypeInput: { duration: 5, video_urls: [clip] },
+    }), catalog)
+    expect(flashUnmeasured).toMatchObject({
+      kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 25 }, usd: expect.closeTo(25 * 0.0571432, 6),
+    })
+
+    // apimart-zoe 参考模式（单段上限 15.2s，最多 10 段，先合计再向下取整）：
+    // 1 段未测 → floor(15.2)=15s → 5 + max(15, 4) = 20s；2 段未测 → floor(30.4)=30s → 5 + max(30, 4) = 35s
+    const zoeRef1 = priceFromSnapshot({
+      vendorKey, modelId: 'apimart-zoe', kind: 'video', resolution: '720p', durationSec: 5, count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoCount: 1,
+    }, snapshot)
+    expect(zoeRef1).toMatchObject({
+      kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 20 }, usd: expect.closeTo(20 * 0.1088, 6),
+    })
+    const zoeRef2 = priceFromSnapshot({
+      vendorKey, modelId: 'apimart-zoe', kind: 'video', resolution: '720p', durationSec: 5, count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoCount: 2,
+    }, snapshot)
+    expect(zoeRef2).toMatchObject({
+      kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 35 }, usd: expect.closeTo(35 * 0.1088, 6),
+    })
+
+    // apimart-zoe 编辑模式：预扣 30s，单段上限 30.2s（floor(30.2)=30s）；ceil(30×2/3)=20s
+    // 已测 10s → 30 + max(10, 20) = 50s；1 段未测 → 30 + max(30, 20) = 60s
+    const zoeEditMeasured = priceFromSnapshot({
+      vendorKey, modelId: 'apimart-zoe', kind: 'video', resolution: '720p', count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoDurations: [10], videoTaskType: 'edit',
+    }, snapshot)
+    expect(zoeEditMeasured).toMatchObject({
+      kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 50 }, usd: expect.closeTo(50 * 0.1088, 6),
+    })
+    const zoeEditUnmeasured = priceFromSnapshot({
+      vendorKey, modelId: 'apimart-zoe', kind: 'video', resolution: '720p', count: 1,
+      referenceCount: 0, hasVideoInput: true, hasVideoReference: true, referenceVideoCount: 1, videoTaskType: 'edit',
+    }, snapshot)
+    expect(zoeEditUnmeasured).toMatchObject({
+      kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 60 }, usd: expect.closeTo(60 * 0.1088, 6),
+    })
+  })
 })
