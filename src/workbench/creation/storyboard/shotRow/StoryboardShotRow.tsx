@@ -252,6 +252,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     })
   }
   const lostRef = visualExec?.status === 'failed' ? failedReferenceRef(visualExec.errorMessage ?? '') : null
+  // 绑定里有这张，「去掉这张」才真去得掉；锚定卡带来的不在绑定里：只在画面格里点名，原来的按钮照给。
+  const lostBindings = lostRef ? bindingsPointingAt(shot.referenceBindings, lostRef) : []
   const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode, sendingOption, variantId)
 
   // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
@@ -393,6 +395,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           <NodeGenerationStatus node={visualExec.node} keyframeNode={isImageShot ? visualExec.keyframeNode : null} summaryInCard errorInCard={!compactRow && visualExec.status === 'failed'} />
           <StoryboardFrameActions
             exec={visualExec}
+            referenceRemovable={lostBindings.length > 0}
             actionBusy={props.actionBusy}
             variants={variants}
             outputTag={outputTag}
@@ -536,12 +539,12 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               />
             ) : (
               <>
-                {lostRef ? (
+                {lostRef && lostBindings.length > 0 ? (
                   <ReferenceRemovalNotice
                     message={generationFailureActions(visualExec?.errorMessage ?? '').reason}
                     onRemove={() => {
                       // 认不回原件的那张，绑着它的每个槽都发不出去：逐槽走参考栏删图那一个函数（最后一个槽删掉时 @ 才一起走）。
-                      for (const [slotKey, url] of bindingsPointingAt(shot.referenceBindings, lostRef)) removeReference(slotKey, url)
+                      for (const [slotKey, url] of lostBindings) removeReference(slotKey, url)
                       if (visualExec?.failedNode) removeReferencePicture(visualExec.failedNode.id, lostRef)
                     }}
                   />
