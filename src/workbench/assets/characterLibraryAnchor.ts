@@ -7,8 +7,12 @@ const LIBRARY_CHARACTER_PREFIX = 'library-character-'
 
 export type CharacterAnchorStatus = 'added' | 'added-variant' | 'already-added' | 'already-edited'
 
+export function isLibraryCharacterAnchor(anchor: PlanAnchor): boolean {
+  return anchor.kind === 'character' && anchor.id.startsWith(LIBRARY_CHARACTER_PREFIX)
+}
+
 export function libraryCharacterImage(anchor: PlanAnchor, url: string) {
-  if (anchor.kind !== 'character' || !anchor.id.startsWith(LIBRARY_CHARACTER_PREFIX)) return undefined
+  if (!isLibraryCharacterAnchor(anchor)) return undefined
   return anchor.referenceBindings?.image_ref?.find(binding => binding.url === url)
 }
 

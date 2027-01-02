@@ -61,6 +61,8 @@ type Props = {
   /** 图没放进去时说的那句话，一行一份：提示词里 @、粘贴放不下，说在同一个地方。 */
   notice: ReferenceNotice
   requireAll?: boolean
+  /** 显示已保存的参考，包括当前没有对应模型槽位的参考。 */
+  showAllBindings?: boolean
   /** 始终保留「+」加参考入口；模型真不收参考图时置灰并悬停说明原因。 */
   alwaysShowAdd?: boolean
   disabledAddReason?: string
@@ -80,13 +82,13 @@ type Tile = { slot: ArchetypeReferenceSlot | undefined; slotKey: string; indexIn
 function buildReferenceTiles(
   declared: ReadonlyMap<string, ArchetypeReferenceSlot>,
   bindings: ReferenceBindingMap | undefined,
-  requireAll: boolean | undefined,
+  showAllBindings: boolean | undefined,
 ): Tile[] {
   let counter = 0
   return Object.keys(bindings ?? {}).flatMap((slotKey) => bindingsOf(bindings, slotKey).map((binding, indexInSlot) => {
     counter += 1
     const slot = declared.get(slotKey)
-    if (!slot && !requireAll) return null
+    if (!slot && !showAllBindings) return null
     return {
       slot,
       slotKey,
@@ -151,7 +153,7 @@ function isStripEmpty(parts: {
 }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, thumbnailByUrl, mention, canSwitchMode, notice, layout, requireAll, alwaysShowAdd, disabledAddReason,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, thumbnailByUrl, mention, canSwitchMode, notice, layout, requireAll, showAllBindings, alwaysShowAdd, disabledAddReason,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -168,7 +170,7 @@ export default function ShotReferenceStrip({
   const overflowRef = React.useRef<HTMLButtonElement>(null)
   // 序号 = 这张在「所有绑定按槽展开」那份有序列表里的位置——与提示词芯片编号同一份列表。
   const declared = new Map((mode?.slots ?? []).map((slot) => [slot.kind as string, slot]))
-  const tiles = buildReferenceTiles(declared, bindings, requireAll)
+  const tiles = buildReferenceTiles(declared, bindings, requireAll || showAllBindings)
 
   const row = { mode, archetype: archetype ?? null, canSwitchMode }
   const targetMode = modeTakingReferences(row)
@@ -214,9 +216,13 @@ export default function ShotReferenceStrip({
       origin: { source: 'project', projectId: '', relativePath: '' },
     }
   }
+  const tileTitle = (tile: Tile): string => {
+    if (tile.slot) return translateModelDisplayText(tile.slot.label)
+    return mode ? t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode.id }) : tile.name
+  }
   const tileClass = narrow || above ? 'w-7 h-7' : 'w-9 h-9'
   const renderTile = (tile: Tile): JSX.Element => above ? renderChip(tile) : (
-    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })} data-storyboard-ref-thumb={tile.number}>
+    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tileTitle(tile)} data-storyboard-ref-thumb={tile.number}>
       <AssetTile
         className={tileClass}
         asset={tileAsset(tile)}
@@ -228,7 +234,7 @@ export default function ShotReferenceStrip({
 
   // 镜头行的「小图 + 名字」：名字就是提示词里同一块的名字（绑定里存的），超长截断（和 @ 块一样不换行）。
   const renderChip = (tile: Tile): JSX.Element => (
-    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })} data-storyboard-ref-thumb={tile.number}
+    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tileTitle(tile)} data-storyboard-ref-thumb={tile.number}
       className="inline-flex h-7 max-w-[160px] items-center gap-1.5 rounded-pill bg-nomi-accent-soft pr-2.5">
       <AssetTile
         className="w-7 h-7"
@@ -310,7 +316,7 @@ export default function ShotReferenceStrip({
         <AnchoredPopover anchorRef={overflowRef} align="start" gap={6} onClose={() => setOverflowOpen(false)}>
           <div className="flex max-w-[240px] flex-wrap gap-1 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-2 shadow-nomi-md" data-storyboard-ref-overflow="true">
             {tiles.map((tile) => (
-              <span key={`all-${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tile.slot ? translateModelDisplayText(tile.slot.label) : t('storyboardEditor.anchorPolicy.ignoredReason', { mode: mode?.id ?? '' })}>
+              <span key={`all-${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tileTitle(tile)}>
                 <AssetTile
                   className="w-9 h-9"
                   asset={tileAsset(tile)}

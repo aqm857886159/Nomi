@@ -29,6 +29,7 @@ import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import { cardPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import StoryboardRowShell from '../shotRow/StoryboardRowShell'
+import { isLibraryCharacterAnchor } from '../../../assets/characterLibraryAnchor'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
 import { useReferenceNotice } from '../shotRow/shotReferenceEdits'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
@@ -220,6 +221,7 @@ export default function StoryboardAnchorRow({
               mode={resolved?.mode ?? null}
               archetype={resolved?.archetype ?? null}
               bindings={anchor.referenceBindings}
+              showAllBindings={isLibraryCharacterAnchor(anchor)}
               onEdit={onUpdate}
               onRemove={(slotKey, url) => {
                 onUpdate((latest) => {
