@@ -5,7 +5,7 @@ import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
-import { setAutoSavePrefs } from "./downloadPrefs";
+import { currentAutoSaveOffGeneration, setAutoSavePrefs } from "./downloadPrefs";
 import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset } from "./projectAssetStore";
@@ -366,9 +366,10 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   // 自动另存：生成完成时渲染层调这里，把生成物静默复制一份到用户目录（best-effort，关/失败不打断生成）。
   ipcMain.handle("nomi:assets:auto-save", async (event, payload) => {
     assertTrustedSender(event);
+    const offGeneration = currentAutoSaveOffGeneration();
     const { autoSaveAssetToDisk } = await import("./autoSaveAsset");
     const p = (payload || {}) as { url?: unknown; suggestedName?: unknown };
-    return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""));
+    return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""), offGeneration);
   });
   // 集中设置页「文件与保存」：读/写自动另存开关+目录、选目录。
   ipcMain.handle("nomi:settings:auto-save-get", async (event) => {
@@ -378,8 +379,9 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:settings:auto-save-set", async (event, payload) => {
     assertTrustedSender(event);
     const p = (payload || {}) as Partial<AutoSavePrefs>;
-    setAutoSavePrefs({ enabled: Boolean(p.enabled), dir: String(p.dir || "") });
-    return (await import("./autoSaveAsset")).readAutoSaveSettings();
+    const { readAutoSaveSettings } = await import("./autoSaveAsset");
+    // 写成后用这次规范化的值给回执，临时读锁不能把一次成功提交报成失败。
+    return readAutoSaveSettings(setAutoSavePrefs({ enabled: Boolean(p.enabled), dir: String(p.dir || "") }));
   });
   ipcMain.handle("nomi:settings:pick-dir", async (event) => {
     assertTrustedSender(event);

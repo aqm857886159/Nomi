@@ -436,14 +436,28 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     const state = get()
     const node = state.nodes.find((candidate) => candidate.id === nodeId)
     if (!node) return null
-    // 变体落点经同分类避让：默认贴在原卡右下 +40，被占则螺旋挪开，不压住原卡或邻卡。
-    const dupSiblings = state.nodes.filter((candidate) => (candidate.categoryId || 'shots') === (node.categoryId || 'shots'))
-    const preferredDupPosition = { x: node.position.x + 40, y: node.position.y + 40 }
-    let dupPosition = resolveInsertionPosition(node, preferredDupPosition, dupSiblings)
+    // 变体落点经同分类避让 + 可见空地约束（与 addNodes 同一套视口量尺）：优先落源卡右下，避免压住底部按钮或飞到屏外左下。
+    const categoryId = node.categoryId || 'shots'
+    const dupSiblings = state.nodes.filter((candidate) => (candidate.categoryId || 'shots') === categoryId)
+    const view = readCanvasView()
+    const area = visibleCanvasRect(categoryId, view)
+    const size = occupiedSize(node)
+    const bounds = area ? visibleInsertionBounds(categoryId, node, size, area, view) : { area: null, areaSize: undefined }
+    const stageArea = area ? stageCanvasRect(categoryId, view) : null
+    const rawPreferred = { x: node.position.x + 40, y: node.position.y + 40 }
+    const preferredDupPosition = bounds.area
+      ? {
+          x: Math.max(bounds.area.x, Math.min(rawPreferred.x, bounds.area.x + Math.max(0, bounds.area.width - size.width))),
+          y: Math.max(bounds.area.y, Math.min(rawPreferred.y, bounds.area.y + Math.max(0, bounds.area.height - size.height))),
+        }
+      : rawPreferred
+    let dupPosition = resolveInsertionPosition(
+      node, preferredDupPosition, dupSiblings, 6, bounds.area, bounds.areaSize, stageArea, area,
+    )
     // Keep a duplicate in the usable canvas when the first free spiral slot
     // happens to be above/left of the origin. The below-source fallback still
     // goes through the shared collision resolver and preserves spacing.
-    if (dupPosition.x < 0 || dupPosition.y < 0) {
+    if (!area && (dupPosition.x < 0 || dupPosition.y < 0)) {
       dupPosition = resolveInsertionPosition(node, { x: node.position.x, y: node.position.y + resolveNodeVisualSize(node).height + 48 }, dupSiblings)
     }
     const nextNode = createGenerationNode({

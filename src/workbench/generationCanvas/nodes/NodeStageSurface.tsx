@@ -218,8 +218,8 @@ function NodeStageSurfaceBody({
   const localImageOpPending = isLocalImageOpPending(node)
   const status = node.status || 'idle'
   const isGenerating = status === 'queued' || status === 'running'
-  const hasFailureOverlay = (node.status === 'error' && !hasResult) || node.status === 'recoverable'
-  const showFailureOverlay = !(node.status === 'error' && hasResult)
+  const hasFailureOverlay = (node.status === 'error' || node.status === 'recoverable') && !hasResult
+  const showFailureOverlay = !((node.status === 'error' || node.status === 'recoverable') && hasResult)
 
   const toolbars = (
     <>

@@ -112,7 +112,7 @@ Here is what the pictures in the hand cream ad cost, made once from start to fin
 
 Retakes are extra, and so is chatting with the assistant: those five messages, on Gemini 4 Neon, came to about $1.50 at list price.
 
-The video rate is APIMart's public price on December 25, 2026. The photo is what we were actually charged. Prices change, and the final charge follows the provider’s bill.
+The video rate is APIMart's public price on January 2, 2027. The photo is what we were actually charged. Prices change, and the final charge follows the provider’s bill.
 
 When a model supports price estimates, one appears next to the send button. By default nothing is spent until you say yes, and what you approve is exactly what&nbsp;gets&nbsp;sent.
 

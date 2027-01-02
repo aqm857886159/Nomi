@@ -1,7 +1,14 @@
 import React from 'react'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { DesktopAppInfo } from '../../desktop/bridge'
-import { UPDATER_INITIAL_STATE, type UpdateReminderMemory, type UpdaterState } from '../../../electron/shared/updateReminder'
+import {
+  canAutoCheckAfterEarlyAccess,
+  UPDATER_INITIAL_STATE,
+  updaterRetryAction,
+  type UpdateReminderMemory,
+  type UpdaterRetryAction,
+  type UpdaterState,
+} from '../../../electron/shared/updateReminder'
 import { closeUpdateDialog, openUpdateDialog, requestInstall, retainUpdateSync, useUpdateStore } from './updateStore'
 
 // 更新提醒对外的唯一状态 hook：顶栏胶囊 / 弹窗 / 横幅 / 版本亮点 / 设置→关于都读它。
@@ -74,18 +81,21 @@ export function useUpdater(): Updater {
       if (result.ok) useUpdateStore.setState({ macStepsShown: true })
     }).catch(() => undefined)
   }, [update])
+  const canAutoInstall = appInfo?.canAutoInstall ?? true
   const retry = React.useCallback(() => {
-    const stage = useUpdateStore.getState().updater.errorStage
-    if (stage === 'download') download()
-    else if (stage === 'install') install()
-    else check()
-  }, [check, download, install])
+    const handlers: Record<UpdaterRetryAction, () => void> = {
+      check,
+      download,
+      'open-download': openDownload,
+      install,
+    }
+    handlers[updaterRetryAction(useUpdateStore.getState().updater, canAutoInstall)]()
+  }, [canAutoInstall, check, download, install, openDownload])
   const setEarlyAccess = React.useCallback((enabled: boolean) => {
     void update?.setEarlyAccess(enabled).then((memory) => {
       adoptMemory(memory)
       // 打开就是想先拿到新版：当场去看一眼。正在下载或已经有新版时不打断。
-      const { phase, errorStage } = useUpdateStore.getState().updater
-      if (enabled && (phase === 'idle' || phase === 'up-to-date' || (phase === 'error' && errorStage === 'check'))) check()
+      if (enabled && canAutoCheckAfterEarlyAccess(useUpdateStore.getState().updater)) check()
     }).catch(() => undefined)
   }, [update, check])
   const openRollback = React.useCallback(() => {
@@ -97,7 +107,7 @@ export function useUpdater(): Updater {
     ...updater,
     appInfo,
     supported,
-    canAutoInstall: appInfo?.canAutoInstall ?? true,
+    canAutoInstall,
     canCheckUpdates: appInfo?.canCheckUpdates ?? true,
     dialogOpen,
     installBlocked,

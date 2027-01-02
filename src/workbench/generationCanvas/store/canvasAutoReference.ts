@@ -7,6 +7,7 @@ import { resolveMentionReference } from '../model/canvasReferenceConnection'
 import { currentReferenceMedia, type MentionCandidate } from '../nodes/mentionCandidates'
 import { isVisualAnchorNode } from '../../../../electron/shared/canvas/anchorBible'
 import { connectNodes } from '../model/graphOps'
+import { notifyCanvasEdgeDisconnected } from '../components/canvasFeedback'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import { referenceChangeBetween, type ReferenceChange } from './referenceChange'
 import { resultUrl } from '../runner/referenceUrl'
@@ -232,6 +233,13 @@ export function disconnectByHand(edgeIds: readonly string[]): void {
       if (prompt !== (node.prompt ?? '') || meta !== node.meta) updateNode(id, { prompt, meta })
     }
   })
+}
+
+/** 手动断开连线（点线上 × 或选中按 Delete）唯一入口：断开并弹可撤销提示。 */
+export function disconnectEdgesWithUndoToast(edgeIds: readonly string[]): void {
+  if (!edgeIds.length) return
+  disconnectByHand(edgeIds)
+  notifyCanvasEdgeDisconnected(() => useGenerationCanvasStore.getState().undo())
 }
 
 /** 换上新的字以后，名字已经不在字里的，账就清了：再写到它还能提。`fresh` = 整段换掉的，全清。 */

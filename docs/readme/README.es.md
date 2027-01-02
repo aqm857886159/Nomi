@@ -112,7 +112,7 @@ Esto es lo que costaron las imágenes del anuncio de crema de manos, hechas una 
 
 Las repeticiones van aparte, y también las conversaciones con el asistente: aquellos cinco mensajes, con Gemini 4 Neon, salieron por unos $1.50 a precio de tarifa.
 
-La tarifa de video corresponde al precio público de APIMart del 25 de diciembre de 2026. El precio de la foto es lo que se nos cobró realmente. Los precios pueden cambiar y el importe final es el que factura el proveedor.
+La tarifa de video corresponde al precio público de APIMart del 2 de enero de 2027. El precio de la foto es lo que se nos cobró realmente. Los precios pueden cambiar y el importe final es el que factura el proveedor.
 
 Cuando hay una estimación de coste disponible para un modelo, aparece junto al botón de enviar. Por defecto no se gasta nada hasta que lo apruebas, y se envía exactamente lo que aprobaste.
 
