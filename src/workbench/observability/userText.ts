@@ -1,3 +1,5 @@
+import { mediaImportFailureMessage } from '../assets/mediaImportMessage'
+import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
 import { toolUserActionHint } from '../../../electron/shared/generationFailureCopy'
 import i18n from '../../i18n'
 import type { zhCN } from '../../i18n/resources'
@@ -29,6 +31,8 @@ function ownText(value: unknown, name: string): string | undefined {
 }
 
 function shortFailure(error: unknown): string[] {
+  const importFailure = mediaImportFailureMessage(error)
+  if (importFailure) return [importFailure]
   const message = typeof error === 'string' ? error : ownText(error, 'message') ?? ''
   const code = ownText(error, 'laneCode') ?? ownText(error, 'code')
   const action = toolUserActionHint(code ?? message)
@@ -64,13 +68,19 @@ function shortFailure(error: unknown): string[] {
   return [reason, next && !next.includes('{{') ? next : i18n.t(CHECK_RESULT)]
 }
 
+// 「图读不进画布」这个标题只在真读不进时是原因；写不进、盘满是没存下来，只说回执那一句。
+function titleMisstates(operation: NoticeKey, error: unknown): boolean {
+  return operation === 'generationCommon.imageToolbar.editFailed' && error instanceof AssetImportError &&
+    (error.reason === 'project-not-writable' || error.reason === 'media-write-failed' || error.reason === 'no-disk-space')
+}
+
 /** operation 是无插值的操作失败标题。仅原因未知时用 unknownHint，已有完整提示可传 null。 */
 export function userFailureText(
   operation: NoticeKey,
   error: unknown,
   unknownHint: NoticeKey | null = CHECK_RESULT,
 ): UserText {
-  const title = fixedText(operation)
+  const title = titleMisstates(operation, error) ? '' : fixedText(operation)
   const detail = shortFailure(error)
   if (!detail.length && unknownHint) detail.push(fixedText(unknownHint))
   const lines = [title, ...detail].filter(Boolean)

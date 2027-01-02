@@ -17,11 +17,11 @@ export function ownLocalImports(nodes: readonly GenerationCanvasNode[], signal: 
   }
 }
 
-export function failedLocalImport(meta: LocalNode['meta'], interrupted = false) {
+export function failedLocalImport(meta: LocalNode['meta'], interrupted = false, detail?: string) {
   const file = typeof meta?.fileName === 'string' ? meta.fileName : ''
   return {
     status: 'error' as const, progress: undefined,
-    error: localProcessingError([i18n.t('generationCommon.localProcessing.importIncomplete'), file].filter(Boolean).join(' · ')),
+    error: localProcessingError([i18n.t('generationCommon.localProcessing.importIncomplete'), file, detail].filter(Boolean).join(' · ')),
     meta: { ...meta, uploadStatus: 'failed', retryableImport: true, interruptedImport: interrupted, localOnly: true },
   }
 }

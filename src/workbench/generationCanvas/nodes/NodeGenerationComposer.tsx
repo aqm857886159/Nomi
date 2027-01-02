@@ -17,7 +17,8 @@ import { insertMentionTrigger } from '../../assets/promptSuggestionMenu'
 import { plusOpensMentions } from '../model/nodeAssetDrop'
 import { useCanvasPromptOwner } from './canvasPromptOwner'
 import { nodePromptReferences } from './nodePromptReferences'
-import { useNodeMentionSource } from './useNodeMentionSource'
+import { useNodeMentionSource, type ReferenceImportRetry } from './useNodeMentionSource'
+import { NodeComposerFeedback } from './NodeComposerFeedback'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isLiveGenerationStatus } from '../store/runRecordHelpers'
@@ -144,10 +145,11 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const feedbackOwnerRef = React.useRef<string | null>(node.id)
   feedbackOwnerRef.current = node.id
   React.useEffect(() => { feedbackOwnerRef.current = node.id; return () => { feedbackOwnerRef.current = null } }, [node.id])
-  const [feedback, setFeedback] = React.useState<string | null>(null)
-  const reportFeedback = React.useCallback((message: string) => {
+  const [feedback, setFeedback] = React.useState<{ nodeId: string; message: string; retry?: ReferenceImportRetry } | null>(null)
+  const reportFeedback = React.useCallback((message: string, retry?: ReferenceImportRetry) => {
     if (feedbackOwnerRef.current !== node.id) { onFeedback(message); return }
-    notify({ identity: `NodeGenerationComposer:${node.id}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
+    notify({ identity: `NodeGenerationComposer:${node.id}`, reason: 'interaction', message, level: 'inline',
+      present: text => setFeedback(text ? { nodeId: node.id, message: text, ...(retry ? { retry } : {}) } : null) })
   }, [node.id, onFeedback])
   const { t } = useTranslation()
   // 不钉在画布节点下沿（列表详情）：外层是普通内容流里的一个 div，不绝对定位、不随画布拖动隐身。
@@ -433,7 +435,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       style={{ cursor: 'default', userSelect: 'auto', touchAction: 'auto', ...(inFlow ? null : { zIndex: CANVAS_LAYER.nodeComposer }) }}
       {...(acceptsDrop ? dropHandlers : {})}
     >
-      {feedback ? <p role="status" className="m-0 px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
+      {feedback?.nodeId === node.id ? <NodeComposerFeedback message={feedback.message} retry={feedback.retry} /> : null}
       <div
         className={cn(
           'generation-canvas-v2-node__composer-card',

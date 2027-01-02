@@ -1,0 +1,104 @@
+rules:
+  - id: one-home-aspect-key-list
+    languages: [typescript]
+    severity: ERROR
+    message: '自己列一份「画幅叫什么键」：这件事归 electron/shared/aspectRatioValue.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/aspectRatioValue.ts
+        - electron/catalog/**
+        - electron/shared/videoCapabilities/**
+        - '**/archetypeMeta.ts'
+        - '**/videoAspectSeed.ts'
+        - '**/parameterControlModel.ts'
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: '[..., "aspect_ratio", ..., $OTHER, ...]'
+              - pattern: '[..., $OTHER, ..., "aspect_ratio", ...]'
+          - metavariable-regex:
+              metavariable: $OTHER
+              regex: '^["\x27](size|ratio|aspectRatio)["\x27]$'
+      - pattern: '$X.key === "aspect_ratio"'
+      - patterns:
+          - pattern: const $NAME = [...]
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: '.*SHAPE_KEYS$'
+      - pattern: '{ ..., key: "aspect_ratio" as $T, ... }'
+
+  - id: one-home-duration-key-list
+    languages: [typescript]
+    severity: ERROR
+    message: '自己列一份「时长叫什么键」：这件事归 electron/shared/videoCapabilities/paramValue.ts、src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/videoCapabilities/paramValue.ts
+        - src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts
+        - electron/catalog/**
+    pattern-either:
+      - pattern: '$A.key === "duration" || $B.key === "durationSeconds"'
+      - pattern: '$A.key === "durationSeconds" || $B.key === "duration"'
+      - pattern: '$A.key === "duration" || $B === "durationSeconds"'
+      - pattern: '$A.key === "durationSeconds" || $B === "duration"'
+      - pattern: $A.durationSeconds ?? $B.duration
+
+  - id: one-home-model-line-label
+    languages: [typescript]
+    severity: ERROR
+    message: '模型那一行的名字和供应商自己拼：这件事归 src/workbench/common/useDedupedModelSelect.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/workbench/common/useDedupedModelSelect.ts
+    pattern-either:
+      - pattern-regex: '`[^`\n]*\$\{[^}\n]*vendorName[^}\n]*\}[^`\n]* · [^`\n]*`'
+      - pattern-regex: '`[^`\n]* · [^`\n]*\$\{[^}\n]*vendorName[^}\n]*\}[^`\n]*`'
+      - pattern: |
+          { ..., value: <... $X.vendor ...>, ..., label: $Y.label, ... }
+      - pattern: |
+          { ..., label: $Y.label, ..., value: <... $X.vendor ...>, ... }
+
+  - id: one-home-own-default-model
+    languages: [typescript]
+    severity: ERROR
+    message: '默认用哪个模型：拿设置里存的那个自己去列表里找：这件事归 electron/capabilityCore/generationDefaultModelResolver.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - electron/capabilityCore/generationDefaultModelResolver.ts
+    pattern-either:
+      - pattern: const $X = defaults[kind]
+      - pattern: let $X = defaults[kind]
+      - pattern: const $X = defaults[mediaKindForTaskKind(...)]
+      - pattern: let $X = defaults[mediaKindForTaskKind(...)]
+      - pattern: const $X = getGenerationModelDefaults(...).image
+      - pattern: const $X = getGenerationModelDefaults(...).video
+      - pattern: let $X = getGenerationModelDefaults(...).image
+      - pattern: let $X = getGenerationModelDefaults(...).video
+
+  - id: one-home-own-params-policy
+    languages: [typescript]
+    severity: ERROR
+    message: '换了模型或做法，参数怎么留由调用方自己挑：这件事归 electron/shared/videoCapabilities/resolveModelParams.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/videoCapabilities/resolveModelParams.ts
+    pattern-either:
+      - pattern: '{ ..., policy: { ..., author: "$VAL", ... }, ... }'
+      - patterns:
+          - pattern: '{ ..., policy: { ..., ...$SPREAD, ... }, ... }'
+          - metavariable-regex:
+              metavariable: $SPREAD
+              regex: '^DETERMINISTIC'

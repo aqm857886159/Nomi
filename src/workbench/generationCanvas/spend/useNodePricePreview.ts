@@ -7,6 +7,7 @@ import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/g
 import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { projectCatalogPrice } from '../runner/catalogTaskActions'
+import { measuredDurationsVersion, subscribeMeasuredDurations } from '../../../media/measuredReferenceDurations'
 import { holdRelayFirstFrame, resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
@@ -157,7 +158,11 @@ export type NodePricePreview = {
  */
 export function useNodePricePreview(node: GenerationCanvasNode, graph: ComposerGraph): NodePricePreview {
   const usableModel = hasUsableModelForGenerationNode(node, graph)
-  return usePricePreview(React.useMemo(() => (usableModel ? priceRequest(node, graph) : null), [node, graph, usableModel]))
+  const measured = React.useSyncExternalStore(subscribeMeasuredDurations, measuredDurationsVersion)
+  return usePricePreview(React.useMemo(() => {
+    void measured // 量到了原件时长：请求要重造一遍
+    return usableModel ? priceRequest(node, graph) : null
+  }, [node, graph, usableModel, measured]))
 }
 
 /** 一份约价请求的公开估价（节点发送键、出高清按钮共用这一套暂留 / 防抖 / 防倒灌）。null = 不约价。 */

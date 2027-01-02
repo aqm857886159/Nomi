@@ -36,6 +36,8 @@ export const REHEARSAL_SKIPS = Object.freeze({
   'apimart-text-brains-real.paid.mjs': { always: true, needs: '读图候选只在本机真资料的目录里：要 real-key 档（拷本机真资料），夜间不跑' },
   'browser-extract-real.paid.mjs': { env: ['NOMI_REAL_MEDIA_DIR'], needs: 'NOMI_REAL_MEDIA_DIR（本机真实素材目录）' },
   'catalog-media-rest-real.paid.mjs': { env: ['NOMI_MEDIA_REST_PAID_PLAN'], needs: 'NOMI_MEDIA_REST_PAID_PLAN（这一发的计划文件）' },
+  // 2027-01-01 新加这份时漏登记：它必须从命令行传 --models <型号>（同 shot-table-vision-leg / release-core-compare）。
+  'chat-thinking-levels.paid.mjs': { always: true, needs: '--models <型号>（命令行参数）' },
   'relay-video-onboarding-real.paid.mjs': { env: ['NOMI_RELAY_PAID_PLAN'], needs: 'NOMI_RELAY_PAID_PLAN（这一发的计划文件）' },
   'release-core-compare.paid.mjs': { always: true, needs: '--target-root <要比的安装包目录>（命令行参数）' },
   'shot-table-vision-leg.paid.mjs': { always: true, needs: '--vision-model <模型 id>（命令行参数）' },

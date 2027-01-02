@@ -87,7 +87,7 @@ const sections = await win.evaluate(() => ({
 }))
 console.log(`  · 分区：${JSON.stringify(sections)}`)
 if (!sections.otherWays) failures.push('模型设置首页没有「其他接入方式」入口')
-if (sections.available.join(',') !== 'apimart') failures.push('新装目录的可接入平台应只列 APIMart')
+if (sections.available.join(',') !== 'apimart,metaso') failures.push('新装目录的可接入平台应列 APIMart 与秘塔')
 await snap(win, 'home-sections')
 
 console.log('— 下钻：APIMart 入口 → 整窗连接页 —')

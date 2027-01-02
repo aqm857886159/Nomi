@@ -11,6 +11,7 @@ import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { transcodeFileToPlayableMp4IfNeeded } from "./videoImportNormalize";
 import { probeMediaMetadata } from "../export/mediaProbe";
+import * as mediaProbe from "../export/mediaProbe";
 import { copyAssetFile, copyProjectAsset, listProjectAssets, writeAsset, writeGeneratedAsset } from "./projectAssetStore";
 import { captureAssetWriteContext } from "./assetWriteContext";
 import { broadcastAssetsUpdated } from "./assetEvents";
@@ -100,6 +101,33 @@ function videoPacketMd5(filePath: string): string {
 }
 
 describe("导入归一化（importLocalFile）", () => {
+  it("keeps the original and deletes a partial native video conversion on ENOSPC", async () => {
+    const rootPath = makeTempDir("nomi-video-output-full-");
+    const { id: projectId } = createProject({ rootPath, name: "Disk full", payload: {} });
+    let partial = "";
+    const run = mediaProbe.runBoundedProcess;
+    const spy = vi.spyOn(mediaProbe, "runBoundedProcess").mockImplementation(async (command, args, options, deps) => {
+      const destination = args.at(-1);
+      if (path.basename(destination ?? "") !== "source-playable.mp4" || !destination) return run(command, args, options, deps);
+      expect(args).toContain("+faststart");
+      partial = destination;
+      fs.writeFileSync(partial, Buffer.from("partial encode"), { flag: "wx" });
+      return { code: 1, stdout: "", stderr: "No space left on device" };
+    });
+    vi.mocked(broadcastAssetsUpdated).mockClear().mockImplementationOnce(() => {
+      expect(partial).toBeTruthy();
+      expect(fs.existsSync(partial)).toBe(false);
+    });
+    try {
+      const result = await importLocalFile({ projectId, bytes: mkvBytes, fileName: "original.mkv" }) as AssetRecord;
+      expect(result.warning).toBeTruthy();
+      expect(result.data.playbackNormalizedFrom).toBeUndefined();
+      expect(fs.readFileSync(result.data.absolutePath)).toEqual(mkvBytes);
+      expect(listProjectAssets({ projectId }).items).toHaveLength(1);
+      expect(broadcastAssetsUpdated).toHaveBeenCalledOnce();
+    } finally { spy.mockRestore(); }
+  });
+
   it("空 MIME 和通用二进制视频仍生成播放副本，发布时停止保留原片和回执", async () => {
     const sourcePath = path.join(makeTempDir("nomi-video-picker-"), "shot.mkv");
     fs.writeFileSync(sourcePath, mkvBytes);

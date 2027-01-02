@@ -19,7 +19,13 @@ export type DesktopAssetsSurface = {
     kind?: string
   }) => Promise<{ items: DesktopAssetDto[]; cursor: string | null }>
   /** 素材文件夹（素材面收敛 2026-07-22 转正）：per-project 落盘 .nomi/folders.json,归属键=renderUrl。 */
-  foldersGet?: (payload: { projectId: string }) => Promise<{ ok: boolean; state: DesktopAssetFoldersState; error?: string }>
+  foldersGet?: (payload: { projectId: string }) => Promise<{
+    ok: boolean
+    state: DesktopAssetFoldersState
+    error?: string
+    reason?: 'corrupt' | 'unreadable'
+    filePath?: string
+  }>
   foldersSave?: (payload: { projectId: string; state: DesktopAssetFoldersState }) => Promise<{ ok: boolean; state: DesktopAssetFoldersState; error?: string }>
   /** 写入层落盘广播（nomi:assets:updated）——素材库面板/素材盒徽章的统一回流信号。 */
   onUpdated?: (cb: (payload: { projectId: string }) => void) => () => void
@@ -74,6 +80,7 @@ export type DesktopAssetsSurface = {
     /** 被准入闸挡下的文件，带机器可读原因与数字（渲染层据此说人话）。 */
     rejected: Array<{ fileName: string; rejection: MediaImportRejection }>
     failedCount: number
+    lowStorageFreeBytes?: number
   }>
   /** 这批文件进项目实际要新写多少（同盘能直接复用的记 0）；没有本机路径的回 null。 */
   importWriteBytes?: (files: File[], projectId: string) => Promise<(number | null)[]>

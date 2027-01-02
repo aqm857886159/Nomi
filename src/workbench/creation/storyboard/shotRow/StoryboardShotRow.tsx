@@ -45,7 +45,11 @@ import { ShotHeadingBar, ShotRefChangedLine, ShotRowMenuItem, ShotTransitionEdit
 import type { PreviousShotTailSource } from './ShotFrameEditorBar'
 import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
-import { orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { bindingsPointingAt, orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { ReferenceRemovalNotice } from '../../../common/ReferenceRemovalNotice'
+import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { removeReferencePicture } from '../../../generationCanvas/nodes/referencePicture'
+import { failedReferenceRef } from '../../../../../electron/shared/referenceFailure'
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
 import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
@@ -239,6 +243,17 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
   const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.displayUrl && exec?.status !== 'generating' }
   const referenceNotice = useReferenceNotice()
+  /** 删一张参考（绑定和字里的 @）：参考栏的 × 和「去掉这张」同一个。 */
+  const removeReference = (slotKey: string, url: string): void => {
+    referenceNotice.clear()
+    editReferences((latest) => {
+      const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
+      return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
+    })
+  }
+  const lostRef = visualExec?.status === 'failed' ? failedReferenceRef(visualExec.errorMessage ?? '') : null
+  // 绑定里有这张，「去掉这张」才真去得掉；锚定卡带来的不在绑定里：只在画面格里点名，原来的按钮照给。
+  const lostBindings = lostRef ? bindingsPointingAt(shot.referenceBindings, lostRef) : []
   const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode, sendingOption, variantId)
 
   // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
@@ -380,6 +395,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           <NodeGenerationStatus node={visualExec.node} keyframeNode={isImageShot ? visualExec.keyframeNode : null} summaryInCard errorInCard={!compactRow && visualExec.status === 'failed'} />
           <StoryboardFrameActions
             exec={visualExec}
+            referenceRemovable={lostBindings.length > 0}
             actionBusy={props.actionBusy}
             variants={variants}
             outputTag={outputTag}
@@ -523,18 +539,22 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               />
             ) : (
               <>
+                {lostRef && lostBindings.length > 0 ? (
+                  <ReferenceRemovalNotice
+                    message={generationFailureActions(visualExec?.errorMessage ?? '').reason}
+                    onRemove={() => {
+                      // 认不回原件的那张，绑着它的每个槽都发不出去：逐槽走参考栏删图那一个函数（最后一个槽删掉时 @ 才一起走）。
+                      for (const [slotKey, url] of lostBindings) removeReference(slotKey, url)
+                      if (visualExec?.failedNode) removeReferencePicture(visualExec.failedNode.id, lostRef)
+                    }}
+                  />
+                ) : null}
                 <ShotReferenceStrip
                   mode={referenceRow.mode}
                   archetype={referenceRow.archetype}
                   bindings={shot.referenceBindings}
                   onEdit={editReferences}
-                  onRemove={(slotKey, url) => {
-                    referenceNotice.clear()
-                    editReferences((latest) => {
-                      const next = removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, url)
-                      return next ? { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) } : {}
-                    })
-                  }}
+                  onRemove={removeReference}
                   onInsertMention={mentionSearch ? insertMention : undefined}
                   thumbnailByUrl={thumbnailByUrl}
                   mention={mentionSearch ? { search: mentionSearch, upload: mentionUpload, start: startMention } : undefined}

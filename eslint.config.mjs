@@ -176,6 +176,84 @@ const hotPathSyncFsSelectors = [
   { selector: 'MemberExpression[computed=true][property.value=/Sync$/] > CallExpression.object[callee.name="require"]', message: HOT_PATH_SYNC_FS_MESSAGE },
   { selector: `VariableDeclarator[init.callee.name="require"][init.arguments.0.value=${FS_MODULE_SOURCE}][id.type="Identifier"][id.name!=/^(fs|fsp)$/]`, message: `${HOT_PATH_SYNC_FS_MESSAGE} require 进来的 fs 只许叫 fs 或 fsp。` },
 ]
+// 同一道写盘守卫补齐异步 writeFile（fs/promises）与流式 createWriteStream，以及热路径之外的 writeFileSync：
+// 写到一半盘满或强退会把旧文件截毁，持久文件一律走 electron/jsonFile.ts 或 electron/configFileStore.ts。
+const DIRECT_FS_WRITE_MESSAGE = '禁止直接调 fs.writeFile / fs.writeFileSync / fs.promises.writeFile / fs.createWriteStream 写文件（写到一半盘满或强退会截毁原件）：持久 JSON/字节走 electron/jsonFile.ts，用户配置走 electron/configFileStore.ts；确属一次性临时目录、wx 独占暂存或日志的，登记进 DIRECT_FS_WRITE_EXEMPT_FILES 并写明理由。'
+const DIRECT_ASYNC_OR_STREAM_WRITE_METHOD = '/^(writeFile|createWriteStream)$/'
+const directAsyncAndStreamWriteSelectors = [
+  { selector: `CallExpression[callee.property.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}][callee.object.name=/^(fs|fsp)$/]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `CallExpression[callee.property.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}][callee.object.property.name="promises"]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `ImportDeclaration[source.value=${FS_MODULE_SOURCE}] > ImportSpecifier[imported.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `VariableDeclarator[init.name=/^(fs|fsp)$/] > ObjectPattern > Property[key.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `VariableDeclarator[init.property.name="promises"] > ObjectPattern > Property[key.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `VariableDeclarator[init.callee.name="require"][init.arguments.0.value=${FS_MODULE_SOURCE}] > ObjectPattern > Property[key.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `VariableDeclarator[init.argument.type="ImportExpression"][init.argument.source.value=${FS_MODULE_SOURCE}] > ObjectPattern > Property[key.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `MemberExpression[computed=true][object.name=/^(fs|fsp)$/][property.value=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `MemberExpression[computed=true][object.property.name="promises"][property.value=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `MemberExpression[computed=false][property.name=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}] > CallExpression.object[callee.name="require"][arguments.0.value=${FS_MODULE_SOURCE}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `MemberExpression[computed=true][property.value=${DIRECT_ASYNC_OR_STREAM_WRITE_METHOD}] > CallExpression.object[callee.name="require"][arguments.0.value=${FS_MODULE_SOURCE}]`, message: DIRECT_FS_WRITE_MESSAGE },
+]
+const directSyncWriteSelectors = [
+  { selector: 'CallExpression[callee.property.name="writeFileSync"][callee.object.name=/^(fs|fsp)$/]', message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `ImportDeclaration[source.value=${FS_MODULE_SOURCE}] > ImportSpecifier[imported.name="writeFileSync"]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `ImportDeclaration[source.value=${FS_MODULE_SOURCE}] > :matches(ImportNamespaceSpecifier, ImportDefaultSpecifier)[local.name!=/^(fs|fsp)$/]`, message: `${DIRECT_FS_WRITE_MESSAGE} 整体导入 fs 只许叫 fs 或 fsp（换名会让写盘检查认不出）。` },
+  { selector: 'VariableDeclarator[init.name=/^(fs|fsp)$/] > ObjectPattern > Property[key.name="writeFileSync"]', message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `VariableDeclarator[init.callee.name="require"][init.arguments.0.value=${FS_MODULE_SOURCE}] > ObjectPattern > Property[key.name="writeFileSync"]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: 'MemberExpression[computed=true][object.name=/^(fs|fsp)$/][property.value="writeFileSync"]', message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `MemberExpression[computed=false][property.name="writeFileSync"] > CallExpression.object[callee.name="require"][arguments.0.value=${FS_MODULE_SOURCE}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `MemberExpression[computed=true][property.value="writeFileSync"] > CallExpression.object[callee.name="require"][arguments.0.value=${FS_MODULE_SOURCE}]`, message: DIRECT_FS_WRITE_MESSAGE },
+  { selector: `VariableDeclarator[init.callee.name="require"][init.arguments.0.value=${FS_MODULE_SOURCE}][id.type="Identifier"][id.name!=/^(fs|fsp)$/]`, message: `${DIRECT_FS_WRITE_MESSAGE} require 进来的 fs 只许叫 fs 或 fsp。` },
+  { selector: `VariableDeclarator[init.argument.type="ImportExpression"][init.argument.source.value=${FS_MODULE_SOURCE}][id.type="Identifier"][id.name!=/^(fs|fsp)$/]`, message: `${DIRECT_FS_WRITE_MESSAGE} 动态 import 进来的 fs 只许叫 fs 或 fsp。` },
+]
+const HOT_PATH_SYNC_FS_FILES = [
+  'electron/workspace/**/*.ts',
+  'electron/projects/**/*.ts',
+  'electron/productionRun/**/*.ts',
+  'electron/jsonFile.ts',
+  'electron/catalog/**/*.ts',
+  'electron/events/**/*.ts',
+  'electron/assets/**/*.ts',
+  'electron/export/**/*.ts',
+  'electron/capabilityCore/documentSurface.ts',
+  'electron/capabilityCore/gateway.ts',
+  'electron/configFileStore.ts',
+  'electron/durability.ts',
+]
+// 主进程允许保留直写/独占流写的文件（逐处列明理由，只减不增）：
+export const DIRECT_FS_WRITE_EXEMPT_FILES = [
+  // ① 底层原子写盘与事务主人本身
+  'electron/jsonFile.ts', // 唯一原子写主人（底层调 atomically）
+  'electron/workspace/workspaceManifestTransaction.ts', // 清单事务内核（受 manifest-transaction 锁与路径核验保护）
+  'electron/capabilityCore/hostConfigWrite.ts', // 外部宿主配置安全事务写者（同目录 wx 备份 + wx 暂存 + fsync + 改名）
+  // ② 第一批（electron/assets/**）与 Windows 锁线并行在改，不在此批改动
+  'electron/assets/**',
+  'electron/agentLane/laneLegacyFiles.ts', // 锁文件（Windows 锁线在改，且仅写 wx 独占打开的 fd）
+  // ③ 独占新建（flag: 'wx'）暂存 / 租约 / 来源标记（永不覆写已有文件）
+  'electron/agentLane/laneFileSystem.mts', // 独占新建（wx）会话文件与归档暂存；覆写已走 writeJsonBytesAtomicAsync
+  'electron/capabilityCore/generationOutputMaterializer.ts', // wx 独占流式暂存生成产物
+  'electron/capabilityCore/projectLeaseStore.ts', // wx 独占打开的租约 fd 写入 + fsync
+  'electron/providerAdapter/certificationMedia.ts', // wx 独占落盘认证媒体文件
+  'electron/workspace/workspaceRegistryOrigins.ts', // wx 独占写入来源标记
+  // ④ 日志、追加触碰、只增 sidecar 与存在性标记
+  'electron/logging/logFiles.ts', // 崩溃/主进程日志轮转（不可依赖第三方）
+  'electron/events/eventLogRepository.ts', // 按递增 seq 命名的只读事件大载荷 sidecar，不覆写已有文件
+  'electron/productionRun/productionRunRepository.ts', // 建新 Run 时以 flag: 'a' 触碰空 commands.jsonl，永不截断覆盖
+  'electron/workspace/legacyProjectMigration.ts', // .nomi/removed-from-library 存在性空标记
+  // ⑤ 单次运行临时目录（mkdtemp / os.tmpdir，用完即删，不覆写用户或项目文件）
+  'electron/browser/media/browserMediaVisualCapture.ts', // mkdtemp 一次性视觉截图临时文件
+  'electron/browser/media/browserViewMedia.ts', // mkdtemp 一次性 data URL / 选区截图临时文件
+  'electron/export/renderFilm.ts', // 导出临时 workDir 内的 ffmpeg 滤镜图、字幕 PNG 与日志
+  'electron/export/filmSheet.ts', // mkdtemp 一次性画板合成叠层 PNG
+  'electron/video/extractVideoFrame.ts', // os.tmpdir 一次性抽帧源临时视频
+  'electron/video/framesToVideo.ts', // mkdtemp 一次性帧序列临时 PNG
+  'electron/localSpeech/localSpeechTaskBridge.ts', // os.tmpdir 一次性本地转写输入音频
+  'electron/catalog/dreaminaInputFiles.ts', // 单次生图临时 workDir 内的参考图输入文件
+  'electron/ai/antigravityProcess.ts', // 单次子进程临时目录内的 agent.md
+  'electron/ai/antigravityMedia.ts', // 单次子进程临时插件目录内的只读（0400/wx）钩子文件
+  'electron/ai/antigravityMediaHook.ts', // 单次钩子进程写给父进程的 fd 临时文件
+  // ⑥ Coding Agent 工具运行器（受 laneCodingPaths 锁在项目根内，按用户指令写任意源码文件）
+  'electron/agentLane/laneCodingTools.mts',
+]
 // 走查 / 脚本里找弹窗不许按版面类名（弹窗迁到共用外壳后 div.fixed.inset-0 悄悄找不到东西、走查假绿过一段时间）。
 // 对字符串字面量和模板片段匹配；注释不算。
 const walkDialogLocatorPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
@@ -1173,11 +1251,24 @@ export default tseslint.config(
     rules: { 'composer-bar-measure/no-restricted-syntax': ['error', ...composerBarMeasureSelectors()] },
   },
   {
-    // 保存热路径不新增同步文件操作（存量批量压制，只减不增）。
-    files: ['electron/workspace/**/*.ts', 'electron/projects/**/*.ts', 'electron/productionRun/**/*.ts', 'electron/jsonFile.ts', 'electron/catalog/**/*.ts', 'electron/events/**/*.ts', 'electron/assets/**/*.ts', 'electron/export/**/*.ts', 'electron/capabilityCore/documentSurface.ts', 'electron/capabilityCore/gateway.ts', 'electron/configFileStore.ts', 'electron/durability.ts'],
-    ignores: ['electron/**/*.test.{ts,tsx}', 'electron/**/__tests__/**'],
+    // 保存热路径不新增同步文件操作（存量批量压制，只减不增）；非白名单的热路径文件同时禁异步 writeFile 与流式 createWriteStream。
+    files: HOT_PATH_SYNC_FS_FILES,
+    ignores: ['electron/**/*.test.{ts,tsx}', 'electron/**/__tests__/**', 'electron/**/tests/**', 'electron/testSupport/**', 'electron/**/*TestUtils.ts', 'electron/**/*.testkit.ts'],
     plugins: { 'hot-path-sync-fs': hotPathSyncFsPlugin },
     rules: { 'hot-path-sync-fs/no-restricted-syntax': ['error', ...hotPathSyncFsSelectors] },
+  },
+  {
+    files: HOT_PATH_SYNC_FS_FILES,
+    ignores: ['electron/**/*.test.{ts,tsx}', 'electron/**/__tests__', 'electron/**/__tests__/**', 'electron/**/tests/**', 'electron/testSupport/**', 'electron/**/*TestUtils.ts', 'electron/**/*.testkit.ts', ...DIRECT_FS_WRITE_EXEMPT_FILES],
+    plugins: { 'hot-path-sync-fs': hotPathSyncFsPlugin },
+    rules: { 'hot-path-sync-fs/no-restricted-syntax': ['error', ...hotPathSyncFsSelectors, ...directAsyncAndStreamWriteSelectors] },
+  },
+  {
+    // 热路径之外的整个 electron/ 同样受同一道规则约束：禁直调 writeFileSync / fs.promises.writeFile / createWriteStream。
+    files: ['electron/**/*.{ts,tsx,mts,cts}'],
+    ignores: ['electron/**/*.test.{ts,tsx,mts,cts}', 'electron/**/*.spec.{ts,tsx,mts,cts}', 'electron/**/__tests__/**', 'electron/**/tests/**', 'electron/testSupport/**', 'electron/**/*TestUtils.ts', 'electron/**/*.testkit.ts', ...HOT_PATH_SYNC_FS_FILES, ...DIRECT_FS_WRITE_EXEMPT_FILES],
+    plugins: { 'hot-path-sync-fs': hotPathSyncFsPlugin },
+    rules: { 'hot-path-sync-fs/no-restricted-syntax': ['error', ...directSyncWriteSelectors, ...directAsyncAndStreamWriteSelectors] },
   },
   {
     files: ['electron/**/*.{ts,tsx}'],
@@ -1837,6 +1928,29 @@ export default tseslint.config(
     ignores: ['**/*.test.{ts,mts}'],
     plugins: { 'failure-code': failureCodePlugin },
     rules: { 'failure-code/no-restricted-syntax': ['error', { selector: 'CallExpression[callee.name="foreignFailureCode"] > Literal', message: '自己写的失败码直接写成字面量，让类型查它登记过、有中英两句话；foreignFailureCode 只收外面传来的值。' }] },
+  },
+  {
+    files: ['**/*.stories.{js,jsx,mjs,cjs,tsx,mts,cts}'],
+    rules: { 'no-restricted-syntax': ['error', { selector: 'Program', message: 'Use .stories.ts for Storybook examples.' }] },
+  },
+  {
+    files: ['**/*.stories.ts'],
+    rules: {
+      'no-restricted-syntax': ['error',
+        { selector: 'Program > :not(:matches(ImportDeclaration, VariableDeclaration, ExportDefaultDeclaration, ExportNamedDeclaration, TSTypeAliasDeclaration))', message: 'Story files only declare component metadata and exported args.' },
+        { selector: "Program > VariableDeclaration > VariableDeclarator:not([id.name='meta'][init.expression.type='ObjectExpression']), ExportDefaultDeclaration:not([declaration.name='meta'])", message: 'Default-export a typed meta object with the existing component.' },
+        { selector: "VariableDeclarator[id.name='meta'] > TSSatisfiesExpression > ObjectExpression > :not(Property[computed=false][key.name=/^(component|args)$/]), Property[key.name='component']:not([value.name=/^[A-Z]/])", message: 'Story metadata accepts the existing component and its args.' },
+        { selector: "ExportNamedDeclaration > :not(VariableDeclaration), ExportNamedDeclaration[declaration=null], ExportNamedDeclaration > VariableDeclaration > VariableDeclarator:not([init.type='ObjectExpression']), ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ObjectExpression > :not(Property[computed=false][key.name='args'])", message: 'Export each example as an args object.' },
+        { selector: "JSXElement, JSXFragment, :function, NewExpression, TaggedTemplateExpression, CallExpression:not([callee.name=/^(createElement|fn)$/]), CallExpression[callee.name='createElement']:not([arguments.0.name=/^[A-Z]/]), CallExpression[callee.name='fn'][arguments.length>0], Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']", message: 'Use existing React components in args. Do not create DOM tags or custom rendering.' },
+      ],
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'react', allowImportNames: ['createElement'] }, { name: 'storybook/test', allowImportNames: ['fn'] }],
+        patterns: [{
+          regex: '^(?!(?:react|storybook/test|@storybook/react-vite)$|(?:[.][.]/)+src/)',
+          message: 'Import existing components and assets from src for story args.',
+        }],
+      }],
+    },
   },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,

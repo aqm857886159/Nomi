@@ -25,6 +25,7 @@ import { getDesktopLocale, type DesktopLocale } from '../desktopLocale.js';
 import type { LaneSkillIndexEntry } from '../shared/agentLane/laneContracts.js';
 import { BoundedCache } from '../shared/boundedCache.js';
 import { readSkillCuration, resolveSkillIndexTier } from '../shared/skillCuration.js';
+import { assertSkillLogicalLocation, formatSkillLogicalLocation } from '../shared/skillKey.js';
 import { frontmatterString, parseSkillFrontmatter } from '../skills/skillFrontmatter.js';
 import { migrateLegacySkillManifest } from '../skills/skillManifestMigration.js';
 import { readSkillManifest } from '../skills/skillManifestSchema.js';
@@ -356,14 +357,17 @@ export async function loadPiSkillFormatter(): Promise<PiSkillFormatter> {
 }
 
 export function toPiSkills(entries: readonly LaneSkillIndexEntry[]): PiSkill[] {
-  return entries.map((entry) => ({
-    name: entry.name,
-    description: entry.description,
-    filePath: entry.filePath,
-    baseDir: path.dirname(entry.filePath),
-    sourceInfo: { path: entry.filePath, source: entry.origin, scope: 'user', origin: isLooseSkillFile(entry.filePath) ? 'top-level' : 'package' },
-    disableModelInvocation: entry.disableModelInvocation,
-  }));
+  return entries.map((entry) => {
+    const location = assertSkillLogicalLocation(entry.location);
+    return {
+      name: entry.name,
+      description: entry.description,
+      filePath: location,
+      baseDir: location,
+      sourceInfo: { path: location, source: entry.origin, scope: 'user', origin: entry.packageOrigin ?? 'package' },
+      disableModelInvocation: entry.disableModelInvocation,
+    };
+  });
 }
 
 export function renderLaneSkillSection(formatter: PiSkillFormatter, entries: readonly LaneSkillIndexEntry[]): string {
@@ -401,8 +405,9 @@ function toLaneSkillIndexEntryForLocale(
   return {
     name: record.name,
     description: resolveSkillIndexDescription(record, locale),
-    filePath: record.filePath,
+    location: formatSkillLogicalLocation(record.directoryName),
     origin: record.origin,
+    packageOrigin: isLooseSkillFile(record.filePath) ? 'top-level' : 'package',
     disableModelInvocation: record.disableModelInvocation === true,
     requiresCodingTools: record.requiresCodingTools,
   };

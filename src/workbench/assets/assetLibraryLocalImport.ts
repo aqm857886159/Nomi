@@ -4,6 +4,7 @@ import i18n from '../../i18n'
 import { getDesktopBridge, type DesktopAssetDto } from '../../desktop/bridge'
 import { notify } from '../../ui/notificationPolicy'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
+import { presentLowImportStorageNotice } from '../api/assetUploadApi'
 import { rememberImportNotice } from './importFileNotice'
 import { mediaImportRejectionMessages } from './mediaImportMessage'
 import type { MediaImportRejection } from '../../../electron/shared/contracts/mediaImportPolicy'
@@ -15,6 +16,7 @@ export type LocalImageImportResult = {
   /** 被准入闸挡下的文件，带机器可读原因与数字。 */
   rejected: Array<{ fileName: string; rejection: MediaImportRejection }>
   failedCount: number
+  lowStorageFreeBytes?: number
 }
 
 function isAbsoluteFilePath(value: string): boolean {
@@ -98,6 +100,7 @@ export function useAssetLibraryLocalImport({
       }
       const result = await importLocalPathsToLibrary(project.binding.projectId, paths)
       if (!isProjectExecutionContextCurrent(project)) return
+      presentLowImportStorageNotice(project.binding.projectId, result.lowStorageFreeBytes)
       for (const receipt of result.created) rememberImportNotice(receipt, project)
       refreshProjectAssets()
       refreshAllProjectAssets()

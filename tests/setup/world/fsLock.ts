@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { installLockRuntime } from "../../world/lockRuntime";
 import { judgeWrite, parseStack } from "../../world/fsJudge";
 import { inject } from "vitest";
@@ -17,9 +18,22 @@ G.__nomiFsLockRuntime = installLockRuntime("fsLock");
 
 function pathOf(target: unknown): string {
   if (typeof target === "string") return target;
-  if (target instanceof URL) return target.pathname;
+  if (target instanceof URL) return target.protocol === "file:" ? fileURLToPath(target) : target.pathname;
   if (Buffer.isBuffer(target)) return target.toString();
   return "";
+}
+
+const WRITE_OPEN_BITS =
+  (fs.constants.O_WRONLY ?? 0) |
+  (fs.constants.O_RDWR ?? 0) |
+  (fs.constants.O_CREAT ?? 0) |
+  (fs.constants.O_TRUNC ?? 0) |
+  (fs.constants.O_APPEND ?? 0);
+
+function isWriteOpenFlag(flags: unknown): boolean {
+  if (typeof flags === "string") return /[wa+]/.test(flags);
+  if (typeof flags === "number") return (flags & WRITE_OPEN_BITS) !== 0;
+  return false;
 }
 
 /** 目标树里的主人文件名：单个路径看文件名；cp 一个目录要递归看里面有没有主人文件。 */
@@ -61,13 +75,15 @@ function check(names: string[], target: string): void {
 }
 
 type Fn = (...args: unknown[]) => unknown;
-/** argIndex = 目标路径在第几个参数；srcIndex = 源（copy / cp）在第几个，-1 表示没有。 */
-function wrap(obj: Record<string, unknown>, key: string, argIndex: number, srcIndex = -1): void {
+/** argIndex = 目标路径在第几个参数；srcIndex = 源（copy / cp / link）在第几个，-1 表示没有。 */
+function wrap(obj: Record<string, unknown>, key: string, argIndex: number, srcIndex = -1, guard?: (args: unknown[]) => boolean): void {
   const orig = obj[key] as Fn | undefined;
   if (typeof orig !== "function") return;
   obj[key] = function patched(this: unknown, ...args: unknown[]) {
-    const dest = pathOf(args[argIndex]);
-    if (dest) check(ownerNamesAt(srcIndex >= 0 ? pathOf(args[srcIndex]) || null : null, dest), dest);
+    if (!guard || guard(args)) {
+      const dest = pathOf(args[argIndex]);
+      if (dest) check(ownerNamesAt(srcIndex >= 0 ? pathOf(args[srcIndex]) || null : null, dest), dest);
+    }
     return orig.apply(this, args);
   };
 }
@@ -80,9 +96,14 @@ if (!G.__nomiFsLockPatched) {
     ["writeFileSync", 0, -1], ["writeFile", 0, -1], ["appendFileSync", 0, -1], ["appendFile", 0, -1],
     ["copyFileSync", 1, 0], ["copyFile", 1, 0], ["cpSync", 1, 0], ["cp", 1, 0],
     ["renameSync", 1, -1], ["rename", 1, -1], ["createWriteStream", 0, -1],
+    ["truncateSync", 0, -1], ["truncate", 0, -1], ["linkSync", 1, 0], ["link", 1, 0],
   ] as const) {
     wrap(f, key, dest, src);
     wrap(p, key, dest, src);
   }
+  const writeOpen = (args: unknown[]) => isWriteOpenFlag(args[1]);
+  wrap(f, "openSync", 0, -1, writeOpen);
+  wrap(f, "open", 0, -1, writeOpen);
+  wrap(p, "open", 0, -1, writeOpen);
   syncBuiltinESMExports();
 }

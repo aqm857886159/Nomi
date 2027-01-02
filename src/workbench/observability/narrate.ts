@@ -5,6 +5,7 @@
 // 设计系统铁律呼应:No fake progress——没有真实百分比就不给 percent,用"已等 N 秒"说真话。
 import i18n from '../../i18n'
 import type { TranslationKey } from '../../i18n/translationKey'
+import { liveReferenceName } from './failureReferenceName'
 
 /** 运行器自己走到哪一步（心跳那一栏只认这些）：谁写都只有运行器，见 GenerationProgressHeartbeat。 */
 export type RunLifecyclePhase =
@@ -117,8 +118,11 @@ export function narrateGenerationError(
 /** 词条键 + 插值 → 界面语言的一句话（模型类别插值在这里翻成人话）；`text` 原样。 */
 export function narrateFailureText(text: FailureText): string {
   if ('text' in text) return text.text
+  // 点名某一张参考图的句子：号和名字按那张卡的参考栏现算，认不出才用抛错时记的文件名。
+  const ref = text.params?.ref
+  const live = typeof ref === 'string' ? liveReferenceName(ref, String(text.params?.node ?? '')) : null
   const params = text.params
-    ? Object.fromEntries(Object.entries(text.params).map(([name, value]): [string, string | number] => {
+    ? Object.fromEntries(Object.entries(live ? { ...text.params, name: live } : text.params).map(([name, value]): [string, string | number] => {
         // 拒发参数跨进程时都是字符串，i18next 只对数值 count 选择单复数。
         if (typeof value !== 'string') return [name, narrateModelKind(value.modelKind)]
         return [name, name === 'count' && /^\d+$/.test(value) ? Number(value) : value]

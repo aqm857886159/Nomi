@@ -1,0 +1,28 @@
+rules:
+  - id: duplicate-batch-grid-layout
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      画布批量摆放多张卡片不要各算各的格子间距（容易按默认高度排导致竖图重叠）。
+      统一调 assetImportAdapter.ts 的 layoutImportPositions 或 electron/shared/canvas/canvasNodeLayout.ts。
+    paths:
+      include:
+        - src/workbench/generationCanvas/**
+      exclude:
+        - src/workbench/generationCanvas/adapters/assetImportAdapter.ts
+        - src/workbench/generationCanvas/nodes/contactSheetLayout.ts
+        - src/workbench/generationCanvas/nodes/versionCards/versionGridLayout.ts
+        - src/workbench/generationCanvas/model/groupArrange.ts
+        - src/workbench/generationCanvas/nodes/director/**
+        - src/workbench/generationCanvas/nodes/ProgressRevealCanvas.tsx
+        - src/workbench/generationCanvas/nodes/GridSplitPicker.tsx
+    pattern-either:
+      # 1f4af8715c 修前 canvasStageDrop.ts 另写的批量排布函数
+      - pattern: function layoutBrowserAssetDropPositions(...) { ... }
+      - pattern: function layoutColumns(...) { ... }
+      # 任何在画布批量落卡时另算网格 (index % cols) * cellW + Math.floor(index / cols) * cellH
+      - pattern: |
+          {
+            x: <... ($I % $COLS) * $W ...>,
+            y: <... Math.floor($I / $COLS) * $H ...>,
+          }

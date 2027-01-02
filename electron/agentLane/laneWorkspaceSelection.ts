@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { readJsonFile, writeJsonFileAtomic } from '../jsonFile'
+import { quarantineUnreadableConfigFile, readConfigFile, writeConfigFileAtomic } from '../configFileStore'
 import type { LaneSummary } from '../shared/agentLane/laneContracts'
 
 export type LaneWorkspaceSelection = Pick<LaneSummary, 'laneName' | 'sessionId'>
@@ -11,12 +11,17 @@ function selectionPath(projectDir: string): string {
 }
 
 export function readLaneWorkspaceSelection(projectDir: string): LaneWorkspaceSelection | undefined {
-  let value: unknown
-  try { value = readJsonFile(selectionPath(projectDir)) }
-  catch (error) {
-    if (error instanceof SyntaxError || (error as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined
-    throw error
+  const filePath = selectionPath(projectDir)
+  const outcome = readConfigFile<unknown>(filePath)
+  if (outcome.status === 'missing') return undefined
+  if (outcome.status === 'failed') {
+    if (outcome.reason === 'corrupt') {
+      quarantineUnreadableConfigFile(filePath)
+      return undefined
+    }
+    throw new Error(outcome.message)
   }
+  const value = outcome.value
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   const record = value as Record<string, unknown>
   if (Object.keys(record).length !== 2 || typeof record.laneName !== 'string' || !record.laneName
@@ -25,5 +30,5 @@ export function readLaneWorkspaceSelection(projectDir: string): LaneWorkspaceSel
 }
 
 export function writeLaneWorkspaceSelection(projectDir: string, selection: LaneWorkspaceSelection): void {
-  writeJsonFileAtomic(selectionPath(projectDir), { laneName: selection.laneName, sessionId: selection.sessionId }, { mode: 0o600 })
+  writeConfigFileAtomic(selectionPath(projectDir), { laneName: selection.laneName, sessionId: selection.sessionId }, { mode: 0o600 })
 }
