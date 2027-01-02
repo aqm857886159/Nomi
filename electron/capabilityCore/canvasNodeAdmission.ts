@@ -144,7 +144,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
         },
         enforceExplicitModeInputs: false,
       });
-      const candidate = fallback?.source === "starter" && !variantId ? { ...admitted.candidate, modelAuto: true as const } : admitted.candidate;
+      const candidate = fallback && fallback.source !== "saved" ? { ...admitted.candidate, modelAuto: true as const } : admitted.candidate;
       return {
         meta: plannedNodeMetaOf({ ...marks, ...plannedInputFromCandidate(candidateWire(candidate, { projectId })) }, byKey),
         modelSelection: fallback?.source,

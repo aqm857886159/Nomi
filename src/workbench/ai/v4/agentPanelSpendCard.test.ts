@@ -459,7 +459,7 @@ describe('付费卡投影 · 本机预检（按下之前就判得出发不出去
 describe('付费卡投影 · 托管披露、刹车、空卡', () => {
 
   it('直接生成档的刹车退回这张卡：三种样子都多一行说明，别的不变', () => {
-    for (const [reason, key] of [['retry-limit', 'brakeRetry'], ['out-of-plan', 'brakeOutOfPlan'], ['stopped', 'brakeStopped']] as const) {
+    for (const [reason, key] of [['retry-limit', 'brakeRetry'], ['out-of-plan', 'brakeOutOfPlan'], ['stopped', 'brakeStopped'], ['recommended-model', 'brakeRecommendedModel']] as const) {
       const card = project([shot(1)], [facts(1)], {}, { brake: { reason } })
       expect(card.slot.summary).toBe(`agentPanelV4.${key}.title`)
       expect(card.slot.title).toBe('')

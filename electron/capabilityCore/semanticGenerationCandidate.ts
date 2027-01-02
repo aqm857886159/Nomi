@@ -566,8 +566,9 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
   // （`mcpGenerationVideoResolve.normalizeVideoCandidate` → `modeForInputs`）。说明白的 `modeId` / `variantId` 照收。
   const selectedModeId = text(deps.params.modeId) || named?.resolved?.modeId;
   const selectedVariantId = text(deps.params.variantId) || named?.resolved?.variantId || (namedModelId ? undefined : configured?.variantId);
-  // 新装的人没点名型号：宿主替他挑的，盖一个戳。卡上那两格只认这个戳，不拿「恰好同一个模型」去猜。
-  const pickedForNewcomer = unnamed && configured?.starterResolution !== undefined;
+  // 没人点名、用户也没存默认：型号是宿主挑的（新手梯子或推荐第一名），盖一个戳。
+  // 直接生成档凭它退回确认卡；新手那两格清晰度也只认这个戳，不拿「恰好同一个模型」去猜。
+  const pickedByHost = configured !== undefined && configured.source !== "saved";
   const selected = {
     moduleId,
     providerId,
@@ -587,10 +588,10 @@ export function semanticCandidateFromParams(deps: SemanticGenerationCandidateDep
     ...(selected.modeId ? { modeId: selected.modeId } : {}),
     ...(selected.variantId ? { variantId: selected.variantId } : {}),
     prompt,
-    parameters: pickedForNewcomer ? { resolution: configured?.starterResolution, ...parameters } : parameters,
+    parameters: configured?.starterResolution ? { resolution: configured.starterResolution, ...parameters } : parameters,
     references: references(deps.params.references, deps.resolveAssetReferenceIdentity),
   });
-  return pickedForNewcomer ? { ...candidate, modelAuto: true } : candidate;
+  return pickedByHost ? { ...candidate, modelAuto: true } : candidate;
 }
 
 /** The model for an unnamed, unapproved draft. A saved default and a recommendation are independent facts. */
@@ -642,7 +643,7 @@ export function declaredDefaultDeviations(
     // 种类读建好的候选（它在建镜头那一刻已经和点名的模型对过账），不再按提示词另猜一遍。
     const taskKind = normalized(candidate.mode);
     if (!isTaskKind(taskKind)) return [];
-    // 宿主替新装的人挑的就是默认本身（短、长两个都是），不是「换了别家」。
+    // 宿主自己挑的（没有存默认可偏离），不是「换了别家」。
     if (candidate.modelAuto) return [];
     const declared = defaultFor(taskKind);
     if (!declared || declared.starter || (declared.providerId === candidate.providerId && declared.modelId === candidate.modelId)) return [];

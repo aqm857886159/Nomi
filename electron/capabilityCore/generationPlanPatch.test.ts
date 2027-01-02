@@ -112,7 +112,9 @@ describe("resolvePlanPatch · 宿主替新装的人挑的那一镜（modelAuto�
       recommendationForTaskKind: () => ({ moduleId: "generation.single-shot" as const, providerId: "apimart", modelId: "doubao-seedance-2.5", mode: "text_to_video" as const }),
     });
     const next = resolvePlanPatch({ baseCandidate: picked(), userPatch: { parameters: { duration: 20 } }, registry: videos, defaultModelForTaskKind: defaultFor }).normalizedPatch;
-    expect(next).toMatchObject({ modelId: "doubao-seedance-2.5", parameters: { duration: 20 }, modelAuto: null });
+    expect(next).toMatchObject({ modelId: "doubao-seedance-2.5", parameters: { duration: 20 } });
+    // 推荐补上的仍是宿主挑的，记号留着：直接生成档还要问他一次。
+    expect(next).not.toHaveProperty("modelAuto");
   });
 
   it("a sealed candidate never invokes the recommendation policy for a proposed longer take", () => {

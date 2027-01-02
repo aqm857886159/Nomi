@@ -53,7 +53,8 @@ describe("canvas node model identity", () => {
     expect(expected).toBeDefined();
     const { receipt, canvas } = await create({ kind: "image", ...extra });
     const result = await receipt;
-    expect(canvas().nodes[0]!.meta).toMatchObject({ modelKey: expected?.modelId, modelVendor: expected?.providerId });
+    // 没人点名的型号落到节点上带着记号：直接生成档凭它退回确认卡。
+    expect(canvas().nodes[0]!.meta).toMatchObject({ modelKey: expected?.modelId, modelVendor: expected?.providerId, modelAuto: true });
     expect(JSON.stringify(result)).toContain(expected?.modelId);
   });
 

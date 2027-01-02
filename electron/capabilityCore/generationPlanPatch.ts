@@ -149,7 +149,7 @@ export type PlanPatchResolution = DraftSettingReceipt & {
 export type PlanPatchEnvelope = ShotAuthorPatch;
 
 /**
- * 宿主替新装的人挑的那一镜（`modelAuto`）改稿时怎么跟：
+ * 宿主替他挑的那一镜（`modelAuto`，新手梯子或推荐）改稿时怎么跟：
  *  · 这次点名了模型 / 供应商 / 档位 → 是他自己选的了，戳去掉；
  *  · 只改时长、跨过了 15 秒 → 按新时长重挑一个（5 秒改 20 秒，便宜那个出不了这么长），戳留着；
  *  · 其余照原样。没有戳的镜头（老用户、点过名的）一个键都不加。
@@ -170,7 +170,7 @@ function followNewcomerPick(
   return {
     ...patch, providerId: picked.providerId, modelId: picked.modelId,
     ...(picked.variantId ? { variantId: picked.variantId } : {}),
-    ...(picked.source !== "starter" ? { modelAuto: null } : {}),
+    ...(picked.source === "saved" ? { modelAuto: null } : {}),
   };
 }
 

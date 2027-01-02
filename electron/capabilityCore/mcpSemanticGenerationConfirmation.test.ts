@@ -94,13 +94,22 @@ afterEach(() => {
 
 type ConfirmationSurface = "client" | "nomi";
 
+/** 用户存没存默认、宿主推荐的是谁；供应商是夹具，一次都不会真发。 */
+function defaultsFor(pick: "recommendation" | "starter" | "saved" | "named") {
+  const row = { moduleId: "generation.single-shot", providerId: "fixture-provider", modelId: "fixture-model", mode: "text-to-image" };
+  // 假目录里的模式名和产品的枚举不是一套，整体按依赖的类型收下。
+  return Object.assign(() => (pick === "saved" ? row : undefined), {
+    recommendationForTaskKind: () => ({ ...row, ...(pick === "starter" ? { starterResolution: "480p" } : {}) }),
+  }) as unknown as Parameters<typeof withFixedCatalog>[0]["defaultModelForTaskKind"];
+}
+
 /**
  * One real semantic MCP gate journey: real protocol, real dispatcher, real Run-owned gate authority,
  * real receipts and a real durable Run repository. Only the provider start and the human click are stubs.
  * `whileCardOpen` runs after the challenge was sealed and the receipt minted, before the decide step —
  * the window in which a real confirmation card sits on screen.
  */
-async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; notSent?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error" | "canvas-run-read-error"; surface?: ConfirmationSurface; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
+async function semanticGateJourney(options: { direct?: boolean; trusted?: boolean; notSent?: boolean; brake?: "paused" | "out-of-plan" | "retry-limit" | "read-error" | "canvas-run-read-error"; surface?: ConfirmationSurface; unnamed?: "recommendation" | "starter" | "saved" | "named"; whileCardOpen?: (state: { bumpProjectRevision: () => void; cancelOperation: () => Promise<unknown> }) => unknown } = {}) {
   const surface = options.surface ?? "client";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-semantic-confirmation-"));
   roots.push(root);
@@ -147,6 +156,7 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
     registry,
     operations,
     start,
+    ...(options.unnamed ? { defaultModelForTaskKind: defaultsFor(options.unnamed) } : {}),
     now: () => "2026-08-23T00:00:00.000Z",
     resolveModelPricing: () => ({ cost: 0, enabled: true, specCosts: [] }),
     prepareAuthorization: ({ lease: projectLease, operation, contract, multiShot }) => prepareProductionGenerationAuthorization({
@@ -298,7 +308,8 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
   };
 
   await call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: surface === "client" ? { elicitation: {} } : {}, clientInfo: { name: "Codex", version: "1" } });
-  const created = await call(2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, candidate: candidate() } });
+  const created = await call(2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, ...(!options.unnamed ? { candidate: candidate() }
+    : { prompt: candidate().prompt, taskKind: "text_to_image", ...(options.unnamed === "named" ? { model: "fixture-model" } : {}) }) } });
   expect(created.result).toBeTruthy();
   const operationId = createdOperationId;
   expect(operationId).toMatch(/^op-/);
@@ -333,6 +344,21 @@ describe("semantic MCP one-confirmation journey (ACP S1 non-blocking)", () => {
       },
     });
     expect(JSON.stringify(gate.result)).not.toMatch(/handoff|receiptToken|challengeToken/);
+  });
+
+  it.each(["recommendation", "starter"] as const)("goes back to the spend card when nobody chose the model (%s), even in the direct tier", async (unnamed) => {
+    const { gate, handOverToCanvas, provider, operationId, repository } = await semanticGateJourney({ direct: true, unnamed });
+    expect(handOverToCanvas.handOver).not.toHaveBeenCalled();
+    expect(provider.submit).not.toHaveBeenCalled();
+    expect(gate.result).toMatchObject({ structuredContent: { nomiOutcome: { operationId, nextAction: "await_user" } } });
+    const persisted = repository.read(projectIdentity.projectId, operationId)!;
+    expect(persisted.generationPlan?.candidate?.modelAuto).toBe(true);
+    expect(projectPendingSpendConfirm(persisted)).toBeDefined();
+  });
+
+  it.each(["saved", "named"] as const)("still hands off directly when the user chose the model (%s)", async (unnamed) => {
+    const { handOverToCanvas } = await semanticGateJourney({ direct: true, unnamed });
+    expect(handOverToCanvas.handOver).toHaveBeenCalledTimes(1);
   });
 
   it("does not claim generation started when the hand-over ended with a shot that was never sent", async () => {

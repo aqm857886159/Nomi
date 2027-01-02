@@ -62,7 +62,7 @@ export type PendingSpendConfirm = Readonly<{
    * 「直接生成」档本来会代答、但刹车成立所以退回这张卡的原因（只多一行说明为什么停，卡本身和请求批准档一模一样）。
    * 由 `directGenerationBrakes.directGenerationBrakeForRun` 按 Run 现派生，不落盘；没有刹车 = 缺席。
    */
-  brake?: Readonly<{ reason: "stopped" | "retry-limit" | "out-of-plan"; shotId?: string }>;
+  brake?: Readonly<{ reason: "stopped" | "retry-limit" | "out-of-plan" | "recommended-model"; shotId?: string }>;
   /** 卡上逐镜价格（节点按画布批量估价同一个函数算出来的数）用哪种币种印。 */
   currency: string;
   shots: readonly PendingSpendShot[];
