@@ -17,7 +17,7 @@ import {
   IconSortDescending2,
   IconTrash,
 } from '../../../vendor/tablerIcons'
-import { DesignButton, DesignEmptyState, DesignSearchInput, NomiSkeleton } from '../../../design'
+import { DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { NOMI_BROWSER_ASSET_TABS, type NomiBrowserAsset, type NomiBrowserAssetTab } from '../assets/browserAssetData'
 import { BrowserAssetFilterPopover, BrowserAssetTile } from './BrowserAssetPopoverParts'
@@ -277,7 +277,7 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
                     {asset.status === 'error' ? (
                       <span className="block h-1.5 w-1.5 shrink-0 rounded-pill bg-workbench-danger" aria-hidden="true" />
                     ) : (
-                      <NomiSkeleton circle width={6} height={6} className="size-1.5 shrink-0 rounded-pill" aria-hidden="true" />
+                      <NomiLoadingMark size={11} />
                     )}
                     <span className="min-w-0 flex-1 truncate">
                       <span className="block truncate text-caption font-medium text-nomi-ink-80">{asset.title}</span>

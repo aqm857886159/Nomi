@@ -100,7 +100,7 @@ function ArtifactSlotsHarness({ node }: { node: GenerationCanvasNode }) {
   return <>{slots.body}</>
 }
 
-describe('NomiSkeleton (Mantine Skeleton) 与全部 9 处骨架屏减弱动态效果', () => {
+describe('NomiSkeleton (Mantine Skeleton) 与全部 8 处骨架屏减弱动态效果', () => {
   it('NomiSkeleton 浅色与深色都走 --nomi-ink-10，且 ::before 透明不盖卡片底色（改回 Mantine 默认色会红）', () => {
     for (const colorScheme of ['light', 'dark'] as const) {
       for (const element of [<NomiSkeleton key="single" />, <NomiSkeleton key="multi" lines={2} />]) {
@@ -171,7 +171,7 @@ describe('NomiSkeleton (Mantine Skeleton) 与全部 9 处骨架屏减弱动态�
     assertMantineSkeletonReducedMotion(host, 1)
   })
 
-  it('BrowserAssetPopoverView 捕捞中条目脉冲占位走 NomiSkeleton 且减弱动态效果不闪', () => {
+  it('BrowserAssetPopoverView 捕捞中条目是下载态，渲染 NomiLoadingMark(11px) 而非骨架屏', () => {
     const downloading: NomiBrowserAsset = {
       id: 'cap-1',
       title: 'Sample clip',
@@ -259,6 +259,11 @@ describe('NomiSkeleton (Mantine Skeleton) 与全部 9 处骨架屏减弱动态�
         captureTransients={[downloading]}
       />,
     )
-    assertMantineSkeletonReducedMotion(host, 1)
+    const mark = host.querySelector<HTMLElement>('.nomi-loading-mark')
+    expect(mark, '捕捞进行中行必须使用 NomiLoadingMark').not.toBeNull()
+    expect(mark?.style.width).toBe('11px')
+    expect(mark?.style.height).toBe('11px')
+    expect(host.querySelector('.mantine-Skeleton-root'), '下载态不应渲染骨架屏').toBeNull()
+    expect(host.querySelector('.animate-pulse'), '不应残留裸 animate-pulse').toBeNull()
   })
 })
