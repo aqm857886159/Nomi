@@ -114,6 +114,7 @@ type Props = {
   referenceByUrl?: (url: string) => ShotReferencePick
   /** 参考行小方块按原图地址查小图预览地址。 */
   thumbnailByUrl?: (url: string) => string | undefined
+  characterNameByUrl?: (url: string) => string | undefined
   storyboardProfile?: StoryboardProfile
   onRevealAnchor?: ((anchorId: string) => void) | undefined
   onGenerate?: (() => void) | undefined
@@ -162,10 +163,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     onGenerate, onOpenPreview, onRegenerate, onRecover, onToggleFrozen,
     onInsertBelow,
     onRerunFreshRefs, onUpdate, onRemove, promptInvalid, durationWarning,
-    mentionSearch, onMentionSelect, referenceByUrl = referenceFromAddress, thumbnailByUrl, currentRefUrls, mentionUpload, storyboardProfile, sourceSegment,
+    mentionSearch, onMentionSelect, referenceByUrl = referenceFromAddress, thumbnailByUrl, characterNameByUrl, currentRefUrls, mentionUpload, storyboardProfile, sourceSegment,
   } = props
   const orderedVendorKeys = useVendorPreferenceOrder()
-  const referenceChipNames = React.useMemo(() => referenceChipNamesOf(shot.referenceBindings), [shot.referenceBindings])
+  const referenceChipNames = React.useMemo(() => referenceChipNamesOf(shot.referenceBindings, characterNameByUrl), [shot.referenceBindings, characterNameByUrl])
   const [actionsOpen, setActionsOpen] = React.useState(false)
   const actionsTriggerRef = React.useRef<HTMLButtonElement | null>(null)
   const [variantsOpen, setVariantsOpen] = React.useState(false)
@@ -557,6 +558,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
                   onRemove={removeReference}
                   onInsertMention={mentionSearch ? insertMention : undefined}
                   thumbnailByUrl={thumbnailByUrl}
+                  characterNameByUrl={characterNameByUrl}
                   mention={mentionSearch ? { search: mentionSearch, upload: mentionUpload, start: startMention } : undefined}
                   canSwitchMode={referenceRow.canSwitchMode}
                   notice={referenceNotice}

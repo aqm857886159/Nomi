@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconBox, IconLetterCase, IconLock, IconPalette, IconPhoto, IconPlus, IconUser } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 import { NomiImage } from '../../../../design/media'
+import { isLibraryCharacterAnchor } from '../../../assets/characterLibraryAnchor'
 import type { PlanAnchorKind } from '../../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 
@@ -45,7 +46,7 @@ export default function StoryboardAnchorStrip({ cards, filterAnchorId, onFilterB
               : card.recoverable
                 ? t('storyboardEditor.frame.recoverable')
                 : card.displayUrl
-                  ? t('storyboardEditor.anchor.stat.generated')
+                  ? !card.node && isLibraryCharacterAnchor(card.anchor) ? null : t('storyboardEditor.anchor.stat.generated')
                   : t('storyboardEditor.anchor.stat.ungenerated')
         return (
           <button
@@ -76,7 +77,7 @@ export default function StoryboardAnchorStrip({ cards, filterAnchorId, onFilterB
             </span>
             <span className="flex min-w-0 flex-col">
               <span className="min-w-0 truncate text-caption font-medium text-nomi-ink-80">{name}</span>
-              <span className={cn('min-w-0 truncate text-micro', card.failed ? 'text-workbench-danger' : 'text-nomi-ink-40')}>{stat}</span>
+              {stat ? <span className={cn('min-w-0 truncate text-micro', card.failed ? 'text-workbench-danger' : 'text-nomi-ink-40')}>{stat}</span> : null}
             </span>
           </button>
         )

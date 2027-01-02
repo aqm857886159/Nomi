@@ -19,7 +19,7 @@ export function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const { mentionSearch, onMentionSelect, referenceByUrl, thumbnailByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
+  const { mentionSearch, onMentionSelect, referenceByUrl, characterNameByUrl, thumbnailByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
     useShotRowMentions(rowProps.shot, anchorCards, pool)
   return (
     <StoryboardShotRow
@@ -27,6 +27,7 @@ export function ShotRowWithMention({
       mentionSearch={mentionSearch}
       onMentionSelect={onMentionSelect}
       referenceByUrl={referenceByUrl}
+      characterNameByUrl={characterNameByUrl}
       thumbnailByUrl={thumbnailByUrl}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}

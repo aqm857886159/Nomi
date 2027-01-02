@@ -50,6 +50,7 @@ type Props = {
   onInsertMention?: ((url: string) => void) | undefined
   /** 按原图地址查缩略图地址：小方块渲染缩略图，不解码原图。 */
   thumbnailByUrl?: ((url: string) => string | undefined) | undefined
+  characterNameByUrl?: ((url: string) => string | undefined) | undefined
   /** 没有可识别的档案时复用 @ 列表，确认前不动提示词。 */
   mention?: {
     search(query: string): MentionSuggestionItem[]
@@ -153,7 +154,7 @@ function isStripEmpty(parts: {
 }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, thumbnailByUrl, mention, canSwitchMode, notice, layout, requireAll, showAllBindings, alwaysShowAdd, disabledAddReason,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, thumbnailByUrl, characterNameByUrl, mention, canSwitchMode, notice, layout, requireAll, showAllBindings, alwaysShowAdd, disabledAddReason,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -232,19 +233,21 @@ export default function ShotReferenceStrip({
     </span>
   )
 
-  // 镜头行的「小图 + 名字」：名字就是提示词里同一块的名字（绑定里存的），超长截断（和 @ 块一样不换行）。
-  const renderChip = (tile: Tile): JSX.Element => (
-    <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={tileTitle(tile)} data-storyboard-ref-thumb={tile.number}
-      className="inline-flex h-7 max-w-[160px] items-center gap-1.5 rounded-pill bg-nomi-accent-soft pr-2.5">
-      <AssetTile
-        className="w-7 h-7"
-        asset={tileAsset(tile)}
-        onRemove={() => onRemove(tile.slotKey, tile.url)}
-        onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
-      />
-      <span className="min-w-0 truncate text-caption text-nomi-ink">{tile.name}</span>
-    </span>
-  )
+  const renderChip = (tile: Tile): JSX.Element => {
+    const characterName = characterNameByUrl?.(tile.url)
+    return (
+      <span key={`${tile.slotKey}-${tile.url}-${tile.indexInSlot}`} title={characterName ?? tileTitle(tile)} data-storyboard-ref-thumb={tile.number}
+        className={cn('inline-flex h-7 items-center gap-1.5 rounded-pill bg-nomi-accent-soft pr-2.5', characterName ? 'max-w-full' : 'max-w-[160px]')}>
+        <AssetTile
+          className="w-7 h-7"
+          asset={tileAsset(tile)}
+          onRemove={() => onRemove(tile.slotKey, tile.url)}
+          onClick={onInsertMention ? () => onInsertMention(tile.url) : undefined}
+        />
+        <span className="min-w-0 truncate text-caption text-nomi-ink">{characterName ?? tile.name}</span>
+      </span>
+    )
+  }
 
   // 窄档只排一行：放得下几格（含「+」）就放几张，其余收进「+N」。宽档折行，全摆。
   const perRow = Math.max(1, Math.floor((width + GAP) / (size + GAP)))
@@ -283,6 +286,7 @@ export default function ShotReferenceStrip({
             <AssetPickerPopover onClose={() => setPickerOpen(false)}>
               <AssetPicker
                 projectId={projectId}
+                nameByUrl={characterNameByUrl}
                 accept={accepts}
                 uploading={uploading}
                 onPick={(asset: AssetRef) => {

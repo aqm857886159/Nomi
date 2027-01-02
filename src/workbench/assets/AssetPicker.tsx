@@ -14,6 +14,7 @@ import { droppedAssetFile, isAssetPickerInteractionLocked } from './assetPickerU
 
 type AssetPickerProps = {
   projectId: string | null
+  nameByUrl?: ((url: string) => string | undefined) | undefined
   /** 限定可选种类(如单图槽传 ['image']);不传 = 图/视频/音频都可。 */
   accept?: AssetKind[]
   onPick: (asset: AssetRef) => void
@@ -48,14 +49,21 @@ function PickerItem({ asset, onPick, dimmed, disabled }: { asset: AssetRef; onPi
   )
 }
 
-export default function AssetPicker({ projectId, accept, onPick, onUpload, onBrowseAll, atLimitKinds, uploading, className }: AssetPickerProps): JSX.Element {
+export default function AssetPicker({ projectId, nameByUrl, accept, onPick, onUpload, onBrowseAll, atLimitKinds, uploading, className }: AssetPickerProps): JSX.Element {
   const { t } = useTranslation()
   const isDimmed = (kind: AssetKind) => Boolean(atLimitKinds?.includes(kind))
   const interactionLocked = isAssetPickerInteractionLocked(Boolean(uploading))
   const { assets, loading } = useAssetPool(projectId)
   const [query, setQuery] = React.useState('')
 
-  const filtered = React.useMemo(() => filterAssets(assets, { query, accept }), [assets, query, accept])
+  const filtered = React.useMemo(() => {
+    if (!nameByUrl) return filterAssets(assets, { query, accept })
+    const displayName = (asset: AssetRef) => nameByUrl(asset.renderUrl) ?? asset.name
+    return filterAssets(assets, { query, accept, displayName }).map(asset => {
+      const name = displayName(asset)
+      return name === asset.name ? asset : { ...asset, name }
+    })
+  }, [assets, query, accept, nameByUrl])
   const canvasAssets = filtered.filter((a) => a.source === 'canvas')
   const projectAssets = filtered.filter((a) => a.source === 'project')
 
