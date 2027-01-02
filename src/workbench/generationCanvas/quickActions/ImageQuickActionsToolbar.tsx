@@ -33,7 +33,7 @@ import {
 } from '../nodes/NodeFloatingToolbar'
 import { ToolbarActionMenu, ToolbarActionPanel } from '../nodes/ToolbarActionMenu'
 import { GridSplitPanel, type GridSplitSpec } from '../nodes/GridSplitPicker'
-import type { ImageTransformOp } from '../nodes/useNodeImageEditing'
+import type { ImageTransformOp } from '../nodes/localImageBitmap'
 import { CropGridDecisionControls } from '../nodes/render/ImageCropGridActionBar'
 import type { CropGridResult, CropGridSize } from '../nodes/render/ImageCropGridOverlay'
 import { useNodeStageHost } from '../nodes/nodeStageHostContext'

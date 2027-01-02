@@ -1,3 +1,4 @@
+import type { ImportDiskSpace } from './mediaImportPolicy'
 import { ASSET_IMPORT_FAILURE_REASONS } from '../observability/errorTaxonomyDomains'
 import { parseSurfacePortFailure, type SurfacePortWireErrorCode } from '../surfacePortBinding'
 
@@ -12,18 +13,29 @@ export type RemoteLinkOf = 'new-result' | 'existing-reference'
 export type AssetImportFailure = Readonly<{
   code: SurfacePortWireErrorCode
   reason: typeof ASSET_IMPORT_FAILURE_REASONS[number]
+  diskSpace?: Readonly<ImportDiskSpace>
+  waitingForImports?: true
 }>
 
-export type AssetImportResult<T> = { ok: true; asset: T } | { ok: false; failure: AssetImportFailure }
+export type AssetImportResult<T> = { ok: true; asset: T; lowStorageFreeBytes?: number } | { ok: false; failure: AssetImportFailure }
 
 export class AssetImportError extends Error {
   readonly code: AssetImportFailure['code']
   readonly reason: AssetImportFailure['reason']
-  constructor(failure: AssetImportFailure) {
-    super(failure.reason)
+  readonly diskSpace?: AssetImportFailure['diskSpace']
+  readonly waitingForImports?: true
+  constructor(failure: AssetImportFailure, options?: ErrorOptions) {
+    super(failure.reason, options)
     this.name = 'AssetImportError'
     this.code = failure.code
     this.reason = failure.reason
+    if (failure.reason === 'no-disk-space' && failure.waitingForImports === true) this.waitingForImports = true
+    const space = failure.reason === 'no-disk-space' ? failure.diskSpace : undefined
+    if (space && Number.isSafeInteger(space.fileBytes) && space.fileBytes >= 0 &&
+        Number.isSafeInteger(space.freeBytes) && space.freeBytes >= 0 &&
+        Number.isSafeInteger(space.neededBytes) && space.neededBytes > space.freeBytes) {
+      this.diskSpace = { fileBytes: space.fileBytes, freeBytes: space.freeBytes, neededBytes: space.neededBytes }
+    }
   }
 }
 

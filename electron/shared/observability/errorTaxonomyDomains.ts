@@ -117,6 +117,9 @@ export const ASSET_IMPORT_FAILURE_REASONS = [
   'unreadable-photo',
   'link-expired',
   'link-unreachable',
+  'project-not-writable',
+  'source-unreadable',
+  'media-write-failed',
   'import-failed',
 ] as const
 
@@ -305,7 +308,7 @@ const MCP_HINT_CLASSES = {
 } as const
 
 const DOMAIN_PROBLEM_CLASSES = {
-  update: { connection: 'network', manifest: 'vendor', unknown: 'unknown' },
+  update: { connection: 'network', server: 'vendor', manifest: 'vendor', unknown: 'unknown' },
   export: { media: 'user', filesystem: 'user', encoding: 'ours', unknown: 'unknown' },
   host: { crashed: 'ours', unresponsive: 'ours' },
   jianying: { not_installed: 'user', drafts_unavailable: 'user', busy: 'user', asset_missing: 'user', asset_unreadable: 'user', disk_full: 'user', cancelled: 'user', failed: 'unknown' },

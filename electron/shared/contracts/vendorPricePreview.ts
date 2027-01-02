@@ -15,6 +15,12 @@ export type VendorPriceQuery = {
   /** 仅当请求体真带视频参考（非纯音频参考）时为真；省略时回落到 hasVideoInput。 */
   hasVideoReference?: boolean;
   referenceVideoDurations?: number[];
+  /** 请求里附带的参考视频 / 源视频段数（按单段上限与条数推算未测时长时使用）。 */
+  referenceVideoCount?: number;
+  /** 视频子任务类型（由 omni_reference_task_type 投影）：edit / extend / reference，仅在 applyReferenceVideoPricing 按已核实公式使用。 */
+  videoTaskType?: "edit" | "extend" | "reference";
+  /** 参考视频未测出时长时，档案声明的参考视频总时长上限（秒），用于 `-input` 档按最长秒数给上限「最多约 X」。 */
+  maxReferenceVideoSeconds?: number;
   flags?: Readonly<Record<string, boolean>>;
   /** 已知有未计价的输出选项，只允许显示基础档。 */
   assumedOptions?: true;

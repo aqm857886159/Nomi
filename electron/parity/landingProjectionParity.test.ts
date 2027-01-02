@@ -34,6 +34,10 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRenderer: async (operation: string) => { throw new Error(`付费路径不该走带超时的桥: ${operation}`); },
 }));
 
+// 变体矩阵使用已接入的账号，安装和账号回执来自离线夹具。
+vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock")).dreaminaCliStub());
+
+import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
 import type { CatalogState } from "../catalog/types";
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
@@ -65,8 +69,9 @@ const PROMPT = "一个镜头";
 
 // ── 收集阶段就要知道有哪些格（it.fails 只能在收集时声明），所以目录在顶层种好。 ──
 const capture: FetchCapture = installFetchCapture();
-// 带变体的行分布在这几家：都存一把（假）钥匙，宿主才把它们算成可用、按真规则归一变体。
+// 为带变体的供应商种接入资料，并通过账号检查确认即梦可用。
 const catalog: CatalogState = await seedParityCatalog(["apimart", "kie", "volcengine", "runway", "dreamina"]);
+expect(await dreaminaStatus()).toMatchObject({ installed: true, loggedIn: true, notMaestroVip: false });
 const options: ModelOption[] = toCatalogModelOptions(catalog.models.map((model) => ({
   modelKey: model.modelKey, modelAlias: model.modelAlias, vendorKey: model.vendorKey, kind: model.kind,
   labelZh: model.labelZh, meta: model.meta,

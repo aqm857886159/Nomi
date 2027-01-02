@@ -9,6 +9,21 @@ import {
 
 export type { CollectionRemoteState, EmptyCatalogReason }
 
+export function sameCollectionState(
+  a: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
+  b: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
+): boolean {
+  if (a === b) return true
+  if (a.status !== b.status) return false
+  switch (a.status) {
+    case 'uninitialized': return true
+    case 'loading': return a.stale === (b as typeof a).stale
+    case 'ready': return a.items === (b as typeof a).items && a.revision === (b as typeof a).revision
+    case 'confirmed_empty': return a.reason === (b as typeof a).reason && a.revision === (b as typeof a).revision
+    case 'failed': return a.error === (b as typeof a).error && a.stale === (b as typeof a).stale
+  }
+}
+
 export function resolveCatalogKind(kind?: NodeKind): BillingModelKind {
   if (kind === 'image' || kind === 'imageEdit') {
     return 'image'

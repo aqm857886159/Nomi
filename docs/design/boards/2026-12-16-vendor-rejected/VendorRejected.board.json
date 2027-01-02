@@ -54,6 +54,7 @@
     { "place": "画布节点失败卡（节点正文遮罩）", "files": ["src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"], "board": "VendorRejected", "element": "reject.provider-quote" },
     { "place": "画布节点「可找回」卡：原话收在技术详情，正文只讲怎么取回（未单独出图，单测覆盖）", "files": ["src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx"], "board": "VendorRejected", "element": "reject.technical-details" },
     { "place": "样片行失败一闪提示：用不提界面元素的中性说明（未单独出图，单测覆盖）", "files": ["src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx"], "board": "VendorRejected", "element": "reject.hint" },
+    { "place": "已有成品时的卡下失败条（从样片行拆出独立文件；原话收在技术详情，未单独出图，单测覆盖）", "files": ["src/workbench/generationCanvas/nodes/NodeBelowFailureStrip.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "分镜表节点失败行（SurfaceFailure：原因 + 指向技术详情的说明，未单独出图）", "files": ["src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "创作 · AI 改写条失败（SurfaceFailure，未单独出图）", "files": ["src/workbench/creation/aiRewrite/AiRewriteBar.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "画布生成框 · 帮写和翻译没成（SurfaceFailure，未单独出图）", "files": ["src/workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx"], "board": "VendorRejected", "element": "reject.hint" },

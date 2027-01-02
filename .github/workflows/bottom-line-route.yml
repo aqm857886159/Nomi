@@ -1,0 +1,52 @@
+name: Bottom Line Route
+
+# 底线分流检查（供 Mergify 合并队列按提交号路由底线单走 vs 常规并车）：
+# 为什么不用 PR 标签（bottom-line-checked / bottom-line）：
+#   GitHub 标签挂在 PR 上而非提交号上，推新提交后、标签尚未摘除或打标作业失败时，存在「旧标签还在、新提交误入 4 份批」的空当。
+#   改为对 exact head_sha 上报 CheckRun（Bottom Line Route）：
+#     · 未碰底线 → conclusion = success（进 default 队列，batch_size: 4）
+#     · 命中底线 → conclusion = neutral（进 bottom-line 队列，batch_size: 1）
+#     · 新提交尚未算完 / 算失败 → 缺失或 failure（两条队列都不放行，fail-closed）
+#
+# 安全边界：使用 pull_request_target 固定执行主线工作流与主线 scripts/lib/bottomLinePaths.mjs，
+# 只检出主线代码、只经 GitHub API 读 PR 文件清单，绝不检出也不运行 PR 中的任何代码。
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  checks: write
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: bottom-line-route-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  route:
+    name: Bottom Line Route (runner)
+    if: ${{ !startsWith(github.event.pull_request.head.ref, 'mergify/merge-queue/') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # pull_request_target 默认检出目标主线（绝不检出 PR 代码）。
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+      - name: Classify bottom-line paths and report commit check
+        run: node scripts/ci/bottomLineRoute.mjs

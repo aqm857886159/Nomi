@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
 import { DesignButton, DesignSwitch, ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark } from '../../design'
+import { isUpdaterDetailState, updaterFailureSurface } from '../../../electron/shared/updateReminder'
 import { useUpdater } from '../../ui/app-shell/useUpdater'
 import { FeedbackShareContent } from '../../ui/community/FeedbackShareContent'
 import { SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
@@ -147,7 +148,7 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   }
 
   // 检查本身失败（断网 / 开发版）：就地说明 + 重试。下载 / 安装的失败走下面的「查看」，细节在更新弹窗里。
-  if (phase === 'error' && updater.errorStage === 'check') {
+  if (phase === 'error' && !isUpdaterDetailState(updater)) {
     return (
       <div className="flex flex-col items-end gap-2">
         <div className="flex items-start gap-1.5 text-caption text-nomi-danger-ink">
@@ -160,13 +161,13 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   }
 
   // 有更新的所有状态共用同一个弹窗（弹窗是下载 / 重启 / 去官网 / 重试的唯一入口），这里只报一句状态 + 「查看」。
-  if (phase === 'available' || phase === 'downloading' || phase === 'downloaded' || phase === 'error') {
+  if (isUpdaterDetailState(updater)) {
     const status = phase === 'downloading'
       ? t('updateReminder.badge.downloading', { percent: updater.percent })
       : phase === 'downloaded'
         ? t('updateReminder.badge.ready')
         : phase === 'error'
-          ? t(updater.errorStage === 'install' ? 'updateReminder.badge.installFailed' : 'updateReminder.badge.failed')
+          ? t(updaterFailureSurface(updater.errorStage) === 'install' ? 'updateReminder.badge.installFailed' : 'updateReminder.badge.failed')
           : t('updateReminder.badge.available', { version: updater.latestVersion ?? '' })
     return (
       <div className="flex min-h-8 items-center gap-3">
