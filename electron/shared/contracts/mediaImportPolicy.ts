@@ -15,7 +15,15 @@
 // 这里回答「这个面收不收它、能收多大」（产品决定）。两者都是纯模块（只做数值/字符串运算，
 // 不碰 node:fs），renderer 与主进程同源 import。
 
-import { acceptAttrForKinds, mediaKindFromContentType, mediaKindFromExtension, type MediaKind } from '../../assets/mediaTypes'
+import {
+  acceptAttrForKinds,
+  contentTypeFromExtension,
+  extensionFromContentType,
+  mediaKindFromContentType,
+  mediaKindFromExtension,
+  mediaKindFromUrl,
+  type MediaKind,
+} from '../../assets/mediaTypes'
 
 /**
  * 转出 `MediaKind`（R17.3 分层边界）：渲染层只许 import `electron/shared/contracts/`，
@@ -23,7 +31,27 @@ import { acceptAttrForKinds, mediaKindFromContentType, mediaKindFromExtension, t
  * 拿着它却够不到它的类型，调用方只能自己抄一份联合，那才是真正的第二份真相源。
  */
 export type { MediaKind }
-export { acceptAttrForKinds }
+export {
+  acceptAttrForKinds,
+  contentTypeFromExtension,
+  extensionFromContentType,
+  mediaKindFromContentType,
+  mediaKindFromExtension,
+  mediaKindFromUrl,
+}
+
+const KNOWN_MEDIA_KINDS: ReadonlySet<string> = new Set<MediaKind>(['image', 'video', 'audio', 'model3d', 'document', 'text'])
+
+/** 已落盘素材记录（mediaType → contentType → 文件名后缀）的唯一媒体种类判定。 */
+export function mediaKindFromAssetData(
+  fileName: string,
+  data?: { mediaType?: unknown; contentType?: unknown } | null,
+): MediaKind | null {
+  const mediaType = typeof data?.mediaType === 'string' ? data.mediaType.trim().toLowerCase() : ''
+  if (KNOWN_MEDIA_KINDS.has(mediaType)) return mediaType as MediaKind
+  const contentType = typeof data?.contentType === 'string' ? data.contentType : ''
+  return mediaKindFromContentType(contentType) ?? mediaKindFromExtension(fileName)
+}
 
 export function isWebPageContentType(contentType: string | null | undefined): boolean {
   return /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/i.test(contentType?.trim() ?? '')

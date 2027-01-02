@@ -31,7 +31,7 @@ export type GenerationPlanningCoreDependencies = {
   registry: LiveGenerationRegistry;
   operations: GenerationOperationStore;
   now?: () => string;
-  resolveStoryboardReferenceUrl?: (projectId: string, reference: PlanCandidate["references"][number]) => string;
+  resolveStoryboardReferenceUrl?: (projectId: string, reference: PlanCandidate["references"][number]) => string | Promise<string>;
   requestRendererDecision?: (op: string, payload: unknown) => Promise<unknown>;
   /**
    * Bounded narrow RPC to the renderer. A document-admitted storyboard's author body is owned by
@@ -79,6 +79,8 @@ export type GenerationPlanningCoreDependencies = {
    * 2026-09-18「宿主要求动词给不出的字段」那一类的解法，与多镜候选合成同一条纪律。
    */
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
+  /** 供异步起草/改稿预热尚未进入本轮快照的资产身份（如剧本拟镜或既有分镜带出的 assetId）。 */
+  warmAssetReferenceIdentities?: (projectId: string, assetIds: Iterable<string>) => Promise<void>;
   /** 这份操作对应的制作里，提交结果未知的镜（读任务状态时逐镜告诉 Agent 别再 generate）。缺省 = 读不到制作，不加这段。 */
   unknownShotsOf?: (operation: GenerationOperation, lease: ProjectLeaseV2) => readonly string[];
   /** Live status of a canvas single-shot Run referenced by a presentation handOver. */
@@ -113,7 +115,7 @@ export type PlanningCallContext = {
   deps: GenerationPlanningCallDependencies;
   documentPlans: DocumentPlansAuthoring;
   now: () => string;
-  contractFor: (candidate: PlanCandidate, projectId: string) => ReturnType<typeof compileExecutionContract>;
+  contractFor: (candidate: PlanCandidate, projectId: string) => Promise<ReturnType<typeof compileExecutionContract>>;
   resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
   extendedReceipt: (
     operation: GenerationOperation,

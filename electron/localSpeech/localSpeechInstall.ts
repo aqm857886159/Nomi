@@ -20,6 +20,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import pLimit from "p-limit";
+import { contentHashForFile } from "../assets/assetBytes";
 import {
   ensureVerifiedAssets,
   isVerifiedAssetCached,
@@ -82,10 +83,6 @@ export function isLocalSpeechModelCached(tier: LocalSpeechTier): boolean {
   return isVerifiedAssetCached(LOCAL_SPEECH_CACHE_FAMILY, tier.model);
 }
 
-function sha256File(filePath: string): string {
-  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
-}
-
 /** `tar -xf` 解 zip：系统自带 bsdtar（macOS、Windows 10+）认 zip，不自研解压器。 */
 function extractArchive(archivePath: string, intoDir: string): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -138,7 +135,7 @@ async function installEngine(
       if (size !== member.sizeBytes) {
         throw localSpeechFailure("checksum-mismatch", `${member.fileName}: expected ${member.sizeBytes} bytes, got ${size}`);
       }
-      const digest = sha256File(memberPath);
+      const digest = await contentHashForFile(memberPath, options.signal);
       if (digest !== member.sha256) {
         throw localSpeechFailure("checksum-mismatch", `${member.fileName}: sha256 ${digest}`);
       }

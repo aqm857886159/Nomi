@@ -266,7 +266,7 @@ export type MultiShotHelperDeps = {
    * `videoCompileOptions` 给的变体清单）与提示词投影必须和 preview／gate_request 那两次逐字一致，
    * 谁多写一份谁就是第二台发动机。由 `mcpGenerationTools` 的 `contractFor` 给唯一的那一个实现。
    */
-  compileContract: (candidate: PlanCandidate, projectId: string) => ExecutionContractV1;
+  compileContract: (candidate: PlanCandidate, projectId: string) => ExecutionContractV1 | Promise<ExecutionContractV1>;
   priceForCandidate: (candidate: PlanCandidate) => ShotPrice;
   /**
    * Saved Workbench model preferences projected into the semantic planner.
@@ -281,6 +281,8 @@ export type MultiShotHelperDeps = {
   assertReferencesResolvable?: AssertReferencesResolvable;
   /** assetId → 可引用身份。与单镜路同一台解析器；未注入 = 只收已经带身份的参考。 */
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
+  /** 供剧本拟镜产出的新 assetId 在进入同步合成前异步预热内容哈希。 */
+  warmAssetReferenceIdentities?: (projectId: string, assetIds: Iterable<string>) => Promise<void>;
 };
 
 /**
@@ -453,6 +455,14 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
       if (longForm && board.shots.length < 2 && (scriptBatch?.startSegment ?? 1) === 1) {
         refuseArgument("长视频请求必须先拆成至少两个镜头；请让 Agent 重新拟定剧本和分镜");
       }
+      if (deps.warmAssetReferenceIdentities) {
+        const plannedIds = board.shots.flatMap((shot) => (Array.isArray(shot.references) ? shot.references : []).flatMap((item: unknown) => {
+          if (typeof item === "string" && item.trim()) return [item.trim()];
+          const id = item && typeof item === "object" ? (item as { assetId?: unknown }).assetId : undefined;
+          return typeof id === "string" && id.trim() ? [id.trim()] : [];
+        }));
+        if (plannedIds.length) await deps.warmAssetReferenceIdentities(projectId, plannedIds);
+      }
       return {
         ...compose(board.shots, (shot, index, id) => buildShot(shot, index, id, semantic)),
         scriptBatch,
@@ -470,7 +480,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
    * anchor sub-contract hashes in order (covers the whole batch, §1). shotPrices = the S2 derived per-shot
    * prices so the reducer enforces the seal-time hard cap. Returns undefined for a single-shot op.
    */
-  const sealMultiShotFor = (operation: OperationWithShots, projectId: string, scope: readonly string[]): GenerationSealMultiShot | undefined => {
+  const sealMultiShotFor = async (operation: OperationWithShots, projectId: string, scope: readonly string[]): Promise<GenerationSealMultiShot | undefined> => {
     if (!operation.shots || operation.shots.length === 0) return undefined;
     const inScope = new Set(scope);
     // 外部宿主的调度器在第一下就把视频合同封死（那时锚的图还没出），也不读画布上的边：带着锚依赖的视频发出去不会带锚，
@@ -478,19 +488,19 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
     if (operation.shots.some((shot) => inScope.has(shot.shotId) && shot.included !== false && takesPlanCards(shot) && (shot.anchorIds?.length ?? 0) > 0)) {
       refuseGeneration({ code: "needs_canvas" });
     }
-    const sealedShots: SealedMultiShotEntry[] = operation.shots.map((shot) => {
+    const sealedShots: SealedMultiShotEntry[] = await Promise.all(operation.shots.map(async (shot) => {
       const included = shot.included !== false;
       if (!included) return { ...generationShotEnvelopeOf(shot), included: false, candidate: shot.candidate };
       // 范围外：原样随行（批过的镜带着它那份合同，没决定的不带）——这一次不编译、不改它。
       if (!inScope.has(shot.shotId)) return { ...generationShotEnvelopeOf(shot), candidate: shot.candidate, ...(shot.contract ? { contract: shot.contract } : {}) };
       const normalized = deps.normalizeVideoCandidate(shot.candidate);
-      const contract = deps.compileContract(normalized, projectId);
+      const contract = await deps.compileContract(normalized, projectId);
       return {
         ...generationShotEnvelopeOf(shot),
         candidate: { ...normalized, sealedContractHash: contract.contractHash },
         contract,
       };
-    });
+    }));
     // planHash covers every sealed unit (anchors + included video shots) in their declared order so the
     // plan-level receipt is bound to the exact batch (a shot add/remove/edit changes the hash → re-gate).
     const planHash = crypto.createHash("sha256")

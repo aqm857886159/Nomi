@@ -6,7 +6,7 @@ import type { GenerationCallCatalog, GenerationCatalogSource } from "./liveGener
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { CatalogOwned, GenerationPlanningAuthorizationInput, GenerationPlanningCallDependenciesOf, GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
-import { unhostedCanvasVersionMessage } from "./semanticGenerationCandidate";
+import { unhostedCanvasVersionMessage, type AssetReferenceIdentity } from "./semanticGenerationCandidate";
 
 /**
  * The semantic MCP surface is deliberately data-only.  These tools are the
@@ -33,9 +33,15 @@ export type GenerationPlanningCallDependencies = GenerationPlanningCallDependenc
  * 规划读它，宿主在调用里做的三件事（准备授权 / 开拍 / 核对）也在最后一个参数上收到同一版——
  * 没有「不带这一版也能调」的写法，所以不存在调用里悄悄读到另一版目录的路。
  */
+export type AsyncResolveAssetReferenceIdentity = (
+  projectId: string,
+  assetId: string,
+) => AssetReferenceIdentity | undefined | Promise<AssetReferenceIdentity | undefined>;
+
 export type GenerationPlanningHandlerDependencies<Call extends GenerationCallCatalog = GenerationCallCatalog> =
-  Omit<GenerationPlanningCoreDependencies, CatalogOwned> & {
+  Omit<GenerationPlanningCoreDependencies, CatalogOwned | "resolveAssetReferenceIdentity" | "warmAssetReferenceIdentities"> & {
     catalog: GenerationCatalogSource<Call>;
+    resolveAssetReferenceIdentity?: AsyncResolveAssetReferenceIdentity;
     prepareAuthorization?: (input: GenerationPlanningAuthorizationInput, catalog: Call) => GenerationAuthorizationPreparation | Promise<GenerationAuthorizationPreparation>;
     start?: (operation: GenerationOperation, lease: ProjectLeaseV2, catalog: Call) => unknown | Promise<unknown>;
     reconcile?: (operation: GenerationOperation, outcome: "found" | "not_found", lease: ProjectLeaseV2, catalog: Call) => unknown | Promise<unknown>;
@@ -104,15 +110,29 @@ function unavailableCanvasSubject(): never {
   return refuseArgument("无法核实你选中的这版图片。请先让用户重新选择，不要换成主图或其他图片继续。", { field: "references" });
 }
 
+function collectReferencedAssetIds(params: Record<string, unknown>): string[] {
+  const ids = new Set<string>();
+  visitReferenceArrays(params, (list) => {
+    for (const item of list as unknown[]) {
+      const id = unpinnedRefIdOf(item);
+      if (id) ids.add(id);
+      const rawId = asPlainRecord(item)?.assetId;
+      if (typeof rawId === "string" && rawId.trim()) ids.add(rawId.trim());
+    }
+    return list;
+  });
+  return [...ids];
+}
+
 async function resolveCanvasReferencesInParams(
   projectId: string,
   params: Record<string, unknown>,
   requestRenderer: GenerationPlanningHandlerDependencies["requestRenderer"],
-  resolveIdentity: GenerationPlanningHandlerDependencies["resolveAssetReferenceIdentity"],
+  resolveIdentity: ((projectId: string, assetId: string) => Promise<AssetReferenceIdentity | undefined>) | undefined,
   subjects: NonNullable<GenerationInvocationContext["canvasSubjects"]>,
 ): Promise<Record<string, unknown>> {
   const bound = new Map<string, typeof subjects[number]>();
-  const unresolved: string[] = [];
+  const unresolvedCandidates: string[] = [];
   const seen = new Set<string>();
   visitReferenceArrays(params, (list) => {
     for (const item of list as unknown[]) {
@@ -131,10 +151,14 @@ async function resolveCanvasReferencesInParams(
       if (subjects.some(({ targetId }) => key.startsWith(targetId + ":"))) unavailableCanvasSubject();
       if (!id || seen.has(id)) continue;
       seen.add(id);
-      if (!resolveIdentity?.(projectId, id)) unresolved.push(id);
+      unresolvedCandidates.push(id);
     }
     return list;
   });
+  const unresolved: string[] = [];
+  for (const id of unresolvedCandidates) {
+    if (!resolveIdentity || !(await resolveIdentity(projectId, id))) unresolved.push(id);
+  }
   if (!bound.size && !unresolved.length) return params;
   if (!resolveIdentity || !requestRenderer) {
     if (bound.size) unavailableCanvasSubject();
@@ -159,7 +183,7 @@ async function resolveCanvasReferencesInParams(
   const verified = new Map<string, string>();
   for (const [alias, subject] of bound) {
     const asset = resolvedRaw[subject.targetId];
-    if (typeof asset !== "string" || !asset || resolveIdentity(projectId, asset)?.kind !== "image") unavailableCanvasSubject();
+    if (typeof asset !== "string" || !asset || (await resolveIdentity(projectId, asset))?.kind !== "image") unavailableCanvasSubject();
     verified.set(alias, asset);
   }
   const unresolvedSet = new Set(unresolved);
@@ -181,7 +205,7 @@ async function resolveCanvasReferencesInParams(
     if (subjects.length && (typeof owner !== "string" || !owner || subjects.some(subject => subject.targetId === owner))) {
       unavailableCanvasSubject();
     }
-    if (resolveIdentity(projectId, mapped)) verified.set(id, mapped);
+    if (await resolveIdentity(projectId, mapped)) verified.set(id, mapped);
     else unhosted.add(id);
   }
   for (const id of unhosted) {
@@ -192,7 +216,7 @@ async function resolveCanvasReferencesInParams(
 }
 
 export function createGenerationPlanningHandler<Call extends GenerationCallCatalog>(deps: GenerationPlanningHandlerDependencies<Call>) {
-  const { catalog, prepareAuthorization, start, reconcile, ...shared } = deps;
+  const { catalog, prepareAuthorization, start, reconcile, resolveAssetReferenceIdentity: resolve, ...shared } = deps;
   // 跨调用要记住的只有这一样（同一请求先后两次起草，补在同一份方案上）。
   const documentPlans = createDocumentPlanAuthoring({
     ...(shared.requestRenderer ? { requestRenderer: shared.requestRenderer } : {}),
@@ -205,21 +229,44 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
     if (prepareAuthorization) inCall.prepareAuthorization = (prepare) => prepareAuthorization(prepare, call);
     if (start) inCall.start = (operation, lease) => start(operation, lease, call);
     if (reconcile) inCall.reconcile = (operation, outcome, lease) => reconcile(operation, outcome, lease, call);
-    // Pinning and frame selection read the same asset snapshot within this call. Hash each file once.
-    const resolve = shared.resolveAssetReferenceIdentity;
-    const assets = new Map<string, ReturnType<NonNullable<typeof resolve>>>();
-    const cachedResolve = resolve ? (projectId: string, assetId: string) => {
+    // Pinning and frame selection read the same asset snapshot within this call. Hash each file once (async streaming).
+    const assets = new Map<string, AssetReferenceIdentity | undefined>();
+    const inflight = new Map<string, Promise<AssetReferenceIdentity | undefined>>();
+    const warmOne = resolve ? async (projectId: string, assetId: string): Promise<AssetReferenceIdentity | undefined> => {
       const key = JSON.stringify([projectId, assetId]);
-      if (!assets.has(key)) assets.set(key, resolve(projectId, assetId));
+      if (assets.has(key)) return assets.get(key);
+      let pending = inflight.get(key);
+      if (!pending) {
+        pending = Promise.resolve(resolve(projectId, assetId)).then((value) => {
+          assets.set(key, value);
+          inflight.delete(key);
+          return value;
+        }, (error) => {
+          inflight.delete(key);
+          throw error;
+        });
+        inflight.set(key, pending);
+      }
+      return pending;
+    } : undefined;
+    const warmBatch = warmOne ? async (projectId: string, assetIds: Iterable<string>): Promise<void> => {
+      await Promise.all([...new Set(assetIds)].map((id) => warmOne(projectId, id)));
+    } : undefined;
+    const cachedResolve = resolve ? (projectId: string, assetId: string): AssetReferenceIdentity | undefined => {
+      const key = JSON.stringify([projectId, assetId]);
       return assets.get(key);
     } : undefined;
     const subjects = input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host" ? input.canvasSubjects : undefined;
-    const params = input.lease?.projectId && CANVAS_ID_CAPABILITIES.has(input.capability) && (subjects?.length || (cachedResolve && shared.requestRenderer))
-      ? await resolveCanvasReferencesInParams(input.lease.projectId, input.params, shared.requestRenderer, cachedResolve, subjects ?? [])
+    if (input.lease?.projectId && warmBatch) {
+      await warmBatch(input.lease.projectId, collectReferencedAssetIds(input.params));
+    }
+    const params = input.lease?.projectId && CANVAS_ID_CAPABILITIES.has(input.capability) && (subjects?.length || (warmOne && shared.requestRenderer))
+      ? await resolveCanvasReferencesInParams(input.lease.projectId, input.params, shared.requestRenderer, warmOne, subjects ?? [])
       : input.params;
     return planningForCall({
       ...shared,
       ...(cachedResolve ? { resolveAssetReferenceIdentity: cachedResolve } : {}),
+      ...(warmBatch ? { warmAssetReferenceIdentities: warmBatch } : {}),
       registry: call.registry,
       providerReadiness: call.providerReadiness,
       resolveShotPrice: call.resolveShotPrice,

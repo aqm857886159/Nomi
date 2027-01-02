@@ -1,6 +1,6 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { contentHashForFile } from "../assets/assetBytes";
 import { readAssetSidecarMeta } from "../assets/assetSidecar";
 import { isCanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
 import { canvasProviderId, isCanvasProviderId } from "./canvasTransportProvider";
@@ -169,25 +169,25 @@ let receiptArtifactRereads = 0;
 export function __canvasReceiptArtifactRereadsForTests(): number {
   return receiptArtifactRereads;
 }
-function rehashLandedArtifact(absolute: string): string {
+async function rehashLandedArtifact(absolute: string): Promise<string> {
   receiptArtifactRereads += 1;
-  return crypto.createHash("sha256").update(fs.readFileSync(absolute)).digest("hex");
+  return contentHashForFile(absolute);
 }
 
 /**
  * 画布那台交回来的产物已经由它自己落进项目（`localizeTaskAsset`，nomi-local://）：这里只把那份文件记进 Run，
  * 不再下载一次。不是本地地址的交给通用物化（与目录执行器同一条）。
  * 哈希用落地门写盘时算好的那一份（`output.contentHash`，暂存时流式算、原子改名发布，字节同一份）：以前这里再整读一遍
- * 文件重算，8 张 4K 同时落地时就在主进程上同步读 8 份大文件。只有没带哈希的产物（旧的调用方）才现读现算。
+ * 文件重算，8 张 4K 同时落地时就在主进程上同步读 8 份大文件。只有没带哈希的产物（旧的调用方）才流式补算。
  */
-export function canvasLocalArtifactReceipt(input: {
+export async function canvasLocalArtifactReceipt(input: {
   projectId: string;
   projectRoot: string;
   providerTaskId: string;
   output: GenerationProviderOutput;
   /** 这一单的第几份产物（从 0 起）：第一份号不变，第 k 份加 `-k`，同一单的几份各有自己的号。 */
   outputIndex: number;
-}): Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height" | "lastFrame"> | null {
+}): Promise<Pick<ProductionArtifact, "artifactId" | "kind" | "contentHash" | "projectRelativePath" | "thumbnailRelativePath" | "previewState" | "width" | "height" | "lastFrame"> | null> {
   const root = path.resolve(input.projectRoot);
   const prefix = `nomi-local://asset/${encodeURIComponent(input.projectId)}/`;
   const landedFile = (url: string): { absolute: string; relative: string } | null => {
@@ -208,7 +208,7 @@ export function canvasLocalArtifactReceipt(input: {
   const lastFrame = input.output.lastFrame
     ? { projectRelativePath: landedFile(input.output.lastFrame.url ?? "")?.relative ?? null }
     : undefined;
-  const contentHash = input.output.contentHash ?? rehashLandedArtifact(absolute);
+  const contentHash = input.output.contentHash ?? await rehashLandedArtifact(absolute);
   const sidecar = readAssetSidecarMeta(absolute);
   const thumbnailRelativePath = typeof sidecar.thumbnailRelativePath === "string" && sidecar.thumbnailRelativePath.trim()
     ? sidecar.thumbnailRelativePath.trim()
@@ -233,7 +233,7 @@ export function canvasLocalArtifactReceipt(input: {
 /** 提交出口的「交回的产物怎么记进 Run」：画布那台的本地文件只记账（上面这个），别的交给通用物化。 */
 export function canvasAwareOutputMaterializer(projectRoot: string, generic: Pick<ReturnType<typeof createGenerationOutputMaterializer>, "materialize">) {
   return async (input: { projectId: string; providerTaskId: string; output: GenerationProviderOutput; outputIndex: number; job: { provider: string } }) =>
-    (isCanvasProviderId(input.job.provider) && canvasLocalArtifactReceipt({ projectId: input.projectId, projectRoot, providerTaskId: input.providerTaskId, output: input.output, outputIndex: input.outputIndex }))
+    (isCanvasProviderId(input.job.provider) && await canvasLocalArtifactReceipt({ projectId: input.projectId, projectRoot, providerTaskId: input.providerTaskId, output: input.output, outputIndex: input.outputIndex }))
     || generic.materialize({ projectId: input.projectId, providerTaskId: input.providerTaskId, output: input.output, providerId: input.job.provider });
 }
 

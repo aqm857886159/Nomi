@@ -8,14 +8,14 @@ function assets(identity: { contentHash: string; version: number } | undefined, 
 }
 
 describe('pinned reference preview is read from the project asset owner', () => {
-  it('returns the indexed URL when the pinned version is still the current one', () => {
-    expect(resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'real-hash', version: 1 }))).toBe('nomi-local://asset/p/old.png');
+  it('returns the indexed URL when the pinned version is still the current one', async () => {
+    await expect(resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'real-hash', version: 1 }))).resolves.toBe('nomi-local://asset/p/old.png');
   });
 
-  it('refuses a reference whose pinned content changed, whose asset is gone, or that has no URL', () => {
-    expect(() => resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'other', version: 1 }))).toThrow('storyboard_reference_asset_unavailable');
-    expect(() => resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'real-hash', version: 2 }))).toThrow('storyboard_reference_asset_unavailable');
-    expect(() => resolveIndexedReferencePreview('p', pinned, assets(undefined))).toThrow('storyboard_reference_asset_unavailable');
-    expect(() => resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'real-hash', version: 1 }, 42))).toThrow('storyboard_reference_asset_unavailable');
+  it('refuses a reference whose pinned content changed, whose asset is gone, or that has no URL', async () => {
+    await expect(resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'other', version: 1 }))).rejects.toThrow('storyboard_reference_asset_unavailable');
+    await expect(resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'real-hash', version: 2 }))).rejects.toThrow('storyboard_reference_asset_unavailable');
+    await expect(resolveIndexedReferencePreview('p', pinned, assets(undefined))).rejects.toThrow('storyboard_reference_asset_unavailable');
+    await expect(resolveIndexedReferencePreview('p', pinned, assets({ contentHash: 'real-hash', version: 1 }, 42))).rejects.toThrow('storyboard_reference_asset_unavailable');
   });
 });

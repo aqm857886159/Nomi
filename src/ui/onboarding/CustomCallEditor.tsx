@@ -1,6 +1,7 @@
 /** 自定义调用编辑器：材料辅助生成，脚本与供应商配置才是持久化内容。 */
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
+import { mediaKindFromUrl } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCheck, IconCopy, IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
@@ -532,7 +533,7 @@ export function CustomCallEditor({
                 {test.ok && test.assets.length > 0 ? (
                   <div className="flex flex-wrap gap-2">
                     {test.assets.slice(0, 4).map((asset, i) =>
-                      /^data:image|\.(png|jpe?g|webp)(\?|$)/i.test(asset) || asset.startsWith('data:image') ? (
+                      mediaKindFromUrl(asset) === 'image' ? (
                         <img
                           key={i}
                           src={asset}

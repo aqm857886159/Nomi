@@ -1,5 +1,5 @@
 import { firstString, isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { contentTypeFromMagicBytes } from "../assets/mediaTypes";
+import { contentTypeFromMagicBytes, mediaKindFromUrl } from "../assets/mediaTypes";
 
 
 /**
@@ -107,5 +107,6 @@ function extractImagesFromText(text: string): string[] {
   if (md.length) return md;
   const dataUri = Array.from(text.matchAll(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g), (match) => match[0]);
   if (dataUri.length) return dataUri;
-  return Array.from(text.matchAll(/https?:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s)]*)?/gi), (match) => match[0]);
+  return Array.from(text.matchAll(/https?:\/\/[^\s)]+/gi), (match) => match[0])
+    .filter((url) => mediaKindFromUrl(url) === "image");
 }

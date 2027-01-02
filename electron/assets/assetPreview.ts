@@ -12,6 +12,7 @@ import { probeMediaMetadata, runBoundedProcess, type MediaProbeMetadata } from "
 import { logWarn } from "../logging/logger";
 import type { JsonRecord } from "../jsonUtils";
 import { localAssetUrl } from "./assetPaths";
+import { fileVersionFingerprint } from "./assetReferenceIdentity";
 import { mediaKindFromContentType } from "./mediaTypes";
 import { mergeAssetSidecarMeta, readAssetSidecarMeta } from "./assetSidecar";
 import { CANVAS_PREVIEW_LONG_EDGE_PX, type CanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
@@ -244,8 +245,8 @@ const limitPreviewReads = pLimit(2);
 
 export async function readMemoryPreview(absolutePath: string, contentType: string, signal?: AbortSignal): Promise<MemoryPreview> {
   throwIfCancelled(signal);
-  const stat = await fs.promises.stat(absolutePath);
-  const key = JSON.stringify([absolutePath, stat.size, stat.mtimeMs, stat.ctimeMs]);
+  const stat = await fs.promises.stat(absolutePath, { bigint: true });
+  const key = fileVersionFingerprint(stat, absolutePath);
   return limitPreviewReads(async () => {
     throwIfCancelled(signal);
     const cached = memoryPreviews.get(key);

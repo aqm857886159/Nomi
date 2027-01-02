@@ -96,6 +96,42 @@ export const imageAddress = (context, message) => ({
   },
 })
 
+const MEDIA_EXT_TOKEN = /^(?:png|jpe\?g|jpg|jpeg|webp|gif|avif|bmp|svg|ico|tiff\?|tif|tiff|heic|heif|mp4|webm|mov|m4v|ogv|avi|mkv|mpeg|mp3|wav|m4a|aac|ogg|oga|flac|opus|weba|glb)$/i
+
+/** 正则字面量里同时列出两个以上媒体后缀分组 = 另写了一套按后缀认类型。 */
+export const mediaExtRegex = (context, message) => ({
+  Literal(node) {
+    if (!node.regex) return
+    for (const match of node.regex.pattern.matchAll(/\\\.\((?:\?:)?([^()]+)\)/g)) {
+      const tokens = match[1].split('|').map((item) => item.trim()).filter(Boolean)
+      if (tokens.filter((token) => MEDIA_EXT_TOKEN.test(token)).length >= 2) {
+        context.report({ node, message })
+        return
+      }
+    }
+  },
+})
+
+const isCalleeNamed = (node, name) => {
+  const callee = bare(node?.callee)
+  return (callee?.type === 'Identifier' && callee.name === name)
+    || (callee?.type === 'MemberExpression' && !callee.computed && callee.property.name === name)
+}
+
+/** `createHash('sha256').update(fs.readFileSync(...))` = 同步整份读入内存算指纹。 */
+export const syncFileHash = (context, message) => ({
+  CallExpression(node) {
+    if (propertyName(node.callee) !== 'update') return
+    const receiver = bare(node.callee.object)
+    if (receiver?.type !== 'CallExpression' || !isCalleeNamed(receiver, 'createHash')) return
+    if (receiver.arguments[0]?.value !== 'sha256') return
+    const arg = bare(node.arguments[0])
+    if (arg?.type === 'CallExpression' && isCalleeNamed(arg, 'readFileSync')) {
+      context.report({ node, message })
+    }
+  },
+})
+
 export const DESIGN = { 'src/design/**': '主人自己' }
 export const any = (files) => Object.fromEntries(Object.entries(files).map(([file, why]) => [file.includes('/') ? file : `**/${file}`, why]))
 export const WORKBENCH_CANVAS = 'src/workbench/generationCanvas'
@@ -114,5 +150,6 @@ export const FILMS = '剪辑'
 export const STORY = '分镜和剧本'
 export const STATE = '这一镜跑到哪了'
 export const VERIFY = '我们自己怎么验'
+export const ASSETS = '素材存在哪'
 export const row = (id, block, name, owners, files, check, except) => ({ id, block, name, owners: [owners].flat(), files, except, ...(typeof check === 'function' ? { create: check } : { selectors: [check].flat() }) })
 export const inOwnerToo = (it, ...extra) => { if (extra.length) throw new Error(`one-home/${it.id} 后面的行被括号吞掉了`); return { ...it, checkOwner: true } }

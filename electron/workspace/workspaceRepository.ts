@@ -14,9 +14,9 @@ import {
 } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
-import crypto from "node:crypto";
 import path from "node:path";
 import pLimit from "p-limit";
+import { workspaceFingerprint } from "./workspaceSync";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
 import { hasEverHadManifest, migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
@@ -172,7 +172,7 @@ export function createWorkspaceProject(
   bindWorkspaceLocation(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
   const manifestPath = workspaceProjectFile(rootPath);
   if (!prior && fs.existsSync(manifestPath)) {
-    const contentHash = crypto.createHash("sha256").update(fs.readFileSync(manifestPath)).digest("hex");
+    const contentHash = workspaceFingerprint(fs.readFileSync(manifestPath));
     writeWorkspaceSyncBaseline(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash, nativeInstance: opened });
   }
   return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && nativeDirectoryInstance(rootPath));

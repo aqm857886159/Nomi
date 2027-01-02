@@ -1,4 +1,4 @@
-import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
+import { resolveProjectAgentAttachmentClaims, resolveProjectAgentAttachmentDisplay } from '../assets/projectAssetStore'
 import type { LaneAttachmentResolver, LaneUserAttachment } from '../shared/agentLane/laneContracts'
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 
@@ -17,7 +17,7 @@ export function createDesktopLaneAttachments(projectId: string): LaneAttachmentR
   return (claims) => claims.map((claim): LaneUserAttachment => {
     const cached = shown.get(claim.assetId)
     if (cached) return { assetId: claim.assetId, version: claim.version, display: cached }
-    const [ref] = resolveProjectAgentAttachmentClaims(projectId, [claim])
+    const [ref] = resolveProjectAgentAttachmentDisplay(projectId, [claim])
     const display = ref?.missing ? undefined : ref?.display
     if (display) shown.set(claim.assetId, display)
     return { assetId: claim.assetId, version: claim.version, ...(display ? { display } : {}) }
@@ -36,8 +36,8 @@ export class LaneAttachmentError extends Error {
 }
 
 /** **这次要发的**附件必须全在，缺一个就在请求之前停下。以前发过的消息不走这里：那条已经收下了，缺了照实说。 */
-export function requireLaneAttachments(projectId: string, claims: readonly ProjectAgentAttachmentClaim[]): readonly ProjectAgentAttachmentRef[] {
-  const refs = resolveProjectAgentAttachmentClaims(projectId, claims)
+export async function requireLaneAttachments(projectId: string, claims: readonly ProjectAgentAttachmentClaim[]): Promise<readonly ProjectAgentAttachmentRef[]> {
+  const refs = await resolveProjectAgentAttachmentClaims(projectId, claims)
   // 先说没了的：那几个非换不可；没读到的再发一次可能就好了。
   for (const why of ['gone', 'unread'] as const satisfies readonly AttachmentMissing[]) {
     const assetIds = refs.flatMap((ref) => (ref.missing === why ? [ref.assetId] : []))

@@ -134,7 +134,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
 
   return {
     validate,
-    restoreInput: (workspace, entries) => {
+    restoreInput: async (workspace, entries) => {
       // pi already cancelled these inputs. Never borrow another project's asset resolver,
       // and never turn that completed cancellation into a failure that loses the input.
       if (!current || current.workspace !== workspace) return structuredClone(entries)

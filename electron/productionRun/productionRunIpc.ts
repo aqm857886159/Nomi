@@ -322,7 +322,7 @@ export function registerProductionRunIpc(
     if (run && run.projectId !== projectId) throw new Error("Production run project mismatch");
     if (!run?.generationPlan) return run;
     const references=run.generationPlan.shots?.length ? run.generationPlan.shots.flatMap(shot=>shot.candidate.references) : run.generationPlan.candidate.references;
-    return references.length ? {...run,storyboardReferenceUrls:Object.fromEntries(references.map(reference=>[reference.assetId,resolveIndexedReferencePreview(projectId,reference)]))} : run;
+    return references.length ? {...run,storyboardReferenceUrls:Object.fromEntries(await Promise.all(references.map(async reference=>[reference.assetId,await resolveIndexedReferencePreview(projectId,reference)] as const)))} : run;
   });
   ipcMain.handle("nomi:production-runs:create-draft", async (event, payload: unknown) => {
     assertTrustedSender(event);

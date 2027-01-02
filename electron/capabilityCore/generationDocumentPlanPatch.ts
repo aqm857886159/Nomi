@@ -18,7 +18,7 @@ import { documentShotModel } from './semanticGenerationCandidate';
 import { refuseArgument } from './transportFailure';
 
 export type RequestRenderer = (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
-export type ResolveUrl = (projectId: string, reference: PlanCandidate['references'][number]) => string;
+export type ResolveUrl = (projectId: string, reference: PlanCandidate['references'][number]) => string | Promise<string>;
 
 /** Author bodies are small; a renderer that cannot answer inside this window is not going to. */
 export const STORYBOARD_RENDERER_TIMEOUT_MS = 15_000;
@@ -203,7 +203,7 @@ export async function patchStoryboardAuthoring(
       // 引用只从已核准的槽位进分镜行。没给就不改，显式空数组则传空槽位清除。
       const references: Record<string, Array<{ url: string }>> | undefined = placed ? {} : undefined;
       for (const reference of placed ?? []) {
-        const url = resolveUrl?.(projectId, reference);
+        const url = await resolveUrl?.(projectId, reference);
         if (!url) throw new Error('storyboard_reference_preview_unavailable');
         (references![storyboardReferenceSlot(reference)] ??= []).push({ url });
       }

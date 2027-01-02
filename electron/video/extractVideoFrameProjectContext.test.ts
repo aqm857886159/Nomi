@@ -123,3 +123,38 @@ it('spawns nothing for a deconstruction that is already stopped', async () => {
   expect(mock.ffmpegStarted).not.toHaveBeenCalled()
   expect(assets()).toEqual([])
 })
+
+it('re-extracts when the cached frame file is deleted or the source video changes in place', async () => {
+  const { project, video, assets, extractVideoFrameToAsset } = await setup()
+
+  const firstPending = extractVideoFrameToAsset({ videoUrl: video, which: 'first', projectId: project.id })
+  await whileFfmpegRuns(() => {})
+  const first = await firstPending
+  expect(mock.ffmpegStarted).toHaveBeenCalledTimes(1)
+  const firstAsset = assets().find((item) => item.data.url === first.url)
+  expect(firstAsset).toBeDefined()
+
+  const hit = await extractVideoFrameToAsset({ videoUrl: video, which: 'first', projectId: project.id })
+  expect(hit.url).toBe(first.url)
+  expect(mock.ffmpegStarted).toHaveBeenCalledTimes(1)
+
+  // Deleting the cached frame file must invalidate the memory cache and re-extract a live file.
+  fs.rmSync(String(firstAsset!.data.absolutePath))
+  mock.ffmpegStarted.mockClear()
+  const recreatedPending = extractVideoFrameToAsset({ videoUrl: video, which: 'first', projectId: project.id })
+  await whileFfmpegRuns(() => {})
+  const recreated = await recreatedPending
+  expect(mock.ffmpegStarted).toHaveBeenCalledTimes(1)
+  expect(recreated.url).not.toBe(first.url)
+  const recreatedAsset = assets().find((item) => item.data.url === recreated.url)
+  expect(recreatedAsset && fs.existsSync(String(recreatedAsset.data.absolutePath))).toBe(true)
+
+  // Replacing source video bytes at the same path must invalidate the cache by source version.
+  fs.writeFileSync(video, 'replaced video bytes with new content')
+  mock.ffmpegStarted.mockClear()
+  const updatedPending = extractVideoFrameToAsset({ videoUrl: video, which: 'first', projectId: project.id })
+  await whileFfmpegRuns(() => {})
+  const updated = await updatedPending
+  expect(mock.ffmpegStarted).toHaveBeenCalledTimes(1)
+  expect(updated.url).not.toBe(recreated.url)
+})

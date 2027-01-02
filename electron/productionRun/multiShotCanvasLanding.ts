@@ -357,6 +357,7 @@ type StaysInHost = { readonly staysInHost: string };
  * 宿主装配给的是卡预览同一个解析口（`pendingSpendReferences.resolveIndexedReferencePreview`）；不给 = 参考一条都不过线。
  */
 export type ResolveLandingReferenceUrl = (projectId: string, reference: PlanCandidate["references"][number]) => string | undefined;
+export type AsyncResolveLandingReferenceUrl = (projectId: string, reference: PlanCandidate["references"][number]) => string | undefined | Promise<string | undefined>;
 
 /** 投影一份候选时手里的事实：参考要按哪个项目解析地址。 */
 type CandidateLandingContext = { readonly projectId: string; readonly resolveReferenceUrl?: ResolveLandingReferenceUrl };
@@ -514,8 +515,8 @@ export type CanvasLandingDeps = {
   isCurrent?: () => boolean;
   /** 派发前落地：文稿来源的计划也真建节点（确认 = 放到画布）。 */
   placeDocumentPlan?: true;
-  /** 候选参考 → 项目素材地址（见 `ResolveLandingReferenceUrl`）。 */
-  resolveReferenceUrl?: ResolveLandingReferenceUrl;
+  /** 候选参考 → 项目素材地址（见 `AsyncResolveLandingReferenceUrl`）。 */
+  resolveReferenceUrl?: AsyncResolveLandingReferenceUrl;
   /** 可选画布节点种类解析口（见 `ResolveLandingNodeKind`）。 */
   resolveNodeKind?: ResolveLandingNodeKind;
 };
@@ -538,13 +539,41 @@ export async function landCanvasForRun(run: ProductionRun, deps: CanvasLandingDe
  * 同一条落地链，失败如实抛（渲染层不可用 / 项目没开 / 落地报错）。派发前落地用它：抛了这一镜就不派。
  * 返回 false = 没有可落的（没有计划 / 已不是当前生命周期）。
  */
+async function preloadLandingReferenceUrls(
+  run: ProductionRun,
+  resolve: AsyncResolveLandingReferenceUrl,
+): Promise<ResolveLandingReferenceUrl> {
+  const plan = run.generationPlan;
+  const refs = [
+    ...(plan?.candidate?.references ?? []),
+    ...(plan?.shots?.flatMap((shot) => shot.candidate?.references ?? []) ?? []),
+  ];
+  const resolved = new Map<string, string | undefined>();
+  const keyOf = (ref: PlanCandidate["references"][number]) => `${ref.assetId}\u0000${ref.contentHash}\u0000${ref.version}`;
+  await Promise.all(refs.map(async (ref) => {
+    const key = keyOf(ref);
+    if (resolved.has(key)) return;
+    resolved.set(key, undefined);
+    try {
+      resolved.set(key, await resolve(run.projectId, ref));
+    } catch {
+      resolved.set(key, undefined);
+    }
+  }));
+  return (_projectId, ref) => resolved.get(keyOf(ref));
+}
+
 export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLandingDeps): Promise<boolean> {
+  if (deps.isCurrent && !deps.isCurrent()) return false;
+  const resolveReferenceUrl = deps.resolveReferenceUrl
+    ? await preloadLandingReferenceUrls(run, deps.resolveReferenceUrl)
+    : undefined;
   if (deps.isCurrent && !deps.isCurrent()) return false;
   const payload = buildMaterializeShotsPayload(run, {
     projectRoot: deps.projectRoot, planName: deps.planName,
     ...(deps.existingOnly ? { existingOnly: true } : {}),
     ...(deps.placeDocumentPlan ? { placeDocumentPlan: true as const } : {}),
-    ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
+    ...(resolveReferenceUrl ? { resolveReferenceUrl } : {}),
     ...(deps.resolveNodeKind ? { resolveNodeKind: deps.resolveNodeKind } : {}),
   });
   if (!payload) return false;

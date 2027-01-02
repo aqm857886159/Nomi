@@ -1,6 +1,6 @@
 // 规则行：真发、花钱、剪辑、分镜、这一镜、验证六块。写法说明见 one-home-rows.mjs。
 import {
-  call, identifiers, asksBoth, hardChinese, jobId, any, WORKBENCH_CANVAS, FILM, DONE_EXCEPT, DONE_OWNERS, ABOUT_ARTIFACT, SEND, PRICE, FILMS, STORY, STATE, VERIFY, row, inOwnerToo,
+  call, identifiers, asksBoth, hardChinese, jobId, mediaExtRegex, syncFileHash, any, WORKBENCH_CANVAS, FILM, DONE_EXCEPT, DONE_OWNERS, ABOUT_ARTIFACT, SEND, PRICE, FILMS, STORY, STATE, VERIFY, ASSETS, row, inOwnerToo,
 } from './one-home-matchers.mjs'
 
 export const FLOW_ROWS = [
@@ -115,4 +115,20 @@ export const FLOW_ROWS = [
     { 'scripts/eslint-rules/**': '规则自己' }),
   row('dead-criteria', VERIFY, '该删的判据还留着', 'scripts/run-gates-contracts.mjs', ['scripts'],
     'ExportNamedDeclaration > FunctionDeclaration[id.name=/^(checkSelfWrittenLine|evaluateOwnership|collectDefinitions|evaluateDoorPolicy|collectDoors|evaluateHistory|evaluateExceptionDeadlines)$/]'),
+
+  row('own-media-ext-regex', ASSETS, '按后缀认媒体类型自己写正则', ['electron/shared/contracts/mediaImportPolicy.ts', 'electron/assets/mediaTypes.ts'], ['src', 'electron'],
+    mediaExtRegex, {
+      'electron/shared/modelArchetypes/**': '供应商模型档案',
+      'electron/shared/videoCapabilities/**': '供应商视频模型档案',
+      ...any({
+        'attentionSoundIpc.ts': '通知音允许的格式',
+        'assetKinds.ts': '导演台全景或模型的分法',
+        'scratchCleanup.ts': '暂存预览文件名格式',
+        'releaseShowcase.ts': '发布展示清单静态资源白名单',
+        'skillCuration.ts': '技能打包静态素材路径白名单',
+        'comfyuiWorkflowImport.ts': 'ComfyUI 节点参数文件名启发式',
+      }),
+    }),
+  row('own-sync-file-hash', ASSETS, '算文件指纹把整份文件同步读进内存', 'electron/assets/assetBytes.ts', ['electron', 'src'],
+    syncFileHash),
 ]

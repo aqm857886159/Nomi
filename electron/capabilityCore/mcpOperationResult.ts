@@ -1,4 +1,5 @@
 import { desktopT } from '../desktopStrings'
+import { mediaKindFromUrl } from '../assets/mediaTypes'
 import type { ProductionDirectionCandidate } from '../productionRun/productionRunTypes'
 import { aspectRatioParameter } from '../shared/aspectRatioValue'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
@@ -57,7 +58,7 @@ export function operationMedia(result: unknown): OperationMedia[] {
       if (!url || outputs.has(url)) continue
       const type = str(row.kind) || str(row.type) || str(row.mimeType)
       if (/audio|text|script|document/i.test(type)) continue
-      const kind = /video/i.test(type) || /\.(mp4|webm|mov)(\?|$)/i.test(url) ? 'video' : 'image'
+      const kind = /video/i.test(type) || mediaKindFromUrl(url) === 'video' ? 'video' : 'image'
       const localUrl = [preview.nomiUrl, row.thumbnailUrl, row.localUrl, url].map(safeMediaUrl).find(item => item?.startsWith('nomi-local:'))
       const poster = safeMediaUrl(row.thumbnailUrl ?? rec(row.poster).url ?? rec(row.poster).nomiUrl ?? row.poster)
       outputs.set(url, { kind, url, localUrl, poster })

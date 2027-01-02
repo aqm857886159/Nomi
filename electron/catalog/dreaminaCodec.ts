@@ -11,6 +11,7 @@
 //  ② 结果媒体藏在不固定的嵌套层级里（video_url / download_url / results[].* …）→ 递归宽容收集，
 //     对层级不敏感 = 抗上游结构变动。
 
+import { mediaKindFromUrl } from "../assets/mediaTypes";
 import { redactNetworkMessage } from "../networkErrorDetails";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import type { ProcessOperationStage } from "./types";
@@ -44,7 +45,6 @@ export type DreaminaNormalized = {
   raw: unknown;
 };
 
-const MEDIA_EXT = /\.(png|jpe?g|webp|gif|bmp|mp4|webm|mov|m4v|avi|mkv)(\?|#|$)/i;
 const SCORE_KEYS = ["submit_id", "gen_status", "result_json", "images", "videos", "data", "total_credit"];
 const SUBMIT_ID_KEYS = new Set(["submit_id", "submitid", "task_id", "taskid"]);
 const MEDIA_CONTAINER_KEYS = [
@@ -251,7 +251,8 @@ export function collectDreaminaMedia(raw: unknown): { remoteUrls: string[]; loca
       return;
     }
     // 本地绝对路径（unix / windows 盘符）或带媒体后缀的相对路径 → 本地文件
-    const looksLocal = t.startsWith("/") || /^[A-Za-z]:[\\/]/.test(t) || MEDIA_EXT.test(t);
+    const mediaKind = mediaKindFromUrl(t);
+    const looksLocal = t.startsWith("/") || /^[A-Za-z]:[\\/]/.test(t) || mediaKind === "image" || mediaKind === "video";
     if (looksLocal && !/^[a-z]+:\/\//i.test(t)) {
       if (!local.includes(t)) local.push(t);
     }

@@ -5,6 +5,13 @@ import type { BrowserAssetCanvasImportItem } from '../overlay/globalAssetPopover
 import type { NomiBrowserAsset } from '../assets/browserAssetData'
 import type { BrowserPromptExtractionMode } from '../prompt/browserPromptExtraction'
 import { captureError as browserCaptureError, captureErrorCode } from '../../../../electron/shared/contracts/browserCaptureError'
+import {
+  contentTypeFromExtension,
+  mediaKindFromAssetData,
+  mediaKindFromContentType,
+  mediaKindFromExtension,
+  mediaKindFromUrl,
+} from '../../../../electron/shared/contracts/mediaImportPolicy'
 import type {
   AssetPopoverDockMode,
   BrowserAssetPromptCaptureRequest,
@@ -69,25 +76,12 @@ export function rectsIntersect(left: DOMRect, right: DOMRect): boolean {
 
 /** 托盘=图/视频捕捞收件箱：本地拖入只认媒体文件，其余（文本等）走素材库上传。 */
 export function assetTypeFromFile(file: File): NomiBrowserAsset['type'] | null {
-  if (file.type.startsWith('image/')) return 'image'
-  if (file.type.startsWith('video/')) return 'video'
-  const name = file.name.toLowerCase()
-  if (/\.(png|jpe?g|webp|gif|avif)$/.test(name)) return 'image'
-  if (/\.(mp4|webm|mov|m4v)$/.test(name)) return 'video'
-  return null
+  const kind = mediaKindFromContentType(file.type) ?? mediaKindFromExtension(file.name)
+  return kind === 'image' || kind === 'video' ? kind : null
 }
 
 export function contentTypeFromFile(file: File): string {
-  if (file.type) return file.type
-  const name = file.name.toLowerCase()
-  if (name.endsWith('.png')) return 'image/png'
-  if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg'
-  if (name.endsWith('.webp')) return 'image/webp'
-  if (name.endsWith('.gif')) return 'image/gif'
-  if (name.endsWith('.mp4')) return 'video/mp4'
-  if (name.endsWith('.webm')) return 'video/webm'
-  if (name.endsWith('.mov')) return 'video/quicktime'
-  return 'application/octet-stream'
+  return file.type || contentTypeFromExtension(file.name) || 'application/octet-stream'
 }
 
 function parseAssetTime(value?: string): number {
@@ -150,15 +144,8 @@ export function browserAssetImportErrorMessage(reason: string, url: string): str
 }
 
 function assetTypeFromDesktopAsset(asset: DesktopAssetDto): NomiBrowserAsset['type'] | null {
-  const mediaType = typeof asset.data.mediaType === 'string' ? asset.data.mediaType.toLowerCase() : ''
-  if (mediaType === 'image') return 'image'
-  if (mediaType === 'video') return 'video'
-  const contentType = typeof asset.data.contentType === 'string' ? asset.data.contentType.toLowerCase() : ''
-  if (contentType.startsWith('image/')) return 'image'
-  if (contentType.startsWith('video/')) return 'video'
-  if (/\.(mp4|webm|mov|m4v)$/i.test(asset.name)) return 'video'
-  if (/\.(png|jpe?g|webp|gif|avif)$/i.test(asset.name)) return 'image'
-  return null
+  const kind = mediaKindFromAssetData(asset.name, asset.data)
+  return kind === 'image' || kind === 'video' ? kind : null
 }
 
 // 素材卡副标题（曾是三处 mapper 的共享单源；mapper 收敛成一份后回归本文件私有）。
@@ -282,7 +269,7 @@ function mediaUrlFromHtml(html: string): { url: string; title?: string; mediaTyp
 }
 
 function mediaTypeFromRemoteUrl(url: string): 'image' | 'video' {
-  return /\.(?:mp4|m4v|mov|webm|ogv|ogg|avi)(?:[?#]|$)/i.test(url) ? 'video' : 'image'
+  return mediaKindFromUrl(url) === 'video' ? 'video' : 'image'
 }
 
 export function fileNameFromRemoteAssetUrl(url: string): string {

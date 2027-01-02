@@ -1,4 +1,5 @@
 import { isCanvasResult } from '../../../../electron/shared/agentContextSnapshot'
+import { mediaKindFromAssetData } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { listNodeResultVersions } from '../../generationCanvas/model/nodeResultLifecycle'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -45,17 +46,8 @@ function stringArg(input: JsonRecord, field: string): string {
 }
 
 function mediaKind(dto: DesktopAssetDto): MediaKind | null {
-  const data = asRecord(dto.data)
-  const mediaType = typeof data.mediaType === 'string' ? data.mediaType.toLowerCase() : ''
-  if (mediaType === 'image' || mediaType === 'video' || mediaType === 'audio') return mediaType
-  const contentType = typeof data.contentType === 'string' ? data.contentType.toLowerCase() : ''
-  if (contentType.startsWith('image/')) return 'image'
-  if (contentType.startsWith('video/')) return 'video'
-  if (contentType.startsWith('audio/')) return 'audio'
-  if (/\.(png|jpe?g|webp|gif|avif)$/i.test(dto.name)) return 'image'
-  if (/\.(mp4|webm|mov|m4v)$/i.test(dto.name)) return 'video'
-  if (/\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(dto.name)) return 'audio'
-  return null
+  const kind = mediaKindFromAssetData(dto.name, asRecord(dto.data))
+  return kind === 'image' || kind === 'video' || kind === 'audio' ? kind : null
 }
 
 function toProjectMediaAsset(dto: DesktopAssetDto, projectId: string): ProjectMediaAsset | null {

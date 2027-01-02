@@ -6,7 +6,7 @@
  */
 import type { GenerationCallCatalog, GenerationCatalogSource } from "./liveGenerationRuntime";
 import type { CatalogOwned } from "./generationPlanningDependencies";
-import type { GenerationPlanningCallDependencies, GenerationPlanningHandlerDependencies } from "./mcpGenerationTools";
+import type { AsyncResolveAssetReferenceIdentity, GenerationPlanningCallDependencies, GenerationPlanningHandlerDependencies } from "./mcpGenerationTools";
 import { deriveShotPrice, type PricingResolver } from "../shared/contracts/shotPricingRule";
 
 const CATALOG_OWNED: readonly string[] = ["registry", "providerReadiness", "videoModelCandidates", "defaultModelForTaskKind", "resolveModelPricing"] satisfies readonly CatalogOwned[];
@@ -34,7 +34,9 @@ export function fixedCatalogCall(
   return { openCall: () => call };
 }
 
-type FixedPlanningDependencies = Omit<GenerationPlanningCallDependencies, "resolveShotPrice"> & Pick<GenerationCallCatalog, "resolveModelPricing">;
+type FixedPlanningDependencies = Omit<GenerationPlanningCallDependencies, "resolveShotPrice" | "resolveAssetReferenceIdentity">
+  & { resolveAssetReferenceIdentity?: AsyncResolveAssetReferenceIdentity }
+  & Pick<GenerationCallCatalog, "resolveModelPricing">;
 
 /** 静态目录依赖 → 装配规划逻辑要的形状。访问器原样搬（不提前求值）。 */
 export function withFixedCatalog(deps: FixedPlanningDependencies): GenerationPlanningHandlerDependencies {

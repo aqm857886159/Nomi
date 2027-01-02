@@ -23,7 +23,7 @@ export interface LaneIpcDependencies {
   updateModel?(event: IpcMainInvokeEvent, model: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   configure(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   receipt(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Omit<Extract<LaneDesktopResult, { ok: true }>, 'ok'>
-  restoreInput(workspace: LaneWorkspaceHandle, input: readonly import('../shared/agentLane/laneContracts').LaneDraftInput[]): readonly LaneRestoredDesktopInput[]
+  restoreInput(workspace: LaneWorkspaceHandle, input: readonly import('../shared/agentLane/laneContracts').LaneDraftInput[]): readonly LaneRestoredDesktopInput[] | Promise<readonly LaneRestoredDesktopInput[]>
   singleShot(event: IpcMainInvokeEvent, request: unknown, signal: AbortSignal): Promise<LaneWorkspaceProjection['active']>
 }
 
@@ -92,9 +92,9 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
     }
   }
 
-  function desktopOutcome(workspace: LaneWorkspaceHandle, outcome: LaneCommandOutcome): LaneDesktopResult {
+  async function desktopOutcome(workspace: LaneWorkspaceHandle, outcome: LaneCommandOutcome): Promise<LaneDesktopResult> {
     return { ok: true, ...outcome,
-      ...(outcome.restoredInput ? { restoredInput: dependencies.restoreInput(workspace, outcome.restoredInput) } : {}),
+      ...(outcome.restoredInput ? { restoredInput: await dependencies.restoreInput(workspace, outcome.restoredInput) } : {}),
     }
   }
 
@@ -120,13 +120,13 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
   }
 
   /** 上次留下的话交给界面。排着的那几句和主动切对话退回来的话走同一条附件认领。读坏了不拖累打开项目。 */
-  function unsentFor(workspace: LaneWorkspaceHandle): LaneUnsentOpen | undefined {
+  async function unsentFor(workspace: LaneWorkspaceHandle): Promise<LaneUnsentOpen | undefined> {
     try {
       const stored = workspace.loadUnsent?.()
       if (!stored) return undefined
       return { here: stored.here, composer: stored.composer, drafts: stored.drafts,
-        returned: stored.returned.map(({ conversation, ...queued }) => (
-          { conversation, input: dependencies.restoreInput(workspace, [queued])[0]! })) }
+        returned: await Promise.all(stored.returned.map(async ({ conversation, ...queued }) => (
+          { conversation, input: (await dependencies.restoreInput(workspace, [queued]))[0]! }))) }
     } catch (error) {
       logError('agent', 'lane-unsent-load-failed', error)
       return undefined
@@ -176,7 +176,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           if (disposed || event.sender.isDestroyed()) { await workspace.close(); return }
           // 回传本次打开读到的设置，不能拿自动续跑时临时收紧的权限覆盖它。
           approvalPolicy = workspace.initialApprovalPolicy
-          unsent = unsentFor(workspace)
+          unsent = await unsentFor(workspace)
           const target = event.sender
           const push = (projection: LaneWorkspaceProjection) => {
             if (active?.workspaceId !== workspaceId) return
