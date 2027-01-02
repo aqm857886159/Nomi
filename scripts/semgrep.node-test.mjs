@@ -145,6 +145,9 @@ test('cleanGitEnv 与 semgrepEnv 清掉推送钩子带来的 GIT_DIR / GIT_WORK_
   }
 })
 
+/** git 在 Windows 上也用正斜杠列工作树。 */
+const worktreeListed = (git, dir) => git('worktree', 'list', '--porcelain').includes(dir.replaceAll('\\', '/'))
+
 function initMiniRepo({ withRule = true } = {}) {
   const home = makeTempDir('nomi-semgrep-test-')
   const fakeHome = path.join(home, 'home')
@@ -160,6 +163,8 @@ function initMiniRepo({ withRule = true } = {}) {
   git('init', '-q', '-b', 'main')
   git('config', 'user.name', 't')
   git('config', 'user.email', 't@example.com')
+  // Windows 的 git 默认签出成 CRLF，固定住才能逐字比内容。
+  git('config', 'core.autocrlf', 'false')
   if (withRule) {
     write('.semgrep/no-eval.yaml', [
       'rules:',
@@ -212,8 +217,7 @@ test('withIsolatedWorktree：总是在独立临时树里跑、只覆盖受检目
   )
 
   assert.equal(fs.existsSync(seenWorktree), false, '临时 worktree 目录必须被移除')
-  const worktrees = git('worktree', 'list', '--porcelain')
-  assert.equal(worktrees.includes(seenWorktree), false, 'git worktree list 里不应残留临时树')
+  assert.equal(worktreeListed(git, seenWorktree), false, 'git worktree list 里不应残留临时树')
   // 还原源工作树只依赖测试结束自动清理，不影响断言
   assert.equal(typeof overlayWorkingTree, 'function')
 })
@@ -239,6 +243,7 @@ test('进程中途收到 SIGTERM 被打断时，临时 worktree 也会被收掉'
   const script = [
     `import fs from 'node:fs'`,
     `import { withIsolatedWorktree } from ${JSON.stringify(semgrepUrl)}`,
+    `process.on('message', () => process.emit('SIGTERM', 'SIGTERM'))`,
     `await withIsolatedWorktree(${JSON.stringify(repo)}, async (wt) => {`,
     `  fs.writeFileSync(${JSON.stringify(marker)}, wt)`,
     `  await new Promise((resolve) => { setInterval(() => {}, 1000); void resolve })`,
@@ -247,7 +252,7 @@ test('进程中途收到 SIGTERM 被打断时，临时 worktree 也会被收掉'
   const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
     cwd: repo,
     env: cleanGitEnv(process.env),
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   })
   const deadline = Date.now() + 10_000
   while (!fs.existsSync(marker) && Date.now() < deadline) {
@@ -256,11 +261,13 @@ test('进程中途收到 SIGTERM 被打断时，临时 worktree 也会被收掉'
   assert.ok(fs.existsSync(marker), '子进程未进入 withIsolatedWorktree')
   const wtDir = fs.readFileSync(marker, 'utf8').trim()
   assert.ok(fs.existsSync(wtDir), '临时树应已建出')
-  process.kill(child.pid, 'SIGTERM')
+  // Windows 没有 SIGTERM，process.kill 是强杀，收尾代码轮不到跑：那边让子进程自己触发同一个收尾。
+  if (process.platform === 'win32') child.send('stop')
+  else process.kill(child.pid, 'SIGTERM')
   const exitCode = await new Promise((resolve) => child.on('close', (code) => resolve(code)))
   assert.equal(exitCode, 143)
   assert.equal(fs.existsSync(wtDir), false, 'SIGTERM 后临时树目录必须已删除')
-  assert.equal(git('worktree', 'list', '--porcelain').includes(wtDir), false, 'SIGTERM 后 git worktree list 不应残留')
+  assert.equal(worktreeListed(git, wtDir), false, 'SIGTERM 后 git worktree list 不应残留')
 })
 
 const realSemgrepBin = resolveSemgrepBin()
