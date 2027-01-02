@@ -3,12 +3,13 @@
 //   pnpm run semgrep           全仓扫描 src / electron / scripts，按规则数数（--list 同时列出文件:行）
 //   pnpm run semgrep -- --test 跑 .semgrep/ 全部规则的 ruleid / ok 单测
 //   pnpm run check:semgrep     先跑规则自测，再用 --baseline-commit <合并基点> 只拦本次新增的命中
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { baseRevision } from './lib/baseRevision.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PINNED_SEMGREP_VERSION = '1.190.0'
@@ -108,10 +109,9 @@ export function filterScannableCodeFiles(files, targets = SCAN_TARGETS) {
 }
 
 export function changedScannableFiles(cwd, base, targets = SCAN_TARGETS) {
-  const opts = { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
-  const diffOut = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', '--diff-filter=ACMRTUXB', base, '--', ...targets], opts)
-  const untrackedOut = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '--', ...targets], opts)
-  return filterScannableCodeFiles([...diffOut.split('\n'), ...untrackedOut.split('\n')], targets)
+  const diffFiles = gitPaths(['diff', '--name-only', '--diff-filter=ACMRTUXB', base, '--', ...targets], { cwd })
+  const untrackedFiles = gitPaths(['ls-files', '--others', '--exclude-standard', '--', ...targets], { cwd })
+  return filterScannableCodeFiles([...diffFiles, ...untrackedFiles], targets)
 }
 
 export function checkFullScanCoverage(scannedCount) {
