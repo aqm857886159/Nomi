@@ -30,17 +30,21 @@ export function planQuotes(plan: Pick<GenerationScopePlan, 'waves' | 'edgesUsed'
   })
 }
 
-/** 只抹三样：节点号（没落画布时是方案里的号）；上传名单（从别处算出来的，参考图是本机的还是网上的会让它长短不同）；模型的显示名（给人看的，方案写回画布时可能只剩型号）。 */
-function comparable({ request }: VendorPriceRequest): VendorPriceRequest['request'] {
-  const { nodeId: _nodeId, activeAssetUrls: _activeAssetUrls, modelLabel: _modelLabel, ...extras } = request.extras ?? {}
-  return { ...request, extras }
+/** 只抹不影响模型请求的落位信息（节点号、文稿号、物化操作号和客户号）、本地缓存旗标（forceRerun，见 provenance.ts），以及派生上传名单、模型显示名。方案、镜头、画面、生产身份和发给模型的参数仍参与比较。 */
+function comparable(candidate: VendorPriceRequest | null | undefined) {
+  if (!candidate) return null
+  const { vendorKey, request } = candidate
+  const {
+    nodeId: _nodeId, creationDocumentId: _creationDocumentId,
+    materializationOperationId: _materializationOperationId, materializationClientId: _materializationClientId,
+    activeAssetUrls: _activeAssetUrls, modelLabel: _modelLabel, forceRerun: _forceRerun, ...extras
+  } = request.extras ?? {}
+  return { ...request, extras, vendorKey }
 }
 
 /** 现在要发的，还是不是他在卡上看过价的那一份。提示词不在问价单里：只改了词不重问，照新词发。 */
 export function stillAsShown(shown: PriceCandidate | undefined, now: PriceCandidate): boolean {
-  if (!shown) return false
-  if (!shown.request || !now.request) return shown.request === now.request
-  return shown.request.vendorKey === now.request.vendorKey && sameApprovableRequest(comparable(shown.request), comparable(now.request))
+  return sameApprovableRequest(comparable(shown?.request), comparable(now.request))
 }
 
 /** 卡上那一份里还没出的图，现在有了着落（出好了的地址，或者换成了画布上的节点号）：填进去再比。 */

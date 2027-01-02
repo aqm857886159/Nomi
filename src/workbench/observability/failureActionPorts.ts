@@ -31,11 +31,9 @@ export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof 
   'edit-references': IconPhoto,
 }
 
-const modelPickerSelector = () => `[aria-label="${i18n.t('generationCommon.parameters.model')}"]`
-
-/** 这个范围里那颗模型下拉（节点卡、镜头行、参考卡的底栏是同一个 InlineParameterBar，读同一个无障碍名）。 */
-function modelPickerIn(scope: ParentNode | null | undefined): HTMLElement | null {
-  return scope?.querySelector<HTMLElement>(modelPickerSelector()) ?? null
+/** 这个范围里那颗模型下拉（节点卡、镜头行、参考卡的底栏是同一个 InlineParameterBar，读同一个无障碍名；画面那一格有自己的名字，由它递进来）。 */
+function modelPickerIn(scope: ParentNode | null | undefined, ariaLabel?: string): HTMLElement | null {
+  return scope?.querySelector<HTMLElement>(`[aria-label="${ariaLabel ?? i18n.t('generationCommon.parameters.model')}"]`) ?? null
 }
 
 /**
@@ -49,8 +47,8 @@ function pressTrigger(trigger: HTMLElement): void {
 }
 
 /** 「换个模型」：打开这个范围里的模型下拉。 */
-export function openModelPickerIn(scope: ParentNode | null | undefined): boolean {
-  const trigger = modelPickerIn(scope)
+export function openModelPickerIn(scope: ParentNode | null | undefined, ariaLabel?: string): boolean {
+  const trigger = modelPickerIn(scope, ariaLabel)
   if (!trigger) return false
   if (trigger.getAttribute('aria-expanded') !== 'true') pressTrigger(trigger)
   return true

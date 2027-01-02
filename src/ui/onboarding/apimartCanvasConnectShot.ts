@@ -1,10 +1,9 @@
 import { APIMART_CONNECT_VENDOR_KEY } from './apimartConnectRoute'
 import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
-import { isCredentialReason } from '../../../electron/shared/modelAvailability'
 import { projectChannelFacts } from '../../../electron/shared/modelArchetypes'
-import { getCatalogStoreState, optionsFromRows, type RendererCatalogSnapshot } from '../../config/modelCatalogCache'
-import { peekVendorPreferenceOrder } from '../../workbench/common/useVendorPreference'
-import { requiredModeForGenerationNode } from '../../workbench/generationCanvas/adapters/modelOptionsAdapter'
+import { getCatalogStoreState, type RendererCatalogSnapshot } from '../../config/modelCatalogCache'
+import { toCatalogModelOptions } from '../../config/modelOptionMappers'
+import { recommendationTaskForNode } from '../../workbench/generationCanvas/nodes/defaultNodeModelSelection'
 import { readCandidateNodeIdentity } from '../../workbench/generationCanvas/agent/candidateNodeMeta'
 import type { GenerationCanvasNode } from '../../workbench/generationCanvas/model/generationCanvasTypes'
 import { generationModelDefaultsLoaded } from '../../workbench/generationCanvas/model/generationModelDefaults'
@@ -19,26 +18,27 @@ import { isLiveGenerationStatus } from '../../workbench/generationCanvas/store/r
 
 export type CanvasConnectShot = Readonly<{ kind: 'image' | 'video'; prompt: string; seconds?: number; price: PriceCandidate; defaultModel?: true }>
 
-type ConnectCatalog = Pick<RendererCatalogSnapshot, 'vendors' | 'models'>
+type ConnectCatalog = Pick<RendererCatalogSnapshot, 'models' | 'connectionPreview'>
 
 function liveConnectCatalog(): ConnectCatalog | undefined {
   const catalog = getCatalogStoreState()
   return catalog.status === 'ready' && catalog.data.fullModelsLoaded ? catalog.data : undefined
 }
 
-/** 用连接主账号后的候选清单预演首选模型，只解除这家目录行的凭据障碍。 */
+/** 主进程已投影连接后的首选模型；这里仅为原卡副本读取其参数。 */
 function modelMetaAfterConnect(node: GenerationCanvasNode, graph: ComposerGraph, kind: CanvasConnectShot['kind'], catalog?: ConnectCatalog) {
   const { modelKey, vendorKey } = nodeSelectedModelAddress(node.meta)
   if (!catalog || !generationModelDefaultsLoaded() || modelKey || (vendorKey && vendorKey !== APIMART_CONNECT_VENDOR_KEY)
     || readCandidateNodeIdentity(node.meta ?? {})?.modelKey || isLiveGenerationStatus(node.status)) return
-  const rows = catalog.models.filter(row => row.kind === kind).map(row => (
-    row.vendorKey === APIMART_CONNECT_VENDOR_KEY && !row.availability.usable && isCredentialReason(row.availability.reason)
-      ? { ...row, availability: { usable: true as const } }
-      : row
-  ))
-  const options = optionsFromRows(rows, catalog.vendors, requiredModeForGenerationNode(node, graph))
+  const recommendations = catalog.connectionPreview?.vendorKey === APIMART_CONNECT_VENDOR_KEY
+    ? catalog.connectionPreview.recommendations : null
+  const task = recommendationTaskForNode(node, graph)
+  const choices = task ? recommendations?.[task] : undefined
+  const addresses = choices ? [...(choices.saved ? [choices.saved] : []), ...choices.short, ...choices.long] : []
+  const options = toCatalogModelOptions(catalog.models.filter(row => row.kind === kind && addresses.some(address =>
+    row.vendorKey === address.vendorKey && row.modelKey === address.modelKey)))
   return initialNodeModelMeta(node, graph, options, {
-    isImageLike: kind === 'image', isVideoLike: kind === 'video', orderedVendorKeys: peekVendorPreferenceOrder(),
+    isImageLike: kind === 'image', isVideoLike: kind === 'video', recommendations,
   })
 }
 

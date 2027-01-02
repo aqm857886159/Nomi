@@ -7066,6 +7066,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/labCatalog.ts",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/labLocaleGate.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7798,6 +7802,78 @@
       "reason": "画布节点顶上的状态小条（从拆层状态抽出，与尾帧状态共用同一份），画布节点领域。"
     },
     {
+      "path": "electron/catalog/catalogSnapshotPublication.ts",
+      "reason": "多供应商模型目录：目录、默认模型或哪家不通一变，就发一版新的目录加推荐给界面，版本号只在这里加。广播本身走现成的 catalogBroadcast。"
+    },
+    {
+      "path": "electron/catalog/generationRecommendationHealthIpc.ts",
+      "reason": "多供应商模型目录：界面记着哪一家哪个型号最近出过错，报给主进程算推荐时避开；旧记录里没分开写的键按真目录认，认不准就不算。"
+    },
+    {
+      "path": "electron/catalog/generationRecommendationPolicy.ts",
+      "reason": "主进程给推荐规则补它读不到的一格：放大、拆图层的请求模板接没接上（Nomi 的供应商面）。"
+    },
+    {
+      "path": "electron/catalog/generationRecommendations.ts",
+      "reason": "把目录行、用户默认和供应商顺序喂给推荐规则，按任务各出一份名单：Nomi 的供应商面。"
+    },
+    {
+      "path": "electron/shared/generationRecommendationRules.ts",
+      "reason": "推荐哪个模型的唯一规则（Nomi 策展的梯队、用户存的默认、新装的人停在哪一格、哪家不通就往后排），画布、分镜、助手、拆片、样张页都读这一份。"
+    },
+    {
+      "path": "electron/shared/contracts/generationRecommendationContract.ts",
+      "reason": "推荐名单跨主进程和界面的形状：哪种任务、短镜头长镜头各用谁、是他存的还是推荐的。"
+    },
+    {
+      "path": "electron/shared/contracts/generationRecommendationHealth.ts",
+      "reason": "「哪一家哪个型号最近不通」跨主进程和界面的形状和有效时长。"
+    },
+    {
+      "path": "src/config/modelCatalogSnapshot.ts",
+      "reason": "界面手里那一份模型目录快照长什么样、收到坏的怎么拒，只描述 Nomi 的目录和推荐。"
+    },
+    {
+      "path": "src/devlab/designLab/nodeComposerBar/states/08-voice.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/ModelNotConnectedLine.tsx",
+      "reason": "分镜行里那一句「这一镜用的是 X，现在没接」和「换一家」，按钮用现成的 WorkbenchButton。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/historicalGenerationModel.ts",
+      "reason": "出过图的卡当时用的是哪个型号、哪一家：从成片的出身、生成记录和老字段里读，互相矛盾就说不知道，不猜。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/ParameterRangeInput.tsx",
+      "reason": "参数里那些数（时长、语速、音量）一行：滑杆、输入框、「自动」都是设计系统现成的 DesignSlider、DesignNumberInput、NomiSegmented，这里只有松手才存和模型档案的取值范围。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/VoiceOutputs.tsx",
+      "reason": "语音模型附带产物（字幕、视频）那几行开关，按模型档案声明的参数摆。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/VoicePicker.tsx",
+      "reason": "语音模型的音色菜单和自有音色号输入，选项来自模型档案。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/parameterPresentation.ts",
+      "reason": "模型档案里的一个参数该画成滑杆、分段还是开关、写什么读数：档案是 Nomi 独有的领域数据。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/voiceControlModel.ts",
+      "reason": "模型档案里哪个参数是音色、菜单里每一行写什么。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/voiceOutputModel.ts",
+      "reason": "语音模型的字幕和视频参数怎么归成一行、开一个要不要带上另一个，规则来自模型档案。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/deconstructVisionChoice.ts",
+      "reason": "拆解表看片用哪个模型：表上点名的优先，没点名才带助手的偏好；报价、整表拆、单镜重读共用。"
+    },
+    {
       "path": "electron/shared/referenceFailure.ts",
       "reason": "认不回原件的那张参考图怎么点名、记在哪张卡上：画布参考与花钱语义。"
     },
@@ -7929,6 +8005,7 @@
     }
   ],
   "entries": [
+    {"id": "commit-typed-value-on-leave", "capability": "浮层里手敲的值（时长、层数、自填音色号）离开就交一次，含输入框被整个卸掉；Esc 作罢", "status": "justified", "paths": ["src/workbench/generationCanvas/nodes/controls/useCommitOnLeave.ts"], "alternativesChecked": [{"name": "React Aria 3.54.0 NumberField：提交挂在 onBlur，没有卸载时提交", "source": "https://github.com/adobe/react-spectrum/blob/main/packages/react-aria/src/numberfield/useNumberField.ts"}, {"name": "Base UI 1.10.0 NumberField：边敲边 onValueChange，onValueCommitted 在 blur、滚轮等交互上触发，没有卸载时触发", "source": "https://base-ui.com/react/components/number-field"}, {"name": "Radix Primitives：没有数字输入件", "source": "https://www.radix-ui.com/primitives/docs/overview/introduction"}, {"name": "Mantine NumberInput（现用的外观件）：onChange 逐键触发，没有延后提交", "source": "https://mantine.dev/core/number-input/"}], "whyNotIntegrated": "领域约束：参数面板和浮层在外面一按下就卸掉输入框，下一下点的就是花钱的「生成」，敲的值必须赶在那次点击读值之前写到卡上；一次输入只写一次（一步撤销），超范围落到供应商能收的值。现成件要么只在 blur 提交（卸载时收不到），要么逐键写入。这里只有一个记住没交的字、卸载时补交的小钩子。", "revisitWhen": "现用组件库的输入件自带卸载时提交，或这些参数面板不再在外部按下时卸载时换过去。"},
     {"id": "agent-next-step-card", "capability": "助手输入框上的下一步卡：按这个项目拍到哪一步给一个动作，点了发那句话（带素材和他已打的字）或在本机剪成一条", "status": "justified", "paths": ["src/workbench/ai/v4/useNextStepCard.ts", "src/workbench/ai/v4/useProjectStep.ts"], "alternativesChecked": [{"name": "React useMemo 与 useRef 管派生和重复点击，已直接使用", "source": "https://react.dev/reference/react/useMemo"}, {"name": "发送与挂附件沿用常驻助手现成的 send 和 addAsset，不另起发送通道", "source": "src/workbench/ai/v4/useAgentPanelV4Actions.ts"}, {"name": "排时间轴沿用分镜排片那一套", "source": "src/workbench/timeline/arrangeShots.ts"}], "whyNotIntegrated": "通用库不知道镜头拍到哪、哪几镜还没上时间轴、这一步该配哪句话；这里只做这层领域接线。", "revisitWhen": "助手框架自带按项目状态给建议动作的接口时换过去。"},
     {
       "id": "adapter-publication-mode-retry",
@@ -11398,6 +11475,66 @@
       ],
       "whyNotIntegrated": "领域约束：创作者的素材文件不能被盖，半个文件不能冒充素材。",
       "revisitWhen": "Node 提供不覆盖的改名时。"
+    },
+    {
+      "id": "model-channel-label",
+      "capability": "模型名、哪一家、同名两行怎么加后缀区分：菜单、行上、确认卡、报价旁用同一份写法。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/modelChannelLabel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "本仓模型菜单原来自带的供应商短名表和拼法，只有菜单用得上，确认卡和行上各拼各的；这次搬出来合成一份，原处删掉",
+          "source": "src/workbench/common/useDedupedModelSelect.ts"
+        },
+        {
+          "name": "LiteLLM 的模型名约定「供应商/型号」：给程序认的键，不管同一型号几家都接时界面上怎么写、也没有中文名",
+          "source": "https://docs.litellm.ai/docs/providers"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：名字和哪一家来自 Nomi 的模型目录和用户自己起的连接名，他点头时看见的那一行必须和真发出去的是同一家。",
+      "revisitWhen": "目录行直接带好显示用的全名和区分后缀时，删掉这一层。"
+    },
+    {
+      "id": "storyboard-model-availability-hook",
+      "capability": "分镜行和首帧那一格：记着的模型现在能不能用、哪一家没接、为什么不能点生成。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/shotRow/useStoryboardModelAvailability.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "画布节点现成的 useSavedModelChip（认出已下线、停用、没接），这里直接用它，只多答「是哪一家没接」和「能不能点生成」",
+          "source": "src/workbench/common/useDedupedModelSelect.ts"
+        },
+        {
+          "name": "按型号和供应商找目录行的 effectiveStoryboardModelOption，也直接用",
+          "source": "src/workbench/creation/storyboard/shotRow/shotRowModel.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：镜头行、首帧、生成按钮和快捷键对「这一镜用的那家还接着没有」必须是同一个答案，否则会换一家替他花钱。hook 里没有计时器、缓存或队列。",
+      "revisitWhen": "画布节点和分镜行共用同一个模型状态组件时并进去。"
+    },
+    {
+      "id": "voice-preview-playback",
+      "capability": "音色菜单里点一下试听、再点停、同一时间只响一个；没带样音的音色不给试听键。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/controls/voicePreview.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "浏览器自带的 HTMLAudioElement：播放、停、出错都用它，没有自写解码或混音",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/HTMLAudioElement"
+        },
+        {
+          "name": "howler.js：音效合集和跨浏览器兼容用的；「同一时间只响一个、换一个音色先停上一个」仍要自己写，还多一个依赖",
+          "source": "https://github.com/goldfire/howler.js"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：只有随包带了样音的那几个音色才有试听，文件按模型档案里的音色编号对上；其余是界面状态。",
+      "revisitWhen": "应用里别处也要放短音频时，收成一个共用的播放口。"
     },
     {
       "id": "reference-removal-notice",

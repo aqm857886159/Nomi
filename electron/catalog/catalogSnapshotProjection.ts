@@ -9,6 +9,7 @@ import path from "node:path";
 import type { BillingModelKind, HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./types";
 import type { ModelCatalogReadOnlyStatus } from "./catalogFileAccess";
 import type { ModelAvailability } from "../shared/modelAvailability";
+import type { GenerationConnectionPreview, GenerationRecommendationSnapshot } from "../shared/contracts/generationRecommendationContract";
 import type { ModelNameSource } from "../shared/modelArchetypes/modelNameSource";
 import { projectRendererCatalogModel, projectRendererCatalogVendor } from "./catalogModelAvailability";
 
@@ -68,6 +69,8 @@ export type RendererCatalogSnapshotPayload = Readonly<{
   models: readonly RendererCatalogModel[];
   mappings: readonly Mapping[];
   health: RendererCatalogHealth;
+  generationRecommendations: GenerationRecommendationSnapshot;
+  connectionPreview: GenerationConnectionPreview;
 }>;
 
 /** Scrub host home paths, URL basic-auth credentials, and raw tokens from renderer-bound diagnostics. */
@@ -231,6 +234,8 @@ export function buildRendererCatalogSnapshot(input: {
   })[];
   mappings: readonly Mapping[];
   health: unknown;
+  generationRecommendations: GenerationRecommendationSnapshot;
+  connectionPreview: GenerationConnectionPreview;
 }): RendererCatalogSnapshotPayload {
   return {
     revision: input.revision,
@@ -238,5 +243,7 @@ export function buildRendererCatalogSnapshot(input: {
     models: input.models.map(projectRendererCatalogModel),
     mappings: input.mappings.map(projectRendererCatalogMapping),
     health: projectRendererCatalogHealth(input.health),
+    generationRecommendations: input.generationRecommendations,
+    connectionPreview: input.connectionPreview,
   };
 }

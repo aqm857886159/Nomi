@@ -20,7 +20,7 @@
  *
  * 值的**类型**不归这里：`5` 和 `"5"` 是不是同一档，由门口（paramValue.ts 的声明门 + 值门）先规整成一种，这里只判规整后的值。
  */
-import { admitNumber, declaredNumericOptions, isFiniteNumber } from "./paramValue";
+import { admitNumber, declaredNumericOptions, isFiniteNumber, isWholeNumber } from "./paramValue";
 import type { ArchetypeMode, ModelParameterControl } from "./types";
 
 /** 在一组档位里取离 `wanted` 最近的那个（档位非空时才有意义）。 */
@@ -30,6 +30,12 @@ export function nearestNumber(wanted: number, values: readonly number[]): number
     const best = Math.abs(nearest - wanted);
     return distance < best || (distance === best && value < nearest) ? value : nearest;
   }, values[0]!);
+}
+
+/** 整数档等距时取较小值，和离散档一致，避免多算一秒或一张。 */
+export function nearestWhole(value: number): number {
+  const low = Math.floor(value);
+  return value - low > 0.5 ? low + 1 : low;
 }
 
 /** 含自动档或数字串档位的下拉，也要守住数值边界。 */
@@ -52,7 +58,9 @@ export function nearestParameterValue(control: ModelParameterControl, stored: un
     return typeof raw === "string" ? raw : selected;
   }
   if (control.type !== "number" || Object.is(wanted, control.autoValue)) return undefined;
-  return Math.max(control.min ?? -Infinity, Math.min(control.max ?? Infinity, wanted));
+  if (control.min !== undefined && control.max !== undefined && control.min > control.max) return undefined;
+  const next = control.step === 1 ? nearestWhole(wanted) : wanted;
+  return Math.max(control.min ?? -Infinity, Math.min(control.max ?? Infinity, next));
 }
 
 /** 一个参数的合法取值范围：枚举档位（`enum` 非空）或连续区间。 */
@@ -137,11 +145,11 @@ export function modeDurationRange(mode: ArchetypeMode): ParamRange | null {
 }
 
 /**
- * 「自动」档按最长时长估：这组方式里键为 `key` 的数字控件，声明的 `autoValue` 正是 `value`（时长 -1）时，
+ * 「自动」档按最长时长估：这组方式里键为 `key` 的数字控件，声明的 `autoValue` 正是 `value`（时长 -1 或字符串 "auto"）时，
  * 返回它们 `max` 里最大的那个——估价按它给上限「≤」。不是自动档、或没声明 max → undefined。
  */
 export function autoTierCeiling(modes: readonly Pick<ArchetypeMode, "params">[], key: string, value: unknown): number | undefined {
-  const wanted = admitNumber(value);
+  const wanted = value === "auto" ? value : admitNumber(value);
   if (wanted === undefined) return undefined;
   const ceilings = modes.flatMap((mode) => mode.params)
     .filter((control) => control.key === key && control.type === "number" && Object.is(control.autoValue, wanted))
@@ -186,7 +194,7 @@ export function referenceVideoDurationCeiling(
 /** 把想要的数值钳进合法集合：枚举取最近档，区间取四舍五入后 clamp。 */
 export function clampToRange(wanted: number, range: ParamRange): { value: number; changed: boolean } {
   const raw = Number.isFinite(wanted) ? wanted : range.min;
-  const rounded = Math.round(raw);
+  const rounded = nearestWhole(raw);
   const value = range.enum ? nearestNumber(raw, range.enum) : Math.min(range.max, Math.max(range.min, rounded));
   return { value, changed: Math.abs(value - raw) > 1e-9 };
 }
@@ -199,9 +207,9 @@ export function clampToRange(wanted: number, range: ParamRange): { value: number
 export function isParamValueAllowed(control: ModelParameterControl, value: string | number | boolean): boolean {
   if (control.options.length > 0) return control.options.some((option) => Object.is(option.value, value));
   if (control.type === "number") {
-    if (!isFiniteNumber(value)) return false;
-    // 「自动」档的报文值（时长 -1）在 min–max 之外也合法：它就是控件里的一档。
     if (control.autoValue !== undefined && Object.is(value, control.autoValue)) return true;
+    if (!isFiniteNumber(value)) return false;
+    if (control.step === 1 && !isWholeNumber(value)) return false;
     if (control.min !== undefined && value < control.min) return false;
     if (control.max !== undefined && value > control.max) return false;
     return true;

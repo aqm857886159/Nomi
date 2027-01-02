@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { admitAuthoredDurationWithAdjustment, authorInputs } from "./generationAuthoredSettings";
 import { parameterFieldForControl } from "./modelAdmissionSchema";
 import { landedModeParams } from "../shared/canvas/plannedNodeMeta";
-import { paramSeconds } from "../shared/videoCapabilities/paramValue";
+import { durationInSeconds, paramSeconds } from "../shared/videoCapabilities/paramValue";
 import { ContractCompilationError, type PlanCandidate } from "./executionContract";
 
 const candidate = (parameters: Record<string, unknown>): PlanCandidate => ({
@@ -80,6 +80,19 @@ describe("admitAuthoredDuration", () => {
     expect(landed.params.duration).toBe("auto");
     expect(paramSeconds(landed.params)).toBeUndefined();
     expect(admitAuthoredDurationWithAdjustment(candidate({ duration: "4" }), { duration }).candidate.parameters).toEqual({ duration: 4 });
+  });
+
+  it.each(["auto", -1] as const)("范围上的自动时长 %s 从起草到落卡保持原类型，只认本字段的自动档", (auto) => {
+    const control = durationInSeconds(4, 30, 10, auto);
+    const duration = parameterFieldForControl(control);
+    const input = candidate({ duration: auto });
+    const result = admitAuthoredDurationWithAdjustment(input, { duration });
+    expect(result).toEqual({ candidate: input });
+    expect(landedModeParams([control], result.candidate.parameters).params.duration).toBe(auto);
+    const unadvertised = auto === -1 ? "auto" : -1;
+    for (const params of [{ duration: unadvertised }, { durationSeconds: auto }, { duration: auto, durationSeconds: 6 }]) {
+      expect(() => admitAuthoredDurationWithAdjustment(candidate(params), { duration })).toThrow(ContractCompilationError);
+    }
   });
 
   it("自动时长不能借其他键或未知档位，也不能与旧时长键、分镜秒数并存", () => {

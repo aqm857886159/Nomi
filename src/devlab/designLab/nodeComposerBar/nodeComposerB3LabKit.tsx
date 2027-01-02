@@ -96,7 +96,8 @@ const withArchetype = (model: { option: ModelOption; archetype: string }): Model
 /** 取景台目录：每个视频档案一行（51 个，比任何真实用户的目录都满——「最多行 / 最长名 / 最长描述」按档案数据本身来）；two-vendors 再把三个模型挪到另一家。
  *  不 import `electron/catalog`：它一路拉到 `electron` 本体，浏览器里加载不了。 */
 function realVideoCatalog(mode: 'apimart' | 'two-vendors'): ModelOption[] {
-  const rows = MODEL_ARCHETYPES.filter((archetype) => archetype.kind === 'video').map((archetype): ModelOption => ({
+  // 秘塔自己的档案不是 APIMart 的货：硬挂过来会和 APIMart 的 Fast / Mini 变体同名（真目录里没有这种撞名），型号名被迫带代号。
+  const rows = MODEL_ARCHETYPES.filter((archetype) => archetype.kind === 'video' && !archetype.id.endsWith('-metaso')).map((archetype): ModelOption => ({
     value: archetype.id, modelKey: archetype.id, vendor: 'apimart', vendorName: 'APIMart', label: archetype.label, kind: 'video', meta: { archetypeId: archetype.id },
   }))
   const current = MODELS.seedance2Apimart.option

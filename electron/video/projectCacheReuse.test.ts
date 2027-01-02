@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
 
-const mock = vi.hoisted(() => ({ root: "", encodedSeconds: 12, spawns: [] as string[][], fail: false, onSwept: (_: Record<string, string>) => {} }));
+const mock = vi.hoisted(() => ({ root: "", encodedSeconds: 12, spawns: [] as string[][], fail: false, version: "1.0.0", onSwept: (_: Record<string, string>) => {} }));
 vi.mock("../logging/logger", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../logging/logger")>()),
   logInfo: (_scope: string, event: string, fields: Record<string, string>) => {
@@ -40,7 +40,7 @@ vi.mock("../export/mediaProbe", async (importOriginal) => ({
   probeMediaMetadata: async (file: string) => ({ durationSeconds: file.endsWith(".mp3") ? mock.encodedSeconds : 12, hasAudio: true, fps: 25 }),
 }));
 vi.mock("electron", () => ({
-  app: { getPath: () => "/isolated/nomi-app-data", getAppPath: () => process.cwd(), getName: () => "Nomi" },
+  app: { getPath: () => "/isolated/nomi-app-data", getAppPath: () => process.cwd(), getName: () => "Nomi", getVersion: () => mock.version },
 }));
 
 const payload = { videoUrl: "", projectId: "" };
@@ -72,6 +72,7 @@ beforeEach(() => {
   payload.projectId = project.id;
   payload.videoUrl = `nomi-local://asset/${project.id}/assets/clip.mp4`;
   mock.fail = false;
+  mock.version = "1.0.0";
   mock.encodedSeconds = 12;
   fs.mkdirSync(path.join(mock.root, "assets"), { recursive: true });
   fs.writeFileSync(source(), "first cut");
@@ -109,12 +110,18 @@ describe("重开项目用盘上那一份", () => {
     expect(cached("audio-track")).toHaveLength(1);
   });
 
-  it("切镜联系表：重开后只跑检测那一趟，联系表还是那 1 个", async () => {
+  it("切镜：重开后一趟都不跑，切点和联系表都是原来那份；换了版本重数一次", async () => {
     const first = await (await reopened()).detectShotCuts(payload);
+    expect(first.cuts.length).toBeGreaterThan(0);
     const again = await (await reopened()).detectShotCuts(payload);
-    expect(mock.spawns).toHaveLength(1);
-    expect(again.sheetUrl).toBe(first.sheetUrl);
+    expect(mock.spawns).toHaveLength(0);
+    expect(again).toEqual(first);
     expect(cached("shot-cuts")).toHaveLength(1);
+
+    mock.version = "1.0.1";
+    expect((await (await reopened()).detectShotCuts(payload)).cuts).toEqual(first.cuts);
+    expect(mock.spawns).toHaveLength(1);
+    expect(cached("shot-cut-list")).toHaveLength(1);
   });
 
   it("同名素材换了内容：重抽出新画面，旧的那份清掉", async () => {

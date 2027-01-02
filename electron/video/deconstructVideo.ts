@@ -53,7 +53,7 @@ export type DeconstructVideoPayload = {
   projectId: string;
   /** IPC 的请求号：主进程按「发送方:requestId」登记这次拆解，取消口按它撤（缺了主进程直接拒）。 */
   requestId?: string;
-  /** 继续拆时，点击的按钮上那一批的报价。 */
+  /** 他点的那颗按钮上写着的报价：首拆那份估价，或继续拆那一批。 */
   resumeQuoteId?: string;
   /** 切点灵敏度；不传则采用 detectShotCuts 检出的全部切点。 */
   threshold?: number;

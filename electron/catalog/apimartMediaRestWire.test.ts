@@ -627,10 +627,10 @@ describe("APIMart image count on the wire", () => {
       if (max) {
         it(`${mapping.id} exposes the supported range and sends numeric counts`, () => {
           expect(control?.defaultValue).toBe(1);
-          expect(control?.options.map((option) => option.value)).toEqual(Array.from({ length: max }, (_, i) => i + 1));
+          expect(control).toMatchObject({ type: "number", min: 1, max, step: 1, options: [] });
+          for (let count = 1; count <= max; count++) expect(render(count).n).toBe(count);
           expect(render().n).toBe(1);
-          expect(render(2).n).toBe(2);
-          expect(render(max).n).toBe(max);
+          expect(() => render(1.5)).toThrow();
           expect(() => render(max + 1)).toThrow();
         });
       } else {

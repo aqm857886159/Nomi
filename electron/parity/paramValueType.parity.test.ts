@@ -159,12 +159,20 @@ const blockedKey = (row: Row, modeId: string) => `${row.vendor}/${row.modelKey}/
 const REFERENCE_URL = (index: number) => `https://assets.example.com/param-value-type/ref-${index}.png`;
 
 /** 方式必填的参考槽各按下限放上地址（槽 → meta 存储键只问 referenceSlotStorage）：放大、图生视频这类不放就发不出去。 */
-function requiredSlotMeta(mode: ArchetypeMode): Record<string, unknown> {
+function requiredSlotMeta(row: Row, mode: ArchetypeMode): Record<string, unknown> {
   const meta: Record<string, unknown> = {};
+  // 这些方式要求至少一个参考，但各槽的下限是 0；按档案方式明确放一张合法图片。
+  const needsOne = (row.archetype.id.startsWith("agnes-video-2.5") && mode.id !== "text") ||
+    (row.archetype.id === "minimax-h3-metaso" && mode.id === "ref") ||
+    (row.archetype.id === "muse-video-ext" && mode.id === "reference");
   mode.slots.forEach((slot, slotIndex) => {
-    const storage = slot.min > 0 ? referenceSlotStorage(slot) : null;
+    const count = Math.max(slot.min, needsOne && slotIndex === 0 ? 1 : 0);
+    const storage = count > 0 ? referenceSlotStorage(slot) : null;
     if (!storage) return;
-    const urls = Array.from({ length: slot.min }, (_, index) => REFERENCE_URL(slotIndex * 10 + index));
+    const urls = Array.from({ length: count }, (_, index) => {
+      const url = REFERENCE_URL(slotIndex * 10 + index);
+      return slot.kind === "video_ref" || slot.kind === "source_video" ? url.replace(/\.png$/, ".mp4") : url;
+    });
     meta[storage.metaKey] = storage.isArray ? urls : urls[0];
   });
   return meta;
@@ -175,7 +183,7 @@ function canvasNode(row: Row, modeId: string, params: Record<string, unknown>): 
     ...createGenerationNode({ id: "n", kind: row.kind, prompt: PROMPT }),
     meta: {
       modelKey: row.modelKey, modelVendor: row.vendor, vendor: row.vendor,
-      archetype: { id: row.archetype.id, modeId }, ...requiredSlotMeta(modeOf(row, modeId)), ...params,
+      archetype: { id: row.archetype.id, modeId }, ...requiredSlotMeta(row, modeOf(row, modeId)), ...params,
     },
   } as GenerationCanvasNode;
 }
@@ -188,14 +196,30 @@ function shownOnNode(row: Row, node: GenerationCanvasNode, key: string): { value
   const control = controls.find((candidate) => candidate.key === key);
   if (!control) return undefined;
   const shown = parameterChipValue(control, metaOf(node));
-  return parameterChipOptions(control).find((option) => option.value === shown);
+  const options = parameterChipOptions(control);
+  if (options.length > 0) return options.find((option) => option.value === shown);
+  if (isParameterControl(control) && control.type === "number" && typeof control.min === "number" && typeof control.max === "number") {
+    const value = Number(shown);
+    if (shown !== "" && value >= control.min && value <= control.max && (control.step !== 1 || Number.isInteger(value))) {
+      return { value: shown, label: shown };
+    }
+  }
+  return undefined;
+}
+
+/** 独立于展示/准入门，从源档案枚举或整步区间生成供应商原始类型的每一个有效值。 */
+function declaredValues(control: ModelParameterControl): Array<string | number> {
+  if (control.type === "select") return control.options.map((option) => option.value as string | number);
+  const { min, max } = control;
+  if (control.type !== "number" || control.step !== 1 || typeof min !== "number" || typeof max !== "number" || !Number.isInteger(min) || !Number.isInteger(max)) return [];
+  return Array.from({ length: max - min + 1 }, (_, index) => control.wireEncoding === "numeric-string" ? String(min + index) : min + index);
 }
 
 /** 价目：基价 100，每一档按「键:档」加档位那么多（用户在目录里配的就是这种按规格加价）。 */
 function pricingFor(key: string, declared: ModelParameterControl): ModelPricing {
   return {
     cost: 100, enabled: true,
-    specCosts: declared.options.map((option) => ({ specKey: `${key}:${String(option.value)}`, cost: Number(option.value), enabled: true })),
+    specCosts: declaredValues(declared).map((value) => ({ specKey: `${key}:${String(value)}`, cost: Number(value), enabled: true })),
   };
 }
 
@@ -228,8 +252,12 @@ function bodyOf(call: CapturedCall | undefined): Record<string, unknown> {
 
 /** 画布那条：节点 → 请求 → 引擎 A（画布单镜、批量确认、Run 共用的那一处出口）。引擎只看请求：请求一样，报文就一样。 */
 const requestOf = (node: GenerationCanvasNode) => buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
+let sendSequence = 0;
 async function sendNode(node: GenerationCanvasNode): Promise<Sent> {
-  const request = requestOf(node);
+  const request = buildCatalogTaskRequest(node, {
+    references: resolveGenerationReferences(node, { nodes: [node], edges: [] }),
+    idempotencyKey: `param-value-type-${++sendSequence}`,
+  }).request;
   const sent = await driveEngineA(capture, {
     vendorKey: String(metaOf(node).vendor), kind: request.kind, prompt: request.prompt,
     extras: { ...(request.extras as Record<string, unknown>), projectId: PROJECT_ID },
@@ -262,13 +290,23 @@ async function sendExternal(row: Row, modeId: string, parameters: Record<string,
 /** 报文里等于期望值（值和类型都对）的字段。 */
 const fieldsCarrying = (sent: Sent, wire: unknown): string[] => Object.entries(sent.body).filter(([, value]) => Object.is(value, wire)).map(([path]) => path);
 
-// ── 目录里所有「数字档」下拉：按声明的形状认（档位全是数字、或全是规范数字串），不按键名——时长、放大倍数、出图张数、采样率…… ──
+// ── 原有数字下拉，以及这次从枚举迁出的整步区间；范围的供应商原始类型来自 wireEncoding ──
+
+const MIGRATED_DURATION = new Set(["minimax-h3-metaso", "agnes-video-2.5", "agnes-video-2.5-flash", "runway-gen4.5", "runway-gen4-turbo", "kling-3.0", "muse-video-ext"]);
+function migratedRange(row: Row, control: ModelParameterControl): boolean {
+  return control.type === "number" && control.step === 1 && (
+    (control.key === "duration" && MIGRATED_DURATION.has(row.archetype.id)) ||
+    (row.kind === "image" && control.key === "n") ||
+    (row.archetype.id === "flux-3-video" && control.key === "safety_tolerance")
+  );
+}
 
 type NumericControl = { row: Row; mode: ArchetypeMode; control: ModelParameterControl; declared: ModelParameterControl; declaredAs: "string" | "number" };
 const numericControls: NumericControl[] = rows.flatMap((row) => row.archetype.modes.flatMap((mode) => mode.params.flatMap((control): NumericControl[] => {
-  if (control.type !== "select" || control.options.length === 0) return [];
   const declared = rawDeclaration(row, mode.id, control.key);
-  const values = declared?.options.map((option) => option.value) ?? [];
+  if (!declared || (control.type !== "select" && !migratedRange(row, declared))) return [];
+  const values = declaredValues(declared);
+  if (values.length === 0) return [];
   const declaredAs = values.every((value) => typeof value === "number") ? "number"
     : values.every((value) => typeof value === "string" && admitNumber(value) !== undefined) ? "string" : null;
   return declared && declaredAs ? [{ row, mode, control, declared, declaredAs }] : [];
@@ -365,7 +403,7 @@ describe("钉死四例：发出值 = 行上显示 = 约价（协调 2026-11-17 �
   });
 });
 
-describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字或字符串", () => {
+describe("全目录对拍：数字档下拉及迁出的整步区间 × 每一档 × 存成数字或字符串", () => {
   it("覆盖设计卡点名的范围（字符串时长档 ≥ 20、数字时长档 ≥ 27、放大倍数）", () => {
     const count = (as: "string" | "number") => durationControls.filter((entry) => entry.declaredAs === as).length;
     expect(count("string")).toBeGreaterThanOrEqual(20);
@@ -373,13 +411,29 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
     expect(numericControls.some((entry) => entry.control.key === "upscale_factor")).toBe(true);
   });
 
+  it("已迁出的范围覆盖原有供应商和整步区间（含原来混型的 Muse）", () => {
+    const ranges = sendableNumeric.filter((entry) => migratedRange(entry.row, entry.declared));
+    const migrated = new Set(ranges.filter(({ control }) => control.key === "duration").map(({ row }) => row.archetype.id));
+    expect(migrated).toEqual(MIGRATED_DURATION);
+    expect(ranges.some(({ row, control }) => row.archetype.id === "flux-3-video" && control.key === "safety_tolerance")).toBe(true);
+    expect(ranges.filter(({ row, control }) => row.kind === "image" && control.key === "n").length).toBeGreaterThan(10);
+    for (const { row, mode, control, declared } of ranges) {
+      expect(declared, `${row.vendor}/${row.modelKey}/${mode.id}/${control.key}`).toMatchObject({ type: "number", step: 1, options: [] });
+      const values = declaredValues(declared);
+      expect(values.length).toBe(declared.max! - declared.min! + 1);
+      expect(Number(values[0])).toBe(declared.min);
+      expect(Number(values.at(-1))).toBe(declared.max);
+      expect(values.every((value) => typeof value === (declared.wireEncoding === "numeric-string" ? "string" : "number"))).toBe(true);
+    }
+  });
+
   it("两种写法发出同一份报文，报文里是档案原文声明的那个值；节点显示这一档；约价按这一档", async () => {
     const mismatches: unknown[] = [];
     for (const entry of sendableNumeric) {
       const pricing = pricingFor(entry.control.key, entry.declared);
       const wires = new Set<string>();
-      for (const declaredOption of entry.declared.options) {
-        const raw = declaredOption.value as string | number;
+      let sharedWireFields: string[] | undefined;
+      for (const raw of declaredValues(entry.declared)) {
         const value = admitNumber(raw)!;
         const outputs = entry.row.kind === "image" && (OUTPUT_COUNT_KEYS as readonly string[]).includes(entry.control.key) ? value : 1;
         const expectedPrice = (pricing.cost + value) * outputs;
@@ -391,7 +445,9 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
           sends.push(sent);
           const where = { vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, key: entry.control.key, stored };
           if (sent.failure) { mismatches.push({ ...where, failure: sent.failure }); continue; }
-          if (fieldsCarrying(sent, wire).length === 0) mismatches.push({ ...where, wanted: wire, body: sent.body });
+          const fields = fieldsCarrying(sent, wire);
+          if (fields.length === 0) mismatches.push({ ...where, wanted: wire, body: sent.body });
+          sharedWireFields = sharedWireFields === undefined ? fields : sharedWireFields.filter((path) => fields.includes(path));
           const shown = shownOnNode(entry.row, node, entry.control.key);
           if (shown?.value !== String(value)) mismatches.push({ ...where, shown: shown ?? null });
           const priced = priceOnNode(entry.row, node, pricing);
@@ -403,7 +459,10 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
         wires.add(JSON.stringify(sends[0]?.body));
       }
       // 每一档都真的到了线上：换一档，报文就跟着变。
-      if (wires.size !== entry.declared.options.length) mismatches.push({ vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, distinctWires: wires.size });
+      if (wires.size !== declaredValues(entry.declared).length) mismatches.push({ vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, distinctWires: wires.size });
+      if (migratedRange(entry.row, entry.declared) && !sharedWireFields?.length) {
+        mismatches.push({ vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, key: entry.control.key, wireField: "missing" });
+      }
     }
     expect(mismatches).toEqual([]);
   }, 600_000);
@@ -412,7 +471,7 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
     for (const listed of Object.keys(VENDOR_EXIT_STRINGIFIES)) {
       const entry = durationControls.find((candidate) => `${candidate.row.vendor}/${candidate.row.modelKey}` === listed);
       expect(entry, listed).toBeDefined();
-      const raw = entry!.declared.options[0]!.value as number;
+      const raw = declaredValues(entry!.declared)[0] as number;
       const sent = await sendNode(canvasNode(entry!.row, entry!.mode.id, { duration: raw }));
       expect(fieldsCarrying(sent, raw)).toEqual([]);
       expect(fieldsCarrying(sent, String(raw)).length).toBeGreaterThan(0);
@@ -427,6 +486,41 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
     }
   });
 
+  it("外部助手：图片纯文出图张数，所有整步档的两种写法经真实宿主编译送出", async () => {
+    const entries = sendableNumeric.filter(({ row, mode, control }) => row.kind === "image" && mode.slots.length === 0 && control.key === "n" &&
+      bootstrap.providers.some((provider) => provider.providerId === row.vendor));
+    expect(entries.length).toBeGreaterThan(0);
+    const mismatches: unknown[] = [];
+    for (const entry of entries) {
+      for (const raw of declaredValues(entry.declared)) {
+        const value = Number(raw);
+        for (const stored of [value, String(value)]) {
+          const sent = await sendExternal(entry.row, entry.mode.id, { n: stored });
+          if (sent.failure || sent.contractParameters?.n !== value || !fieldsCarrying(sent, raw).length) {
+            mismatches.push({ vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, stored, sent });
+          }
+        }
+      }
+    }
+    expect(mismatches).toEqual([]);
+  });
+
+  it("外部助手：FLUX 3 安全容忍度 0–4 的两种写法都按整数编译并送出", async () => {
+    const entries = sendableNumeric.filter(({ row, mode, control }) => row.archetype.id === "flux-3-video" && mode.slots.length === 0 && control.key === "safety_tolerance");
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      for (const raw of declaredValues(entry.declared)) {
+        const value = Number(raw);
+        for (const stored of [value, String(value)]) {
+          const sent = await sendExternal(entry.row, entry.mode.id, { safety_tolerance: stored });
+          expect(sent.failure).toBeUndefined();
+          expect(sent.contractParameters?.safety_tolerance).toBe(value);
+          expect(sent.body["body.safety_tolerance"]).toBe(value);
+        }
+      }
+    }
+  });
+
   it("外部助手（真宿主编译口）：每个时长档送数字、送规范数字串都过准入，报文是声明写法", async () => {
     const mismatches: unknown[] = [];
     const covered = new Set<string>();
@@ -434,14 +528,17 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
       if (entry.mode.slots.length > 0) continue; // 带素材的方式在外部助手那条要素材库，这里只核纯文字方式的参数
       if (!bootstrap.providers.some((provider) => provider.providerId === entry.row.vendor)) continue;
       covered.add(`${entry.declaredAs}:${entry.row.vendor}/${entry.row.modelKey}`);
-      const raw = (entry.declared.options.find((option) => option.value !== entry.declared.defaultValue) ?? entry.declared.options[0])!.value as string | number;
-      const seconds = admitNumber(raw)!;
-      for (const sentAs of [seconds, String(seconds)]) {
-        const sent = await sendExternal(entry.row, entry.mode.id, { duration: sentAs });
-        const where = { vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, sentAs };
-        if (sent.failure) mismatches.push({ ...where, failure: sent.failure });
-        else if (sent.contractParameters?.duration !== seconds) mismatches.push({ ...where, contract: sent.contractParameters });
-        else if (fieldsCarrying(sent, wireFor(entry, raw)).length === 0) mismatches.push({ ...where, wanted: wireFor(entry, raw), body: sent.body });
+      const values = declaredValues(entry.declared);
+      const nondefault = values.find((value) => value !== entry.declared.defaultValue) ?? values[0]!;
+      for (const raw of entry.declared.type === "number" ? values : [nondefault]) {
+        const seconds = admitNumber(raw)!;
+        for (const sentAs of [seconds, String(seconds)]) {
+          const sent = await sendExternal(entry.row, entry.mode.id, { duration: sentAs });
+          const where = { vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, sentAs };
+          if (sent.failure) mismatches.push({ ...where, failure: sent.failure });
+          else if (sent.contractParameters?.duration !== seconds) mismatches.push({ ...where, contract: sent.contractParameters });
+          else if (fieldsCarrying(sent, wireFor(entry, raw)).length === 0) mismatches.push({ ...where, wanted: wireFor(entry, raw), body: sent.body });
+        }
       }
     }
     expect(mismatches).toEqual([]);
@@ -464,8 +561,10 @@ const planWith = (shot: PlanShot): StoryboardPlan => ({ ...createEmptyStoryboard
 
 /** 分镜行底栏：和画布节点同一套控件，时长来自 durationSec，和别的参数一起交给落画布那个构造器（ShotComposerBar 的 target）。 */
 function rowSurface(row: Row, shot: PlanShot): { controls: DynamicModelControl[]; meta: Record<string, unknown> } {
-  const meta = storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: shot.modelVendor, modeId: shot.modeId, params: { ...(shot.params ?? {}), duration: shot.durationSec } }, entriesFor(row));
-  return { controls: storyboardComposerControls(row.option, meta, "video"), meta };
+  const kind = shot.shotKind === "image" ? "image" : "video";
+  const params = { ...shot.params, ...(kind === "video" ? { duration: shot.durationSec } : {}) };
+  const meta = storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: shot.modelVendor, modeId: shot.modeId, params }, entriesFor(row));
+  return { controls: storyboardComposerControls(row.option, meta, kind), meta };
 }
 function rowHeadlineSeconds(row: Row, shot: PlanShot): string | undefined {
   const { controls, meta } = rowSurface(row, shot);
@@ -476,9 +575,10 @@ function rowHeadlineSeconds(row: Row, shot: PlanShot): string | undefined {
 /** 新建节点那条：create_canvas_nodes 参数 → 落画布同一个构造器 buildPlannedNodeMeta（再补必填槽，分镜参考不在本格）。 */
 function createdNode(row: Row, plan: StoryboardPlan, shot: PlanShot): GenerationCanvasNode {
   const args = storyboardShotToCreateNodesArgs(plan, shot);
-  const planned = (args.nodes as Array<{ kind: string; params?: Record<string, unknown> }>).find((node) => node.kind === "video")!;
+  const kind = shot.shotKind === "image" ? "image" : "video";
+  const planned = (args.nodes as Array<{ kind: string; params?: Record<string, unknown> }>).find((node) => node.kind === kind)!;
   const meta = buildPlannedNodeMeta({ modelKey: row.modelKey, modelVendor: row.vendor, modeId: shot.modeId, params: planned.params ?? {} }, entriesFor(row)) ?? {};
-  return { ...createGenerationNode({ id: "n", kind: "video", prompt: PROMPT }), meta: { ...meta, vendor: row.vendor, ...requiredSlotMeta(modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
+  return { ...createGenerationNode({ id: "n", kind, prompt: PROMPT }), meta: { ...meta, vendor: row.vendor, ...requiredSlotMeta(row, modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
 }
 /**
  * 写回已有节点那条：projectShotOntoNodeByPlanMode。参考图归这一镜的锚点管，投影会按锚点重写参考槽（这里锚点为空就清空），
@@ -487,35 +587,130 @@ function createdNode(row: Row, plan: StoryboardPlan, shot: PlanShot): Generation
 function writtenBackNode(row: Row, plan: StoryboardPlan, shot: PlanShot): GenerationCanvasNode {
   const node = canvasNode(row, shot.modeId!, { modelLabel: row.option.label });
   const projected = projectShotOntoNodeByPlanMode(plan, shot, node, []);
-  return { ...node, ...projected, meta: { ...(projected.meta ?? metaOf(node)), ...requiredSlotMeta(modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
+  return { ...node, ...projected, meta: { ...(projected.meta ?? metaOf(node)), ...requiredSlotMeta(row, modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
 }
 
 describe("分镜行改时长 → 行上显示 → 新建节点 / 写回节点 → 发出（预测一）", () => {
-  it("每个视频时长档：点一个非默认档，行上就是它，两条路发出去都是它（声明写法）", async () => {
+  it("每个原有视频时长下拉点非默认档，整步区间逐秒点选；行上就是它，两条路发出去都是它（声明写法）", async () => {
     const mismatches: unknown[] = [];
     for (const entry of sendableDurations) {
-      const raw = (entry.declared.options.find((option) => option.value !== entry.declared.defaultValue) ?? entry.declared.options[0])!.value as string | number;
-      const seconds = admitNumber(raw)!;
-      const where = { vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, declaredAs: entry.declaredAs, picked: raw };
-      const before = rowShot(entry.row, entry.mode.id, admitNumber(entry.declared.defaultValue) ?? 5);
-      const { controls } = rowSurface(entry.row, before);
-      const control = controls.find((candidate) => candidate.key === "duration");
-      if (!control || !isParameterControl(control)) { mismatches.push({ ...where, control: "missing" }); continue; }
-      const chip = parameterChipOptions(control).find((option) => option.value === String(seconds));
-      if (!chip) { mismatches.push({ ...where, chips: parameterChipOptions(control) }); continue; }
-      const change = storyboardComposerChange(control, chip.value, controls);
-      if (change.kind !== "duration" || change.value !== seconds) { mismatches.push({ ...where, change }); continue; }
-      const shot = rowShot(entry.row, entry.mode.id, change.value);
-      const headline = rowHeadlineSeconds(entry.row, shot);
-      if (!headline || !new RegExp(`^${seconds}(\\D|$)`).test(headline)) mismatches.push({ ...where, headline });
-      const plan = planWith(shot);
-      for (const [path, node] of [["新建节点", createdNode(entry.row, plan, shot)], ["写回节点", writtenBackNode(entry.row, plan, shot)]] as const) {
-        const sent = await sendNode(node);
-        if (sent.failure || fieldsCarrying(sent, wireFor(entry, raw)).length === 0) mismatches.push({ ...where, path, failure: sent.failure, body: sent.body });
+      const values = declaredValues(entry.declared);
+      const nondefault = values.find((value) => value !== entry.declared.defaultValue) ?? values[0]!;
+      for (const raw of entry.declared.type === "number" ? values : [nondefault]) {
+        const seconds = admitNumber(raw)!;
+        const where = { vendor: entry.row.vendor, model: entry.row.modelKey, mode: entry.mode.id, declaredAs: entry.declaredAs, picked: raw };
+        const before = rowShot(entry.row, entry.mode.id, admitNumber(entry.declared.defaultValue) ?? 5);
+        const { controls } = rowSurface(entry.row, before);
+        const control = controls.find((candidate) => candidate.key === "duration");
+        if (!control || !isParameterControl(control)) { mismatches.push({ ...where, control: "missing" }); continue; }
+        const chips = parameterChipOptions(control);
+        const chip = chips.find((option) => option.value === String(seconds));
+        if (!chip && (control.type !== "number" || chips.length !== 0 || typeof control.min !== "number" || typeof control.max !== "number" || seconds < control.min || seconds > control.max)) {
+          mismatches.push({ ...where, chips }); continue;
+        }
+        const change = storyboardComposerChange(control, chip?.value ?? String(seconds), controls);
+        if (change.kind !== "duration" || change.value !== seconds) { mismatches.push({ ...where, change }); continue; }
+        const shot = rowShot(entry.row, entry.mode.id, change.value);
+        const headline = rowHeadlineSeconds(entry.row, shot);
+        if (!headline || !new RegExp(`^${seconds}(\\D|$)`).test(headline)) mismatches.push({ ...where, headline });
+        const plan = planWith(shot);
+        for (const [path, node] of [["新建节点", createdNode(entry.row, plan, shot)], ["写回节点", writtenBackNode(entry.row, plan, shot)]] as const) {
+          const sent = await sendNode(node);
+          if (sent.failure || fieldsCarrying(sent, wireFor(entry, raw)).length === 0) mismatches.push({ ...where, path, failure: sent.failure, body: sent.body });
+        }
       }
     }
     expect(mismatches).toEqual([]);
   }, 300_000);
+});
+
+describe("图片张数与 FLUX 安全容忍度从分镜参数写入", () => {
+  it("迁出的非时长区间，每个整步档都显示并经新建 / 写回路径按原始类型送出", async () => {
+    const entries = sendableNumeric.filter((entry) => migratedRange(entry.row, entry.declared) && entry.control.key !== "duration");
+    const mismatches: unknown[] = [];
+    for (const entry of entries) {
+      const { row, mode, declared, control } = entry;
+      const pricing = pricingFor(control.key, declared);
+      const kind = row.kind === "image" ? "image" : "video";
+      const before = { ...rowShot(row, mode.id, 5), shotKind: kind } as PlanShot;
+      const { controls } = rowSurface(row, before);
+      const displayed = controls.find((candidate) => candidate.key === control.key);
+      expect(displayed && isParameterControl(displayed), blockedKey(row, mode.id)).toBeTruthy();
+      for (const raw of declaredValues(declared)) {
+        const value = Number(raw);
+        const where = { vendor: row.vendor, model: row.modelKey, mode: mode.id, key: control.key, value };
+        const change = storyboardComposerChange(displayed as ModelParameterControl, String(value), controls);
+        expect(change, JSON.stringify(where)).toEqual({ kind: "param", key: control.key, value });
+        const shot = { ...before, params: { [control.key]: value } };
+        const plan = planWith(shot);
+        for (const [path, node] of [["新建节点", createdNode(row, plan, shot)], ["写回节点", writtenBackNode(row, plan, shot)]] as const) {
+          const shown = shownOnNode(row, node, control.key);
+          const price = priceOnNode(row, node, pricing);
+          const sent = await sendNode(node);
+          const expectedPrice = (100 + value) * (kind === "image" ? value : 1);
+          if (shown?.value !== String(value) || price !== expectedPrice || sent.failure || !fieldsCarrying(sent, raw).length) {
+            mismatches.push({ ...where, path, shown, price, expectedPrice, sent });
+          }
+        }
+      }
+    }
+    expect(mismatches).toEqual([]);
+  });
+});
+
+describe("秘塔 H3 2K 时长范围", () => {
+  it("四种方式的合法 4–15 秒，数字或字符串，显示、约价、报文、分镜一致；16 秒禁止发送", async () => {
+    const row = rowOf("metaso", "MiniMax-H3");
+    expect(row.archetype.modes.map((mode) => mode.id)).toEqual(["t2v", "first", "firstlast", "ref"]);
+    const context = { resolution: "2K" };
+    for (const mode of row.archetype.modes) {
+      const declared = rawDeclaration(row, mode.id, "duration")!;
+      const pricing = pricingFor("duration", declared);
+      for (let seconds = 4; seconds <= 15; seconds += 1) {
+        const where = `秘塔 H3/${mode.id}/2K/${seconds}`;
+        for (const stored of [seconds, String(seconds)]) {
+          const node = canvasNode(row, mode.id, { ...context, duration: stored });
+          expect(shownOnNode(row, node, "duration")?.value, where).toBe(String(seconds));
+          expect(priceOnNode(row, node, pricing), where).toBe(100 + seconds);
+          const sent = await sendNode(node);
+          expect(sent.failure, where).toBeUndefined();
+          expect(sent.body, where).toMatchObject({ "body.resolution": "2K", "body.duration": seconds });
+          if (mode.id === "t2v") {
+            const external = await sendExternal(row, mode.id, { ...context, duration: stored });
+            expect(external.failure, where).toBeUndefined();
+            expect(external.contractParameters?.duration, where).toBe(seconds);
+            expect(external.body, where).toMatchObject({ "body.resolution": "2K", "body.duration": seconds });
+          }
+        }
+        const before = rowShot(row, mode.id, 4, context);
+        const { controls } = rowSurface(row, before);
+        const duration = controls.find((control) => control.key === "duration");
+        expect(duration, where).toMatchObject({ min: 4, max: 15, step: 1 });
+        expect(duration && isParameterControl(duration) && storyboardComposerChange(duration, String(seconds), controls), where)
+          .toEqual({ kind: "duration", value: seconds });
+        const shot = rowShot(row, mode.id, seconds, context);
+        expect(rowHeadlineSeconds(row, shot), where).toMatch(new RegExp(`^${seconds}(\\D|$)`));
+        const plan = planWith(shot);
+        for (const node of [createdNode(row, plan, shot), writtenBackNode(row, plan, shot)]) {
+          expect(priceOnNode(row, node, pricing), where).toBe(100 + seconds);
+          const sent = await sendNode(node);
+          expect(sent.failure, where).toBeUndefined();
+          expect(sent.body, where).toMatchObject({ "body.resolution": "2K", "body.duration": seconds });
+        }
+      }
+      for (const stored of [16, "16"]) {
+        const node = canvasNode(row, mode.id, { ...context, duration: stored });
+        capture.reset();
+        await expect(sendNode(node), mode.id).rejects.toThrow(/16.*15/);
+        expect(capture.calls, mode.id).toHaveLength(0);
+        if (mode.id === "t2v") {
+          const external = await sendExternal(row, mode.id, { ...context, duration: stored });
+          expect(external.failure, mode.id).toBeDefined();
+          expect(capture.calls, mode.id).toHaveLength(0);
+        }
+      }
+    }
+  });
 });
 
 // 换了模型，旧模型留下的秒数新模型收不下：行上一处写 5，新建的节点按默认 8 发，写回的节点存着 5、照样发 8。
@@ -561,7 +756,7 @@ describe("行上的秒数新模型收不下：行上写的 = 节点存的 = 约�
     for (const [path, { node, request }] of [["新建节点", created(row, shot)], ["写回节点", { node: back, request: plainRequestOf(back) }]] as const) {
       const stored = admitNumber(metaOf(node).duration);
       if (stored !== seconds) wrong.push(`${where}：${path}存 ${stored}`);
-      if (declared.type === "select") {
+      if (declared.type === "select" || migratedRange(row, declared)) {
         const price = priceOnNode(row, node, pricingFor("duration", declared));
         if (price !== 100 + seconds) wrong.push(`${where}：${path}约价按 ${price === undefined ? "报不出" : price - 100} 秒`);
       }

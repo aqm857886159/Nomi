@@ -21,7 +21,7 @@ import { generationNodeExecutor, type GenerationNodeExecutor } from './generatio
 import { resolveSingleNodeResendPrompt } from './canvasNodeTask'
 import { singleNodeSpendCard } from '../spend/shownQuote'
 import { autoSaveGenerated } from './autoSaveGenerated'
-import { trackActiveCanvasRun } from './nodeSubmitInFlight'
+import { reserveSingleGeneration, trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresGenerationRequote, requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { startWriting } from './textGenerationDocument'
@@ -74,7 +74,7 @@ function countsTowardGenerationBrake(kind: ReturnType<typeof classifyGenerationE
 /** Interactive validation is only for approval; author validation survives project switches. */
 export type GenerationApprovalGuards =
   | { assertCurrent?: never; assertAuthorCurrent?: never }
-  | { assertCurrent: () => Promise<void>; assertAuthorCurrent: (graph: RunGraph, executingNodeId: string) => Promise<void> }
+  | { assertCurrent: (targetIds?: readonly string[]) => Promise<void>; assertAuthorCurrent: (graph: RunGraph, executingNodeId: string) => Promise<void> }
 
 export type GenerationConfirmationGuards = GenerationApprovalGuards & {
   /**
@@ -123,6 +123,10 @@ export type RunGenerationNodeOptions = GenerationRunInputOptions & {
 class QueueGateStoppedError extends Error {}
 
 // target 必填：运行属于哪个项目在提交那一刻就定死。
+function isEditedBeforeDispatch(rawMessage: string): boolean {
+  return !requiresGenerationRequote(rawMessage) && (rawMessage === 'storyboard_content_conflict' || rawMessage === 'generation_input_changed')
+}
+
 export async function runGenerationNode(
   nodeId: string,
   options: RunGenerationNodeOptions,
@@ -324,6 +328,13 @@ export async function runGenerationNode(
       }
       throw error
     }
+    if (isEditedBeforeDispatch(rawMessage)) {
+      // D-0102：点头后、发出前这一镜被用户改过 → 退出本批，收回出价，节点干净回原态（不标错、不留失败记录）。
+      if (options.ledger === 'run') withdrawCanvasShots({ projectId: target.projectId, runRecordIds: [run.id], by: 'stopped' })
+      await own.neverSent()
+      queue.markSettled(batchId, id, 'cancelled', { countsTowardBrake: false })
+      throw error
+    }
     const kind = classifyGenerationError(rawMessage).kind
     if (kind !== 'local-refusal' && isRunTargetLoaded(target)) recordNodeModelFailure(run.attempt)
     // Store the RAW message (describeOpaqueFailure only fills in when there is none): NodeErrorReport
@@ -460,6 +471,10 @@ export async function runGenerationNodesBatch(
           skipped.push({ nodeId, because: confirmation ? 'confirmation-required' : 'already-running' })
           continue
         }
+        if (isEditedBeforeDispatch(normalizedError.message)) {
+          skipped.push({ nodeId, because: 'changed' })
+          continue
+        }
         if (isLocalTaskCancelledError(error)) skipped.push({ nodeId, because: error.textKept ? 'text-kept' : 'stopped' })
         else failures.push({ nodeId, error: normalizedError })
         options.onNodeResult?.({ ok: false, nodeId, error: normalizedError })
@@ -475,7 +490,6 @@ export async function runGenerationNodesBatch(
  * 单节点生成/重试/生成变体的轻确认 + 跑。要花钱的走单镜 Run（这一下点击就是批准，主进程记账）；文本走流式口，本地 ComfyUI 用 Run 保存收据。
  * rerun=true 是「基于此生成变体」：先复制出新节点再跑；普通重新生成走 regenerateNodeInPlace。
  */
-const preparingSingleGeneration = new Map<string, symbol>()
 type SingleNodeRunOptions = {
   /** 任务中心合并卡上已经问过这一笔。 */
   shown?: PriceCandidate
@@ -501,17 +515,9 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
   // 一旦提交，运行归原项目（target），之后切页/切项目都不取消它。
   const project = withProjectAction((issued) => issued)
   if (!project) return 'unavailable'
-  const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
-  if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
   if (isHeldByItsBatch(nodeId, opts)) return 'nothing-to-run'
-  const intent = Symbol()
-  preparingSingleGeneration.set(preparingKey, intent)
-  const ready = (preparing = false) => {
-    if (preparing && preparingSingleGeneration.has(preparingKey) && preparingSingleGeneration.get(preparingKey) !== intent) return false
-    if (preparing) preparingSingleGeneration.set(preparingKey, intent)
-    else if (preparingSingleGeneration.get(preparingKey) === intent) preparingSingleGeneration.delete(preparingKey)
-    return true
-  }
+  const ready = reserveSingleGeneration(project.binding.projectId, nodeId)
+  if (!ready) return 'nothing-to-run'
   let releasePrices: (() => void) | undefined
   let optimisticRunId: string | undefined
   const clearAttempt = async () => {

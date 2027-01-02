@@ -69,7 +69,8 @@ function uniformPlan(aspect: string): StoryboardPlan {
   })
 }
 
-function TableStageWithPlan({ plan, clip = true }: { plan: StoryboardPlan; clip?: boolean }): JSX.Element {
+// 目录由外层 TableStage 挂载时安装；行态 derive 必须落在它里面，不能在 TableStage 渲染前读空目录。
+function ZoneShotTable({ plan }: { plan: StoryboardPlan }): JSX.Element {
   const rows = deriveStoryboardRowRuntimes({
     plan,
     designId: 'design-lab',
@@ -78,26 +79,32 @@ function TableStageWithPlan({ plan, clip = true }: { plan: StoryboardPlan; clip?
     nodes: [],
   })
   return (
+    <StoryboardShotTable
+      plan={plan}
+      planSource={fixedEditorOwner<StoryboardPlan | null>(plan)}
+      rows={rows}
+      imageModelOptions={LAB_IMAGE_MODELS}
+      videoModelOptions={LAB_VIDEO_MODELS}
+      emptyPromptShots={new Set()}
+      onChange={NOOP}
+      onGenerateRow={NOOP}
+      onRegenerateRow={NOOP}
+      onToggleFrozenRow={NOOP}
+      onOpenPreviewRow={NOOP}
+      onRerunFreshRefsRow={NOOP}
+      onDeleteSelected={NOOP}
+      onAgentHandoff={NOOP}
+      // 场组头的 ▶「播放本场」只在编辑器传了 onPlayGroup 时渲染；实验室不传就等于
+      // 把这枚按钮从取景里悄悄漏掉——形态没被钉住，只能靠人记得它存在（假绿）。
+      onPlayGroup={NOOP}
+    />
+  )
+}
+
+function TableStageWithPlan({ plan, clip = true }: { plan: StoryboardPlan; clip?: boolean }): JSX.Element {
+  return (
     <TableStage clip={clip}>
-      <StoryboardShotTable
-        plan={plan}
-        planSource={fixedEditorOwner<StoryboardPlan | null>(plan)}
-        rows={rows}
-        imageModelOptions={LAB_IMAGE_MODELS}
-        videoModelOptions={LAB_VIDEO_MODELS}
-        emptyPromptShots={new Set()}
-        onChange={NOOP}
-        onGenerateRow={NOOP}
-        onRegenerateRow={NOOP}
-        onToggleFrozenRow={NOOP}
-        onOpenPreviewRow={NOOP}
-        onRerunFreshRefsRow={NOOP}
-        onDeleteSelected={NOOP}
-        onAgentHandoff={NOOP}
-        // 场组头的 ▶「播放本场」只在编辑器传了 onPlayGroup 时渲染；实验室不传就等于
-        // 把这枚按钮从取景里悄悄漏掉——形态没被钉住，只能靠人记得它存在（假绿）。
-        onPlayGroup={NOOP}
-      />
+      <ZoneShotTable plan={plan} />
     </TableStage>
   )
 }
@@ -142,7 +149,18 @@ function AnchorZoneStage({ cards, expanded }: { cards: typeof ANCHOR_RUNTIMES; e
   )
 }
 
-const labRows = (plan: StoryboardPlan) => deriveStoryboardRowRuntimes({ plan, designId: 'lab', nodes: [], imageModelOptions: LAB_IMAGE_MODELS, videoModelOptions: LAB_VIDEO_MODELS })
+function ZoneFilmAspect({ plan }: { plan: StoryboardPlan }): JSX.Element {
+  const rows = deriveStoryboardRowRuntimes({ plan, designId: 'lab', nodes: [], imageModelOptions: LAB_IMAGE_MODELS, videoModelOptions: LAB_VIDEO_MODELS })
+  return (
+    <StoryboardFilmAspect
+      plan={plan}
+      rows={rows}
+      imageModelOptions={LAB_IMAGE_MODELS}
+      videoModelOptions={LAB_VIDEO_MODELS}
+      onChange={NOOP}
+    />
+  )
+}
 
 export const ZONE_STATES: readonly LabState[] = [
   {
@@ -173,13 +191,7 @@ export const ZONE_STATES: readonly LabState[] = [
     coverage: 'shell',
     render: () => (
       <TableStage clip={false}>
-        <StoryboardFilmAspect
-          plan={scenePlan()}
-          rows={labRows(scenePlan())}
-          imageModelOptions={LAB_IMAGE_MODELS}
-          videoModelOptions={LAB_VIDEO_MODELS}
-          onChange={NOOP}
-        />
+        <ZoneFilmAspect plan={scenePlan()} />
       </TableStage>
     ),
   },
@@ -221,7 +233,7 @@ export const ZONE_STATES: readonly LabState[] = [
       const plan = scenePlan()
       return (
         <TableStage clip={false}>
-          <StoryboardFilmAspect plan={plan} rows={labRows(plan)} imageModelOptions={LAB_IMAGE_MODELS} videoModelOptions={LAB_VIDEO_MODELS} onChange={NOOP} />
+          <ZoneFilmAspect plan={plan} />
           <div className="flex flex-col gap-4 p-3">
             <StoryboardAnchorZone
               cards={ANCHOR_RUNTIMES}

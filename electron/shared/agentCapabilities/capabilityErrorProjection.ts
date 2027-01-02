@@ -214,9 +214,30 @@ export function isBlockedAction(code: string | undefined): code is keyof typeof 
   return Boolean(code && Object.prototype.hasOwnProperty.call(BLOCKED_ACTIONS, code));
 }
 
+/** The model-list facts come from the specific plan whose approval the owner refused. */
+export function planModelScopeExternal(allowed: string | undefined, missing: readonly string[]): CapabilityProjectionSpec["external"] {
+  const many = missing.length > 1;
+  const zh = missing.length ? `模型 ${missing.join("、")}` : "请求的模型";
+  const en = missing.length ? `model${many ? "s" : ""} ${missing.join(", ")}` : "the requested model";
+  return {
+    zhLine: `${allowed ? `这份计划只批准了模型 ${allowed}，` : ""}${zh} 不在这份计划的模型名单中。`,
+    enLine: `${allowed ? `This plan only authorizes model ${allowed}. ` : ""}${en[0].toUpperCase()}${en.slice(1)} ${many ? "are" : "is"} outside this plan's model list.`,
+    zhSteps: [`用 nomi_operation_plan 为${zh} 另起一份新草稿，并请用户重新确认。`],
+    enSteps: [`Create a new draft for ${en} with nomi_operation_plan and obtain a new confirmation from the user.`],
+  };
+}
+
+const planModelScope = planModelScopeExternal(undefined, []);
+
 // Tool receipts have recovery instructions even when no renderer error card is involved.
 const TOOL_ONLY_SPECS = {
   ...BLOCKED_ACTIONS,
+  external_plan_model_scope: {
+    external: planModelScope,
+    modelMessage: () => planModelScope.enLine,
+    nextAction: planModelScope.enSteps[0],
+    recoveryAction: "feedback",
+  },
   project_not_found: {
     external: {
       zhLine: "找不到项目，请核对项目 ID。",

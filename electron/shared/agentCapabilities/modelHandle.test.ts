@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelHandleOf, resolvedModelNameOf, resolveModelForTask, resolveModelHandle } from "./modelHandle";
+import { landedProviderNote, modelHandleOf, resolvedModelNameOf, resolveModelForTask, resolveModelHandle } from "./modelHandle";
 import { EVERY_VARIANT, resolveModelArchetype } from "../modelArchetypes";
 import { installModelNameSourceLookup } from "../modelArchetypes/modelNameSource";
 import { modeForInputs } from "../modelArchetypes/modeForInputs";
@@ -55,6 +55,27 @@ describe("resolveModelHandle", () => {
     expect(refused).toMatchObject({ ok: false, reason: "ambiguous", handles: ["MiniMax-H3@apimart", "MiniMax-H3@minimax"] });
     // 拒收带着对上的那几行本身，调用方（U1 按默认挑）只在这几行里挑，不再扫一遍目录。
     expect(refused.ok ? [] : (refused as { rows?: unknown[] }).rows).toHaveLength(2);
+  });
+
+  it("给了用户排的顺序：同一个型号好几家都接着就落界面上会选的那一家，并说清落了谁", () => {
+    const own = [{ vendor: "my-relay", modelId: "MiniMax-H3" }, ...rows];
+    const app = resolveModelHandle(own, "MiniMax-H3", { vendorOrder: [] });
+    expect(app).toMatchObject({ ok: true, via: "vendor_order", handle: "MiniMax-H3@apimart", among: ["MiniMax-H3@my-relay", "MiniMax-H3@apimart", "MiniMax-H3@minimax"] });
+    if (app.ok) expect(landedProviderNote(app)).toBe("3 providers carry this model (MiniMax-H3@my-relay, MiniMax-H3@apimart, MiniMax-H3@minimax); used MiniMax-H3@apimart, the provider the app picks first for it.");
+    expect(resolveModelHandle(own, "minimax-h3", { vendorOrder: ["my-relay"] })).toMatchObject({ ok: true, handle: "MiniMax-H3@my-relay" });
+    // 用户给这种任务设过默认：先听默认。
+    expect(resolveModelHandle(own, "MiniMax-H3", { vendorOrder: ["my-relay"], preferred: { vendor: "minimax", modelId: "MiniMax-H3" } }))
+      .toMatchObject({ ok: true, via: "user_default", handle: "MiniMax-H3@minimax" });
+    // 只有一家接着：没什么可说的。
+    const only = resolveModelHandle(rows, "gpt-image-2", { vendorOrder: [] });
+    expect(only.ok && landedProviderNote(only)).toBeUndefined();
+  });
+
+  it("给了顺序也不拿它在两个不同的型号里挑：价钱不一样，照旧请对方点全名", () => {
+    const twins = [{ vendor: "a", modelId: "studio/shot" }, { vendor: "b", modelId: "other/shot" }];
+    expect(resolveModelHandle(twins, "shot", { vendorOrder: ["b"] })).toMatchObject({ ok: false, reason: "ambiguous" });
+    const sameName = [{ vendor: "a", modelId: "x-1", label: "雨夜" }, { vendor: "b", modelId: "x-2", label: "雨夜" }];
+    expect(resolveModelHandle(sameName, "雨夜", { vendorOrder: ["b"] })).toMatchObject({ ok: false, reason: "ambiguous" });
   });
 
   it("never lets a different tier collapse onto its sibling", () => {

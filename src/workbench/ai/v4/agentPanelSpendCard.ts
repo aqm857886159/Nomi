@@ -137,6 +137,7 @@ const BRAKE_COPY = {
   'retry-limit': 'agentPanelV4.brakeRetry.title',
   'out-of-plan': 'agentPanelV4.brakeOutOfPlan.title',
   stopped: 'agentPanelV4.brakeStopped.title',
+  'recommended-model': 'agentPanelV4.brakeRecommendedModel.title',
 } as const
 
 /** 这一叠说「视频 · 段」还是「图片 · 张」：有视频就说视频（标题、页脚、「生成剩下」、停下那一句都读它）。 */

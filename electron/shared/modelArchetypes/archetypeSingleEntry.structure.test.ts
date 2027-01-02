@@ -47,6 +47,9 @@ const UNION_USERS = [
   'electron/shared/modelArchetypes/referenceKeys.ts',
   'electron/providerAdapter/promotionMeta.ts',
   'src/workbench/generationCanvas/model/storyboardOverrides.ts',
+  // 同上一类：计划里写的档名在这个型号的全部档里认一次；换模型时，旧模型任一档声明过的参数键都要剥掉。
+  'src/workbench/generationCanvas/agent/planModelNames.ts',
+  'src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts',
   // 名单层一行一模型（没分档的菜单行说的也是任一档）。
   'electron/shared/agentCapabilities/modelSpecProjection.ts',
   'src/workbench/common/useDedupedModelSelect.ts',

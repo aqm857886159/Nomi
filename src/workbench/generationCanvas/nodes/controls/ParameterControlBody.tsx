@@ -9,7 +9,8 @@
 // 选哪一种由 `parameterOptionLayout` 从**选项本身**判（几个 / 标签多长），不点名任何参数。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Slider } from '@mantine/core'
+import { ParameterRangeInput } from './ParameterRangeInput'
+import { durationLimit, numberPresentation } from './parameterPresentation'
 import { IconInfoCircle } from '@tabler/icons-react'
 import { cn } from '../../../../utils/cn'
 import { DesignSearchInput, DesignSwitch, NomiSegmented, type NomiSegmentedOption } from '../../../../design'
@@ -24,15 +25,17 @@ import {
   controlValueToString,
   dropdownFallbackChange,
   missingOriginalAudio,
-  isAutoTierValue,
+  parameterControlRole,
   isParameterControl,
   optionLabel,
   optionValue,
 } from './parameterControlModel'
-import { hasUsableSliderStep, isCompleteNumericDraft } from './numericDraft'
+import { isCompleteNumericDraft } from './numericDraft'
+import { useCommitOnLeave } from './useCommitOnLeave'
 import { commonRatioSortKey } from '../aspectRatio'
 import { ratioShape, shapedGroupLabel } from '../aspectRatioShape'
 import {
+  displayResolution,
   localizeAutoOption,
   parameterOptionLayout,
   resolveParameterOptionPurpose,
@@ -281,49 +284,10 @@ function ThreeRowCap({ children, measureKey }: { children: React.ReactNode; meas
   )
 }
 
-/**
- * 连续数值滑杆（时长秒数这类）。拖动期间只改本地显示，松手 / 方向键改完（Mantine `onChangeEnd`）才提交一次：
- * 每一步都写画布状态会让整张图的订阅者跟着重渲、还多一步撤销（2026-09-25 画布跟手实测：32 个视频时每步约 40 ms）。
- */
-function ParameterSlider({ label, value, min, max, step, onCommit, unset = false }: {
-  label: string
-  value: number
-  /** 这一刻没有一个确定的秒数（分镜批量 / 多选里所选镜取值不一致，或选了「自动」档）：读数印「—」，滑杆停在下限。 */
-  unset?: boolean
-  min: number
-  max: number
-  step: number
-  onCommit: (value: number) => void
-}): JSX.Element {
-  const [draft, setDraft] = React.useState<number | null>(null)
-  const shown = draft ?? value
-  return (
-    <div className="flex items-center gap-3 min-w-0">
-      <Slider
-        className="flex-1 min-w-0"
-        thumbLabel={label}
-        value={shown}
-        min={min}
-        max={max}
-        step={step}
-        label={null}
-        onChange={setDraft}
-        onChangeEnd={(next) => {
-          setDraft(null)
-          // 没有确定值（「自动」档 / 批量取值不一致）时，拖到哪就是哪——哪怕正好停在下限。
-          if (unset || next !== value) onCommit(next)
-        }}
-        styles={{
-          track: { '--slider-track-bg': 'var(--nomi-ink-10)' },
-          bar: { background: 'var(--nomi-accent)' },
-          thumb: { borderColor: 'var(--nomi-accent)', background: 'var(--nomi-paper)' },
-        }}
-      />
-      <span className="shrink-0 text-right text-caption text-nomi-ink-80 tabular-nums" style={{ minWidth: 28 }}>
-        {unset && draft === null ? '—' : shown}
-      </span>
-    </div>
-  )
+function controlTitle(control: DynamicModelControl): string {
+  const label = translateModelDisplayText(control.label)
+  return parameterControlRole(control) === 'duration' && /^(时长|Duration)$/i.test(label)
+    ? translateModelDisplayText('时长(秒)') : label
 }
 
 export function ParameterControlBody({
@@ -331,17 +295,37 @@ export function ParameterControlBody({
   meta,
   onCatalogControlChange,
   onParameterControlChange,
+  presentation = numberPresentation(control),
+  rangeDetail,
 }: ParameterControlWiring & {
   control: DynamicModelControl
+  presentation?: ReturnType<typeof numberPresentation>
+  rangeDetail?: React.ReactNode
 }): JSX.Element {
-  const label = translateModelDisplayText(control.label)
+  const label = controlTitle(control)
+  const value = isParameterControl(control) ? controlInitialValue(control, meta) : catalogControlInitialValue(control, meta)
+  const commit = (next: string) => isParameterControl(control)
+    ? onParameterControlChange(control, next)
+    : onCatalogControlChange(control, next)
+  if (presentation?.kind === 'range') {
+    return <ParameterRangeInput
+      key={`${control.key}:${presentation.min}:${presentation.max}:${presentation.step}`}
+      name={control.key} label={label} detail={rangeDetail} range={presentation} value={value} onCommit={commit}
+    />
+  }
+  if (presentation?.kind === 'buttons') {
+    return <ParameterOptionGroup ariaLabel={label} value={value}
+      rawOptions={presentation.values.map(item => ({ value: item, text: item }))} onChange={commit} />
+  }
+  const purpose = parameterControlRole(control) === 'duration' ? 'seconds' : 'generic'
   if (!isParameterControl(control)) {
     return (
       <ParameterOptionGroup
         ariaLabel={label}
-        value={catalogControlInitialValue(control, meta)}
+        value={value}
+        requestedPurpose={purpose}
         rawOptions={control.options.map((o) => ({ value: optionValue(o), text: optionLabel(o) }))}
-        onChange={(v) => onCatalogControlChange(control, v)}
+        onChange={commit}
       />
     )
   }
@@ -349,48 +333,22 @@ export function ParameterControlBody({
     return (
       <ParameterOptionGroup
         ariaLabel={label}
-        value={controlInitialValue(control, meta)}
+        value={value}
+        requestedPurpose={purpose}
         rawOptions={control.options.map((o) => ({
           value: controlValueToString(o.value),
           text: formatVideoOptionLabel(o.label, o.priceLabel),
         }))}
-        onChange={(v) => onParameterControlChange(control, v)}
+        onChange={commit}
       />
     )
   }
-  // 常用值（图层分离的层数 8 / 16 / 30、声音卡的六个音色）→ 一排可点项 + 末尾一格自己填。
+  // 常用值（图层分离的层数 8 / 16 / 30）→ 一排可点项 + 末尾一格自己填。
   if (control.presets?.length) {
     return <ParameterPresets control={control} value={controlInitialValue(control, meta)} onCommit={(v) => onParameterControlChange(control, v)} />
   }
   // 数值 + min/max（时长秒数这类连续档）→ 滑杆 + 当前值（2026-07-17 用户拍板）。
   // 但步长切不出两档以上的区间（如未声明步长的 0–1）滑杆等于废掉，退回下面的数字框。
-  if (
-    control.type === 'number'
-    && advancedParameterClass(control) !== 'seed'
-    && typeof control.min === 'number'
-    && typeof control.max === 'number'
-    && hasUsableSliderStep(control.min, control.max, control.step)
-  ) {
-    const rawValue = controlInitialValue(control, meta)
-    const auto = isAutoTierValue(control, rawValue)
-    const current = Number(rawValue)
-    const value = rawValue !== '' && !auto && Number.isFinite(current) ? current : control.min
-    const slider = (
-      <ParameterSlider
-        label={label}
-        value={value}
-        min={control.min}
-        max={control.max}
-        step={control.step || 1}
-        unset={rawValue === '' || auto}
-        onCommit={(v) => onParameterControlChange(control, String(v))}
-      />
-    )
-    if (control.autoValue === undefined) return slider
-    // 文档列了「交给模型自选」的型号（D-1220-duration-auto）：同一个控件里多一档「自动」，点亮就发 autoValue（时长 -1）；
-    // 拖滑杆就回到定秒数。不另造控件。
-    return <ParameterAutoTier control={control} auto={auto} onAuto={() => onParameterControlChange(control, String(control.autoValue))}>{slider}</ParameterAutoTier>
-  }
   // 自由数值/文本（无候选项、无范围）：面板内输入行。
   return (
     <ParameterTextInput
@@ -398,31 +356,6 @@ export function ParameterControlBody({
       value={controlInitialValue(control, meta)}
       onCommit={(v) => onParameterControlChange(control, v)}
     />
-  )
-}
-
-/** 「自动」档 + 滑杆一行：左边一个可按下的「自动」，右边原来的滑杆；按下的状态由当前值算（不另存）。 */
-function ParameterAutoTier({ control, auto, onAuto, children }: {
-  control: ModelParameterControl
-  auto: boolean
-  onAuto: () => void
-  children: React.ReactNode
-}): JSX.Element {
-  const { t } = useTranslation()
-  const AUTO = '__auto__'
-  return (
-    <div className="flex min-w-0 items-center gap-2" data-parameter-auto-tier={control.key} data-auto-selected={auto ? 'true' : 'false'}>
-      <NomiSegmented
-        ariaLabel={translateModelDisplayText(control.label)}
-        value={auto ? AUTO : ''}
-        options={[{ value: AUTO, label: t('generationCommon.parameters.auto') }]}
-        density="compact"
-        fit="content"
-        selectionRole="toggle"
-        onChange={onAuto}
-      />
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
   )
 }
 
@@ -445,7 +378,7 @@ function ParameterPresets({ control, value, onCommit }: {
         value={own ? OWN : value}
         options={[...presets, {
           value: OWN,
-          label: control.type === 'number' ? t('generationCommon.layerSplitComposer.custom') : t('generationCommon.parameters.ownVoiceId'),
+          label: t('generationCommon.layerSplitComposer.custom'),
         }]}
         density="compact"
         fit={parameterOptionLayout(presets.map(({ label }) => ({ text: label }))) === 'chips-row' ? 'fill' : 'pairs'}
@@ -474,11 +407,13 @@ function ParameterOwnNumber({ control, value, onCommit }: {
     if (!Number.isFinite(n)) return value
     return String(Math.min(control.max ?? n, Math.max(control.min ?? n, n)))
   }
-  const commitDraft = (): void => {
-    if (draft !== null && isCompleteNumericDraft(draft)) {
-      const next = clamp(draft)
-      if (next !== value) onCommit(next)
-    }
+  const entry = useCommitOnLeave((text) => {
+    if (!isCompleteNumericDraft(text)) return
+    const next = clamp(text)
+    if (next !== value) onCommit(next)
+  })
+  const settle = (): void => {
+    entry.settle()
     setDraft(null)
   }
   return (
@@ -493,9 +428,13 @@ function ParameterOwnNumber({ control, value, onCommit }: {
           min={control.min}
           max={control.max}
           step={control.step ?? 1}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commitDraft}
-          onKeyDown={(event) => { if (textEntryKey(event) === 'submit') commitDraft() }}
+          onChange={(event) => { entry.type(event.target.value); setDraft(event.target.value) }}
+          onBlur={settle}
+          onKeyDown={(event) => {
+            const action = textEntryKey(event)
+            if (action === 'submit') settle()
+            else if (action === 'cancel') { entry.drop(); setDraft(null) }
+          }}
         />
       </label>
       {typeof control.min === 'number' && typeof control.max === 'number' ? (
@@ -535,12 +474,13 @@ export function ParameterPanelGroup({
   notice,
 }: ParameterControlWiring & { control: DynamicModelControl; notice?: ParameterNotice }): JSX.Element {
   const { t } = useTranslation()
-  const label = translateModelDisplayText(control.label)
+  const label = controlTitle(control)
+  const cap = durationLimit(control, meta)
   const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
   const effectiveNotice: ParameterNotice | undefined = fallback && !notice?.adjustment
     ? { text: missingOriginalAudio(control, meta)
       ? t('generationCommon.parameters.originalNeedsVideo')
-      : t('generationCommon.parameters.dropdownFallback', { from: String(fallback.from), to: String(fallback.to) }) }
+      : t('generationCommon.parameters.dropdownFallback', { from: displayResolution(String(fallback.from)), to: displayResolution(String(fallback.to)) }) }
     : notice
   // boolean → Switch 行（label 左、开关右，2026-07-17 用户拍板）；组标题即行标题，不再另起。说明小字在标题下面。
   if (isParameterControl(control) && control.type === 'boolean') {
@@ -548,12 +488,11 @@ export function ParameterPanelGroup({
     return (
       <div className="flex items-center justify-between gap-2" style={{ minHeight: 26 }}>
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="text-micro font-semibold leading-none text-nomi-ink-40">{label}</div>
+          <div className="text-caption leading-snug text-nomi-ink-80">{label}</div>
           <ParameterGroupNotes control={control} notice={effectiveNotice} />
         </div>
         <DesignSwitch
           size="sm"
-          color="var(--nomi-accent)"
           aria-label={label}
           checked={on}
           onChange={(e) => onParameterControlChange(control, e.currentTarget.checked ? 'true' : 'false')}
@@ -561,17 +500,27 @@ export function ParameterPanelGroup({
       </div>
     )
   }
+  const presentation = numberPresentation(control)
+  const range = presentation?.kind === 'range'
+  const capDetail = cap && !effectiveNotice
+    ? <span className="text-micro font-normal text-nomi-ink-60" data-parameter-duration-cap>{t('generationCommon.parameters.durationCap', cap)}</span>
+    : undefined
   return (
     <div className="flex flex-col gap-1.5" data-agent-parameter-control={control.key}>
-      <div className="text-micro font-semibold leading-none text-nomi-ink-40">{label}</div>
-      {effectiveNotice ? <ParameterGroupNotes control={control} notice={effectiveNotice} /> : null}
+      {!range && <div className="flex items-baseline gap-2 text-micro font-semibold leading-snug text-nomi-ink-60">
+        <span>{label}</span>
+        {capDetail}
+      </div>}
+      {!range && effectiveNotice ? <ParameterGroupNotes control={control} notice={effectiveNotice} /> : null}
       <ParameterControlBody
         control={control}
         meta={meta}
+        presentation={presentation}
+        rangeDetail={range ? capDetail : undefined}
         onCatalogControlChange={onCatalogControlChange}
         onParameterControlChange={onParameterControlChange}
       />
-      {effectiveNotice ? null : <ParameterGroupNotes control={control} />}
+      {range || !effectiveNotice ? <ParameterGroupNotes control={control} notice={effectiveNotice} /> : null}
     </div>
   )
 }

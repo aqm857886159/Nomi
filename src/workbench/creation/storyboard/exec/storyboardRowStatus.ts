@@ -1,3 +1,4 @@
+import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { projectReferenceWave } from './storyboardReferencePlan'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import { isGenerationNodeBusy, isGenerationNodeQueued } from '../../../generationCanvas/components/canvasProductionScope'
@@ -5,7 +6,7 @@ import { progressViewOf } from '../../../generationCanvas/model/progressView'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { ModelOption } from '../../../../config/models'
-import type { StoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
+import { defaultChoiceForShot, type StoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { hasOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
@@ -15,7 +16,7 @@ import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBibl
 import { resultUrl } from '../../../../../electron/shared/canvas/canvasReferenceUrl'
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
-import { missingRequiredSlots, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice, shotModelOption } from '../shotRow/shotRowModel'
+import { missingRequiredSlots, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice, effectiveStoryboardModelOption } from '../shotRow/shotRowModel'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, reservedFrameIdsByShot, storedAnchorImage } from './storyboardNodeBinding'
 
 /**
@@ -397,15 +398,16 @@ export function deriveStoryboardRowRuntimes(input: {
   let wave: ReturnType<typeof projectReferenceWave> | undefined
   const choice = (option?: ModelOption | null) => option ? { modelKey: option.modelKey ?? option.value, modelVendor: option.vendor } : {}
   const referenceWave = () => wave ??= projectReferenceWave(plan, deriveAnchorCardRuntimes(input), new Set(), {
-    image: choice(defaultModels?.image), video: choice(defaultModels?.video),
+    image: choice(defaultModels?.image), video: choice(defaultModels?.video), landing: defaultModels?.landing,
   })
   return plan.shots.map((shot) => {
     const kind = shot.shotKind === 'image' ? 'image' : 'video'
     const options = kind === 'image' ? imageModelOptions : videoModelOptions
     const node = findShotNode(nodes, designId, shot)
     // 与模型框回显、报价和执行落地同一个判定口（modeForInputs 单一主人）。
-    const modelOption = shotModelOption(options, shot, node, defaultModels?.[kind])
-    const mode = resolveShotArchetypeMode(modelOption, { ...shot, ...shotModelChoice(shot, node) })?.mode ?? null
+    const modelChoice = shotModelChoice(shot, node, defaultChoiceForShot(shot, defaultModels))
+    const modelOption = effectiveStoryboardModelOption(options, modelChoice, peekVendorPreferenceOrder())
+    const mode = resolveShotArchetypeMode(modelOption, { ...shot, ...modelChoice })?.mode ?? null
     const exec = deriveShotRowExec({ plan, shot, designId, nodes, mode, referenceWave })
     const ids = reserved.get(stableShotId(shot))
     if (ids) exec.reservedFrameIds = ids

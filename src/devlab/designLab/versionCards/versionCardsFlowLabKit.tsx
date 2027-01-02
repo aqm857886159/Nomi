@@ -61,7 +61,8 @@ function sourceNode(input: { count: number; title: string; kind: 'image' | 'vide
     ...(input.expanded ? { resultStackOpen: true, resultStackSide: 'right' as const } : {}),
     meta: input.kind === 'video'
       ? { videoWidth: 1280, videoHeight: 720, videoAspectRatio: 16 / 9 }
-      : { imageWidth: 640, imageHeight: 360, imageAspectRatio: 16 / 9 },
+      // 生成出来的卡记着用的是谁（不记就是「型号不明」，不会替它挑）。
+      : { imageWidth: 640, imageHeight: 360, imageAspectRatio: 16 / 9, modelKey: 'gpt-image-2', modelVendor: 'apimart', modelAuto: true },
   } as GenerationCanvasNode
 }
 

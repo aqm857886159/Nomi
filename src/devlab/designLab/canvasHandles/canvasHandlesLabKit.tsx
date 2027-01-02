@@ -56,7 +56,11 @@ function fixtureNode(input: Fixture): GenerationCanvasNode {
     status: result ? 'success' : 'idle',
     prompt: '',
     ...(result ? { result, history: [result] } : {}),
-    meta: input.kind === 'image' || input.kind === 'asset' ? { imageWidth: 640, imageHeight: 360, imageAspectRatio: 16 / 9 } : {},
+    meta: {
+      ...(input.kind === 'image' || input.kind === 'asset' ? { imageWidth: 640, imageHeight: 360, imageAspectRatio: 16 / 9 } : {}),
+      // 生成出来的卡一定记着用的是谁；不记的话按「出过片、型号不明」处理，不会替它挑型号。
+      ...(result && input.kind === 'image' ? { modelKey: 'gpt-image-2', modelVendor: 'apimart', modelAuto: true } : {}),
+    },
   } as unknown as GenerationCanvasNode
 }
 

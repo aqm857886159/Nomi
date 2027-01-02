@@ -10,12 +10,11 @@ import { declaredImageInputSupport } from '../../../../electron/shared/modelAvai
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { V4ModelRow } from './AgentPanelV4Composer'
 import { buildDefaultModelOptions } from '../../settings/defaultGenerationModelOptions'
-import { getStarterVideoResolution } from '../../generationCanvas/model/generationModelDefaults'
 import { resolveCatalogAutoGenerationModel } from '../../../config/autoGenerationModel'
 import { chatModelBrandIcon } from '../../../config/modelFamilyIcons'
 import type { NomiIdentityIconSource, NomiSelectOption } from '../../../design'
-import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
-import { encodeModelIdentity, labelForModel } from '../assistantModelIdentity'
+import { modelDisplayName, modelMenuLabeler, modelVendorDisplayName } from '../../common/modelChannelLabel'
+import { encodeModelIdentity } from '../assistantModelIdentity'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 import { THINKING_LEVEL_KEYS } from './agentPanelV4ModelLabel'
@@ -35,7 +34,7 @@ export function selectedChatModelIcon(
 ): NomiIdentityIconSource | undefined {
   if (!model) return undefined
   return chatModelBrandIcon({
-    label: modelLabel || translateModelDisplayText(model.labelZh || model.modelKey),
+    label: modelLabel || modelDisplayName(model),
     vendorKey: model.vendorKey,
     modelKey: model.modelKey,
     modelAlias: model.modelAlias,
@@ -75,9 +74,10 @@ export function chatModelChoices(
   visionLabel?: string,
 ): readonly AgentModelChoice[] {
   const deduped = dedupeByModelKey(models, orderedVendorKeys)
+  const menuLabel = modelMenuLabeler(models, true, key => vendorNames[key])
   return Object.freeze(deduped.map((model) => {
-    const label = labelForModel(model, [...models], vendorNames)
-    const vendorName = vendorNames[model.vendorKey] ? translateModelDisplayText(vendorNames[model.vendorKey]!) : undefined
+    const label = menuLabel(model)
+    const vendorName = vendorNames[model.vendorKey] ? modelVendorDisplayName(model, 'catalog', vendorNames[model.vendorKey]) : undefined
     const hints = [
       ...(vendorName ? [vendorName] : []),
       ...(visionLabel && declaredImageInputSupport(model) === 'supported' ? [visionLabel] : []),
@@ -186,8 +186,6 @@ export function buildV4ModelRows(
       models: data.generationModels,
       vendorNameOf,
       mediaKind,
-      orderedVendorKeys: data.orderedVendorKeys,
-      starter: getStarterVideoResolution(),
     })
     const rawOptions = generationOptions.optionsByKind[taskKind]
     const options: NomiSelectOption[] = rawOptions.map((option) => {
@@ -220,7 +218,7 @@ export function buildV4ModelRows(
       group: 'generation',
       cost,
       // 目录里已经没有这个模型时明确标不可用；默认仍是现役自动选择。
-      name: label ?? (current ? t('agentPanelV4.modelGone') : t('agentPanelV4.modelAuto')),
+      name: !current && autoResolved ? t('agentPanelV4.modelAutoCurrent', { model: autoResolved.displayName }) : label ?? (current ? t('agentPanelV4.modelGone') : t('agentPanelV4.modelAuto')),
       // options[0] 恒为自动选，因此 >1 才有可选模型。
       ...(options.length > 1
         ? {

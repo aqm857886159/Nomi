@@ -146,7 +146,8 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
         if (!match) { bad('写法不对'); continue }
         for (const mode of modesOf(archetype, match[1]!)) {
           const control = mode?.params.find((p) => p.key === match[2])
-          const found = control?.optionConstraints?.some((c) => 'key' in c.when && c.when.key === match[3] && String(c.when.value) === match[4] && JSON.stringify(c.values.map(String)) === JSON.stringify(match[5]!.split(',')))
+          const found = control?.optionConstraints?.some((c) => 'key' in c.when && c.when.key === match[3] && String(c.when.value) === match[4] &&
+            ('values' in c ? c.values.join(',') === match[5] : `${c.min ?? control.min}..${c.max}` === match[5]))
           if (!found) bad(`${mode?.id} 里没有这条选项联动`)
         }
       } else if (kind === 'requires') {
@@ -169,7 +170,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
           const control = mode?.params.find((p) => p.key === match[2])
           const rule = control?.optionConstraints?.find((c) => 'slotEmpty' in c.when && c.when.slotEmpty === match[4])
           const expected = control?.options.map((o) => String(o.value)).filter((v) => !blocked.includes(v))
-          if (!mode || !control || !rule) { bad(`${mode?.id} 里没有这条「${match[4]} 空时」的选项约束`); continue }
+          if (!mode || !control || !rule || !('values' in rule)) { bad(`${mode?.id} 里没有这条「${match[4]} 空时」的选项约束`); continue }
           if (JSON.stringify(rule.values.map(String)) !== JSON.stringify(expected)) bad(`${mode.id} 的约束留下的值与档案不符（档案 ${rule.values.join(',')}）`)
           else if (counts) claimed.when.add(`${mode.id}/${control.key}/${match[4]}`)
         }
@@ -186,7 +187,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
           if (!mode) { bad('档案里没有这个方式'); continue }
           const control = mode.params.find((p) => p.key === key)
           if (!control) bad(`${mode.id} 里没有这个参数`)
-          else if (control.type !== 'number' || control.autoValue !== Number(want)) bad(`${mode.id} 的「自动」档与档案不符（档案 autoValue=${String(control.autoValue)}）`)
+          else if (control.type !== 'number' || control.autoValue !== (want === 'auto' ? want : Number(want))) bad(`${mode.id} 的「自动」档与档案不符（档案 autoValue=${String(control.autoValue)}）`)
           else if (counts) claimed.auto.add(`${mode.id}/${key}`)
         }
       } else if (kind === 'absent') {
@@ -283,7 +284,8 @@ function archetypeFor(table: CapabilityTable): ModelArchetype {
 
 /** 文档原文里写了「交给模型自选」的那个值（Seedance 的 `-1: model picks duration`、Wan 3.0 的 `-1: model decides`）。只认原文，不看去处，所以这一行还标着「待定」时也认得出来。 */
 const DOC_AUTO_VALUE = /(?:^|[`\s*])(-1)`?\**\s*[:：][^|]*\b(?:model (?:picks|decides)|automatically)\b/i
-export function docAutoValue(row: TableRow): number | undefined {
+export function docAutoValue(row: TableRow): number | 'auto' | undefined {
+  if (/duration\s*:\s*"auto"/i.test(row.quote)) return 'auto'
   const match = DOC_AUTO_VALUE.exec(row.quote)
   return match ? Number(match[1]) : undefined
 }
@@ -338,9 +340,9 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
     expect(tables.map((t) => t.archetypeId).sort()).toEqual(Object.keys(FIXTURE_BY_ARCHETYPE).sort())
   })
 
-  // 普查（D-1220-duration-auto）：文档列了 -1（模型自选时长）的型号，时长控件里有「自动」档；没列的型号不出这一档。
+  // 普查（D-1220-duration-auto）：文档列了 -1 或字符串 auto（模型自选时长）的型号，时长控件里有「自动」档；没列的型号不出这一档。
   it('gives every model whose docs list the model-decides value an auto tier, and no other model one', () => {
-    expect(tables.filter((t) => t.rows.some((row) => docAutoValue(row) !== undefined)).map((t) => t.archetypeId).sort()).toEqual(['seedance-2-6-apimart', 'seedance-2.5-apimart', 'wan-3.0-apimart'])
+    expect(tables.filter((t) => t.rows.some((row) => docAutoValue(row) !== undefined)).map((t) => t.archetypeId).sort()).toEqual(['muse-video-ext', 'seedance-2-6-apimart', 'seedance-2.5-apimart', 'wan-3.0-apimart'])
     expect(autoTierGaps(tables, archetypeFor)).toEqual([])
     expect(autoTierWithoutDoc(MODEL_ARCHETYPES, tables)).toEqual([])
   })

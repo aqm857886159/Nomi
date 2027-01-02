@@ -30,7 +30,6 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasFitViewButton, canvasResetView, canvasZoomPercent, canvasZoomSlider, closeCanvasViewOptions, newProjectEntry, switchWorkspace, collapseAgentPanel } from './_shell.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
@@ -170,7 +169,8 @@ try {
     .locator('[data-shot-table-composer="deconstruct"]').getByTestId('shot-table-restart-deconstruction')
   await expectVisible(restart, '重启后仍可从同一张表恢复拆解')
   await expect(restart).toBeEnabled()
-  await expect(restart).toHaveText(uiText('zh-CN', 'shotTable.node.deconstruct'))
+  // 停下过的表，点之前就写明还剩几镜、多少钱。
+  await expect(restart).toHaveText(/^继续拆 \d+ 镜/)
   check(true, '③ 恢复拆解入口可见且可点')
   await snap('02-after-restart-interrupted')
 
@@ -184,7 +184,7 @@ try {
   const enNotice = win.locator('[data-testid="shot-table-interrupted-notice"]').first()
   await expectVisible(enNotice, 'English 下中断说明不见了')
   await expect(enNotice).toContainText(INTERRUPTED_PHRASE_EN)
-  await expect(restart).toHaveText(uiText('en', 'shotTable.node.deconstruct'))
+  await expect(restart).toHaveText(/^Resume \d+ shots?/)
   await expect(restart).toBeEnabled()
   check(true, 'R15：English 下中断说明与找回入口都是英文')
   await snap('03-after-restart-interrupted-en')

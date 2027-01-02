@@ -2,6 +2,8 @@ import { parameterReferenceModelIdentity } from '../../../../../electron/shared/
 import { ARRAY_SLOT_ROUTE, arrangeReferences, type ReferenceArrangement, type ReferenceConnection } from '../../runner/referencePlacementCore'
 import { hasNumericBounds } from '../../../../../electron/shared/videoCapabilities/paramConstraints'
 import { resolveParameterBounds, type ReferenceCounts } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { parametersAfterModeSwitch } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 // 内置「模型档案」与生成节点 UI 之间的桥（C2b）。
 //
 // 职责：把档案的 modes/slots/params（electron/shared/modelArchetypes，供应商无关）映射成节点 UI
@@ -389,14 +391,24 @@ export function resolveHumanModeChoice(
   rawMeta: Record<string, unknown>,
   archetype: ModelArchetype,
   modeId: string,
+  previousModeId?: string,
 ) {
   const meta = normalizeReferenceListMeta(rawMeta, storedPreferenceMode(archetype, rawMeta)) ?? rawMeta
   const variantId = preservedVariantId(meta, archetype)
-  const mode = archetypeModeById(rescopeArchetypeVariant(archetype, { variantId, modelId: undefined }), modeId)
-  const numeric = resolveParameterBounds(mode.params, meta, undefined, 'numeric')
+  const specialized = rescopeArchetypeVariant(archetype, { variantId, modelId: undefined })
+  const mode = archetypeModeById(specialized, modeId)
+  const recorded = readModePreference(archetype, rawMeta)
+  const previous = archetypeModeById(specialized, recorded?.chosenBy === 'human' ? recorded.modeId : previousModeId ?? recorded?.modeId)
+  const modeChanged = previous.id !== mode.id
+  const defaults = modeChanged ? parametersAfterModeSwitch(previous.params, mode.params, meta, meta[ASPECT_EXPLICIT_META_KEY] === true) : { params: meta, changes: [] }
+  const numeric = modeChanged ? resolveParameterBounds(mode.params, defaults.params, undefined, 'numeric') : defaults
   const next = withHumanModePreference(numeric.params, archetype.id, mode.id)
   const selected = variantId ? { ...next, archetype: { ...(next.archetype as object), variantId } } : next
-  return { meta: selected, changes: numeric.changes }
+  const changes = [
+    ...defaults.changes.map(change => ({ ...change, to: numeric.params[change.key] })),
+    ...numeric.changes.filter(change => !defaults.changes.some(reset => reset.key === change.key)),
+  ]
+  return { meta: selected, changes, modeChanged }
 }
 
 export function applyHumanModeChoice(...args: Parameters<typeof resolveHumanModeChoice>): Record<string, unknown> {

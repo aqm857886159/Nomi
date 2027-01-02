@@ -13,10 +13,11 @@ import i18n from "../../src/i18n";
 import { priceTotalsForDisplay } from "../shared/contracts/vendorPriceTotals";
 import { deconstructionResumeAction } from "../../src/workbench/generationCanvas/nodes/shotTable/deconstructionLifecycle";
 import { describeSurfaceFailure } from "../../src/workbench/observability/classifyError";
+import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
 import { DECONSTRUCT_ASK_ABOVE_CALLS, type DeconstructionReading, type DeconstructionShot } from "../shared/canvas/shotTable";
 
 type Card = { intent: string; callCount: number; quote: { lines: unknown[] }; legs: unknown[] };
-const stand = vi.hoisted(() => ({ shots: 3, audio: false, say: true, cards: [] as unknown[], whileAsking: null as null | (() => void), projectDir: "", png: Buffer.alloc(0) }));
+const stand = vi.hoisted(() => ({ shots: 3, audio: false, say: true, cards: [] as unknown[], whileAsking: null as null | (() => void), whileProbing: null as null | (() => void), projectDir: "", png: Buffer.alloc(0) }));
 vi.mock("electron", async (original) => ({ ...await original<typeof import("electron")>(), ipcMain: { handle: () => undefined, on: () => undefined }, webContents: { getAllWebContents: () => [] } }));
 vi.mock("../capabilityCore/rendererBridge", async (original) => ({
   ...await original<typeof import("../capabilityCore/rendererBridge")>(),
@@ -26,7 +27,7 @@ vi.mock("../capabilityCore/rendererBridge", async (original) => ({
 vi.mock("../appFetch", () => ({ appFetch: async (input: string, init?: RequestInit) =>
   (await import("../outboundDispatchEvidence")).handOffToNetwork(input, init, () => globalThis.fetch(input, init)) }));
 // 每镜 2 秒，第 n 镜在 (2n-1) 秒抽一帧（framesPerShot = 1）。
-vi.mock("../export/mediaProbe", async (original) => ({ ...await original<typeof import("../export/mediaProbe")>(), probeMediaMetadata: async () => ({ durationSeconds: stand.shots * 2, hasAudio: stand.audio }) }));
+vi.mock("../export/mediaProbe", async (original) => ({ ...await original<typeof import("../export/mediaProbe")>(), probeMediaMetadata: async () => { stand.whileProbing?.(); return { durationSeconds: stand.shots * 2, hasAudio: stand.audio }; } }));
 vi.mock("./detectShotCuts", () => ({ detectShotCuts: vi.fn(async () => ({
   cuts: Array.from({ length: stand.shots - 1 }, (_, nth) => ({ seconds: (nth + 1) * 2, score: 0.9 })),
   coverage: { detectedCuts: stand.shots - 1, keptCuts: stand.shots - 1, appliedThreshold: 0.1, capped: false, coveredSeconds: (stand.shots - 1) * 2, durationSeconds: stand.shots * 2 },
@@ -73,13 +74,18 @@ beforeEach(async () => {
     } }, { id: "voice", vendorKey: "reader", modelKey: "mute-1", taskKind: "text_to_audio", name: "配音", enabled: true, create: { method: "POST", path: `${vendor.baseURL}/audio/speech`, body: { model: "{{model.modelKey}}" } } }],
   } });
   leave = world.activate();
-  Object.assign(stand, { shots: 3, audio: false, say: true, cards: [], whileAsking: null, projectDir: await filmDir(), png: FIXTURE_PNG });
+  Object.assign(stand, { shots: 3, audio: false, say: true, cards: [], whileAsking: null, whileProbing: null, projectDir: await filmDir(), png: FIXTURE_PNG });
   fs.mkdirSync(path.join(stand.projectDir, "assets"), { recursive: true });
   file("film.mp4", Buffer.from("film"));
 });
 afterEach(async () => { await vendor.close(); leave(); world.cleanup(); vi.resetModules(); });
 
 // 每条用例后都换一份全新的内存（等于重开软件），所以产品模块都在用的那一刻现取。
+const setting = async () => await import("../catalog/rendererCatalogMutation");
+const visionResolver = async () => (await import("./deconstructVisionLeg")).resolveVisionLeg;
+const pauseReader = async () => (await import("../update/pausedFeatures")).adoptPausedList({
+  ...NOTHING_PAUSED, pausedModels: [{ vendor: VISION.vendorKey, model: VISION.modelKey }],
+}, Date.now());
 const filmDir = async () => (await import("../projects/repository")).projectDirById("film");
 /** 设置页改价的那个口。 */
 const priceSetter = async () => {
@@ -92,6 +98,8 @@ const priceSetter = async () => {
 type Options = Partial<import("./deconstructVideo").DeconstructVideoOptions>;
 const film = { videoUrl: VIDEO, projectId: "film", nodeId: "table-1", framesPerShot: 1, vision: VISION };
 const translate = (lng: string) => (key: string, options?: Record<string, unknown>) => i18n.t(key, { ...options, lng, defaultValue: key });
+const estimate = async (asked: Parameters<typeof import("./deconstructSpend").estimateDeconstruction>[0] = { vision: VISION }) =>
+  (await import("./deconstructSpend")).estimateDeconstruction(asked);
 async function remainingQuote() {
   const { quoteDeconstruction } = await import("./deconstructVideo");
   return quoteDeconstruction(film, new AbortController().signal);
@@ -137,6 +145,41 @@ describe("问几次", () => {
 });
 
 describe("发出去的就是报过价的那一份", () => {
+  it("自动读图：目录首行停用，另有不能读图的行，同名的另一渠道才可用；预估身份、付费卡及本机假供应商一致", async () => {
+    const second = await startTextUpstream("openai-compatible", reading);
+    try {
+      const { upsertRendererCatalogVendor, upsertRendererCatalogModel } = await setting();
+      upsertRendererCatalogModel({ ...VISION, kind: "text", enabled: false, meta: { supportsImageInput: true, autoImageReader: true } });
+      upsertRendererCatalogModel({ vendorKey: VISION.vendorKey, modelKey: "blind", kind: "text", enabled: true, meta: { supportsImageInput: false, autoImageReader: true } });
+      const other = { vendorKey: "better-reader", modelKey: VISION.modelKey };
+      upsertRendererCatalogVendor({ key: other.vendorKey, name: "Better reader", enabled: true, authType: "none", providerKind: "openai-compatible", baseUrlHint: second.baseURL });
+      upsertRendererCatalogModel({ ...other, kind: "text", enabled: true, meta: { supportsImageInput: true } });
+      const resolveVisionLeg = await visionResolver();
+      expect(resolveVisionLeg({})).toEqual(other);
+      expect(() => resolveVisionLeg({ requested: VISION })).toThrow();
+      await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow();
+      expect(cards()).toEqual([]);
+      expect(second.requests).toEqual([]);
+      await deconstruct({ origin: { kind: "remote" } }, { vision: undefined, resumeQuoteId: (await estimate({})).quoteId });
+      expect(cards()[0]).toMatchObject({ legs: [{ role: "vision", vendor: other.vendorKey, modelKey: other.modelKey }] });
+      expect(second.requests.map((request) => request.body.model)).toEqual(upTo(3).map(() => other.modelKey));
+      expect(vendor.requests).toEqual([]);
+    } finally { await second.close(); }
+  });
+
+  it("显式读图模型暂时停用：读图身份解析与拆解发送均拒绝，零报价、零真实调用", async () => {
+    await pauseReader();
+    const resolveVisionLeg = await visionResolver();
+    expect(() => resolveVisionLeg({ requested: VISION })).toThrow();
+    await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow();
+    expect(cards()).toEqual([]);
+    expect(vendor.requests).toEqual([]);
+    expect(() => resolveVisionLeg({})).toThrow();
+    await expect(deconstruct({ origin: { kind: "remote" } }, { vision: undefined })).rejects.toThrow();
+    expect(cards()).toEqual([]);
+    expect(vendor.requests).toEqual([]);
+  });
+
   it("34 镜读完 10 镜涨价：按钮只报余下 24 镜，再涨一次整批停下，按最新价继续只补未答的单", async () => {
     Object.assign(stand, { shots: 34, audio: true });
     const price = await priceSetter();
@@ -310,6 +353,43 @@ describe("发出去的就是报过价的那一份", () => {
     expect(sent()).toEqual([1, 2, 3]);
   });
 
+  it("首拆：按钮上读一镜 2，切镜时同一型号改成 9，一单不发；按新估价再点才发，切出几镜都不再问", async () => {
+    const price = await priceSetter();
+    price(2);
+    const shown = await estimate();
+    expect(shown).toMatchObject({ vision: { ...VISION, price: { credits: 2 } }, transcribe: { ...SPEECH, price: null } });
+    stand.whileProbing = () => price(9);
+    await expect(deconstruct({}, { resumeQuoteId: shown.quoteId })).rejects.toThrow("price-changed");
+    expect(sent()).toEqual([]);
+    Object.assign(stand, { whileProbing: null, shots: 5, audio: true });
+    const fresh = await estimate();
+    await deconstruct({}, { resumeQuoteId: fresh.quoteId });
+    expect(sent()).toEqual(upTo(5, true));
+    expect(cards()).toEqual([]);
+  });
+
+  it("首拆：没价也认按钮上那一家；切镜时推荐换了渠道，一单不发", async () => {
+    const second = await startTextUpstream("openai-compatible", reading);
+    try {
+      const { upsertRendererCatalogVendor, upsertRendererCatalogModel } = await setting();
+      const other = { vendorKey: "replacement-reader", modelKey: VISION.modelKey };
+      upsertRendererCatalogVendor({ key: other.vendorKey, name: "Replacement", enabled: true, authType: "none", providerKind: "openai-compatible", baseUrlHint: second.baseURL });
+      upsertRendererCatalogModel({ ...VISION, kind: "text", enabled: true, meta: { supportsImageInput: true, autoImageReader: true } });
+      upsertRendererCatalogModel({ ...other, kind: "text", enabled: true, meta: { supportsImageInput: true } });
+      const preferred = { vision: undefined, visionPreferred: VISION };
+      const shown = await estimate(preferred);
+      expect(shown.vision).toEqual({ ...VISION, price: null });
+      stand.whileProbing = () => upsertRendererCatalogModel({ ...VISION, kind: "text", enabled: false });
+      await expect(deconstruct({}, { ...preferred, resumeQuoteId: shown.quoteId })).rejects.toThrow("price-changed");
+      expect(sent()).toEqual([]);
+      expect(second.requests).toEqual([]);
+      stand.whileProbing = null;
+      await deconstruct({}, { ...preferred, resumeQuoteId: (await estimate(preferred)).quoteId });
+      expect(second.requests).toHaveLength(3);
+      expect(cards()).toEqual([]);
+    } finally { await second.close(); }
+  });
+
   it("递进来的帧不是这个项目刚抽的：不发", async () => {
     const batch = await batchOf(new AbortController().signal);
     expect(await batch.readShot(1, ["https://elsewhere.example/a.png"])).toMatchObject({ kind: "not-accepted" });
@@ -321,7 +401,6 @@ describe("发出去的就是报过价的那一份", () => {
 // 拆解表顶上那一行和这里用同一个翻法（describeSurfaceFailure）；报错过一遍主进程边界，只剩一句话。
 describe("没拆成：屏上说的是真原因，不说「检查源素材」", () => {
   type Payload = Parameters<typeof deconstruct>[1];
-  const setting = async () => await import("../catalog/rendererCatalogMutation");
   const cases: Array<[string, () => Promise<Payload | void>, [string, string], [string, string]]> = [
     ["那家供应商停用了", async () => { (await setting()).upsertRendererCatalogVendor({ key: "reader", enabled: false }); },
       ["reader 已停用", "到模型接入把它打开"], ["reader is turned off", "Turn it on in model access"]],

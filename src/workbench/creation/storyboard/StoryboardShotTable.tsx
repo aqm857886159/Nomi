@@ -29,8 +29,6 @@ import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
 import { framePromptId, keyframePromptId, transitionPromptId } from './shotRow/shotRowModel'
 import { openingGeneratedFramePlan, shotFrameById, shotFrameTransitionPrompt } from '../../../../electron/shared/storyboard/shotFrames'
-import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
-import { useStoryboardDefaultModel } from './shotRow/useStoryboardDefaultModel'
 import { ShotRowWithMention } from './shotRow/ShotRowWithMention'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
 import { densityBox, frameMediaBox, isPortraitBox, type FrameMediaBox } from './shotRow/shotFrameGeometry'
@@ -99,8 +97,6 @@ const promptEditorOf = (row: HTMLElement): HTMLElement | null =>
 
 export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onRevealAnchor, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
   const { t } = useTranslation()
-  const orderedVendorKeys = useVendorPreferenceOrder()
-  const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
   const shotModelOptions = React.useMemo(() => [...imageModelOptions, ...videoModelOptions], [imageModelOptions, videoModelOptions])
   // 正在拖的、拖到上面的是哪一镜：记稳定编号，不记位置（拖的时候表可能被助手改过）。
   const [draggedShotId, setDraggedShotId] = React.useState<string | null>(null)
@@ -504,9 +500,6 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
           return found ? shotFrameTransitionPrompt(found, fromFrameId, toFrameId) : ''
         },
       }),
-      keyframeDefaultModel: {
-        modelKey: imageDefault?.modelKey ?? imageDefault?.value, modelVendor: imageDefault?.vendor,
-      },
       actionBusy: pendingActions?.has(`shot:${shotKey}`),
       anchors: plan.anchors,
       modelOptions: shotModelOptions,

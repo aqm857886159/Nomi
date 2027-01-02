@@ -105,8 +105,9 @@ describe('autoReferencePlan', () => {
     const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
     const next = autoReferenceFromCanvas(plan, 'design', [anchorNode], [], { image: defaults })
     const nextFrame = next.shots[0].frames?.[0]?.source as Extract<NonNullable<PlanShot['frames']>[number]['source'], { kind: 'generate' }>
-    expect(nextFrame).toMatchObject({ modelKey: defaults.modelKey, modelVendor: defaults.modelVendor,
-      referenceBindings: { image_ref: [{ url: LINWEI.url, anchorId: LINWEI.anchorId }] } })
+    expect(nextFrame.modelKey).toBeUndefined()
+    expect(nextFrame.modelVendor).toBeUndefined()
+    expect(nextFrame).toMatchObject({ referenceBindings: { image_ref: [{ url: LINWEI.url, anchorId: LINWEI.anchorId }] } })
     expect(nextFrame.prompt).toContain(encodeMention(LINWEI.url))
     const inheritedPlan: StoryboardPlan = { ...plan, shots: [{ ...row, prompt: `林薇${encodeMention(LINWEI.url)}回头`, frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }] }
     const inherited = autoReferenceFromCanvas(inheritedPlan, 'design', [anchorNode], [], { image: defaults })

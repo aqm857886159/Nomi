@@ -57,6 +57,7 @@ describe('second availability predicate (CREDENTIAL && PUBLICATION) folded from 
     ['src/workbench/ai/rogueAvailabilityA.ts', 'export const ok = (model: any, vendor: any) => model.enabled && model.published && vendor.hasApiKey'],
     ['src/workbench/rogueAvailabilityB.ts', 'export const usable = (vendor: any, row: any) => vendor.enabled && (vendor.authType === "none" || vendor.hasApiKey) && row.published'],
     ['electron/catalog/rogueAvailabilityC.ts', 'export const x = (m: any, e: any, rec: any, modelHasPublishedExecution: any, apiKeyDecryptStatus: any) => modelHasPublishedExecution(m, e) && apiKeyDecryptStatus(rec) === "ok"'],
+    ['electron/shared/generationRecommendationRules.ts', 'export const recommend = (row: any, vendor: any) => row.published && vendor.hasApiKey'],
   ])('catches second availability predicate in %s via scanSource and ESLint rule', async (filePath, source) => {
     expect(scanSource(filePath, source)).toHaveLength(1)
     const [result] = await lint.lintText(source, { filePath: path.join(root, filePath) })
@@ -72,6 +73,7 @@ describe('second availability predicate (CREDENTIAL && PUBLICATION) folded from 
     ['src/imports.ts', 'import { apiKeyDecryptStatus, decryptApiKeyRecord } from "./secrets"\nimport { derivePublishedExecution } from "../shared/modelPublication"\nexport const keep = [apiKeyDecryptStatus, decryptApiKeyRecord, derivePublishedExecution]'],
     ['src/role.ts', 'export const fits = (model: any, modelSupportsToolCalls: any) => model.kind === "text" && modelSupportsToolCalls(model.meta)'],
     ['src/fixed.ts', 'export const rows = (models: any[]) => models.filter((m) => m.availability.usable && m.kind === "text")'],
+    ['electron/shared/generationRecommendationRules.ts', 'export const rows = (models: any[]) => models.filter((row) => row.availability.usable && row.kind === "image")'],
     ['src/cred.ts', 'export const has = (vendor: any) => Boolean(vendor.hasApiKey) || vendor.authType === "none"'],
     [OWNER, 'export const ok = (vendor: any, model: any) => vendor.hasApiKey && model.published'],
     [CATALOG_BINDING, 'export const ok = (vendor: any, model: any) => vendor.hasApiKey && model.published'],

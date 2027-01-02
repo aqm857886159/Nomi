@@ -23,8 +23,8 @@ export type DesignNumberInputProps = NumberInputProps
 export type DesignSwitchProps = SwitchProps
 export type DesignSliderProps = Omit<SliderProps, 'aria-label' | 'classNames' | 'size' | 'thumbSize'> & {
   'aria-label': string
-  /** 走过的那一截涂实、白钮：属性里「这个值有多少」用它；只指位置的（缩放）不用。 */
-  filled?: boolean
+  /** 数值轨道高亮已走过的一段。普通属性用白钮，紧凑参数用 thin，位置控件（如缩放）不填充。 */
+  filled?: boolean | 'thin'
 }
 
 export function DesignCheckbox({ className, radius = 'sm', ...props }: DesignCheckboxProps): JSX.Element {
@@ -98,14 +98,14 @@ export function DesignSlider({ className, label = null, filled = false, 'aria-la
       data-disabled={props.disabled || undefined}
       label={label}
       thumbLabel={ariaLabel}
-      size={filled ? 4 : 2}
-      thumbSize={filled ? 14 : 12}
+      size={filled === true ? 4 : 2}
+      thumbSize={filled === true ? 14 : 12}
       className={cn('h-6 min-w-0 justify-center data-[disabled]:opacity-40', !filled && 'mx-1.5', className)}
       classNames={{
         trackContainer: 'h-6',
-        track: filled ? 'before:bg-nomi-ink-10' : 'before:bg-nomi-ink-20',
+        track: filled === true ? 'before:bg-nomi-ink-10' : 'before:bg-nomi-ink-20',
         bar: filled ? 'bg-nomi-ink' : 'bg-transparent',
-        thumb: cn('border-0 data-[disabled]:flex', filled ? 'bg-nomi-media-ink shadow-nomi-sm ring-1 ring-nomi-ink-20' : 'bg-nomi-ink'),
+        thumb: cn('border-0 data-[disabled]:flex', filled === true ? 'bg-nomi-media-ink shadow-nomi-sm ring-1 ring-nomi-ink-20' : 'bg-nomi-ink'),
       }}
     />
   )

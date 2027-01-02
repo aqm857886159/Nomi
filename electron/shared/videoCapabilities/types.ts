@@ -24,18 +24,20 @@ export type ModelParameterControl = {
   mediaKind?: "image" | "video" | "audio";
   options: ModelParameterControlOption[];
   /**
-   * Intersect options when another parameter has the declared value, or when a reference slot of this mode is empty
+   * Intersect a numeric range or discrete choices when a parameter matches, or a reference slot is empty
    * (`slotEmpty`: e.g. Kling 4.0 Flash `origin` requires a reference video). Judged by crossFieldConstraints only.
    */
-  optionConstraints?: {
-    when: { key: string; value: string | number | boolean } | { slotEmpty: ArchetypeReferenceSlotKind };
-    values: (string | number | boolean)[];
-  }[];
+  optionConstraints?: (
+    | { when: { key: string; value: string | number | boolean } | { slotEmpty: ArchetypeReferenceSlotKind }; values: (string | number | boolean)[] }
+    | { when: { key: string; value: string | number | boolean }; min?: number; max: number }
+  )[];
   /** A numeric selection and the number of inputs in this slot must fit in one provider budget. */
   sharedSlotBudget?: { slot: ArchetypeReferenceSlotKind; max: number };
   /** Keep the saved selection visible for the user to resolve. Send-time validation still applies. */
   retainUnavailableValue?: true;
   defaultValue?: string | number | boolean;
+  /** 切入该方式时省略这个参数，按源素材确定；进入后仍可由用户手动填写。 */
+  omitToFollowSource?: true;
   min?: number;
   max?: number;
   step?: number;
@@ -47,14 +49,14 @@ export type ModelParameterControl = {
   presets?: ModelParameterControlOption[];
   /**
    * 数字控件的「自动」档：文档里「交给模型自选」的报文值（Seedance 2.5 / 2.6、Wan 3.0 时长的 `-1`）。有它，面板在同一个
-   * 控件里多一档「自动」，选中就发这个值；它在 min–max 之外也是合法值。估价按 max 当上限（「≤」）。只给 number 用，
+   * 控件里多一档「自动」，选中就发这个值；它在 min–max 之外也是合法值。估价按 max 当上限（「≤」），-1 与字符串 auto 一样。只给 number 用，
    * 只有能力表引了文档原文、记了 `auto:` 的型号才声明（capabilityTables.contract.test.ts 双向对账）。
    */
-  autoValue?: number;
+  autoValue?: number | "auto";
   /** 面板里这一项下面的一行小字（说明这个值的后果，如「是上限，可能拆得更少」）；界面按 modelDisplayText 翻译。 */
   note?: string;
   /**
-   * 报文写法，只由声明门（paramValue.ts 的 normalizeDeclaredControls）写：供应商文档要字符串数字（`"5"`）的下拉，门里用数字档，
+   * 报文写法，只由声明门（paramValue.ts）写：供应商文档要字符串数字（`"5"`）的下拉，门里用数字档，
    * 出口（taskParams 的 encodeParamsForWire）按它编回字符串。没有 = 报文就是内部类型本身。档案里不手写。
    */
   wireEncoding?: "numeric-string";

@@ -1,11 +1,12 @@
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
-import { dedupeModelOptions, providerConnectionSuffixes } from '../../../config/modelIdentity'
+import { dedupeModelOptions } from '../../../config/modelIdentity'
 import { preloadModelOptions } from '../../../config/useModelOptions'
 import { archetypeChoiceInMeta } from '../../../../electron/shared/modelArchetypes'
 import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import i18n from '../../../i18n'
-import { modelOptionDisplayLabel, modelProviderLabel } from '../../common/useDedupedModelSelect'
+import { modelOptionDisplayLabel } from '../../common/useDedupedModelSelect'
+import { modelProviderLabeler, modelWithProviderLabel } from '../../common/modelChannelLabel'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeCatalogKind, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { composerHeadlineSummary } from '../nodes/composerHeadlineSummary'
@@ -58,7 +59,7 @@ export async function nodeMadeWith(node: GenerationCanvasNode, graph: ComposerGr
   const isVideoLike = kind === 'video'
   return {
     model: provider
-      ? i18n.t('generationCommon.spend.madeWithProvider', { model: name, provider: modelProviderLabel(provider, provider.vendor ? providerConnectionSuffixes(providers).get(provider.vendor) : undefined) })
+      ? modelWithProviderLabel(name, modelProviderLabeler(providers, true)(provider))
       : name,
     params: composerHeadlineSummary({
       isImageLike,

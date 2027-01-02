@@ -127,7 +127,11 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
   // 这次调用之内不再变。设置页改了默认模型，下一次调用就读到（它存在另一份设置文件里，目录版本不会跟着变）。
   const open = (): LiveGenerationCallCatalog => {
     const version = currentVersion();
-    let defaults: GenerationDefaultModelResolver | undefined;
+    let defaults: ReturnType<typeof generationDefaultModelResolverFor> | undefined;
+    const defaultsForCall = () => defaults ??= generationDefaultModelResolverFor(version.state);
+    const defaultModelForTaskKind: GenerationDefaultModelResolver = taskKind => defaultsForCall()(taskKind);
+    defaultModelForTaskKind.recommendationForTaskKind = (taskKind, parameters) => defaultsForCall().recommendationForTaskKind(taskKind, parameters);
+    defaultModelForTaskKind.orderedVendorKeys = () => defaultsForCall().orderedVendorKeys();
     return {
       registry: version.registry,
       bootstrap: version.bootstrap,
@@ -136,7 +140,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
       resolveShotPrice: version.resolveShotPrice,
       get videoModelCandidates() { return version.videoModelCandidates; },
       get modelEntries() { return version.modelEntries; },
-      defaultModelForTaskKind: (taskKind) => (defaults ??= generationDefaultModelResolverFor(version.state))(taskKind),
+      defaultModelForTaskKind,
     };
   };
   return { openCall: open, current: open };

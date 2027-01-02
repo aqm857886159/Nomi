@@ -1,16 +1,16 @@
-import { resolveAutoGenerationModel } from '../../../config/autoGenerationModel'
+import { resolveAutoGenerationModel, resolveSavedGenerationModel } from '../../../config/autoGenerationModel'
 import type { ModelOption } from '../../../config/models'
 import { replaceCustomCapabilityContractMeta } from '../../../../electron/shared/modelArchetypes'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { getGenerationModelDefaults, getStarterVideoResolution } from '../model/generationModelDefaults'
+import type { GenerationRecommendationSnapshot } from '../../../../electron/shared/contracts/generationRecommendationContract'
+import { storedGenerationModel } from '../model/historicalGenerationModel'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import type { ComposerGraph } from './composerGraphSnapshot'
 import { buildModelControls, defaultPatchForControls, isAspectRatioControl } from './controls/parameterControlModel'
 import { ensureArchetypeNodeMeta, withStarterTier } from './controls/archetypeMeta'
-import { deriveGenerationDefaultMediaKind, deriveGenerationDefaultTaskKind, nodeHasImageReference, resolveDefaultModelOption } from './defaultNodeModelSelection'
-import { chooseDefaultModelOption, resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
+import { canAssignAutomaticNodeModel, recommendationTaskForNode } from './defaultNodeModelSelection'
+import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
 import { applyVideoAspectSeed, videoAspectSeedPatch } from './videoAspectSeed'
 
 /** 新卡拿到首个可用模型时的投影，接通前只读估价和接通后写入画布共用。 */
@@ -18,31 +18,21 @@ export function initialNodeModelMeta(
   latestNode: GenerationCanvasNode,
   graph: ComposerGraph,
   modelOptions: readonly ModelOption[],
-  { isImageLike, isVideoLike, orderedVendorKeys }: {
+  { isImageLike, isVideoLike, recommendations }: {
     isImageLike: boolean
     isVideoLike: boolean
-    orderedVendorKeys: readonly string[]
+    /** A read-only connection preview may supply its own host recommendation projection. */
+    recommendations?: GenerationRecommendationSnapshot | null
   },
 ): Record<string, unknown> | undefined {
   const latestMeta = latestNode.meta || {}
-  const mediaKind = deriveGenerationDefaultMediaKind({ isImageLike, isVideoLike })
-  const taskKind = deriveGenerationDefaultTaskKind({
-    isImageLike,
-    isVideoLike,
-    hasImageReference: nodeHasImageReference(latestMeta),
-  })
-  const preferred = resolveDefaultModelOption(modelOptions, getGenerationModelDefaults(), taskKind)
-  const autoResolved = !preferred && mediaKind
-    ? resolveAutoGenerationModel({
-        mediaKind,
-        options: modelOptions,
-        orderedVendorKeys,
-        isAiling: isModelRecentlyAiling,
-        starter: getStarterVideoResolution(),
-        parameters: latestMeta,
-      })
-    : null
-  const firstOption = preferred ?? autoResolved?.option ?? chooseDefaultModelOption(modelOptions, isImageLike, isVideoLike)
+  const stored = storedGenerationModel(latestMeta)
+  if (!canAssignAutomaticNodeModel(latestNode) || stored.modelKey || stored.modelVendor || latestMeta.modelAuto === false) return
+  const taskKind = recommendationTaskForNode(latestNode, graph)
+  if (!taskKind) return
+  const preferred = resolveSavedGenerationModel({ taskKind, options: modelOptions, recommendations })
+  const autoResolved = preferred ? null : resolveAutoGenerationModel({ taskKind, options: modelOptions, parameters: latestMeta, recommendations })
+  const firstOption = preferred ?? autoResolved?.option
   if (!firstOption?.value) return
   const firstControls = buildModelControls(firstOption.meta, isImageLike, isVideoLike)
   const explicitAspect = isVideoLike && latestMeta[ASPECT_EXPLICIT_META_KEY] === true
@@ -56,7 +46,7 @@ export function initialNodeModelMeta(
     modelVendor: firstOption.vendor || null,
     vendor: firstOption.vendor || null,
     modelLabel: firstOption.label,
-    ...(mediaKind ? { modelAuto: !preferred, modelFromDefault: Boolean(preferred) } : {}),
+    modelAuto: !preferred, modelFromDefault: Boolean(preferred),
     ...defaultPatch,
     ...(isVideoLike
       ? { videoModel: firstOption.value, videoModelVendor: firstOption.vendor || null }

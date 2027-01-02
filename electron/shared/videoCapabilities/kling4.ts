@@ -6,8 +6,9 @@ import type { ModelArchetype } from "./types";
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
 const RESOLUTION: ModelParameterControl = { key: "resolution", label: "清晰度", type: "select", options: opt(["720p", "1080p"]), defaultValue: "720p" };
-const EDIT_DURATION: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 3, max: 30, step: 1 };
-const DURATION: ModelParameterControl = { ...EDIT_DURATION, defaultValue: 5 };
+const DURATION_RANGE: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 3, max: 30, step: 1 };
+const EDIT_DURATION: ModelParameterControl = { ...DURATION_RANGE, omitToFollowSource: true };
+const DURATION: ModelParameterControl = { ...DURATION_RANGE, defaultValue: 5 };
 const ASPECT: ModelParameterControl = { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1", "21:9"]), defaultValue: "16:9" };
 const ASPECT_FOLLOW: ModelParameterControl = { ...ASPECT, options: [...opt(["auto"]), ...ASPECT.options], defaultValue: "auto" };
 const EDIT_AUDIO: ModelParameterControl = {

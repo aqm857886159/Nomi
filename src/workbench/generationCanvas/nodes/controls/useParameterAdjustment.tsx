@@ -6,6 +6,7 @@ import { hasNumericBounds, numericRangeOf } from '../../../../../electron/shared
 import { admitNumber } from '../../../../../electron/shared/videoCapabilities/paramValue'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { dropdownFallbackChange, isParameterControl, missingOriginalAudio, type DynamicModelControl } from './parameterControlModel'
+import { isVoiceVideoOutput, videoOutputState } from './voiceOutputModel'
 
 type Values = Record<string, unknown>
 
@@ -40,8 +41,9 @@ export function useParameterAdjustment(
   }, [controls, meta, recent])
   // 旧卡打开时不会触发断线手势。没有参考视频时不能拿尚未选过的自动档生成。
   for (const control of controls) {
-    if (!missingOriginalAudio(control, meta)) continue
-    const text = t('generationCommon.parameters.originalNeedsVideo')
+    const blocked = isVoiceVideoOutput(control) && videoOutputState(control, meta).blocked
+    if (!blocked && !missingOriginalAudio(control, meta)) continue
+    const text = t(blocked ? 'generationCommon.parameters.videoNeedsSourceOrDisable' : 'generationCommon.parameters.originalNeedsVideo')
     const notice = <span role="status" className="text-caption text-nomi-warning">{text}</span>
     return { control, text, notice, pending: true }
   }

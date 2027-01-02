@@ -3,6 +3,8 @@
 // 判据以 AilingProbe 注入 → 纯函数直测，不引 React 测试库、不碰 localStorage。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
+import { modelChannelLabel, modelProviderLabel } from './modelChannelLabel'
+import { spendModelLine } from '../capability/spendCardModelLine'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
@@ -11,6 +13,8 @@ import {
   buildModelSelectOptions,
   buildProviderSelectOptions,
   modelVisibilityFooterAction,
+  modelOptionDisplayLabel,
+  modelOptionIdentity,
   pickHealthiestProvider,
   resolveProviderSelectValue,
   useDedupedModelSelect,
@@ -45,6 +49,82 @@ function renderSelect(options: ModelOption[], value: string, vendor = 'antigravi
   renderToStaticMarkup(createElement(Probe))
   return { view, onChange }
 }
+
+describe('平铺模型名称与实际渠道', () => {
+  afterEach(async () => { await i18n.changeLanguage('zh-CN') })
+
+  it('目录确认全称、紧凑短名与无目录确认原始身份从同一个显示层按场景给出', async () => {
+    const dreamina = { ...option('custom', 'dreamina', '可灵 4.0'), vendorName: '即梦会员（本地 CLI）' }
+    const ref = { vendor: 'dreamina', option: dreamina }
+    for (const language of ['zh-CN', 'en']) {
+      await i18n.changeLanguage(language)
+      const en = language === 'en'
+      expect(modelProviderLabel(ref)).toBe(en ? 'Dreamina' : '即梦')
+      expect(modelChannelLabel(dreamina)).toBe(en ? 'Kling 4.0 · Dreamina membership (local CLI)' : '可灵 4.0 · 即梦会员（本地 CLI）')
+      expect(spendModelLine('即梦', '可灵 4.0')).toBe('即梦 · 可灵 4.0')
+      expect(spendModelLine('my-relay', undefined)).toBe('my-relay')
+      expect(spendModelLine(undefined, 'raw:model/key')).toBe('raw:model/key')
+      expect(spendModelLine(undefined, undefined)).toBe(i18n.t('runtime.capability.defaultModel'))
+    }
+  })
+
+  it('执行行显示实际渠道并翻译，空显示名退回身份，自定义渠道名原样保留', async () => {
+    const option = { label: '可灵 4.0 Flash', vendor: 'ark', vendorName: '火山方舟' }
+    await i18n.changeLanguage('zh-CN')
+    expect(modelChannelLabel(option)).toBe('可灵 4.0 Flash · 火山方舟')
+    await i18n.changeLanguage('en')
+    expect(modelChannelLabel(option)).toBe('Kling 4.0 Flash · Volcengine Ark')
+    expect(modelChannelLabel({ label: '  ', modelKey: 'custom-mini', vendor: 'relay', vendorName: 'My relay' })).toBe('custom-mini · My relay')
+    expect(modelChannelLabel({ label: 'Custom', vendor: 'relay', vendorName: '  ' })).toBe('Custom · relay')
+    expect(modelChannelLabel({ label: 'Custom', vendor: '' })).toBe('Custom')
+    expect(modelChannelLabel({ label: '' })).toBe('')
+  })
+})
+
+
+describe('目录的真实身份只在显示发生冲突时补充', () => {
+  afterEach(async () => { await i18n.changeLanguage('zh-CN') })
+
+  it('两家同名中转仍可在 chip 与供应商下拉区分', () => {
+    const rows = ['relay-a', 'relay-b'].map(vendor => ({
+      ...option('same', vendor, 'Shared'), vendorName: 'My Relay',
+    }))
+    const [model] = dedupeModelOptions(rows)
+    expect(buildProviderSelectOptions(model).map(row => row.label)).toEqual(['relay-a (My Relay)', 'relay-b (My Relay)'])
+    expect(buildModelSelectOptions([model], healthy)[0]?.chips?.map(chip => chip.label)).toEqual(['relay-a (My Relay)', 'relay-b (My Relay)'])
+    const { view, onChange } = renderSelect(rows, 'relay-b:same', 'relay-b')
+    view.onProviderPick(view.providerOptions.find(row => row.label === 'relay-a (My Relay)')!.value)
+    expect(onChange).toHaveBeenCalledWith('relay-a:same', 'relay-a')
+  })
+
+  it('长机器连接 key 前缀相同，chip 先露出真正有区别的一段，并保留完整身份', () => {
+    const vendorKeys = ['custom-script-abcdef-123a', 'custom-script-abcdef-123b']
+    const [model] = dedupeModelOptions(vendorKeys.map(vendor => ({ ...option('same', vendor, 'Shared'), vendorName: 'My Relay' })))
+    const chips = buildModelSelectOptions([model], healthy)[0]?.chips ?? []
+    expect(chips.map(chip => chip.label)).toEqual([
+      'a · My Relay (custom-script-abcdef-123a)', 'b · My Relay (custom-script-abcdef-123b)',
+    ])
+    expect(chips.map(chip => chip.value)).toEqual(vendorKeys.map(key => key + '\u0000' + key + ':same'))
+  })
+
+  it('翻译后同名的独立模型行仍可区分，同家不同型号也只加必要身份', async () => {
+    await i18n.changeLanguage('en')
+    const rows = [
+      { ...option('a', 'relay-a', '可灵 4.0'), vendorName: 'My Relay' },
+      { ...option('a', 'relay-b', 'Kling 4.0'), vendorName: 'My Relay' },
+      { ...option('wide', 'other', 'Custom'), meta: { canonicalModelId: 'wide' } },
+      { ...option('tall', 'other', 'Custom'), meta: { canonicalModelId: 'tall' } },
+      option('unique', 'relay-a', 'Unique'),
+    ]
+    const labels = buildModelSelectOptions(dedupeModelOptions(rows), healthy).map(row => row.label)
+    expect(labels).toEqual(expect.arrayContaining([
+      'Kling 4.0 · My Relay (relay-a)', 'Kling 4.0 · My Relay (relay-b)',
+      'Custom (wide)', 'Custom (tall)', 'Unique',
+    ]))
+    expect(modelOptionDisplayLabel(rows, rows[1])).toBe('Kling 4.0 · My Relay (relay-b)')
+    expect(modelOptionIdentity(rows, rows[2]).label).toBe('Custom (wide)')
+  })
+})
 
 describe('目录里的精确变体（Antigravity 档位）在模型菜单里是各自的一行', () => {
   it('一个模型 = 三行（Low / Medium / High），选中的是存着的那一档；点哪一行就写哪一个精确模型', () => {

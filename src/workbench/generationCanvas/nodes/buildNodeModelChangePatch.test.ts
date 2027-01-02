@@ -3,9 +3,16 @@ import type { ModelOption } from '../../../config/models'
 import { createGenerationNode } from '../model/graphOps'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../../electron/shared/modelArchetypes'
-import { buildNodeModelChangePatch } from './buildNodeModelChangePatch'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
+import { HAPPYHORSE_MODEL_SEED } from '../../../../electron/catalog/kieHappyhorse'
+import { KLING_V4 } from '../../../../electron/catalog/apimartVideosKling'
+import { taskTemplateParams } from '../../../../electron/catalog/taskParams'
+import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
+import { buildModeSwitchMeta, buildNodeModelChangePatch } from './buildNodeModelChangePatch'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
-import { effectiveArchetypeMode } from './controls/archetypeMeta'
+import { buildArchetypeInputParams, effectiveArchetypeMode } from './controls/archetypeMeta'
+import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
+import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 
 /** 换完模型这次真按哪种方式发（方式按输入现算，换模型不替节点挑方式，2026-11-12）。 */
 function sendModeAfter(node: GenerationCanvasNode, meta: Record<string, unknown>, nodes: GenerationCanvasNode[], edges: GenerationCanvasEdge[]) {
@@ -18,6 +25,121 @@ function option(partial: Partial<ModelOption> & Pick<ModelOption, 'value' | 'lab
 }
 
 describe('buildNodeModelChangePatch', () => {
+  const catalogSeed = { kind: 'video' as const, enabled: true, published: true, availability: { usable: true as const }, createdAt: '', updatedAt: '' }
+  const seededVideoOptions = toCatalogModelOptions([
+    { ...catalogSeed, ...HAPPYHORSE_MODEL_SEED, vendorKey: 'kie', publishedModes: ['text_to_video'] },
+    { ...catalogSeed, ...KLING_V4, vendorKey: 'apimart', publishedModes: KLING_V4.mappings.map(mapping => mapping.taskKind), meta: { archetypeId: KLING_V4.archetypeId } },
+  ])
+
+  it.each([5, 30])('可灵参考切编辑：旧的 %s 秒改为跟随原片，默认声音跟随目标方式', duration => {
+    const source = { ...createGenerationNode({ id: 'clip', kind: 'asset' }), result: { id: 'clip-result', type: 'video' as const, url: 'https://example.com/video.mp4', createdAt: 1 } }
+    const node = { ...createGenerationNode({ id: 'video', kind: 'video' }), prompt: '晨光', meta: {
+      modelKey: KLING_V4.modelKey, modelVendor: 'apimart', archetype: { id: KLING_V4.archetypeId, modeId: 'reference', modeChosenBy: 'human' },
+      duration, audio_setting: 'auto', resolution: '1080p', keep_me: 1,
+    } }
+    const graph = { nodes: [source, node], edges: [{ id: 'edge', source: source.id, target: node.id, mode: 'reference' as const }] }
+    const kling = seededVideoOptions[1]!
+    const mode = archetypeForNode(node)!
+    const meta = buildModeSwitchMeta(node, mode, 'edit', graph, kling)
+    expect(meta).not.toHaveProperty('duration')
+    expect(meta).toMatchObject({ audio_setting: 'origin', resolution: '1080p', keep_me: 1 })
+    const edited = { ...node, meta }
+    const editGraph = { nodes: [source, edited], edges: graph.edges }
+    expect(buildCatalogTaskRequest(edited, { references: resolveGenerationReferences(edited, editGraph) }).request.extras).not.toHaveProperty('duration')
+    const sameMode = { ...edited, meta: { ...meta, duration: 14 } }
+    expect(buildModeSwitchMeta(sameMode, mode, 'edit', { ...graph, nodes: [source, sameMode] }, kling).duration).toBe(14)
+    const back = buildModeSwitchMeta(edited, mode, 'reference', editGraph, kling)
+    expect(back.audio_setting).toBe('auto')
+    const unrecorded = { ...node, meta: { ...node.meta, archetype: undefined } }
+    const afterUnrecorded = buildModeSwitchMeta(unrecorded, mode, 'edit', { ...graph, nodes: [source, unrecorded] }, kling)
+    expect(afterUnrecorded).not.toHaveProperty('duration')
+    expect(afterUnrecorded.audio_setting).toBe('origin')
+  })
+
+  it('可灵编辑跟随源视频时旧目录的时长兼容键也不能重新变成发送时长', () => {
+    const source = { ...createGenerationNode({ id: 'clip', kind: 'asset' }), result: { id: 'clip-result', type: 'video' as const, url: 'https://example.com/video.mp4', createdAt: 1 } }
+    const node = { ...createGenerationNode({ id: 'video', kind: 'video' }), prompt: '晨光', meta: {
+      modelKey: KLING_V4.modelKey, modelVendor: 'apimart', archetype: { id: KLING_V4.archetypeId, modeId: 'reference', modeChosenBy: 'human' },
+      duration: 5, durationSeconds: 5, videoDuration: 9,
+    } }
+    const edges = [{ id: 'edge', source: source.id, target: node.id, mode: 'reference' as const }]
+    const meta = buildModeSwitchMeta(node, archetypeForNode(node)!, 'edit', { nodes: [source, node], edges }, seededVideoOptions[1]!)
+    const edited = { ...node, meta }
+    const request = buildCatalogTaskRequest(edited, { references: resolveGenerationReferences(edited, { nodes: [source, edited], edges }) }).request
+    expect(taskTemplateParams(request).duration).toBeUndefined()
+    expect(meta).not.toHaveProperty('durationSeconds')
+    expect(meta.videoDuration).toBe(9)
+  })
+
+  it.each(['gemini-nano-banana-3', 'gemini-nano-banana-3-ext'])('%s 放大方式的默认清晰度不盖住普通改图默认', modelKey => {
+    const model = option({ value: modelKey, modelKey, label: modelKey, vendor: 'apimart' })
+    const node = { ...createGenerationNode({ id: 'image', kind: 'image' }), meta: {
+      modelKey, modelVendor: 'apimart', archetype: { id: modelKey, modeId: 'upscale', modeChosenBy: 'human' }, resolution: '2K', referenceImageUrls: ['https://example.com/image.png'],
+    } }
+    const archetype = archetypeForNode(node)!
+    const meta = buildModeSwitchMeta(node, archetype, 'i2i', { nodes: [node], edges: [] }, model)
+    expect(meta.resolution).toBe('1K')
+  })
+
+  it('视频编辑换到可灵 4.0，按仍生效的编辑方式铺参数，默认时长跟源视频', () => {
+    const source: GenerationCanvasNode = {
+      ...createGenerationNode({ id: 'source', kind: 'asset' }),
+      result: { id: 'clip', type: 'video', url: 'https://example.com/source.mp4', createdAt: 1 },
+    }
+    const node: GenerationCanvasNode = {
+      ...createGenerationNode({ id: 'edit', kind: 'video' }),
+      meta: {
+        modelKey: HAPPYHORSE_MODEL_SEED.modelKey, modelVendor: 'kie',
+        archetype: { id: 'happyhorse', modeId: 'edit', modeChosenBy: 'human' },
+        resolution: '1080p', seed: 100, audio_setting: 'auto', keep_me: 1,
+        aspect_ratio: '9:16', [ASPECT_EXPLICIT_META_KEY]: true, referenceImageUrls: ['https://example.com/reference.png'],
+      },
+    }
+    const edge: GenerationCanvasEdge = { id: 'video-edge', source: source.id, target: node.id, mode: 'reference' }
+    const { meta } = buildNodeModelChangePatch({ node, nodes: [source, node], edges: [edge], modelOptions: seededVideoOptions, value: KLING_V4.modelKey, vendor: 'apimart' })
+    const mode = sendModeAfter(node, meta, [source, node], [edge])
+    expect(mode.id).toBe('edit')
+    expect(meta).not.toHaveProperty('duration')
+    expect(meta).not.toHaveProperty('aspect_ratio')
+    expect(meta).not.toHaveProperty(ASPECT_EXPLICIT_META_KEY)
+    expect(meta).not.toHaveProperty('seed')
+    expect(meta).toMatchObject({ resolution: '720p', audio_setting: 'origin', nsfw_check: false, keep_me: 1, referenceImageUrls: ['https://example.com/reference.png'] })
+    expect(buildArchetypeInputParams(meta, mode, { referenceVideos: [source.result!.url!] })).not.toHaveProperty('duration')
+  })
+
+  it('文生方式换模型也清理旧方式留下的隐藏参数，不给新模型其他方式留下旧值', () => {
+    const node: GenerationCanvasNode = {
+      ...createGenerationNode({ id: 'text', kind: 'video' }),
+      meta: {
+        modelKey: HAPPYHORSE_MODEL_SEED.modelKey, modelVendor: 'kie',
+        archetype: { id: 'happyhorse', modeId: 't2v', modeChosenBy: 'human' },
+        audio_setting: 'origin', seed: 100, duration: 9, keep_me: 1,
+      },
+    }
+    const { meta } = buildNodeModelChangePatch({ node, nodes: [node], edges: [], modelOptions: seededVideoOptions, value: KLING_V4.modelKey, vendor: 'apimart' })
+    expect(sendModeAfter(node, meta, [node], []).id).toBe('t2v')
+    expect(meta).not.toHaveProperty('audio_setting')
+    expect(meta).not.toHaveProperty('seed')
+    expect(meta).toMatchObject({ duration: 5, resolution: '720p', nsfw_check: false, keep_me: 1 })
+  })
+
+  it('同型号换供应商也重铺参数，新旧目录都声明的可选字段先让位，公共字段保留', () => {
+    const old = option({ value: 'same-model', vendor: 'a', label: 'A', meta: { parameterControls: [
+      { key: 'old_only', label: 'Old only', type: 'text', options: [] },
+    ] } })
+    const next = option({ value: 'same-model', vendor: 'b', label: 'B', meta: { parameterControls: [
+      { key: 'new_optional', label: 'New optional', type: 'text', options: [] },
+      { key: 'quality', label: 'Quality', type: 'select', options: [{ value: 'high', label: 'High' }], defaultValue: 'high' },
+    ] } })
+    const node = { ...createGenerationNode({ id: 'same', kind: 'image' }), meta: {
+      modelKey: old.value, modelVendor: old.vendor, old_only: 'old', new_optional: 'stale', keep_me: 1,
+    } }
+    const { meta } = buildNodeModelChangePatch({ node, nodes: [node], edges: [], modelOptions: [old, next], value: next.value, vendor: next.vendor })
+    expect(meta).toMatchObject({ modelKey: next.value, modelVendor: next.vendor, quality: 'high', keep_me: 1 })
+    expect(meta).not.toHaveProperty('old_only')
+    expect(meta).not.toHaveProperty('new_optional')
+  })
+
   it('reconciles stale parameters when selecting a model on a node without a previous archetype', () => {
     const node = { ...createGenerationNode({ id: 'video', kind: 'video' }), meta: { modelKey: 'custom-video', modelVendor: 'custom', size: '960P' } }
     const next = option({ value: 'agnes-video-2.5', modelKey: 'agnes-video-2.5', label: 'Agnes Video 2.5', vendor: 'agnes' })

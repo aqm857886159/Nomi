@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { resolveModelIdentity, type ModelHandleRow } from "./modelHandle";
+import { landedProviderNote, resolveModelIdentity, type ModelHandleRow } from "./modelHandle";
 import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
@@ -33,9 +33,10 @@ const canvasNodeKindSchema = z.enum([
 /**
  * 「写的这个模型名是哪一个」只在这里答：要么就是这一个（回目录里的标准身份），要么不认识（带可选的几个）。
  * 画布建节点、分镜方案写入口、外部助手落画布都走它；认出近似写法时落盘的是标准名，不是照抄的原字。
+ * 写入口递上用户排的供应商顺序（`vendorOrder`）：只说了型号、好几家都接着，就写下界面上默认会选的那一家，`note` 说明是哪一家。
  */
-export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string, vendor?: string) {
-  const hit = resolveModelIdentity(rows, { modelId: model, vendor });
+export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string, vendor?: string, vendorOrder?: readonly string[]) {
+  const hit = resolveModelIdentity(rows, { modelId: model, vendor }, vendorOrder ? { vendorOrder } : {});
   // 变体线上名是另一个价钱档，这里没有位置记它：不许落成基础款，让写的人点名要哪个。
   if (!hit.ok || hit.variantId) {
     const ambiguous = !hit.ok && hit.reason === "ambiguous";
@@ -45,7 +46,8 @@ export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: stri
       details: { allowedValues },
     });
   }
-  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }), ...(hit.modeId && { modeId: hit.modeId }) };
+  const note = landedProviderNote(hit);
+  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }), ...(hit.modeId && { modeId: hit.modeId }), ...(note && { note }) };
 }
 
 export const plannedNodeSchema = z

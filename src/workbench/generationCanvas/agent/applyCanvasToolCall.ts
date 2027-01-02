@@ -306,7 +306,7 @@ export async function applyCanvasToolCall(
     const seen = targetDesign.plan
     let preview = previewStoryboardPatchShots(seen, input)
     let modeNotes: string[] = []
-    const [withModelNames, checkSettings] = await Promise.all([planModelNameResolver(preview.nextPlan, seen), shotSettingsCheck(input.patch)])
+    const [withModelNames, checkSettings] = await Promise.all([planModelNameResolver(preview.nextPlan, seen), shotSettingsCheck(input.patch, targetDesign.id)])
     const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId: targetDesign.id, syncSource: true }, (latest) => {
       const now = previewStoryboardPatchShots(latest, input, seen)
       const settled = checkSettings(withModelNames(now.nextPlan, latest), now.changedShotIndexes, latest)
@@ -339,9 +339,10 @@ export async function applyCanvasToolCall(
     const canvasGeneration = getUndoJournalGeneration()
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
-    const { plan: parsedPlan, notes: modeNotes } = await settlePlanModes(await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan), sourceDesign?.plan)
+    const { plan: parsedPlan, notes: modeNotes } = await settlePlanModes(await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan), sourceDesign?.plan, sourceDesign?.id)
+    // 目录最后等：它到手就当场挑，中间不再隔一次别的等待（隔了目录又可能换掉）。
     const plan = hasRealCharacterReferences(parsedPlan)
-      ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
+      ? await getVendorPreference().then(async ({ orderedVendorKeys }) => normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), orderedVendorKeys))
       : parsedPlan
     const store = useWorkbenchStore.getState()
     const currentDocument = store.workbenchDocuments.find(document => document.id === targetDocumentId)

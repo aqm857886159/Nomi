@@ -4,7 +4,7 @@
 // **不变量本身**，不认任何一个具体入口：任何写口只写半个身份、任何读口按名字挑第一家，都会在这里红。
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import { pickImplicitVendorMatch } from '../../../../electron/shared/contracts/vendorPreference'
@@ -13,7 +13,9 @@ import { resolveGenerationPlan } from '../../../../electron/shared/videoCapabili
 import { verbToTransportCall } from '../../../../electron/agentLane/laneVerbTransport'
 import { generationPlanInputSchema } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import type { VideoModelCandidate } from '../../../../electron/shared/videoCapabilities/recommendation'
-import { buildAgentModelEntries, pickStoryboardDefaultModel } from './availableModels'
+import { buildAgentModelEntries, storyboardDefaultForTask, type AgentModelEntry } from './availableModels'
+import { resolvePlanModelNames } from './planModelNames'
+import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../../tests/parity/generationRecommendations.testkit'
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
@@ -27,6 +29,11 @@ import {
   updateAnchor,
   updateShotAt,
 } from './storyboardPlanEdits'
+
+const catalog = vi.hoisted(() => ({ entries: [] as AgentModelEntry[], order: [] as string[] }))
+vi.mock('./availableModels', async (importOriginal) => ({ ...await importOriginal<typeof import('./availableModels')>(), listAvailableModelsForAgent: async () => catalog.entries }))
+vi.mock('../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: catalog.order }) }))
+beforeEach(() => { catalog.entries = []; catalog.order = [] })
 
 const CUSTOM = 'my-relay-example-com'
 const custom = { value: 'gpt-image-2', label: 'image2', modelKey: 'gpt-image-2', vendor: CUSTOM, vendorName: 'My Relay', kind: 'image' } as ModelOption
@@ -169,20 +176,28 @@ describe('Agent 落方案：只给了模型名的镜头，补 vendor 时不许�
     shots: [{ index: 1, shotKind: 'video', durationSec: 6, prompt: 'p', anchorIds: ['hero'], modelKey: 'MiniMax-H3' }],
   })
 
-  it('同名两家、镜头没记 vendor：落盘的 vendor 是 apimart（与模型框回显同一把尺），不是目录第一条的自定义', () => {
-    const entries = buildAgentModelEntries([H3(CUSTOM), H3('apimart')])
-    expect(normalizeStoryboardAnchorDefaults(plan(), entries).shots[0]!.modelVendor).toBe('apimart')
+  it('同名两家、镜头没记 vendor：写下来的是 apimart（与模型框回显同一把尺），不是目录第一条的自定义', async () => {
+    catalog.entries = buildAgentModelEntries([H3(CUSTOM), H3('apimart')])
+    expect((await resolvePlanModelNames(plan())).shots[0]).toMatchObject({ modelKey: 'MiniMax-H3', modelVendor: 'apimart' })
   })
 
-  it('用户把自定义排在前面：跟用户的顺序', () => {
-    const entries = buildAgentModelEntries([H3('apimart'), H3(CUSTOM)])
-    expect(normalizeStoryboardAnchorDefaults(plan(), entries, [CUSTOM]).shots[0]!.modelVendor).toBe(CUSTOM)
+  it('用户把自定义排在前面：跟用户的顺序', async () => {
+    catalog.entries = buildAgentModelEntries([H3('apimart'), H3(CUSTOM)])
+    catalog.order = [CUSTOM]
+    expect((await resolvePlanModelNames(plan())).shots[0]).toMatchObject({ modelKey: 'MiniMax-H3', modelVendor: CUSTOM })
+  })
+
+  it('放参考图那一步不另定哪一家：行里记着什么就还是什么', () => {
+    const [shot] = normalizeStoryboardAnchorDefaults(plan(), buildAgentModelEntries([H3(CUSTOM), H3('apimart')]), [CUSTOM]).shots
+    expect(shot).toMatchObject({ modelKey: 'MiniMax-H3', referenceBindings: expect.anything() })
+    expect(shot).not.toHaveProperty('modelVendor')
   })
 
   it('兜底默认模型阶梯：阶梯选模型，同名多家选哪家同一把尺', () => {
     const entries = buildAgentModelEntries([custom, apimart])
-    expect(pickStoryboardDefaultModel(entries, 'image')?.vendor).toBe('apimart')
-    expect(pickStoryboardDefaultModel(entries, 'image', [CUSTOM])?.vendor).toBe(CUSTOM)
+    const rows = recommendationRowsForOptions([custom, apimart])
+    expect(storyboardDefaultForTask(entries, 'text_to_image', {}, recommendationSnapshotForRows(rows)).modelVendor).toBe('apimart')
+    expect(storyboardDefaultForTask(entries, 'text_to_image', {}, recommendationSnapshotForRows(rows, undefined, [CUSTOM])).modelVendor).toBe(CUSTOM)
   })
 })
 

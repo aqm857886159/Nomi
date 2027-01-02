@@ -4,6 +4,14 @@ import { BUILTIN_VOICE_SUCCESSORS } from '../../../electron/shared/audioCapabili
 // values remain stable because old projects and catalog mappings may persist them.
 export const enModelDisplayText: Readonly<Record<string, string>> = {
   ...Object.fromEntries(Object.values(BUILTIN_VOICE_SUCCESSORS).map((voice) => [voice.zh, voice.en])),
+  '跟随原片': 'Match source',
+  '配音视频': 'Dubbed video',
+  '字幕 SRT': 'SRT subtitles',
+  '字幕 JSONL': 'JSONL subtitles',
+  '原声字幕 SRT': 'Original SRT',
+  '原声字幕 JSONL': 'Original JSONL',
+  '提示词扩写': 'Expand prompt',
+  '生成音效': 'Generate sound effects',
   '秘塔 AI': 'Metaso AI',
   '仅指定结束画面': 'Set only the last frame',
   '可单独使用音频，也可搭配图或视频': 'Use audio alone or combine it with images or video',

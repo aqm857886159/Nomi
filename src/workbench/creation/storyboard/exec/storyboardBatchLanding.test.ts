@@ -420,7 +420,7 @@ it.each(['shot', 'keyframe'] as const)('E4: an actual queued %s is excluded from
   } finally { queue.setState({ entries: [], batches: {} }) }
 })
 
-it.each(['selected-spend', 'prompt-only', 'unselected-spend', 'late-spend'] as const)('A11: second phase uses the current selected rows and only skips confirmation for unchanged spend (%s)', async change => {
+it.each(['selected-spend', 'prompt-only', 'unselected-spend', 'late-spend'] as const)('A11: D-0102 user-edited selected shots leave the batch without re-asking while untouched selected shots keep their approved quotes (%s)', async change => {
   let current = { title: 'Price', anchors: [{ id: 'actor', name: 'Actor', kind: 'character' as const, carrier: 'visual' as const, description: 'Actor' }],
     shots: [1, 2, 3].map(index => ({ index, shotId: `price-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', ...PRICED_SHOT })) }
   useSpendConfirmStore.setState({ requestConfirm: async request => {
@@ -447,8 +447,8 @@ it.each(['selected-spend', 'prompt-only', 'unselected-spend', 'late-spend'] as c
   const [scope, { shown }] = calls.confirm.mock.calls[1]
   const now = planQuotes(scope, useGenerationCanvasStore.getState())
   expect(now.every(quote => quote.request)).toBe(true)
-  expect(now.every(quote => stillAsShown(shown.get(quote.rowId), quote))).toBe(change !== 'selected-spend' && change !== 'late-spend')
-  expect(calls.confirm.mock.calls[1][0].waves.flat()).toHaveLength(2)
+  expect(now.every(quote => stillAsShown(shown.get(quote.rowId), quote))).toBe(true)
+  expect(calls.confirm.mock.calls[1][0].waves.flat()).toHaveLength(change === 'unselected-spend' ? 2 : 1)
   if (change === 'prompt-only') expect(context.plan.shots[1].prompt).toContain('reads')
   else expect(context.plan.shots[1].params).toEqual({ resolution: change === 'selected-spend' || change === 'late-spend' ? '4K' : '1K' })
   expect(useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === 'actor')?.status).toBe('success')

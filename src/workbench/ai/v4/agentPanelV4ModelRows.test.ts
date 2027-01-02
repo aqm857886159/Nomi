@@ -3,8 +3,13 @@
 // 2026-09-06 打包版实测：弹层里是 17 行、每行标签都写「对话」、一个下拉都没有。
 // 这份测试钉的是「17 行为什么该收成一行一类」的那一半——供应商去重。
 import { describe, expect, it } from 'vitest'
+import i18n from '../../../i18n'
+import { labelForModel } from '../assistantModelIdentity'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
-import { chatModelChoices, dedupeByModelKey, reasoningRow, selectedChatModelIcon } from './agentPanelV4ModelRows'
+import { buildV4ModelRows, chatModelChoices, dedupeByModelKey, reasoningRow, selectedChatModelIcon } from './agentPanelV4ModelRows'
+import { publishRecommendationCatalog } from '../../../../tests/parity/generationRecommendations.testkit'
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
+import { resolveCatalogAutoGenerationModel } from '../../../config/autoGenerationModel'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 
 const model = (vendorKey: string, modelKey: string, labelZh = modelKey): ModelCatalogModelDto =>
@@ -59,6 +64,25 @@ describe('对话那一行的选项', () => {
     expect(choices[0]!.icon).toMatchObject({ kind: 'model', monochrome: true, fallback: 'D' })
     expect(choices[0]!.icon?.src).toBeTruthy()
     expect(choices[0]!.description).toBe('APIMart')
+  })
+
+  it('translated display collisions keep the real provider and model keys in the menu and selected name', async () => {
+    const previous = i18n.language
+    const models = [
+      model('relay-a', 'same-a', '可灵 4.0'),
+      model('relay-b', 'same-b', 'Kling 4.0'),
+      model('relay-b', 'solo', 'Solo'),
+    ]
+    const names = { 'relay-a': 'My Relay', 'relay-b': 'My Relay' }
+    try {
+      await i18n.changeLanguage('en')
+      const choices = chatModelChoices(models, names, [], encode, cost => String(cost))
+      expect(choices.map(row => row.label)).toEqual(['Kling 4.0 · My Relay (relay-a)', 'Kling 4.0 · My Relay (relay-b)', 'Solo'])
+      expect(choices.map(row => row.value)).toEqual(models.map(encode))
+      expect(labelForModel(models[1], models, names)).toBe(choices[1].label)
+    } finally {
+      await i18n.changeLanguage(previous)
+    }
   })
 
   it('视觉模型附带读图提示，且 selectedChatModelIcon 与菜单同源', () => {
@@ -152,3 +176,22 @@ describe('推理那一行（档位并进模型菜单，2026-12-05 方案 A）', 
   })
 })
 
+
+
+it('shows the same live automatic identity as settings and never saves the suggestion', () => {
+  const image: ModelCatalogModelDto = { ...model('apimart', 'gpt-image-2.6-sunburst', 'GPT Image 2.6 Sunburst'), kind: 'image', publishedModes: ['text_to_image', 'image_edit'] }
+  const choices = [image]
+  const changes: unknown[] = []
+  const t = (key: string, args?: Record<string, unknown>) => `${key} ${args?.model ?? ''}`
+  resetCatalogStoreForTests()
+  try {
+    publishRecommendationCatalog(choices)
+    const settings = resolveCatalogAutoGenerationModel({ mediaKind: 'image', models: choices, vendorNameOf: key => key })
+    const row = buildV4ModelRows({ models: [], generationModels: choices, vendors: {}, orderedVendorKeys: [], selectedModel: undefined, modelLabel: '', selectModel: () => {}, generationDefaults: {}, setGenerationDefault: (...args) => changes.push(args), thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true } }, t).find(row => row.kind === 'image')!
+    expect(settings?.modelKey).toBe(image.modelKey)
+    expect(row.name).toBe(`agentPanelV4.modelAutoCurrent ${settings?.displayName}`)
+    expect(row.options?.[0].description).toBe(row.name)
+    expect(row.selectedValue).toBe('')
+    expect(changes).toEqual([])
+  } finally { resetCatalogStoreForTests() }
+})

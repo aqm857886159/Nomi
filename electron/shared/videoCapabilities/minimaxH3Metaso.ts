@@ -1,3 +1,4 @@
+import { durationInSeconds } from "./paramValue";
 import { H3_RATIOS, H3_RESOLUTIONS, H3_SWITCHES, METASO_SOURCE, options } from "../catalog/metasoH3";
 import type { ArchetypeReferenceSlot, ModelArchetype, ModelParameterControl } from "./types";
 
@@ -11,8 +12,8 @@ export function toggle(key: keyof typeof H3_SWITCHES): ModelParameterControl {
 export const watermark = toggle("watermark");
 const common: ModelParameterControl[] = [
   { key: "resolution", label: "清晰度", type: "select", options: options(H3_RESOLUTIONS), defaultValue: "480p" },
-  { key: "duration", label: "时长(秒)", type: "number", options: Array.from({ length: 27 }, (_, i) => ({ value: i + 4, label: String(i + 4) })), min: 4, max: 30, step: 1, defaultValue: 4,
-    optionConstraints: [{ when: { key: "resolution", value: "2K" }, values: Array.from({ length: 12 }, (_, i) => i + 4) }] },
+  { ...durationInSeconds(4, 30, 4),
+    optionConstraints: [{ when: { key: "resolution", value: "2K" }, max: 15 }] },
   toggle("fast_mode"), toggle("context_ir_enabled"), toggle("generate_audio"), toggle("return_last_frame"), watermark,
 ];
 function controls(withMedia: boolean): ModelParameterControl[] {

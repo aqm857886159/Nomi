@@ -5,6 +5,8 @@ import type {
   PreparedProductionGenerationAuthorization,
 } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun, RunCommand } from "../productionRun/productionRunTypes";
+import { ProductionPolicyIncompleteError } from "../productionRun/productionPolicyReadiness";
+import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { gateDismissal, type GateDismissal } from "../shared/capabilityApplyReply";
 import { trustGrantCostScope } from "../productionRun/productionRunGateIdentity";
 import { reservationMaximumForDisplay } from "./approvalReceipt";
@@ -307,19 +309,39 @@ export function createRunOwnedGenerationGateAuthority(input: Readonly<{
     if (!gate || gate.status !== "waiting" || gate.authorizationDigest !== digest || gate.planHash !== digest) {
       throw new Error("Generation authorization gate is not waiting for this receipt");
     }
-    await input.owner.command(lease.projectId, operationId, {
-      commandId: `generation.gate.decide:${gate.gateId}:${receipt.receiptId}`,
-      expectedRevision: run.revision,
-      type: "gate.decide",
-      payload: {
-        gateId: gate.gateId,
-        status: "approved",
-        receiptId: receipt.receiptId,
-        authorizationDigest: digest,
-        projectRevision: envelope!.projectRevision,
-      },
-      issuedAt: now(),
-    });
+    try {
+      await input.owner.command(lease.projectId, operationId, {
+        commandId: `generation.gate.decide:${gate.gateId}:${receipt.receiptId}`,
+        expectedRevision: run.revision,
+        type: "gate.decide",
+        payload: {
+          gateId: gate.gateId,
+          status: "approved",
+          receiptId: receipt.receiptId,
+          authorizationDigest: digest,
+          projectRevision: envelope!.projectRevision,
+        },
+        issuedAt: now(),
+      });
+    } catch (error) {
+      // Only translate the Run owner's plan-list refusal for this external plan.
+      // Every other gate failure retains its own diagnosis.
+      if (run.origin.host !== "nomi" && error instanceof ProductionPolicyIncompleteError && error.scope === "plan") {
+        const { allowedModels, allowedProviders } = run.policy;
+        // The same model from another provider is a different choice: then both sides carry their provider.
+        const byProvider = error.readiness.missingProviders.length > 0;
+        const nameOf = (provider: string, model: string) => byProvider ? modelHandleOf({ vendor: provider, modelId: model }) : model;
+        throw Object.assign(new Error("The requested model requires a new draft and confirmation"), {
+          code: "external_plan_model_scope",
+          details: {
+            // A multi-model plan may contain other shots. Only name A if its scope is unambiguous.
+            allowed: allowedModels.length === 1 && allowedProviders.length === 1 ? [nameOf(allowedProviders[0]!, allowedModels[0]!)] : [],
+            missing: [...new Set(error.outside.map(({ provider, model }) => nameOf(provider, model)))],
+          },
+        });
+      }
+      throw error;
+    }
     const operation = await input.operations.read(lease.projectId, operationId);
     return { operation, operationId, state: operation?.state, nextAction: "start" };
   };

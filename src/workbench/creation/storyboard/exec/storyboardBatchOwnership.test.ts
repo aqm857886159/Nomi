@@ -16,7 +16,7 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), confirm: vi.fn(), consent: vi.fn(), unknown: vi.fn() }))
+const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), confirm: vi.fn(), consent: vi.fn(), unknown: vi.fn(), defaultImage: { modelKey: 'gpt-image-2', modelVendor: 'apimart' } }))
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
   ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
@@ -32,7 +32,7 @@ vi.mock('../../../generationCanvas/runner/nodeModelHealth', () => ({ recordNodeM
 vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [] }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({ modelKey: 'gpt-image-2', modelVendor: 'apimart' }), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => (await import('./storyboardLandingTestUtils')).pricedCatalog(),
+  resolveStoryboardImageDefault: async () => calls.defaultImage, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => (await import('./storyboardLandingTestUtils')).pricedCatalog(),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
@@ -65,6 +65,7 @@ const failures: unknown[] = []
 beforeEach(async () => {
   vi.clearAllMocks()
   confirmCards.length = 0
+  calls.defaultImage = { modelKey: 'gpt-image-2', modelVendor: 'apimart' }
   failures.length = 0
   calls.unknown.mockReset().mockResolvedValue([])
   calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map(shot => `canvas-${shot.runRecordId}`))
@@ -268,8 +269,8 @@ it.each(['main', 'keyframe'] as const)('B6: taking over the %s with a run exclud
 
 it('B6: a previously completed shot explicitly checked on the first card still reruns', async () => {
   const current = plan(); seed(current)
-  const n = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: current.shots[1].prompt, meta: { storyboardDesignId: 'design', shotId: 'shot-2' } })
-  useGenerationCanvasStore.getState().appendNodeRun(n.id, { id: 'before-confirmation', status: 'success' })
+  const n = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: current.shots[1].prompt, meta: { storyboardDesignId: 'design', shotId: 'shot-2', modelKey: 'gpt-image-2', modelVendor: 'apimart' } })
+  useGenerationCanvasStore.getState().appendNodeRun(n.id, { id: 'before-confirmation', status: 'success', attempt: { vendorKey: 'apimart', modelKey: 'gpt-image-2' } })
   useGenerationCanvasStore.getState().addNodeResult(n.id, imageResult('before'))
   const release = holdAnchors(), batch = editor(current).runBatch()
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1)); release(); await batch
@@ -280,15 +281,15 @@ it('B6: a previously completed shot explicitly checked on the first card still r
 import { createStoryboardActionGuard } from './storyboardActionGuard'
 import { PRICED_SHOT } from './storyboardLandingTestUtils'
 it.each(['user', 'agent'] as const)('B6: %s uses the same ownership filter for a changed-price second card', async initiator => {
-  const current = plan(); current.shots.push({ ...current.shots[0], index: 3, shotId: 'shot-3' }); current.shots = current.shots.map(shot => ({ ...shot, ...PRICED_SHOT })); seed(current)
+  const current = plan(); current.shots.push({ ...current.shots[0], index: 3, shotId: 'shot-3' }); current.shots = current.shots.map(shot => ({ ...shot, params: PRICED_SHOT.params })); seed(current) // 没选模型：跟默认
   const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
   const release = holdAnchors(), onConsented = vi.fn()
   const batch = runStoryboardBatch({ initiator, documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current), undefined, onConsented)
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
   await editor(current).clickRow('shot-2')
   const owned = structuredClone(nodeOfShot('shot-2'))
-  const latest = readCurrentPlan()
-  useWorkbenchStore.getState().setStoryboardPlan({ ...latest, shots: latest.shots.map(s => s.shotId === 'shot-1' ? { ...s, params: { resolution: '4K' } } : s) }, 'doc', 'design')
+  // 第二张卡只在「他没改镜、今天的默认模型/报价自己变了」时弹（D-0102）；他改过的镜是退出本批，不弹。
+  calls.defaultImage = { modelKey: 'gemini-nano-banana-2.1-ext', modelVendor: 'apimart' }
   release(); await batch
   expect(sends('shot-1')).toBe(1); expect(sends('shot-3')).toBe(1); expect(sends('shot-2')).toBe(1)
   expect(nodeOfShot('shot-2').result).toEqual(owned.result)

@@ -5,16 +5,17 @@
 //
 // 问不问他归 `askForAppBatch`（2026-10-18 用户拍板「短片不弹，长片才弹」）；每单怎么记账、断了怎么接归 `openAppBatch`。
 import { firstString, isJsonRecord, parseLooseJsonObject } from "../jsonUtils";
-import { runTask, type TaskResult } from "../runtime";
+import { runTask, type TaskRequest, type TaskResult } from "../runtime";
 import { readProject } from "../projects/repository";
 import { answeredSubmissionFailure } from "../outboundDispatchEvidence";
 import { openAppBatch, previewAppBatch, type AppBatchOrder } from "../productionRun/appBatch";
 import type { AppOrderOutcome } from "../productionRun/appOrder";
-import type { AppBatchOrigin } from "../productionRun/appSpendDecision";
+import { quoteBeforeCut, type AppBatchOrigin } from "../productionRun/appSpendDecision";
 import { desktopT } from "../i18n";
 import { awaitedMediaToken } from "../shared/canvas/approvedRequest";
 import { stripNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
-import { hasTimedAnswer, runTranscription, transcribeLanguage, transcriptSourceOf } from "./understanding";
+import { resolveVisionLeg } from "./deconstructVisionLeg";
+import { hasTimedAnswer, resolveTranscribeLeg, runTranscription, transcribeLanguage, transcriptSourceOf } from "./understanding";
 
 type ModelIdentity = { vendorKey: string; modelKey: string };
 
@@ -71,6 +72,22 @@ type DeconstructPlan = {
   signal: AbortSignal;
 };
 
+/** 读一镜、听一遍各发什么。报价和真发都从这里出；键的先后也进账本的单号，动了顺序，已经答过的会被当成新的一单重买。 */
+const readingRequest = (modelKey: string, projectId: string, prompt: string, frames: readonly string[]): TaskRequest =>
+  ({ kind: "image_to_prompt", prompt, extras: { projectId, modelKey, temperature: 0.2, maxTokens: DECONSTRUCT_MAX_TOKENS, referenceImages: frames } });
+const transcribeRequest = (modelKey: string, projectId: string): TaskRequest =>
+  ({ kind: "transcribe", prompt: "", extras: { projectId, modelKey, language: transcribeLanguage(), file: AUDIO_TOKEN } });
+
+/** 首拆按钮的只读问价：用谁读、用谁听和真拆同一次解析，不发模型请求，也不动视频。 */
+export function estimateDeconstruction(asked: { vision?: unknown; visionPreferred?: unknown; transcribe?: Parameters<typeof resolveTranscribeLeg>[0] }) {
+  const vision = resolveVisionLeg({ requested: asked.vision, preferred: asked.visionPreferred });
+  const transcribe = resolveTranscribeLeg(asked.transcribe);
+  return quoteBeforeCut(
+    { ...vision, request: readingRequest(vision.modelKey, "", "", []) },
+    transcribe && { ...transcribe, request: transcribeRequest(transcribe.modelKey, "") },
+  );
+}
+
 function deconstructOrders(input: DeconstructPlan) {
   const { projectId, nodeId, vision, transcribe } = input;
   const { fingerprint } = transcriptSourceOf(projectId, input.videoUrl);
@@ -79,7 +96,7 @@ function deconstructOrders(input: DeconstructPlan) {
     return {
       key: `shot-${index}`, role: "vision", ...vision,
       approved: {
-        requests: [{ kind: "image_to_prompt", prompt, extras: { projectId, modelKey: vision.modelKey, temperature: 0.2, maxTokens: DECONSTRUCT_MAX_TOKENS, referenceImages: tokens } }],
+        requests: [readingRequest(vision.modelKey, projectId, prompt, tokens)],
         awaits: tokens.map((token) => ({ token, from: `shot-${index}`, gives: "frame" as const })),
       },
       basis: [fingerprint, ...frameSeconds.map(String)],
@@ -90,7 +107,7 @@ function deconstructOrders(input: DeconstructPlan) {
   if (transcribe) orders.push({
     key: "transcribe", role: "transcribe", ...transcribe,
     approved: {
-      requests: [{ kind: "transcribe", prompt: "", extras: { projectId, modelKey: transcribe.modelKey, language: transcribeLanguage(), file: AUDIO_TOKEN } }],
+      requests: [transcribeRequest(transcribe.modelKey, projectId)],
       awaits: [{ token: AUDIO_TOKEN, from: "audio-track", gives: "media" }],
     },
     basis: [fingerprint],

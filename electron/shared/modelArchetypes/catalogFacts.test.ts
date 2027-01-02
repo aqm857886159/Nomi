@@ -13,7 +13,9 @@ import { ARCHETYPE_WIRE_MODEL, resolveWireModel } from "./wireModelIdentity";
 function declaredDefaults(mode: ArchetypeMode, vendor: string): Record<string, unknown> {
   const params = (vendor === "*" ? undefined : mode.vendorParams?.[vendor]) ?? mode.params ?? [];
   const out: Record<string, unknown> = { ...(mode.fixedParams ?? {}) };
-  for (const control of params) if (control.defaultValue !== undefined) out[control.key] = control.defaultValue;
+  for (const { key, defaultValue, wireEncoding } of params) {
+    if (defaultValue !== undefined) out[key] = wireEncoding === "numeric-string" ? String(defaultValue) : defaultValue;
+  }
   return out;
 }
 

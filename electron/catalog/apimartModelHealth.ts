@@ -100,7 +100,7 @@ function parameterRange(mode: ArchetypeMode | null): JsonValue {
     step: param.step ?? null,
     options: param.options.map((option) => option.value),
     ...(param.sharedSlotBudget ? { sharedSlotBudget: { ...param.sharedSlotBudget } } : {}),
-    optionConstraints: (param.optionConstraints ?? []).map((constraint) => ({ when: constraint.when, values: constraint.values })),
+    optionConstraints: param.optionConstraints ?? [],
   }));
 }
 

@@ -1,0 +1,178 @@
+{
+  "id": "workspace-62469a8f-8cf2-4897-8dc8-30cd85066c6a",
+  "name": "v0.26.0 storyboard",
+  "version": 2,
+  "createdAt": 1798826531818,
+  "updatedAt": 1798826531818,
+  "savedAt": 1798826531818,
+  "revision": 0,
+  "immutableProjectUuid": "42949d10-121a-4266-89fb-3b2cb09a3d7d",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.26.0 storyboard-mydavf1h-e3867793",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "doc-5d54b99a-fc24-49ff-b710-f2c0f0576a55",
+        "version": 1,
+        "title": "",
+        "contentJson": {
+          "type": "doc",
+          "content": []
+        },
+        "updatedAt": 1798826530341
+      },
+      {
+        "id": "doc-1e3857c0-edb7-48b3-82df-18c3ecf1e07c",
+        "version": 1,
+        "title": "Old bookshop script",
+        "contentJson": {
+          "type": "doc",
+          "content": []
+        },
+        "updatedAt": 1798826531805
+      }
+    ],
+    "activeDocumentId": "doc-1e3857c0-edb7-48b3-82df-18c3ecf1e07c",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "aspect": "9:16",
+      "aspectAuthority": "storyboard",
+      "resolution": "1080p",
+      "quality": "standard",
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [],
+      "workflowTemplates": []
+    },
+    "generationCanvasScopeStamp": {
+      "epoch": "fc30ca7d-4fa4-42db-bf4c-4935fcb17fc8",
+      "seq": 0
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "产品 / 道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "generationCanvasLastSeq": 0,
+    "categoryViewports": {},
+    "editingPanelLayout": {
+      "sourceWidth": 332,
+      "assistantWidth": 390,
+      "timelineHeight": 300,
+      "visibility": {
+        "source": true
+      }
+    },
+    "storyboardDesignsByDocumentId": {
+      "doc-1e3857c0-edb7-48b3-82df-18c3ecf1e07c": [
+        {
+          "id": "storyboard-266ce67c-d280-429c-b6f8-f4f6b7c6e762",
+          "documentId": "doc-1e3857c0-edb7-48b3-82df-18c3ecf1e07c",
+          "title": "Old bookshop storyboard",
+          "plan": {
+            "title": "Old bookshop storyboard",
+            "anchors": [],
+            "shots": [
+              {
+                "index": 1,
+                "shotId": "shot-1",
+                "shotKind": "video",
+                "durationSec": 5,
+                "anchorIds": [],
+                "prompt": "Old shot 1",
+                "modelKey": "MiniMax-H3",
+                "modelVendor": "metaso"
+              },
+              {
+                "index": 2,
+                "shotId": "shot-2",
+                "shotKind": "video",
+                "durationSec": 8,
+                "anchorIds": [],
+                "prompt": "Old shot 2",
+                "modelKey": "MiniMax-H3",
+                "modelVendor": "metaso"
+              }
+            ],
+            "aspectRatio": "9:16",
+            "profileKey": "genre.free-form"
+          },
+          "committed": false,
+          "status": "draft",
+          "sourceDocumentUpdatedAt": 1798826531805,
+          "createdAt": 1798826531806,
+          "updatedAt": 1798826531806
+        }
+      ]
+    }
+  }
+}

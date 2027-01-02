@@ -13,6 +13,7 @@ import { prepareStoryboardPlanMaterialization } from '../generationCanvas/agent/
 import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
 import { liveModelEntryIndex } from '../creation/storyboard/exec/storyboardRowDrafts'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
+import { storyboardDefaultLandingOptions } from '../generationCanvas/agent/storyboardModelDefaults'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../generationCanvas/agent/availableModels'
 import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
@@ -62,13 +63,7 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     liveModelEntryIndex().catch(() => undefined),
   ])
   const prepared = prepareStoryboardPlanMaterialization(plan, {
-    ...(imageDefault.modelKey ? { defaultImageModelKey: imageDefault.modelKey } : {}),
-    ...(imageDefault.modelVendor ? { defaultImageModelVendor: imageDefault.modelVendor } : {}),
-    ...(imageDefault.modeId ? { defaultImageModeId: imageDefault.modeId } : {}),
-    ...(imageDefault.refModeId ? { defaultImageRefModeId: imageDefault.refModeId } : {}),
-    ...(videoDefault.modelKey ? { defaultVideoModelKey: videoDefault.modelKey } : {}),
-    ...(videoDefault.modelVendor ? { defaultVideoModelVendor: videoDefault.modelVendor } : {}),
-    ...(videoDefault.modeId ? { defaultVideoModeId: videoDefault.modeId } : {}),
+    ...storyboardDefaultLandingOptions(imageDefault, videoDefault),
     ...(modelEntries ? { modelEntries } : {}),
     ...(materializationOperationId ? { materializationOperationId } : {}),
   }, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)

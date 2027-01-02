@@ -110,9 +110,9 @@ export function seedAudioGenerateParams(): ModelParameterControl[] {
     { key: "speech_rate", label: "语速", type: "number", options: [], min: -50, max: 100, step: 1, defaultValue: 0 },
     { key: "loudness_rate", label: "响度", type: "number", options: [], min: -50, max: 100, step: 1, defaultValue: 0 },
     { key: "pitch_rate", label: "音高", type: "number", options: [], min: -12, max: 12, step: 1, defaultValue: 0 },
-    includeFlag("include_video", "返回成片视频", "video_ref"),
-    includeFlag("include_srt", "返回字幕 SRT"),
-    includeFlag("include_jsonl", "返回字幕 JSONL"),
+    includeFlag("include_video", "配音视频", "video_ref"),
+    includeFlag("include_srt", "字幕 SRT"),
+    includeFlag("include_jsonl", "字幕 JSONL"),
     watermarkParam,
   ];
 }
@@ -140,11 +140,11 @@ export function seedAudioDubbingParams(): ModelParameterControl[] {
     },
     { key: "glossary", label: "术语表", type: "text", options: [], placeholder: "每行一条，源=译" },
     { key: "custom_subtitle", label: "自定义字幕地址", type: "text", options: [], placeholder: "SRT 地址" },
-    includeFlag("include_video", "返回成片视频"),
-    includeFlag("include_srt", "返回字幕 SRT"),
-    includeFlag("include_jsonl", "返回字幕 JSONL"),
-    includeFlag("include_source_srt", "返回源字幕 SRT"),
-    includeFlag("include_source_jsonl", "返回源字幕 JSONL"),
+    includeFlag("include_video", "配音视频", "video_ref"),
+    includeFlag("include_srt", "字幕 SRT"),
+    includeFlag("include_jsonl", "字幕 JSONL"),
+    includeFlag("include_source_srt", "原声字幕 SRT"),
+    includeFlag("include_source_jsonl", "原声字幕 JSONL"),
     watermarkParam,
   ];
 }

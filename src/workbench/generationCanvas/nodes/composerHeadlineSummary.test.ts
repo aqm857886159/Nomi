@@ -120,8 +120,8 @@ it('shows the persisted Agnes 960P fallback in the shared generation summary bef
   const saved = { size: '960P', aspect_ratio: '9:16', duration: '5' }
   const describe = (meta: Record<string, unknown>) => summary({ controls, meta, isVideoLike: true })
   expect(controlInitialValue(size, saved)).toBe('720P')
-  expect(describe(saved)).toBe('9:16 · 960P → 720P · 5s')
-  expect(describe({ ...saved, size: '1080P' })).toBe('9:16 · 1080P · 5s')
+  expect(describe(saved)).toBe('9:16 · 960p → 720p · 5s')
+  expect(describe({ ...saved, size: '1080P' })).toBe('9:16 · 1080p · 5s')
   expect(controlInitialValue(size, { ...saved, size: '1080P' })).toBe('1080P')
   expect(saved.size).toBe('960P')
 })

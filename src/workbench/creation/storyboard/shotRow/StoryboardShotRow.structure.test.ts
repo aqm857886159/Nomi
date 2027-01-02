@@ -113,7 +113,11 @@ describe('分镜行：对齐（预览框全表同一只、「生成」每行同�
   it('画面格里只有一颗「生成」的家——底栏右端（不再在框里放一颗重复的）', () => {
     expect(frame).not.toContain("t('storyboardEditor.frame.generate')")
     expect(composerBar).toMatch(/footer=\{\{[\s\S]*send:[\s\S]*onClick: onGenerate/)
-    expect(stripComments(read('src/workbench/generationCanvas/nodes/InlineParameterBar.tsx')).match(/<ComposerSendButton\b/g)).toHaveLength(1)
+    const parameterBar = stripComments(read('src/workbench/generationCanvas/nodes/InlineParameterBar.tsx'))
+    expect(parameterBar.match(/<ComposerFooterActions\s+footer=\{footer\}/g)).toHaveLength(1)
+    expect(parameterBar).not.toContain('<ComposerSendButton')
+    const footer = stripComments(read('src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx')).split('export function ComposerFooterActions(')[1]!
+    expect(footer.match(/<ComposerSendButton\b/g)).toHaveLength(1)
     expect(composerBar).toContain('data-storyboard-generate-state')
   })
 

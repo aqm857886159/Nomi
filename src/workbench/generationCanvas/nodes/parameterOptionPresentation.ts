@@ -2,7 +2,7 @@ import { isAutoOptionValue, optionsAreAspectRatios } from '../../../../electron/
 
 type ParameterOption = { value: string; text: string }
 
-export type ParameterOptionPurpose = 'generic' | 'aspect-ratio' | 'provider'
+export type ParameterOptionPurpose = 'generic' | 'aspect-ratio' | 'provider' | 'seconds'
 
 export type LocalizedParameterOption = {
   value: string
@@ -10,14 +10,18 @@ export type LocalizedParameterOption = {
   isAuto: boolean
 }
 
-/** 内部参数值保持供应商无关，只把自动语义收敛到当前语言的展示文字。 */
+/** 只改读法。目录键、选中值和发出的字符串始终保留原大小写。 */
+export function displayResolution(text: string): string {
+  return text.replace(/\b(\d{3,4})P\b/g, '$1p')
+}
+
 export function localizeAutoOption(
   value: string,
   text: string,
   autoLabel: string,
 ): LocalizedParameterOption {
   const isAuto = isAutoOptionValue(value) || isAutoOptionValue(text)
-  return { value, text: isAuto ? autoLabel : text, isAuto }
+  return { value, text: isAuto ? autoLabel : displayResolution(text), isAuto }
 }
 
 /** Semantic roles stay stable across models; only generic enums use overflow heuristics. */
@@ -44,7 +48,7 @@ export function resolveParameterOptionPurpose(
 export type ParameterOptionLayout = 'chips-row' | 'chips-column' | 'searchable-list'
 
 /**
- * 摊平的上限。**为什么是 8**：面板宽 320px，一列可点项每行 28px，列表区一屏就是 8 行
+ * 摊平的上限。**为什么是 8**：一列可点项每行 28px，列表区一屏就是 8 行
  * （与 `NomiSelect` 那份「240px / 30px = 8 行」同一个尺子）。到这个数为止，全部选项一眼可见、
  * 不用滚也不用搜；再多就该给搜索框了，否则摊开反而变成一条要翻的长卷。
  */

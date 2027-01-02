@@ -72,6 +72,24 @@ const box = (page, selector, index = 0) => page.evaluate(([sel, i]) => {
 }, [selector, index])
 const text = (page, selector, index = 0) => page.evaluate(([sel, i]) => document.querySelectorAll(sel)[i]?.textContent?.trim() ?? null, [selector, index])
 const count = (page, selector) => page.evaluate((sel) => document.querySelectorAll(sel).length, selector)
+const readPanelFacts = (page) => page.evaluate(() => {
+  const el = document.querySelector('[data-agent-parameter-panel]')
+  if (!el) return null
+  const rect = el.getBoundingClientRect()
+  const fits = rect.width > 0 && rect.width <= 320 && rect.left >= 8 && rect.right <= window.innerWidth - 8
+    && ![...el.querySelectorAll('[role="radio"], [data-parameter-range-header]')].some(item => item.scrollWidth > item.clientWidth + 1)
+  const groups = [...el.querySelectorAll('[role="radiogroup"][aria-label], [role="slider"][aria-label], [role="switch"][aria-label]')].map(control => {
+    const label = control.getAttribute('aria-label')
+    const owner = control.closest('[data-agent-parameter-control]')
+      ?? [...el.firstElementChild.children].find(row => row.contains(control))
+    const visible = owner && [...owner.querySelectorAll('div, span')].some(item => {
+      const box = item.getBoundingClientRect()
+      return !item.children.length && item.textContent?.trim() === label && box.width > 0 && box.height > 0
+    })
+    return { key: owner?.getAttribute('data-agent-parameter-control'), role: control.getAttribute('role'), label, visible }
+  })
+  return { w: Math.round(rect.width), fits, groups }
+})
 // 2026-11-12 起方式在底栏「方式」一格（NomiSelect，aria-label = 菜单小标题），参数面板里不再有「生成方式」。
 const MODE_TRIGGER = ['zh-CN', 'en'].map((locale) => `${FOOTER} button[aria-label="${uiText(locale, 'generationCommon.modeMenu.heading')}"]`).join(', ')
 const modeRow = (page, label) => page.locator('[data-nomi-select-dropdown] [role="option"]').filter({ has: page.locator('[data-nomi-select-option-label]', { hasText: label }) }).first()
@@ -180,23 +198,18 @@ try {
   // ── B3b 参数面板（现有组件原样）────────────────────────────────
   {
     await open(B3, 'b3b-video-params')
-    const panel = await page.evaluate(() => {
-      const el = document.querySelector('[data-agent-parameter-panel]')
-      if (!el) return null
-      const titles = [...el.querySelectorAll('div')].filter((d) => !d.children.length).map((d) => d.textContent?.trim()).filter(Boolean)
-      return { w: Math.round(el.getBoundingClientRect().width), titles, hint: [...el.querySelectorAll('[title]')].map((n) => n.getAttribute('title')) }
-    })
-    check('board:ComposerB3/params.popover', panel?.w === 320, JSON.stringify(panel))
+    const panel = await readPanelFacts(page)
+    check('board:ComposerB3/params.popover', panel?.fits === true, JSON.stringify(panel))
     const params = page.locator('[data-agent-parameter-panel]')
     await expectAbsent(params.locator('[data-agent-generation-mode] [role="radio"]'), {
       provenBy: await proveProbe(params, '参数面板已打开'), message: '参数面板不重复提供生成方式选项',
     })
-    check('modebar.panel.no-mode-section', panel && !panel.titles.includes(zh('generationCommon.parameters.generationMode')), JSON.stringify(panel))
-    check('board:ComposerB3/params.group.aspect', (panel?.titles ?? []).includes('比例'))
-    check('board:ComposerB3/params.group.resolution', (panel?.titles ?? []).includes('清晰度'))
-    check('board:ComposerB3/params.group.duration', (panel?.titles ?? []).includes('时长'))
-    check('board:ComposerB3/params.group.audio', (panel?.titles ?? []).includes('生成音频'))
-    const variantInPanel = (panel?.titles ?? []).includes('变体')
+    check('modebar.panel.no-mode-section', panel && !panel.groups.some(group => group.label === zh('generationCommon.parameters.generationMode')), JSON.stringify(panel))
+    check('board:ComposerB3/params.group.aspect', panel?.groups.some(group => group.key === 'aspect_ratio' && group.label === '比例' && group.visible), JSON.stringify(panel?.groups))
+    check('board:ComposerB3/params.group.resolution', panel?.groups.some(group => group.key === 'resolution' && group.label === '清晰度' && group.visible), JSON.stringify(panel?.groups))
+    check('board:ComposerB3/params.group.duration', panel?.groups.some(group => group.key === 'duration' && /^时长(?:\(秒\))?$/.test(group.label) && group.visible), JSON.stringify(panel?.groups))
+    check('board:ComposerB3/params.group.audio', panel?.groups.some(group => group.role === 'switch' && group.label === '生成音频' && group.visible), JSON.stringify(panel?.groups))
+    const variantInPanel = (panel?.groups ?? []).some(group => group.label === '变体')
     check('board:ComposerB3/params.group.variant.bar-only', !variantInPanel, '变体不进面板：现有组件原样，是参数条上单独一颗')
     await shot(page, B3, 'b3b-video-params', 'B3b-zh-light')
   }
@@ -271,9 +284,10 @@ try {
   // ── B3g 图片 · 空：面板没有生成方式 ──────────────────────────────
   {
     await open(B3, 'b3g-image-empty')
-    const titles = await page.evaluate(() => [...document.querySelectorAll('[data-agent-parameter-panel] div')].filter((d) => !d.children.length).map((d) => d.textContent?.trim()))
-    check('board:ComposerB3/params.mode.none-for-image', !titles.includes(zh('generationCommon.parameters.generationMode')), JSON.stringify(titles))
-    check('board:ComposerB3/params.group.quality', titles.includes('清晰度') || titles.includes('画质'), JSON.stringify(titles))
+    const panel = await readPanelFacts(page)
+    check('board:ComposerB3/params.mode.none-for-image', panel && !panel.groups.some(group => group.label === zh('generationCommon.parameters.generationMode')), JSON.stringify(panel))
+    check('board:ComposerB3/params.group.quality', panel?.groups.some(group => (group.key === 'resolution' || group.key === 'quality')
+      && (group.label === '清晰度' || group.label === '画质') && group.visible), JSON.stringify(panel?.groups))
     await shot(page, B3, 'b3g-image-empty', 'B3g-zh-light')
   }
 

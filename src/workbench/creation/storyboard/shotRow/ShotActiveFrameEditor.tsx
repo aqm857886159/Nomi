@@ -1,15 +1,11 @@
+import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
 import { IconAlertTriangle } from '../../../../vendor/tablerIcons'
 import { ICON_TIERS } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
-import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
-import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
-import { modeForInputs, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
-import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
-import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import type { ShotFrameExecState, ShotRowExec } from '../exec/storyboardRowStatus'
@@ -28,10 +24,11 @@ import { hasUsableResult } from '../../../generationCanvas/runner/generationScop
 import ShotReferenceStrip from './ShotReferenceStrip'
 import type { FrameMediaBox } from './shotFrameGeometry'
 import ShotFrameEditorBar, { type PreviousShotTailSource } from './ShotFrameEditorBar'
-import { framePromptId, type resolveKeyframeModel } from './shotRowModel'
+import { framePromptId, effectiveStoryboardModel, effectiveStoryboardModelOption, resolveFrameImagePlanModel, type resolveKeyframeModel } from './shotRowModel'
+import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { referenceChipNamesOf, useKeyframeReferenceHandlers } from './shotReferenceEdits'
 import type { ReferenceRow } from './shotReferencePlacement'
-import { bindingsOf, type ShotReferencePick } from './shotReferenceSlots'
+import type { ShotReferencePick } from './shotReferenceSlots'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
 
 /**
@@ -65,51 +62,104 @@ type Props = {
   generating?: boolean
 }
 
-function resolveActiveFrameModel(
-  plan: ReturnType<typeof frameImagePlanFromSource> | null,
-  defaultImageModel: Props['defaultImageModel'],
-  imageModelOptions: readonly ModelOption[],
-  orderedVendorKeys: readonly string[],
-) {
-  // 档案单一入口（docs/plan/2026-11-15-archetype-single-entry.md）：经 resolveModelArchetype(model, { variant }) + modeForInputs
-  const effectiveModelOption = plan
-    ? findModelOptionByIdentifier(
-      imageModelOptions,
-      plan.modelKey ?? defaultImageModel?.modelKey,
-      plan.modelVendor ?? defaultImageModel?.modelVendor,
-      orderedVendorKeys,
-    )
-    : null
-  const effectiveVariantId = plan?.modelKey ? plan.variantId : defaultImageModel?.variantId
-  const effectiveModeId = plan?.modeId ?? defaultImageModel?.modeId
-  const archetype = effectiveModelOption
-    ? resolveModelArchetype({
-      modelKey: effectiveModelOption.modelKey || effectiveModelOption.value,
-      modelAlias: effectiveModelOption.modelAlias,
-      vendorKey: effectiveModelOption.vendor,
-      meta: effectiveModelOption.meta,
-    }, { variant: { variantId: effectiveVariantId, modelId: effectiveModelOption.modelKey || effectiveModelOption.value } })
-    : null
-  let resolvedMode = null
-  if (archetype) {
-    const inputs: ModeInput[] = Object.keys(plan?.referenceBindings ?? {}).flatMap((key) => {
-      const kind = key as ArchetypeReferenceSlotKind
-      const asset = SLOT_ACCEPTS[kind]?.[0]
-      return asset ? bindingsOf(plan?.referenceBindings, key).map(() => ({ slots: [kind], asset })) : []
-    })
-    resolvedMode = modeForInputs(archetype, inputs, effectiveModeId ? { modeId: effectiveModeId, chosenBy: 'unknown' } : null).mode
-  }
-  return {
-    effectiveModelOption,
-    resolved: {
-      modelKey: effectiveModelOption?.modelKey ?? effectiveModelOption?.value ?? plan?.modelKey ?? defaultImageModel?.modelKey,
-      modelVendor: effectiveModelOption?.vendor ?? plan?.modelVendor ?? defaultImageModel?.modelVendor,
-      modeId: resolvedMode?.id ?? effectiveModeId,
-      variantId: effectiveVariantId,
-      archetype,
-      mode: resolvedMode,
-    },
-  }
+/** 已绑图片、上镜尾帧：那张图和它从哪儿来。 */
+function BoundFrameSummary({ source, previousShotTail }: {
+  source: Exclude<ShotFrame['source'], { kind: 'generate' }>; previousShotTail: PreviousShotTailSource | null | undefined
+}): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-h-[58px] items-center gap-2.5 px-2.5 py-2" data-shot-frame-source={source.kind}>
+      {source.binding.url ? (
+        <img
+          src={source.binding.url}
+          alt={source.binding.name ?? ''}
+          className="h-10 w-16 shrink-0 rounded-nomi-sm border border-nomi-line object-cover"
+        />
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-body-sm font-medium text-nomi-ink">
+          {source.binding.name || t('storyboardEditor.frames.sourceAssetLabel')}
+        </div>
+        <div className="truncate text-micro text-nomi-ink-60">
+          {source.kind === 'previous-tail' && previousShotTail?.shotId === source.sourceShotId
+            ? t('storyboardEditor.frames.sourcePreviousTailLabel', { index: previousShotTail.shotIndex })
+            : t('storyboardEditor.frames.sourceAssetLabel')}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function FrameErrorLine({ frameId, message }: { frameId: string; message: string | null | undefined }): JSX.Element | null {
+  if (!message) return null
+  return (
+    <div
+      role="alert"
+      data-shot-frame-error={frameId}
+      className="flex items-center gap-1.5 border-t border-workbench-danger/25 bg-workbench-danger-soft/40 px-2.5 py-1.5 text-micro text-workbench-danger"
+    >
+      <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 break-words">{message}</span>
+    </div>
+  )
+}
+
+/** 生成图这张画面的上半截：参考条 + 静态画面提示词框。 */
+function GeneratedFrameBody({
+  shot, shotKey, frame, frameIndex, plan, resolved, canSwitchMode, hasModel, handlers, mention, framePromptSource, onEditorReady, onInsertMention,
+}: Pick<Props, 'shot' | 'shotKey' | 'frame' | 'frameIndex' | 'framePromptSource'> & {
+  plan: NonNullable<ReturnType<typeof frameImagePlanFromSource>>
+  resolved: ReturnType<typeof resolveFrameImagePlanModel>
+  canSwitchMode: boolean
+  hasModel: boolean
+  handlers: ReturnType<typeof useKeyframeReferenceHandlers>
+  mention: ReturnType<typeof useShotMentionSource> | undefined
+  onEditorReady: (editor: Editor) => void
+  onInsertMention: (url: string) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const chipNames = React.useMemo(() => referenceChipNamesOf(plan.referenceBindings), [plan.referenceBindings])
+  return (
+    <>
+      <ShotReferenceStrip
+        mode={resolved.mode}
+        archetype={resolved.archetype}
+        bindings={plan.referenceBindings}
+        requireAll
+        alwaysShowAdd
+        disabledAddReason={hasModel ? t('storyboardEditor.frames.refUnsupported') : t('storyboardEditor.frames.refNoModel')}
+        onEdit={handlers.onEdit}
+        onRemove={handlers.onRemove}
+        onInsertMention={onInsertMention}
+        thumbnailByUrl={mention?.thumbnailByUrl}
+        canSwitchMode={canSwitchMode}
+        notice={handlers.notice}
+        layout={{ placement: 'above' }}
+      />
+      <ReferenceNamesContext.Provider value={chipNames}>
+        <PromptEditor
+          key={frame.id}
+          owner={{
+            ...(framePromptSource ?? {
+              id: framePromptId(shotKey, frame.id),
+              subscribe: () => () => {},
+              getSnapshot: () => plan.prompt ?? '',
+            }),
+            write: handlers.writePrompt,
+          }}
+          ariaLabel={t('storyboardEditor.frames.framePromptAria', { index: shot.index, position: frameIndex + 1 })}
+          placeholder={t('storyboardEditor.frames.framePromptPlaceholder')}
+          className="flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto"
+          mentionCandidates={mention?.currentReferenceUrls}
+          mentionSearch={mention?.mentionSearch}
+          refusedMentions={handlers.refusedMentions}
+          onMentionSelect={mention?.onMentionSelect}
+          mentionUpload={mention?.mentionUpload}
+          onReady={onEditorReady}
+        />
+      </ReferenceNamesContext.Provider>
+    </>
+  )
 }
 
 export default function ShotActiveFrameEditor({
@@ -135,7 +185,6 @@ export default function ShotActiveFrameEditor({
   onGenerateImage,
   generating = false,
 }: Props): JSX.Element {
-  const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const frameEditorRef = React.useRef<Editor | null>(null)
   const carryFrameHistory = usePromptHistoryCarry(`${shotKey}:frame:${frame.id}`)
@@ -146,19 +195,22 @@ export default function ShotActiveFrameEditor({
     frameMentionInput?.pool ?? { canvasAssets: [], projectAssets: [] },
   )
   const keyframeMention = frameMentionInput ? mentions : undefined
-  const { effectiveModelOption, resolved } = React.useMemo(
-    () => resolveActiveFrameModel(plan, defaultImageModel, imageModelOptions, orderedVendorKeys),
-    [plan, defaultImageModel, imageModelOptions, orderedVendorKeys],
-  )
+  const frameId = frameState?.nodeId ?? (frameIndex === 0 ? exec?.keyframeNode?.id : undefined)
+  const frameNode = useGenerationCanvasStore(state => state.nodes.find(node => node.id === frameId))
+    ?? (frameId === exec?.keyframeNode?.id ? exec?.keyframeNode : undefined)
+  const recommended = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys, undefined, plan ?? undefined)
+  const frameDefault = defaultImageModel ?? recommended
+  const choice = effectiveStoryboardModel(plan ?? {}, frameNode, frameDefault)
+  // 不给默认时仍认不出任何型号 = 卡上、出片记录里都没有自己的型号，上面那个就是默认给的。
+  const ownChoice = effectiveStoryboardModel(plan ?? {}, frameNode)
+  const followsDefault = !ownChoice.modelKey && !ownChoice.requiresModelSelection
+  const effectiveModelOption = plan ? effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys) : null
+  const resolved = resolveFrameImagePlanModel(plan ?? undefined, frameDefault, frameNode, effectiveModelOption)
   const row: ReferenceRow = {
     mode: resolved.mode,
     archetype: resolved.archetype,
-    canSwitchMode: !hasUsableResult(exec?.keyframeNode) && frameState?.status !== 'generating',
+    canSwitchMode: !hasUsableResult(frameNode ?? exec?.keyframeNode) && frameState?.status !== 'generating',
   }
-  const disabledAddReason = !effectiveModelOption
-    ? t('storyboardEditor.frames.refNoModel')
-    : t('storyboardEditor.frames.refUnsupported')
-  const chipNames = React.useMemo(() => referenceChipNamesOf(plan?.referenceBindings), [plan?.referenceBindings])
   const handlers = useKeyframeReferenceHandlers({
     frameId: frame.id,
     row,
@@ -171,77 +223,18 @@ export default function ShotActiveFrameEditor({
     <>
       {frame.source.kind === 'generate' ? (
         plan ? (
-        <>
-          <ShotReferenceStrip
-            mode={resolved.mode}
-            archetype={resolved.archetype}
-            bindings={plan.referenceBindings}
-            requireAll
-            alwaysShowAdd
-            disabledAddReason={disabledAddReason}
-            onEdit={handlers.onEdit}
-            onRemove={handlers.onRemove}
-            onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
-            thumbnailByUrl={keyframeMention?.thumbnailByUrl}
-            canSwitchMode={row.canSwitchMode}
-            notice={handlers.notice}
-            layout={{ placement: 'above' }}
-          />
-          <ReferenceNamesContext.Provider value={chipNames}>
-            <PromptEditor
-              key={frame.id}
-              owner={{
-                ...(framePromptSource ?? {
-                  id: framePromptId(shotKey, frame.id),
-                  subscribe: () => () => {},
-                  getSnapshot: () => plan.prompt ?? '',
-                }),
-                write: handlers.writePrompt,
-              }}
-              ariaLabel={t('storyboardEditor.frames.framePromptAria', { index: shot.index, position: frameIndex + 1 })}
-              placeholder={t('storyboardEditor.frames.framePromptPlaceholder')}
-              className="flex-1 px-2.5 py-2 text-body-sm leading-normal [&_.ProseMirror]:min-h-[42px] [&_.ProseMirror]:max-h-[105px] [&_.ProseMirror]:overflow-y-auto"
-              mentionCandidates={keyframeMention?.currentReferenceUrls}
-              mentionSearch={keyframeMention?.mentionSearch}
-              refusedMentions={handlers.refusedMentions}
-              onMentionSelect={keyframeMention?.onMentionSelect}
-              mentionUpload={keyframeMention?.mentionUpload}
-              onReady={(editor) => { frameEditorRef.current = editor; carryFrameHistory(editor) }}
-            />
-          </ReferenceNamesContext.Provider>
-        </>
+        <GeneratedFrameBody
+          shot={shot} shotKey={shotKey} frame={frame} frameIndex={frameIndex} plan={plan}
+          resolved={resolved} canSwitchMode={row.canSwitchMode} hasModel={Boolean(effectiveModelOption)}
+          handlers={handlers} mention={keyframeMention} framePromptSource={framePromptSource}
+          onEditorReady={(editor) => { frameEditorRef.current = editor; carryFrameHistory(editor) }}
+          onInsertMention={(url) => frameEditorRef.current?.chain().focus().insertAssetMention(url, (keyframeMention?.currentReferenceUrls.indexOf(url) ?? -1) + 1 || undefined).run()}
+        />
         ) : null
       ) : (
-        <div className="flex min-h-[58px] items-center gap-2.5 px-2.5 py-2" data-shot-frame-source={frame.source.kind}>
-          {frame.source.binding.url ? (
-            <img
-              src={frame.source.binding.url}
-              alt={frame.source.binding.name ?? ''}
-              className="h-10 w-16 shrink-0 rounded-nomi-sm border border-nomi-line object-cover"
-            />
-          ) : null}
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-body-sm font-medium text-nomi-ink">
-              {frame.source.binding.name || t('storyboardEditor.frames.sourceAssetLabel')}
-            </div>
-            <div className="truncate text-micro text-nomi-ink-60">
-              {frame.source.kind === 'previous-tail' && previousShotTail?.shotId === frame.source.sourceShotId
-                ? t('storyboardEditor.frames.sourcePreviousTailLabel', { index: previousShotTail.shotIndex })
-                : t('storyboardEditor.frames.sourceAssetLabel')}
-            </div>
-          </div>
-        </div>
+        <BoundFrameSummary source={frame.source} previousShotTail={previousShotTail} />
       )}
-      {frameState?.status === 'failed' && frameState.errorMessage ? (
-        <div
-          role="alert"
-          data-shot-frame-error={frame.id}
-          className="flex items-center gap-1.5 border-t border-workbench-danger/25 bg-workbench-danger-soft/40 px-2.5 py-1.5 text-micro text-workbench-danger"
-        >
-          <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 break-words">{frameState.errorMessage}</span>
-        </div>
-      ) : null}
+      <FrameErrorLine frameId={frame.id} message={frameState?.status === 'failed' ? frameState.errorMessage : undefined} />
 
       <ShotFrameEditorBar
         key={frame.id}
@@ -251,7 +244,9 @@ export default function ShotActiveFrameEditor({
         frameBox={frameBox}
         projectId={projectId}
         imageModelOptions={imageModelOptions}
-        defaultImageModel={defaultImageModel}
+        defaultImageModel={frameDefault}
+        effectiveChoice={choice}
+        followsDefault={followsDefault}
         previousShotTail={previousShotTail}
         onPatchGeneratedPlan={(patch) => {
           onUpdate((latest) => patchGeneratedFramePlanById(latest, frame.id, patch))

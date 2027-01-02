@@ -192,9 +192,10 @@ Script → Generate → Edit → Preview → Export
      只把浮层宽度收到 ≈128px。同一轮里「清晰度那组拉满整条」也被判为**对的**，不要改。
 
    所以这条规则只削空白，不动摆法；想动摆法**先画 SVG 图示给用户拍板再写码**（2026-09-14 用户定的流程）。
-   现役落点：`src/workbench/generationCanvas/nodes/InlineParameterBar.tsx` 的 `hugWidth`
-   （用 `Range` 量文字宽，不量被 `1fr` 拉伸的按钮框），门岗在
-   `tests/ux/design-lab-node-composer-bar.walk.mjs`（两条，按实测矩形判）。
+   生成参数弹层按实际内容定宽，最宽 320px，窗口放不下时收到窗内；打开时用实测宽度与触发钮中心对齐，
+   窗口变化时同步重测。现役落点：`src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts`。
+   门岗在 `tests/ux/design-lab-node-composer-bar.walk.mjs` 和
+   `src/workbench/generationCanvas/nodes/parameterPanelPlacement.browser.test.ts`（按实测矩形与真实操作判）。
 
    **豁免 · 画布节点生成浮框定宽 600px**：浮框以前 `w-max` 跟内容撑（360–880），
    换模型、换语言、参数摘要变长宽度都跟着变，用户原话「长度老是变来变去的，偶尔长偶尔短」。
@@ -415,6 +416,20 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 
 ### 1.8.1 六条规则（2026-09-10 用户拍板）
 
+**规则 0 · 先看创作者在这里做什么，再挑控件（2027-01-01）。** 下面六条只管最后一行那种「真要发一个动作」的。
+
+| 他在这里做什么 | 用什么 | 别做成 |
+|---|---|---|
+| 调一个数 | 连着的用滑杆，旁边的数能直接改；只有几个定值的用分段 | 一长串数字按钮 |
+| 几样各开各的 | 一样一个勾或开关 | 把组合排成「不要 / 甲 / 乙 / 都要」 |
+| 几样里挑一样 | 分段或菜单，当前那样就是入口 | 「换一个」按钮 |
+| 填自己的 | 直接能打字的框 | 先点「自己填」再出框 |
+| 清掉、拿走 | 值旁边的 × | 「清空 / 不指定」文字按钮 |
+| 先听、先看再挑 | 那一行自己的播放图标，点它只听不选 | 选中才能听 |
+| 发一个动作 | 有公认图标的用图标加悬停名字；会花钱、会丢东西，或者没有公认图标的，才写字 | 第二颗文字按钮 |
+
+同类在同一处用直接操作，我们用文字按钮的，要在「照谁做」里逐颗写为什么。
+
 **规则 1 · 按钮分三档，一屏只有一个主动作。**
 
 | 档 | 一屏几个 | 长什么样 |
@@ -487,6 +502,7 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 | Tabler 图标 size / stroke 不在 `ICON_TIERS` 四档（2026-11-29） | ✅ `check:icon-semantics` 规则六（见 §6） | 「这个图标该落哪一档」是构图判断，人看 |
 
 > 以上三条同一份扫描器 `scripts/lib/designBypassScan.mjs`、同一份基线 `scripts/design-bypass-baseline.json`，自证 `scripts/designBypassScan.test.mjs`。清掉存量后跑 `node scripts/lib/designBypassScan.mjs --write-baseline` 收紧（只许变小）。批量替换会带出可见差异（按钮高度、图标档），先出图再改。
+| 分段控件里的文字 | ❌ 目前扫不到 | 靠「照谁做」和人看 |
 | **一屏只有一个主动作** | ❌ 构图判断，AST 测不出来 | 样张阶段人眼（设计卡 ★1：谁在什么时刻做完哪件事） |
 | **这个动作有没有公认图形** | ❌ | §6 盲测：遮住文字，说得出它干嘛吗 |
 | **这个控件该不该存在** | ❌ | §1.5.2 一功能一个家 |

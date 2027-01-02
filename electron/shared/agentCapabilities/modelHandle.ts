@@ -24,6 +24,7 @@ import {
   resolveModelArchetype,
 } from "../modelArchetypes";
 import { closeKeys, foldKey } from "../agentLane/toolInputIssues";
+import { pickImplicitVendorMatch } from "../contracts/vendorPreference";
 
 /** 查表需要的最少事实。`AgentModelEntry` 天然满足。 */
 export type ModelHandleRow = Readonly<{
@@ -50,9 +51,10 @@ type ModelHandleLookup<T extends ModelHandleRow> =
   /**
    * `via`：`handle` = 写的就是完整名字；`model_id` = 只写了模型 id（或别名、近似写法），目录里只有一家——回执要告诉 Agent 落成了谁；
    * `user_default` = 写的对得上好几家，其中恰好一家是用户给「这一种任务」设的默认，落到了它（`among` 是同名的全部几家）——
-   * 回执必须写明「同名有 N 家，按你的默认用了哪家」（`userDefaultNote`），助手和后面的花钱确认都要看得到落在哪家。
+   * 回执必须写明「同名有 N 家，按你的默认用了哪家」（`landedProviderNote`），助手和后面的花钱确认都要看得到落在哪家；
+   * `vendor_order` = 同一个型号好几家都接着、默认里也没有它，落到界面上默认会选的那一家，回执同样写明。
    */
-  | Readonly<ModelWireSelection & { ok: true; row: T; handle: string; via: "handle" | "model_id" | "user_default"; among?: readonly string[] }>
+  | Readonly<ModelWireSelection & { ok: true; row: T; handle: string; via: "handle" | "model_id" | "user_default" | "vendor_order"; among?: readonly string[] }>
   /** 写的东西对得上好几行（只写了 id 而多家都有，或近似写法认出了同一族的好几个）。`handles` 就是那几个完整名字，`rows` 是那几行。 */
   | Readonly<{ ok: false; reason: "ambiguous"; handles: readonly string[]; rows: readonly T[] }>
   /** 一行都对不上。`nearest` ≤3 个最像的完整名字；空 = 没有够得上「像」的。 */
@@ -68,18 +70,30 @@ type ModelHandleOptions = Readonly<{
    * 匹配里恰好一行就是它 → 落它；匹配里没有它、或有两行都等于它 → 照旧当歧义拒。默认是别的模型时不影响结果。
    */
   preferred?: ModelIdentity;
+  /**
+   * 用户排的供应商顺序。给了它，**同一个型号**好几家都接着时落界面上默认会选的那一家（`pickImplicitVendorMatch`，
+   * 和模型框回显、真发读的是同一个判定口）；对上的是好几个不同的型号，照旧当歧义拒。
+   * 只有会写下一镜、写下一张卡的入口才给：那一刻就要定下是哪一家，亮出来、点头、真发才是同一份。读详情不给，照旧列出全部家。
+   */
+  vendorOrder?: readonly string[];
 }>;
 
 const uniqueHandles = (rows: readonly ModelHandleRow[]): string[] => [...new Set(rows.map(modelHandleOf))];
 const lastSegment = (id: string): string => id.slice(id.lastIndexOf("/") + 1);
 
-function onlyMatchOf<T extends ModelHandleRow>(rows: readonly T[], via: "handle" | "model_id", options: ModelHandleOptions): ModelHandleLookup<T> | undefined {
+function onlyMatchOf<T extends ModelHandleRow>(rows: readonly T[], via: "handle" | "model_id", options: ModelHandleOptions, wanted = ""): ModelHandleLookup<T> | undefined {
   if (rows.length === 0) return undefined;
   const handles = uniqueHandles(rows);
   if (rows.length === 1) return { ok: true, row: rows[0]!, handle: handles[0]!, via };
   const preferred = options.preferred;
   const defaults = preferred ? rows.filter((row) => row.vendor === preferred.vendor && row.modelId === preferred.modelId) : [];
   if (defaults.length === 1) return { ok: true, row: defaults[0]!, handle: modelHandleOf(defaults[0]!), via: "user_default", among: handles };
+  const sameModel = rows.every((row) => row.modelId.toLowerCase() === rows[0]!.modelId.toLowerCase());
+  // 一字不差的那几行先比：模型框和真发按原样的键找行，只差大小写的另一行不参与。
+  const asWritten = rows.filter((row) => row.modelId === wanted);
+  const landed = options.vendorOrder && sameModel && handles.length === rows.length
+    ? pickImplicitVendorMatch(asWritten.length ? asWritten : rows, (row) => row.vendor, options.vendorOrder) : undefined;
+  if (landed) return { ok: true, row: landed, handle: modelHandleOf(landed), via: "vendor_order", among: handles };
   return { ok: false, reason: "ambiguous", handles, rows };
 }
 
@@ -118,9 +132,11 @@ function wireSelectionFor(row: ModelHandleRow, wanted: string): ModelWireSelecti
   return undefined;
 }
 
-/** 落到默认那家时回执里的那句话（lane 回执与宿主回执同一句，不各写一份）。 */
-function userDefaultNote(lookup: Readonly<{ handle: string; among?: readonly string[] }>): string {
-  return `${lookup.among?.length ?? 0} providers carry this model (${(lookup.among ?? []).join(", ")}); used ${lookup.handle} because it is the user's default for this kind of task.`;
+/** 同一个型号好几家都接着时，回执里说落了哪一家、凭什么（lane 回执、宿主回执、画布回执同一句，不各写一份）。 */
+export function landedProviderNote(lookup: Readonly<{ handle: string; via: string; among?: readonly string[] }>): string | undefined {
+  if (lookup.via !== "user_default" && lookup.via !== "vendor_order") return undefined;
+  const why = lookup.via === "user_default" ? "because it is the user's default for this kind of task" : "the provider the app picks first for it";
+  return `${lookup.among?.length ?? 0} providers carry this model (${(lookup.among ?? []).join(", ")}); used ${lookup.handle}${lookup.via === "user_default" ? " " : ", "}${why}.`;
 }
 
 /**
@@ -140,7 +156,7 @@ export function resolveModelHandle<T extends ModelHandleRow>(rows: readonly T[],
     ?? onlyMatchOf(rows.filter((row) => modelHandleOf(row).toLowerCase() === wanted.toLowerCase()), "handle", options);
   if (exact) return exact;
   const lower = wanted.toLowerCase();
-  const byId = onlyMatchOf(rows.filter((row) => row.modelId.toLowerCase() === lower || (row.modelAlias ?? "").toLowerCase() === lower), "model_id", options);
+  const byId = onlyMatchOf(rows.filter((row) => row.modelId.toLowerCase() === lower || (row.modelAlias ?? "").toLowerCase() === lower), "model_id", options, wanted);
   if (byId) return byId;
   // 写的东西里带了别的前缀（`apimart/…`、`…@kie`）就只比整串：那是 Agent 点了「哪一家」，
   // 近似层不许把它悄悄落到另一家（11-15 那 13 次拒收正是「id 对、家错」）。只有光秃秃的末段才按末段比。
@@ -209,19 +225,20 @@ export function resolveModelIdentity<T extends ModelHandleRow>(
 export function resolveModelForTask<T extends ModelHandleRow, K extends string>(
   rows: readonly T[],
   written: string | Readonly<{ modelId: string; vendor?: string | null }>,
-  task: Readonly<{ taskKindOf: (matches: readonly T[]) => K | undefined; defaultFor?: (taskKind: K) => ModelIdentity | undefined }>,
+  task: Readonly<{ taskKindOf: (matches: readonly T[]) => K | undefined; defaultFor?: (taskKind: K) => ModelIdentity | undefined; vendorOrder?: readonly string[] }>,
 ): ModelHandleLookup<T> {
   const lookup = (options: ModelHandleOptions) => typeof written === "string"
     ? resolveModelHandle(rows, written, options)
     : resolveModelIdentity(rows, written, options);
   const first = lookup({});
-  if (first.ok || first.reason !== "ambiguous" || !task.defaultFor) return first;
-  const taskKind = task.taskKindOf(first.rows);
-  const preferred = taskKind === undefined ? undefined : task.defaultFor(taskKind);
-  return preferred ? lookup({ preferred }) : first;
+  if (first.ok || first.reason !== "ambiguous") return first;
+  const taskKind = task.defaultFor && task.taskKindOf(first.rows);
+  const preferred = taskKind === undefined ? undefined : task.defaultFor?.(taskKind);
+  const { vendorOrder } = task;
+  return preferred || vendorOrder ? lookup({ ...(preferred ? { preferred } : {}), ...(vendorOrder ? { vendorOrder } : {}) }) : first;
 }
 
-/** 写的不是一字不差的完整名字、宿主替它认出来了：回执里告诉它落成了谁（按默认平局落的还带 `note`）。 */
+/** 写的不是一字不差的完整名字、宿主替它认出来了：回执里告诉它落成了谁（好几家里替它定了一家的还带 `note`）。 */
 export type ResolvedModelName = Readonly<ModelWireSelection & { written: string; model: string; note?: string }>;
 
 /**
@@ -234,14 +251,15 @@ export function resolvedModelNameOf<T extends ModelHandleRow>(
 ): ResolvedModelName | undefined {
   const exact = typeof written === "string"
     ? hit.via === "handle" && hit.handle === written
-    : hit.via !== "user_default" && hit.row.modelId === written.modelId && Boolean(written.vendor) && hit.row.vendor === written.vendor;
+    : !hit.among && hit.row.modelId === written.modelId && Boolean(written.vendor) && hit.row.vendor === written.vendor;
   if (exact) return undefined;
   const shown = typeof written === "string" ? written : written.vendor ? `${written.vendor}/${written.modelId}` : written.modelId;
+  const note = landedProviderNote(hit);
   return {
     written: shown, model: hit.handle,
     ...(hit.modeId ? { modeId: hit.modeId } : {}),
     ...(hit.variantId ? { variantId: hit.variantId } : {}),
-    ...(hit.via === "user_default" ? { note: userDefaultNote(hit) } : {}),
+    ...(note ? { note } : {}),
   };
 }
 

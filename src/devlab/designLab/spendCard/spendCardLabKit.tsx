@@ -30,6 +30,7 @@ import { readableToolName, readableToolSummary } from '../../../workbench/ai/res
 import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { seedOfflineRecommendations } from '../../../config/offlineCatalogBridge'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../workbench/api/modelCatalogApi'
 import { resetSendCostUnitForTest } from '../../../workbench/generationCanvas/spend/sendCostUnitStore'
@@ -316,7 +317,10 @@ function installStarter(starter: SpendLabStarter): void {
   const catalog = bridge.modelCatalog as { listModels: (params?: { kind?: string }) => unknown[]; health: () => ModelCatalogHealthDto }
   const listed = catalog.listModels
   catalog.listModels = (params) => [...listed(params), ...(params?.kind && params.kind !== STARTER_ROW.kind ? [] : [STARTER_ROW])]
-  const options = toCatalogModelOptions(catalog.listModels({ kind: 'video' }) as ModelCatalogModelDto[])
+  const rows = catalog.listModels({ kind: 'video' }) as ModelCatalogModelDto[]
+  const options = toCatalogModelOptions(rows)
+  // 没人点名型号时挑哪个便宜的，读主进程随目录下发的推荐（带「新装的人从哪一档起」）。
+  seedOfflineRecommendations(rows, starter.resolution)
   seedModelCatalogForTests(catalog.health(), [
     { kind: 'video', requiredMode: 'text_to_video', options },
     { kind: 'video', requiredMode: 'image_to_video', options },

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
-import { resolveModelParams } from "../videoCapabilities/resolveModelParams";
+import { parametersForPlannedNode } from "../videoCapabilities/resolveModelParams";
 import { ELEVEN_SFX_V2_ARCHETYPE } from "./elevenAudio";
 import { resolveModelArchetype, EVERY_VARIANT } from "./entry";
 import { modeTakesAllInputs, type ModeInput } from "./modeForInputs";
@@ -8,8 +8,7 @@ import { NANO_BANANA_21_ARCHETYPE, NANO_BANANA_21_EXT_ARCHETYPE } from "./nanoBa
 import type { ArchetypeMode } from "./types";
 
 function accepted(mode: ArchetypeMode, key: string, value: number) {
-  const result = resolveModelParams({ controls: mode.params, intent: {}, previousParams: { [key]: value },
-    policy: { author: "Agent", invalid: "静默丢换默认" } });
+  const result = parametersForPlannedNode(mode.params, { [key]: value });
   return result.params[key] === value;
 }
 

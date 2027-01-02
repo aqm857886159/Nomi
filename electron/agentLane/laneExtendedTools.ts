@@ -270,7 +270,13 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 手改是否保留看逐镜编辑回执。点名失去绑定由查址端拒绝，不能从空范围推断。
   if (nothingNeededGenerating(result) && leftOutOf(result).length) {
-    return laneNextAction({ outcome: 'not_started', userSees: 'No card was offered: nothing started and nothing was spent.' })
+    const editedAfterNod = leftOutOf(result).every((entry) => entry.reason === 'changed')
+    return laneNextAction({
+      outcome: 'not_started',
+      userSees: editedAfterNod
+        ? 'Those shots left the batch after being edited, so nothing was sent and nothing was spent.'
+        : 'No card was offered: nothing started and nothing was spent.',
+    })
   }
   if (nothingNeededGenerating(result)) {
     const scope = Array.isArray(result.shots) && result.shots.length === 0

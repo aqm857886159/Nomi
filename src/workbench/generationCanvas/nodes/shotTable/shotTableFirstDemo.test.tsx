@@ -27,7 +27,6 @@ import {
   estimateDeconstructShotCount,
   maybeStartVideoSplitFirstDemo,
   resetVideoSplitFirstDemoStateForTests,
-  resolveVisionPreclickEstimate,
   useVideoSplitFirstDemoStore,
 } from './shotTableFirstDemo'
 import { createDeconstructionShotTable } from './shotTableFacts'
@@ -38,7 +37,7 @@ import { ShotTableFirstDemoStrip } from './ShotTableFirstDemoStrip'
 const mocks = vi.hoisted(() => ({
   filmstrip: { status: 'ready', url: 'nomi-local://cache/strip.jpg', tiles: 16, tileAspect: 9 / 16 } as Record<string, unknown>,
   openModelCatalog: vi.fn(),
-  deconstructToShotTable: vi.fn(async (_nodeId: string, _project: unknown) => 'table-1'),
+  deconstructToShotTable: vi.fn(async (_nodeId: string, _project: unknown, _transcribe?: unknown, _quoteId?: string) => 'table-1'),
   withProjectAction: vi.fn((fn: (project: { binding: { projectId: string }; signal: AbortSignal }) => unknown) => fn({
     binding: { projectId: 'proj-1' },
     signal: new AbortController().signal,
@@ -58,7 +57,7 @@ vi.mock('../../../../ui/onboarding/apimartConnectRoute', () => ({
   openApimartConnect: () => mocks.openModelCatalog(),
 }))
 vi.mock('./factBridge', () => ({
-  deconstructToShotTable: (nodeId: string, project: unknown) => mocks.deconstructToShotTable(nodeId, project),
+  deconstructToShotTable: (nodeId: string, project: unknown, transcribe?: unknown, quoteId?: string) => mocks.deconstructToShotTable(nodeId, project, transcribe, quoteId),
 }))
 vi.mock('../../../project/projectCanvasReadSurface', () => ({
   withProjectAction: (fn: (project: { binding: { projectId: string }; signal: AbortSignal }) => unknown) => mocks.withProjectAction(fn),
@@ -211,25 +210,7 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     expect(estimateDeconstructShotCount(undefined)).toBe(9)
   })
 
-  it('纯函数：仅在目录有正数单价时给出预估积分，绝不编造写死价', () => {
-    const priced = {
-      value: 'v',
-      label: 'Vision',
-      vendor: 'apimart',
-      modelKey: 'gemini-3.5-flash',
-      pricing: { enabled: true, cost: 0.03 },
-      meta: { supportsImageInput: true },
-    } as never
-    const unpriced = {
-      value: 'v2',
-      label: 'Vision Free',
-      vendor: 'apimart',
-      modelKey: 'gemini-3.5-flash',
-      meta: { supportsImageInput: true },
-    } as never
-    expect(resolveVisionPreclickEstimate([priced], undefined, 9)).toEqual({ known: true, credits: 0.27 })
-    expect(resolveVisionPreclickEstimate([unpriced], undefined, 9)).toEqual({ known: false })
-    expect(resolveVisionPreclickEstimate([priced, unpriced], undefined, 9)).toEqual({ known: false })
+  it('纯函数：没接模型去接入，接好了才拆', () => {
     expect(resolveVideoSplitPrimaryAction({ noModel: true, loading: false, paused: false })).toEqual({ kind: 'connect' })
     expect(resolveVideoSplitPrimaryAction({ noModel: false, loading: false, paused: false })).toEqual({ kind: 'split', disabled: false })
   })
@@ -331,11 +312,24 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     },
   )
 
-  it('DOM（已接读图模型）：展示「拆开」，仅点击后才经 withProjectAction 启动拆解', async () => {
+  const READER = { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }
+  const credits = (amount: number) => ({ kind: 'estimate' as const, origin: 'catalog' as const, source: 'catalog', unit: 'credits' as const, credits: amount })
+  const worth = (kind: 'about' | 'atLeast'): string => i18n.t(`generationCommon.composer.sendCost.amount.${kind}`, {
+    amount: i18n.t('generationCommon.composer.sendCost.amount.credits', { value: formatCreditValue(0.27, i18n.language) }) })
+  it.each([
+    ['读图有价、这次不转写', { quoteId: 'shown', vision: { ...READER, price: credits(0.03) }, transcribe: null }, 'about'],
+    ['还要转写而转写没价', { quoteId: 'shown', vision: { ...READER, price: credits(0.03) }, transcribe: { ...READER, modelKey: 'ears', price: null } }, 'atLeast'],
+    ['读图没价', { quoteId: 'shown', vision: { ...READER, price: null }, transcribe: null }, null],
+    ['主进程报不出来', null, null],
+  ] as const)('DOM（已接读图模型）：按钮写主进程报的价，点下去交回同一份报价（%s）', async (_name, answer, kind) => {
+    const estimateDeconstruction = vi.fn(async () => {
+      if (!answer) throw new Error('No text model accepts image input')
+      return answer
+    })
+    vi.stubGlobal('nomiDesktop', { video: { estimateDeconstruction } })
     seedShotTableCatalog(true)
     expect(selectModelOptionsState('text').status).toBe('ready')
-    const host = document.body.appendChild(document.createElement('div'))
-    root = createRoot(host)
+    root = createRoot(document.body.appendChild(document.createElement('div')))
     await act(async () => root!.render(
       <MantineProvider>
         <ShotTableFirstDemoStrip
@@ -346,16 +340,16 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
       </MantineProvider>,
     ))
 
-    const cta = document.querySelector<HTMLButtonElement>('[data-video-split-demo-cta="split"]')
-    expect(cta).not.toBeNull()
-    expect(cta!.disabled).toBe(false)
-    expect(cta!.textContent).toContain(i18n.t('shotTable.firstDemo.split'))
-    expect(cta!.textContent).toContain(formatCreditValue(0.27, i18n.language))
+    const cta = document.querySelector<HTMLButtonElement>('[data-video-split-demo-cta="split"]')!
+    expect(cta.disabled).toBe(false)
+    expect(estimateDeconstruction).toHaveBeenCalled()
+    const shown = (kind && worth(kind))
+    expect(cta.textContent).toBe(shown ? i18n.t('shotTable.firstDemo.splitWithPrice', { price: shown }) : i18n.t('shotTable.firstDemo.split'))
     expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
 
-    await act(async () => { cta!.click() })
-    expect(mocks.withProjectAction).toHaveBeenCalledTimes(1)
+    await act(async () => { cta.click() })
     expect(mocks.deconstructToShotTable).toHaveBeenCalledTimes(1)
     expect(mocks.deconstructToShotTable.mock.calls[0]?.[0]).toBe('video-asset-1')
+    expect(mocks.deconstructToShotTable.mock.calls[0]?.[3]).toBe(answer?.quoteId)
   })
 })

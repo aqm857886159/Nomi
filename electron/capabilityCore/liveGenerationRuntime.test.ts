@@ -32,7 +32,7 @@ function fakeBootstrap(state: CatalogState): GenerationProviderBootstrap {
 const settings = vi.hoisted(() => ({ reads: 0 }));
 vi.mock("../settings/generationModelDefaultsSettings", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  readGenerationModelDefaults: () => { settings.reads += 1; return {}; },
+  readGenerationModelDefaults: () => { settings.reads += 1; return { schemaVersion: 2, byKind: {} }; },
 }));
 
 describe("live generation runtime", () => {
@@ -90,7 +90,8 @@ describe("live generation runtime", () => {
     settings.reads = 0;
 
     const first = runtime.openCall();
-    first.defaultModelForTaskKind("text_to_image");
+    expect(typeof first.defaultModelForTaskKind.recommendationForTaskKind).toBe("function");
+    first.defaultModelForTaskKind.recommendationForTaskKind?.("text_to_image");
     first.defaultModelForTaskKind("text_to_video");
     expect(settings.reads).toBe(1);
 

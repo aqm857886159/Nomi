@@ -15,6 +15,8 @@ import {
   type DynamicModelControl,
 } from './controls/parameterControlModel'
 import { hasUsableSliderStep } from './controls/numericDraft'
+import { numberPresentation } from './controls/parameterPresentation'
+import { displayResolution } from './parameterOptionPresentation'
 
 /**
  * 数值区间能切出多少档还算「一个下拉」。
@@ -31,6 +33,8 @@ export function numericRangeChipOptions(control: DynamicModelControl): { value: 
   if (control.type !== 'number') return []
   const { min, max, step } = control
   if (typeof min !== 'number' || typeof max !== 'number') return []
+  const presentation = numberPresentation(control)
+  if (presentation?.kind === 'buttons') return presentation.values.map(value => ({ value, label: value }))
   if (!hasUsableSliderStep(min, max, step)) return []
   const effectiveStep = typeof step === 'number' && step > 0 ? step : 1
   const count = Math.floor((max - min) / effectiveStep) + 1
@@ -46,15 +50,20 @@ export function numericRangeChipOptions(control: DynamicModelControl): { value: 
 /** chip 的候选项（档案声明的枚举优先；纯区间数值才 derive 档位）。 */
 export function parameterChipOptions(control: DynamicModelControl): { value: string; label: string }[] {
   if (!isParameterControl(control)) {
-    return control.options.map((option) => ({ value: optionValue(option), label: optionLabel(option) }))
+    return control.options.map((option) => ({ value: optionValue(option), label: displayResolution(optionLabel(option)) }))
   }
   if (control.options.length > 0) {
-    return control.options.map((option) => ({ value: controlValueToString(option.value), label: option.label }))
+    return control.options.map((option) => ({ value: controlValueToString(option.value), label: displayResolution(option.label) }))
   }
   return numericRangeChipOptions(control)
 }
 
 /** chip 当前值（与面板读的是同一条 meta → 默认值链，chip 和面板不会各说各话）。 */
+/** 底栏能否选数量与菜单装得下多少行无关。含 1–2 张和大于 16 张的自接范围。 */
+export function hasQuantityPicker(control: DynamicModelControl): boolean {
+  return Boolean(numberPresentation(control)) || parameterChipOptions(control).length > 0
+}
+
 export function parameterChipValue(control: DynamicModelControl, meta: Record<string, unknown>): string {
   return isParameterControl(control)
     ? controlInitialValue(control, meta)

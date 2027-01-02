@@ -169,7 +169,7 @@ it.each(['author', 'node', 'prompt'] as const)('the original plan confirmation r
   await confirmAndRunPlan(planOfWaves([[first.id], [node.id, unrelated.id]]), { placement: selectionPlacement(), initiator: 'user' as const, assertCurrent: async () => {}, assertAuthorCurrent }).catch(() => undefined)
   expect(calls.execute).toHaveBeenCalledTimes(2)
   expect(calls.execute.mock.calls.map(([running]) => running.id)).toEqual([first.id, unrelated.id])
-  if (changed === 'prompt') expect(useGenerationCanvasStore.getState().nodes.find(value => value.id === node.id)?.error).toContain('generation_input_changed')
+  if (changed === 'prompt') expect(useGenerationCanvasStore.getState().nodes.find(value => value.id === node.id)).toMatchObject({ status: 'idle', error: undefined })
 })
 
 it('permits result history and measured preview changes without changing approved generation inputs', async () => {
@@ -215,7 +215,7 @@ it('rejects a manual history selection on a first frame produced by the same app
     placement: selectionPlacement(), initiator: 'user' as const, assertCurrent: async () => {}, assertAuthorCurrent,
   })
   expect(calls.execute).toHaveBeenCalledOnce()
-  expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === second.id)).toMatchObject({ status: 'error' })
+  expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === second.id)).toMatchObject({ status: 'idle', error: undefined })
 })
 
 it('a node edited while the batch card opens its consents must not execute the unapproved prompt', async () => {
@@ -310,7 +310,7 @@ it.each(['append', 'replace'] as const)('manual edits after original generateTex
   expect(calls.execute).toHaveBeenCalledOnce()
   const completed = useGenerationCanvasStore.getState().nodes.find(node => node.id === text.id)!
   expect(completed.runs?.[0].textDocumentDigest).not.toBe(textDocumentDigest(completed.contentJson))
-  expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === image.id)?.status).toBe('error')
+  expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === image.id)).toMatchObject({ status: 'idle', error: undefined })
 })
 
 /** 一张文字卡（正文「original」）接着几个要用它的字的节点，框在一起生成；返回每个下游拿到的字和发出的先后。 */

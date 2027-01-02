@@ -21,9 +21,12 @@ import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generati
 import { buildNodeModelChangePatch } from './buildNodeModelChangePatch'
 import { composerBarSummary } from './composerBarSummary'
 import { fallbackSummaryParts } from './composerHeadlineSummary'
-import { ParameterControlBody } from './controls/ParameterControlBody'
+import InlineParameterBar from './InlineParameterBar'
+import { isVoiceChoice, voiceMenu } from './controls/voiceControlModel'
 import { parameterPlacement } from './controls/parameterControlModel'
-import { chooseDefaultModelOption, resolveRenderedControls } from './nodeModelArchetype'
+import { resolveRenderedControls } from './nodeModelArchetype'
+import { resolveAutoGenerationModel } from '../../../config/autoGenerationModel'
+import { recommendationSnapshotForRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 
 const NOW = '2026-12-27T00:00:00.000Z'
 const oldCatalog = JSON.parse(readFileSync(new URL('../../../../tests/fixtures/old-user-data/curated/v0.24.1-apimart/model-catalog.json', import.meta.url), 'utf8')) as CatalogState
@@ -59,12 +62,12 @@ describe('新声音卡默认用哪个', () => {
   it.each(Object.keys(CATALOGS) as Catalog[])('%s：Seed Audio 1.5（不是清单里碰巧排第一的配乐模型）', (name) => {
     const options = audioOptions(name, 'text_to_audio')
     expect(options.map((row) => row.modelKey)).not.toContain('nomi-audio')
-    expect(chooseDefaultModelOption(options, false, false)?.modelKey).toBe('seed-audio-1.5')
+    expect(resolveAutoGenerationModel({ taskKind: 'text_to_audio', options, recommendations: recommendationSnapshotForRows(recommendationRowsForOptions(options, 'audio')) })?.modelKey).toBe('seed-audio-1.5')
   })
 
   it('没接它的人照旧拿第一个能跑的，不留空', () => {
     const options = audioOptions('现装', 'text_to_audio').filter((row) => row.modelKey !== 'seed-audio-1.5')
-    expect(chooseDefaultModelOption(options, false, false)?.modelKey).toBe(options[0]!.modelKey)
+    expect(resolveAutoGenerationModel({ taskKind: 'text_to_audio', options, recommendations: recommendationSnapshotForRows(recommendationRowsForOptions(options, 'audio')) })?.modelKey).toBe(options[0]!.modelKey)
   })
 })
 
@@ -142,20 +145,55 @@ describe('声音卡底栏和参数面板：选谁念', () => {
     expect(pill({})).toBe('')
   })
 
-  const voiceControl = controls.find((control) => control.key === 'preset_voice')!
-  const panel = (value: string | undefined): string => renderToStaticMarkup(createElement(MantineProvider, { env: 'test' } as never, createElement(ParameterControlBody, {
-    control: voiceControl, meta: cardMeta(value === undefined ? {} : { preset_voice: value }), onCatalogControlChange: () => undefined, onParameterControlChange: () => undefined,
-  })))
-  const picked = (html: string) => [...html.matchAll(/aria-checked="(true|false)"[^>]*>([^<]*)</g)].map((match) => [match[2], match[1] === 'true'] as const)
+  it.each([['zh-CN', '字幕'], ['en', 'Subtitles']])('%s：底栏一行概括已选的字幕格式，关掉最后一种才消失', async (locale, label) => {
+    await i18n.changeLanguage(locale)
+    expect(pill({ include_srt: true })).toBe(`${label} SRT`)
+    expect(pill({ include_jsonl: true })).toBe(`${label} JSONL`)
+    expect(pill({ include_jsonl: true, include_srt: true })).toBe(`${label} SRT + JSONL`)
+    expect(pill({ include_jsonl: false, include_srt: false })).toBe('')
+  })
 
-  it('音色：六个名字加「自己填音色号」；填的不是这六个，就点亮最后一格、输入框里是原来的值', () => {
-    const own = i18n.t('generationCommon.parameters.ownVoiceId')
-    const names = [...Object.values(BUILTIN_VOICE_SUCCESSORS).map((voice) => voice.zh), own]
-    expect(picked(panel(undefined))).toEqual(names.map((name) => [name, false]))
-    expect(picked(panel(onyx!.presetVoice))).toEqual(names.map((name) => [name, name === onyx!.zh]))
-    expect(panel(onyx!.presetVoice)).not.toContain('<input')
-    expect(picked(panel('file://voice-01ABC'))).toEqual(names.map((name) => [name, name === own]))
-    expect(panel('file://voice-01ABC')).toContain('value="file://voice-01ABC"')
+  const voiceControl = controls.find(isVoiceChoice)!
+  const bar = (extra: Record<string, unknown>) => renderToStaticMarkup(createElement(MantineProvider, { env: 'test' } as never,
+    createElement(InlineParameterBar, {
+      modelOptions: [option], selectedModelOption: option, modelCatalogStatus: { status: 'ready', message: '' },
+      archetype: null, renderedControls: controls, meta: cardMeta(extra), footer: { singleLine: true },
+      onModelChange: () => undefined, onCatalogControlChange: () => undefined, onParameterControlChange: () => undefined,
+    })))
+
+  it.each(['zh-CN', 'en'])('%s：模型旁只报当前音色，默认不替用户点名，自填号不泄露', async locale => {
+    await i18n.changeLanguage(locale)
+    const voice = (extra: Record<string, unknown>) => voiceMenu(voiceControl, cardMeta(extra), i18n.t.bind(i18n))
+    const voices = Object.values(BUILTIN_VOICE_SUCCESSORS)
+    const empty = voice({})
+    expect(empty.options).toHaveLength(voices.length)
+    expect(empty.options.map(option => option.raw)).toEqual(voices.map(entry => entry.presetVoice))
+    expect(empty.selected).toBeUndefined()
+    expect(empty.label).toBe(i18n.t('generationCommon.parameters.pickVoice'))
+    expect(empty.custom).toBe(false)
+    expect(voice({ preset_voice: '' })).toEqual(empty)
+    const closedTrigger = (html: string) => html.match(/data-voice-picker="preset_voice".*?<\/button>/s)?.[0] ?? ''
+    const unchosen = closedTrigger(bar({}))
+    expect(unchosen).toContain('data-voice-picker="preset_voice"')
+    expect(unchosen).toContain(empty.label)
+    expect(unchosen).not.toContain('>Vivi<')
+    expect(unchosen).not.toContain('<audio')
+    for (const entry of voices) {
+      const extra = { preset_voice: entry.presetVoice }
+      const selected = voice(extra).selected
+      expect(selected?.raw).toEqual(entry.presetVoice)
+      expect(selected?.label).toBe(locale === 'en' ? entry.en : entry.zh)
+      expect(selected?.description).toBeTruthy()
+      const current = bar(extra)
+      expect(closedTrigger(current)).toContain('>' + selected!.label + '<')
+      expect(current.match(/data-voice-picker=/g)).toHaveLength(1)
+      expect(current.match(/data-parameter-summary="([^"]*)"/)?.[1] ?? '').not.toContain(selected!.label)
+    }
+    const custom = { preset_voice: 'file://voice-01ABC' }
+    expect(voice(custom).selected).toBeUndefined()
+    expect(voice(custom).custom).toBe(true)
+    expect(bar(custom)).not.toContain(custom.preset_voice)
+    expect(bar(custom)).toContain(i18n.t('generationCommon.parameters.customVoice'))
   })
 
   it.each([

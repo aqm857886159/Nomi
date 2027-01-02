@@ -10,7 +10,7 @@ import { GENERATION_INPUT_INVALID_CODE, MCP_MEDIA_SEARCH } from '../shared/agent
 import { generationProblemNextActionEn, type GenerationProblem } from '../shared/generationProblem'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
 import {
-  capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField,
+  capabilityProjectionSpecFor, planModelScopeExternal, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField,
 } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { zodIssuesOfError } from '../shared/agentLane/toolInputIssues'
 import { formatInvalidInputLines, normalizeInvalidInputDetails } from './mcpInputValidationDetails'
@@ -103,6 +103,16 @@ function legacyReceipt(source: string, message: string): string {
   return encodeStructuredErrorMessage(payload, message) === source ? source : message
 }
 
+/** Project only the model facts attached by the external gate owner. */
+function planModelScopeFacts(raw: unknown) {
+  const scope = rec(raw)
+  const safe = publicDetails({ allowed: scope.allowed, missing: scope.missing })
+  const allowed = Array.isArray(safe?.allowed) && safe.allowed.length === 1 && typeof safe.allowed[0] === 'string'
+    ? safe.allowed[0] : undefined
+  const missing = Array.isArray(safe?.missing) ? safe.missing.filter((value): value is string => typeof value === 'string') : []
+  return { allowed, missing, details: { allowed: allowed ? [allowed] : [], missing } }
+}
+
 export function buildToolErrorOutcome(
   toolName: string,
   error: unknown,
@@ -123,13 +133,15 @@ export function buildToolErrorOutcome(
   // 公开码「确证」只在共享判定处做：字段里的码（登记过的）或原文里的整词码；这里只做外部助手的受众投影。
   const confirmed = confirmPublicError(structuredCode ?? undefined, rawMessage)
   const code = confirmed.code
+  const modelScope = code === 'external_plan_model_scope' ? planModelScopeFacts(errorRecord.details) : undefined
   const problem = structuredCode === GENERATION_INPUT_INVALID_CODE && code === structuredCode
     ? safeGenerationProblem(errorRecord.problem) : undefined
   const problemAction = generationProblemNextActionEn(problem, 'mcp')
   const hint = code ? toolErrorHint(code, toolName) : null
   const userAction = code ? toolUserActionHint(code) : null
   const headlineCode = code ?? (structuredCode && capabilityProjectionSpecFor(structuredCode) ? structuredCode : null)
-  const spec = !hint ? capabilityProjectionSpecFor(headlineCode ?? undefined)?.external : undefined
+  const spec = modelScope ? planModelScopeExternal(modelScope.allowed, modelScope.missing)
+    : !hint ? capabilityProjectionSpecFor(headlineCode ?? undefined)?.external : undefined
   const recover = hint ? hint.recover.map(r => externalCopy(r[language]))
     : spec ? spec[`${language}Steps`].map(externalCopy) : []
   const userText = userAction ? userAction[language] : undefined
@@ -148,7 +160,7 @@ export function buildToolErrorOutcome(
   const capability = confirmed.policy ? toolField(errorRecord.capability) : ''
   const isInput = headlineCode === 'capability_input_invalid' || headlineCode === 'tool_arguments_invalid'
   const rejected = isInput ? normalizeInvalidInputDetails(error) : null
-  const details = isInput ? rejected : publicDetails(errorRecord.details)
+  const details = modelScope ? modelScope.details : isInput ? rejected : publicDetails(errorRecord.details)
   const detailLines = rejected ? formatInvalidInputLines(rejected, locale)
     : details ? [Object.entries(details).map(([key, value]) =>
       `${key}=${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' ').slice(0, 600)] : []

@@ -1,3 +1,4 @@
+import { durationInSeconds } from "./paramValue";
 import type { ModelArchetype, ModelParameterControl, ArchetypeReferenceSlot } from "./types";
 
 const options = (values: string[]) => values.map((value) => ({ value, label: value }));
@@ -8,7 +9,7 @@ export const agnesVideo25ResolutionControls = (flash: boolean): ModelParameterCo
     ...(!flash ? { optionConstraints: [{ when: { key: "size", value: "1K" }, values: ["1:1"] }] } : {}) },
 ];
 const params = (flash: boolean): ModelParameterControl[] => [
-  { key: "duration", label: "时长(秒)", type: "select", options: options(["4", "5", "6", "7", "8", "9", "10", "11", "12"]), defaultValue: "5" },
+  durationInSeconds(4, 12, "5"),
   ...agnesVideo25ResolutionControls(flash),
   { key: "seed", label: "随机种子", type: "number", options: [], step: 1, placeholder: "随机" },
 ];

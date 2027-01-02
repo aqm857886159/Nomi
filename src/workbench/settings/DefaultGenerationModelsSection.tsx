@@ -21,7 +21,6 @@ import {
 import {
   inspectSingleCapabilityPick,
   resolveCatalogAutoGenerationModel,
-  type AutoModelAilingProbe,
 } from '../../config/autoGenerationModel'
 import { retiredModelFor } from '../../../electron/shared/modelRetirement'
 import { DesignButton, ICON_TIERS, NomiSelect, type NomiSelectOption } from '../../design'
@@ -29,16 +28,14 @@ import { openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { QuotedUiNames } from '../../ui/onboarding/QuotedUiNames'
 import { cn } from '../../utils/cn'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
-import { getStarterVideoResolution, subscribeGenerationModelDefaults, type GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
-import { isModelRecentlyAiling } from '../generationCanvas/runner/modelHealthMemory'
+import type { GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
+import { peekGenerationRecommendations, subscribeCatalogStore } from '../../config/modelCatalogCache'
 import { buildDefaultModelOptions } from './defaultGenerationModelOptions'
 import { SettingsGroup, SettingsRow } from './SettingsPrimitives'
 
 type Props = {
   models: readonly ModelCatalogModelDto[]
   vendorNameOf: (vendorKey: string) => string
-  orderedVendorKeys?: readonly string[]
-  isAiling?: AutoModelAilingProbe
   defaults: GenerationModelDefaultMap
   onChange: (next: GenerationModelDefaultMap) => void
 }
@@ -80,8 +77,6 @@ const SINGLE_CAPABILITY_KEYS: Record<GenerationDefaultTaskKind, { withAuto: stri
 export function DefaultGenerationModelsSection({
   models,
   vendorNameOf,
-  orderedVendorKeys = [],
-  isAiling = isModelRecentlyAiling,
   defaults,
   onChange,
 }: Props): JSX.Element {
@@ -94,7 +89,7 @@ export function DefaultGenerationModelsSection({
   )
 
   // 新装的人视频「自动」走便宜档：这一行印的名字和随后真跑的是同一个。
-  const starter = React.useSyncExternalStore(subscribeGenerationModelDefaults, getStarterVideoResolution, getStarterVideoResolution)
+  const recommendations = React.useSyncExternalStore(subscribeCatalogStore, peekGenerationRecommendations, peekGenerationRecommendations)
 
   const autoByKind = React.useMemo(
     () => ({
@@ -102,21 +97,17 @@ export function DefaultGenerationModelsSection({
         models,
         vendorNameOf,
         mediaKind: 'image',
-        orderedVendorKeys,
-        isAiling,
-        starter,
+        recommendations,
       }),
       video: resolveCatalogAutoGenerationModel({
         models,
         vendorNameOf,
         mediaKind: 'video',
-        orderedVendorKeys,
-        isAiling,
-        starter,
+        recommendations,
       }),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动自动模型显示名重算
-    [models, vendorNameOf, orderedVendorKeys, isAiling, starter, i18n.language],
+    [models, vendorNameOf, recommendations, i18n.language],
   )
 
   const noneAvailable = autoByKind.image === null && autoByKind.video === null
@@ -181,9 +172,7 @@ export function DefaultGenerationModelsSection({
                 vendorNameOf,
                 mediaKind,
                 picked: current,
-                orderedVendorKeys,
-                isAiling,
-                starter,
+                recommendations,
               })
             : null
 

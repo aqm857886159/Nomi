@@ -6,7 +6,7 @@
 // 每格中文明色 + 英文暗色各截一张，截图保存在 walkEvidenceDir 返回的目录。
 //
 // 后面三段：
-//   ② 最小窗口 700×720：方式菜单（Seedance 2.5 六行带说明）整个露出或在菜单里滚、不出窗口；7 项面板不出窗口。
+//   ② 最小窗口 700×720：方式菜单（Seedance 2.5 六行带说明）整个露出或在菜单里滚、不出窗口；Eleven v3 参数面板不出窗口。
 //   ③ 分镜行 / 参考卡：底栏和画布是同一只组件（同一个底栏、同一颗生成钮）。
 //   ④ 全目录矩阵：全部档案 × 方式 × 中英文，参数取最长值，数「三个值都在 / 只剩时长 / 模型名省略 / 出问题」。
 //
@@ -79,6 +79,9 @@ const readFacts = (page) => page.evaluate(([cardSel, footerSel, panelSel]) => {
   const toggle = document.querySelector('[data-advanced-settings-toggle]')
   const summary = footer?.querySelector('[data-parameter-summary]')
   const modelButton = footer?.querySelector('[data-bar-segment="model-params"] button')
+  const voice = footer?.querySelector('[data-voice-picker] button')
+  const voiceRect = box(voice)
+  const modelRect = box(modelButton)
   const panelRows = scroller ? [...scroller.children].filter((el) => !el.hasAttribute('data-agent-generation-mode') && !el.hasAttribute('data-parameter-panel-footer')) : []
   return {
     card: box(card),
@@ -86,6 +89,8 @@ const readFacts = (page) => page.evaluate(([cardSel, footerSel, panelSel]) => {
     prompt: document.querySelectorAll(`${cardSel} [data-prompt-box]`).length,
     refEntries: document.querySelectorAll(`${cardSel} [data-reference-entry], ${cardSel} [data-reference-add-entry], ${cardSel} [data-asset-add-tile]`).length,
     model: modelButton?.textContent?.trim() ?? null,
+    voice: voice ? { key: voice.closest('[data-voice-picker]').getAttribute('data-voice-picker'), nearModel: Boolean(voiceRect && modelRect)
+      && voiceRect.left >= modelRect.right && voiceRect.left - modelRect.right <= 8 && Math.abs(voiceRect.top - modelRect.top) <= 1 } : null,
     footer: box(footer),
     footerOverflow: footer ? footer.scrollWidth > footer.clientWidth + 1 : null,
     tools: [...(footer?.querySelectorAll('[data-bar-segment="prompt-tools"] button:not([data-advanced-settings-toggle])') ?? [])]
@@ -94,7 +99,7 @@ const readFacts = (page) => page.evaluate(([cardSel, footerSel, panelSel]) => {
     summary: summary ? { text: summary.textContent.trim(), title: summary.getAttribute('title') ?? '' } : null,
     toggle: toggle ? { label: toggle.getAttribute('aria-label') ?? '', changed: toggle.getAttribute('data-advanced-settings-changed') === 'true', inFooter: Boolean(toggle.closest('[data-node-composer-footer]')) } : null,
     advanced: advanced ? { ...box(advanced), rows: [...advanced.querySelectorAll('[data-advanced-setting]')].map((el) => el.getAttribute('data-advanced-setting')), marks: [...advanced.querySelectorAll('[data-parameter-help]')].map((el) => el.getAttribute('aria-label') ?? '') } : null,
-    panel: panel ? { ...box(panel), rows: panelRows.length, keys: [...panel.querySelectorAll('[data-agent-parameter-control]')].map((el) => el.getAttribute('data-agent-parameter-control')), scrolls: scroller ? scroller.scrollHeight > scroller.clientHeight + 1 : null, text: panel.textContent ?? '' } : null,
+    panel: panel ? { ...box(panel), rows: panelRows.length, keys: [...panel.querySelectorAll('[data-agent-parameter-control]')].map((el) => el.getAttribute('data-agent-parameter-control')), scrolls: scroller ? scroller.scrollHeight > scroller.clientHeight + 1 : null, switches: [...panel.querySelectorAll('[role="switch"]')].map(el => el.getAttribute('aria-label')), overflow: [...panel.querySelectorAll('[role="radio"], [data-parameter-range-header]')].some(el => el.scrollWidth > el.clientWidth + 1), text: panel.textContent ?? '' } : null,
     capped: [...document.querySelectorAll('[data-option-group-capped]')].map((el) => ({ h: Math.round(el.clientHeight), sh: el.scrollHeight, row: Math.round(el.querySelector('button, [role="radio"]')?.getBoundingClientRect().height ?? 0) })),
     viewport: { w: window.innerWidth, h: window.innerHeight },
   }
@@ -157,15 +162,38 @@ try {
       if (state === 'cp-t3-advanced-changed') check(`board:ComposerParams/bar.advanced · 里面填过种子 → 图标带点 · ${tag}`, f.toggle?.changed === true, JSON.stringify(f.toggle))
       if (state === 'cp-t8-both-open') check(`边界 · T8 面板和高级设置同时开、都在视口里 · ${tag}`, Boolean(f.panel && f.advanced) && f.panel.bottom <= f.viewport.h && f.advanced.bottom <= f.viewport.h, JSON.stringify({ panel: f.panel && [f.panel.top, f.panel.bottom], advanced: f.advanced && [f.advanced.top, f.advanced.bottom] }))
       if (state === 'cp-u-image-model') check(`边界 · U 图片模型面板 3 项、高级 3 项 · ${tag}`, f.panel?.rows === 3 && f.advanced?.rows.length === 3, JSON.stringify({ panel: f.panel?.keys, advanced: f.advanced?.rows }))
-      if (state === 'cp-u2-max-main') check(`board:ComposerParams/params.panel · U2 七项全摊开不滚、没有高级设置图标 · ${tag}`, f.panel?.rows === 7 && f.panel.scrolls === false && !f.toggle, JSON.stringify({ rows: f.panel?.rows, scrolls: f.panel?.scrolls, toggle: f.toggle }))
+      if (state === 'cp-u2-max-main') {
+        const expectedKeys = ['language_code', 'stability', 'similarity_boost', 'style', 'speed']
+        const speakerBoost = lang === 'en' ? 'Boost voice similarity' : '增强音色相似度'
+        check(`board:ComposerParams/params.panel · U2 音色在型号旁、六项参数全摊开不滚 · ${tag}`, f.panel?.rows === 6
+          && f.panel.scrolls === false && !f.panel.overflow && !f.toggle
+          && [...f.panel.keys].sort().join() === expectedKeys.sort().join()
+          && f.panel.switches.join() === speakerBoost && f.voice?.key === 'voice_id' && f.voice.nearModel,
+          JSON.stringify({ panel: f.panel, voice: f.voice, toggle: f.toggle }))
+      }
       if (state === 'cp-u3-single-advanced') check(`board:ComposerParams/advanced.section · U3 只有 1 项也进 · ${tag}`, f.advanced?.rows.length === 1, JSON.stringify(f.advanced?.rows))
       if (state === 'cp-l-options-56') {
         const capped = f.capped[0]
         check(`board:ComposerParams/params.option-group.capped · 56 个比例最多露 3 行、格内滚 · ${tag}`, Boolean(capped) && capped.sh > capped.h + 1 && capped.row > 0 && capped.h <= capped.row * 3 + 40, JSON.stringify(f.capped))
       }
       if (state === 'cp-q-longest-label') check(`边界 · Q 最长参数名不出面板 · ${tag}`, Boolean(f.panel) && f.panel.right <= f.viewport.w, JSON.stringify(f.panel && { w: f.panel.w }))
-      if (state === 'cp-solo-panel') check(`board:ComposerParams/params.panel · 只有一项也是 320 面板（不是 68 窄条）· ${tag}`, Boolean(f.panel) && f.panel.w >= 300, JSON.stringify(f.panel && { w: f.panel.w, rows: f.panel.rows }))
+      if (state === 'cp-solo-panel') {
+        const soloPanel = f.panel
+        check(`board:ComposerParams/params.panel · 单项按内容定宽，完整摊开 · ${tag}`, Boolean(soloPanel)
+          && soloPanel.rows === 1 && soloPanel.keys.join() === 'resolution' && soloPanel.w > 68 && soloPanel.w < 320 && !soloPanel.overflow
+          && soloPanel.left >= 8 && soloPanel.right <= f.viewport.w - 8, JSON.stringify(soloPanel))
+      }
       await shot(page, `${state}-${lang}-${scheme}`)
+      if (state === 'cp-solo-panel') {
+        const radios = page.locator(PANEL).getByRole('radio')
+        const target = radios.nth(await radios.first().getAttribute('aria-checked') === 'true' ? 1 : 0)
+        await target.click()
+        await expect(target).toBeChecked()
+        const changedPanel = (await readFacts(page)).panel
+        check(`board:ComposerParams/params.panel · 单项可改且面板保持位置 · ${tag}`, Boolean(changedPanel)
+          && changedPanel.left === f.panel?.left && changedPanel.top === f.panel?.top && changedPanel.w === f.panel?.w)
+        await shot(page, `${state}-selected-${tag}`)
+      }
       if (state === 'cp-t-panel-flat') {
         const aspect = page.locator(PANEL).getByRole('radio', { name: '16:9', exact: true })
         await aspect.click()
@@ -202,7 +230,7 @@ try {
     const second = await open('cp-u2-max-main', { lang, scheme, viewport: { width: 700, height: 720 } })
     const f = await readFacts(second.page)
     report.narrow.push({ what: 'panel-7', lang, panel: f.panel && { top: f.panel.top, bottom: f.panel.bottom, scrolls: f.panel.scrolls } })
-    check(`边界 · 700×720 七项面板不出窗口（放不下在面板里滚）· ${tag}`, Boolean(f.panel) && f.panel.top >= 0 && f.panel.bottom <= f.viewport.h + 0.5, JSON.stringify(f.panel && { top: f.panel.top, bottom: f.panel.bottom, scrolls: f.panel.scrolls }))
+    check(`边界 · 700×720 Eleven v3 参数面板不出窗口（放不下在面板里滚）· ${tag}`, Boolean(f.panel) && f.panel.top >= 0 && f.panel.bottom <= f.viewport.h + 0.5, JSON.stringify(f.panel && { top: f.panel.top, bottom: f.panel.bottom, scrolls: f.panel.scrolls }))
     await shot(second.page, `narrow-700x720-panel-7-${lang}-${scheme}`, { full: true })
     // 最坏位置：生成框停在最小窗正中间（上下都放不下七项），面板必须限高、在面板里滚，最后一项滚得到。
     // 上面那格面板朝下放得下，限高不限高看不出来；这一格才量得到「放不下就限高」。
@@ -231,7 +259,7 @@ try {
       return { anchorTop: Math.round(pillBox?.top ?? -1), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight, scrolls: scroller ? scroller.scrollHeight > scroller.clientHeight + 1 : null, lastReachable: Boolean(last && sr) && last.bottom <= sr.bottom + 0.5 }
     }, [PANEL, FOOTER])
     report.narrow.push({ what: 'panel-7-mid', lang, shift, mid })
-    check(`边界 · 700×720 生成框在窗口正中、七项上下都放不下：面板不出窗口、限高在面板里滚、最后一项滚得到 · ${tag}`, mid.top >= 0 && mid.bottom <= mid.vh + 0.5 && mid.scrolls === true && mid.lastReachable, JSON.stringify({ shift, ...mid }))
+    check(`边界 · 700×720 生成框在窗口正中、Eleven v3 参数上下都放不下：面板不出窗口、限高在面板里滚、最后一项滚得到 · ${tag}`, mid.top >= 0 && mid.bottom <= mid.vh + 0.5 && mid.scrolls === true && mid.lastReachable, JSON.stringify({ shift, ...mid }))
     await second.context.close()
   }
 

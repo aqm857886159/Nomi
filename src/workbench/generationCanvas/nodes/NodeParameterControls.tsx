@@ -38,7 +38,7 @@ import {
   parameterControlRole,
   resultPreviewUrl,
 } from './controls/parameterControlModel'
-import { parseControlInput } from '../../../../electron/shared/videoCapabilities/paramValue'
+import { clearRequestedDuration, parseControlInput } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { createSlotFileUploads } from './controls/slotFileUploads'
 import { addAssetUrlToNode } from './nodeAssetWrite'
 import { addableReferenceKinds, type AssetDropKind } from '../model/nodeAssetDrop'
@@ -76,7 +76,7 @@ import { composerAssetSlots } from './controls/composerAssetSlots'
 import { liveModeSwitchNotice } from '../store/canvasModeChoiceForget'
 import AssetReference, { type AssetSlot } from '../../assets/AssetReference'
 import { linkedFrameCells } from './linkedFrameCells'
-import { parameterChipOptions } from './primaryParameterChips'
+import { hasQuantityPicker } from './primaryParameterChips'
 import QuantitySelect from './controls/QuantitySelect'
 import referenceRowTail, { modelLimitNotice, modeSwitchNotice, referenceModeContext } from './controls/referenceRowTail'
 import { computeReferenceRowModel } from './controls/referenceRowModel'
@@ -93,9 +93,9 @@ import { buildModeSwitchMeta } from './buildNodeModelChangePatch'
 import type { ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { isAspectRatioControl, parameterControlChangePatch } from './controls/parameterControlModel'
 import { paramSeconds } from '../../../../electron/shared/videoCapabilities/paramValue'
-import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
+import { peekGenerationRecommendations, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 import { getGenerationModelDefaults, subscribeGenerationModelDefaults } from '../model/generationModelDefaults'
-import { deriveGenerationDefaultMediaKind } from './defaultNodeModelSelection'
+import { deriveGenerationDefaultMediaKind, recommendationTaskForNode } from './defaultNodeModelSelection'
 import { buildLeadingAutoModelOption, computeNodeAutoModel, resolveNodeAutoModelPicker } from './nodeAutoModelPicker'
 
 type NodeParameterControlsProps = {
@@ -224,7 +224,7 @@ export default function NodeParameterControls({
     )
   }
 
-  const orderedVendorKeys = useVendorPreferenceOrder()
+  const recommendations = React.useSyncExternalStore(subscribeCatalogStore, peekGenerationRecommendations, peekGenerationRecommendations)
   const savedDefaults = React.useSyncExternalStore(
     subscribeGenerationModelDefaults,
     getGenerationModelDefaults,
@@ -234,11 +234,12 @@ export default function NodeParameterControls({
     section === 'parameters' || section === 'all'
       ? deriveGenerationDefaultMediaKind({ isImageLike, isVideoLike })
       : null
+  const autoTaskKind = autoMediaKind ? recommendationTaskForNode(node, graph) : null
   const autoSeconds = isVideoLike ? paramSeconds(meta) : undefined
   const autoModelResolved = React.useMemo(
-    () => computeNodeAutoModel(autoMediaKind, modelOptions, orderedVendorKeys, { duration: autoSeconds }),
+    () => computeNodeAutoModel(autoTaskKind, modelOptions, { duration: autoSeconds }, recommendations),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动自动模型显示名重算
-    [autoMediaKind, modelOptions, orderedVendorKeys, autoSeconds, i18n.language],
+    [autoTaskKind, modelOptions, recommendations, autoSeconds, i18n.language],
   )
   const leadingAutoOption = React.useMemo(
     () => buildLeadingAutoModelOption(autoMediaKind, autoModelResolved, savedDefaults, t),
@@ -251,7 +252,6 @@ export default function NodeParameterControls({
     isImageLike,
     isVideoLike,
     autoModelResolved,
-    orderedVendorKeys,
     latestNode,
     updateNode,
   })
@@ -276,6 +276,10 @@ export default function NodeParameterControls({
   if (!isGenerationNode) return null
 
   const handleParameterControlChange = (control: ModelParameterControl, value: string) => {
+    if (control.omitToFollowSource && value === '') {
+      updateNode(node.id, { meta: applyParameterEdit(clearRequestedDuration(getLatestMeta())) })
+      return
+    }
     const parsed = parseControlInput(control, value)
     const patch = parameterControlChangePatch(control, value)
     if (isAspectRatioControl({ ...control, binding: 'parameter' })) {
@@ -456,7 +460,7 @@ export default function NodeParameterControls({
   // 数量：模型声明了「数量」这类参数（output_count / batch_size / n…）才有这个控件，住在底栏右边、紧挨生成钮左边
   // （B3：数量只在模型声明时显示）。它**搬家不是复制**：有了它，面板里就不再出现同一个参数（一功能一个家）。
   const quantityControl = isImageLike || isVideoLike
-    ? renderedControls.find((control) => parameterControlRole(control) === 'quantity' && parameterChipOptions(control).length > 0)
+    ? renderedControls.find((control) => parameterControlRole(control) === 'quantity' && hasQuantityPicker(control))
     : undefined
   const panelRenderedControls = quantityControl ? renderedControls.filter((control) => control !== quantityControl) : renderedControls
 
@@ -496,6 +500,11 @@ export default function NodeParameterControls({
         onModelChange={handleModelChange}
         onCatalogControlChange={handleCatalogControlChange}
         onParameterControlChange={handleParameterControlChange}
+        onParameterControlsChange={edits => {
+          const patch: Record<string, unknown> = {}
+          for (const { control, value } of edits) Object.assign(patch, parameterControlChangePatch(control, value))
+          updateMeta(patch)
+        }}
         variantMenu={variantMenu}
         {...(leadingAutoOption ? { leadingModelOption: leadingAutoOption } : {})}
         forceLeadingModelSelected={isAutoModel}

@@ -28,12 +28,12 @@ const restoreWorld = world.activate();
 const admitCanvasNodes = createCanvasNodeAdmission(createLiveGenerationRuntime());
 afterAll(() => { restoreWorld(); world.cleanup(); });
 
-const create = async (node: Record<string, unknown>) => {
+const create = async (node: Record<string, unknown>, admit = admitCanvasNodes) => {
   let canvas: CanvasSnapshot = { nodes: [], edges: [] };
   const gateway = { readDoc: async () => canvas, apply: async (next: CanvasSnapshot) => { canvas = next; } };
   const receipt = dispatchCanvasWrite({
     operation: "create_canvas_nodes", summary: "one", nodes: [{ clientId: "n", title: "n", prompt: "p", ...node }],
-  }, { makeGateway: () => gateway, admitCanvasNodes } as never, { projectId: "p" } as never);
+  }, { makeGateway: () => gateway, admitCanvasNodes: admit } as never, { projectId: "p" } as never);
   return { receipt, canvas: () => canvas };
 };
 
@@ -47,8 +47,20 @@ describe("canvas node model identity", () => {
     expect(canvas().nodes).toEqual([]);
   });
 
-  it("leaves the model open when the caller names none (renderer auto-select path)", async () => {
-    const { receipt, canvas } = await create({ kind: "image" });
+  it.each([{}, { params: { aspectRatio: "1:1" } }])("lands the host's suggested model on a new unnamed image node (%j)", async extra => {
+    const resolver = createLiveGenerationRuntime().openCall().defaultModelForTaskKind;
+    const expected = resolver.recommendationForTaskKind?.("text_to_image");
+    expect(expected).toBeDefined();
+    const { receipt, canvas } = await create({ kind: "image", ...extra });
+    const result = await receipt;
+    // 没人点名的型号落到节点上带着记号：直接生成档凭它退回确认卡。
+    expect(canvas().nodes[0]!.meta).toMatchObject({ modelKey: expected?.modelId, modelVendor: expected?.providerId, modelAuto: true });
+    expect(JSON.stringify(result)).toContain(expected?.modelId);
+  });
+
+  it.each(["image", "text", "output"])("can create an empty %s node when the catalog offers no model", async kind => {
+    const empty = createCanvasNodeAdmission(createLiveGenerationRuntime({ catalogReader: () => ({ version: 1, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }) }));
+    const { receipt, canvas } = await create({ kind }, empty);
     await receipt;
     expect(canvas().nodes[0]!.meta).not.toHaveProperty("modelKey");
   });

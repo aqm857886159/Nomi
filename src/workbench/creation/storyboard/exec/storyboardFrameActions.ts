@@ -1,13 +1,18 @@
 import { hasOpeningGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
 import { shotFrameClientId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
+import { canvasOpenRuns } from '../../../api/taskApi'
+import { countUnretrieved } from '../../../generationCanvas/components/batchPlanPreview'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationConfirmationGuards } from '../../../generationCanvas/runner/generationRunController'
 import type { GenerationRunOutcome } from '../../../generationCanvas/runner/generationRunOutcome'
-import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import { hasSelectableCanvasScope, hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { applyStoryboardCreate, syncFrameNodeWithPlan } from './storyboardNodeWriteBack'
 import { findShotFrameNode, requireLandedFrameId } from './storyboardNodeBinding'
+import { shotModelChoice } from '../shotRow/shotRowModel'
 import { shotParameterIssue } from './storyboardProjection'
 import {
+  anchorNodeFor,
+  anchorRowId,
   assertRowParameters,
   canvasState,
   includedOpeningFrame,
@@ -18,11 +23,21 @@ import {
   shotFrameArgs,
   shotFrameDraft,
   shotRowId,
+  storyboardBatchDrafts,
+  storyboardBatchPrice,
   type RowDraft,
 } from './storyboardRowDrafts'
-import { storyboardBatchNeeds, type StoryboardBatchSelection } from './storyboardBatchSelection'
+import {
+  cardsBeforeShots,
+  linkedCardDrafts,
+  linkedRowId,
+  snapshotBatchCanvas,
+  storyboardBatchNeeds,
+  storyboardBatchSelection,
+  type StoryboardBatchSelection,
+} from './storyboardBatchSelection'
 import type { ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
-import { settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
+import { confirmStoryboardPlanBatch, planRowTicked, settlePlanRows, type CardPrices } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 import { projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import i18n from '../../../../i18n'
@@ -172,6 +187,75 @@ export function collectPendingFrameRuns(input: {
   return landedFrames
 }
 
+/** 他在整批卡上点过头的：勾了哪些、每一行当时报的是哪几份草稿，以及点头那一刻的方案和画布快照。 */
+export type ConfirmedStoryboardBatch = StoryboardBatchSelection & {
+  skipped: number
+  confirmations: number
+  drafts: ReadonlyMap<string, readonly RowDraft[]>
+  approvedPlan: StoryboardPlan
+  approvedCanvas: ReadonlyMap<string, string>
+}
+
+export async function confirmStoryboardBatch(
+  ctx: RowActionContext,
+  rows: readonly StoryboardRowRuntime[],
+  project: ProjectExecutionContext | null,
+  held: { card?: CardPrices },
+  options?: { firstFramesOnly?: boolean },
+): Promise<ConfirmedStoryboardBatch | null> {
+  const approvedPlan = structuredClone(ctx.plan)
+  const projectId = project?.binding.projectId
+  const admissions = projectId ? await canvasOpenRuns({ projectId }) : []
+  const occupied = new Set(admissions.map(entry => entry.nodeId))
+  let confirmations = 0
+  let skipped = 0
+  if (projectId && occupied.size) {
+    const before = await cardsBeforeShots(ctx, rows, options?.firstFramesOnly)
+    const targets = new Set([...rows.flatMap(row => [row.exec.node?.id, row.exec.keyframeNode?.id]), ...before.anchors.map(anchor => anchorNodeFor(ctx, canvasState().nodes, anchor)?.id), ...before.linked.map(node => node.id)])
+    confirmations = countUnretrieved(admissions, targets)
+    skipped = [...occupied].filter(id => targets.has(id)).length
+  }
+  rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
+  const nothing: ConfirmedStoryboardBatch = { rows: [], anchors: [], linked: [], skipped, confirmations, drafts: new Map(), approvedPlan, approvedCanvas: new Map() }
+  if (!rows.length) return nothing
+  const selection = await storyboardBatchSelection(ctx, rows, { occupied }, options?.firstFramesOnly)
+  const approvedCanvas = snapshotBatchCanvas(ctx, selection.rows)
+  const drafts = new Map([...linkedCardDrafts(selection.linked), ...await storyboardBatchDrafts(ctx, selection, options)])
+  const planRows = await buildStoryboardBatchPlanRows(ctx, selection, drafts, project, options?.firstFramesOnly)
+  const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
+  const sendable = planRows.some(planRowTicked)
+  await ctx.assertQuoted?.()
+  const ok = await confirmStoryboardPlanBatch({
+    onPriceConfirmed: card => { held.card = card },
+    project,
+    labelsFor: (count) => ({
+      title: i18n.t(sendable ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count }),
+      confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
+    }),
+    cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
+    planRows,
+    onPlanToggle: (row, isChecked) => {
+      if (!row.id) return
+      if (isChecked) checked.add(row.id)
+      else checked.delete(row.id)
+    },
+    price: storyboardBatchPrice(new Map([...drafts].filter(([rowId]) => planRows.some((row) => row.id === rowId && !row.disabled)))),
+  })
+  // 一行都发不出去的卡只能收起来，不算他拒绝。
+  if (!ok) return sendable ? null : nothing
+  await ctx.assertQuoted?.()
+  const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))
+  return {
+    skipped, confirmations, approvedPlan, approvedCanvas,
+    drafts: new Map([...drafts].map(([id, row]) => [
+      id, row.map(draft => ({ ...draft, price: held.card?.shown.get(draft.price) ?? draft.price })),
+    ])),
+    rows: selection.rows.filter((row) => picked.has(shotRowId(row.shot))),
+    anchors: selection.anchors.filter((anchor) => picked.has(anchorRowId(anchor))),
+    linked: selection.linked.filter((node) => picked.has(linkedRowId(node.id))),
+  }
+}
+
 /** 构造整批确认卡上的行清单（参考卡 + 镜头，按草稿读出模型/参数与不可发送理由）。 */
 export async function buildStoryboardBatchPlanRows(
   ctx: RowActionContext,
@@ -196,7 +280,9 @@ export async function buildStoryboardBatchPlanRows(
       i18n.t('storyboardEditor.batch.shotLabel', { index: runtime.shot.index, text: projectPromptForDisplay(runtime.shot.prompt, []).trim() || runtime.shot.shotKind }),
       i18n.t('storyboardEditor.batch.groupShots', { count: selection.rows.length }),
       await needsOf(runtime),
-      firstFramesOnly || drafts.get(shotRowId(runtime.shot))?.length ? undefined : shotParameterIssue(ctx.plan, runtime.shot, runtime.mode, runtime.exec.node),
+      firstFramesOnly ? undefined : shotModelChoice(runtime.shot, runtime.exec.node).requiresModelSelection
+        ? i18n.t('generationCommon.composer.modelUnavailable')
+        : drafts.get(shotRowId(runtime.shot))?.length ? undefined : shotParameterIssue(ctx.plan, runtime.shot, runtime.mode, runtime.exec.node),
     )),
   ]))
 }

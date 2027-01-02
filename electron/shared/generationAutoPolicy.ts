@@ -15,7 +15,7 @@ import {
   type GenerationModelDefaults,
   type StarterVideoResolution,
 } from "./contracts/generationModelDefaultsContract";
-import { archetypeChoiceInMeta, resolveModelArchetype } from "./modelArchetypes";
+import { archetypeChoiceInMeta, resolveModelArchetype, type ArchetypeModelLike } from "./modelArchetypes";
 import { paramSeconds } from "./videoCapabilities/paramValue";
 
 /** 便宜那个模型一条最长几秒；超过就换能出长镜头的那个。 */
@@ -26,7 +26,7 @@ export function starterVideoResolutionOf(defaults: GenerationModelDefaults): Sta
   return defaults.byKind.video ? null : defaults.starterVideoResolution ?? null;
 }
 
-type StarterRow = Readonly<{ modelKey: string; vendorKey: string; meta?: unknown }>;
+type StarterRow = Readonly<ArchetypeModelLike & { modelKey: string; vendorKey: string }>;
 
 export type StarterVideoModel<Row extends StarterRow = StarterRow> = Readonly<{ row: Row; variantId?: string }>;
 
@@ -34,12 +34,14 @@ export type StarterVideoModel<Row extends StarterRow = StarterRow> = Readonly<{ 
 export type StarterVideoModels<Row extends StarterRow = StarterRow> = Readonly<{
   short: StarterVideoModel<Row>;
   long: StarterVideoModel<Row> | null;
+  rankedShort: readonly StarterVideoModel<Row>[];
+  rankedLong: readonly StarterVideoModel<Row>[];
 }>;
 
 /** 两档清晰度都给得出，才配上卡上那两格。 */
 function offersBothResolutions(row: StarterRow, variantId: string | undefined, modeId?: string): boolean {
   const archetype = resolveModelArchetype(
-    { modelKey: row.modelKey, vendorKey: row.vendorKey, meta: row.meta },
+    row,
     { variant: { variantId, modelId: row.modelKey } },
   );
   if (!archetype || (variantId && !archetype.variants?.some((variant) => variant.id === variantId))) return false;
@@ -63,7 +65,7 @@ export function pickStarterVideoModels<Row extends StarterRow>(
   orderedVendorKeys: readonly string[],
   isAiling: (row: Row) => boolean = () => false,
 ): StarterVideoModels<Row> | null {
-  const best = (wanted: "short" | "long"): StarterVideoModel<Row> | null => {
+  const ranked = (wanted: "short" | "long"): StarterVideoModel<Row>[] => {
     const matches = rows.flatMap((row, index) => {
       const known = ROLE_BY_IDENTITY[CANONICAL_MODEL_IDS[row.modelKey] ?? ""];
       if (known?.role !== wanted || !offersBothResolutions(row, known.variantId)) return [];
@@ -71,11 +73,12 @@ export function pickStarterVideoModels<Row extends StarterRow>(
     }).sort((a, b) => Number(a.ailing) - Number(b.ailing)
       || compareVendorLanding(a.row.vendorKey || null, b.row.vendorKey || null, orderedVendorKeys)
       || a.index - b.index);
-    const first = matches[0];
-    return first ? { row: first.row, ...(first.variantId ? { variantId: first.variantId } : {}) } : null;
+    return matches.map(({ row, variantId }) => ({ row, ...(variantId ? { variantId } : {}) }));
   };
-  const short = best("short");
-  return short ? { short, long: best("long") } : null;
+  const rankedShort = ranked("short");
+  if (!rankedShort.length) return null;
+  const rankedLong = ranked("long");
+  return { short: rankedShort[0]!, long: rankedLong[0] ?? null, rankedShort, rankedLong };
 }
 
 /** 这一条长到便宜那个出不了。没写时长按短的算。 */

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
 import { dedupeModelOptions } from '../../config/modelIdentity'
-import { buildModelMenu, modelDisplayLabel, modelProviderLabel } from '../common/useDedupedModelSelect'
+import { buildModelMenu } from '../common/useDedupedModelSelect'
 import { buildModelBoxRows, mergeModelOrderForKind, moveModelRow } from './modelBoxOrder'
 import type { ModelOption } from '../../config/models'
 import type { ModelBoxPreferenceSettings } from '../../../electron/shared/contracts/modelBoxPreference'
@@ -24,7 +24,7 @@ const preference = (patch: Partial<ModelBoxPreferenceSettings>): ModelBoxPrefere
 
 describe('buildModelBoxRows', () => {
   it('orders provider tags by the global vendor list and highlights the first one by default', () => {
-    const rows = buildModelBoxRows(deduped, null, ['kie', 'apimart'], modelProviderLabel, modelDisplayLabel)
+    const rows = buildModelBoxRows(deduped, null, ['kie', 'apimart'])
     expect(rows.visible[0].chips.map((chip) => chip.vendorKey)).toEqual(['kie', 'apimart'])
     expect(rows.visible[0].chips.map((chip) => chip.active)).toEqual([true, false])
     expect(rows.visible[0].chips.map((chip) => chip.label)).toEqual(['Kie', 'APIMart'])
@@ -32,7 +32,7 @@ describe('buildModelBoxRows', () => {
 
   // 样张原话「你手点过的，永远听你的」：手点过那家高亮，**顺序不动**（顺序永远是上面那张表）。
   it('highlights the hand-picked provider without reordering the tags', () => {
-    const rows = buildModelBoxRows(deduped, preference({ preferredVendorByModel: { 'nano-banana-2': 'kie' } }), ['apimart', 'kie'], modelProviderLabel, modelDisplayLabel)
+    const rows = buildModelBoxRows(deduped, preference({ preferredVendorByModel: { 'nano-banana-2': 'kie' } }), ['apimart', 'kie'])
     const nanoBanana = rows.visible.find((row) => row.canonicalId === 'nano-banana-2')!
     expect(nanoBanana.chips.map((chip) => chip.vendorKey)).toEqual(['apimart', 'kie'])
     expect(nanoBanana.chips.find((chip) => chip.active)?.vendorKey).toBe('kie')
@@ -41,14 +41,14 @@ describe('buildModelBoxRows', () => {
   })
 
   it('splits hidden models into their own group, keeping their tags', () => {
-    const rows = buildModelBoxRows(deduped, preference({ hiddenModelIds: ['z-image-turbo'] }), ['apimart', 'kie'], modelProviderLabel, modelDisplayLabel)
+    const rows = buildModelBoxRows(deduped, preference({ hiddenModelIds: ['z-image-turbo'] }), ['apimart', 'kie'])
     expect(rows.visible.map((row) => row.canonicalId)).toEqual(['gpt-image-2', 'nano-banana-2'])
     expect(rows.hidden.map((row) => row.canonicalId)).toEqual(['z-image-turbo'])
     expect(rows.hidden[0].chips.map((chip) => chip.vendorKey)).toEqual(['apimart'])
   })
 
   it('renders rows in the hand-sorted order', () => {
-    const rows = buildModelBoxRows(deduped, preference({ modelOrder: ['z-image-turbo', 'nano-banana-2'] }), [], modelProviderLabel, modelDisplayLabel)
+    const rows = buildModelBoxRows(deduped, preference({ modelOrder: ['z-image-turbo', 'nano-banana-2'] }), [])
     expect(rows.visible.map((row) => row.canonicalId)).toEqual(['z-image-turbo', 'nano-banana-2', 'gpt-image-2'])
   })
 })
@@ -60,7 +60,7 @@ describe('buildModelBoxRows — 行名跟着界面语言走，身份不动（202
     const rowsOf = () => buildModelBoxRows(dedupeModelOptions([
       option('gemini image 3 pro', 'apimart', 'Gemini 3 Pro 图像'),
       option('gemini image 3 pro', 'runway', 'Runway Gemini 3 Pro Image'),
-    ]), null, [], modelProviderLabel, modelDisplayLabel).visible[0]
+    ]), null, []).visible[0]
     await i18n.changeLanguage('zh-CN')
     const zh = rowsOf()
     await i18n.changeLanguage('en')
@@ -105,7 +105,7 @@ describe('设置页「模型顺序」和菜单是同一份顺序', () => {
   const menuOrder = (pref: ModelBoxPreferenceSettings | null) =>
     buildModelMenu(catalog, () => false, [], pref).options.map((o) => o.value)
   const settingsOrder = (pref: ModelBoxPreferenceSettings | null) =>
-    buildModelBoxRows(catalog, pref, [], modelProviderLabel, modelDisplayLabel).visible.map((r) => r.canonicalId)
+    buildModelBoxRows(catalog, pref, []).visible.map((r) => r.canonicalId)
 
   it('没整理过：设置页显示的顺序 = 菜单里的默认顺序（不是目录原序）', () => {
     expect(settingsOrder(null)).toEqual(menuOrder(null))
@@ -118,4 +118,27 @@ describe('设置页「模型顺序」和菜单是同一份顺序', () => {
     expect(settingsOrder(pref)).toEqual(menuOrder(pref))
     expect(settingsOrder(pref).slice(0, 2)).toEqual(['z-image turbo', 'brand new'])
   })
+})
+
+it('disambiguates names in the settings rows and keeps the remembered provider on its real identity', async () => {
+  const previous = i18n.language
+  const rows = dedupeModelOptions([
+    { ...option('shared', 'relay-a', 'Shared'), vendorName: 'My Relay' },
+    { ...option('shared', 'relay-b', 'Shared'), vendorName: 'My Relay' },
+    { ...option('a', 'relay-a', '可灵 4.0'), vendorName: 'My Relay' },
+    { ...option('b', 'relay-b', 'Kling 4.0'), vendorName: 'My Relay' },
+    option('unique', 'relay-a', 'Unique'),
+  ])
+  try {
+    await i18n.changeLanguage('en')
+    const pref = preference({ preferredVendorByModel: { shared: 'relay-b' } })
+    const menu = buildModelMenu(rows, () => false, ['relay-a', 'relay-b'], pref)
+    const settings = buildModelBoxRows(rows, pref, ['relay-a', 'relay-b']).visible
+    const shared = settings.find(row => row.canonicalId === 'shared')!
+    expect(shared.chips.map(chip => chip.label)).toEqual(['relay-a (My Relay)', 'relay-b (My Relay)'])
+    expect(shared.chips.find(chip => chip.active)?.vendorKey).toBe('relay-b')
+    for (const row of settings) expect(row.label).toBe(menu.options.find(option => option.value === row.canonicalId)?.label)
+  } finally {
+    await i18n.changeLanguage(previous)
+  }
 })

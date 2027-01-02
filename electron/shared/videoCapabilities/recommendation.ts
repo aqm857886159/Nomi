@@ -6,7 +6,7 @@ import {
   validateModeConstraints,
   type ReferenceCounts,
 } from "./crossFieldConstraints";
-import { nearestNumber } from "./paramConstraints";
+import { isParamValueAllowed, nearestParameterValue } from "./paramConstraints";
 import { declaredNumericOptions } from "./paramValue";
 import { resolveArchetypeVariant } from "../modelArchetypes/variantResolution";
 import { modeTakesAllInputs, slotCountsForMode, type ModeInput } from "../modelArchetypes/modeForInputs";
@@ -118,11 +118,7 @@ export const effectiveVideoModes = (candidate: VideoModelCandidate): ArchetypeMo
 const chooseParamValue = (control: ModelParameterControl, input: VideoGenerationRecommendationInput): Scalar | undefined => {
   const requestedDuration = input.goals?.durationSeconds;
   if (control.key === "duration" && typeof requestedDuration === "number" && Number.isFinite(requestedDuration)) {
-    const options = declaredNumericOptions(control);
-    if (options.length > 0) return nearestNumber(requestedDuration, options);
-    const min = typeof control.min === "number" ? control.min : requestedDuration;
-    const max = typeof control.max === "number" ? control.max : requestedDuration;
-    return Math.min(max, Math.max(min, requestedDuration));
+    return nearestParameterValue(control, requestedDuration) ?? control.defaultValue;
   }
   const requestedRatio = input.goals?.aspectRatio;
   if (requestedRatio && aspectRatioControlKey(aspectRatioControlsOf([control])) === control.key) {
@@ -147,7 +143,7 @@ const durationSupport = (controls: readonly ModelParameterControl[], target: num
   }
   const min = typeof control.min === "number" ? control.min : Number.NEGATIVE_INFINITY;
   const max = typeof control.max === "number" ? control.max : Number.POSITIVE_INFINITY;
-  return { supported: target >= min && target <= max, description: `${min}–${max} 秒` };
+  return { supported: isParamValueAllowed(control, target), description: `${min}–${max} 秒` };
 };
 
 const buildParams = (
@@ -247,7 +243,7 @@ const buildLimitations = (
   if (input.goals?.generateAudio && !mode.params.some((control) => control.key === "generate_audio")) limitations.push("当前模式没有可验证的生成音频参数");
   if (typeof input.goals?.durationSeconds === "number") {
     const support = durationSupport(constrainedControls, input.goals.durationSeconds);
-    if (support && !support.supported) limitations.push(`目标时长 ${input.goals.durationSeconds} 秒超出当前模式范围，已选 ${support.description} 内的最近值`);
+    if (support && !support.supported) limitations.push(`目标时长 ${input.goals.durationSeconds} 秒超出当前模式可选范围，已选 ${support.description} 内的最近值`);
   }
   return limitations;
 };

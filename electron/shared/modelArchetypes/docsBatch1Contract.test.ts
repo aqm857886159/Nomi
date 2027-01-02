@@ -20,7 +20,7 @@ describe("Seedream 5.0 Pro（APIMart）", () => {
   it("「Transparent output requires PNG」：选透明背景时输出格式只剩 png", () => {
     const format = param("seedream-5-pro", "edit", "output_format");
     expect(values(format)).toEqual(expect.arrayContaining(["jpeg", "png"]));
-    expect(format?.optionConstraints?.some((rule) => "key" in rule.when && rule.when.key === "background" && rule.when.value === "transparent" && rule.values.join() === "png")).toBe(true);
+    expect(format?.optionConstraints?.some((rule) => "key" in rule.when && rule.when.key === "background" && rule.when.value === "transparent" && "values" in rule && rule.values.join() === "png")).toBe(true);
     expect(values(param("seedream-5-pro", "edit", "background"))).toEqual(["opaque", "transparent"]);
   });
   it("文生图没有 background（官方：透明只在改图）", () => {
@@ -46,7 +46,7 @@ describe("Seedream 5.5", () => {
     const background = param("seedream-5-5", "t2i", "background");
     expect(values(background)).toEqual(["auto", "transparent", "opaque"]);
     expect(background?.defaultValue).toBe("auto");
-    expect(param("seedream-5-5", "t2i", "output_format")?.optionConstraints?.[0]?.values).toEqual(["png"]);
+    expect(param("seedream-5-5", "t2i", "output_format")?.optionConstraints?.[0]).toMatchObject({ values: ["png"] });
   });
   it("「Up to 10 references」：改图收 1–10 张，走 image_urls", () => {
     const slot = apimart("seedream-5-5").modes.find((mode) => mode.id === "edit")!.slots[0]!;

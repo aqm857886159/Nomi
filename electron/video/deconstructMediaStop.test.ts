@@ -5,13 +5,16 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { DETECT_STDOUT, DETECT_STDERR } from './shotDecode.testFixtures'
 import fs from 'node:fs'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mock = vi.hoisted(() => ({
   spawns: [] as Array<{ signal?: AbortSignal; kill: ReturnType<typeof vi.fn>; finish: (stdout?: string | Buffer, stderr?: string) => void }>,
   probeSignals: [] as Array<AbortSignal | undefined>,
   resolveSignals: [] as Array<AbortSignal | undefined>,
   cacheWrites: [] as string[],
+  cacheDir: '',
 }))
 // 子进程替身照 Node 的样子：abort 即杀，先 `error`（AbortError）再 `close`；finish = ffmpeg 正常写完。
 vi.mock('node:child_process', async (importOriginal) => ({ ...await importOriginal<typeof import('node:child_process')>(), spawn: (_bin: string, args: string[], options?: { signal?: AbortSignal }) => {
@@ -47,9 +50,12 @@ vi.mock('../export/mediaProbe', () => ({
 }))
 vi.mock('../assets/projectCacheFile', () => ({
   projectCacheFile: async ({ bucket, produce }: { bucket: string; produce: () => Promise<Buffer | null> }) => {
-    if (!await produce()) return null
+    const bytes = await produce()
+    if (!bytes) return null
+    const absolutePath = path.join(mock.cacheDir, bucket)
+    fs.writeFileSync(absolutePath, bytes)
     mock.cacheWrites.push(bucket)
-    return { url: `nomi-local://isolated/${bucket}` }
+    return { url: `nomi-local://isolated/${bucket}`, absolutePath }
   },
 }))
 vi.mock('./extractVideoFrame', () => ({
@@ -69,7 +75,9 @@ beforeEach(() => {
   mock.probeSignals.length = 0
   mock.resolveSignals.length = 0
   mock.cacheWrites.length = 0
+  mock.cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-deconstruct-stop-'))
 })
+afterEach(() => fs.rmSync(mock.cacheDir, { recursive: true, force: true }))
 
 describe('取音轨', () => {
   it('同一个信号交到下载、ffprobe、ffmpeg；跑到一半停了：杀子进程、不写缓存', async () => {
@@ -167,7 +175,7 @@ describe('找切点', () => {
     expect(mock.cacheWrites).toEqual([])
   })
 
-  it('检测跑完、联系表那一趟跑到一半停了：杀子进程、不写缓存', async () => {
+  it('检测跑完、联系表那一趟跑到一半停了：杀子进程、联系表不写缓存（已经数完的切点留着，下次不重数）', async () => {
     const controller = new AbortController()
     const pending = detectShotCuts(payload, { signal: controller.signal })
     await untilSpawned(1)
@@ -176,10 +184,10 @@ describe('找切点', () => {
     expect(mock.spawns[1]?.signal).toBe(controller.signal)
     controller.abort()
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-    expect(mock.cacheWrites).toEqual([])
+    expect(mock.cacheWrites).toEqual(['shot-cut-list'])
   })
 
-  it('联系表恰好写完、信号同一拍到：不写缓存、不交出去', async () => {
+  it('联系表恰好写完、信号同一拍到：联系表不写缓存、不交出去', async () => {
     const controller = new AbortController()
     const pending = detectShotCuts(payload, { signal: controller.signal })
     await untilSpawned(1)
@@ -188,7 +196,7 @@ describe('找切点', () => {
     mock.spawns[1]!.finish()
     controller.abort()
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-    expect(mock.cacheWrites).toEqual([])
+    expect(mock.cacheWrites).toEqual(['shot-cut-list'])
   })
 
   it('一开始就停了：下载、探测、子进程一个都不起', async () => {
@@ -207,6 +215,6 @@ describe('找切点', () => {
     await untilSpawned(2)
     mock.spawns[1]!.finish()
     await expect(pending).resolves.toMatchObject({ cuts: [{ seconds: 2 }], sheetUrl: 'nomi-local://isolated/shot-cuts' })
-    expect(mock.cacheWrites).toEqual(['shot-cuts'])
+    expect(mock.cacheWrites).toEqual(['shot-cut-list', 'shot-cuts'])
   })
 })

@@ -103,7 +103,7 @@ await walkDesignLabScreen({
     // ── v1.2 两格：点开之后那一层（用户 2026-09-11 13:00 真机拍板「点好几次」）。
     // 它们证的是两句话，而这两句都不是截图看得出来的：
     //   ① 面板里**一个下拉都没有**——选项本身就是可点的项；
-    //   ② 只有一个参数时也是**同一只 320 面板**（2026-11-14 用户定稿「面板和 LibTV 保持一致」：
+    //   ② 只有一个参数时也是**同一套内容定宽面板**（2026-11-14 用户定稿「面板和 LibTV 保持一致」：
     //      旧「单参数直出」那条 68 宽竖条整段删了），点一项写入、面板不关。
     if (state.id.startsWith('composer-bar-panel-')) {
       const solo = state.id.endsWith('-solo-direct')
@@ -160,6 +160,8 @@ await walkDesignLabScreen({
           used,
           widestText: Math.max(0, ...items.map((i) => i.text)),
           panelWidth: panel.getBoundingClientRect().width,
+          inViewport: panel.getBoundingClientRect().left >= 8 && panel.getBoundingClientRect().right <= window.innerWidth - 8,
+          overflow: [...group.querySelectorAll('[role="radio"]')].some(el => el.scrollWidth > el.clientWidth + 1),
           groupWidth: box.width,
           count: items.length,
         }
@@ -173,9 +175,10 @@ await walkDesignLabScreen({
           record(`${state.id} 第 ${i + 1} 行只用了 ${Math.round(fit.used[i])}/${Math.round(fit.inner)}px，下一行的第一项（约 ${Math.round(nextFirst)}px）本来放得下——下一行才换行（§1.5.2.4）`)
         }
       }
+      if (fit.panelWidth > 320 || !fit.inViewport || fit.overflow) record(`${state.id} 参数面板超出 320 上限、视口或候选内容边界：${JSON.stringify(fit)}`)
       if (solo) {
-        // 只有一项的面板：和多项面板同一只（宽 320），不是贴着文字收窄的细条。
-        if (Math.round(fit.panelWidth) !== 320) record(`${state.id} 只有一项的面板宽 ${Math.round(fit.panelWidth)}px，应和别的面板一样 320（不再是细竖条）`)
+        // 这里的短尺寸候选应比 320 上限窄，并保持同一只带标题、可操作的面板。
+        if (fit.panelWidth >= 320 || fit.panelWidth <= 68) record(`${state.id} 短尺寸候选未随内容收宽：${Math.round(fit.panelWidth)}px`)
         if (shape.groups !== 1) record(`${state.id} 只有一项的面板应恰好 1 组参数，实际 ${shape.groups} 组`)
         // 点一项写入、面板不关（同一只面板，一种行为）。截图已在这之前拍完，这里点不会影响基线。
         const target = page.locator('[data-agent-parameter-panel="true"] [role="radio"]').nth(shape.checked === 0 ? 1 : 0)

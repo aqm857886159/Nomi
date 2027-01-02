@@ -29,6 +29,7 @@ import { archetypeChoiceInMeta, type ArchetypeMode } from '../../../../../electr
  */
 
 export type ComposerTarget = Readonly<PlanModelChoice & {
+  requiresModelSelection?: true
   /** 这一行**发出去时**携带的参数（镜头 = `resolveShotParams` 合过整片默认的那份；锚 = `anchor.params`）。 */
   params?: Readonly<Record<string, unknown>>
 }>

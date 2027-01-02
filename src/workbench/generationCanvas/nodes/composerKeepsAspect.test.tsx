@@ -80,6 +80,7 @@ import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { readNodeAspectRatio } from './aspectRatio'
 import { ASPECT_RATIO_META_KEYS } from '../../../../electron/shared/aspectRatioValue'
+import { recommendationSnapshotForRows } from '../../../../tests/parity/generationRecommendations.testkit'
 
 const VENDORS = [{ key: 'apimart', name: 'APIMart', enabled: true, hasApiKey: true, authType: 'bearer' }]
 const usable = { usable: true }
@@ -100,6 +101,8 @@ const ANSWERS: BridgeAnswers = {
   'modelCatalog.listVendors': () => VENDORS,
   'modelCatalog.listModels': (params) => MODELS.filter((row) => !(params as { kind?: string } | undefined)?.kind || row.kind === (params as { kind: string }).kind),
   'modelCatalog.health': () => HEALTH,
+  // 真软件一次拿整份目录快照，自动选哪个型号的推荐就在里面；照真排序给一份。
+  'modelCatalog.snapshot': () => ({ revision: 1, vendors: VENDORS, models: MODELS, mappings: [], generationRecommendations: recommendationSnapshotForRows(MODELS as unknown as Parameters<typeof recommendationSnapshotForRows>[0]) }),
   'projects.listAsync': async () => PROJECTS,
   'assets.list': async (payload) => ({
     items: [{ id: `${(payload as { projectId: string }).projectId}-a1`, projectId: (payload as { projectId: string }).projectId, name: 'a1.png', createdAt: '2026-10-01', updatedAt: '2026-10-01', data: { relativePath: 'assets/a1.png', mediaType: 'image' } }],

@@ -38,8 +38,8 @@
     单选 「4k」
   字：Duration (seconds)
   分组「Duration (seconds)」
-    按钮 「Auto」 选中
+    按钮 「Auto」 提示：Use a fixed value 选中
+  输入框 「Duration (seconds)」 提示：Enter 4 to 30 in steps of 1 占位：— 不能点
   滑块 「Duration (seconds)」 值：4
-  字：—
   字：Generate audio
   开关 「Generate audio」 选中

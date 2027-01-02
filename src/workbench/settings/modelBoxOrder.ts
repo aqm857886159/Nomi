@@ -3,9 +3,10 @@
 // 这里一行都不自己判「藏不藏 / 排第几 / 高亮哪家」——那三件事的唯一解析点是
 // `src/config/modelBoxPreference.ts` + `sortModelProviders`，设置区和模型框读的是**同一份**结果。
 // 设置里看到的顺序和真机下拉里的顺序因此不可能漂：它们是同一次计算的两个渲染。
-import { sortModelProviders, type DedupedModel, type ModelProviderRef } from '../../config/modelIdentity'
+import { sortModelProviders, type DedupedModel } from '../../config/modelIdentity'
 import { applyModelBoxDefaults } from '../../config/modelBoxDefaults'
 import { partitionByModelBoxPreference, rememberedProviderIndex, rememberedVendorFor } from '../../config/modelBoxPreference'
+import { modelGroupLabeler, modelProviderLabeler } from '../common/modelChannelLabel'
 import type { ModelBoxPreferenceSettings } from '../../../electron/shared/contracts/modelBoxPreference'
 
 type ModelBoxRowChip = { vendorKey: string; label: string; active: boolean }
@@ -21,14 +22,13 @@ export function buildModelBoxRows(
   deduped: readonly DedupedModel[],
   preference: ModelBoxPreferenceSettings | null | undefined,
   orderedVendorKeys: readonly string[],
-  labelOfProvider: (provider: ModelProviderRef) => string,
-  /** 行名怎么显示：与模型框同一个函数（`modelDisplayLabel`，按当前语言翻译），设置里看到的名字和下拉里一字不差。 */
-  labelOfModel: (model: DedupedModel) => string,
 ): ModelBoxRows {
+  const labelOfModel = modelGroupLabeler(deduped)
   const toRow = (model: DedupedModel): ModelBoxRow => {
     const providers = sortModelProviders(model.providers, orderedVendorKeys)
     const unique = providers.filter((provider, index, all) =>
       all.findIndex((candidate) => (candidate.vendor || candidate.option.value) === (provider.vendor || provider.option.value)) === index)
+    const labelOfProvider = modelProviderLabeler(unique)
     const activeIndex = Math.max(0, rememberedProviderIndex(unique, rememberedVendorFor(model, preference)))
     return {
       canonicalId: model.canonicalId,

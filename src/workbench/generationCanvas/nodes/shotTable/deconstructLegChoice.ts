@@ -7,6 +7,7 @@ import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
 import type { DeconstructModelChoice } from './shotTableModelChoice'
 import { declaredImageInputSupport } from '../../../../../electron/shared/modelAvailability'
 import { CONNECT_VENDOR_OPTION_VALUE } from '../../../common/useDedupedModelSelect'
+import { modelChannelLabel } from '../../../common/modelChannelLabel'
 
 export const identityOf = (option: { vendor?: string; modelKey?: string }): string => `${option.vendor ?? ''}::${option.modelKey ?? ''}`
 
@@ -70,7 +71,7 @@ export function useDeconstructLegChoice(
       : options
     const eligibleOptions = source.filter((option) => Boolean(option.vendor && option.modelKey))
     const rows: NomiSelectOption[] = eligibleOptions
-      .map((option) => ({ value: identityOf(option), label: option.vendorName ? `${option.label} · ${option.vendorName}` : option.label }))
+      .map((option) => ({ value: identityOf(option), label: modelChannelLabel(option) }))
     const noModel = settled && leg === 'vision' && rows.length === 0
     // 选中的那个模型被停用 / 删了：只在目录已稳定且无读取失败时才判失效；加载中 / 失败时不误报并保留名字。
     const chosenId = chosen ? identityOf({ vendor: chosen.vendorKey, modelKey: chosen.modelKey }) : ''

@@ -17,6 +17,8 @@ export const modelOnboardingBridge = {
     },
     // 目录读一律异步（同步那几条已删，scripts/check-renderer-sync-ipc.mjs 只减不增）。
     snapshot: () => ipcRenderer.invoke("nomi:model-catalog:snapshot") as Promise<unknown>,
+    updateRecommendationHealth: (entries: import("../shared/contracts/generationRecommendationHealth").GenerationRecommendationHealthUpdate[]) =>
+      ipcRenderer.invoke("nomi:model-catalog:recommendation-health:update", entries),
     listVendors: () => ipcRenderer.invoke("nomi:model-catalog:vendors:list") as Promise<unknown[]>,
     listAgentModels: (revision?: number) => ipcRenderer.invoke("nomi:model-catalog:agent-models:list", revision) as Promise<AgentModelSnapshot>,
     listModels: (params?: unknown) => ipcRenderer.invoke("nomi:model-catalog:models:list", params) as Promise<unknown[]>,

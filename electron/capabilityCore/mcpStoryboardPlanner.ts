@@ -1,4 +1,4 @@
-import { DETERMINISTIC_PLANNER_PARAMS_POLICY, resolveModelParams } from '../shared/videoCapabilities/resolveModelParams';
+import { DEFAULT_STORYBOARD_DURATION_RANGE, plannedShotDuration } from '../shared/videoCapabilities/resolveModelParams';
 import { tieredDurations, type ParamRange } from "../shared/videoCapabilities/paramConstraints";
 import type { ScriptBatch, StoryboardPlanInput, StoryboardPlanResult, StoryboardShotDraft } from "./mcpGenerationMultiShot";
 
@@ -39,7 +39,7 @@ export function planStoryboardFromScript(input: StoryboardPlanInput): Storyboard
   // Allocate once over the entire script. Repeating the request with a cursor
   // must neither restart the duration budget nor pad a short final batch.
   const range: ParamRange = (targetDurationSeconds !== undefined ? input.durationRangeFor?.(segments[0]) : undefined)
-    ?? DETERMINISTIC_PLANNER_PARAMS_POLICY.durationRange;
+    ?? DEFAULT_STORYBOARD_DURATION_RANGE;
   const { min, max } = range;
   const minimumShots = Math.max(totalSegments, Number.isInteger(input.minimumShots) ? Math.min(MAX_SHOTS, Number(input.minimumShots)) : 1);
   const seconds = Math.ceil(targetDurationSeconds ?? 0);
@@ -83,10 +83,9 @@ export function planStoryboardFromScript(input: StoryboardPlanInput): Storyboard
     role: "shot",
     included: true,
     prompt,
-    ...(targetDurationSeconds === undefined ? {} : { durationSeconds: resolveModelParams({
-      controls: [], intent: { duration: durations?.[firstShot + index] ?? base + (firstShot + index < remainder ? 1 : 0) },
-      previousParams: {}, policy: { ...DETERMINISTIC_PLANNER_PARAMS_POLICY, durationRange: range },
-    }).params.duration as number }),
+    ...(targetDurationSeconds === undefined ? {} : { durationSeconds: plannedShotDuration(
+      durations?.[firstShot + index] ?? base + (firstShot + index < remainder ? 1 : 0), range,
+    ) }),
   }));
   return {
     shots,

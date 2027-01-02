@@ -62,7 +62,7 @@ import { installCatalogRowLookup } from "../capabilityCore/modelSpecRead";
 import type { ProjectLeaseV2 } from "../capabilityCore/projectLease";
 import { admitShotIdentity, semanticCandidateFromParams } from "../capabilityCore/semanticGenerationCandidate";
 import { deriveUsableVideoModelCandidates } from "../capabilityCore/usableVideoModelCandidates";
-import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { listModelCatalogModels, listModelCatalogVendors, getModelCatalogSnapshot, readCatalog } from "../catalog/catalogStore";
 import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
@@ -77,14 +77,16 @@ import { removeShotFrameById, setOpeningGeneratedFrameEnabled, type ShotFrame } 
 import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
 import StoryboardFilmFirstFrameSwitch from "../../src/workbench/creation/storyboard/StoryboardFilmFirstFrameSwitch";
-import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { effectiveStoryboardModelOption, resolveShotArchetypeMode, shotModelChoice } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { peekVendorPreferenceOrder } from "../../src/workbench/common/useVendorPreference";
+import { shownModelOption } from "../../tests/parity/shownModelOption.testkit";
 import { useShotFrameEditing } from "../../src/workbench/creation/storyboard/shotRow/useShotFrameEditing";
 import { rowsNeedingOpeningFrame } from "../../src/workbench/creation/storyboard/exec/storyboardFrameActions";
 import { materializeShotRow } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { autoReferencePlan } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
-import { loadStoryboardDefaultModels } from "../../src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel";
+import { defaultChoiceForShot, loadStoryboardDefaultModels } from "../../src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { shotFrameClientId, type PlanShot, type StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { duplicateShotAt, editShot, type EditStoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
@@ -96,6 +98,9 @@ import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canva
 import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
 import { priceCandidateOf } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
+import { applyPushedCatalogSnapshot, hydrateModelCatalog, peekGenerationRecommendations } from "../../src/config/modelCatalogCache";
+import { buildGenerationRecommendations } from "../catalog/generationRecommendationPolicy";
+import { readGenerationRecommendationInputs } from "../catalog/generationRecommendations";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { normalizePayload } from "../../src/workbench/project/projectNormalize";
 import { createDefaultWorkbenchProjectPayload } from "../../src/workbench/project/projectRecordSchema";
@@ -283,6 +288,23 @@ async function onStoryboardRow(subject: Subject, modeId: string | undefined, { p
   return measureStoryboardShot(subject, { title: "放图对拍", anchors: [], shots: [shot] }, refNames, { unchosen, repeated });
 }
 
+/** 他在设置里存的默认模型：渲染层读到的是主进程按这份默认签好的推荐快照，这里用主进程同一个签发函数。 */
+let pushedRevision = 1_000_000;
+/** 上一次推进界面目录的那一份：默认没变、界面里还是它，就不用重算。每格都重算一遍要读盘、投影整份目录，几千格就超时。 */
+let pushedDefault: { key: string; shown: unknown } | undefined;
+async function saveDefaultModel(subject: Subject | null): Promise<void> {
+  const byKind = subject ? { [subject.kind]: { vendorKey: subject.vendorKey, modelKey: subject.modelKey } } : {};
+  resetGenerationModelDefaultsForTest({ loaded: true, defaults: byKind });
+  const key = JSON.stringify(byKind);
+  if (pushedDefault?.key === key && peekGenerationRecommendations() === pushedDefault.shown) return;
+  const loaded = await hydrateModelCatalog(); // 先让目录装满，后面推的这一份不会被懒加载盖掉。
+  expect(applyPushedCatalogSnapshot({ ...loaded, revision: ++pushedRevision, generationRecommendations: buildGenerationRecommendations({
+    rows: getModelCatalogSnapshot().models.filter((row) => row.enabled), mappings: readCatalog().mappings,
+    ...readGenerationRecommendationInputs(), defaults: { schemaVersion: 2, byKind },
+  }) })).toBe("applied");
+  pushedDefault = { key, shown: peekGenerationRecommendations() };
+}
+
 /** 分镜表里的一行：它写着什么、报价按什么算、单行发和整份方案落画布各拼出什么。 */
 async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, refNames: string[], { unchosen, repeated }: Pick<Given, "unchosen" | "repeated"> = {}): Promise<Measured> {
   const shot = plan.shots[0]!;
@@ -291,11 +313,13 @@ async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, ref
   const nameOf = (name: string) => frameNames.find((id) => shotFrameClientId(shot, id) === name) ?? name;
   clearCanvas();
   const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions("image", "any-published"), preloadModelOptions("video", "any-published")]);
-  resetGenerationModelDefaultsForTest({ loaded: true, defaults: unchosen ? { [subject.kind]: { vendorKey: subject.vendorKey, modelKey: subject.modelKey } } : {} });
+  await saveDefaultModel(unchosen ? subject : null);
   const defaultModels = unchosen ? await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions) : {};
   const row = deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: [], imageModelOptions, videoModelOptions, defaultModels })[0]!;
-  const option = shotModelOption(subject.kind === "video" ? videoModelOptions : imageModelOptions, shot, null, defaultModels[subject.kind]);
-  const display = resolveShotArchetypeMode(option, shot)!.frameDisplay;
+  // 和行组件同一个取法：没选模型的镜用默认那一份（型号、哪一家、方式一起），档案和画面参与都按它算。
+  const choice = shotModelChoice(shot, null, defaultChoiceForShot(shot, defaultModels));
+  const option = effectiveStoryboardModelOption(subject.kind === "video" ? videoModelOptions : imageModelOptions, choice, peekVendorPreferenceOrder());
+  const display = resolveShotArchetypeMode(option, { ...shot, ...choice })!.frameDisplay;
   const ignored = new Set(row.exec.ignoredAnchors.map((anchor) => nameIn(anchor.anchorId)));
   const pictureOf = (id: string) => (repeated ? frameNames[0]! : id);
   const measured: Measured = {
@@ -653,7 +677,7 @@ const savedPlan = () => designs()[0]!.plan as StoryboardPlan;
 /** 挂上分镜行自己的编辑口，按一下它的按钮。 */
 async function pressOnRow(button: "addFrame" | "restoreDraft") {
   const shot = savedPlan().shots[0]!;
-  const modelOption = shotModelOption(await preloadModelOptions("video", "any-published"), shot, null, null);
+  const modelOption = shownModelOption(await preloadModelOptions("video", "any-published"), shot, null, null);
   const { archetype, mode, frameDisplay } = resolveShotArchetypeMode(modelOption, shot)!;
   let pressed = false;
   renderToStaticMarkup(createElement(function Row() {
@@ -742,3 +766,29 @@ it("续写、编辑类方式：源视频放着就照它发，首帧写这次不�
   expect(withSourceMode.length).toBeGreaterThan(0);
   expect(problems).toEqual([]);
 }, 60_000);
+
+/** 存的默认只会文生图、这一镜带着参考图：换成收得了图的推荐型号——行上写的那一家那个型号，就是问价的、真发的。 */
+it("默认型号收不了参考图：行上写的型号和哪家 = 问价的 = 发出去的", async () => {
+  const subject = subjects.find((candidate) => candidate.label === "apimart/z-image-turbo")!;
+  const shot: PlanShot = { index: 1, shotId: "shot-1", shotKind: "image", prompt: "推门", durationSec: 0, anchorIds: [], referenceBindings: { image_ref: [{ url: assetUrl("ref-1") }] } };
+  const plan: StoryboardPlan = { title: "默认收不了图", anchors: [], shots: [shot] };
+  const context = { documentId: "doc", designId: "design", plan, initiator: "user" as const };
+  clearCanvas();
+  const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions("image", "any-published"), preloadModelOptions("video", "any-published")]);
+  await saveDefaultModel(subject);
+  const defaultModels = await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions);
+  const row = deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: [], imageModelOptions, videoModelOptions, defaultModels })[0]!;
+  const choice = shotModelChoice(shot, null, defaultChoiceForShot(shot, defaultModels));
+  const shown = effectiveStoryboardModelOption(imageModelOptions, choice, peekVendorPreferenceOrder())!;
+  expect(shown.modelKey).not.toBe(subject.modelKey);
+  const onRow = { vendorKey: shown.vendor, modelKey: shown.modelKey };
+
+  const quote = (await storyboardRowRequests(context, { shots: [{ shot, mode: row.mode }], cards: [] })).get(shotPriceKey(shot))!.at(-1)!;
+  expect({ vendorKey: quote.vendorKey, modelKey: quote.request.extras?.modelKey }).toEqual(onRow);
+
+  const { shotNodeId } = await materializeShotRow(context, shot, row.mode);
+  const node = canvas().nodes.find((candidate) => candidate.id === shotNodeId)!;
+  const sent = requestOf(node, canvas())!;
+  expect({ vendorKey: node.meta?.modelVendor, modelKey: sent.extras?.modelKey }).toEqual(onRow);
+  expect(sentIn(sent)?.media).toEqual(["ref-1"]);
+});

@@ -3,12 +3,13 @@ import type { TFunction } from 'i18next'
 import { resolveAutoGenerationModel, type ResolvedAutoGenerationModel } from '../../../config/autoGenerationModel'
 import type { ModelOption } from '../../../config/models'
 import type { GenerationDefaultMediaKind } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
+import type { GenerationRecommendationSnapshot, GenerationRecommendationTaskKind } from '../../../../electron/shared/contracts/generationRecommendationContract'
+import { storedGenerationModel } from '../model/historicalGenerationModel'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { getStarterVideoResolution, type GenerationModelDefaultMap } from '../model/generationModelDefaults'
-import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
+import { type GenerationModelDefaultMap } from '../model/generationModelDefaults'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { applyPickedNodeModel } from './buildNodeModelChangePatch'
-import { deriveGenerationDefaultMediaKind } from './defaultNodeModelSelection'
+import { deriveGenerationDefaultMediaKind, recommendationTaskForNode } from './defaultNodeModelSelection'
 import type { useNodeWriteAccess } from './nodeWriteAccess'
 
 type NodeWriteAccess = ReturnType<typeof useNodeWriteAccess>
@@ -22,20 +23,13 @@ export type LeadingAutoModelOption = {
 }
 
 export function computeNodeAutoModel(
-  mediaKind: GenerationDefaultMediaKind | null,
+  taskKind: GenerationRecommendationTaskKind | null,
   modelOptions: readonly ModelOption[],
-  orderedVendorKeys: readonly string[],
   parameters: Record<string, unknown>,
+  recommendations?: GenerationRecommendationSnapshot | null,
 ): ResolvedAutoGenerationModel | null {
-  if (!mediaKind) return null
-  return resolveAutoGenerationModel({
-    mediaKind,
-    options: modelOptions,
-    orderedVendorKeys,
-    isAiling: isModelRecentlyAiling,
-    starter: getStarterVideoResolution(),
-    parameters,
-  })
+  if (!taskKind) return null
+  return resolveAutoGenerationModel({ taskKind, options: modelOptions, parameters, recommendations })
 }
 
 export function buildLeadingAutoModelOption(
@@ -67,7 +61,6 @@ export function resolveNodeAutoModelPicker({
   isImageLike,
   isVideoLike,
   autoModelResolved,
-  orderedVendorKeys,
   latestNode,
   updateNode,
 }: {
@@ -77,7 +70,6 @@ export function resolveNodeAutoModelPicker({
   isImageLike: boolean
   isVideoLike: boolean
   autoModelResolved: ResolvedAutoGenerationModel | null
-  orderedVendorKeys: readonly string[]
   latestNode: NodeWriteAccess['latestNode']
   updateNode: NodeWriteAccess['updateNode']
 }): {
@@ -90,7 +82,8 @@ export function resolveNodeAutoModelPicker({
     const { nodes, edges } = useGenerationCanvasStore.getState()
     const currentNode = latestNode(node.id) || node
     if (!value) {
-      const target = autoModelResolved ?? computeNodeAutoModel(mediaKind, modelOptions, orderedVendorKeys, currentNode.meta ?? {})
+      const taskKind = recommendationTaskForNode(currentNode, { nodes, edges })
+      const target = computeNodeAutoModel(taskKind, modelOptions, currentNode.meta ?? {})
       if (target) {
         applyPickedNodeModel(
           {
@@ -107,11 +100,16 @@ export function resolveNodeAutoModelPicker({
         )
         return
       }
+      return
     }
     applyPickedNodeModel({ node: currentNode, nodes, edges, modelOptions, value, vendor, modelAuto: false }, updateNode)
   }
 
-  const isAutoModel = Boolean(mediaKind && meta.modelAuto === true && autoModelResolved)
+  const recorded = storedGenerationModel(meta)
+  const variant = autoModelResolved?.starter?.variantId
+  const isAutoModel = Boolean(mediaKind && meta.modelAuto === true && autoModelResolved
+    && recorded.modelKey === autoModelResolved.modelKey && recorded.modelVendor === autoModelResolved.vendorKey
+    && (!variant || recorded.variantId === variant))
 
   return { isAutoModel, handleModelChange }
 }

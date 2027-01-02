@@ -7,7 +7,7 @@
 //
 // 文件名 = <素材地址>-<素材版本 + 做法>：调用方给不了名字，只给「哪份素材、怎么做」。
 // 文件在就直接用（重开项目不重抽）；素材或做法变了名字就变，同一素材的旧份在新份写成后清掉。
-// 一条素材在桶里留几份由桶说了算：胶片条、联系表、音轨只有一份，写新的就清旧的；`film-frames` 一条片子切出很多张
+// 一条素材在桶里留几份由桶说了算：胶片条、切点清单、联系表、音轨只有一份，写新的就清旧的；`film-frames` 一条片子切出很多张
 // （第几秒是哪一张写在做法里），而且拆解表存着它们的地址，所以各留各的、谁也不清谁。
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -18,7 +18,7 @@ import { projectDirById } from "../projects/repository";
 import { localAssetUrl, readLocalAssetAddress } from "./assetPaths";
 import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 
-const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3", "film-frames": "jpg" } as const;
+const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "shot-cut-list": "json", "audio-track": "mp3", "film-frames": "jpg" } as const;
 
 export type ProjectCacheBucket = keyof typeof EXTENSIONS;
 export type ProjectCacheFile = { url: string; absolutePath: string };

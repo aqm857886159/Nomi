@@ -25,10 +25,15 @@ describe('production policy readiness', () => {
       missingProviders: ['code-newcli-com'],
       missingModels: ['gpt-image-2'],
     })
-    expect(() => assertProductionPolicyReady({
-      allowedProviders: [],
-      allowedModels: [],
-    }, jobs)).toThrowError(new ProductionPolicyIncompleteError(readiness))
+    const policy = { allowedProviders: [], allowedModels: [] }
+    expect(() => assertProductionPolicyReady({ policy }, jobs)).toThrowError(new ProductionPolicyIncompleteError(readiness, 'connected'))
+  })
+
+  it('a generation draft lists what it was approved for, so another connected provider is not called unconnected', () => {
+    const policy = { allowedProviders: ['apimart'], allowedModels: ['gpt-image-2'] }
+    const refuse = () => assertProductionPolicyReady({ policy, generationPlan: { state: 'sealed' } }, jobs)
+    expect(refuse).toThrow(/这份计划没有批过「gpt-image-2（code-newcli-com）」/)
+    expect(refuse).not.toThrow(/未接入/)
   })
 
   it('is ready without a global ceiling when both allowlists are present', () => {

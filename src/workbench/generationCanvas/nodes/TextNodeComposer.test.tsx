@@ -240,6 +240,21 @@ describe('TextNodeComposer catalog status actions', () => {
     await act(async () => menu.click())
   }
 
+  it('distinguishes identical model names from two channels in the button and menu', async () => {
+    mocks.listVendors.mockResolvedValue([
+      { key: 'openai', name: 'OpenAI', enabled: true, authType: 'bearer' },
+      { key: 'relay', name: 'My relay', enabled: true, authType: 'bearer' },
+    ])
+    mocks.listModels.mockResolvedValue([textRow('gpt-4.1'), { ...textRow('gpt-4.1'), vendorKey: 'relay' }])
+    mocks.getHealth.mockResolvedValue(runnableTextHealth())
+    await renderTextComposer({ ...textNode, meta: { modelKey: 'gpt-4.1', modelVendor: 'relay' } })
+    const button = container.querySelector<HTMLButtonElement>('[data-text-composer="model-menu"]')!
+    expect(button.textContent).toContain('gpt-4.1 · My relay')
+    await act(async () => button.click())
+    expect(document.querySelector('[data-menu-item="openai::gpt-4.1"]')?.textContent).toContain('gpt-4.1 · OpenAI')
+    expect(document.querySelector('[data-menu-item="relay::gpt-4.1"]')?.textContent).toContain('gpt-4.1 · My relay')
+  })
+
   it('renders connect button ONLY on confirmed empty (catalog_empty / kind_empty), never on api_unreachable', async () => {
     mocks.listModels.mockRejectedValueOnce(new Error('bridge failed'))
     await renderTextComposer()

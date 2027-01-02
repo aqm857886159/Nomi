@@ -13,7 +13,7 @@ import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromp
 import { SCRIPT_TRIAL_SPEND_INTENT, UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
 import { priceStillApproved } from "../shared/contracts/shotPricingRule";
 import { priceTotalsForDisplay, sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
-import type { DeconstructionQuote, SpendQuoteLine } from "../shared/contracts/spendQuote";
+import type { DeconstructionEstimate, DeconstructionQuote, SpendQuoteLine } from "../shared/contracts/spendQuote";
 import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { approvedRequestDigest } from "./runApprovedAdmission";
@@ -94,17 +94,20 @@ export type BatchAgreement = {
 const orderDigest = ({ vendor, model, kind, prompt, params, source }: AppSpendRequest) =>
   approvedRequestDigest({ vendor, request: { model, kind, prompt, params, source } });
 
-const quoteOf = (line: AppBatchLine, request: TaskRequest, catalog: CatalogView) =>
+const quoteOf = (line: Pick<AppBatchLine, "vendorKey" | "modelKey">, request: TaskRequest, catalog: CatalogView) =>
   quoteSpendLine({ vendorKey: line.vendorKey, modelKey: line.modelKey, request }, catalog);
 
 const priceChanged = () => new PreSendError("price-changed", "The price changed after it was approved; nothing further was sent");
 
-/** 只留显示过的身份和价，不存素材、请求参数或回答。重开软件或报价被挤出后须重新询价。 */
-type ShownLine = Pick<AppBatchLine, "intentId" | "key" | "role" | "uncertainAttempt"> & { quote: SpendQuoteLine };
+/**
+ * 只留显示过的身份和价，不存素材、请求参数或回答。重开软件或报价被挤出后须重新询价。
+ * `intentId: null` = 还没切镜时报的（首拆那颗按钮）：认不出是哪一镜，只认这一类活用哪家、哪个型号、一次多少钱。
+ */
+type ShownLine = Pick<AppBatchLine, "key" | "role" | "uncertainAttempt"> & { intentId: string | null; quote: SpendQuoteLine };
 const shownBatches = new BoundedCache<string, ReadonlyMap<string, ShownLine>>({ maxEntries: 64 });
 
 function coveredByShownLine(shown: ShownLine | undefined, next: ShownLine) {
-  if (!shown || shown.intentId !== next.intentId || shown.role !== next.role) return false;
+  if (!shown || shown.role !== next.role || (shown.intentId !== null && shown.intentId !== next.intentId)) return false;
   if (next.uncertainAttempt && shown.uncertainAttempt !== next.uncertainAttempt) return false;
   if (isDeepStrictEqual(shown.quote, next.quote)) return true;
   // 同一模型、同一请求，目录价下降仍在原预算内。估不准、换了计价单位都不能靠比较裸数字放行。
@@ -135,6 +138,18 @@ export function quoteAppBatch(pending: readonly AppBatchLine[], purpose: "previe
   return { quoted, lines, preview, scope };
 }
 
+type UncutCall = Pick<AppBatchLine, "vendorKey" | "modelKey"> & { request: TaskRequest };
+
+/** 首拆按钮上的报价：切镜之前只说得出读一镜、听一遍各用谁、各多少钱。和整批报价记在同一处，点下去带回同一种引用。 */
+export function quoteBeforeCut(vision: UncutCall, transcribe: UncutCall | null): DeconstructionEstimate {
+  const catalog = readCatalog("shared");
+  const shownAs = (role: AppBatchLine["role"], call: UncutCall): ShownLine => ({ intentId: null, key: role, role, quote: quoteOf(call, call.request, catalog) });
+  const scope = [shownAs("vision", vision), ...(transcribe ? [shownAs("transcribe", transcribe)] : [])];
+  const quoteId = productionGenerationPayloadHash(scope);
+  shownBatches.set(quoteId, new Map(scope.map((line) => [line.key, line])));
+  return { quoteId, vision: scope[0].quote, transcribe: scope[1]?.quote ?? null };
+}
+
 /**
  * 一批只问一次：主窗口里起的、一共不超过 `DECONSTRUCT_ASK_ABOVE_CALLS` 次，那一下就是同意（和画布节点点 ↑ 一样）；
  * 超过了、或是外面的助手发起的，弹一张写明次数的卡。没点头 = null，一单都不发。
@@ -145,6 +160,7 @@ export async function askForAppBatch(input: {
   projectName?: string;
   nodeId: string;
   lines: readonly AppBatchLine[];
+  /** 他点的那颗按钮上写着的那份报价。 */
   resumeQuoteId?: string;
   signal?: AbortSignal;
 }): Promise<BatchAgreement | null> {
@@ -152,7 +168,7 @@ export async function askForAppBatch(input: {
   if (input.resumeQuoteId !== undefined && input.resumeQuoteId !== preview.quoteId) {
     const shown = shownBatches.get(input.resumeQuoteId);
     // 等按钮被点时答案可能已经回来。只核仍要发的那些，不能加镜、换镜或冒出一次未告知的重发。
-    if (!shown || !scope.every((line) => coveredByShownLine(shown.get(line.key), line))) throw priceChanged();
+    if (!shown || !scope.every((line) => coveredByShownLine(shown.get(line.key) ?? shown.get(line.role), line))) throw priceChanged();
   }
   const [first] = input.lines;
   if (first && (input.origin.kind === "remote" || lines.length > DECONSTRUCT_ASK_ABOVE_CALLS)) {

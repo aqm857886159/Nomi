@@ -18,7 +18,6 @@ import { DefaultGenerationModelsSection } from './DefaultGenerationModelsSection
 import { VendorPreferenceOrderSection } from './VendorPreferenceOrderSection'
 import { ModelBoxOrderSection, ModelBoxOrderSubpage } from './ModelBoxOrderSection'
 import { SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
-import { useVendorPreferenceOrder } from '../common/useVendorPreference'
 import {
   getGenerationModelDefaults,
   loadGenerationModelDefaults,
@@ -119,7 +118,6 @@ export function AiModelsSection({
     }
   }, [])
 
-  const orderedVendorKeys = useVendorPreferenceOrder()
   const generationDefaults = React.useSyncExternalStore(
     subscribeGenerationModelDefaults,
     getGenerationModelDefaults,
@@ -214,7 +212,6 @@ export function AiModelsSection({
         <DefaultGenerationModelsSection
           models={models}
           vendorNameOf={vendorNameOf}
-          orderedVendorKeys={orderedVendorKeys}
           defaults={generationDefaults}
           onChange={handleDefaultsChange}
         />

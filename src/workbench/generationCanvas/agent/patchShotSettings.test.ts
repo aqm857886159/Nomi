@@ -1,10 +1,13 @@
 // 目标（创作者视角）：外部助手替他改一镜的方式、参数、档位，要么真改了，要么当场说能选哪几个——不会「说改了、画布上没变」。
 // 走真入口：先过助手工具的入参校验（和 `canvasWriteTarget` 用的是同一份），再走 `applyCanvasToolCall` 落进方案。档案用真的，不手写参数表。
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvasWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { settleCapabilityApply } from '../../../../electron/shared/capabilityApplyReply'
 import type { ModelOption } from '../../../config/models'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 
@@ -132,6 +135,33 @@ describe('说错了当场说能选哪几个，方案一个字不动', () => {
     await refused(3, { modeId: 't2i' }, /^shots\.2\.modeId: .*Use one of: t2v/, 'shots.2.modeId', ['t2v'])
     await patch(3, { modeId: 'firstlast' })
     expect(shot(3).modeId).toBe('firstlast')
+  })
+})
+
+describe('没点过型号的镜：照这一镜这会儿真会用的那个模型核', () => {
+  const ref = { image_ref: [{ url: 'https://example.com/a.png', name: 'a' }] }
+  /** 走真的推荐：纯文字和带参考图推荐的不是同一个模型。 */
+  const recommend = (saved?: { vendorKey: string; modelKey: string }) => publishRecommendationRows(
+    recommendationRowsForOptions(OPTIONS).map((row) => row.modelKey === 'happyhorse' ? { ...row, publishedModes: ['text_to_video' as const] } : row.modelKey === 'bytedance/seedance-2' ? { ...row, publishedModes: ['image_to_video' as const] } : row),
+    saved ? { schemaVersion: 2, byKind: { video: saved } } : undefined)
+  afterEach(() => { resetCatalogStoreForTests(); useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }) })
+
+  it('带参考图的镜按图生视频的推荐核，不按纯文字那个', async () => {
+    recommend()
+    seed([{ ...SHOTS[2]!, index: 1, referenceBindings: ref }, { ...SHOTS[2]!, index: 2, shotId: 'd' }])
+    await patch(1, { modeId: 'omni' })
+    expect(shot(1).modeId).toBe('omni')
+    await expect(patch(2, { modeId: 'omni' })).rejects.toMatchObject({ code: 'capability_input_invalid' })
+  })
+
+  it('出过片的镜按上次用的那个模型核，不按现在的推荐', async () => {
+    recommend()
+    seed([{ ...SHOTS[2]!, index: 1 }])
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [{ id: 'n', title: '远景', kind: 'video', position: { x: 0, y: 0 }, status: 'success',
+      result: { id: 'r', type: 'video', url: 'https://example.com/r.mp4', createdAt: 1, model: seedance.modelKey, provenance: { provider: 'kie', modelKey: seedance.modelKey, timestamp: 1 } },
+      meta: { storyboardDesignId: 'd', shotId: 'c' } }], edges: [], groups: [] })
+    await patch(1, { modeId: 'omni' })
+    expect(shot(1).modeId).toBe('omni')
   })
 })
 

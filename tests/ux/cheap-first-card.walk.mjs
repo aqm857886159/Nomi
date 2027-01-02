@@ -13,6 +13,7 @@
 //   ⑧ 先在节点单发第一镜，确认卡只报另外两镜的两档价；换档后一次点头，只交剩下那两镜。
 import path from 'node:path'
 import { seedGenerationModelDefaults } from './_generationModelDefaultsFixture.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -342,14 +343,18 @@ async function newInstall() {
     await third.waitForTurnEnd()
     expect(await readThird()).toMatchObject({ presentationId, shotIds, closed: { by: 'user_closed' } })
     expect(walk.fixture.videos, '直到原回合结束，供应商仍未收到新请求').toHaveLength(sent)
-    const auto = await present(walk, win, { locale: 'en', kind: 'video', aspectRatio: '9:16', shots: shots('en'), waitForCard: false })
-    await expect.poll(() => walk.fixture.videos.length, { message: 'auto-run sends without asking', timeout: stationTimeout({ operations: 8 }) }).toBe(sent + 3)
+    // 直接生成只替他挑过的型号答：这里型号是 Nomi 推荐的，他没选过，照样摆卡等他点一次。
+    const auto = await present(walk, win, { locale: 'en', kind: 'video', aspectRatio: '9:16', shots: shots('en') })
+    await expect(auto.card, '推荐的型号没人点头：卡上说清为什么停').toContainText(uiText('en', 'agentPanelV4.brakeRecommendedModel.title'))
+    expect(walk.fixture.videos, '点之前供应商没收到新请求').toHaveLength(sent)
+    await pressPrimary(auto.card, 'approve the recommended model')
+    await expect.poll(() => walk.fixture.videos.length, { message: 'one approval sends the three shots', timeout: stationTimeout({ operations: 8 }) }).toBe(sent + 3)
     for (const body of videosSince(walk, sent)) expect(body, 'auto-run uses the tier the menu named').toMatchObject({ resolution: '480p', duration: 5, size: '9:16' })
-    await recorded(auto.turnDone.received, 'auto-run returns')
+    await recorded(auto.turnDone.received, 'generate returns once approved')
     walk.report.verified = [
       'fresh-profile-gets-two-tiers', 'prices-from-frozen-rates', 'tier-switch-keeps-card-height', 'cancel-does-not-remember',
       'vendor-receives-the-tier-on-the-card', 'rows-turn-into-progress-in-place', 'one-ready-one-failed', 'tier-remembered-after-relaunch',
-      'direct-keeps-current-offer-pending-until-user-closes', 'auto-run-uses-the-tier-in-the-menu',
+      'direct-keeps-current-offer-pending-until-user-closes', 'recommended-model-still-asks-under-direct-tier',
     ]
   } catch (error) {
     failure = error

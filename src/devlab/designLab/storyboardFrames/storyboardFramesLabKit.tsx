@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { installLabCatalog } from '../labCatalog'
 import { useTranslation } from 'react-i18next'
 import { IconPlayerPlay } from '../../../vendor/tablerIcons'
 import { WorkbenchButton } from '../../../design'
@@ -74,6 +75,7 @@ export function InteractiveShotRowStage({
   autoClickSelector?: string
   scrollStripToEnd?: boolean
 }): JSX.Element {
+  React.useState(() => installLabCatalog({ image: FRAMES_IMAGE_MODELS, video: FRAMES_ALL_MODELS.filter((option) => !FRAMES_IMAGE_MODELS.includes(option)) }))
   const lang = currentLabLang()
   const [shot, setShot] = React.useState<PlanShot>(() => initialShot(lang))
   const shotRef = React.useRef(shot)
@@ -158,6 +160,7 @@ export function InteractiveShotRowStage({
 }
 
 function SixShotTableContent({ width }: { width: number }): JSX.Element {
+  React.useState(() => installLabCatalog({ image: FRAMES_IMAGE_MODELS, video: FRAMES_ALL_MODELS.filter((option) => !FRAMES_IMAGE_MODELS.includes(option)) }))
   const { t } = useTranslation()
   const lang = currentLabLang()
   const initial = React.useMemo(() => buildSixShotBatch(lang), [lang])

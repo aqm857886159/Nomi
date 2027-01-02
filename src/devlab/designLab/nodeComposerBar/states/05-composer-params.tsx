@@ -52,7 +52,7 @@ export const COMPOSER_PARAMS_STATES: readonly LabState[] = [
   },
   {
     id: 'cp-u2-max-main',
-    name: 'U2 · 面板项数最多：ElevenLabs v3 语音 7 项全摊开，没有高级设置图标',
+    name: 'U2 · ElevenLabs v3 语音：音色在型号旁，其余参数全摊开',
     source: 'docs/design/boards/2026-11-14-composer-params/ComposerParams.board.json（样张 U2）', mirrors: MIRRORS, coverage: 'shell', scheme: 'light', capture: 'viewport',
     render: stage({ kind: 'audio', model: 'gpt-image', archetypeId: 'eleven-v3', prompt: '欢迎来到海边小镇。', open: 'params' }),
   },
@@ -76,9 +76,9 @@ export const COMPOSER_PARAMS_STATES: readonly LabState[] = [
   },
   {
     id: 'cp-solo-panel',
-    name: '只有一项参数的面板：和别的面板同一只 320 面板，不再是 68 宽的窄条',
+    name: '只有一项参数的面板：和别的面板同一套按内容定宽逻辑，上限 320',
     source: 'docs/design/boards/2026-11-14-composer-params/ComposerParams.board.json（界面问题 d）', mirrors: MIRRORS, coverage: 'shell', scheme: 'light', capture: 'viewport',
-    render: stage({ kind: 'video', model: 'seedance', archetypeId: 'muse-video-ext', prompt: PROMPT, open: 'params' }),
+    render: stage({ kind: 'image', model: 'gpt-image', archetypeId: 'rh-seedream-4.5', prompt: '雨夜街口', open: 'params' }),
   },
   // D-1220-duration-auto：文档列了「交给模型自选」（-1）的型号，时长控件里多一档「自动」；节点存 -1 时它按下、滑杆读数「—」、摘要说「自动」。
   {
@@ -95,7 +95,7 @@ export const COMPOSER_PARAMS_STATES: readonly LabState[] = [
   },
   {
     id: 'cp-perf-panel-7-200',
-    name: '性能量具用 · 画布上 200 个节点，选中的是 ElevenLabs v3 语音（面板 7 项最多），参数面板收着',
+    name: '性能量具用 · 画布上 200 个节点，选中的是 ElevenLabs v3 语音，参数面板收着',
     source: 'docs/design/boards/2026-11-14-composer-params/ComposerParams.board.json（设计卡 ★7：点开全摊开的面板）', mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
     render: stage({ kind: 'audio', model: 'gpt-image', archetypeId: 'eleven-v3', prompt: '欢迎来到海边小镇。', fillerNodes: 199 }),
   },

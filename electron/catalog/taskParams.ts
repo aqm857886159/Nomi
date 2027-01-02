@@ -6,7 +6,7 @@
 // params 的坑，都只在"真实参数构建"里暴露，埋在 2500 行 runtime 里既测不到也容易回归。
 import { assertDeclaredCapabilityForTask } from "../shared/modelAvailability";
 import { firstString, isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { builtInSizeIsRatioSemantic, resolveModelArchetype, type ArchetypeVariantRequest } from "../shared/modelArchetypes";
+import { archetypeChoiceInMeta, builtInSizeIsRatioSemantic, resolveModelArchetype, type ArchetypeVariantRequest } from "../shared/modelArchetypes";
 import { referenceInputParams } from "./archetypeInput";
 import { declaredModeParams, effectiveModeParams, explicitModeIdFromFixedParams, modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
 import { resolveArchetypeVariant } from "../shared/modelArchetypes/variantResolution";
@@ -30,7 +30,7 @@ import type { CustomCapabilityModeV1 } from "../shared/customCapabilityContract"
 import { ModeRouteMissingError, modeInputRefusal } from "./modeInputRefusal";
 import { isLayerSplitMode, layerSplitWireReady } from "../shared/modelArchetypes/modeForInputs";
 import { desktopT } from "../desktopStrings";
-import { encodeParamsForWire } from "../shared/videoCapabilities/paramValue";
+import { encodeParamsForWire, requestDurationRaw, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
 import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
 import { carriedReferenceUrlsByFamily, referenceUrlsByFamily, singleImageAlias, withoutOmittedReferenceSlots } from "./taskParamsReferences";
 
@@ -584,9 +584,10 @@ export function taskTemplateParams(request: TaskParamsInput, selected?: Paramete
   // 导致 body 的 duration 为空（实测）。数字原样保留，字符串走 trim。
   // 缺省：请求已过方式参数 owner（带 archetype.modeId）时，时长在不在由那个方式决定——缺就整键不发；
   // 不归档案管的请求（自建中转、ComfyUI…）照旧缺省 ""（老中转的报文被升级测试逐字钉住）。
-  const durationRaw = extras.duration ?? extras.durationSeconds ?? extras.videoDuration;
+  const followSource = durationFollowsSource(extras, selected);
+  const durationRaw = requestDurationRaw(extras, followSource);
   const durationText = typeof durationRaw === "number" ? durationRaw : firstString(durationRaw);
-  const duration = durationText === "" && passedModeParamsOwner(extras) ? undefined : durationText;
+  const duration = durationText === "" && (followSource || passedModeParamsOwner(extras)) ? undefined : durationText;
   // Numeric controls can arrive from persisted node params as strings. Keep the
   // wire type stable for strict providers (APIMart TTS rejects speed="1.5").
   // Invalid non-empty values remain visible to the provider instead of being
@@ -655,6 +656,20 @@ export function taskTemplateParams(request: TaskParamsInput, selected?: Paramete
   if (wireModel) params[WIRE_MODEL_PARAM] = wireModel;
   else delete params[WIRE_MODEL_PARAM];
   return params;
+}
+
+/** 最终模板读这次的方式声明；跟随源片时不得回读旧兼容键或已生成视频的测量时长。 */
+function durationFollowsSource(extras: JsonRecord, selected?: ParameterReferenceSelection): boolean {
+  const recorded = archetypeChoiceInMeta(extras);
+  const modeId = selected?.modeId || recorded.modeId;
+  if (!modeId) return false;
+  const modelKey = firstString(selected?.modelKey, extras.modelKey, recorded.id);
+  const archetype = resolveModelArchetype({
+    modelKey, modelAlias: firstString(selected?.modelAlias, extras.modelAlias),
+    vendorKey: firstString(selected?.vendorKey, extras.modelVendor, extras.vendor), meta: selected?.modelMeta ?? extras,
+  }, { variant: (every) => variantFromRequestExtras(every, extras, modelKey) });
+  const mode = archetype && findArchetypeMode(archetype, modeId);
+  return Boolean(mode?.params.some(control => control.key === SECONDS_KEYS[0] && control.omitToFollowSource));
 }
 
 /** 这份 extras 过没过方式参数 owner：带着这次的方式记录（archetype.modeId）就算。 */

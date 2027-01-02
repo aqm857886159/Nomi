@@ -12,28 +12,21 @@ import { type DynamicCatalogControl, type DynamicModelControl, controlDiffersFro
 import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { compactHeadlineParts, fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
-import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
+import { type ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
 import { useQueuedSend } from '../runner/queueJump'
-import { COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH, COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
+import { COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH, COMPOSER_YIELD_NONE, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import ModelPicker, { type ModelPickerLeadingOption } from '../../common/ModelPicker'
-import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
-import { NodePromptToolCluster } from './NodePromptToolCluster'
+import { AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { revealInScrollParent, useParameterPanelPlacement } from './parameterPanelPlacement'
+import { isVoiceChoice } from './controls/voiceControlModel'
+import { VoicePicker } from './controls/VoicePicker'
+import type { ParameterEdits } from './controls/voiceOutputModel'
 import { useParameterAdjustment } from './controls/useParameterAdjustment'
 import type { ParameterNotice } from './controls/ParameterControlBody'
-import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterPanelSurface } from './InlineParameterBarParts'
+import { CatalogStatusNote, ComposerFooterActions, EmptyModelCatalogControl, InlineParameterPanelSurface } from './InlineParameterBarParts'
 
 export type InlineSendConfig = NonNullable<ComposerFooterSlots['send']>
-
-function stripSendDisabledTarget(
-  send: NonNullable<ComposerFooterSlots['send']>,
-): React.ComponentProps<typeof ComposerSendButton> {
-  const { disabledTarget, queue, ...rest } = send
-  void disabledTarget
-  void queue
-  return rest
-}
 
 type InlineParameterBarProps = {
   modelOptions: readonly ModelOption[]
@@ -52,6 +45,7 @@ type InlineParameterBarProps = {
   onModelChange: (value: string, vendor?: string) => void
   onCatalogControlChange: (control: DynamicCatalogControl, value: string) => void
   onParameterControlChange: (control: ModelParameterControl, value: string) => void
+  onParameterControlsChange?: (edits: ParameterEdits) => void
   /** 变体（型号）小下拉：和模型芯片并排在底栏（用户拍板）。无变体的模型传空数组 → 不显示。 */
   /** 这一处存得了变体就声明它：模型菜单里每个变体是自己的一行（没有单独的「变体」格）。不声明 = 每个模型一行。 */
   variantMenu?: ModelVariantMenu
@@ -169,7 +163,7 @@ export type ComposerFooterSlots = {
 
 export default function InlineParameterBar({
   modelOptions, hideModel = false, modelCatalogStatus, renderedControls, adjustmentControls, adjustmentMeta, selectedModelOption, meta,
-  onModelChange, onCatalogControlChange, onParameterControlChange, variantMenu,
+  onModelChange, onCatalogControlChange, onParameterControlChange, onParameterControlsChange, variantMenu,
   summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
   controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
   leadingModelOption, forceLeadingModelSelected = false, savedModel, modelMenuHeading, modelChipBoardAnchor, modelGroupLabels,
@@ -194,8 +188,11 @@ export default function InlineParameterBar({
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && leadingSelected)
   // 选着的模型被名单停住：名字留着、后面跟「暂时停用」，整句在点开的菜单里，发送键灰着（价钱照印）。换一个就好；已经发出去的不受影响。
   const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
-  const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
-  const advancedControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'advanced') : []
+  // 和数量一样，选声移到模型旁；不要再让同一份选择占据面板与摘要两处。
+  const voices = renderedControls.filter(isVoiceChoice)
+  const remaining = voices.length ? renderedControls.filter(control => !isVoiceChoice(control)) : renderedControls
+  const panelControls = footer ? remaining.filter((control) => parameterPlacement(control) === 'panel') : remaining
+  const advancedControls = footer ? remaining.filter((control) => parameterPlacement(control) === 'advanced') : []
   const advancedChanged = advancedControls.some((control) => controlDiffersFromDefault(control, meta))
   // 开着还是收着不记：每次点开节点都是收着的（便签「没放上去的」）。
   const [advancedOpen, setAdvancedOpen] = React.useState(false)
@@ -293,7 +290,8 @@ export default function InlineParameterBar({
     const identity = row.querySelector<HTMLElement>('[data-yield-item]')
     const summary = showSummary ? tail.querySelector<HTMLElement>('[data-parameter-summary]') : null
     if (!identity) return
-    const trigger = (index: number) => identity.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"]')[index]
+    const trigger = (index: number) => Array.from(identity.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"]'))
+      .filter(el => !el.closest('[data-voice-picker]'))[index]
     const model = hideModel ? null : trigger(0)
     if (rulerRoot.current?.host !== host) rulerRoot.current = host.attachShadow({ mode: 'closed' })
     const root = rulerRoot.current
@@ -415,13 +413,13 @@ export default function InlineParameterBar({
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
   const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, sendCostHidden: yieldStep.sendCostHidden, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.sendCostHidden, yieldStep.statusIconOnly])
 
-  // ── 参数浮层：静止定位（打开定位一次，绝不跟随），见 useParameterPanelPlacement。 ──
+  // ── 参数浮层：静止定位（打开按内容量尺寸，窗口变更重测），见 useParameterPanelPlacement。 ──
   const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()
 
   const change = useParameterAdjustment(adjustmentControls ?? renderedControls, adjustmentMeta ?? meta, onParameterControlChange,
     yieldStep.sendIconOnly || yieldStep.sendCostHidden ? sendCost?.text : undefined)
   const inPanel = change && panelOpen && panelControls.some(control => control.key === change.control.key)
-  const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
+  const controlWiring = { meta, onCatalogControlChange, onParameterControlChange, onParameterControlsChange }
   const showFooterConnect = noUsableModels && !footer?.kindMismatch && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
   const sendConfig = footer?.send
   const sendDisabled = Boolean(
@@ -455,34 +453,11 @@ export default function InlineParameterBar({
     if (!footer) return params
     const hasAdvanced = advancedControls.length > 0
     const actions = (
-      <>
-        {footer.tools || hasAdvanced ? (
-          <NodePromptToolCluster compact={footer.singleLine} ariaLabel={footer.toolsLabel ?? t('generationCommon.composerBarV1.promptTools')}>
-            {footer.tools}
-            {hasAdvanced ? (
-              <AdvancedSettingsIconButton open={showAdvanced} changed={advancedChanged} onToggle={() => { advancedJustOpened.current = !advancedOpen; setAdvancedOpen(!advancedOpen) }} />
-            ) : null}
-          </NodePromptToolCluster>
-        ) : null}
-        <ComposerBarYieldContext.Provider value={yieldContext}>{footer.trailing}</ComposerBarYieldContext.Provider>
-        <span data-yield-action className="contents">
-          {showFooterConnect ? (
-            <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} onConnectModel={footer.onConnectModel} />
-          ) : (
-            <ComposerBarYieldContext.Provider value={yieldContext}>
-              {sendConfig ? (
-                <ComposerSendButton
-                  {...stripSendDisabledTarget(sendConfig)}
-                  {...(pausedSentence ? { title: pausedSentence } : {})}
-                  disabled={sendDisabled}
-                  onDisabledHoverChange={pointsToModel ? setModelPointed : sendConfig.onDisabledHoverChange}
-                  onDisabledClick={pointsToModel ? focusModelButton : sendConfig.onDisabledClick}
-                />
-              ) : null}
-            </ComposerBarYieldContext.Provider>
-          )}
-        </span>
-      </>
+      <ComposerFooterActions footer={footer} yieldContext={yieldContext}
+        advanced={hasAdvanced ? { open: showAdvanced, changed: advancedChanged, onToggle: () => { advancedJustOpened.current = !advancedOpen; setAdvancedOpen(!advancedOpen) } } : undefined}
+        showConnect={showFooterConnect} pausedSentence={pausedSentence} sendDisabled={sendDisabled}
+        modelTarget={pointsToModel ? { onHover: setModelPointed, onClick: focusModelButton } : undefined}
+      />
     )
     return (
       <div className={cn('flex w-full min-w-0 shrink-0 flex-col', footer.className)} {...footer.attrs}>
@@ -573,6 +548,10 @@ export default function InlineParameterBar({
           className={modelChipClass}
         />
       ) : null}
+      {voices.map(voice => (
+        <VoicePicker key={voice.key} control={voice} meta={meta} notice={controlNotices?.[voice.key]}
+          onCommit={value => onParameterControlChange(voice, value)} />
+      ))}
       {modeMenu ? (
         <NomiSelect
           ariaLabel={modeMenu.ariaLabel}
@@ -638,7 +617,7 @@ export default function InlineParameterBar({
     </WorkbenchButton>
   ) : null
 
-  // 静止浮层：portal 到 body，打开时定位一次、之后不跟随。
+  // 静止浮层：portal 到 body，打开时定位，窗口变更重测。
   const panelPortal = panelOpen && panelInit ? createPortal(renderParameterPanel(), document.body) : null
 
   // 有底栏时摘要是后半组的第一件（一行时吃满剩下的宽、摘要靠左；折行时整组靠右，见 wrapFooter）。

@@ -23,23 +23,12 @@ import {
   releaseDeconstructionRun,
 } from './deconstructionLifecycle'
 import i18n from '../../../../i18n'
-import { resolveUsableAssistantModelPref } from '../../../ai/resolveUsableAssistantModelPref'
-
-/**
- * 读图腿用哪个模型，随这张表走（整表重拆与单镜重试同一份）：表上记着用户选的 `visionModel` 就是显式身份；
- * 没选过才带「用户在 Agent 面板选的脑」作**软偏好**（主进程判它能不能读图、此刻可不可用，用不了就回自动）。
- */
-async function visionLegPayload(table: DeconstructionShotTableDocument) {
-  const chosen = table.source.visionModel
-  if (chosen) return { vision: chosen }
-  const preferred = await resolveUsableAssistantModelPref()
-  return preferred?.vendorKey ? { visionPreferred: preferred } : {}
-}
+import { visionLegPayload } from './deconstructVisionChoice'
 
 /** 问剩余报价和真正开拆带同一张表的输入，单镜重读也沿用同一份读图参数。 */
 async function readingInputs(table: DeconstructionShotTableDocument) {
   return {
-    ...await visionLegPayload(table),
+    ...await visionLegPayload(table.source.visionModel),
     customColumns: table.columns.filter(column => column.kind === 'custom').map(column => ({ name: column.columnId, hint: column.hint || column.labelKey })),
   }
 }
@@ -152,6 +141,7 @@ export async function deconstructToShotTable(
    * 代码不许在失败时自己切（那样用户会在不知情的情况下花钱，也就再没人知道本地那条坏了）。
    */
   transcribe?: { vendorKey: string; modelKey: string } | 'cloud',
+  /** 他点的那颗按钮上写着的报价。 */
   resumeQuoteId?: string,
 ): Promise<string | undefined> {
   const { projectId } = project.binding

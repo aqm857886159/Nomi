@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { recommendVideoGeneration } from "../videoCapabilities";
 import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
+import { MUSE_VIDEO_EXT_ARCHETYPE } from "../videoCapabilities/museFluxVideo";
 import { HAILUO_2_3_ARCHETYPE } from "../videoCapabilities/hailuo23";
 import { MINIMAX_H3_APIMART_ARCHETYPE } from "../videoCapabilities/minimaxH3Apimart";
 import { SEEDANCE_2_APIMART_ARCHETYPE } from "../videoCapabilities/seedanceApimart";
@@ -53,6 +54,16 @@ const withAudioSlotDependency = (
 });
 
 describe("APIMart video recommendation", () => {
+  it.each([[10.5, 10], [10.51, 11], [10.49, 10]])("整秒范围仍推荐最接近 %s 秒的合法档并说明调整", (durationSeconds, expected) => {
+    const result = recommendVideoGeneration(
+      { prompt: "海边", goals: { durationSeconds } },
+      [{ provider: "apimart", modelKey: "muse-video-ext", label: "Muse", archetype: MUSE_VIDEO_EXT_ARCHETYPE }],
+    );
+    const top = result.recommendations[0];
+    expect(top?.params.duration).toBe(expected);
+    expect(top?.limitations.join(" ")).toContain(String(durationSeconds));
+  });
+
   it("prefers a character/reference mode over text-to-video when the user supplies a character image", () => {
     const result = recommendVideoGeneration(
       {

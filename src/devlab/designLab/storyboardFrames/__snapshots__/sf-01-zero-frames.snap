@@ -1,7 +1,7 @@
 # storyboard-frames/sf-01-zero-frames
 按钮 「拖动调整镜头顺序」 图标：grip-vertical
 按钮 「镜头操作」 图标：dots
-按钮 「01」 语义名：选择镜 1 提示：候车厅停电 · 原来的模型 · 5s
+按钮 「01」 语义名：选择镜 1 提示：候车厅停电 · FLUX 3 Video · 5s
 字：候车厅停电 0 / 10
 分组「镜 1 画面序列」
   按钮 「视频」 图标：video 选中

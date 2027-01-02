@@ -12,6 +12,9 @@ export type DeconstructionQuote = Readonly<{
   uncertainTranscription?: boolean
 }>
 
+/** 首拆按钮：还没切镜，只报得出读一镜、听一遍各多少钱（`transcribe: null` = 这次不转写）。引用和继续拆的是同一种。 */
+export type DeconstructionEstimate = Readonly<{ quoteId: string; vision: SpendQuoteLine; transcribe: SpendQuoteLine | null }>
+
 /**
  * 一次会真正发出去的付费调用：报价按它的请求算（价目主人 `quoteFinalRequest`，和发送键同一个函数）。
  * `modelKey` 是执行时解出来的目录行（别名已解开），报价与发之前那次核对都认它。

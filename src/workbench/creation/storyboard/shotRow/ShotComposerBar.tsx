@@ -8,11 +8,15 @@ import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
 import { DURATION_OPTIONS_SEC, shotKindPatch, shotTypeOf, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
+import { sharedModelProviderLabel } from '../../../common/useDedupedModelSelect'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
 import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
+import type { EffectiveStoryboardModel } from './shotRowModel'
+import { openModelPickerIn } from '../../../observability/failureActionPorts'
+import { ModelNotConnectedLine } from './ModelNotConnectedLine'
 import { storyboardModeEdit, storyboardModelPick, storyboardParameterEdit } from './storyboardComposerModel'
 
 /**
@@ -33,6 +37,8 @@ type Props = {
   shot: PlanShot
   /** 未指定时也可以采用当前默认模型的参数建议，不把模型身份写回。 */
   effectiveOption?: ModelOption | null
+  effectiveChoice?: EffectiveStoryboardModel
+  followsDefault?: boolean
   /** 这一行真会用的档位：行上写的，没写就是画布那张节点上已经选好的（`shotModelChoice`）。 */
   variantId?: string | undefined
   /** 由唯一主人 `resolveShotArchetypeMode`（`modeForInputs`）算出的当前生效模式，驱动方式格显示与参数面板。 */
@@ -55,6 +61,10 @@ type Props = {
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
   generateDisabled?: boolean
   generateDisabledReason?: string | undefined
+  /** 模型现在用不了才灰着的：点灰钮就指到模型框。 */
+  disabledByModel?: boolean
+  /** 记着的那一家没接：在底栏上面直说，旁边给「换一家」。 */
+  notConnected?: string | undefined
   /** 已生成/已锁定/可找回时替代主按钮的那枚状态标签（文案 + 收成图标时用哪个图标）。 */
   statusTag?: { icon: Icon; label: string } | null
   /** 5 → 2 等两帧端点降级态的「更换首尾」入口与选两张确认条（取消在左、确认在右）。 */
@@ -71,28 +81,35 @@ type Props = {
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, effectiveModeId, effectiveOption, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, statusTag, changePair,
+  shot, variantId, effectiveModeId, effectiveOption, effectiveChoice, followsDefault, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, disabledByModel = false, notConnected, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
-  const labelCost = useStoryboardRowCost(shotPriceKey(shot))
+  const rowCost = useStoryboardRowCost(shotPriceKey(shot))
+  const barRef = React.useRef<HTMLDivElement | null>(null)
   const isImageShot = modelKindOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
   const currentOption = React.useMemo(
-    () => effectiveOption ?? findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
-    [effectiveOption, modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
+    () => effectiveChoice ? effectiveOption ?? null : effectiveOption ?? findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
+    [effectiveOption, effectiveChoice, modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
   )
+  // 这一镜没写下哪一家（老项目只记着型号，或者跟着默认走）。好几家都接着时，这次会用的那家写在价前面：点之前就看得见，点了才算他同意。
+  const undecidedProvider = !shot.modelVendor && currentOption ? sharedModelProviderLabel(modelOptions ?? [], currentOption) : undefined
+  const labelCost = undecidedProvider
+    ? { text: rowCost ? `${undecidedProvider} · ${rowCost.text}` : undecidedProvider, description: rowCost?.description ?? undecidedProvider }
+    : rowCost
   const modelGroupLabels = React.useMemo(() => ({ image: t('storyboardEditor.imageModels'), video: t('storyboardEditor.videoModels') }), [t])
 
   // 发出去时携带的参数 = 行写着的 + 生效画幅（整片默认在这里合进来，与 `resolveShotParams` 同一语义）+ 视频时长
   // （它的家是 `durationSec`）。整份交给落画布那个构造器：面板上的秒数就是会发出去的秒数。
   const target = React.useMemo(() => ({
-    modelKey: shot.modelKey,
-    modelVendor: shot.modelVendor,
+    modelKey: effectiveChoice ? effectiveChoice.modelKey : shot.modelKey,
+    modelVendor: effectiveChoice ? effectiveChoice.modelVendor : shot.modelVendor,
+    requiresModelSelection: effectiveChoice?.requiresModelSelection,
     modeId: effectiveModeId ?? shot.modeId,
     variantId,
-    params: { ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}), ...(isImageShot ? {} : { duration: shot.durationSec }) },
-  }), [shot.modelKey, shot.modelVendor, effectiveModeId, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
+    params: { ...(effectiveChoice?.starterResolution ? { resolution: effectiveChoice.starterResolution } : {}), ...(shot.params ?? {}), ...(aspect ? { aspect_ratio: aspect } : {}), ...(isImageShot ? {} : { duration: shot.durationSec }) },
+  }), [effectiveChoice, shot.modelKey, shot.modelVendor, effectiveModeId, shot.modeId, variantId, shot.params, aspect, isImageShot, shot.durationSec])
   const stayControl = React.useMemo((): DynamicModelControl[] => {
     if (!isImageShot) return []
     const seconds = [...new Set([3, ...DURATION_OPTIONS_SEC, duration])].sort((a, b) => a - b)
@@ -142,7 +159,10 @@ export default function ShotComposerBar({
 
   return (
     // 分隔线和内边距是分镜这只框自己的（今天主线就这样）；底栏本身和画布同一份。
-    <div className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
+    <div ref={barRef} className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
+      {notConnected ? (
+        <ModelNotConnectedLine text={notConnected} onSwitch={modelOptions?.length ? () => { openModelPickerIn(barRef.current) } : undefined} />
+      ) : null}
       {changePair ? (
         <div className="flex items-center">
           <WorkbenchButton
@@ -160,6 +180,7 @@ export default function ShotComposerBar({
       ) : null}
       <StoryboardComposerParams
         target={target}
+        followsDefault={followsDefault}
         shot={shot}
         effectiveOption={currentOption}
         kind={isImageShot ? 'image' : 'video'}
@@ -197,6 +218,7 @@ export default function ShotComposerBar({
             ...(queued ? { busyLabel: t('generationCommon.observability.progress.queued') } : {}),
             disabled: generateDisabled,
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
+            ...(disabledByModel ? { disabledTarget: 'model' as const } : {}),
             labelCost,
             onClick: onGenerate,
             ...(queuedNodeId ? { queue: { nodeId: queuedNodeId, shot: true } } : {}),

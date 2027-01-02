@@ -26,12 +26,10 @@ import type { ModelOption } from '../../../../config/models'
 import type { ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { frameImagePlanFromSource } from '../../../../../electron/shared/storyboard/shotFrames'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
-import { modelDisplayLabel, modelOptionIdentity, useDedupedModelSelect } from '../../../common/useDedupedModelSelect'
+import { modelDisplayLabel, modelOptionIdentity, modelOptionDisplayLabel, useDedupedModelSelect } from '../../../common/useDedupedModelSelect'
 import ModelPicker from '../../../common/ModelPicker'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { composerYieldPick } from '../../../generationCanvas/nodes/composerBarYield'
-import { useSavedModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
-import { pickRetiredSuccessor } from '../../../generationCanvas/nodes/sameCapabilityAlternative'
 import type { FrameMediaBox } from './shotFrameGeometry'
 import { storyboardContentColumnWidth, useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
 import AssetPicker from '../../../assets/AssetPicker'
@@ -40,6 +38,10 @@ import { useReferenceNotice, useShotReferenceUpload } from './shotReferenceEdits
 import type { AssetRef } from '../../../assets/assetTypes'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import { storyboardModelPick } from './storyboardComposerModel'
+import { effectiveStoryboardModel, effectiveStoryboardModelOption, type EffectiveStoryboardModel } from './shotRowModel'
+import { openModelPickerIn } from '../../../observability/failureActionPorts'
+import { ModelNotConnectedLine } from './ModelNotConnectedLine'
+import { useStoryboardModelAvailability } from './useStoryboardModelAvailability'
 
 /**
  * 选中单张画面编辑时的单行底栏（对照设计图并成一行，去掉多余滑杆图标只留 `⋯`）：
@@ -65,6 +67,9 @@ type Props = {
   projectId?: string | null
   imageModelOptions: readonly ModelOption[]
   defaultImageModel?: { modelKey?: string; modelVendor?: string; modeId?: string; variantId?: string }
+  effectiveChoice?: EffectiveStoryboardModel
+  /** 这张画面没有自己认的型号（没选过、没出过片），此刻用的就是设置里的默认。 */
+  followsDefault?: boolean
   previousShotTail?: PreviousShotTailSource | null
   onPatchGeneratedPlan: (patch: {
     modelKey?: string
@@ -170,13 +175,62 @@ function FrameActionTooltip({
   )
 }
 
+type FrameBarActionProps = {
+  label: string
+  /** 悬停说明；没有就不出。 */
+  hint: string | null
+  iconOnly: boolean
+  icon: React.ReactNode
+  disabled?: boolean
+  onClick: () => void
+} & { [data in `data-${string}`]?: string }
+
+/** 「选已有图」「取上镜尾帧」：放不下时一起收成纯图标，文字进悬停说明。 */
+const FrameBarAction = React.forwardRef<HTMLButtonElement, FrameBarActionProps>(function FrameBarAction(
+  { label, hint, iconOnly, icon, disabled = false, ...rest }, ref,
+) {
+  return (
+    <FrameActionTooltip text={hint} wrapDisabled={disabled}>
+      <WorkbenchButton
+        ref={ref}
+        size="xs"
+        iconTier="corner"
+        variant="text"
+        disabled={disabled}
+        aria-label={label}
+        aria-description={hint ?? undefined}
+        data-icon-only={iconOnly ? '' : undefined}
+        className={cn('h-6 shrink-0 text-caption', iconOnly ? 'w-6 px-0 hover:bg-workbench-hover' : 'px-1.5')}
+        {...rest}
+      >
+        {icon}
+        {iconOnly ? null : label}
+      </WorkbenchButton>
+    </FrameActionTooltip>
+  )
+})
+
+/** 生成钮此刻说什么：排着队的能换成「先生成这镜」。 */
+function useFrameGenerateState({ queued, queuedNodeId, failed, canGenerate }: {
+  queued: boolean; queuedNodeId: string | undefined; failed: boolean; canGenerate: boolean
+}): { sending: boolean; jump: boolean; label: string | null } {
+  const { t } = useTranslation()
+  const state = useQueuedSendState(queuedNodeId)
+  const label = (): string | null => {
+    if (state === 'jump') return t('generationCommon.queueJump.shot')
+    if (queued && state !== 'send') return t('generationCommon.observability.progress.queued')
+    if (!canGenerate) return null
+    return failed ? t('storyboardEditor.frames.retry') : t('storyboardEditor.frames.generateImage')
+  }
+  return { sending: state === 'send', jump: state === 'jump', label: label() }
+}
+
 function resolveDefaultImageOption(
   resolvedDefault: ModelOption | null,
   imageModelOptions: readonly ModelOption[],
   defaultImageModel: Props['defaultImageModel'],
   orderedVendorKeys: readonly string[],
 ): ModelOption | null {
-  if (resolvedDefault) return resolvedDefault
   if (defaultImageModel?.modelKey) {
     const matched = findModelOptionByIdentifier(
       imageModelOptions,
@@ -186,7 +240,7 @@ function resolveDefaultImageOption(
     )
     if (matched) return matched
   }
-  return imageModelOptions[0] ?? null
+  return resolvedDefault
 }
 
 function resolveFrameModelTriggerLabel(input: {
@@ -202,33 +256,6 @@ function resolveFrameModelTriggerLabel(input: {
     ?? input.fallbackLabel
 }
 
-function useFrameModelAvailability(
-  plan: ReturnType<typeof frameImagePlanFromSource> | null,
-  imageModelOptions: readonly ModelOption[],
-  orderedVendorKeys: readonly string[],
-) {
-  const { t } = useTranslation()
-  const explicitOption = React.useMemo(
-    () => (plan?.modelKey
-      ? findModelOptionByIdentifier(imageModelOptions, plan.modelKey, plan.modelVendor, orderedVendorKeys)
-      : null),
-    [imageModelOptions, orderedVendorKeys, plan?.modelKey, plan?.modelVendor],
-  )
-  const unavailableModel = useSavedModelChip({
-    selectedOption: explicitOption,
-    vendorKey: plan?.modelVendor,
-    modelKey: plan?.modelKey,
-    candidateCount: imageModelOptions.length,
-  })
-  const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
-  const retiredBlocked = unavailableModel?.retired && !pickRetiredSuccessor(imageModelOptions, {
-    vendorKey: plan?.modelVendor,
-    modelKey: plan?.modelKey,
-  })
-  const blockedReason = retiredBlocked ? t('generationCommon.composer.modelUnavailable') : pausedSentence
-  return { unavailableModel, pausedSentence, blockedReason, blocked: Boolean(unavailableModel?.paused || retiredBlocked) }
-}
-
 export default function ShotFrameEditorBar({
   frame,
   frameIndex,
@@ -237,6 +264,8 @@ export default function ShotFrameEditorBar({
   projectId = null,
   imageModelOptions,
   defaultImageModel,
+  effectiveChoice,
+  followsDefault,
   previousShotTail,
   onPatchGeneratedPlan,
   onPickAsset,
@@ -269,32 +298,26 @@ export default function ShotFrameEditorBar({
   const pickerAnchorRef = React.useRef<HTMLButtonElement | null>(null)
 
   const plan = frame.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
-  const currentOption = React.useMemo(
-    () => (plan
-      ? findModelOptionByIdentifier(
-        imageModelOptions,
-        plan.modelKey ?? defaultImageModel?.modelKey,
-        plan.modelVendor ?? defaultImageModel?.modelVendor,
-        orderedVendorKeys,
-      )
-      : null),
-    [imageModelOptions, orderedVendorKeys, plan, defaultImageModel?.modelKey, defaultImageModel?.modelVendor],
-  )
-  const { unavailableModel, pausedSentence, blockedReason, blocked } = useFrameModelAvailability(plan, imageModelOptions, orderedVendorKeys)
-  const resolvedDefaultModel = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
+  const recommended = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys, undefined, plan ?? undefined)
+  const resolvedDefaultModel = effectiveStoryboardModelOption(imageModelOptions, recommended, orderedVendorKeys)
   const defaultModel = resolveDefaultImageOption(resolvedDefaultModel, imageModelOptions, defaultImageModel, orderedVendorKeys)
+  const defaultChoice = defaultImageModel ?? recommended
+  const choice = effectiveChoice ?? effectiveStoryboardModel(plan ?? {}, undefined, defaultChoice)
+  const currentOption = plan ? effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys) : null
+  const { unavailableModel, pausedSentence, notConnected, blockedReason, blocked } = useStoryboardModelAvailability(choice, imageModelOptions, orderedVendorKeys)
+  const barRef = React.useRef<HTMLDivElement | null>(null)
   const defaultIdentity = defaultModel ? modelOptionIdentity(imageModelOptions, defaultModel) : null
-  const followingDefault = Boolean(plan && !plan.modelKey)
+  const followingDefault = Boolean(plan && !plan.modelKey && !choice.requiresModelSelection) && (followsDefault ?? true)
   const leadingModelOption = React.useMemo(() => (defaultIdentity ? {
-    label: defaultIdentity.label,
-    description: t('storyboardEditor.defaultModelNow', { name: defaultIdentity.label }),
+    label: modelOptionDisplayLabel(imageModelOptions, defaultModel, defaultChoice.variantId),
+    description: t('storyboardEditor.defaultModelNow', { name: modelOptionDisplayLabel(imageModelOptions, defaultModel, defaultChoice.variantId) }),
     icon: defaultIdentity.icon,
     dividerAfter: true,
-  } : null), [defaultIdentity, t])
+  } : null), [defaultIdentity, defaultChoice.variantId, defaultModel, imageModelOptions, t])
 
   const modelSelect = useDedupedModelSelect(
     imageModelOptions,
-    plan?.modelKey ?? '',
+    choice.requiresModelSelection ? '' : choice.modelKey ?? '',
     (modelKey, modelVendor) => {
       if (!plan) return
       const next = storyboardModelPick(plan, currentOption, { modelKey, modelVendor }, 'image')
@@ -306,7 +329,7 @@ export default function ShotFrameEditorBar({
         params: next.params,
       })
     },
-    plan?.modelVendor,
+    choice.modelVendor,
   )
 
   const frameMenuItems: readonly WorkbenchMenuNode[] = [
@@ -364,11 +387,7 @@ export default function ShotFrameEditorBar({
     leadingLabel: leadingModelOption?.label,
     fallbackLabel: t('generationCommon.parameters.selectModel'),
   })
-  const queuedSend = useQueuedSendState(queuedNodeId)
-  const jump = queuedSend === 'jump'
-  const generateLabel = jump ? t('generationCommon.queueJump.shot') : queued && queuedSend !== 'send' ? t('generationCommon.observability.progress.queued') : plan && onGenerateImage
-    ? (failed ? t('storyboardEditor.frames.retry') : t('storyboardEditor.frames.generateImage'))
-    : null
+  const { sending, jump, label: generateLabel } = useFrameGenerateState({ queued, queuedNodeId, failed, canGenerate: Boolean(plan && onGenerateImage) })
   const switchLabel = !plan ? t('storyboardEditor.frames.switchToGenerate') : null
   const contentWidth = storyboardContentColumnWidth(rowWidth, density, frameBox)
   const actionsIconOnly = shouldCollapseFrameBarActions({
@@ -381,9 +400,10 @@ export default function ShotFrameEditorBar({
     generateLabel,
   })
 
-  return (
+  const bar = (
     <div
-      className="mt-auto flex flex-nowrap items-center gap-1.5 border-t border-nomi-line-soft px-2 py-1.5"
+      ref={barRef}
+      className={cn('flex flex-nowrap items-center gap-1.5', notConnected ? '' : 'mt-auto border-t border-nomi-line-soft px-2 py-1.5')}
       data-shot-frame-editor-bar={plan ? 'generate' : 'asset'}
       data-shot-frame-composer-bar="true"
       data-shot-frame-actions-icon-only={actionsIconOnly ? 'true' : undefined}
@@ -394,7 +414,7 @@ export default function ShotFrameEditorBar({
             <ModelPicker
               size="xs"
               modelSelect={modelSelect}
-              leadingOption={leadingModelOption}
+              leadingOption={choice.requiresModelSelection ? null : leadingModelOption}
               onLeadingSelect={() => onPatchGeneratedPlan({ modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined })}
               unavailableModel={unavailableModel}
               title={pausedSentence ?? (followingDefault && leadingModelOption ? leadingModelOption.description : undefined)}
@@ -406,26 +426,15 @@ export default function ShotFrameEditorBar({
         ) : null}
 
         <div className="relative shrink-0">
-          <FrameActionTooltip text={actionsIconOnly ? chooseImageLabel : null}>
-            <WorkbenchButton
-              ref={pickerAnchorRef}
-              size="xs"
-              iconTier="corner"
-              variant="text"
-              aria-label={chooseImageLabel}
-              aria-description={actionsIconOnly ? chooseImageLabel : undefined}
-              data-shot-frame-choose-image="true"
-              data-icon-only={actionsIconOnly ? '' : undefined}
-              onClick={() => setPickerOpen((open) => !open)}
-              className={cn(
-                'h-6 shrink-0 text-caption',
-                actionsIconOnly ? 'w-6 px-0 hover:bg-workbench-hover' : 'px-1.5',
-              )}
-            >
-              <IconPhoto aria-hidden />
-              {actionsIconOnly ? null : chooseImageLabel}
-            </WorkbenchButton>
-          </FrameActionTooltip>
+          <FrameBarAction
+            ref={pickerAnchorRef}
+            label={chooseImageLabel}
+            hint={actionsIconOnly ? chooseImageLabel : null}
+            iconOnly={actionsIconOnly}
+            icon={<IconPhoto aria-hidden />}
+            data-shot-frame-choose-image="true"
+            onClick={() => setPickerOpen((open) => !open)}
+          />
           {pickerOpen ? (
             <AssetPickerPopover onClose={() => setPickerOpen(false)}>
               <AssetPicker
@@ -440,26 +449,15 @@ export default function ShotFrameEditorBar({
           ) : null}
         </div>
 
-        <FrameActionTooltip text={prevTailTooltip} wrapDisabled={!previousShotTail}>
-          <WorkbenchButton
-            size="xs"
-            iconTier="corner"
-            variant="text"
-            disabled={!previousShotTail}
-            aria-label={prevTailLabel}
-            aria-description={prevTailTooltip}
-            data-shot-frame-prev-tail="true"
-            data-icon-only={actionsIconOnly ? '' : undefined}
-            onClick={() => { if (previousShotTail) onUsePreviousTail(previousShotTail) }}
-            className={cn(
-              'h-6 shrink-0 text-caption',
-              actionsIconOnly ? 'w-6 px-0 hover:bg-workbench-hover' : 'px-1.5',
-            )}
-          >
-            <IconPlayerTrackPrev aria-hidden />
-            {actionsIconOnly ? null : prevTailLabel}
-          </WorkbenchButton>
-        </FrameActionTooltip>
+        <FrameBarAction
+          label={prevTailLabel}
+          hint={prevTailTooltip}
+          iconOnly={actionsIconOnly}
+          icon={<IconPlayerTrackPrev aria-hidden />}
+          disabled={!previousShotTail}
+          data-shot-frame-prev-tail="true"
+          onClick={() => { if (previousShotTail) onUsePreviousTail(previousShotTail) }}
+        />
 
         {!plan ? (
           <WorkbenchButton
@@ -483,7 +481,7 @@ export default function ShotFrameEditorBar({
             size="xs"
             iconTier="corner"
             variant="primary"
-            loading={generating && !jump && queuedSend !== 'send'}
+            loading={generating && !jump && !sending}
             disabled={blocked && !jump}
             title={jump ? t('generationCommon.queueJump.hint') : blockedReason}
             onClick={jump ? () => jumpQueuedNode(queuedNodeId!) : onGenerateImage}
@@ -497,4 +495,10 @@ export default function ShotFrameEditorBar({
       </div>
     </div>
   )
+  return notConnected ? (
+    <div className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
+      <ModelNotConnectedLine text={notConnected} onSwitch={imageModelOptions.length > 0 ? () => { openModelPickerIn(barRef.current, t('storyboardEditor.frames.modelAria')) } : undefined} />
+      {bar}
+    </div>
+  ) : bar
 }

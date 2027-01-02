@@ -127,6 +127,7 @@ export const zhAgentPanelV4 = {
   brakeRetry: { title: '这一镜连续失败了，先停下问你' },
   brakeOutOfPlan: { title: '这次要生成的镜头不在刚才说好的计划里，先停下问你' },
   brakeStopped: { title: '你点过停止，这一次先不自动开跑' },
+  brakeRecommendedModel: { title: '型号是 Nomi 推荐的，你还没选过，先停下问你' },
 
   // 助手文本
   copyReply: '复制回复',
@@ -838,6 +839,7 @@ export const enAgentPanelV4 = {
   brakeRetry: { title: 'This shot has failed repeatedly, so Nomi stopped to ask you' },
   brakeOutOfPlan: { title: 'This generation is not in the plan agreed earlier, so Nomi stopped to ask you' },
   brakeStopped: { title: 'You pressed Stop, so this one will not start on its own' },
+  brakeRecommendedModel: { title: 'Nomi recommended this model and you have not chosen it, so it stopped to ask you' },
 
   copyReply: 'Copy reply',
   retry: 'Retry',

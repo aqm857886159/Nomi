@@ -25,7 +25,7 @@
 | 视频续写，时长仅指新增段，支持自动时长 | The result contains only the new clip. | 露出 | `mode:extend` `prompt:extend=required` `fixed:extend/generation_type=extend` `total:extend=30` `slot:extend/video_ref:5:video_urls` `slot:extend/image_ref:20:image_urls` `slot:extend/audio_ref:5:audio_urls` |
 | 自动方式单独指定 last_frame_image 时，画布要求同时填首帧 | To supply an ending frame, also supply an opening frame. | 露出 | `requires:auto/last_frame=first_frame` |
 | 自动比例省略 aspect_ratio，纯文字默认 16:9，有图时跟随参考图 | `1:1`, `16:9`, `9:16`, `4:3`, `3:4`, `3:2`, `2:3`, `21:9` | 露出 | `param:*/aspect_ratio=auto,16:9,9:16,1:1,4:3,3:4,3:2,2:3,21:9@auto` |
-| 时长，固定秒数或字符串 auto | 4 to 30 seconds and defaults to `10` / `duration: "auto"` | 露出 | `param:*/duration=auto,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30@10` |
+| 时长，固定秒数或字符串 auto | 4 to 30 seconds and defaults to `10` / `duration: "auto"` | 露出 | `param:*/duration=4..30@10` `auto:*/duration=auto` |
 | 清晰度 | Accepts `720p` or `auto`, with a 720p output target. | 露出 | `param:*/resolution=720p,auto@720p` |
 | 生成声音 | Set to `false` for an MP4 with no audio track. | 露出 | `param:*/generate_audio=bool@true` |
 | 负向提示 | Describe elements or effects to avoid in the video. | 露出 | `param:*/negative_prompt` |

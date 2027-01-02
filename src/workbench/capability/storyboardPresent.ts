@@ -75,7 +75,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId: sourceDocumentId, designId, recordHistory: false }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
-    const assertCurrent = async (targets = scope) => {
+    const assertCurrent = async (targets: readonly string[] = scope) => {
       project.assertCurrent()
       await actionGuard.assertCurrent(targets)
       project.assertCurrent()
@@ -159,7 +159,12 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     if (rows.length) {
       let consented: (runIds: string[]) => void = () => undefined
       const onConsent = new Promise<{ consented: string[] }>((resolve) => { consented = (runIds) => resolve({ consented: runIds }) })
-      const batch = runStoryboardBatch(context, rows, undefined, consented)
+      const onLeftOut = (shotIds: readonly string[]) => {
+        for (const shotId of shotIds) {
+          if (!leftOut.some(entry => entry.shotId === shotId)) leftOut.push({ shotId, reason: 'changed' })
+        }
+      }
+      const batch = runStoryboardBatch(context, rows, undefined, consented, onLeftOut)
       const first = await Promise.race([batch.then((outcome) => ({ outcome })), onConsent])
       if ('consented' in first) {
         operations = first.consented

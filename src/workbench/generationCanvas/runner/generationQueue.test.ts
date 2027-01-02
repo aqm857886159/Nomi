@@ -126,7 +126,9 @@ describe('生成队列外化', () => {
           return [fakeResult(node.id)]
         },
       })
-      expect(result.failures.map(f => f.nodeId)).toEqual(kind === 'change' ? [third] : [])
+      expect(result.failures).toEqual([])
+      expect(result.skipped).toEqual(kind === 'change' ? [{ nodeId: third, because: 'changed' }] : [])
+      if (kind === 'change') expect(state().nodes.find(node => node.id === third)).toMatchObject({ status: 'idle', error: undefined })
       expect(calls).toEqual(kind === 'change' ? [] : ['镜头 3'])
       expect(untouched).toContain(first + '.png')
       expect(firstNode()).toBe(untouched)
@@ -210,8 +212,10 @@ describe('生成队列外化', () => {
           return [fakeResult(node.id)]
         },
       })
-      expect(result.failures.map(f => [f.nodeId, f.error.message])).toEqual(when === 'prompt' ? [[shot, 'generation_input_changed']] : [])
+      expect(result.failures).toEqual([])
+      expect(result.skipped).toEqual(when === 'prompt' ? [{ nodeId: shot, because: 'changed' }] : [])
       expect(calls).toEqual(when === 'prompt' ? [] : ['Medium'])
+      if (when === 'prompt') expect(find()).toMatchObject({ status: 'idle', error: undefined })
       expect(initial).toBeCloseTo(16 / 9)
       expect(readNodeAspectRatio(find())).toBeCloseTo(1)
       expect(reports[0]?.effects).toEqual(when === 'prompt' ? ['withheld'] : [])
@@ -248,7 +252,9 @@ describe('生成队列外化', () => {
       },
     })
     expect(sent).toEqual(ids.slice(0, 2))
-    expect(result.failures.map(f => [f.nodeId, f.error.message])).toEqual([[ids[2], 'storyboard_content_conflict']])
+    expect(result.failures).toEqual([])
+    expect(result.skipped).toEqual([{ nodeId: ids[2], because: 'changed' }])
+    expect(state().nodes.find(n => n.id === ids[2])).toMatchObject({ status: 'idle', error: undefined })
     expect(receipt.match(/durationSec: 5/g)).toHaveLength(3)
     // 编辑结果按镜头号说明。这里没有建卡回执，不能把队列里的节点号混成卡片地址。
     expect(receipt.split('\n').filter(line => line.startsWith('shotId='))).toEqual([

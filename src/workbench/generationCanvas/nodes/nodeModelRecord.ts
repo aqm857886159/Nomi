@@ -12,19 +12,16 @@ import {
 import { replacePlannedModel } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import {
-  buildModelControls,
-  controlStoredKeys,
+  declaredNodeModelControls,
+  resetNodeParameters,
   type DynamicModelControl,
   dropdownFallbackChange,
-  isAspectRatioControl,
   isParameterControl,
   nodeSelectedModelAddress,
   readMeta,
 } from './controls/parameterControlModel'
 import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
-import { ASPECT_RATIO_ALIAS_KEY } from '../../../../electron/shared/canvas/videoAspectSeed'
 import { ensureArchetypeNodeMeta } from './controls/archetypeMeta'
 import { resolveArchetypeForOption, resolveRenderedControls } from './nodeModelArchetype'
 
@@ -88,7 +85,8 @@ export function switchNodeModelRecord(
   let next = { ...meta }
   const changed = from.modelKey !== to.modelKey || Boolean(to.vendorKey && from.vendorKey !== to.vendorKey)
   if (changed) {
-    for (const key of staleParameterKeys(meta, planned, kind)) if (!(key in planned)) delete next[key]
+    const previous = [...declaredControls(meta, kind), ...declaredControls(planned, kind)]
+    next = resetNodeParameters(meta, previous, [], planned).params
     // 旧方式留下的空参考列表什么也没说；装着图的是他放的，留着。
     for (const [key, value] of Object.entries(next)) if (Array.isArray(value) && !value.length) delete next[key]
     replacePlannedModel(next, {})
@@ -112,23 +110,12 @@ function catalogOptionOf(meta: Record<string, unknown>, kind: GenerationCanvasNo
  * 只靠前者会把旧种子一类的值发给新模型）。各方式的都算，藏起来的也在。
  * 他点过的画幅不算；新记录自己带着点过的画幅时，旧的画幅键一并让位。
  */
-function staleParameterKeys(meta: Record<string, unknown>, planned: Record<string, unknown>, kind: GenerationCanvasNode['kind']): string[] {
-  const controls = [...declaredControls(meta, kind), ...declaredControls(planned, kind)]
-  const keepAspect = meta[ASPECT_EXPLICIT_META_KEY] === true && planned[ASPECT_EXPLICIT_META_KEY] !== true
-  return keepAspect
-    ? controls.filter((control) => !isAspectRatioControl(control)).flatMap(controlStoredKeys)
-    : [...controls.flatMap(controlStoredKeys), ASPECT_RATIO_ALIAS_KEY]
-}
-
 function declaredControls(meta: Record<string, unknown>, kind: GenerationCanvasNode['kind']): DynamicModelControl[] {
   const isVideoLike = isVideoLikeGenerationNodeKind(kind)
   const option = catalogOptionOf(meta, kind)
   if (!option) return []
   const archetype = resolveArchetypeForOption(option, variantRecordedInMeta(meta, nodeSelectedModelAddress(meta).modelKey))
-  return [
-    ...buildModelControls(option.meta, !isVideoLike, isVideoLike),
-    ...(archetype?.modes.flatMap((mode) => mode.params.map((control) => ({ ...control, binding: 'parameter' as const }))) ?? []),
-  ]
+  return declaredNodeModelControls(option.meta, archetype, isImageLikeGenerationNodeKind(kind), isVideoLike)
 }
 
 /**

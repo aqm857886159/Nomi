@@ -62,6 +62,7 @@ import { readStoryboardCards } from '../creation/storyboard/storyboardCards'
 import { arrangeAgentStoryboardDesign, extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { readAgentPricedOverview, withStoryboardRowCosts } from '../creation/storyboard/exec/storyboardReceiptCosts'
 import { spendModelLine } from './spendCardModelLine'
+import { modelChannelLabel } from '../common/modelChannelLabel'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { editingLayoutNow } from '../preview/editingPanelLayoutSlice'
 import { layoutPatchOf } from '../../../electron/shared/agentCapabilities/layout'
@@ -103,7 +104,7 @@ type SpendConfirmPayload = {
 function legModelLabel(leg: { role: 'vision' | 'transcribe'; vendor: string; modelKey: string }): string {
   const options = leg.role === 'vision' ? peekCatalogModelOptions('text') : peekCatalogModelOptions('audio', 'transcribe')
   const match = options?.find((option) => option.vendor === leg.vendor && option.modelKey === leg.modelKey)
-  return match ? (match.vendorName ? `${match.label} · ${match.vendorName}` : match.label) : spendModelLine(leg.vendor, leg.modelKey)
+  return match ? modelChannelLabel(match) : spendModelLine(leg.vendor, leg.modelKey)
 }
 
 // 方案门（Phase B）：外部 agent 批量落节点前的确认。projectId 由主进程网关带上（可能非当前项目）。

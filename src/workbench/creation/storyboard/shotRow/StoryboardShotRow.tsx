@@ -23,15 +23,15 @@ import { AnchoredPopover } from '../../../../design'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { NO_SCENE_VALUE, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
-import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, shotModelOption } from './shotRowModel'
+import { resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, effectiveStoryboardModelOption } from './shotRowModel'
 import { missingSlotText } from '../shotPresentation'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import { videoVisualExec, type ShotRowExec } from '../exec/storyboardRowStatus'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
+import { useStoryboardModelAvailability } from './useStoryboardModelAvailability'
 import type { Editor } from '@tiptap/react'
 import StoryboardRowShell from './StoryboardRowShell'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
@@ -45,13 +45,13 @@ import { ShotHeadingBar, ShotRefChangedLine, ShotRowMenuItem, ShotTransitionEdit
 import type { PreviousShotTailSource } from './ShotFrameEditorBar'
 import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
-import { bindingsPointingAt, orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { bindingsPointingAt, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
 import { ReferenceRemovalNotice } from '../../../common/ReferenceRemovalNotice'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { removeReferencePicture } from '../../../generationCanvas/nodes/referencePicture'
 import { failedReferenceRef } from '../../../../../electron/shared/referenceFailure'
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
-import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
+import { referenceChipNamesOf, removeAnchorReferencePatch, startUnmodeledShotMention, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
 import type { useShotRowMentions } from './useShotMentionSource'
 import ShotComposerBar from './ShotComposerBar'
@@ -193,27 +193,19 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const compactRow = useStoryboardRowDensity() === 'compact'
 
   // 档案按 (modelKey, modelVendor) 取，模式与画面参与集合走单一主人 resolveShotArchetypeMode（modeForInputs）。
-  const modelOption = findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys)
-  const { variantId } = modelChoiceOnNode(shot, exec?.node)
-  const resolved = resolveShotArchetypeMode(modelOption, { ...shot, variantId })
+  const defaultChoice = useStoryboardDefaultModel(isImageShot ? 'image' : 'video', modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys, shot)
+  const selected = shotModelChoice(shot, exec?.node)
+  const choice = shotModelChoice(shot, exec?.node, defaultChoice)
+  const { variantId } = choice
+  const sendingOption = effectiveStoryboardModelOption(modelOptions ?? NO_MODEL_OPTIONS, choice, orderedVendorKeys)
+  const sending = resolveShotArchetypeMode(sendingOption, { ...shot, ...choice })
+  const modelOption = choice.modelKey ? sendingOption : null
+  const resolved = choice.modelKey ? sending : null
   const resolvedMode = resolved?.mode ?? null
-  // 没选模型的镜头，画面写「发 / 这次不发」、参考写「用不上」，照它真会用的那个模型（与行状态同一个判定口）。
-  const defaultOption = useStoryboardDefaultModel(isImageShot ? 'image' : 'video', modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys)
-  const sendingOption = shotModelOption(modelOptions ?? NO_MODEL_OPTIONS, shot, exec?.node, defaultOption)
-  const sending = resolved ?? (shot.modelKey ? null
-    : resolveShotArchetypeMode(sendingOption, { ...shot, ...shotModelChoice(shot, exec?.node) }))
   const resolvedImageModels = React.useMemo(
     () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
     [props.imageModelOptions, modelOptions],
   )
-  const defaultImageOption = useStoryboardDefaultModel('image', resolvedImageModels, orderedVendorKeys)
-    ?? resolvedImageModels[0]
-    ?? null
-  const effectiveImageDefault = props.keyframeDefaultModel?.modelKey
-    ? props.keyframeDefaultModel
-    : defaultImageOption
-      ? { modelKey: defaultImageOption.modelKey ?? defaultImageOption.value, modelVendor: defaultImageOption.vendor }
-      : props.keyframeDefaultModel
   const visualExec = exec ? videoVisualExec(shot, exec) : undefined
   const frameEditing = useShotFrameEditing({
     shot,
@@ -240,7 +232,6 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       ? t('storyboardEditor.anchorPolicy.rowIgnored', { names, mode, other: ignoredSwitch.modeLabel })
       : t('storyboardEditor.anchorPolicy.rowIgnoredNoAlt', { names, mode })
   }
-  const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
   const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.displayUrl && exec?.status !== 'generating' }
   const referenceNotice = useReferenceNotice()
   /** 删一张参考（绑定和字里的 @）：参考栏的 × 和「去掉这张」同一个。 */
@@ -256,27 +247,21 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const lostBindings = lostRef ? bindingsPointingAt(shot.referenceBindings, lostRef) : []
   const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode, sendingOption, variantId)
 
-  // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
-  const startMention = () => {
-    const editor = editorRef.current
-    if (!editor || editor.isDestroyed || !editor.isEditable || editor.view.composing) return null
-    const { doc, selection } = editor.state
-    const prompt = promptSource.getSnapshot()
-    const at = selection.to <= 1 && !editor.view.hasFocus() ? doc.content.size - 1 : selection.to
-    return (item: MentionSuggestionItem) => {
-      if (editorRef.current !== editor || editor.isDestroyed || !editor.isEditable || editor.view.composing
-        || doc !== editor.state.doc || !selection.eq(editor.state.selection) || promptSource.getSnapshot() !== prompt) return
-      const latest = onUpdate(() => ({}))
-      if (!latest || stableShotId(latest) !== stableShotId(shot) || latest.prompt !== prompt) return
-      const position = orderedReferenceUrls(latest.referenceBindings).indexOf(item.url)
-      // 此入口只在无档案时显示。不能替新图编造槽位或编号。
-      if (position < 0) {
-        referenceNotice.show(unusedReferenceText(item.label || t('storyboardEditor.unnamed')))
-        return
-      }
-      editor.chain().setTextSelection(at).insertAssetMention(item.url, position + 1, item.kind).run()
-    }
+  // 只去掉这一镜上的这一张，参考卡本身留着。
+  const removeUnusedReference = (anchorId: string): void => {
+    editReferences((latest) => removeAnchorReferencePatch(latest, anchorId))
   }
+
+  // 加号只记住原插入点。切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。
+  const startMention = () => startUnmodeledShotMention({
+    editorRef,
+    promptSource,
+    shot,
+    onUpdate,
+    referenceNotice,
+    unusedReferenceText,
+    unnamedLabel: t('storyboardEditor.unnamed'),
+  })
 
 
   /**
@@ -292,10 +277,11 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = visualExec?.status === 'missing-required'
+  const model = useStoryboardModelAvailability(choice, modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys)
   const generating = props.actionBusy || exec?.status === 'generating'
   // 「这一行现在能不能开生成」只在这里算：按钮和快捷键都读它，按钮没有 / 灰着时快捷键也开不出来。
   const offeredGenerate = statusTag ? undefined : onGenerate
-  const keyboardGenerate = missingRequired || generating ? undefined : offeredGenerate
+  const keyboardGenerate = missingRequired || model.blocked || generating ? undefined : offeredGenerate
   const grip = (
     <div className="flex flex-col items-center gap-1">
       {/* 拖动把手。它和下面那颗「⋯」曾经**共用同一个 aria-label**（都叫「镜头操作」），
@@ -425,10 +411,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const prompt = (
     <div className="flex min-h-full min-w-0 flex-1 flex-col gap-1.5" data-storyboard-prompt-block="true">
       {exec?.node ? <StoryboardOverrideBadge node={exec.node} shot={shot} modelOptions={modelOptions} onResolve={(field, action) => resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
-      {exec?.ignoredAnchors?.length ? (
-        <span className="text-micro text-nomi-ink-40" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
-          {sending && ignoredNames ? unusedReferenceText(ignoredNames) : null}
-        </span>
+      {sending && exec?.ignoredAnchors?.length ? (
+        <div className="flex flex-col gap-1" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
+          {exec.ignoredAnchors.map(anchor => <ReferenceRemovalNotice key={anchor.anchorId} message={unusedReferenceText(anchor.name)} onRemove={() => removeUnusedReference(anchor.anchorId)} />)}
+        </div>
       ) : null}
       <ShotSentAspectNote said={aspect} sent={sentAspect} />
 
@@ -486,7 +472,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             exec={exec}
             frameState={exec?.frameStates?.[activeFrame.id]}
             imageModelOptions={resolvedImageModels}
-            defaultImageModel={effectiveImageDefault}
+            defaultImageModel={props.keyframeDefaultModel}
             frameMentionInput={props.frameMentionInput}
             referenceByUrl={referenceByUrl}
             framePromptSource={
@@ -605,6 +591,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               variantId={variantId}
               effectiveModeId={sending?.mode.id}
               effectiveOption={sendingOption}
+              effectiveChoice={choice}
+              followsDefault={!selected.modelKey && !selected.requiresModelSelection}
               modelOptions={modelOptions}
               aspect={aspect}
               onChangeAspect={onChangeAspect}
@@ -613,8 +601,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               generating={generating}
               queued={Boolean(exec?.queued)}
               queuedNodeId={exec?.queuedNodeId}
-              generateDisabled={missingRequired}
-              generateDisabledReason={missingRequired ? missingSlotText(visualExec.missingSlots[0]?.label) : undefined}
+              generateDisabled={missingRequired || model.blocked}
+              generateDisabledReason={model.blockedReason ?? (missingRequired ? missingSlotText(visualExec.missingSlots[0]?.label) : undefined)}
+              disabledByModel={model.blocked}
+              notConnected={offeredGenerate ? model.notConnected : undefined}
               statusTag={statusTag}
               changePair={frameDisplay.canChangePair ? {
                 picking: pickingPair !== null,

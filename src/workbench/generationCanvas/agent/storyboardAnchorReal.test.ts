@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { buildAgentModelEntries } from './availableModels'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
@@ -54,14 +56,16 @@ describe('real character reference at the shared storyboard write boundary', () 
     input.shots[0].modelVendor = 'another-vendor'
     expect(() => normalizeStoryboardAnchorDefaults(input, entries)).toThrow()
   })
-  it('preserves no-image models: nothing is bound, nothing is sent, nothing to warn about', async () => {
+  // 收不了图的型号（D 规则：方案照收）：参考摆在这一镜上、点得出名，但一张也不发。
+  it('no-image models: the reference stays on the row, is named as unused, and is never sent', async () => {
     const input = fixture()
     input.shots = [{ ...input.shots[0], shotKind: 'image', durationSec: 0, modelKey: 'imagen-4', modelVendor: 'google', modeId: 't2i' }]
     const plan = await write(input)
-    expect(plan.shots[0].modeId).toBe('t2i')
-    expect(plan.shots[0].referenceBindings).toBeUndefined()
-    // 文生图模型：没有槽可放，行上就什么都没有——没有东西被发出去，也就没有东西可「被忽略」。
-    expect(validateAnchorModelFit(plan)).toEqual([])
+    const [shot] = plan.shots
+    expect(shot.modeId).toBe('t2i')
+    expect(shot.referenceBindings?.image_ref).toEqual([{ url: anchor.referenceUrl, name: anchor.name, anchorId: anchor.id }])
+    expect(Object.values(shotReferenceMetaPatch(autoReferencedMode(shot)!, shot.referenceBindings)).flat()).not.toContain(anchor.referenceUrl)
+    expect(validateAnchorModelFit(plan).flatMap(issue => issue.ignoredAnchors.map(ignored => ignored.name))).toEqual([anchor.name])
   })
   it('does not replace text anchors, unreferenced images, or a keyframe chain', async () => {
     for (const variant of ['text', 'unreferenced', 'keyframe'] as const) {
@@ -103,7 +107,7 @@ describe('real character reference at the shared storyboard write boundary', () 
     unbound.shots.forEach(shot => { shot.referenceBindings = undefined })
     expect(deriveStoryboardRowRuntimes({ ...input, plan: unbound })[0].exec.status).toBe('ready')
   })
-  it('retains the existing project storyboard default identity when model is omitted', () => {
+  it('没点名型号：参考照推荐的那个模型放好，型号、哪一家、档位、清晰度一个都不写进行里', () => {
     const input = fixture()
     input.shots.forEach(shot => { shot.modelKey = undefined; shot.modelVendor = undefined; shot.modeId = undefined })
     const entries = buildAgentModelEntries([
@@ -111,7 +115,17 @@ describe('real character reference at the shared storyboard write boundary', () 
       { value: 'seedance-2', vendor: 'apimart', label: 'Seedance 2', kind: 'video' },
     ])
     expect(entries).toHaveLength(2)
-    expect(normalizeStoryboardAnchorDefaults(input, entries).shots.every(shot => shot.modelKey === 'seedance-2')).toBe(true)
+    resetCatalogStoreForTests()
+    try {
+      publishRecommendationRows(recommendationRowsForOptions(entries.map(entry => ({ value: entry.modelId, vendor: entry.vendor ?? undefined, label: entry.label, kind: entry.kind }))))
+      const before = structuredClone(input.shots)
+      for (const [index, shot] of normalizeStoryboardAnchorDefaults(input, entries).shots.entries()) {
+        const { referenceBindings, ...rest } = shot
+        expect(Object.values(referenceBindings ?? {}).flat()).toEqual([{ url: anchor.referenceUrl, name: anchor.name, anchorId: anchor.id }])
+        // 推荐写进行里就成了「他选过」：推荐再变也不会重新问他。
+        expect(rest).toEqual(before[index])
+      }
+    } finally { resetCatalogStoreForTests() }
   })
   it('binds a real single-frame-only catalog mode and refuses an unfilled required tail', () => {
     const input = fixture()

@@ -1,5 +1,7 @@
-import type { PlanAnchor } from '../../../generationCanvas/agent/storyboardPlan'
+import { stableShotId, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
+import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
+import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import {
   collectUngeneratedReferenceAncestors, hasSelectableCanvasScope, hasUsableResult, noRunSinceAsk, runAtAsk, scopeFactsOf, storyboardAnchorScopeItem,
   type RunAtAsk, type ScopeBusyReading,
@@ -7,9 +9,13 @@ import {
 import { priceCandidateOf } from '../../../generationCanvas/spend/useNodePricePreview'
 import { nodeNamesInOrder } from '../../../generation/list/nodeFallbackName'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
+import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
+import i18n from '../../../../i18n'
+import { findShotFrameNode } from './storyboardNodeBinding'
 import {
   afterReferenceWave, anchorNodeFor, anchorRowId, canvasState, existingRowBindings, includedGeneratedFrameIds, includedOpeningFrame,
-  shotRowId, switchedOffKeyframeEdges, withLinkedDrawn, type RowDraft, type StoryboardRowDraftContext,
+  sameApprovedDrafts, shotFrameArgs, shotFrameDraft, shotRowId, switchedOffKeyframeEdges, withLinkedDrawn,
+  type RowDraft, type StoryboardRowDraftContext,
 } from './storyboardRowDrafts'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 
@@ -123,4 +129,105 @@ export function linkedStillFree({ linked, drafts }: Pick<StoryboardBatchSelectio
   const now = new Map(canvasState().nodes.map(node => [node.id, node]))
   return linked.filter(card => !hasUsableResult(now.get(card.id)) && storyboardNodeRunUnclaimed(now.get(card.id), runAtAsk(card)))
     .map(card => ({ nodeId: card.id, draft: drafts.get(linkedRowId(card.id))?.[0] }))
+}
+
+function comparableJson(value: unknown): string {
+  return stableProjectAgentJson(JSON.parse(JSON.stringify(value ?? null)))
+}
+
+function canvasNodeEditSnapshot(node: GenerationCanvasNode | null | undefined) {
+  if (!node) return null
+  return { id: node.id, kind: node.kind, prompt: node.prompt ?? '', references: node.references ?? null, meta: node.meta ?? {} }
+}
+
+/** 这一镜在画布上所有会被用户直接改动的绑定节点与入边指纹（用于区分用户改卡与外部默认/价目变动）。 */
+export function shotCanvasFingerprint(ctx: StoryboardRowDraftContext, shot: PlanShot): string {
+  const bound = existingRowBindings(ctx, shot)
+  const { edges } = canvasState()
+  const ids = new Set([bound.shotNode?.id, ...Object.values(bound.frameNodes).map(node => node.id)].filter((id): id is string => Boolean(id)))
+  const incoming = edges
+    .filter(edge => ids.has(edge.target))
+    .map(({ id, source, target, mode, targetParamKey, order }) => ({ id, source, target, mode, targetParamKey, order }))
+    .sort((a, b) => a.id.localeCompare(b.id))
+  return comparableJson({
+    shotNode: canvasNodeEditSnapshot(bound.shotNode),
+    frameNodes: Object.fromEntries(Object.entries(bound.frameNodes).sort(([a], [b]) => a.localeCompare(b)).map(([frameId, node]) => [frameId, canvasNodeEditSnapshot(node)])),
+    incoming,
+  })
+}
+
+export function snapshotBatchCanvas(ctx: StoryboardRowDraftContext, rows: readonly Pick<StoryboardRowRuntime, 'shot'>[]): Map<string, string> {
+  return new Map(rows.map(row => [stableShotId(row.shot), shotCanvasFingerprint(ctx, row.shot)] as const))
+}
+
+/** 点头后、发出前，用户是否亲自改过这一镜（方案行或画布绑定卡/入边）；仅外部默认模型/报价变化返回 false。 */
+export function shotEditedByUser(
+  ctx: StoryboardRowDraftContext,
+  approvedCanvas: ReadonlyMap<string, string>,
+  expectedPlan: StoryboardPlan,
+  canvasBeforeRefresh: ReadonlyMap<string, string>,
+  shot: PlanShot,
+): boolean {
+  const shotId = stableShotId(shot)
+  const expectedShot = expectedPlan.shots.find(candidate => stableShotId(candidate) === shotId)
+  const planTouched = !expectedShot
+    || comparableJson({ aspectRatio: expectedPlan.aspectRatio, shot: expectedShot }) !== comparableJson({ aspectRatio: ctx.plan.aspectRatio, shot })
+  const canvasTouched = approvedCanvas.has(shotId) && canvasBeforeRefresh.get(shotId) !== approvedCanvas.get(shotId)
+  return planTouched || canvasTouched
+}
+
+/** 「先出首帧」批量中，被用户动过的一镜首帧草稿是否仍与点头那份完全一致。 */
+export async function firstFrameMatchesApproved(
+  ctx: StoryboardRowDraftContext,
+  row: StoryboardRowRuntime,
+  approvedDrafts: readonly RowDraft[],
+  landedCards: ReadonlyArray<readonly [draft: RowDraft, node: GenerationCanvasNode]>,
+  readEntries: Parameters<typeof shotFrameDraft>[4],
+): Promise<boolean> {
+  const opening = includedOpeningFrame(row)
+  const existingOpening = opening ? findShotFrameNode(canvasState().nodes, ctx.designId, row.shot, opening.id) : null
+  const frameDraft = opening && !hasUsableResult(existingOpening)
+    ? await shotFrameArgs(ctx, row.shot, opening.id).then(args => shotFrameDraft(ctx, row.shot, opening.id, args, readEntries)).catch(() => null)
+    : null
+  return Boolean(frameDraft && sameApprovedDrafts(approvedDrafts, [frameDraft], landedCards))
+}
+
+/** 从画布节点 id 找回仍在当前方案里的被改过镜头（已删的镜不归「改过」，不误报）。 */
+export function editedShotsForNodes(
+  designId: string,
+  plan: StoryboardPlan | undefined,
+  keptRows: readonly Pick<StoryboardRowRuntime, 'shot'>[],
+  nodeIds: readonly string[],
+): PlanShot[] {
+  if (!plan || !nodeIds.length) return []
+  const byId = new Map(canvasState().nodes.map(node => [node.id, node]))
+  const hitShotIds = new Set(nodeIds.flatMap(id => {
+    const meta = byId.get(id)?.meta
+    return meta?.storyboardDesignId === designId && typeof meta.shotId === 'string' ? [meta.shotId] : []
+  }))
+  return keptRows.flatMap(row => {
+    const shotId = stableShotId(row.shot)
+    if (!hitShotIds.has(shotId)) return []
+    const current = plan.shots.find(candidate => stableShotId(candidate) === shotId)
+    return current ? [current] : []
+  })
+}
+
+/** 点头后被他改过而离开本批的镜头：回传给助手 leftOut，并在助手发起时给一句双语提示。 */
+export function reportEditedLeftBatch(
+  designId: string,
+  editedLeftBatch: readonly PlanShot[],
+  initiator: 'user' | 'agent',
+  onLeftOut?: (shotIds: readonly string[]) => void,
+): void {
+  if (!editedLeftBatch.length) return
+  onLeftOut?.(editedLeftBatch.map(stableShotId))
+  if (initiator !== 'agent') return
+  const sep = i18n.language?.startsWith('zh') ? '、' : ', '
+  const shots = editedLeftBatch.map(shot => String(shot.index)).join(sep)
+  reportCanvasFeedback(
+    i18n.t('storyboardEditor.batch.editedLeftBatch', { shots, count: editedLeftBatch.length }),
+    'info',
+    { projectId: useGenerationCanvasStore.getState().projectId ?? '', identity: `storyboard-batch:edited-left:${designId}:${editedLeftBatch.map(stableShotId).join(',')}`, reason: 'shot-edited-left-batch' },
+  )
 }

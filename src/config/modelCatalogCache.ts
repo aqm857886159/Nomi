@@ -1,8 +1,8 @@
 import {
-  annotateCatalogModelContextWindows, getWorkbenchAgentModelSnapshot, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
+  getWorkbenchAgentModelSnapshot, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
   listWorkbenchModelCatalogMappings, listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors,
   type BillingModelKind, type ModelCatalogHealthDto, type ModelCatalogModelDto,
-  type ModelCatalogSnapshotDto, type ModelCatalogVendorDto, type ProfileKind,
+  type ModelCatalogVendorDto, type ProfileKind,
 } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
 import { toCatalogModelOptions, vendorNameMapFrom } from './modelOptionMappers'
@@ -14,24 +14,15 @@ import { rowServesMode } from '../../electron/shared/modelPublication'
 import type { AgentModelEntry } from '../../electron/shared/agentCapabilities/availableModels'
 import { toNonEmptyReadonlyArray, type NonEmptyReadonlyArray, type RemoteState } from '../../electron/shared/contracts/remoteState'
 import { getDesktopBridge } from '../desktop/bridge'
+import { translateModelDisplayText } from '../i18n/modelDisplayText'
+import type { GenerationRecommendationSnapshot } from '../../electron/shared/contracts/generationRecommendationContract'
+import { ALL_CATALOG_KINDS, emptySnapshot, normalizeSnapshotPayload, type RendererCatalogSnapshot } from './modelCatalogSnapshot'
+export type { RendererCatalogSnapshot } from './modelCatalogSnapshot'
 
 /** @internal 只给测试用 */
 export const MODEL_REFRESH_EVENT = 'nomi-models-refresh'
 export type ModelQueryMode = ProfileKind | 'any-published'
 type RefreshDetail = 'openai' | 'anthropic' | 'all' | undefined
-
-export type RendererCatalogSnapshot = Readonly<{
-  revision: number
-  vendors: readonly ModelCatalogVendorDto[]
-  models: readonly ModelCatalogModelDto[]
-  mappings: readonly unknown[] | undefined
-  health: ModelCatalogHealthDto | null
-  fullModelsLoaded: boolean
-  vendorsLoaded: boolean
-  loadedKinds: ReadonlySet<BillingModelKind>
-  mappingsResolved: boolean
-  seededOptions?: ReadonlyMap<string, readonly ModelOption[]>
-}>
 
 export type CatalogStoreState = RemoteState<RendererCatalogSnapshot, Error>
 
@@ -49,22 +40,7 @@ export type ProjectedModelOptionsState = Readonly<{
 type ChannelMappingsSnapshot = Readonly<{ loaded: boolean; list: readonly unknown[] | undefined }>
 const NOT_LOADED_MAPPINGS: ChannelMappingsSnapshot = Object.freeze({ loaded: false, list: undefined })
 const EMPTY_OPTIONS: ModelOption[] = Object.freeze([]) as unknown as ModelOption[]
-const ALL_CATALOG_KINDS: ReadonlySet<BillingModelKind> = new Set(['text', 'image', 'video', 'audio', 'model3d'])
 const RESIDENT_CATALOG_KINDS: readonly NodeKind[] = ['image', 'video', 'audio', 'model3d', 'text']
-
-function emptySnapshot(revision: number): RendererCatalogSnapshot {
-  return Object.freeze({
-    revision,
-    vendors: Object.freeze([]),
-    models: Object.freeze([]),
-    mappings: undefined,
-    health: null,
-    fullModelsLoaded: false,
-    vendorsLoaded: false,
-    loadedKinds: new Set<BillingModelKind>(),
-    mappingsResolved: false,
-  })
-}
 
 const store = {
   state: { status: 'uninitialized' } as CatalogStoreState,
@@ -122,6 +98,11 @@ export function getCatalogStoreState(): CatalogStoreState {
 
 export function getCatalogStoreGeneration(): number {
   return store.generation
+}
+
+/** Only the live host snapshot may fill a new draft. A stale list cannot recommend a model. */
+export function peekGenerationRecommendations(): GenerationRecommendationSnapshot | null {
+  return currentLiveSnapshot()?.generationRecommendations ?? null
 }
 
 function defaultPublishedMode(kind?: NodeKind): ProfileKind {
@@ -251,6 +232,8 @@ function mergePartialIntoSnapshot(
     || patch.models !== undefined
     || patch.mappings !== undefined
     || patch.health !== undefined
+    || patch.generationRecommendations !== undefined
+    || patch.connectionPreview !== undefined
     || patch.fullModelsLoaded !== undefined
     || patch.vendorsLoaded !== undefined
     || patch.loadedKinds !== undefined
@@ -265,6 +248,8 @@ function mergePartialIntoSnapshot(
     models,
     mappings: patch.mappings !== undefined ? patch.mappings : base.mappings,
     health: patch.health !== undefined ? patch.health : base.health,
+    generationRecommendations: patch.generationRecommendations === undefined ? base.generationRecommendations : patch.generationRecommendations,
+    connectionPreview: patch.connectionPreview === undefined ? base.connectionPreview : patch.connectionPreview,
     fullModelsLoaded: patch.fullModelsLoaded ?? base.fullModelsLoaded,
     vendorsLoaded: patch.vendorsLoaded ?? base.vendorsLoaded,
     loadedKinds,
@@ -282,24 +267,6 @@ function mergePartialIntoSnapshot(
         ? patch.mergeBucket.kind
         : null
   return commitReadySnapshot(next, invalidatedScope)
-}
-
-function normalizeSnapshotPayload(raw: unknown): RendererCatalogSnapshot | null {
-  if (!raw || typeof raw !== 'object') return null
-  const candidate = raw as Partial<ModelCatalogSnapshotDto>
-  if (typeof candidate.revision !== 'number' || !Number.isFinite(candidate.revision)) return null
-  if (!Array.isArray(candidate.vendors) || !Array.isArray(candidate.models)) return null
-  return Object.freeze({
-    revision: candidate.revision,
-    vendors: Object.freeze([...candidate.vendors]),
-    models: Object.freeze(annotateCatalogModelContextWindows(candidate.models)),
-    mappings: Array.isArray(candidate.mappings) ? Object.freeze([...candidate.mappings]) : undefined,
-    health: candidate.health ?? null,
-    fullModelsLoaded: true,
-    vendorsLoaded: true,
-    loadedKinds: ALL_CATALOG_KINDS,
-    mappingsResolved: true,
-  })
 }
 
 /** 只在助手读模型时同步主进程版本。同一轮共享请求，目录更新之前的应答不能覆盖新结果。 */
@@ -378,10 +345,11 @@ export function keepUsableModelRows<T extends { availability?: { usable: boolean
   return rows.filter((row) => row.availability?.usable === true)
 }
 
+/** 给人看的供应商名，按当前语言写。 */
 export function peekVendorDisplayName(vendorKey: string): string | undefined {
   const snap = activeSnapshot()
-  if (!snap) return undefined
-  return vendorNameMapFrom(snap.vendors).get(vendorKey.trim().toLowerCase())
+  const name = snap && vendorNameMapFrom(snap.vendors).get(vendorKey.trim().toLowerCase())
+  return name ? translateModelDisplayText(name) : undefined
 }
 
 /** 已选的模型只认原来的供应商和型号。删了这一家，调用方才会继续查原名。 */
@@ -415,6 +383,11 @@ function hasNativeSnapshotBridge(): boolean {
   return typeof getDesktopBridge()?.modelCatalog?.snapshot === 'function'
 }
 
+/** 读到一半目录又变了（他换了型号、接了新家）：等新的那份到，别交回一个空的——拿到空的调用方会当成「这个型号不在目录里」。 */
+function supersededSnapshot(): Promise<RendererCatalogSnapshot | null> | RendererCatalogSnapshot {
+  return currentLiveSnapshot() ?? hydrateModelCatalog()
+}
+
 export async function hydrateModelCatalog(
   options: { force?: boolean } = {},
 ): Promise<RendererCatalogSnapshot | null> {
@@ -437,7 +410,7 @@ export async function hydrateModelCatalog(
     try {
       if (hasNativeSnapshotBridge()) {
         const dto = await getWorkbenchModelCatalogSnapshot()
-        if (generation !== store.generation) return currentLiveSnapshot()
+        if (generation !== store.generation) return supersededSnapshot()
         if (dto) {
           if (dto.revision < store.lastAppliedMainRevision) return currentLiveSnapshot()
           store.lastAppliedMainRevision = Math.max(store.lastAppliedMainRevision, dto.revision)
@@ -461,7 +434,7 @@ export async function hydrateModelCatalog(
           return currentLiveSnapshot()?.health ?? null
         }),
       ])
-      if (generation !== store.generation) return currentLiveSnapshot()
+      if (generation !== store.generation) return supersededSnapshot()
 
       store.bucketErrors.clear()
       store.healthError = healthFailure
@@ -471,13 +444,15 @@ export async function hydrateModelCatalog(
         models: Object.freeze(Array.isArray(models) ? models : []),
         mappings: mappingsResult,
         health,
+        generationRecommendations: null,
+        connectionPreview: null,
         fullModelsLoaded: true,
         vendorsLoaded: true,
         loadedKinds: ALL_CATALOG_KINDS,
         mappingsResolved: true,
       })
     } catch (caught: unknown) {
-      if (generation !== store.generation) return currentLiveSnapshot()
+      if (generation !== store.generation) return supersededSnapshot()
       const error = normalizeCatalogLoadError(caught)
       store.state = store.lastGoodSnapshot
         ? { status: 'failed', error, stale: store.lastGoodSnapshot }
@@ -715,6 +690,11 @@ export function seedModelCatalogForTests(
     seededOptions,
     ...(rows ? { models: Object.freeze([...rows]) } : {}),
   })
+}
+
+/** 只种推荐快照：离线面手里没有渠道 mapping，不能顺带把它记成「读到了、是空的」。 @internal 离线面与测试用 */
+export function seedGenerationRecommendationsForTests(generationRecommendations: GenerationRecommendationSnapshot): void {
+  mergePartialIntoSnapshot({ revision: Math.max(store.lastAppliedMainRevision, 1), generationRecommendations })
 }
 
 export function peekCatalogModelOptions(

@@ -12,13 +12,24 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+const ipc = vi.hoisted(() => {
+  const handlers = new Map<string, (event: unknown, payload?: unknown) => unknown>();
+  const mainFrame = { routingId: 1, url: "file:///app/index.html" };
+  const sender = { id: 1, mainFrame, getURL: () => mainFrame.url, isDestroyed: () => false };
+  const window = { id: 1, webContents: sender, isDestroyed: () => false };
+  const call = async (channel: string, payload?: unknown) => handlers.get(channel)!({ sender, senderFrame: mainFrame }, payload);
+  return { handlers, window, call };
+});
+
 vi.mock("electron", async (original) => ({
   ...await original<typeof import("electron")>(),
+  ipcMain: { handle: (channel: string, handler: (event: unknown, payload?: unknown) => unknown) => ipc.handlers.set(channel, handler) },
+  BrowserWindow: { fromWebContents: () => ipc.window },
   safeStorage: { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() },
 }));
 
 // 渲染层读目录走桌面桥；这里接到同一份真目录上，往上的清单投影、默认模型、缓存全走真的。
-const catalogRows = vi.hoisted(() => ({ models: [] as Array<{ kind: string }>, vendors: [] as unknown[] }));
+const catalogRows = vi.hoisted(() => ({ models: [] as ReturnType<typeof listModelCatalogModels>, vendors: [] as ReturnType<typeof listModelCatalogVendors> }));
 vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/workbench/api/modelCatalogApi")>()),
   listWorkbenchModelCatalogModels: async ({ kind }: { kind?: string } = {}) => catalogRows.models.filter((model) => !kind || model.kind === kind),
@@ -47,7 +58,12 @@ vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPrefere
 
 import { buildWorld } from "../../tests/world";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
-import { listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { getModelCatalogSnapshot, listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors, readCatalog, setGenerationRecommendationHealth } from "../catalog/catalogStore";
+import { buildGenerationRecommendations } from "../catalog/generationRecommendationPolicy";
+import { readGenerationRecommendationInputs } from "../catalog/generationRecommendations";
+import { setMainWindow } from "../appWindowRegistry";
+import { registerGenerationModelDefaultsIpc } from "../settings/generationModelDefaultsIpc";
+import type { GenerationModelDefaults } from "../shared/contracts/generationModelDefaultsContract";
 import { selectTaskMapping, type ProfileKind } from "../catalog/types";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
@@ -89,7 +105,8 @@ import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyb
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
 import { composerEntryIndex, storyboardComposerControls, storyboardComposerMeta, storyboardParameterEdit } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
-import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { resolveShotArchetypeMode } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { shownModelOption } from "../../tests/parity/shownModelOption.testkit";
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
 import { applyHumanModeChoice } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
@@ -108,6 +125,41 @@ const catalogModels = listModelCatalogModels();
 const catalogMappings = listModelCatalogMappings({ vendorKey: VENDOR });
 catalogRows.models = catalogModels;
 catalogRows.vendors = listModelCatalogVendors();
+
+// These quote scenarios represent an existing user who set the two model defaults.
+// Keep the setting on the main-process side, where the live recommendation snapshot is issued.
+const DEFAULTS: GenerationModelDefaults = { schemaVersion: 2, byKind: {
+  image: { vendorKey: VENDOR, modelKey: "gpt-image-2" },
+  video: { vendorKey: VENDOR, modelKey: "doubao-seedance-2.0" },
+} };
+let hostSnapshot = getModelCatalogSnapshot();
+function refreshHostSnapshot() {
+  hostSnapshot = getModelCatalogSnapshot();
+  notifyModelOptionsRefresh();
+}
+const setDefaults = async (defaults: GenerationModelDefaults = DEFAULTS) => {
+  await ipc.call("nomi:settings:generation-model-defaults-set", defaults);
+  resetGenerationModelDefaultsForTest();
+  refreshHostSnapshot();
+};
+
+function catalogSnapshot() {
+  if (catalogRows.models === catalogModels) return hostSnapshot;
+  // Existing temporary catalog cases change the bridge's projected catalog rows. Feed those same
+  // rows to the main recommendation policy so both halves of the snapshot describe one catalog.
+  return { ...hostSnapshot, models: catalogRows.models, vendors: catalogRows.vendors, generationRecommendations: buildGenerationRecommendations({
+    rows: catalogRows.models.filter(model => model.enabled), mappings: readCatalog().mappings, ...readGenerationRecommendationInputs(),
+  }) };
+}
+
+function connectDesktop(withPrice = false) {
+  vi.stubGlobal("window", { nomiDesktop: {
+    modelCatalog: { snapshot: async () => catalogSnapshot() },
+    settings: { generationModelDefaults: { get: () => ipc.call("nomi:settings:generation-model-defaults-get") } },
+    ...(withPrice ? { onboarding: { vendorPricePreview: async (payload: VendorPriceRequest) => quoteFinalRequest(payload, readCatalog()) } } : {}),
+  }, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, addEventListener: () => undefined,
+    removeEventListener: () => undefined, dispatchEvent: () => true });
+}
 
 type Row = { modelKey: string; kind: "video" | "image"; archetype: ModelArchetype };
 const rows: Row[] = catalogModels
@@ -345,7 +397,7 @@ const SCENARIOS: Scenario[] = [
     card: ["GPT Image 2 · 自动 · 1K", "Seedance 2.0 Fast · 9:16 · 720p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · omni · 720p · 9:16 · 5 秒 · 1 张图"] },
   { name: "默认模型只收文字：提到的参考卡不列、不出，一分钱不白花",
-    before: async () => { resetGenerationModelDefaultsForTest({ loaded: true, defaults: { image: { vendorKey: VENDOR, modelKey: "z-image-turbo" } } }); },
+    before: () => setDefaults({ ...DEFAULTS, byKind: { ...DEFAULTS.byKind, image: { vendorKey: VENDOR, modelKey: "z-image-turbo" } } }),
     plan: planOf([seedanceShot({ shotKind: "image", durationSec: 0, prompt: "阿泽走进街口", ...UNPICKED })], { anchors: [HERO] }),
     card: ["Z-Image Turbo · 9:16 · 1K"],
     sends: ["z-image-turbo · t2i · 1K · 9:16"] },
@@ -369,7 +421,7 @@ function withWords(node: GenerationCanvasNode, graph: Pick<ReturnType<typeof can
   return { vendorKey: vendor, request } as VendorPriceRequest;
 }
 
-type TripleCell = { variantId?: string; params: Record<string, string | number | boolean>; pictures: Picture[] };
+type TripleCell = { variantId?: string; params: Record<string, string | number | boolean>; pictures: Picture[]; duplicateRef?: boolean };
 type Triple = { shown: Shown; quoted: VendorPriceRequest | null | undefined; sent: VendorPriceRequest };
 const SLOT_ROLE: Record<string, Role> = { first_frame: "首帧", last_frame: "尾帧", image_ref: "参考" };
 const modelOptionOf = async (row: Row) => (await preloadModelOptions(row.kind, "any-published")).find((option) => option.vendor === VENDOR && (option.modelKey ?? option.value) === row.modelKey)!;
@@ -377,18 +429,19 @@ const modelOptionOf = async (row: Row) => (await preloadModelOptions(row.kind, "
 const requiredClips = (mode: ArchetypeMode) => Object.fromEntries(Object.entries(requiredBindings(mode) ?? {}).filter(([kind]) => !(kind in SLOT_ROLE)));
 
 /** 分镜行：底栏亮着的参数，加上画面格和参考格里标着会发的那几张。 */
-async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, params: { duration, ...params }, pictures }: TripleCell): Promise<Triple> {
+async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, params: { duration, ...params }, pictures, duplicateRef }: TripleCell): Promise<Triple> {
   const frames = pictures.filter(({ role }) => role !== "参考");
   const refs = pictures.filter(({ role }) => role === "参考");
+  const attachedRefs = duplicateRef && refs.length ? [...refs, refs[0]!] : refs;
   const shot: PlanShot = {
     index: 1, shotId: "shot-1", shotKind: row.kind, prompt: wordsNaming(spokenOrder(pictures)), durationSec: row.kind === "video" ? Number(duration ?? 5) : 0, anchorIds: [],
     modelKey: row.modelKey, modelVendor: VENDOR, modeId: mode.id, ...(variantId ? { variantId } : {}), params,
     ...(frames.length ? { frames: frames.map(({ name, role }) => ({ id: name, role: role === "尾帧" ? "last" as const : "first" as const, source: { kind: "asset" as const, binding: { url: original(name) } } })) } : {}),
-    referenceBindings: { ...requiredClips(mode), ...(refs.length ? { image_ref: refs.map(({ name }) => ({ url: original(name) })) } : {}) },
+    referenceBindings: { ...requiredClips(mode), ...(attachedRefs.length ? { image_ref: attachedRefs.map(({ name }) => ({ url: original(name) })) } : {}) },
   };
   const plan = planOf([shot]);
   const [runtime] = await rowsOf(plan);
-  const option = shotModelOption(await preloadModelOptions(row.kind, "any-published"), runtime.shot, null, null);
+  const option = shownModelOption(await preloadModelOptions(row.kind, "any-published"), runtime.shot, null, null);
   const meta = storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: VENDOR, modeId: runtime.mode?.id, variantId,
     params: { ...params, ...(row.kind === "video" ? { duration: shot.durationSec } : {}) } }, composerEntryIndex(option));
   const ignored = new Set(runtime.exec.ignoredAnchors.map((anchor) => anchor.anchorId));
@@ -413,7 +466,7 @@ async function shownOnCard(row: Row, node: GenerationCanvasNode, graph: Pick<Ret
 }
 
 /** 画布卡：图从画布上别的卡连过来，那些卡都带着自己的压小图。 */
-async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, pictures }: TripleCell): Promise<Triple> {
+async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, pictures, duplicateRef }: TripleCell): Promise<Triple> {
   const base = { modelKey: row.modelKey, modelVendor: VENDOR, vendor: VENDOR, archetype: { id: row.archetype.id, ...(variantId ? { variantId } : {}) } };
   const clips = Object.entries(requiredClips(mode)).flatMap(([slot, bindings]) => bindings!.map(({ url }, index) => ({ id: `${slot}-${index}`, kind: slot === "audio_ref" ? "audio" : "video", url })));
   const node = { id: "card", kind: row.kind, title: "", prompt: wordsNaming(spokenOrder(pictures)), position: { x: 0, y: 0 },
@@ -421,8 +474,12 @@ async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, 
   const placed = [...clips, ...pictures.map(({ name, role }) => ({ id: name, kind: "image", url: original(name), thumbnailUrl: small(name), role }))];
   const sources = placed.map(({ id, kind, role: _role, ...file }: (typeof placed)[number] & { role?: Role }) => ({ id, kind, title: "", position: { x: 0, y: 0 }, status: "success", meta: {},
     result: { id: `r-${id}`, type: kind, createdAt: 1, ...file } }) as unknown as GenerationCanvasNode);
-  const edges = placed.map(({ id, role }: { id: string; role?: Role }, order) => ({ id: `e-${id}`, source: id, target: "card", order,
-    mode: role === "首帧" ? "first_frame" : role === "尾帧" ? "last_frame" : "reference" }) as GenerationCanvasEdge);
+  const repeated = duplicateRef ? pictures.find(({ role }) => role === "参考") : undefined;
+  const edges = [
+    ...placed.map(({ id, role }: { id: string; role?: Role }, order) => ({ id: `e-${id}`, source: id, target: "card", order,
+      mode: role === "首帧" ? "first_frame" : role === "尾帧" ? "last_frame" : "reference" }) as GenerationCanvasEdge),
+    ...(repeated ? [{ id: `e-${repeated.name}-dup`, source: repeated.name, target: "card", order: placed.length, mode: "reference" } as GenerationCanvasEdge] : []),
+  ];
   const graph = { nodes: [node, ...sources], edges };
   return { shown: await shownOnCard(row, node, graph), quoted: priceCandidateOf(node, graph).request, sent: withWords(node, graph) };
 }
@@ -458,8 +515,15 @@ async function withCatalog(patch: { models?: typeof catalogRows.models; vendors?
 describe("分镜表报价 = 真要发的那一份", () => {
   let session: ProjectSessionTestHarness;
   let capture: FetchCapture;
-  beforeAll(() => { capture = installFetchCapture(); answerUploads(); });
+  beforeAll(async () => {
+    capture = installFetchCapture();
+    answerUploads();
+    setMainWindow(ipc.window as unknown as Electron.BrowserWindow);
+    registerGenerationModelDefaultsIpc();
+    await setDefaults();
+  });
   beforeEach(async () => {
+    connectDesktop();
     notifyModelOptionsRefresh();
     session = createProjectSessionTestHarness();
     await session.open("project-quote");
@@ -468,8 +532,12 @@ describe("分镜表报价 = 真要发的那一份", () => {
     store.hydrateStoryboardDesigns({});
     clearCanvas();
   });
-  afterEach(() => { vi.unstubAllGlobals(); session.dispose(); resetGenerationModelDefaultsForTest(); });
-  afterAll(() => { capture.restore(); leaveWorld(); world.cleanup(); });
+  afterEach(async () => {
+    vi.unstubAllGlobals(); session.dispose(); resetGenerationModelDefaultsForTest();
+    const stored = await ipc.call("nomi:settings:generation-model-defaults-get") as GenerationModelDefaults;
+    if (stored.byKind.image?.modelKey !== DEFAULTS.byKind.image?.modelKey || stored.byKind.video?.modelKey !== DEFAULTS.byKind.video?.modelKey) await setDefaults();
+  });
+  afterAll(() => { capture.restore(); setMainWindow(null); leaveWorld(); world.cleanup(); });
 
   it("目录里有带档位的模型，矩阵不是空转", () => {
     const seedance = rows.find((row) => row.modelKey === "doubao-seedance-2.0");
@@ -509,9 +577,11 @@ describe("分镜表报价 = 真要发的那一份", () => {
         for (const variantId of new Set(cells.map((cell) => cell.variantId))) {
           const surface = cells.find((cell) => cell.variantId === variantId)!.mode;
           const [fewest = [], ...more] = pictureCells(surface);
+          const oneRef = [fewest, ...more].find((pictures) => pictures.some(({ role }) => role === "参考"));
           const triples: Array<{ label: string; cell: TripleCell }> = [
             ...parameterCells(surface).map(({ label, params }) => ({ label, cell: { variantId, params, pictures: fewest } })),
             ...more.map((pictures) => ({ label: `${pictures.length} 张图`, cell: { variantId, params: {}, pictures } })),
+            ...(oneRef ? [{ label: "同一张参考图接了两次", cell: { variantId, params: {}, pictures: oneRef, duplicateRef: true } }] : []),
           ];
           for (const { label, cell } of triples) for (const [entrance, read] of [["分镜行", onStoryboardRow], ["画布卡", onCanvasCard]] as const) {
             clearCanvas();
@@ -716,36 +786,75 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
     expect(asked).toEqual([false, false]);
   });
-  const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
-    ["短名参考先出图", false, bookstore, arrivedFirst("hero")],
-    ["长名参考先出图", false, bookstore, arrivedFirst("store")],
-    ["什么都没改", false, THREE, { edit: (plan) => plan }],
-    ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
-    ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
-    ["勾着的一镜换了清晰度", true, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
-    ["勾着的一镜换了模型", true, THREE, { edit: change("shot-2", { modelKey: "viduq3", variantId: undefined, modeId: undefined }) }],
-    ["勾着的一镜换了秒数", true, THREE, { edit: change("shot-2", { durationSec: 8 }) }],
-    ["勾着的一镜换成 Fast", true, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
-    ["勾着的一镜多放了一张参考", true, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],
-    ["行上没写档位，画布上那张从 Mini 换成 Fast", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", variantId: undefined })], { anchors: [HERO] }), { edit: (plan) => {
+  // D-0102：点头后、发出去前，他自己改过的那一镜退出本批（不发、不弹窗），别的镜照走；外部默认/推荐自己变了仍照今天样子重新问。
+  const WHILE_DRAWING: Array<[string, { asked: boolean[]; sent: number }, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
+    ["短名参考先出图", { asked: [false, false], sent: 3 }, bookstore, arrivedFirst("hero")],
+    ["长名参考先出图", { asked: [false, false], sent: 3 }, bookstore, arrivedFirst("store")],
+    ["什么都没改", { asked: [false, false], sent: 4 }, THREE, { edit: (plan) => plan }],
+    ["改过又改回原样", { asked: [false, false], sent: 4 }, THREE, { edit: (plan) => change("shot-2", { prompt: "阿泽走进街口" })(change("shot-2", { prompt: "阿泽走出街口" })(plan)) }],
+    ["只改了提示词", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
+    ["没勾的那一镜换了清晰度", { asked: [false, false], sent: 3 }, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了清晰度", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了模型", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { modelKey: "viduq3", variantId: undefined, modeId: undefined }) }],
+    ["勾着的一镜换了秒数", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { durationSec: 8 }) }],
+    ["勾着的一镜换成 Fast", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
+    ["勾着的一镜多放了一张参考", { asked: [false, false], sent: 3 }, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],
+    ["行上没写档位，画布上那张从 Mini 换成 Fast", { asked: [false], sent: 1 }, planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", variantId: undefined })], { anchors: [HERO] }), { edit: (plan) => {
       const shot = nodeWhere((meta) => meta.shotId === "shot-1");
       canvas().updateNode(shot.id, { meta: { ...shot.meta, archetype: { ...(shot.meta?.archetype as object), variantId: "fast" } } });
       return plan;
     } }, landedAs(planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni" })]))],
-    ["跟着默认模型的一镜，默认模型换了", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: {} })], { anchors: [HERO] }), { edit: (plan) => {
+    ["跟着默认模型的一镜，默认模型换了", { asked: [false, true], sent: 2 }, planOf([seedanceShot({ prompt: "阿泽走进街口", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: {} })], { anchors: [HERO] }), { edit: (plan) => {
       catalogRows.models = catalogModels.filter((model) => model.modelKey !== SEEDANCE);
       notifyModelOptionsRefresh();
       return plan;
     } }],
   ];
-  it.each(WHILE_DRAWING)("参考卡出图的工夫里：%s → 再问一次 %s", async (_name, asksAgain, plan, meanwhile, before) => {
+  it.each(WHILE_DRAWING)("参考卡出图的工夫里：%s", async (_name, expected, plan, meanwhile, before) => {
     try {
       await before?.();
       const { asked, sent } = await runBatch(plan, undefined, meanwhile);
-      expect(sent.length).toBeGreaterThan(1);
-      expect(asked).toEqual([false, asksAgain]);
+      expect(sent).toHaveLength(expected.sent);
+      expect(asked).toEqual(expected.asked);
     } finally { catalogRows.models = catalogModels; }
   }, 60_000);
+
+  it("没保存视频默认、没点名的一镜：主进程推荐变了，原来那张卡不能替新模型点头", async () => {
+    await setDefaults({ schemaVersion: 2, byKind: { image: DEFAULTS.byKind.image } });
+    const before = getModelCatalogSnapshot().generationRecommendations;
+    expect(before.text_to_video.saved).toBeNull();
+    expect(before.image_to_video.saved).toBeNull();
+    const plan = planOf([seedanceShot({ ...UNPICKED, prompt: "阿泽走进街口" })], { anchors: [HERO] });
+    try {
+      const { quoted, sent, asked } = await runBatch(plan, undefined, { edit: current => {
+        setGenerationRecommendationHealth([before.text_to_video.short[0], before.image_to_video.short[0]].map(choice => ({
+          vendorKey: choice.vendorKey, modelKey: choice.modelKey, until: Date.now() + 60_000,
+        })));
+        refreshHostSnapshot();
+        return current;
+      } });
+      expect(quoted).toHaveLength(2);
+      expect(sent).toHaveLength(2);
+      const firstQuote = quoted[1]!;
+      const nextSend = sent[1];
+      const initialChoice = firstQuote.request.kind === 'image_to_video' ? before.image_to_video.short[0] : before.text_to_video.short[0];
+      expect({ vendorKey: firstQuote.vendorKey, modelKey: firstQuote.request.extras?.modelKey }).toEqual({ vendorKey: initialChoice.vendorKey, modelKey: initialChoice.modelKey });
+      expect(nextSend.request.extras?.modelKey).not.toBe(firstQuote.request.extras?.modelKey);
+      expect(asked).toEqual([false, true]);
+    } finally { setGenerationRecommendationHealth([]); refreshHostSnapshot(); }
+  }, 60_000);
+
+  it("跟默认模型的一镜：自动按参考选方式，手选方式仍是那一份", async () => {
+    const referenceBindings = { image_ref: [{ url: "https://assets.example.com/quote/character.png" }] };
+    const shot = seedanceShot({ ...UNPICKED, referenceBindings });
+    const automatic = await runBatch(planOf([shot]));
+    expect(automatic.quoted).toEqual(automatic.sent);
+    expect(automatic.sent.map(candidate => summary(candidate.request))).toEqual(["doubao-seedance-2.0 · omni · 720p · 9:16 · 5 秒 · 1 张图"]);
+    clearCanvas();
+    const manual = await runBatch(planOf([{ ...shot, modeId: "i2v" }]));
+    expect(manual.quoted).toEqual(manual.sent);
+    expect(manual.sent.map(candidate => summary(candidate.request))).toEqual(["doubao-seedance-2.0 · i2v · 720p · 9:16 · 5 秒 · 1 张图"]);
+  });
 
   // 2026-12-26 真事：创作者说「用 Mini、480p、竖屏」，助手填了，方案里没留住，卡上报的又是第三个数。
   // 从助手填的那一格一路跑到真要发的请求，目录是真的；四条路都要落到同一份。
@@ -807,7 +916,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
   }
 
   it("写完、改完读到的回执：每一镜都带约价，和真发的那一份在发送键上印的是同一个数；换了档位数跟着变", async () => {
-    vi.stubGlobal("window", { nomiDesktop: { onboarding: { vendorPricePreview: async (payload: VendorPriceRequest) => quoteFinalRequest(payload, readCatalog()) } } });
+    connectDesktop(true);
     const send = inApp();
     const costs = (reply: { result?: Record<string, unknown> }) => [...(summarizeDraftedShotsForModel(reply.result) ?? "").matchAll(/shotId=(shot-\d)\).*?cost=([^,]+),/g)].map(([, shotId, cost]) => [shotId, cost]);
     const printed = async (index: number) => {

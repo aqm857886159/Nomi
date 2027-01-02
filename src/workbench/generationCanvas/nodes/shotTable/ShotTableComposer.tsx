@@ -13,7 +13,7 @@ import { useSendCostUnit } from '../../spend/sendCostUnitStore'
 import { DeconstructModelPicker } from './DeconstructModelPicker'
 import { useDeconstructActions } from './deconstructLegChoice'
 import { cancelDeconstruction, deconstructToShotTable, quoteRemainingShots } from './factBridge'
-import { canRestartDeconstruction, deconstructionResumeAction, deconstructionRunningText, needsDeconstructionQuote } from './deconstructionLifecycle'
+import { canRestartDeconstruction, deconstructionResumeAction, deconstructionRunningText, resumesDeconstruction } from './deconstructionLifecycle'
 import { editShotTableFacts } from './shotTableActions'
 import { formatClock } from '../../../generation/list/generationListMediaFacts'
 
@@ -46,7 +46,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
   const running = table.source.status === 'running'
   // 选的模型用不了：不悄悄换、也不让拆（拆了等于花钱去撞一个已知用不了的模型）；「改用云端」只盖过转写腿，读图腿失效照样拦。
   const { vision, action, paused, stale, blockedReason, cloudBlocked } = useDeconstructActions(table.source, sourceAvailable)
-  const priceChanged = needsDeconstructionQuote(table.source)
+  const resuming = resumesDeconstruction(table.source.status)
   const actionTitle = !sourceAvailable ? t('shotTable.sourceVideoMissing') : blockedReason
   const run = (transcribe?: 'cloud', resumeQuoteId?: string) => {
     withProjectAction((project) => {
@@ -90,7 +90,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                   ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: formatClock(sourceSeconds) })
                   : t('shotTable.node.composerTitle', { title: table.source.title || t('shotTable.title') })}</span>
                 {/* 停用的那句就写在「怎么点」这一行里：点不了的时候不再教他点，底栏也不长高。 */}
-                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{running ? deconstructionRunningText(table.source, t) : paused ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows || priceChanged ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
+                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{running ? deconstructionRunningText(table.source, t) : paused ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows || resuming ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
               </span>
             </div>
             <div className="h-px bg-nomi-line-soft" />
@@ -99,7 +99,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
               <DeconstructModelPicker leg="transcribe" nodeId={nodeId} table={table} disabled={running} />
               <WorkbenchButton size="sm" variant="default" disabled={running} onClick={() => { void addColumn() }}>{t('shotTable.node.addCustomColumn')}</WorkbenchButton>
               {/* 让主操作占余下的空间。续拆单独用一行，询价、重试和确认换文案时仍在同一处。 */}
-              <span className={`flex max-w-full grow flex-wrap items-center justify-end gap-2${priceChanged ? ' basis-full' : ''}`}>
+              <span className={`flex max-w-full grow flex-wrap items-center justify-end gap-2${resuming ? ' basis-full' : ''}`}>
                 {/* 本地离线转写挂了时的出口：用户点的一下才走云端，代码不许失败时自己切（那样会在不知情时花钱）。 */}
                 {table.source.failureKind === 'local-speech' && !running && !vision.noModel
                   && <WorkbenchButton size="sm" variant="default" data-testid="shot-table-retry-cloud" disabled={!sourceAvailable || cloudBlocked} title={cloudBlocked ? blockedReason : undefined} onClick={() => run('cloud')}>{t('shotTable.retryWithCloud')}</WorkbenchButton>}
@@ -108,7 +108,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                   : canRestartDeconstruction(table.source.status)
                     && (action.kind === 'connect'
                       ? <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-connect-model" onClick={openApimartConnect}><IconPlugConnected />{t('shotTable.firstDemo.connect')}</WorkbenchButton>
-                      : <StartButton nodeId={nodeId} resumeTable={priceChanged ? table : undefined} disabled={action.disabled}
+                      : <StartButton nodeId={nodeId} resumeTable={resuming ? table : undefined} disabled={action.disabled}
                           title={actionTitle} onStart={quoteId => run(undefined, quoteId)} hasRows={hasRows} />)}
               </span>
             </div>
@@ -127,7 +127,7 @@ type StartProps = Pick<Props, 'nodeId' | 'hasRows'> & {
   onStart: (quoteId?: string) => void
 }
 
-/** 只有因涨价停下的表要先问价。换过模型、列或项目后的迟到回话不能覆盖它。 */
+/** 停下过的表先问价，点下去带回看到的那份。换过模型、列或项目后的迟到回话不能覆盖它。 */
 function StartButton({ nodeId, resumeTable: table, disabled, title, onStart, hasRows }: StartProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const warningId = React.useId()
@@ -155,7 +155,7 @@ function StartButton({ nodeId, resumeTable: table, disabled, title, onStart, has
     else { setAnswer(undefined); retry() }
   }
   const label = table
-    ? action?.label ?? (current ? t('shotTable.node.retryQuote') : t('shotTable.node.quoting'))
+    ? action?.label ?? (current ? t('shotTable.node.retryQuote') : disabled ? t('shotTable.node.resumeOnly') : t('shotTable.node.quoting'))
     : hasRows ? t('shotTable.retry') : t('shotTable.node.deconstruct')
   const button = (
     <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction"

@@ -37,7 +37,7 @@ afterEach(() => {
 })
 
 describe('local gesture evidence', () => {
-  it.each(['reference', 'resolution'] as const)('refuses a changed %s before consent and sends the reviewed edit once', async field => {
+  it.each(['reference', 'resolution', 'model'] as const)('refuses a changed %s before consent and sends the reviewed edit once', async field => {
     const session = createProjectSessionTestHarness()
     try {
       await session.open(PROJECT_ID)
@@ -63,6 +63,7 @@ describe('local gesture evidence', () => {
       }
       store.setState({ nodes: [node], edges: [] })
       const edited = field === 'reference' ? { ...node, references: [fixtureImage] }
+        : field === 'model' ? { ...node, meta: { ...node.meta, modelKey: 'vid-model-b' } }
         : { ...node, meta: { ...node.meta, resolution: '720p' } }
 
       // Keep the real renderer consent API so each approved request is bound to its project.
@@ -109,6 +110,7 @@ describe('local gesture evidence', () => {
       }
 
       const original = gesture()
+      expect(vendor.executes).toEqual([])
       // listRuns intentionally hides ordinary canvas runs. Count every durable run in this isolated project.
       const runIds = () => readdirSync(productionRunsRoot(world.root), { withFileTypes: true })
         .filter(entry => entry.isDirectory()).map(entry => entry.name).sort()
@@ -154,7 +156,8 @@ describe('local gesture evidence', () => {
         kind: field === 'reference' ? 'image_to_video' : 'text_to_video',
         extras: {
           nodeId: id, productionRunId: OPERATION_ID, productionShotId: 'shot-1',
-          resolution: field === 'reference' ? '480p' : '720p',
+          resolution: field === 'resolution' ? '720p' : '480p',
+          modelKey: field === 'model' ? 'vid-model-b' : landed.modelKey,
           ...(field === 'reference' ? { referenceImages: [fixtureImage] } : {}),
         },
       })

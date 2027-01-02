@@ -2,6 +2,7 @@
 // 关注点分离）。这里只有数据塑形：把 catalog/档案 meta 解析成可渲染的控件 / 参考槽描述，
 // 不含 React、不碰 store。组件只负责把这些描述画出来 + 收事件。
 import {
+  catalogDurations,
   formatVideoOptionLabel,
   parseModelParameterControls,
   parseImageModelCatalogConfig,
@@ -15,7 +16,9 @@ import {
 import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
 import { OUTPUT_COUNT_KEYS } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import { normalizeOrientation, type Orientation } from '../../../../utils/orientation'
-import { resolveModelParams } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
+import { EVERY_VARIANT, rescopeArchetypeVariant, type ModelArchetype } from '../../../../../electron/shared/modelArchetypes'
+import { parametersAfterEdit, parametersAfterModelSwitch } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
 import { isComfyuiVendorKey } from '../../model/comfyuiVendor'
 import {
@@ -35,12 +38,6 @@ import {
 import type { WorkbenchAssetDto } from '../../../api/assetUploadApi'
 
 export type SelectOption = string | {
-  value: string | number
-  label: string
-  priceLabel?: string
-}
-
-type DurationOption = string | {
   value: string | number
   label: string
   priceLabel?: string
@@ -155,6 +152,8 @@ export type ParameterRole = 'aspect' | 'duration' | 'resolution' | 'quantity'
 const PARAMETER_ROLE_BY_KEY: Record<string, ParameterRole> = {
   ...Object.fromEntries(ASPECT_RATIO_META_KEYS.map((key) => [key, 'aspect' as const])),
   ...Object.fromEntries(DURATION_ALIASES.map((key) => [key, 'duration' as const])),
+  // 自接与音效控件的秒数也按时长显示，不能把它们当成旧项目的同名存储字段去删。
+  seconds: 'duration', duration_seconds: 'duration', duration_sec: 'duration', durationSec: 'duration',
   ...Object.fromEntries(RESOLUTION_ROLE_ALIASES.map((key) => [key, 'resolution' as const])),
   ...Object.fromEntries(OUTPUT_COUNT_KEYS.map((key) => [key, 'quantity' as const])),
 }
@@ -238,16 +237,15 @@ function readStringArray(meta: unknown, key: string): string[] {
   return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
 }
 
-function readDurationOptions(meta: unknown): DurationOption[] {
+function readDurationOptions(meta: unknown): SelectOption[] {
   if (!meta || typeof meta !== 'object') return []
-  const value = (meta as Record<string, unknown>).durs
-  if (!Array.isArray(value)) return []
-  return value.flatMap((item): DurationOption[] => {
+  const items = (meta as Record<string, unknown>).durs
+  if (!Array.isArray(items)) return []
+  return items.flatMap(item => {
     if (!item || typeof item !== 'object') return []
-    const record = item as Record<string, unknown>
-    const value = typeof record.key === 'number' || typeof record.key === 'string' ? String(record.key) : ''
-    const label = typeof record.label === 'string' ? record.label : value ? `${value}s` : ''
-    return value && label ? [{ value, label }] : []
+    const { key, label, priceLabel, price } = item
+    return typeof key === 'number' || typeof key === 'string'
+      ? [{ value: key, label, priceLabel: priceLabel ?? price }] : []
   })
 }
 
@@ -292,7 +290,7 @@ export function controlValueToString(value: unknown): string {
 
 export function dropdownFallbackChange(control: ModelParameterControl, meta: Record<string, unknown>) {
   if ((control.type !== 'select' && control.type !== 'number') || !(control.key in meta)) return undefined
-  const { changes } = resolveModelParams({ controls: [control], intent: {}, previousParams: meta, policy: { author: '人手', invalid: '按范围就近调整' } })
+  const { changes } = parametersAfterEdit([control], meta)
   return changes.find((change) => change.to !== undefined)
 }
 
@@ -381,7 +379,7 @@ function parameterEquivalentKeys(control: ModelParameterControl): string[] {
   return controlEquivalentKeys(control.key).filter((key) => !KEYS_NAMING_NO_ROLE.has(key))
 }
 
-export function controlStoredKeys(control: DynamicModelControl): string[] {
+function controlStoredKeys(control: DynamicModelControl): string[] {
   if (isParameterControl(control)) return parameterEquivalentKeys(control)
   if (control.binding === 'aspectRatio') return ['aspect_ratio', 'aspectRatio', 'aspect', 'size', 'imageSize']
   if (control.binding === 'imageSize') return ['imageSize', 'size']
@@ -605,10 +603,12 @@ export function defaultPatchForCatalogControl(control: DynamicCatalogControl): R
     }
   }
   if (control.binding === 'durationSeconds') {
-    const durationSeconds = admitNumber(value)
-    return durationSeconds === undefined
-      ? {}
-      : { [control.key]: durationSeconds, durationSeconds, videoDuration: durationSeconds }
+    const found = control.options.find(option => optionValue(option) === String(value))
+    const raw = typeof found === 'string' ? found : found?.value
+    const durationSeconds = typeof raw === 'string' && (raw.toLowerCase() === 'auto' || raw === '-1') ? raw : admitNumber(value)
+    if (durationSeconds === undefined) return {}
+    return { [control.key]: durationSeconds, durationSeconds,
+      ...(typeof durationSeconds === 'number' && durationSeconds > 0 ? { videoDuration: durationSeconds } : {}) }
   }
   if (control.binding === 'size') {
     const nextSize = String(value).trim().replace(/\s+/g, '')
@@ -635,14 +635,37 @@ export function defaultPatchForCatalogControl(control: DynamicCatalogControl): R
 }
 
 /** Adapt the legacy storage codec without deciding which policy to apply. */
-export function modelParamControls(controls: readonly DynamicModelControl[]) {
+function modelParamControls(controls: readonly DynamicModelControl[]) {
   return controls.map(control => isParameterControl(control)
     ? control
     : { key: control.key, storedDefaults: defaultPatchForCatalogControl(control) })
 }
 
+/** 换模型时所有方式（包括不在面板里的）声明过的参数属于模型。目录兼容键也在内。 */
+export function declaredNodeModelControls(
+  catalogMeta: unknown, archetype: ModelArchetype | null, isImageLike: boolean, isVideoLike: boolean,
+): DynamicModelControl[] {
+  const every = archetype && rescopeArchetypeVariant(archetype, EVERY_VARIANT)
+  return [
+    ...buildModelControls(catalogMeta, isImageLike, isVideoLike),
+    ...(every?.modes.flatMap(mode => mode.params.map(control => ({ ...control, binding: 'parameter' as const }))) ?? []),
+  ]
+}
+
+/** 清理换模型前占过的键。方案应用保留明确画幅，手动换模型总按新默认。 */
+export function resetNodeParameters(
+  meta: Record<string, unknown>, previous: readonly DynamicModelControl[], next: readonly DynamicModelControl[],
+  planned?: Record<string, unknown>,
+) {
+  const keepAspect = planned && meta[ASPECT_EXPLICIT_META_KEY] === true && planned[ASPECT_EXPLICIT_META_KEY] !== true
+  const oldKeys = previous.flatMap(control => keepAspect && isAspectRatioControl(control) ? [] : controlStoredKeys(control))
+  if (planned && !keepAspect) oldKeys.push(ASPECT_RATIO_ALIAS_KEY)
+  if (!planned) oldKeys.push(ASPECT_EXPLICIT_META_KEY)
+  return parametersAfterModelSwitch(modelParamControls(next), meta, planned ? oldKeys.filter(key => !(key in planned)) : oldKeys)
+}
+
 export function defaultPatchForControls(controls: readonly DynamicModelControl[]): Record<string, unknown> {
-  return resolveModelParams({ controls: modelParamControls(controls), intent: {}, previousParams: {}, policy: { author: '人手', invalid: '全重置默认' } }).params
+  return parametersAfterModelSwitch(modelParamControls(controls)).params
 }
 
 /** 档案比例控件除自己的键外还同步这个显示键，换模型时两者一起清理。 */
@@ -679,19 +702,13 @@ export function buildEffectiveVideoCatalogConfig(meta: unknown): VideoModelCatal
   const parsed = parseVideoModelCatalogConfig(meta)
   if (parsed) return parsed
   const legacyRatios = readStringArray(meta, 'ratios')
-  // 旧目录的时长档是外部声明：同一条规范数字规则（值门）读，读不出的档丢掉（不当 0）。
-  const legacyDurations = readDurationOptions(meta).flatMap((option) => {
-    const value = admitNumber(typeof option === 'string' ? option : option.value)
-    if (value === undefined || value <= 0) return []
-    return [{ value: Math.trunc(value), label: typeof option === 'string' ? `${Math.trunc(value)}s` : option.label }]
-  })
+  const { durationOptions: legacyDurations, defaultDuration } = catalogDurations(readDurationOptions(meta), readDefaultParam(meta, 'duration'))
   const legacyResolutions = readStringArray(meta, 'resolutions')
   if (!legacyRatios.length && !legacyDurations.length && !legacyResolutions.length) return null
-  const defaultDuration = admitNumber(readDefaultParam(meta, 'duration'))
   const defaultSize = readDefaultParam(meta, 'ratio')
   const defaultResolution = readDefaultParam(meta, 'resolution')
   return {
-    ...(defaultDuration !== undefined && defaultDuration > 0 ? { defaultDurationSeconds: Math.trunc(defaultDuration) } : {}),
+    ...(defaultDuration !== undefined ? { defaultDurationSeconds: defaultDuration } : {}),
     ...(defaultSize ? { defaultSize } : {}),
     ...(defaultResolution ? { defaultResolution } : {}),
     durationOptions: legacyDurations,

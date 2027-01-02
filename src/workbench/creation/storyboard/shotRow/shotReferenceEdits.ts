@@ -8,7 +8,10 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { notify } from '../../../../ui/notificationPolicy'
 import { clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
 import { referenceSlotAccept } from '../../../generationCanvas/nodes/controls/archetypeMeta'
-import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import type { Editor } from '@tiptap/react'
+import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggestionList'
+import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
+import { stableShotId, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import {
   frameImagePlanFromSource,
   openingGeneratedFramePlan,
@@ -142,6 +145,45 @@ export function referenceChipNamesOf(bindings: ReferenceBindingMap | undefined):
   const entries = Object.values(bindings ?? {}).flat().filter(binding => binding?.url && binding.name?.trim())
   const names = dedupeChipNames(entries.map(binding => clipReferenceName(binding.name!)))
   return Object.fromEntries(entries.map((binding, index) => [binding.url, names[index]!]))
+}
+
+/** 只去掉这一镜上指向该参考的绑定和 @，参考卡本身留着。 */
+export function removeAnchorReferencePatch(latest: PlanShot, anchorId: string): ReferenceOwner & Partial<Pick<PlanShot, 'prompt'>> {
+  for (const [slotKey, list] of Object.entries(latest.referenceBindings ?? {})) {
+    const binding = list.find(candidate => (candidate.anchorId ?? candidate.url) === anchorId)
+    const next = binding && removeReferenceWithMention(latest.prompt, latest.referenceBindings, slotKey, binding.url)
+    if (next) return { referenceBindings: next.bindings, ...(next.prompt !== latest.prompt ? { prompt: next.prompt } : {}) }
+  }
+  return {}
+}
+
+/** 无档案时加号只记住原插入点：切镜、编辑器重挂、选区或原稿变动后，旧列表不能改新稿。 */
+export function startUnmodeledShotMention(input: {
+  editorRef: React.RefObject<Editor | null>
+  promptSource: NomiEditorSource<string>
+  shot: PlanShot
+  onUpdate: (edit: PlanShotEdit) => PlanShot | null
+  referenceNotice: ReferenceNotice
+  unusedReferenceText: (names: string) => string
+  unnamedLabel: string
+}) {
+  const editor = input.editorRef.current
+  if (!editor || editor.isDestroyed || !editor.isEditable || editor.view.composing) return null
+  const { doc, selection } = editor.state
+  const prompt = input.promptSource.getSnapshot()
+  const at = selection.to <= 1 && !editor.view.hasFocus() ? doc.content.size - 1 : selection.to
+  return (item: MentionSuggestionItem) => {
+    if (input.editorRef.current !== editor || editor.isDestroyed || !editor.isEditable || editor.view.composing
+      || doc !== editor.state.doc || !selection.eq(editor.state.selection) || input.promptSource.getSnapshot() !== prompt) return
+    const latest = input.onUpdate(() => ({}))
+    if (!latest || stableShotId(latest) !== stableShotId(input.shot) || latest.prompt !== prompt) return
+    const position = orderedReferenceUrls(latest.referenceBindings).indexOf(item.url)
+    if (position < 0) {
+      input.referenceNotice.show(input.unusedReferenceText(item.label || input.unnamedLabel))
+      return
+    }
+    editor.chain().setTextSelection(at).insertAssetMention(item.url, position + 1, item.kind).run()
+  }
 }
 
 /** 生成帧参考条与提示词的共用写回与校验（支持按帧 ID 写入，沿用同一条 `followMentions` + `requireAll` 路径）。 */

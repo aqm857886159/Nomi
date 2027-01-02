@@ -176,6 +176,9 @@ export const zhStoryboardEditor = {
   composerBar: {
     doneTag: '已生成',
     frozenTag: '已定稿 · 不进批量',
+    notConnected: '这一镜用的是 {{model}}，现在没接',
+    notConnectedVendor: '这一镜用的是 {{model}}（{{vendor}}），现在没接',
+    switchProvider: '换一家',
   },
   variants: {
     open_one: '看这一镜的 {{count}} 个历史版本',
@@ -222,6 +225,8 @@ export const zhStoryboardEditor = {
     progressShots: '镜头 {{done}}/{{total}}',
     needsReference: '要先出参考卡「{{name}}」',
     stoppedByAnchor: '参考卡没生成成功，镜头还没有发出',
+    editedLeftBatch_one: '第 {{shots}} 镜改过，没发',
+    editedLeftBatch_other: '第 {{shots}} 镜改过，没发',
     allDone: '都生成了',
     allBusy: '都在生成',
   },
@@ -574,6 +579,9 @@ export const enStoryboardEditor = {
   composerBar: {
     doneTag: 'Generated',
     frozenTag: 'Finalized · out of batches',
+    notConnected: 'This shot uses {{model}}, which isn\'t connected right now',
+    notConnectedVendor: 'This shot uses {{model}} ({{vendor}}), which isn\'t connected right now',
+    switchProvider: 'Switch',
   },
   variants: {
     open_one: 'See 1 take of this shot',
@@ -620,6 +628,8 @@ export const enStoryboardEditor = {
     progressShots: 'Shots {{done}}/{{total}}',
     needsReference: 'Needs reference card “{{name}}” first',
     stoppedByAnchor: 'A reference card failed — the shots have not been sent',
+    editedLeftBatch_one: 'Shot {{shots}} changed and was not sent',
+    editedLeftBatch_other: 'Shots {{shots}} changed and were not sent',
     allDone: 'All generated',
     allBusy: 'All generating',
   },

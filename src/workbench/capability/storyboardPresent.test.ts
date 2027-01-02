@@ -15,6 +15,7 @@ import { canvasOpenRuns, consentCanvasShots } from '../api/taskApi'
 import { runGenerationNodesByPlan } from '../generationCanvas/runner/generationRunWaves'
 import { approveCanvasRequests } from '../generationCanvas/runner/approvedCanvasRequest'
 import i18n from '../../i18n'
+import * as notificationPolicy from '../../ui/notificationPolicy'
 import * as desktop from '../../desktop/bridge'
 vi.mock('../../desktop/bridge', async original => ({ ...await original<typeof desktop>(), getDesktopBridge: vi.fn(() => null) }))
 import { resolveGenerationPlan, type PlanShotInput } from '../../../electron/shared/videoCapabilities/planResolver'
@@ -111,7 +112,7 @@ it.each([
 ] as const)('video plan through the real strategy gate and presentation receipt — %s', async (scenario, durations, code) => {
   editPlan(next => {
     next.shots = durations.map((durationSec, i) => ({ ...next.shots[0]!, shotId: `shot-${i + 1}`, index: i + 1, shotKind: 'video', durationSec,
-      ...(scenario === 'model.unlisted' && i === 1 ? { modelKey: 'absent' } : {}) }))
+      ...(scenario === 'model.unlisted' && i === 1 ? { modelKey: 'absent', modelVendor: 'fixture' } : {}) }))
   })
   const resolvePlan = vi.fn(async ({ shots }: { shots: PlanShotInput[] }) => {
     if (scenario === 'offline') throw new Error('offline')
@@ -235,8 +236,9 @@ function reviseCompletedShot(option?: 'unchanged' | 'override' | 'missing') {
   }
   const graph = useGenerationCanvasStore.getState()
   const kind = video ? 'video' as const : 'image' as const
-  const { id } = graph.addNode({ kind, prompt: 'Prompt 1', meta: { storyboardDesignId: 'run', shotId: 'shot-1' } })
-  graph.addNodeResult(id, { id: 'v1', createdAt: 1, type: kind, url: 'https://fixture.invalid/v1.' + (video ? 'mp4' : 'png') })
+  const { id } = graph.addNode({ kind, prompt: 'Prompt 1', meta: { storyboardDesignId: 'run', shotId: 'shot-1', ...(!video ? { modelKey: 'gpt-image-2', modelVendor: 'apimart' } : {}) } })
+  graph.addNodeResult(id, { id: 'v1', createdAt: 1, type: kind, url: 'https://fixture.invalid/v1.' + (video ? 'mp4' : 'png'),
+    ...(!video ? { model: 'gpt-image-2', provenance: { provider: 'apimart', modelKey: 'gpt-image-2', timestamp: 1 } } : {}) })
   if (option === 'override') graph.updateNode(id, { prompt: 'Keep my hand edit' })
   const prompt = option === 'unchanged' ? 'Prompt 1' : '留两三枝绿叶，光线再柔一点'
   const saved = patchAgentStoryboardDesign({
@@ -665,4 +667,28 @@ it.each([
   expect(result).toMatchObject({ shotIds: [...wanted, 'shot-1', 'shot-2'] })
   await presentStoryboard(input([extra.toLowerCase()]))
   expect(calls.single).toHaveBeenCalledOnce()
+})
+
+it('D-0102 助手起的那批里第 2 镜改过：第 2 镜退出本批、第 1 镜照发，回包记 leftOut 且通知说第 2 镜改过没发', async () => {
+  const feedback = vi.spyOn(notificationPolicy, 'notify')
+  editPlan(next => {
+    next.anchors = [{ id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' }]
+    next.shots = next.shots.map(s => ({ ...s, anchorIds: ['actor'], prompt: `Actor walks ${s.index}`, modelKey: 'gpt-image-2', modelVendor: 'apimart', params: { resolution: '1K' } }))
+  })
+  drawAnchorsWhenSent(() => {
+    if (calls.confirm.mock.calls.length === 1) {
+      editPlan(next => { next.shots[1] = { ...next.shots[1], prompt: 'Actor edited mid-batch' } })
+    }
+  })
+  const result = await presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })
+  expect(result).toMatchObject({
+    status: 'presented',
+    decision: 'started',
+    shotIds: ['actor', 'shot-1'],
+    leftOut: [{ shotId: 'shot-2', reason: 'changed' }],
+  })
+  expect(calls.confirm).toHaveBeenCalledTimes(2)
+  const sentIds = calls.confirm.mock.calls[1][0].waves.flat()
+  expect(sentIds.map((id: string) => shotNodes().find(n => n.id === id)?.meta?.shotId)).toEqual(['shot-1'])
+  expect(feedback.mock.calls.map(([n]) => n.message)).toContain(i18n.t('storyboardEditor.batch.editedLeftBatch', { shots: '2', count: 1 }))
 })

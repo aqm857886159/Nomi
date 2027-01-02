@@ -40,14 +40,15 @@ describe('时长控件里的「自动」档', () => {
     expect(html).toContain('data-parameter-auto-tier="duration"')
     expect(html).toContain('data-auto-selected="true"')
     expect(html).toMatch(/aria-pressed="true"[^>]*>自动</)
-    expect(html).toContain('>—</span>')
+    expect(html).toMatch(/<input(?=[^>]*placeholder="—")(?=[^>]*disabled)[^>]*>/)
+    expect(html).toMatch(/data-disabled="true"/)
   })
 
   it('Seedance 2.5 定了 8 秒：「自动」没按下，读数是 8', () => {
     const html = render(seedance, { duration: 8 })
     expect(html).toContain('data-auto-selected="false"')
     expect(html).toMatch(/aria-pressed="false"[^>]*>自动</)
-    expect(html).toContain('>8</span>')
+    expect(html).toMatch(/<input(?=[^>]*aria-label=)(?=[^>]*value="8")[^>]*>/)
   })
 
   it('可灵 4.5 Preview（文档没列 -1）：没有「自动」档', () => {
@@ -106,8 +107,8 @@ it('renders the old Agnes resolution correction and effective selection in the s
   )
   const old = renderGroup(meta)
   expect(old).toContain('data-parameter-notice="size"')
-  expect(old).toContain(i18n.t('generationCommon.parameters.dropdownFallback', { from: '960P', to: '720P' }))
-  expect(old).toMatch(/aria-checked="true"[^>]*title="720P"/)
+  expect(old).toContain(i18n.t('generationCommon.parameters.dropdownFallback', { from: '960p', to: '720p' }))
+  expect(old).toMatch(/aria-checked="true"[^>]*title="720p"/)
   expect(renderGroup({ ...meta, size: '1080P' })).not.toContain('data-parameter-notice="size"')
 })
 

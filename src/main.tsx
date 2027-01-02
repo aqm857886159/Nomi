@@ -26,6 +26,7 @@ import { reportVideoCodecSupport } from './media/videoCodecProbe'
 import { installRendererErrorCapture } from './desktop/rendererLog'
 import { installRendererModelNameSourceLookup } from './workbench/generationCanvas/model/modelNameSourceLookup'
 import { startPerfCollector } from './workbench/observability/perfCollector'
+import { installModelHealthRecommendationSync } from './workbench/generationCanvas/runner/modelHealthMemory'
 
 // 没人接住的渲染层异常也要进主进程日志（诊断包里要看得到）——越早装，漏的越少。
 installRendererErrorCapture()
@@ -47,6 +48,7 @@ const container = document.getElementById('root')
 if (!container) throw new Error('Root container not found')
 const root = container ? createRoot(container) : null
 const browserAssetOverlay = new URL(window.location.href).searchParams.get('nomiOverlay') === 'browserAsset'
+if (!browserAssetOverlay) installModelHealthRecommendationSync()
 if (browserAssetOverlay) {
   document.documentElement.dataset.nomiOverlay = 'browserAsset'
   document.documentElement.style.background = 'transparent'

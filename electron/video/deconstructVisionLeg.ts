@@ -11,13 +11,15 @@
 // 都只拒「不能」——「不知道」交给真后端（2026-10-27：此前显式点名不核能力，点了纯文本模型照样报价、逐镜调用）。
 // 可用性是现成的 `findExecutableModel`；这里不另写第二份。
 import { findExecutableModel } from "../catalog/executableModel";
+import { readCatalog } from "../catalog/catalogStore";
+import { catalogModelAvailability } from "../catalog/catalogModelAvailability";
 import { modelImageInputSupport, type ImageInputSupport } from "../ai/agentUserContent";
-import { resolveTextBrainKeys } from "../ai/textBrainResolver";
+import { resolveTextBrainKeys, TextModelUnavailableError } from "../ai/textBrainResolver";
 import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 
 export type VisionLegIdentity = { vendorKey: string; modelKey: string };
 
-/** payload 来自 IPC（未经 schema）：不是两段非空字符串就当没给。 */
+/** payload 来自 IPC（未经 schema）：两段必须是非空字符串。 */
 function cleanIdentity(value: unknown): VisionLegIdentity | undefined {
   if (!value || typeof value !== "object") return undefined;
   const { vendorKey, modelKey } = value as { vendorKey?: unknown; modelKey?: unknown };
@@ -28,13 +30,23 @@ function cleanIdentity(value: unknown): VisionLegIdentity | undefined {
 
 /** 解出一行此刻可执行的 text 模型，带上它的读图三态；用不了就照 `findExecutableModel` 原样抛。 */
 function executableTextModel(identity: VisionLegIdentity): { leg: VisionLegIdentity; imageInput: ImageInputSupport } {
-  const { vendor, model } = findExecutableModel(identity.vendorKey, identity.modelKey, "text");
+  const state = readCatalog("shared");
+  const { vendor, model } = findExecutableModel(identity.vendorKey, identity.modelKey, "text", state);
+  // An unavailable exact row must never be resolved as another row whose alias happens to match.
+  const exact = state.models.find(row => row.vendorKey === identity.vendorKey && row.modelKey === identity.modelKey);
+  const selected = exact ?? model;
+  const availability = catalogModelAvailability(state, selected);
+  if (!availability.usable) throw new TextModelUnavailableError(availability.reason, vendor.key, selected.modelKey, selected.labelZh);
+  if (selected.modelKey !== model.modelKey) throw new TextModelUnavailableError("model_incompatible", vendor.key, selected.modelKey, selected.labelZh);
   return { leg: { vendorKey: vendor.key, modelKey: model.modelKey }, imageInput: modelImageInputSupport(model) };
 }
 
 /** 用不了就抛，原因带着码：点名的那个为什么用不了，或者一个能读图的都没有。 */
 export function resolveVisionLeg(raw: { requested?: unknown; preferred?: unknown }): VisionLegIdentity {
   const input = { requested: cleanIdentity(raw.requested), preferred: cleanIdentity(raw.preferred) };
+  if (raw.requested !== undefined && !input.requested) {
+    throw new PreSendError("unfit-model", "The selected vision model identity is incomplete", { context: "vision" });
+  }
   if (input.requested) {
     const { leg, imageInput } = executableTextModel(input.requested);
     if (imageInput === "unsupported") {

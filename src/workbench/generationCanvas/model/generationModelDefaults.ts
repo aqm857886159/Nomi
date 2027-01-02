@@ -50,6 +50,7 @@ export function getGenerationModelDefaults(): GenerationModelDefaultMap {
 /**
  * 新装的人，视频「自动」停在哪一格；老用户 = null，「自动」照旧走推荐梯队。
  * 手选了固定视频模型时它还在（改回自动接着用），那时没点名的镜头本来就不走自动。
+ * @internal 只给测试用：界面问 `getUnpickedVideoResolution`。
  */
 export function getStarterVideoResolution(): StarterVideoResolution | null {
   return starterResolution

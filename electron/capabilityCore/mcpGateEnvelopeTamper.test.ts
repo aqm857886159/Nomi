@@ -20,6 +20,8 @@ import { createProductionGenerationOperationStore } from "../productionRun/produ
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
+import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
+import { rpcErrorFromPayload, rpcErrorWirePayload } from "./mcpRpcError";
 
 const roots: string[] = [];
 const connection: McpConnectionContext = Object.freeze({
@@ -42,10 +44,11 @@ const registry = createModuleRegistry([{
   modes: ["text-to-image"],
   parameterSchema: { aspectRatio: { type: "enum", enum: ["1:1", "16:9"] } },
   assetInputSchema: { references: { kind: "image", max: 4 } },
-  providers: [{
-    providerId: "fixture-provider",
-    models: [{ modelId: "fixture-model", modes: ["text-to-image"], parameterSchema: {}, capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } }],
-  }],
+  // Two connected providers carry the same models: switching provider is a real choice, never "not connected".
+  providers: ["fixture-provider", "second-provider"].map(providerId => ({
+    providerId,
+    models: ["fixture-model", "other-model"].map(modelId => ({ modelId, modes: ["text-to-image"], parameterSchema: {}, capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } })),
+  })),
 }]);
 
 function authority(root: string) {
@@ -114,7 +117,7 @@ type CardOpenState = {
  * `whileCardOpen` runs after the challenge was sealed and the receipt minted, before the decide step —
  * the window in which a real confirmation card sits on screen.
  */
-async function semanticGateJourney(options: { surface?: ConfirmationSurface; whileCardOpen?: (state: CardOpenState) => unknown } = {}) {
+async function semanticGateJourney(options: { surface?: ConfirmationSurface; whileCardOpen?: (state: CardOpenState) => unknown; replaceRecommendation?: boolean; reuseRecommendationPlan?: Readonly<{ modelId?: string; providerId?: string }>; locale?: "zh-CN" | "en" } = {}) {
   const surface = options.surface ?? "client";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-semantic-confirmation-"));
   roots.push(root);
@@ -162,7 +165,7 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
     operations,
     start,
     now: () => "2026-08-23T00:00:00.000Z",
-    resolveModelPricing: () => ({ cost: 0, enabled: true, specCosts: [] }),
+    resolveModelPricing: (providerId, modelId) => ({ cost: modelId === "fixture-model" && providerId === "fixture-provider" ? 7 : 19, enabled: true, specCosts: [] }),
     prepareAuthorization: ({ lease: projectLease, operation, contract, multiShot }) => prepareProductionGenerationAuthorization({
       lease: projectLease,
       projectRevision,
@@ -171,8 +174,8 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
       // 授权站在真实 Run 上（`run` 必填）：不传曾经让这台 harness 恒停在 attempt=1。
       run: repository.read(operation.projectId, operation.operationId)!,
       ...(multiShot ? { multiShot } : {}),
-      providers: [provider],
-      resolveShotPrice: () => ({ known: true, amount: 0 }),
+      providers: [provider, { ...provider, providerId: "second-provider" }],
+      resolveShotPrice: ({ providerId, modelId }) => ({ known: true, amount: modelId === "fixture-model" && providerId === "fixture-provider" ? 7 : 19 }),
       now: "2026-08-23T00:00:00.000Z",
     }),
   }));
@@ -227,7 +230,14 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
       const waiter = waiters.shift();
       if (waiter) waiter(message); else queue.push(message);
     },
-    invoke: vi.fn((method, params) => dispatch(method, params, context as never)),
+    invoke: vi.fn(async (method, params) => {
+      try { return await dispatch(method, params, context as never); }
+      catch (error) {
+        if (!options.reuseRecommendationPlan) throw error;
+        throw rpcErrorFromPayload({ error: rpcErrorWirePayload(error) }, 500);
+      }
+    }),
+    getLocale: () => options.locale ?? "zh-CN",
     isAppOpen: () => surface === "nomi",
     getAuthenticatedClient: () => "codex",
     verifyClientGenerationConfirmation: vi.fn(async (challenge: { handoff?: Record<string, unknown> }, answer: unknown) => {
@@ -252,12 +262,68 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
   await call(1, "initialize", { protocolVersion: "2025-11-25", capabilities: surface === "client" ? { elicitation: {} } : {}, clientInfo: { name: "Codex", version: "1" } });
   const created = await call(2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, candidate: candidate() } });
   expect(created.result).toBeTruthy();
-  const operationId = createdOperationId;
+  let operationId = createdOperationId;
   expect(operationId).toMatch(/^op-/);
   await call(3, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
   // Direct low-level gate envelope tamper test: request challenge -> tamper while card is open -> decide -> start.
-  const challenge = await transport.invoke("nomi_request_generation_gate", { leaseHandle: lease, operationId }) as { handoff?: Record<string, unknown> };
-  const verified = await humanConfirms(challenge, surface === "client" ? "mcp://codex" : "app://nomi");
+  let challenge = await transport.invoke("nomi_request_generation_gate", { leaseHandle: lease, operationId }) as { handoff?: Record<string, unknown>; maximumCost?: number };
+  let verified = await humanConfirms(challenge, surface === "client" ? "mcp://codex" : "app://nomi");
+  if (options.reuseRecommendationPlan) {
+    expect(challenge.maximumCost).toBe(7);
+    await operations.abandonWaitingAuthorization!(projectIdentity.projectId, operationId, "2026-08-23T00:00:00.000Z");
+    await operations.patch(projectIdentity.projectId, operationId, options.reuseRecommendationPlan, "2026-08-23T00:00:00.000Z");
+    const changed = repository.read(projectIdentity.projectId, operationId)!;
+    expect(changed.generationPlan?.candidate).toMatchObject(options.reuseRecommendationPlan);
+    expect(changed.policy.allowedModels).toEqual(["fixture-model"]);
+    challenge = await transport.invoke("nomi_request_generation_gate", { leaseHandle: lease, operationId }) as typeof challenge;
+    expect(challenge.maximumCost).toBe(19);
+    const budgetBefore = repository.readBudgetLedger(projectIdentity.projectId, operationId).entries;
+    const decide = (id: number) => call(id, "tools/call", { name: "nomi_operation_gate", arguments: {
+      phase: "decide", leaseHandle: lease, operationId, receiptId: verified.receiptId, receiptToken: verified.receiptToken,
+    } });
+    // The stale A receipt has its own failure. Only the valid B receipt reaches the model-list refusal.
+    const stale = (await decide(4)).result;
+    expect(stale).toMatchObject({ isError: true });
+    expect(JSON.stringify(stale)).not.toContain("external_plan_model_scope");
+    verified = await humanConfirms(challenge, surface === "client" ? "mcp://codex" : "app://nomi");
+    const gate = await decide(5);
+    expect(repository.readBudgetLedger(projectIdentity.projectId, operationId).entries).toEqual(budgetBefore);
+    for (const privateValue of [verified.receiptId, verified.receiptToken, operationId, projectIdentity.projectId]) {
+      expect(JSON.stringify(gate)).not.toContain(privateValue);
+    }
+    return { gate, operationId, repository, start, provider, runTask, transport, projectRevision: () => projectRevision };
+  }
+  if (options.replaceRecommendation) {
+    expect(challenge.maximumCost).toBe(7);
+    expect(start).not.toHaveBeenCalled();
+    // The existing Run policy is scoped to A. Withdraw it and draft B through the same real planning entrance.
+    await operations.abandonWaitingAuthorization!(projectIdentity.projectId, operationId, "2026-08-23T00:00:00.000Z");
+    const aOperationId = operationId;
+    await transport.invoke("nomi_operation_create", { leaseHandle: lease, candidate: { ...candidate(), modelId: "other-model" } });
+    operationId = createdOperationId;
+    expect(operationId).not.toBe(aOperationId);
+    expect(repository.read(projectIdentity.projectId, operationId)?.generationPlan?.candidate.modelId).toBe("other-model");
+    const replacement = await transport.invoke("nomi_request_generation_gate", { leaseHandle: lease, operationId }) as typeof challenge;
+    expect(replacement.maximumCost).toBe(19);
+    expect(replacement.handoff?.contractHash).not.toBe(challenge.handoff?.contractHash);
+
+    // A recommendation and even a tool-supplied approval flag cannot decide B's gate.
+    await expect(transport.invoke("nomi_decide_generation_gate", { leaseHandle: lease, operationId, approved: true })).rejects.toThrow();
+    // A valid, minted A receipt also cannot authorize B's newly sealed contract.
+    await expect(transport.invoke("nomi_decide_generation_gate", {
+      leaseHandle: lease, operationId, contractHash: replacement.handoff?.contractHash,
+      receiptId: verified.receiptId, receiptToken: verified.receiptToken,
+    })).rejects.toThrow();
+    expect(start).not.toHaveBeenCalled();
+    expect(provider.submit).not.toHaveBeenCalled();
+    expect(runTask).not.toHaveBeenCalled();
+    for (const id of [aOperationId, operationId]) {
+      expect(spendAuthorizationGates(repository.read(projectIdentity.projectId, id)!).filter(g => g.status === "approved")).toEqual([]);
+    }
+
+    challenge = replacement;
+    verified = await humanConfirms(replacement, surface === "client" ? "mcp://codex" : "app://nomi");
+  }
   let gate: Record<string, unknown>;
   try {
     const decided = await transport.invoke("nomi_decide_generation_gate", {
@@ -274,8 +340,8 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
       receiptToken: verified.receiptToken,
     });
     gate = { result: { isError: false } };
-  } catch {
-    gate = { result: { isError: true } };
+  } catch (error) {
+    gate = { result: { isError: true, message: String(error) } };
   }
   return { gate, operationId, repository, start, provider, runTask, transport, projectRevision: () => projectRevision };
 }
@@ -322,4 +388,49 @@ describe("卡开着时改信封内容：已封的草稿拒改稿，确认的正�
         .toMatchObject({ prompt: "A paper boat on a lake", modelId: "fixture-model", parameters: { aspectRatio: "16:9" }, references: [] });
     });
   }
+});
+
+
+describe("外部助手重新推荐模型时必须重新点头", () => {
+  it.each(["client", "nomi"] as const)("%s: A's verified receipt does not authorize B at a different price; B's own receipt does", async surface => {
+    const { gate, start, repository, operationId } = await semanticGateJourney({ surface, replaceRecommendation: true });
+    expect(gate.result, JSON.stringify(gate)).toMatchObject({ isError: false });
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ candidate: expect.objectContaining({ modelId: "other-model" }) }), expect.anything(), expect.anything());
+    const approved = spendAuthorizationGates(repository.read(projectIdentity.projectId, operationId)!).filter(g => g.status === "approved");
+    expect(approved).toHaveLength(1);
+    expect(approved[0]!.authorizationEnvelope.jobs).toMatchObject([{ modelId: "other-model", price: { maximum: 19 } }]);
+  });
+});
+
+
+describe("外部助手换模型被同计划名单拒绝时，收到新草稿与新确认指引", () => {
+  it.each([
+    ["client", "zh-CN", { modelId: "other-model" }, "fixture-model", "other-model", "这份计划只批准了模型 fixture-model", "新草稿", "重新确认"],
+    ["nomi", "en", { modelId: "other-model" }, "fixture-model", "other-model", "This plan only authorizes model fixture-model", "new draft", "new confirmation"],
+    // 同一个型号换到另一家也接好的：说的是「这份计划没批过它」，不说它没接。
+    ["client", "zh-CN", { providerId: "second-provider" }, "fixture-model@fixture-provider", "fixture-model@second-provider", "这份计划只批准了模型 fixture-model@fixture-provider", "新草稿", "重新确认"],
+    ["nomi", "en", { providerId: "second-provider" }, "fixture-model@fixture-provider", "fixture-model@second-provider", "This plan only authorizes model fixture-model@fixture-provider", "new draft", "new confirmation"],
+  ] as const)("%s / %s / %o: a fresh receipt for B still cannot use A's plan", async (surface, locale, switchTo, approvedName, rejected, allowed, draft, confirm) => {
+    const { gate, start, provider, runTask, repository, operationId } = await semanticGateJourney({ surface, locale, reuseRecommendationPlan: switchTo });
+    const result = gate.result as { isError?: boolean; content?: { text: string }[]; structuredContent?: { nomiOutcome?: { message?: string; nextAction?: string } } };
+    expect(result).toMatchObject({ isError: true, structuredContent: { nomiOutcome: {
+      errorCode: "external_plan_model_scope", details: { allowed: [approvedName], missing: [rejected] },
+    } } });
+    expect(start).not.toHaveBeenCalled();
+    expect(provider.submit).not.toHaveBeenCalled();
+    expect(runTask).not.toHaveBeenCalled();
+    const run = repository.read(projectIdentity.projectId, operationId)!;
+    expect(spendAuthorizationGates(run).filter(g => g.status === "approved")).toEqual([]);
+    expect(repository.readApprovals(projectIdentity.projectId, operationId)).toEqual([]);
+    expect(result.structuredContent?.nomiOutcome?.message).toContain(allowed);
+    expect(result.structuredContent?.nomiOutcome?.message).toContain(rejected);
+    expect(result.structuredContent?.nomiOutcome?.nextAction).toContain(draft);
+    expect(result.structuredContent?.nomiOutcome?.nextAction).toContain(confirm);
+    expect(result.content?.[0]?.text).toContain(allowed);
+    expect(result.content?.[0]?.text).toContain(rejected);
+    expect(result.content?.[0]?.text).toContain(draft);
+    expect(result.content?.[0]?.text).toContain(confirm);
+    expect(result.content?.[0]?.text).not.toMatch(/未接入|not connected/);
+  });
 });

@@ -2,16 +2,13 @@ import i18n from '../../../i18n'
 import type { ModelOption } from '../../../config/models'
 import { connectionCreateVerdictsForSource } from '../agent/referenceEdgeCapability'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
-import { resolveAutoGenerationModel } from '../../../config/autoGenerationModel'
-import { peekVendorPreferenceOrder } from '../../common/useVendorPreference'
-import { getGenerationModelDefaults } from '../model/generationModelDefaults'
-import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
+import { resolveAutoGenerationModel, resolveSavedGenerationModel } from '../../../config/autoGenerationModel'
+import { peekGenerationRecommendations } from '../../../config/modelCatalogCache'
+import type { GenerationRecommendationTaskKind } from '../../../../electron/shared/contracts/generationRecommendationContract'
 import type { GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
 import { buildModeSwitchMeta, buildNodeModelChangePatch } from '../nodes/buildNodeModelChangePatch'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
-import { readModeChannelBody, type VendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
-import { LAYER_SPLIT_MODE_ID, layerSplitModeOf, layerSplitWireReady } from '../../../../electron/shared/modelArchetypes/modeForInputs'
+import { layerSplitModeOf } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { resolveArchetypeForOption } from '../nodes/nodeModelArchetype'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -110,12 +107,10 @@ export function isDerivedPromptReady(node: Pick<GenerationCanvasNode, 'meta' | '
 }
 
 export type DeriveHost = Readonly<{
-  /** 能做「参考图 → 新图」的图片模型（目录里 image_edit 档的可用项，按偏好 / 健康排好）。 */
+  /** 目录里 image_edit 档的可用项；派生资格和推荐顺序读主进程推荐快照。 */
   editModelOptions: readonly ModelOption[]
   /** 效果库里这一条的正文；取不到（库缺条目 / 拉取失败）返回 null。 */
   resolveEffectPrompt: (effectId: string) => Promise<string | null>
-  /** 渠道 mapping（按供应商取）：图层分离要问「所接渠道的线缆真发不发得出」。不给 = 查不到 = 没有能拆的模型。 */
-  readMappings?: VendorMappingsReader
 }>
 
 /** 一次派生的结局：建好了（`derivedNodeId`），或一个节点都没建（`blocked`）。 */
@@ -139,101 +134,41 @@ export function isDedicatedUpscaleModelOption(option: ModelOption): boolean {
   return modes.length > 0 && modes.every((mode) => mode.id === 'upscale')
 }
 
-/** 放大要的是目录里「放大」档的模型（专精放大优先，再兜底多模式自带放大的模型，按能力说，不按供应商说）。 */
-export function findUpscaleModelOption(options: readonly ModelOption[]): ModelOption | null {
-  return options.find((option) => isDedicatedUpscaleModelOption(option))
-    ?? options.find((option) => resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })?.modes.some((mode) => mode.id === 'upscale'))
-    ?? null
-}
+const TASK_FOR_REQUIREMENT = {
+  'image-edit': 'image_edit', upscale: 'upscale', 'layer-split': 'layer_split',
+} as const satisfies Record<string, GenerationRecommendationTaskKind>
 
-/** 模型为「图层分离」挂了自定义调用脚本时，脚本只返回裸地址、带不回图层坐标与顺序，能力准入与发送口一致排除。 */
-function hasLayerSplitCustomScript(option: Pick<ModelOption, 'customCallScriptModes'>): boolean {
-  return Boolean(option.customCallScriptModes?.includes(LAYER_SPLIT_MODE_ID))
-}
+type DeriveRequirement = keyof typeof TASK_FOR_REQUIREMENT
 
 /**
- * 这个模型能不能做图层分离：档案里有「图层分离」方式，未挂拆图自定义调用脚本，**并且**它所接渠道的线缆真读这个开关
- * （与发送口同一句话，见 shared/modelArchetypes/modeForInputs.ts 的图层分离段）。渠道查不到（还没载 / 无 bridge）就当不能——
- * 入口点了要花一次钱，宁可说「没有」，也不派生出一个发出去只是普通改图的节点。
- */
-function canLayerSplit(option: ModelOption, readMappings: VendorMappingsReader): boolean {
-  const mode = layerSplitModeOf(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey }))
-  if (!mode || !option.vendor || hasLayerSplitCustomScript(option)) return false
-  const wire = readModeChannelBody(option.vendor, option.modelKey || option.value, 'image_edit', mode.id, readMappings)
-  return Boolean(wire && layerSplitWireReady(wire.wireParamKeys))
-}
-
-/** 当前目录没有可用拆图模型，仅仅因为原本能拆的模型挂了自定义调用脚本（此时浮条置灰说明原因，而非指去接同一家）。 */
-export function allLayerSplitBlockedByCustomScript(options: readonly ModelOption[], readMappings?: VendorMappingsReader): boolean {
-  if (!readMappings || findLayerSplitModelOption(options, readMappings)) return false
-  return options.some((option) => hasLayerSplitCustomScript(option) && canLayerSplit({ ...option, customCallScriptModes: undefined }, readMappings))
-}
-
-/**
- * 候选供应商里哪几家能做图层分离（它渠道上某条改图线缆、对应的模型档案都过 `canLayerSplit`）。
- * 缺模型时「去接哪一家」由它从目录算出来，不写死厂商名：以后别家也能拆了，这句话自动跟着变。
- */
-export function layerSplitVendorKeys(readMappings: VendorMappingsReader, vendorKeys: readonly string[]): string[] {
-  return vendorKeys.filter((vendorKey) => (readMappings(vendorKey) ?? []).some((mapping) => {
-    // 桶里是这家的渠道线缆（Mapping 自带 vendorKey）：身份按 (这家, modelKey) 成对走，不拿裸 modelKey 去问。
-    const { taskKind, modelKey } = (mapping ?? {}) as { vendorKey?: unknown; taskKind?: unknown; modelKey?: unknown }
-    return taskKind === 'image_edit' && typeof modelKey === 'string' && modelKey !== ''
-      && canLayerSplit({ value: modelKey, label: modelKey, vendor: vendorKey, modelKey }, readMappings)
-  }))
-}
-
-/**
- * 目录里能做图层分离、且能拆得最多的那个模型（层数上限 `layerSplit.maxLayers` 最大；一样多按目录里偏好 / 健康排好的顺序）。
- * 拆图层这件事要的是「拆得开」，不是画风接续：源图用的模型能拆 17 层、目录里另一个能拆 100 层且可选层数时，默认给后者
- * （板 2026-11-26-layer-split：派生节点默认「30 层 · 自动」，5.0 Pro 是「换成」之后的样子）。
- */
-export function findLayerSplitModelOption(options: readonly ModelOption[], readMappings: VendorMappingsReader): ModelOption | null {
-  let best: { option: ModelOption; maxLayers: number } | null = null
-  for (const option of options) {
-    if (!canLayerSplit(option, readMappings)) continue
-    const maxLayers = layerSplitModeOf(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey }))?.layerSplit?.maxLayers ?? 0
-    if (!best || maxLayers > best.maxLayers) best = { option, maxLayers }
-  }
-  return best?.option ?? null
-}
-
-/**
- * 点这一项时派生用哪个模型。
- * - 普通改图：源图自己的（不是放大档的话）→ 用户的改图默认 → 目录第一个不是放大档的。
- * - 图层分离：用户的改图默认（能拆的话）→ 目录里能拆得最多的（`findLayerSplitModelOption`）。不沿用源图模型：拆图层不讲画风接续。
- * - 放大：目录里的放大档。
+ * 普通改图先沿用源图的精确身份，再用明确保存的改图默认，两者都须在主进程给出的普通改图资格内。
+ * 图层分离沿用合法的保存默认；放大只读它自己的推荐。其余全部照主进程的任务推荐顺序。
  */
 export function pickDerivedModel(
   source: GenerationCanvasNode,
   options: readonly ModelOption[],
-  requires: 'image-edit' | 'upscale' | 'layer-split',
-  readMappings?: VendorMappingsReader,
-  orderedVendorKeys: readonly string[] = peekVendorPreferenceOrder(),
+  requires: DeriveRequirement,
+  recommendations = peekGenerationRecommendations(),
 ): ModelOption | null {
-  if (requires === 'upscale') return findUpscaleModelOption(options)
-  const preferred = getGenerationModelDefaults().image
-  const preferredOption = preferred ? findModelOptionByIdentifier(options, preferred.modelKey, preferred.vendorKey) : null
-  if (requires === 'layer-split') {
-    if (!readMappings) return null
-    if (preferredOption && canLayerSplit(preferredOption, readMappings)) return preferredOption
-    return findLayerSplitModelOption(options, readMappings)
+  const taskKind = TASK_FOR_REQUIREMENT[requires]
+  const task = recommendations?.[taskKind]
+  if (!task) return null
+  const matches = (option: ModelOption, address: { vendorKey: string; modelKey: string }) =>
+    option.vendor === address.vendorKey && (option.modelKey || option.value) === address.modelKey
+  const eligible = (option: ModelOption) => task.short.some((address) => matches(option, address))
+  if (requires === 'image-edit' && source.kind === 'image') {
+    const own = nodeSelectedModelAddress(source.meta ?? {})
+    const sourceOption = own.vendorKey && own.modelKey && options.find((option) => matches(option, own))
+    if (sourceOption && eligible(sourceOption)) return sourceOption
   }
-  const fits = (option: ModelOption) => !isDedicatedUpscaleModelOption(option)
-  const own = nodeSelectedModelAddress((source.meta ?? {}) as Record<string, unknown>)
-  const sourceOption = source.kind === 'image' && own.modelKey ? findModelOptionByIdentifier(options, own.modelKey, own.vendorKey) : null
-  if (sourceOption && fits(sourceOption)) return sourceOption
-  if (preferredOption && fits(preferredOption)) return preferredOption
-  const autoOption = resolveAutoGenerationModel({
-    mediaKind: 'image',
-    options: options.filter(fits),
-    orderedVendorKeys,
-    isAiling: isModelRecentlyAiling,
-    starter: null, // 只挑图片模型；便宜档只管视频
-  })?.option
-  return autoOption ?? options.find(fits) ?? null
+  if (requires !== 'upscale') {
+    const saved = resolveSavedGenerationModel({ taskKind, options, recommendations })
+    if (saved && eligible(saved)) return saved
+  }
+  return resolveAutoGenerationModel({ taskKind, options, recommendations })?.option ?? null
 }
 
-const BLOCKED_WITHOUT_MODEL = { 'image-edit': 'no-image-model', upscale: 'no-upscale-model', 'layer-split': 'no-layer-split-model' } as const satisfies Record<'image-edit' | 'upscale' | 'layer-split', DeriveBlockReason>
+const BLOCKED_WITHOUT_MODEL = { 'image-edit': 'no-image-model', upscale: 'no-upscale-model', 'layer-split': 'no-layer-split-model' } as const satisfies Record<DeriveRequirement, DeriveBlockReason>
 
 export async function deriveFromNode(request: DeriveRequest, host: DeriveHost): Promise<DeriveOutcome> {
   return derive(request, host)
@@ -245,9 +180,9 @@ async function derive(request: DeriveRequest, host: DeriveHost): Promise<DeriveO
   if (!source) return { status: 'blocked', reason: 'source-missing' }
   // 派生要的是「一张出过图的图片」当参考：文本 / 没出图的节点不是（浮条本来也只在有图时出现）。
   if (source.result?.type !== 'image' || !source.result.url || !connectionCreateVerdictsForSource(source, ['image'] as const)[0]?.ok) return { status: 'blocked', reason: 'source-not-referenceable' }
-  const model = pickDerivedModel(source, host.editModelOptions, action.requires, host.readMappings)
+  const model = pickDerivedModel(source, host.editModelOptions, action.requires)
   if (!model) {
-    if (action.requires === 'layer-split' && allLayerSplitBlockedByCustomScript(host.editModelOptions, host.readMappings)) {
+    if (action.requires === 'layer-split' && peekGenerationRecommendations()?.layer_split.blockedByCustomScript) {
       return { status: 'blocked', reason: 'layer-split-custom-script' }
     }
     return { status: 'blocked', reason: BLOCKED_WITHOUT_MODEL[action.requires] }

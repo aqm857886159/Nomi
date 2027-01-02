@@ -25,15 +25,24 @@
 // 喂真实档案认得的 modelKey（seedance-2 / gpt-image-2）；底栏上印什么值，
 // 因此全是档案 derive 出来的真货（比例 / 时长 / 清晰度），不是在这里手打的一句文案。
 import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
 import { LabCanvasViewport } from '../labCanvasViewport'
+import { LabLocaleGate } from '../labLocaleGate'
 import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
+import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
+import type { ModelOption } from '../../../config/models'
+import { getAppLocale } from '../../../i18n'
 import type { ModelCatalogModelDto } from '../../../workbench/api/modelCatalogApi'
 
 import BaseGenerationNode from '../../../workbench/generationCanvas/nodes/BaseGenerationNode'
 import InlineParameterBar from '../../../workbench/generationCanvas/nodes/InlineParameterBar'
-import { resolveArchetypeForOption, resolveRenderedControls } from '../../../workbench/generationCanvas/nodes/nodeModelArchetype'
+import { composerBarSummary } from '../../../workbench/generationCanvas/nodes/composerBarSummary'
+import { resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from '../../../workbench/generationCanvas/nodes/nodeModelArchetype'
+import { parameterControlChangePatch } from '../../../workbench/generationCanvas/nodes/controls/parameterControlModel'
 import { variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
+import { BUILTIN_VOICE_SUCCESSORS } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
+import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
@@ -244,4 +253,72 @@ export function ParamPanelStage({ kind }: { kind: ParamPanelKind }): JSX.Element
       </div>
     </StageFrame>
   )
+}
+
+// #656 的三格复用现役底栏和档案。Vivi 显式选中这一格声明一段参考视频的槽计数，
+// 因而可以实际开关视频；另一格是无指定音色的干净台词生成。没有素材请求或生成桥。
+export type VoicePanelKind = 'vivi' | 'model-default' | 'long-list'
+
+function VoicePanelFixture({ kind }: { kind: VoicePanelKind }): JSX.Element {
+  const { t } = useTranslation()
+  const longList = kind === 'long-list'
+  const profile = MODEL_ARCHETYPES.find(({ id }) => id === (longList ? 'eleven-multilingual-v2' : 'seed-audio-1.5'))!
+  const modelKey = longList ? 'eleven_multilingual_v2' : profile.id
+  const vendor = longList ? 'runway' : 'apimart'
+  const option: ModelOption = {
+    value: modelKey,
+    modelKey,
+    vendor,
+    vendorName: longList ? 'Runway' : 'APIMart',
+    label: longList ? 'Runway Eleven Multilingual v2' : profile.label,
+    kind: 'audio',
+    meta: { archetypeId: profile.id },
+  }
+  const [meta, setMeta] = React.useState<Record<string, unknown>>(() => ({
+    modelKey,
+    modelVendor: vendor,
+    ...(kind === 'vivi' ? { preset_voice: BUILTIN_VOICE_SUCCESSORS.alloy!.presetVoice } : {}),
+  }))
+  const context = { plannedModeId: profile.defaultModeId, counts: { video_ref: kind === 'vivi' ? 1 : 0 } }
+  const controls = resolveRenderedControls(option, meta, false, false, context)
+  const mode = resolveRenderedMode(option, meta, false, context)
+  const summary = composerBarSummary({
+    t, workflowParamCount: undefined, isImageLike: false, isVideoLike: false, controls, meta, mode,
+    sendCost: undefined, spokenLine: '',
+  })
+  const commit = (changes: readonly { control: ModelParameterControl; value: string }[]) => {
+    setMeta((previous) => changes.reduce(
+      (next, { control, value }) => ({ ...next, ...parameterControlChangePatch(control, value) }),
+      previous,
+    ))
+  }
+  return (
+    <StageFrame>
+      <div
+        className="absolute left-7 rounded-nomi-lg border border-nomi-line bg-nomi-paper p-3"
+        style={{ width: 600, top: 420 }}
+      >
+        <InlineParameterBar
+          modelOptions={[option]}
+          modelCatalogStatus={{ status: 'ready', message: '' }}
+          renderedControls={controls}
+          selectedModelOption={option}
+          archetype={resolveArchetypeForOption(option, variantRecordedInMeta(meta, meta.modelKey))}
+          meta={meta}
+          onModelChange={() => {}}
+          onCatalogControlChange={(control, value) => setMeta((previous) => ({ ...previous, [control.key]: value }))}
+          onParameterControlChange={(control, value) => commit([{ control, value }])}
+          onParameterControlsChange={commit}
+          footer={{ singleLine: true }}
+          {...summary}
+        />
+      </div>
+    </StageFrame>
+  )
+}
+
+export function VoicePanelStage({ kind }: { kind: VoicePanelKind }): JSX.Element {
+  const params = new URLSearchParams(window.location.search)
+  const locale = params.get('orphan') === '1' ? getAppLocale() : params.get('lang') === 'en' ? 'en' : 'zh-CN'
+  return <LabLocaleGate locale={locale}><VoicePanelFixture kind={kind} /></LabLocaleGate>
 }

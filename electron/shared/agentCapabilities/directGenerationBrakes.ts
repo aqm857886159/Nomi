@@ -31,7 +31,7 @@ import { spendDecidedByPolicy, type ProjectAgentApprovalMode, type ProjectAgentA
 /** 同一镜连续失败这么多次，第 N 次重试之前停（用户拍板：重试超过 2 次 = 第 3 次失败后停）。 */
 const DIRECT_GENERATION_RETRY_LIMIT = 3;
 
-type DirectGenerationBrakeReason = "stopped" | "retry-limit" | "out-of-plan";
+type DirectGenerationBrakeReason = "stopped" | "retry-limit" | "out-of-plan" | "recommended-model";
 
 type DirectGenerationBrakeInput = Readonly<{
   tier: ProjectAgentApprovalMode;
@@ -41,6 +41,8 @@ type DirectGenerationBrakeInput = Readonly<{
   shotId: string;
   /** 这一镜从上一次**人批**之后连续失败了几次（`consecutiveFailedAttempts`，从事实数，不取模）。 */
   consecutiveFailures: number;
+  /** 这一镜的型号是宿主挑的，用户还没对它点过头。 */
+  unconfirmedModel?: boolean;
 }>;
 
 type DirectGenerationBrakeResult = Readonly<{ allow: true } | { allow: false; reason: DirectGenerationBrakeReason }>;
@@ -58,6 +60,7 @@ export function directGenerationBrake(input: DirectGenerationBrakeInput): Direct
   if (input.consecutiveFailures >= DIRECT_GENERATION_RETRY_LIMIT) {
     return { allow: false, reason: "retry-limit" };
   }
+  if (input.unconfirmedModel) return { allow: false, reason: "recommended-model" };
   return { allow: true };
 }
 
@@ -187,6 +190,17 @@ function unitsInDecision(run: RunFacts): string[] {
   return scope.filter((shotId) => units.has(shotId));
 }
 
+/** 型号是宿主挑的（稿子上的 `modelAuto`），且用户没有对这一家这一型点过头（点过的那次尝试就是记录）。 */
+function hasUnconfirmedModel(run: RunFacts, shotId: string): boolean {
+  const plan = run.generationPlan;
+  const candidate = plan?.shots?.length
+    ? plan.shots.find((shot) => shot.shotId === shotId)?.candidate
+    : plan?.candidate;
+  if (!candidate?.modelAuto) return false;
+  return !attemptsOf(run, shotId).some(({ job, byHuman }) =>
+    byHuman && job.provider === candidate.providerId && job.model === candidate.modelId);
+}
+
 export type DirectGenerationRunBrake = Readonly<{ reason: DirectGenerationBrakeReason; shotId?: string }>;
 
 /** 对这一次出价判一次：摆出来的镜里任何一个触发刹车就停（返回触发的那个）。 */
@@ -205,6 +219,7 @@ export function directGenerationBrakeForRun(
     if (latest && !endedInFailure(latest)) continue;
     const verdict = directGenerationBrake({
       tier, plannedShotIds: planned, stopped, shotId, consecutiveFailures: consecutiveFailedAttempts(run, shotId),
+      unconfirmedModel: hasUnconfirmedModel(run, shotId),
     });
     if (!verdict.allow) return { reason: verdict.reason, shotId };
   }

@@ -71,6 +71,12 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     const { detectShotCuts } = await import("./detectShotCuts");
     return detectShotCuts(payload);
   });
+  // 首拆按钮点之前的估价：不发模型请求、不动视频，也不开一次拆解。
+  ipcMain.handle("nomi:video:deconstruct-estimate", async (event, payload) => {
+    assertTrustedSender(event);
+    const { estimateDeconstruction } = await import("./deconstructSpend");
+    return estimateDeconstruction(payload);
+  });
   // 视频拆解：切镜 + 每镜多帧读图 + 音轨转写 → 结构化分镜表（docs/plan/2026-08-13-…）。
   // 比 detect-shot-cuts 慢得多（要调模型），渲染层自己给进度态，别当同步调用用。
   //

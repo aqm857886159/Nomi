@@ -259,12 +259,14 @@ export type ScopeRowReason = "ready" | "failed" | "done" | "generating" | "recov
 /** 候选行：checked / unchecked 可勾；disabled 灰着带原因；excluded 不上卡（原因给计数）。 */
 export type ScopeRow = Readonly<{ id: string; state: "checked" | "unchecked" | "disabled" | "excluded"; reason: ScopeRowReason }>;
 
-/** 点了名、这一次没摆上报价的一镜，和它为什么没摆。 */
-export type LeftOutShot = Readonly<{ shotId: string; reason: ScopeRowReason }>;
+export type LeftOutReason = ScopeRowReason | "changed";
+
+/** 点了名、这一次没摆上报价（或点头后改过退出本批）的一镜，和原因。 */
+export type LeftOutShot = Readonly<{ shotId: string; reason: LeftOutReason }>;
 
 const HAS_RESULT = "it already has a result. Only if the user asked to redo it, call generate with its id in shotIds and anotherTake: true; the result it has now stays as an earlier version";
 /** 点了名、这一次没摆上的镜：每一种原因是什么、接着能做什么。 */
-const LEFT_OUT_BECAUSE: Readonly<Record<LeftOutShot["reason"], string>> = {
+const LEFT_OUT_BECAUSE: Readonly<Record<LeftOutReason, string>> = {
   done: HAS_RESULT,
   failed: HAS_RESULT,
   generating: "it is generating now; wait for it",
@@ -273,6 +275,7 @@ const LEFT_OUT_BECAUSE: Readonly<Record<LeftOutShot["reason"], string>> = {
   frozen: "he locked it as final; he has to unlock it on its card before it can be redone",
   "missing-required": "something it needs is missing; fill it in with update_shots first",
   ready: "it was not included this time",
+  changed: "the user edited this shot after approving the card, so it left this batch and was not sent or charged. Tell the user which shot changed and was not sent; only generate it again if he asks",
 };
 
 /** 没摆上的那几镜 → 回执里的一段。结果里的 `leftOut` 逐镜点名，这里只说每一种原因接着怎么办。 */

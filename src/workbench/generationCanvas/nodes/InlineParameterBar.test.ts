@@ -200,7 +200,9 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
   // 拆巨壳是**搬**不是抄：控件那批渲染只许住在 ParameterControlBody 里，
   // 壳里再长回一份就是并行版（P1）。
   it('控件渲染只有一处：壳里不留任何一份副本', () => {
-    for (const moved of ['ParameterOptionList', 'NomiSegmented', 'DesignSwitch', '@mantine/core']) {
+    expect(source).not.toContain('@mantine/core')
+    expect(body).not.toContain('@mantine/core')
+    for (const moved of ['ParameterOptionList', 'NomiSegmented', 'DesignSwitch', 'ParameterRangeInput']) {
       expect(source).not.toContain(moved)
       expect(body).toContain(moved)
     }
@@ -218,7 +220,7 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
   })
 
   // 2026-11-14 用户定稿（画板 T / U）：参数面板全摊开——不再有 420 封顶，只受窗口高度限制，
-  // 窗口放不下才在面板里滚；只有一项的面板也是同一只 320 面板（旧「单参数直出」那条 68 宽细条整段删了）。
+  // 窗口放不下才在面板里滚；只有一项也走同一套内容定宽面板（旧「单参数直出」68 宽细条整段删了）。
   it('面板全摊开：高度只由窗口剩余空间决定，没有固定封顶；单参数也走同一只面板', () => {
     expect(source).not.toMatch(/Math\.min\(\s*420/)
     expect(source).not.toMatch(/\b420\b/)
@@ -226,10 +228,10 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
     // 定位代码在 parameterPanelPlacement.ts（12-16 为守文件体积从本文件原样搬出）。
     const placement = readFileSync(fileURLToPath(new URL('./parameterPanelPlacement.ts', import.meta.url)), 'utf8')
     expect(placement).not.toMatch(/\b420\b/)
-    expect(placement).toContain("resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP,")
+    expect(placement).toContain("resolveAnchoredPopoverPlacement(rect, size, 'center', PANEL_GAP,")
     expect(placement).toContain("trigger.closest('[data-shell-main]')")
     expect(placement).not.toMatch(/Math\.max\(160,/)
-    for (const removed of ['soloControl', 'soloOptionControl', 'hugsContent', 'hugWidth', 'data-parameter-solo']) {
+    for (const removed of ['soloControl', 'soloOptionControl', 'data-parameter-solo']) {
       expect(source, removed).not.toContain(removed)
     }
     expect(body.match(/export function ParameterControlBody\(/g) ?? []).toHaveLength(1)

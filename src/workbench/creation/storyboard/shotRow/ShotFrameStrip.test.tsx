@@ -556,6 +556,7 @@ describe('分镜多画面单框界面与状态解析', () => {
             modelOptions={MODELS}
             imageModelOptions={[MODELS[2]!]}
             exec={failedExec}
+            keyframeDefaultModel={{ modelKey: 'nano-banana-2', modelVendor: 'kie' }}
             aspect="16:9"
             frameBox={{ width: 240, height: 135 }}
             onChangeAspect={() => {}}

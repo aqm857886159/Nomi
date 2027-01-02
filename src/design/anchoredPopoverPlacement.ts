@@ -64,6 +64,14 @@ export function resolveAnchoredPopoverPlacement(
   return { ...vertical, left }
 }
 
+/** 窗口里能放浮层的那一段：整窗宽；高度夹在 `container`（工作区）和窗口的交集里。`windowHeight` 供按下边定位用。 */
+export function popoverViewport(container?: Element | null): { width: number; height: number; top: number; windowHeight: number } {
+  const work = container?.getBoundingClientRect()
+  const top = Math.max(0, work?.top ?? 0)
+  const bottom = Math.min(window.innerHeight, work?.bottom ?? window.innerHeight)
+  return { width: window.innerWidth, height: bottom - top, top, windowHeight: window.innerHeight }
+}
+
 /**
  * NomiSelect 整个露出的菜单的选项区高度：内容多高就多高，但不许被窗口边切掉——
  * 窗口剩余高度（减去小标题、尾行这些滚动区外的部分）放不下时取窗口那一截，在菜单里滚。纯 DOM 量，不猜行高。

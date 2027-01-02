@@ -219,7 +219,7 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
     });
   });
 
-  it("② 参考卡出完，首帧、视频两批都不再问，改了清晰度的还问", async () => {
+  it("② 参考卡出完，首帧、视频两批都不再问，改了清晰度的那一镜退出本批不发", async () => {
     const basePlan: StoryboardPlan = { title: "雨伞铺", anchors: [UMBRELLA_ANCHOR], shots: [makeVideoShot()] };
 
     const runWave = async (
@@ -284,7 +284,8 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
     expect(videos.sentRequests[0]!.request.extras?.modeSwitchNotice).toBeUndefined();
     expect(videos.sentRequests[0]!.request.extras?.referenceImages).toContain(anchorResultUrl);
 
-    // 3) 参考卡出图期间改了这一镜清晰度（480p → 720p）→ 仍要再问一次
+    // 3) 参考卡出图期间改了这一镜清晰度（480p → 720p）→ 点过头的那一份已经不作数：这一镜退出本批，
+    //    不弹第二次确认，也不按新清晰度悄悄发出去（D-0102）。
     clearCanvas();
     const changed = await runWave(basePlan, {
       onFirstWaveDone: (current) => ({
@@ -292,7 +293,9 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
         shots: current.shots.map((shot) => ({ ...shot, params: { ...shot.params, resolution: "720p" } })),
       }),
     });
-    expect(changed.asked).toEqual([false, true]);
+    expect(changed.asked).toEqual([false]);
+    expect(changed.sentRequests).toHaveLength(1); // 只有参考卡那一波，改过的这一镜一份请求都没出门
+    expect(canvas().nodes.filter((node) => node.kind === "video" && node.result)).toEqual([]);
 
     // 4) 整镜范围快照保持与 0.25.2 / 0.26 主线一字不差（保留 userResized / modeSwitchNotice），但请求 extras 剥离它们
     const compatNode: GenerationCanvasNode = {
