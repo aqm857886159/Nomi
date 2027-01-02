@@ -38,6 +38,21 @@ describe("IntegrationSessionService", () => {
       }),
     };
   }
+  it("continues an earlier ComfyUI draft by explicit id only and replaces all submitted fields", () => {
+    const { filePath, service } = make();
+    const target = { kind: "comfyui-workflow", name: "Local", baseUrl: "http://127.0.0.1:8188" } as const;
+    const first = service.begin(target, "nomi");
+    const saved = service.submitWorkflow(first.id, first.revision, "nomi", "{}", {}, { modelKey: "a", uiWorkflow: "{}" });
+    const cold = new IntegrationSessionService({ filePath });
+    expect(cold.begin(target, "nomi").id).not.toBe(first.id);
+    const resumed = cold.begin({ ...target, sessionId: first.id }, "nomi");
+    expect(resumed).toEqual(saved);
+    const next = cold.submitWorkflow(first.id, resumed.revision, "nomi", '{"graph":"B"}');
+    expect(next.config.modelKey).toBeUndefined();
+    expect(next.config.uiWorkflow).toBeUndefined();
+    expect(next.config.workflowBinding).toBeUndefined();
+  });
+
   it("rejects unsigned clients and redacts workflow and credential values", () => {
     const { service } = make();
     expect(() =>

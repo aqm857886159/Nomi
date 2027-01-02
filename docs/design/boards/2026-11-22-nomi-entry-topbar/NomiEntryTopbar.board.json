@@ -328,6 +328,10 @@
       "reason": "不画入口：随包片子存成视频以后，把右边那张卡摆出来说下一步"
     },
     {
+      "file": "src/devlab/designLab/pointedThings/pointedThingsLabKit.tsx",
+      "reason": "不画入口：整页挂的是工作台真身，这里只用 chooseAgentPlacement 把助手停到右边好拍图"
+    },
+    {
       "file": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 给时间轴上正在生成的那一段转圈，不是顶栏入口，不算入口真身出现的一处"
     },
@@ -438,10 +442,6 @@
     {
       "file": "src/workbench/generationCanvas/components/SelectionPromptSaveController.tsx",
       "reason": "只用了 NomiLogoMark，不是 Agent 脸也不是顶栏，本次不碰"
-    },
-    {
-      "file": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
-      "reason": "画布选区浮条的「交给助手」按钮只用 NomiLogoMark 作图标，不绘制顶栏入口或小球。"
     },
     {
       "file": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",

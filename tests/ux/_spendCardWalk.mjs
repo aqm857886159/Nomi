@@ -76,7 +76,7 @@ export const FIXTURE_IMAGE_BASE_PRICE = 0.3
 export function fixtureImageConfirmLabel(locale, count, { priced = true } = {}) {
   const action = primaryLabel(locale, { count, kind: 'image', single: count === 1 })
   // 回环地址不走官方美元价目，目录填的是供应商点数。
-  const amount = priced ? say(locale, 'generationCommon.composer.sendCost.creditsPill', { value: FIXTURE_IMAGE_BASE_PRICE * count }) : null
+  const amount = priced ? say(locale, 'generationCommon.composer.sendCost.amount.credits', { value: FIXTURE_IMAGE_BASE_PRICE * count }) : null
   return `${action} · ${pricePhrase(locale, amount)}`
 }
 /** 「取消」之后那一句（发出 K 段、剩下 M 段没发；全交出去了就说「已经发出去了」；一段都没交出去就说「没有发出去」）。 */

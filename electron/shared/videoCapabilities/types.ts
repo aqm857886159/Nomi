@@ -87,6 +87,8 @@ export type ArchetypeReferenceSlot = {
   /** Filled together with any of these slots, the request is refused before it is sent. */
   excludes?: ArchetypeReferenceSlotKind[];
   roleName?: string;
+  /** 这一格是按位置读的图片列表：供应商把第 1 张当首帧、第 2 张当尾帧。明说首帧 / 尾帧的线按这两个位置放。 */
+  framesByPosition?: boolean;
 };
 
 export type ArchetypeExpressionChannel = {
@@ -128,7 +130,6 @@ export type ArchetypeMode = {
   /** Limits shared by the planner and the request builder. A task can supply a source instead of an uploaded clip. */
   attachmentLimits?: {
     maxBytes: number;
-    minCount?: number;
     maxImages?: number;
     files: readonly { slot: ArchetypeReferenceSlotKind; key: string; maxBytes: number }[];
     documents?: { key: string; max: number; maxBytes: number };
@@ -138,6 +139,14 @@ export type ArchetypeMode = {
   params: ModelParameterControl[];
   vendorParams?: Record<string, ModelParameterControl[]>;
   promptRequired: boolean;
+  maxPromptCharacters?: number;
+  /** Enforce declared control ranges and choices for direct calls as well as the composer. */
+  validateParameters?: boolean;
+  /**
+   * 这个方式至少要几份参考（各槽合计；供应商任务当来源、PDF 也各算一份）。
+   * 0 = 明说了只给提示词也能发（「自动」方式，空手时可退回它或文生）；不写 = 没有这条要求。
+   */
+  minReferences?: number;
   modelEnum?: string;
   transportTaskKind?: ArchetypeTransportTaskKind;
   /**
@@ -189,7 +198,7 @@ export type ArchetypeSource = {
 };
 
 /** Documented output properties of a channel that have no user-adjustable parameter. */
-export type FixedVideoOutput = { durationSeconds?: number; audioTrack?: true };
+export type FixedVideoOutput = { resolution?: string; durationSeconds?: number; audioTrack?: true };
 
 export type ModelArchetype = {
   fixedOutputByVendor?: Readonly<Record<string, FixedVideoOutput>>;

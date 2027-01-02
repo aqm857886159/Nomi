@@ -18,6 +18,7 @@ import { IconChevronDown } from '@tabler/icons-react'
 import { DesignButton, DesignTextInput, ICON_TIERS, NomiSegmented } from '../../design'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge, type DesktopProxyMode, type DesktopProxyStatus } from '../../desktop/bridge'
+import { textEntryKey } from '../../design/textEntry'
 
 type TestState = { phase: 'idle' | 'running' | 'ok' | 'partial' | 'fail'; ms: number; ok: number; total: number }
 
@@ -188,7 +189,7 @@ export function NetworkSection(): JSX.Element | null {
               onChange={(event) => setDraftUrl(event.target.value)}
               onBlur={() => void apply('custom', draftUrl)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter') void apply('custom', draftUrl)
+                if (textEntryKey(event) === 'submit') void apply('custom', draftUrl)
               }}
               placeholder={t('onboardingProviders.drawer.network.placeholder')}
               className="w-full"

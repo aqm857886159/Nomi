@@ -1,7 +1,6 @@
 # video-node-next/vn-10-split-done-zh
 字：交互样张 · 真实视频预览，分析与输出为演示
 分组「视频操作」
-  按钮 「交给助手」 图标：nomi-logo
   按钮 「截帧」 图标：photo,chevron-down 不能点
   按钮 「剪辑」 图标：cut 不能点
   按钮 「拆解」 图标：layout-rows,chevron-down

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineVersion } from '../../../../electron/shared/contracts/timelineVersions'
 import { TooltipProvider } from '../../../design/tooltip'
 import i18n from '../../../i18n'
+import unbalancedText from '../../../design/unbalancedText.json'
 import { AutoCaptionsButton, useAutoCaptionsAction } from '../../preview/AutoCaptions'
 import { createWorkbenchAdoptionPorts } from '../../adoption/adoptionStorePorts'
 import { useEditingSide } from '../../ai/resident/timelineAgentSurface'
@@ -301,5 +302,17 @@ describe('列表和顶上那一行', () => {
       act(() => probeRoot.unmount())
       probeHost.remove()
     }
+  })
+
+  it('版本行不带 text-pretty，且在助手面板内不被不平衡名单覆盖，吃到全局 text-wrap: balance', () => {
+    const panel = document.createElement('section')
+    panel.setAttribute('data-v4-panel', 'true')
+    const row = lines()[0]
+    const summary = row.querySelector<HTMLElement>('[data-version-summary="true"]')!
+    expect(summary.className).not.toContain('text-pretty')
+    const clone = row.cloneNode(true) as HTMLElement
+    panel.appendChild(clone)
+    expect(clone.matches(unbalancedText.selector)).toBe(false)
+    expect(clone.querySelector('[data-version-summary="true"]')!.matches(unbalancedText.selector)).toBe(false)
   })
 })

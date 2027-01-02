@@ -169,4 +169,23 @@ describe("multipart 图生图（/v1/images/edits）请求装配", () => {
     expect(text).toEqual({ model_id: "scribe_v2", language_code: "en" });
     expect(files).toEqual([{ field: "file", name: "clip.wav", size: 2, type: "audio/wav" }]);
   });
+
+  it("认得 mm_file:// 参考地址（与 taskParamsReferences 共用唯一参考地址判定）", async () => {
+    const seen: string[] = [];
+    await executeMultipartOperation({
+      multipart: {
+        fields: { model_id: "test" },
+        fileField: "file",
+        fileSource: "mm_file://audio_123",
+        fileKind: "audio",
+      },
+      context: {},
+      resolveFile: async (url) => {
+        seen.push(url);
+        return { bytes: Buffer.from([0, 1]), contentType: "audio/mpeg", fileName: "clip.mp3" };
+      },
+      send: async () => ({ ok: true }),
+    });
+    expect(seen).toEqual(["mm_file://audio_123"]);
+  });
 });

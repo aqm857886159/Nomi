@@ -29,6 +29,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "fe9749706aa00605965e6e9b9f7d80e82fbecf0b70f53dde1b2d5b4e32e37ae2",
+        "names": []
+      },
+      "cover": {
+        "of": "fe9749706aa00605965e6e9b9f7d80e82fbecf0b70f53dde1b2d5b4e32e37ae2",
+        "at": 2.8,
+        "sha256": "da2e00b5c8b22a4d7646843e5066bd636b1448f9484e75261afb2870ee0bd4c4",
+        "bytes": 20208
       }
     },
     {
@@ -59,6 +69,21 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "bf99ad581aed55ad428adabeab85f3fb944ab7086379ba86ce01963c7e11747a",
+        "names": [
+          [
+            7,
+            "WAN"
+          ]
+        ]
+      },
+      "cover": {
+        "of": "bf99ad581aed55ad428adabeab85f3fb944ab7086379ba86ce01963c7e11747a",
+        "at": 3.3,
+        "sha256": "4e4ebccd64817c2138fc8b607120388ccb514edab1d19f41daf1f234d6f75fa6",
+        "bytes": 18836
       }
     },
     {
@@ -89,6 +114,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "8d9e2bef3cb22166b8a0f8bc064c6ec7be664e14d0541a7f50dd14f63e88a175",
+        "names": []
+      },
+      "cover": {
+        "of": "8d9e2bef3cb22166b8a0f8bc064c6ec7be664e14d0541a7f50dd14f63e88a175",
+        "at": 2.8,
+        "sha256": "7f5c1e1138d0c2eed21c30181381497a674219efb4f598cde537f09827985ee6",
+        "bytes": 24248
       }
     },
     {
@@ -119,6 +154,21 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "fde11397bd5235e9f4b8bf63bb6842cbb4a10b450968e79d021afd0222ba36a4",
+        "names": [
+          [
+            0.3,
+            "Wan"
+          ]
+        ]
+      },
+      "cover": {
+        "of": "fde11397bd5235e9f4b8bf63bb6842cbb4a10b450968e79d021afd0222ba36a4",
+        "at": 4.8,
+        "sha256": "7223edaf9ebff6ff44bc8d3dc7ad6978db7f751c208281da2201ed3c4a599c11",
+        "bytes": 15140
       }
     },
     {
@@ -149,6 +199,21 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "deb71ea56f8edcff9e37df8905c951c98eace34cda28f9815136180f385a1bce",
+        "names": [
+          [
+            0.3,
+            "Wan"
+          ]
+        ]
+      },
+      "cover": {
+        "of": "deb71ea56f8edcff9e37df8905c951c98eace34cda28f9815136180f385a1bce",
+        "at": 3.3,
+        "sha256": "92bbb2276383bfd9e529299587d9579bf8d36d1829821ce5e7c08c6bfbd52bcf",
+        "bytes": 22452
       }
     },
     {
@@ -179,6 +244,25 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "cdd57942caa65d60c7799e73077b2ff0b096101f8f5638b2be419fb3e47fb325",
+        "names": [
+          [
+            0.3,
+            "Wan"
+          ],
+          [
+            1,
+            "Dive Into Wan 3.0 now tor a richer, more empowered Creative experlence."
+          ]
+        ]
+      },
+      "cover": {
+        "of": "cdd57942caa65d60c7799e73077b2ff0b096101f8f5638b2be419fb3e47fb325",
+        "at": 4.3,
+        "sha256": "b458b87af17673888fd2d2d5deefa71031433c1edf16bf38fbcdac8dcb36cee4",
+        "bytes": 23384
       }
     },
     {
@@ -209,6 +293,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "b47cb7b85db0da4a781a8dd8cd32338c0d93fcda85563fe8bccf6d1aa2a6cf52",
+        "names": []
+      },
+      "cover": {
+        "of": "b47cb7b85db0da4a781a8dd8cd32338c0d93fcda85563fe8bccf6d1aa2a6cf52",
+        "at": 2.8,
+        "sha256": "eb1897fcfa57af2ec9c8266647eef1722916fd3a252c147579c8425ef2385c28",
+        "bytes": 23606
       }
     }
   ]

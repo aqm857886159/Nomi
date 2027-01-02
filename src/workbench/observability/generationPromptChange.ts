@@ -2,7 +2,7 @@
 // 兼容 `electron/shared/canvas/approvedRequest.ts` 的 `ApprovedRequest` 形状、已有 `ProductionRun` 计划 / 合同、
 // 内存队列批准闭包与已落盘的 `node.result.provenance.prompt`。
 import type { ProductionRun } from '../../../electron/shared/contracts/productionRunTypes'
-import { collapsePromptWhitespace, hasMentions, projectPromptForSend } from '../../../electron/shared/storyboard/promptMentions'
+import { sameAuthoredWords } from '../../../electron/shared/storyboard/promptMentions'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { productionMetaOf } from '../generationCanvas/model/productionMeta'
 import { useGenerationQueueStore, type GenerationQueueBatch, type GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
@@ -92,10 +92,6 @@ export function approvedPromptForNode(
   return productionRunPromptOf(node, sources.productionRuns)
 }
 
-function normalizedPrompt(text: string): string {
-  return collapsePromptWhitespace(text)
-}
-
 /** 判断节点当前的提示词是否相对批准时（或出图时）那一份发生了变化。未变或无从比对一律返回 false。 */
 export function hasPromptChangedSinceApproval(
   node: Pick<GenerationCanvasNode, 'id' | 'status' | 'prompt' | 'meta' | 'result' | 'runs'> | null | undefined,
@@ -104,17 +100,7 @@ export function hasPromptChangedSinceApproval(
   if (!node) return false
   const approved = approvedPromptForNode(node, sources)
   if (approved === null) return false
-  const current = normalizedPrompt(node.prompt ?? '')
-  const saved = normalizedPrompt(approved)
-  if (current === saved) return false
-  // 含 @ 引用标记的提示词，落盘 / 请求里可能已投影为 @imageN：若投影后一致，不算改词。
-  if (hasMentions(current) && !hasMentions(saved)) {
-    const refs = Array.isArray(node.meta?.referenceImageUrls)
-      ? node.meta.referenceImageUrls.filter((value): value is string => typeof value === 'string')
-      : []
-    if (normalizedPrompt(projectPromptForSend(current, refs)) === saved) return false
-  }
-  return true
+  return !sameAuthoredWords(node.prompt ?? '', approved)
 }
 
 /** 从当前内存队列里取这个节点最近一笔活跃（排队 / 生成中）批次的批准提示词与排队状态。 */

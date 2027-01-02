@@ -12,7 +12,7 @@ import { applyRequestTransform, validateRequestTransform } from "../tasks/reques
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
 import { constrainParameterControls, normalizeConditionalParameters } from "../shared/videoCapabilities/crossFieldConstraints";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { buildArchetypeInputParams, ensureArchetypeNodeMeta, fixDropdownsBeforeSend } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { buildArchetypeInputParams, ensureArchetypeNodeMeta, projectModeParameters } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { bodyReferenceSupport } from "./referenceReachability";
 import type { HttpOperation } from "./types";
 import { collectAssetUrls, firstMappedString, taskStatusFromResponse } from "../tasks/responseParsing";
@@ -374,9 +374,9 @@ describe("Agnes Video 2.5 documented resolution tiers", () => {
 
   it("uses the existing send normalization for persisted 960P and keeps valid tiers intact", () => {
     const selection = { archetype, modeId: "text" };
-    expect(fixDropdownsBeforeSend(selection, { size: "960P", aspect_ratio: "9:16" })).toEqual({ size: "720P", aspect_ratio: "9:16" });
-    expect(fixDropdownsBeforeSend(selection, { size: "1080P", aspect_ratio: "9:16" })).toEqual({ size: "1080P", aspect_ratio: "9:16" });
-    expect(fixDropdownsBeforeSend(selection, { size: "1K", aspect_ratio: "9:16" })).toEqual({ size: "1K", aspect_ratio: "1:1" });
+    expect(projectModeParameters(selection, { size: "960P", aspect_ratio: "9:16" }).params).toEqual({ size: "720P", aspect_ratio: "9:16" });
+    expect(projectModeParameters(selection, { size: "1080P", aspect_ratio: "9:16" }).params).toEqual({ size: "1080P", aspect_ratio: "9:16" });
+    expect(projectModeParameters(selection, { size: "1K", aspect_ratio: "9:16" }).params).toEqual({ size: "1K", aspect_ratio: "1:1" });
   });
 
   it.each(["720P", "1080P", "1K", "2K"])("accepts %s on the actual wire", async (size) => {

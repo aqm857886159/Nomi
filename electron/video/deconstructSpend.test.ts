@@ -9,6 +9,10 @@ import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState"
 import { buildWorld, type World } from "../../tests/world";
 import * as bridge from "../capabilityCore/rendererBridge";
 import { desktopT } from "../i18n";
+import i18n from "../../src/i18n";
+import { priceTotalsForDisplay } from "../shared/contracts/vendorPriceTotals";
+import { deconstructionResumeAction } from "../../src/workbench/generationCanvas/nodes/shotTable/deconstructionLifecycle";
+import { describeSurfaceFailure } from "../../src/workbench/observability/classifyError";
 import { DECONSTRUCT_ASK_ABOVE_CALLS, type DeconstructionReading, type DeconstructionShot } from "../shared/canvas/shotTable";
 
 type Card = { intent: string; callCount: number; quote: { lines: unknown[] }; legs: unknown[] };
@@ -36,6 +40,8 @@ vi.mock("./extractAudioTrack", () => ({ extractAudioTrack: async () => ({ url: f
 
 const VISION = { vendorKey: "reader", modelKey: "eyes-1" };
 const SPEECH = { vendorKey: "reader", modelKey: "ears-1" };
+/** 只会配音、不会转写的声音模型。 */
+const MUTE = { vendorKey: "reader", modelKey: "mute-1" };
 const VIDEO = "nomi-local://asset/film/assets/film.mp4";
 const reading = (request: UpstreamRequest) => reply.text(JSON.stringify({ shotSize: "中景", visual: `第 ${shotOf(request)} 镜` }));
 const SPOKEN: UpstreamReply = reply.http(200, { text: "你好", language: "zh", segments: [{ start: 0, end: 1, text: "你好" }] });
@@ -59,12 +65,12 @@ beforeEach(async () => {
   vendor = await startTextUpstream("openai-compatible", (request, nth) => answer(request, nth));
   world = buildWorld({ projects: [{ id: "film", name: "雨夜" }], builtinSeeds: false, catalog: {
     vendors: [{ key: "reader", name: "Reader", enabled: true, authType: "none", providerKind: "openai-compatible", baseUrlHint: vendor.baseURL }],
-    models: [{ ...VISION, kind: "text", enabled: true, selectable: true }, { ...SPEECH, kind: "audio", enabled: true }],
+    models: [{ ...VISION, kind: "text", enabled: true, selectable: true }, { ...SPEECH, kind: "audio", enabled: true }, { ...MUTE, kind: "audio", enabled: true }],
     mappings: [{ id: "ears", vendorKey: "reader", modelKey: "ears-1", taskKind: "transcribe", name: "转写", enabled: true, create: {
       method: "POST", path: `${vendor.baseURL}/audio/transcriptions`, multipart: {
         fields: { model: "{{model.modelKey}}", language: "{{request.params.language}}" }, fileField: "file", fileSource: "{{request.params.file}}", fileKind: "audio", filename: "audio",
       }, response_mapping: { text: "text" },
-    } }],
+    } }, { id: "voice", vendorKey: "reader", modelKey: "mute-1", taskKind: "text_to_audio", name: "配音", enabled: true, create: { method: "POST", path: `${vendor.baseURL}/audio/speech`, body: { model: "{{model.modelKey}}" } } }],
   } });
   leave = world.activate();
   Object.assign(stand, { shots: 3, audio: false, say: true, cards: [], whileAsking: null, projectDir: await filmDir(), png: FIXTURE_PNG });
@@ -78,12 +84,24 @@ const filmDir = async () => (await import("../projects/repository")).projectDirB
 /** 设置页改价的那个口。 */
 const priceSetter = async () => {
   const { upsertRendererCatalogModel } = await import("../catalog/rendererCatalogMutation");
-  return (cost: number) => { upsertRendererCatalogModel({ ...VISION, kind: "text", pricing: { cost, enabled: true, specCosts: [] } }); };
+  return (cost: number, leg: "vision" | "speech" = "vision") => {
+    const model = leg === "vision" ? { ...VISION, kind: "text" } : { ...SPEECH, kind: "audio" };
+    upsertRendererCatalogModel({ ...model, pricing: { cost, enabled: true, specCosts: [] } });
+  };
 };
 type Options = Partial<import("./deconstructVideo").DeconstructVideoOptions>;
+const film = { videoUrl: VIDEO, projectId: "film", nodeId: "table-1", framesPerShot: 1, vision: VISION };
+const translate = (lng: string) => (key: string, options?: Record<string, unknown>) => i18n.t(key, { ...options, lng, defaultValue: key });
+async function remainingQuote() {
+  const { quoteDeconstruction } = await import("./deconstructVideo");
+  return quoteDeconstruction(film, new AbortController().signal);
+}
+async function resumeButton() {
+  return deconstructionResumeAction(await remainingQuote(), "zh-CN", "credits", translate("zh-CN"));
+}
 async function deconstruct(options: Options = {}, payload: Partial<import("./deconstructVideo").DeconstructVideoPayload> = {}) {
   const { deconstructVideo } = await import("./deconstructVideo");
-  return deconstructVideo({ videoUrl: VIDEO, projectId: "film", nodeId: "table-1", framesPerShot: 1, vision: VISION, ...payload },
+  return deconstructVideo({ ...film, ...payload },
     { origin: { kind: "nomi-ui-click" }, signal: new AbortController().signal, ...options });
 }
 const batchOf = async (signal: AbortSignal) => (await (await import("./deconstructSpend")).openDeconstructBatch({
@@ -113,17 +131,178 @@ describe("问几次", () => {
 
   it("他说不：一个请求都没发", async () => {
     Object.assign(stand, { shots: DECONSTRUCT_ASK_ABOVE_CALLS + 1, say: false });
-    await expect(deconstruct()).rejects.toThrow("没有确认");
+    await expect(deconstruct()).rejects.toThrow("deconstruct cancelled");
     expect(sent()).toEqual([]);
   });
 });
 
 describe("发出去的就是报过价的那一份", () => {
-  it("卡还开着时价变了：一单都不发，整件停下说清为什么", async () => {
+  it("34 镜读完 10 镜涨价：按钮只报余下 24 镜，再涨一次整批停下，按最新价继续只补未答的单", async () => {
+    Object.assign(stand, { shots: 34, audio: true });
     const price = await priceSetter();
     price(2);
+    answer = (request) => {
+      if (isSpeech(request)) return reply.http(400, { error: { message: "invalid audio" } });
+      if (shotOf(request) === 10) price(3);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1 })).rejects.toThrow("price-changed");
+    expect(cards()).toMatchObject([{ callCount: 35, shotCount: 34 }]);
+    expect(sent()).toEqual(upTo(10, true));
+    const old = await resumeButton();
+    expect(old.label).toBe("继续拆 24 镜 · 至少 72 积分");
+    price(4);
+    await expect(deconstruct({}, { resumeQuoteId: old.resumeQuoteId })).rejects.toThrow("price-changed");
+    expect(sent()).toEqual(upTo(10, true));
+    const fresh = await resumeButton();
+    expect(fresh.label).toBe("继续拆 24 镜 · 至少 96 积分");
+
+    answer = (request) => isSpeech(request) ? SPOKEN : reading(request);
+    const result = await deconstruct({}, { resumeQuoteId: fresh.resumeQuoteId });
+    expect(result.failedShotIndexes).toEqual([]);
+    expect(result.shots[0].dialogue).toBe("你好");
+    expect(sent()).toEqual([0, ...upTo(34, true)]);
+    expect(cards()).toHaveLength(1);
+  });
+
+  it("读图断线后又涨价：重发的风险随剩余价一起给他看，之前收到的答案不会再发", async () => {
+    stand.shots = 12;
+    const price = await priceSetter();
+    price(2);
+    answer = (request) => {
+      if (shotOf(request) === 5) return { type: "reset" };
+      if (shotOf(request) === 10) price(3);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1 })).rejects.toThrow("price-changed");
+    expect(sent()).toEqual(upTo(10));
+    const resume = await resumeButton();
+    expect(resume.label).toBe("继续拆 3 镜 · 约 9 积分");
+    expect(resume.warning).toBe("其中 1 镜上次没等到回话，可能已经扣过");
+    answer = reading;
+    await deconstruct({}, { concurrency: 1, resumeQuoteId: resume.resumeQuoteId });
+    expect(sent()).toEqual([1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("价和镜数相同也不能复用先前的点击：另一窗口已发出、答复丢失，原报价必须刷新", async () => {
+    stand.shots = 1;
+    (await priceSetter())(2);
+    const first = await resumeButton();
+    expect(first.warning).toBeFalsy();
+    answer = () => ({ type: "reset" });
+    await deconstruct();
+    expect(sent()).toEqual([1]);
+    const failure = await deconstruct({}, { resumeQuoteId: first.resumeQuoteId }).catch((error: Error) => error);
+    expect(sent()).toEqual([1]);
+    expect(failure).toMatchObject({ message: expect.stringContaining("price-changed") });
+    const next = await resumeButton();
+    expect(next.label).toBe(first.label);
+    expect(next.resumeQuoteId).not.toEqual(first.resumeQuoteId);
+    expect(next.warning).toBe("其中 1 镜上次没等到回话，可能已经扣过");
+  });
+
+  it("点前有一镜已经拿到回话，剩下那些按原价继续，无须再确认，也不重复发", async () => {
+    (await priceSetter())(2);
+    const first = await resumeButton();
+    await deconstruct({}, { shotIndexes: [2] });
+    expect(sent()).toEqual([2]);
+    const result = await deconstruct({}, { resumeQuoteId: first.resumeQuoteId });
+    expect(result.failedShotIndexes).toEqual([]);
+    expect(sent()).toEqual([1, 2, 3]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("点之前同一份请求只降了价，不拦住继续", async () => {
+    const price = await priceSetter();
+    price(3);
+    const first = await resumeButton();
+    price(2);
+    await deconstruct({}, { resumeQuoteId: first.resumeQuoteId });
+    expect(sent()).toEqual([1, 2, 3]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("上次明确拒绝的镜不用提醒，未知结果逐镜算，不能把转写也写成一镜", async () => {
+    stand.audio = true;
+    answer = (request) => shotOf(request) === 2 ? reply.http(400, { error: { message: "invalid image" } }) : { type: "reset" };
+    await deconstruct();
+    const quote = await remainingQuote();
+    expect(quote.shotCount).toBe(3);
+    const button = deconstructionResumeAction(quote, "zh-CN", "credits", translate("zh-CN"));
+    expect(button.warning).toContain("其中 2 镜上次没等到回话，可能已经扣过");
+    expect(button.warning).toContain("转写");
+    const english = deconstructionResumeAction(quote, "en", "credits", translate("en"));
+    expect(english.warning).toContain("2 shots");
+    expect(english.warning).toContain("transcription");
+    expect(sent()).toEqual(upTo(3, true));
+  });
+
+  it("上次断线后重发被明确拒绝，再涨价不能抹掉最初的不确定结果", async () => {
+    stand.shots = 12;
+    const price = await priceSetter();
+    price(2);
+    answer = (request) => {
+      if (shotOf(request) === 5) return { type: "reset" };
+      if (shotOf(request) === 10) price(3);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1 })).rejects.toThrow("price-changed");
+    const first = await resumeButton();
+    expect(first.warning).toContain("1 镜");
+    answer = (request) => {
+      if (shotOf(request) === 5) return reply.http(400, { error: { message: "invalid image" } });
+      if (shotOf(request) === 11) price(4);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1, resumeQuoteId: first.resumeQuoteId })).rejects.toThrow("price-changed");
+    const second = await resumeButton();
+    expect(second.label).toBe("继续拆 2 镜 · 约 8 积分");
+    expect(second.warning).toBe(first.warning);
+    expect(sent()).toEqual([1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11]);
+    answer = reading;
+    await deconstruct({}, { resumeQuoteId: second.resumeQuoteId });
+    expect(sent()).toEqual([1, 2, 3, 4, 5, 5, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect((await resumeButton()).warning).toBeFalsy();
+  });
+
+  it("转写也计入总价但不算一镜，已拿到字幕的下一批只报画面", async () => {
+    stand.audio = true;
+    const price = await priceSetter();
+    price(2);
+    price(5, "speech");
+    const first = await resumeButton();
+    expect(first.label).toBe("继续拆 3 镜 · 约 11 积分");
+    answer = (request) => isSpeech(request) ? SPOKEN : reply.text("unreadable");
+    await deconstruct({}, { resumeQuoteId: first.resumeQuoteId });
+    expect(sent()).toEqual(upTo(3, true));
+    expect((await resumeButton()).label).toBe("继续拆 3 镜 · 约 6 积分");
+  });
+
+  it("全未知不写零，只有本地任务不印价", async () => {
+    expect((await resumeButton()).label).toBe("继续拆 3 镜 · 价未知");
+    const totals = priceTotalsForDisplay([{ vendorKey: "offline", price: { kind: "local", origin: "local", unit: "usd", usd: 0, source: "offline" } }]);
+    const quote = { quoteId: "local", shotCount: 1, totals };
+    expect(deconstructionResumeAction(quote, "en", "credits", translate("en")).label).toBe("Resume 1 shot");
+    expect(sent()).toEqual([]);
+  });
+
+  it("继续拆带来的报价已失效：即使不用弹卡，也不能按新价发出第一单", async () => {
+    const price = await priceSetter();
+    price(2);
+    const clicked = { resumeQuoteId: "superseded", concurrency: 1 };
+    price(3);
+    const failure = await deconstruct({}, clicked).catch((error: Error) => error);
+    expect(sent()).toEqual([]);
+    expect(failure).toMatchObject({ message: expect.stringContaining("price-changed") });
+    expect(cards()).toHaveLength(0);
+  });
+
+  it.each([2, undefined])("卡还开着时改了目录价（原价 %s）：一单都不发，整件停下说清为什么", async (previous) => {
+    const price = await priceSetter();
+    if (previous !== undefined) price(previous);
     stand.whileAsking = () => { price(9); };
-    await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow("价格变了");
+    await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow("price changed");
     expect(sent()).toEqual([]);
     // 按新价再点一次：照常三镜各一次。
     stand.whileAsking = null;
@@ -136,6 +315,46 @@ describe("发出去的就是报过价的那一份", () => {
     expect(await batch.readShot(1, ["https://elsewhere.example/a.png"])).toMatchObject({ kind: "not-accepted" });
     expect(batch.broken).toBeInstanceOf(Error);
     expect(sent()).toEqual([]);
+  });
+});
+
+// 拆解表顶上那一行和这里用同一个翻法（describeSurfaceFailure）；报错过一遍主进程边界，只剩一句话。
+describe("没拆成：屏上说的是真原因，不说「检查源素材」", () => {
+  type Payload = Parameters<typeof deconstruct>[1];
+  const setting = async () => await import("../catalog/rendererCatalogMutation");
+  const cases: Array<[string, () => Promise<Payload | void>, [string, string], [string, string]]> = [
+    ["那家供应商停用了", async () => { (await setting()).upsertRendererCatalogVendor({ key: "reader", enabled: false }); },
+      ["reader 已停用", "到模型接入把它打开"], ["reader is turned off", "Turn it on in model access"]],
+    ["没填密钥", async () => { (await setting()).upsertRendererCatalogVendor({ key: "reader", authType: "bearer" }); },
+      ["Reader 没连上", "到模型接入填上密钥"], ["Reader isn’t connected", "Add the key in model access"]],
+    ["选的模型看不了图", async () => { (await setting()).upsertRendererCatalogModel({ ...VISION, kind: "text", meta: { supportsImageInput: false } }); },
+      ["eyes-1 看不了图", "在拆解表下面换一个能读图的"], ["eyes-1 can’t read images", "Pick one that can below the breakdown table"]],
+    ["一个能读图的都没有", async () => { (await setting()).upsertRendererCatalogModel({ ...VISION, kind: "text", meta: { supportsImageInput: false } }); return { vision: undefined }; },
+      ["还没有能读图", "到模型接入打开一个"], ["No model can read images", "Turn one on in model access"]],
+    ["选的转写模型不会转写", async () => { stand.audio = true; return { transcribe: MUTE }; },
+      ["mute-1 听不了对白", "在拆解表下面换一个能转写的"], ["mute-1 can’t transcribe speech", "Pick one that can below the breakdown table"]],
+    ["开拆以后价变了", async () => { const price = await priceSetter(); price(2); stand.whileAsking = () => price(9); },
+      ["报价变了", "已经读到的不会重读"], ["The estimate changed", "what was already read is kept"]],
+  ];
+  it.each(cases)("%s", async (_name, arrange, zh, en) => {
+    const payload = await arrange();
+    const raw = await deconstruct({ origin: { kind: "remote" } }, payload || {}).then(() => "", (error: Error) => `Error invoking remote method 'nomi:video:deconstruct': ${error}`);
+    for (const [language, [reason, hint]] of [["zh-CN", zh], ["en", en]] as const) {
+      await i18n.changeLanguage(language);
+      const shown = describeSurfaceFailure(raw);
+      expect(shown.reason).toContain(reason);
+      expect(shown.hint).toContain(hint);
+    }
+    expect(sent()).toEqual([]);
+  });
+  afterEach(() => i18n.changeLanguage("zh-CN"));
+
+  it("画面拆好了、没有能转写的模型：说的是对白缺什么", async () => {
+    stand.audio = true;
+    (await setting()).upsertRendererCatalogModel({ ...SPEECH, kind: "audio", enabled: false });
+    const table = await deconstruct();
+    expect(table.shots.map((shot) => shot.visual)).toEqual(upTo(3).map((nth) => `第 ${nth} 镜`));
+    expect(describeSurfaceFailure(table.failureReason ?? "").reason).toContain("没有能转写对白的模型");
   });
 });
 

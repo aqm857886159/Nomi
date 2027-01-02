@@ -26,7 +26,7 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 // 卡上的话一律从词典按键取，不在这里另抄：10-08 改过一轮金额文案，抄着旧词的断言从那以后就红着。
 const LOCALE = 'zh-CN'
 const batch = (key, values = {}) => uiTextWith(LOCALE, `generationCommon.production.batch.${key}`, values)
-const points = (value) => uiTextWith(LOCALE, 'generationCommon.composer.sendCost.creditsPill', { value })
+const points = (value) => uiTextWith(LOCALE, 'generationCommon.composer.sendCost.amount.credits', { value })
 const batchTitle = uiText(LOCALE, 'runtime.capability.generationGateBatchTitle')
 
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mcp-generation-multishot-confirm')

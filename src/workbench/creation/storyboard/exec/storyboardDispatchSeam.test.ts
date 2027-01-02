@@ -39,7 +39,7 @@ vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: vi.f
 vi.mock('../../../../ui/notificationPolicy', async original => ({ ...await original<typeof import('../../../../ui/notificationPolicy')>(), notify: calls.notify }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => (await import('./storyboardLandingTestUtils')).pricedCatalog()),
+  resolveStoryboardImageDefault: async () => ({ modelKey: 'gpt-image-2', modelVendor: 'apimart' }), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => (await import('./storyboardLandingTestUtils')).pricedCatalog()),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
@@ -47,7 +47,7 @@ vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: (node.kind ?? 'image') as GenerationCanvasNode['kind'], prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
       }
       return { clientIdToNodeId }
     }
@@ -349,7 +349,8 @@ describe('二-5 过滤之后到入队之间的缝', () => {
     { pausedShot: 'shot-2', modelLoaded: true },
   ])('delay=0 末镜单发，整批在 $pausedShot 等目录，单行档案就绪 $modelLoaded，恢复时不能覆盖在途镜', async ({ pausedShot, modelLoaded }) => {
     const current = plan()
-    current.shots = current.shots.map(shot => ({ ...shot, shotKind: 'video', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni' }))
+    // 这里量的是在途镜头的归属。图片停留 2 秒不是这个视频方式的合法时长。
+    current.shots = current.shots.map(shot => ({ ...shot, shotKind: 'video', durationSec: 5, modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni' }))
     seed(current)
     const catalog = deferred(), upload = deferred()
     const model = { label: 'Seedance', value: 'seedance-2-5', vendor: 'kie', kind: 'video' as const }
@@ -406,7 +407,7 @@ describe('二-5 过滤之后到入队之间的缝', () => {
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
     release()
     await vi.waitFor(() => expect(consents).toBe(2))
-    await ui.clickRow('shot-2')
+    await editor(readCurrentPlan()).clickRow('shot-2')
     expect(sends('shot-2')).toBe(1)
     const owned = nodeOfShot('shot-2').result?.id
     hold.resolve(); await batch; await quiet()
@@ -426,7 +427,7 @@ describe('二-5 过滤之后到入队之间的缝', () => {
     calls.consent.mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => { consents += 1; if (consents === 2) await hold.promise; return input.shots.map(shot => `canvas-${shot.runRecordId}`) })
     const ui = editor(current), batch = ui.runBatch()
     await vi.waitFor(() => expect(consents).toBe(2))
-    const click = ui.clickRow('shot-2')
+    const click = editor(readCurrentPlan()).clickRow('shot-2')
     await vi.waitFor(() => expect(shot2Calls).toBe(1))
     hold.resolve(); await batch
     const midway = { status: nodeOfShot('shot-2').status, error: String(nodeOfShot('shot-2').error ?? '').slice(0, 60), runs: nodeOfShot('shot-2').runs?.map(r => r.status) }
@@ -535,17 +536,7 @@ describe('二-6 吞掉本该发的镜', () => {
 })
 
 describe('A11 第二张卡', () => {
-  const guardBatch = (current: StoryboardPlan) => editor(current).runBatch()
-  it('H-D1 用户只发1镜：既定单张政策不追加普通付费卡，仍发新清晰度', async () => {
-    const current = plan(1); seed(current)
-    const release = holdAnchors(), batch = guardBatch(current)
-    await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
-    priceChange('shot-1')
-    release(); await batch; await quiet()
-    facts['H-D1'] = { cards: confirmCards.length, shot1: sends('shot-1'), resolutionSent: JSON.stringify(nodeOfShot('shot-1')?.meta ?? null).slice(0, 80) }
-    expect(confirmCards.length).toBe(1)
-  })
-  it('H-D2 两镜整批，其中一镜单发过，另一镜改清晰度：只剩用户单张不追加付费卡', async () => {
+  it('H-D2 两镜整批，其中一镜单发过，另一镜改清晰度：只剩那一镜照新价再问一次，两镜各发一次', async () => {
     const current = plan(); seed(current)
     const release = holdAnchors(), ui = editor(current), batch = ui.runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -553,7 +544,7 @@ describe('A11 第二张卡', () => {
     priceChange('shot-1')
     release(); await batch; await quiet()
     facts['H-D2'] = { cards: confirmCards.length, shot1: sends('shot-1'), shot2: sends('shot-2') }
-    expect(confirmCards.length).toBe(1)
+    expect(confirmCards.map(card => card.planRows?.length)).toEqual([3, 1])
     expect(sends('shot-1')).toBe(1)
     expect(sends('shot-2')).toBe(1)
   })

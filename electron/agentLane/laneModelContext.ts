@@ -5,10 +5,13 @@ import type { AgentModelEntry } from '../shared/agentCapabilities/availableModel
 import { modelCatalogReadSpec } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { modelHandleOf } from '../shared/agentCapabilities/modelHandle'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
-import { readAspectRatioGeometry } from '../shared/aspectRatioValue'
+import { aspectRatioControlsOf, isAutoOptionValue, isPixelSize, offeredAspectRatios, readAspectRatioGeometry, shapeControlKey } from '../shared/aspectRatioValue'
 import type { GenerationDefaultTaskKind } from '../shared/contracts/generationModelDefaultsContract'
 import { STARTER_SHORT_MAX_SECONDS } from '../shared/generationAutoPolicy'
+import { contentTypeFromPath, readLocalAssetAddress } from '../assets/assetPaths'
+import { findNodeResultUrl, type ResultSource } from '../shared/canvas/canvasReferenceUrl'
 import { loweringAsArray } from '../shared/generationLowering/slotInputKeys'
+import { SECONDS_KEYS } from '../shared/videoCapabilities/paramValue'
 
 /** 完整模型目录住在哪个动词上：与 lane 装配的是同一个（`modelCatalogReadSpec`）。 */
 const MODEL_CATALOG_READ_VERB = modelCatalogReadSpec().name
@@ -32,7 +35,6 @@ const DEFAULT_LINE: ReadonlyArray<readonly [GenerationDefaultTaskKind, string]> 
   ['text_to_video', '视频默认（文生视频）'], ['image_to_video', '视频默认（图生视频）'],
 ]
 
-const ASPECT_PARAM_KEYS = new Set(['aspect_ratio', 'aspectRatio', 'ratio', 'size', 'image_size', 'imageSize', 'video_size', 'videoSize'])
 const SLOT_KIND_LABEL: Readonly<Record<string, string>> = {
   image_ref: '图',
   first_frame: '首帧',
@@ -41,57 +43,34 @@ const SLOT_KIND_LABEL: Readonly<Record<string, string>> = {
   audio_ref: '音频',
 }
 
-function gcd(a: number, b: number): number {
-  let x = Math.abs(Math.round(a))
-  let y = Math.abs(Math.round(b))
-  while (y !== 0) { const t = x % y; x = y; y = t }
-  return x || 1
-}
-
-function ratioTokenOf(raw: string): { label: string; pixelMapped: boolean } | null {
-  const trimmed = raw.trim()
-  if (/^\d+\s*:\s*\d+$/.test(trimmed)) {
-    const [wRaw, hRaw] = trimmed.split(':').map((n) => Number(n.trim()))
-    if ((wRaw ?? 0) >= 64 && (hRaw ?? 0) >= 64) {
-      const d = gcd(wRaw!, hRaw!)
-      return { label: `${wRaw! / d}:${hRaw! / d}`, pixelMapped: true }
-    }
-    return { label: trimmed.replace(/\s+/g, ''), pixelMapped: false }
+/** 一个方式做得了哪些画幅。哪个控件是画幅、像素档叫几比几，只问画幅的主人；自动档不算一种比例。 */
+function modeRatios(mode: AgentModelEntry['modes'][number]): { ratios: string[]; defaultRatio?: string; pixelMapped: boolean } {
+  const controls = aspectRatioControlsOf(mode.params)
+  const control = controls.find((item) => item.key === shapeControlKey(controls))
+  if (!control) return { ratios: [], pixelMapped: false }
+  const named = (options: typeof control.options) => offeredAspectRatios([{ ...control, options }]).filter((value) => !isAutoOptionValue(value))
+  const fallback = control.options.find((option) => option.value === control.defaultValue)
+  return {
+    ratios: named(control.options),
+    ...(fallback ? { defaultRatio: named([fallback])[0] } : {}),
+    pixelMapped: control.options.some(({ value }) => {
+      const size = readAspectRatioGeometry(value)
+      return size !== null && isPixelSize(size)
+    }),
   }
-  const geom = readAspectRatioGeometry(trimmed)
-  if (!geom) return null
-  const d = gcd(geom.width, geom.height)
-  return { label: `${geom.width / d}:${geom.height / d}`, pixelMapped: true }
 }
 
 /** 为已声明的默认生成模型提取紧凑首轮规格（合法比例、时长、清晰度、参考槽上限），严禁裸露小写下划线内部键名。 */
 function formatModelCapabilityBrief(entry: AgentModelEntry): string {
   const defaultMode = entry.modes.find((m) => m.modeId === entry.defaultModeId) ?? entry.modes[0]
-  const ratios: string[] = []
-  let pixelMapped = false
-  let defaultRatioLabel: string | undefined
-  if (defaultMode) {
-    for (const p of defaultMode.params) {
-      if (!ASPECT_PARAM_KEYS.has(p.key) || p.defaultValue === undefined) continue
-      const defTok = ratioTokenOf(String(p.defaultValue))
-      if (defTok) { defaultRatioLabel = defTok.label; break }
-    }
-  }
-  for (const mode of entry.modes) {
-    for (const param of mode.params) {
-      if (!ASPECT_PARAM_KEYS.has(param.key) || !param.options?.length) continue
-      for (const opt of param.options) {
-        const tok = ratioTokenOf(String(opt.value))
-        if (!tok) continue
-        if (tok.pixelMapped) pixelMapped = true
-        if (!ratios.includes(tok.label)) ratios.push(tok.label)
-      }
-    }
-  }
+  const shapes = entry.modes.map(modeRatios)
+  const ratios = [...new Set(shapes.flatMap((shape) => shape.ratios))]
+  const pixelMapped = shapes.some((shape) => shape.pixelMapped)
+  const defaultRatioLabel = defaultMode ? modeRatios(defaultMode).defaultRatio : undefined
 
   let durationSpec = ''
   for (const mode of entry.modes) {
-    const dur = mode.params.find((p) => p.key === 'duration' || p.key === 'durationSeconds')
+    const dur = mode.params.find((p) => (SECONDS_KEYS as readonly string[]).includes(p.key))
     if (!dur) continue
     if (dur.options?.length) {
       const opts = dur.options.map((o) => `${o.value}${String(o.value) === String(dur.defaultValue) ? '*' : ''}`).join('/')
@@ -261,6 +240,28 @@ export function formatLaneAmbientFocus(
   }
   const focus = parts.length ? `[Nomi active workspace focus] ${parts.join(' · ')}` : ''
   return [focus, text].filter(Boolean).join('\n\n')
+}
+
+/**
+ * 画布上选中的图各在项目里哪个位置：助手想看就直接读，不用去找。只给路径，不发图本身。
+ * 别的项目里的素材不给（读不到），也从不给绝对路径。
+ */
+export function formatSelectedPicturePaths(
+  context: Pick<LaneComposerContext, 'target' | 'contextSnapshot'>,
+  projectId: string,
+  readNodes: () => readonly (ResultSource & Readonly<{ id: string }>)[],
+): string {
+  const selection = sentCanvasSelection(context)
+  if (!selection?.ids.size) return ''
+  const nodes = new Map(readNodes().map(node => [node.id, node]))
+  const versions = new Map(selection.subjects.map(subject => [subject.targetId, subject.canvasResult.resultId]))
+  const lines = [...selection.ids].flatMap(id => {
+    const resultId = versions.get(id)
+    const address = readLocalAssetAddress(findNodeResultUrl(nodes, resultId ? `${id}:${resultId}` : id))
+    return address?.projectId === projectId && contentTypeFromPath(address.relativePath).startsWith('image/')
+      ? [`${id}: ${address.relativePath}`] : []
+  })
+  return lines.length ? `[Pictures on the selected canvas cards — read a path to see it]\n${lines.join('\n')}` : ''
 }
 
 /** 当本轮输入省略 `availableModels` 时，从主进程目录源补齐只读视图（不写回转录）。 */

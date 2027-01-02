@@ -2,12 +2,14 @@
 // 评审 P1 在案:canvasHistory 将随翻正删除,但它混装着剪贴板——P1 纪律"旧的有价值
 // → 先把价值迁走再删"。本模块只管 copy/cut/paste 的数据面,语义逐字等价。
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { CLIPBOARD_OFFSET, createClipboardNodeId } from './canvasIds'
+import { createEdgeId } from '../model/graphOps'
+import { CLIPBOARD_OFFSET, createNodeId } from './canvasIds'
 import i18n from '../../../i18n'
 
 export type GenerationCanvasClipboard = {
   nodes: GenerationCanvasNode[]
   edges: GenerationCanvasEdge[]
+  keepInputSources?: boolean
 }
 
 export type ClipboardPastePayload = {
@@ -59,21 +61,25 @@ export function clearClipboard(): void {
 
 export function buildSelectedClipboard(
   state: { selectedNodeIds: string[]; nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[] },
+  action: 'copy' | 'drag' = 'copy',
 ): GenerationCanvasClipboard | null {
   const selected = new Set(state.selectedNodeIds)
   if (!selected.size) return null
   const nodes = state.nodes.filter((node) => selected.has(node.id))
   if (!nodes.length) return null
+  // 单卡拖出副本时保留原上游。多选、组和跨项目的剪贴板只带选区内部的线。
+  const keepInputSources = action === 'drag' && nodes.length === 1
   return {
     nodes,
-    edges: state.edges.filter((edge) => selected.has(edge.source) && selected.has(edge.target)),
+    keepInputSources,
+    edges: state.edges.filter((edge) => selected.has(edge.target) && (keepInputSources || selected.has(edge.source))),
   }
 }
 
 export function cloneClipboardPayload(payload: GenerationCanvasClipboard): ClipboardPastePayload {
   const idMap = new Map<string, string>()
   const nodes = payload.nodes.map((node) => {
-    const nextId = createClipboardNodeId(node.id)
+    const nextId = createNodeId()
     idMap.set(node.id, nextId)
     return {
       ...node,
@@ -85,16 +91,14 @@ export function cloneClipboardPayload(payload: GenerationCanvasClipboard): Clipb
       },
     }
   })
-  const edges = payload.edges.flatMap((edge) => {
-    const source = idMap.get(edge.source)
+  // 用复制批次中的序号分配身份。原 order 只管参考槽次序，老数据可能缺失或重复。
+  const edges = payload.edges.flatMap((edge, order) => {
+    const source = idMap.get(edge.source) ?? (payload.keepInputSources ? edge.source : undefined)
     const target = idMap.get(edge.target)
     if (!source || !target) return []
-    return [{
-      ...edge,
-      id: `edge-${source}-${target}`,
-      source,
-      target,
-    }]
+    const copy = { ...edge, id: createEdgeId(source, target, order), source, target }
+    if (source === edge.source) delete copy.viaGroupId
+    return [copy]
   })
   return {
     nodes,

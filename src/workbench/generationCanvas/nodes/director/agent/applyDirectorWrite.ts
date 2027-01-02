@@ -30,14 +30,13 @@ import { layoutPlannedNodes } from '../../../agent/trajectoryLayout'
 import { getDefaultCategoryForNodeKind, isVideoLikeGenerationNodeKind } from '../../../model/generationNodeKinds'
 import type { GenerationNodeKind } from '../../../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
-import { hasDirectorSession, readDirectorSessionProject, writeExternalDirectorProject } from '../directorSessionRegistry'
+import { hasDirectorSession, readDirectorProject, replaceDirectorProject } from '../directorSessionRegistry'
 import { compileDirectorPlan, type DirectorCompileIssue } from '../model/compiler/directorPlanCompiler'
 import { measureContinuity, sampleDirectorProject } from '../model/directorEvalMeasurement'
 import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY, DIRECTOR_PREVIEW_META_KEY, DIRECTOR_PROJECT_META_KEY } from '../model/directorNodeMeta'
 import {
   DIRECTOR_PREVIEW_DURATION_TOLERANCE_SECONDS, DIRECTOR_PREVIEW_MAX_SECONDS, declaredShotDurationSeconds, exceedsDirectorPreviewSeconds, readDirectorPlanMeta, readDirectorPreview, type DirectorPreviewMeta,
 } from '../model/directorPreviewState'
-import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import type { DirectorProject } from '../model/directorTypes'
 import { DIRECTOR_COMPILED_SCENE_ID, deriveDirectorOverrides, directorIdentityConflict, fingerprintDirectorProject, overlayDirectorProject, type DirectorCompiledBase } from '../model/planOverrides'
@@ -184,11 +183,6 @@ function measuredIssues(
   return [...kept, ...continuity.map((item) => ({ kind: 'measurement' as const, message: item.message, time: item.time, objectId: item.objectId }))]
 }
 
-/** 编辑器开着时它的 store 是唯一写者，手改以 store 为准（meta 最多落后 2 秒）；关着读节点 meta。 */
-function currentDirectorProject(nodeId: string, meta: Record<string, unknown> | undefined): DirectorProject {
-  return readDirectorSessionProject(nodeId) ?? normalizeDirectorProject(meta?.[DIRECTOR_PROJECT_META_KEY])
-}
-
 function createPlan(input: Extract<DirectorWriteInput, { operation: 'create_director_plan' }>, context: ApplyDirectorWriteContext): DirectorWriteDomainResult {
   const nodes = readGenerationCanvasSnapshot().nodes
   let targetNodeId: string | undefined
@@ -210,7 +204,7 @@ function createPlan(input: Extract<DirectorWriteInput, { operation: 'create_dire
   const revision = directorPlanRevision(plan)
   const preview = previewMetaFor(targetNodeId, revision, compiled.duration, context.proposalId, missingActionNotes(plan, compiled.issues))
   const planMeta: PlanMetaValue = { plan, revision, issueCount: compiled.issues.length, compiledBase: fingerprintDirectorProject(compiled.project) }
-  const position = layoutPlannedNodes(['image'], nodes)[0]
+  const position = layoutPlannedNodes([{ kind: 'image' }], nodes)[0]
   const created = context.inCtx(() => generationCanvasTools.create_nodes([{
     kind: DIRECTOR_NODE_KIND,
     categoryId: getDefaultCategoryForNodeKind(DIRECTOR_NODE_KIND),
@@ -218,6 +212,7 @@ function createPlan(input: Extract<DirectorWriteInput, { operation: 'create_dire
     prompt: '',
     position,
     meta: {
+      // eslint-disable-next-line director-project-write/no-restricted-syntax -- 建新节点，还没有编辑器
       [DIRECTOR_PROJECT_META_KEY]: compiled.project,
       [DIRECTOR_PLAN_META_KEY]: planMeta,
       ...(preview ? { [DIRECTOR_PREVIEW_META_KEY]: preview } : {}),
@@ -266,7 +261,7 @@ function updatePlan(
   const basePlan = canonicalDirectorPlan(base.data)
   const patched = apply(basePlan)
   if (!patched.ok) return { applied: false, rejected: 'invalid_patch', messages: [...patched.errors] }
-  const current = currentDirectorProject(directorNodeId, node.meta)
+  const current = readDirectorProject(directorNodeId)
   const conflict = directorIdentityConflict(current)
   if (conflict !== undefined) {
     return {
@@ -320,16 +315,7 @@ function updatePlan(
   const patchNotes = recordDirectorPatchNote(readDirectorPatchNotes(node.meta?.[DIRECTOR_PLAN_META_KEY]), context.proposalId, overlay.reorderedOverrides)
   const planMetaValue: PlanMetaValue = { plan: patched.plan, revision, issueCount: issues.length, compiledBase: overlay.compiledBase, ...(Object.keys(patchNotes).length ? { patchNotes } : {}) }
   context.inCtx(() => {
-    // 一个写者（方案 §3）：编辑器开着 → 进编辑器 store（3a 的唯一外部写口会立刻落到节点 meta）；关着 → 直接写节点 meta。
-    const mounted = hasDirectorSession(directorNodeId) && writeExternalDirectorProject(directorNodeId, overlay.project)
-    const store = useGenerationCanvasStore.getState()
-    const fresh = store.nodes.find((candidate) => candidate.id === directorNodeId)
-    const meta: Record<string, unknown> = { ...(fresh?.meta ?? node.meta ?? {}) }
-    if (!mounted) meta[DIRECTOR_PROJECT_META_KEY] = overlay.project
-    meta[DIRECTOR_PLAN_META_KEY] = planMetaValue
-    if (preview) meta[DIRECTOR_PREVIEW_META_KEY] = preview
-    else delete meta[DIRECTOR_PREVIEW_META_KEY]
-    store.updateNode(directorNodeId, { meta })
+    replaceDirectorProject(directorNodeId, overlay.project, { [DIRECTOR_PLAN_META_KEY]: planMetaValue, [DIRECTOR_PREVIEW_META_KEY]: preview ?? undefined })
   })
   return {
     applied: true, directorNodeId, revision, unchanged: false, plan: patched.plan,

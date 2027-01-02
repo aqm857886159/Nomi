@@ -1,3 +1,5 @@
+import { parseLaneUnsentClient } from './laneUnsentStore'
+import type { LaneUnsentOpen } from '../shared/agentLane/laneUnsentContracts'
 // The IPC registration lives for the app; its workspace subscription lives for the project.
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -31,7 +33,8 @@ export interface LaneIpcRegistration { dispose(): Promise<void> }
 const MAX_DIAGNOSTIC_CHARS = 2048
 
 function laneDiagnostic(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error)
+  const text = error instanceof LaneCommandError ? error.diagnostic ?? error.message
+    : error instanceof Error ? error.message : String(error)
   return text.length > MAX_DIAGNOSTIC_CHARS ? `${text.slice(0, MAX_DIAGNOSTIC_CHARS)}…` : text
 }
 
@@ -116,6 +119,29 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
     }
   }
 
+  /** 上次留下的话交给界面。排着的那几句和主动切对话退回来的话走同一条附件认领。读坏了不拖累打开项目。 */
+  function unsentFor(workspace: LaneWorkspaceHandle): LaneUnsentOpen | undefined {
+    try {
+      const stored = workspace.loadUnsent?.()
+      if (!stored) return undefined
+      return { here: stored.here, composer: stored.composer, drafts: stored.drafts,
+        returned: stored.returned.map(({ conversation, ...queued }) => (
+          { conversation, input: dependencies.restoreInput(workspace, [queued])[0]! })) }
+    } catch (error) {
+      logError('agent', 'lane-unsent-load-failed', error)
+      return undefined
+    }
+  }
+
+  /** 打字就会来：不排队、不等切换。认不出是哪次打开的就当没收到。 */
+  function saveUnsent(sender: WebContents, wire: unknown) {
+    const { workspaceId, client } = wire as { workspaceId?: unknown; client?: unknown }
+    if (active && active.target === sender && active.workspaceId === workspaceId) {
+      active.workspace.saveUnsent?.(parseLaneUnsentClient(client))
+    }
+    return { ok: true as const }
+  }
+
   ipcMain.handle(LANE_IPC_CHANNELS.command, async (event, wire: unknown) => {
     assertTrustedSender(event)
     try {
@@ -142,6 +168,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         abortSingleShots(event.sender)
         const workspaceId = randomUUID()
         let approvalPolicy: LaneComposerContext['approvalPolicy'] | undefined
+        let unsent: LaneUnsentOpen | undefined
         await replace(async () => {
           await close()
           if (disposed) throw new Error('agent_lane_disposed')
@@ -149,6 +176,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           if (disposed || event.sender.isDestroyed()) { await workspace.close(); return }
           // 回传本次打开读到的设置，不能拿自动续跑时临时收紧的权限覆盖它。
           approvalPolicy = workspace.initialApprovalPolicy
+          unsent = unsentFor(workspace)
           const target = event.sender
           const push = (projection: LaneWorkspaceProjection) => {
             if (active?.workspaceId !== workspaceId) return
@@ -173,8 +201,9 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           target.once('destroyed', destroyed)
           push(workspace.projection())
         })
-        return { ok: true as const, workspaceId, approvalPolicy }
+        return { ok: true as const, workspaceId, approvalPolicy, ...(unsent ? { unsent } : {}) }
       }
+      if (kind === 'unsent-save') return saveUnsent(event.sender, wire)
       if (kind === 'workspace-close' && !active && !switching) {
         abortSingleShots(event.sender)
         return { ok: true as const }
@@ -268,7 +297,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
       }
       return desktopOutcome(owner.workspace, await execution)
     } catch (error) {
-      // 桥上只出**码**。`message` 留着是给日志与「技术详情」的诊断串——渲染层的显示边界
+      // 桥上用**码**标识失败，诊断串供日志与「技术详情」。渲染层的显示边界
       // (`laneCommandFailureText`) 按码取本地化文案，永不把它印成界面文字。
       // 诊断串封顶：一条来自第三方栈/上游正文的失败可以是几十 KB，而它的用途只有日志与
       // 「技术详情」。Codex 对同一格的处置是 UI 2KB / 正文 1KB 上限（codex-rs/protocol/src/error.rs:34）。

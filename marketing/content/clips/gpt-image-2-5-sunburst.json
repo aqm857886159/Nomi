@@ -29,6 +29,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "93b5a7ac723a3604e78e1a0d00d167e6ea22ff59483678bc462b20b26fc6d26d",
+        "names": []
+      },
+      "cover": {
+        "of": "93b5a7ac723a3604e78e1a0d00d167e6ea22ff59483678bc462b20b26fc6d26d",
+        "at": 5.8,
+        "sha256": "ce2553053a87d30b0f7e1ff3f26b71aefab44406a4c807150c3356b150f28442",
+        "bytes": 15808
       }
     },
     {
@@ -59,6 +69,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "c4690cd382dcce86b843f4ed84f9b2a3024991b75cf50f1f3c3d16918956e59b",
+        "names": []
+      },
+      "cover": {
+        "of": "c4690cd382dcce86b843f4ed84f9b2a3024991b75cf50f1f3c3d16918956e59b",
+        "at": 2.3,
+        "sha256": "44fa2119d1fcd066190dad2262a0996836297386b1ca7dc247f33c09b563bb86",
+        "bytes": 26280
       }
     },
     {
@@ -89,6 +109,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "275eedf8d32ded9bf29815e7ee13fc69ebdfc24fe37d4f15e1e3dd064a4412dd",
+        "names": []
+      },
+      "cover": {
+        "of": "275eedf8d32ded9bf29815e7ee13fc69ebdfc24fe37d4f15e1e3dd064a4412dd",
+        "at": 3.3,
+        "sha256": "a1f9d78f4650e886bdb4dc6b399f83fc48b911762fccbb6b7237109844455853",
+        "bytes": 18158
       }
     }
   ]

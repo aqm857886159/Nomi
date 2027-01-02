@@ -1,14 +1,13 @@
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { autoReferenceFromCanvas, autoReferencedMode, mentionedAnchorImages } from './storyboardAutoReference'
-import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
+import { autoReferenceFromCanvas, referenceWaveFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
+import { draftParameterIssue, projectAnchorNode, projectFrameForGeneration, projectShotNode, rawShotParameters, resolveShotParameterMode, shotParameterIssue } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
-import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
+import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
 import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
-import { assertKeyframeReferenceBindings, boundUrls } from '../shotRow/shotReferenceSlots'
-import { resolveFrameModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
+import { resolveFrameModel } from '../shotRow/shotRowModel'
 import { loadStoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
-import { anchorCarriesOwnMaterial } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import {
@@ -33,24 +32,24 @@ import {
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { completeNodeModelRecord, preloadNodeModelRecords } from '../../../generationCanvas/nodes/nodeModelRecord'
-import { resolveCanvasReferenceConnection } from '../../../generationCanvas/model/canvasReferenceConnection'
+import { resolveCanvasReferenceConnection, resolvePlainEdgeMode } from '../../../generationCanvas/model/canvasReferenceConnection'
 import { connectNodes } from '../../../generationCanvas/model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../generationCanvas/model/parameterReferenceSlots'
 import { isAspectInputEdgeMode } from '../../../generationCanvas/nodes/aspectRatio'
 import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGraphSnapshot'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
-import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import { collectUngeneratedReferenceAncestors, hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { asAwaited, unsendableNow } from '../../../generationCanvas/runner/approvedCanvasRequest'
 import { shownWith } from '../../../generationCanvas/spend/shownQuote'
 import { priceCandidateOf, type PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
 import { madeWithLine, nodeMadeWith } from '../../../generationCanvas/spend/nodeMadeWith'
-import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
 import { connectedVideoAspectMeta } from '../../../generationCanvas/store/canvasConnectDerivations'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
 import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../../api/vendorPreferenceApi'
 import i18n from '../../../../i18n'
+import { resolveFrameParams } from '../../../generationCanvas/agent/storyboardShotScope'
 import { classifyGenerationError } from '../../../observability/classifyError'
 import type { ProjectBinding } from '../../../../../electron/shared/projectBinding'
 
@@ -67,15 +66,23 @@ export type StoryboardRowDraftContext = { documentId: string; designId: string; 
 type ModelEntries = ReadonlyMap<string, AgentModelEntry>
 
 /** 还没落（或还没写回）的一个节点，和它随后真要发的那份请求。没建过的 id = clientId。 */
-export type RowDraft = Readonly<{ node: GenerationCanvasNode; graph: ComposerGraph; price: PriceCandidate }>
+export type RowDraft = Readonly<{ node: GenerationCanvasNode; graph: ComposerGraph; price: PriceCandidate; parameterIssue?: string }>
 
 export function anchorNodeFor(ctx: StoryboardRowDraftContext, nodes: GenerationCanvasNode[], anchor: PlanAnchor) {
   return findAnchorNode(nodes, ctx.designId, anchor)
 }
 
-/** 与整方案落画布同一套默认模型解析（图片偏好 GPT Image 2、视频偏好 Seedance；解析失败=空，不阻断）+ 这份方案的身份标记。 */
-async function landingOptions(ctx: StoryboardRowDraftContext): Promise<StoryboardPlanToArgsOptions> {
-  const [imageDefault, videoDefault] = await Promise.all([resolveStoryboardImageDefault(), resolveStoryboardVideoDefault()])
+/**
+ * 没选模型的镜头和首帧图真会用哪个。报价、带参考、落画布、真发都只问这里；和整方案落画布同一套解析
+ * （图片偏好 GPT Image 2、视频偏好 Seedance；解析失败 = 空，不阻断）。
+ */
+export async function storyboardModelDefaults() {
+  const [image, video] = await Promise.all([resolveStoryboardImageDefault(), resolveStoryboardVideoDefault()])
+  return { image, video } satisfies StoryboardModelDefaults
+}
+
+/** 默认模型 + 这份方案的身份标记。 */
+function landingOptions(ctx: StoryboardRowDraftContext, { image: imageDefault, video: videoDefault }: Awaited<ReturnType<typeof storyboardModelDefaults>>): StoryboardPlanToArgsOptions {
   return {
     ...(imageDefault.modelKey ? { defaultImageModelKey: imageDefault.modelKey } : {}),
     ...(imageDefault.modelVendor ? { defaultImageModelVendor: imageDefault.modelVendor } : {}),
@@ -117,7 +124,7 @@ export function existingRowBindings(ctx: StoryboardRowDraftContext, shot: PlanSh
   }
 }
 
-function includedGeneratedFrameIds(shot: PlanShot, mode?: ArchetypeMode | null): string[] {
+export function includedGeneratedFrameIds(shot: PlanShot, mode?: ArchetypeMode | null): string[] {
   return resolveShotFramesForModel(shot, { mode }).items
     .filter((item) => item.included && item.frame.source.kind === 'generate')
     .map((item) => item.frame.id)
@@ -136,6 +143,15 @@ export function isStoryboardRowPlaced(
 export function isStoryboardPlaced(rows: readonly StoryboardRowRuntime[], cards: readonly AnchorCardRuntime[]): boolean {
   return rows.length > 0 && rows.every(row => isStoryboardRowPlaced(row)) &&
     cards.every(({ anchor, node }) => anchor.carrier === 'text' || anchor.referenceUrl || anchor.referenceSourceNodeId || node)
+}
+
+/** 这一批落在画布上的全部卡：镜头、首帧、各张画面、角色和场景。 */
+export function storyboardBatchCards(rows: readonly StoryboardRowRuntime[], cards: readonly AnchorCardRuntime[]): string[] {
+  const ids = [
+    ...rows.flatMap(({ exec }) => [exec.node?.id, exec.keyframeNode?.id, ...Object.values(exec.frameStates ?? {}).map((frame) => frame.nodeId)]),
+    ...cards.map((card) => card.node?.id),
+  ]
+  return [...new Set(ids.filter((id): id is string => Boolean(id)))]
 }
 
 function hasKeyframe(shot: PlanShot): boolean {
@@ -193,22 +209,28 @@ export type PreparedShotRow = {
 export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot, mode: ArchetypeMode | null): Promise<PreparedShotRow> {
   const existing = existingRowBindings(ctx, shot)
   const keyframeEnabled = hasKeyframe(shot)
-  const options = await landingOptions(ctx)
-  const imageDefaults = {
-    modelKey: options.defaultImageModelKey,
-    modelVendor: options.defaultImageModelVendor,
-    modeId: options.defaultImageModeId,
-  }
+  const defaults = await storyboardModelDefaults()
+  const options = landingOptions(ctx, defaults)
   if (keyframeEnabled) {
     const normalized = autoReferenceFromCanvas(
       { ...ctx.plan, shots: [shot] },
       ctx.designId,
       canvasState().nodes,
       useGenerationQueueStore.getState().entries,
-      imageDefaults,
+      defaults,
     ).shots[0]
-    if (normalized !== shot) mode = autoReferencedMode(normalized) ?? mode
+    if (normalized !== shot) mode = autoReferencedMode(normalized, defaults) ?? mode
     shot = normalized
+  }
+  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
+  if (!mode) {
+    const fallback = shot.shotKind === 'image' ? defaults.image : defaults.video
+    mode = resolveShotParameterMode(shot, existing.shotNode, fallback)
+    // 目录中继的型号不一定能从名称认出：此时才读取真实目录，保留其实际供应商及档案。
+    if (!mode && (shot.modelKey || existing.shotNode?.meta?.modelKey || fallback.modelKey)) {
+      const entries = await liveModelEntryIndex().catch(() => new Map<string, AgentModelEntry>())
+      mode = resolveShotParameterMode(shot, existing.shotNode, fallback, entries)
+    }
   }
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
   const includedFrameIds = includedGeneratedFrameIds(shot, mode)
@@ -218,7 +240,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
       const frame = shotFrameById(shot, frameId)
       const framePlan = frame?.source.kind === 'generate' ? frameImagePlanFromSource(frame.source) : null
       assertKeyframeReferenceBindings(
-        resolveFrameModel(shot, frameId, imageDefaults).mode,
+        resolveFrameModel(shot, frameId, defaults.image).mode,
         framePlan?.referenceBindings,
       )
     }
@@ -240,7 +262,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
       targetClientId: edge.targetClientId === clientId ? existing.shotNode!.id : edge.targetClientId,
     }))
   }
-  return { args, shot, existing, imageDefaults, ignoredAnchors, keyframeEnabled, includedFrameIds, mode }
+  return { args, shot, existing, imageDefaults: defaults.image, ignoredAnchors, keyframeEnabled, includedFrameIds, mode }
 }
 
 /** 页脚先出图也服从这一行选定的方式与首尾，手动单张出图仍由其自己的按钮决定。 */
@@ -255,17 +277,14 @@ export async function shotFrameArgs(
   shot: PlanShot,
   frameId: string,
 ): Promise<PlanCreateNodesArgs | null> {
+  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return null
   const existing = findShotFrameNode(canvasState().nodes, ctx.designId, shot, frameId)
-  const options = await landingOptions(ctx)
-  const imageDefaults = {
-    modelKey: options.defaultImageModelKey,
-    modelVendor: options.defaultImageModelVendor,
-    modeId: options.defaultImageModeId,
-  }
+  const defaults = await storyboardModelDefaults()
+  const options = landingOptions(ctx, defaults)
   assertKeyframeReferenceBindings(
-    resolveFrameModel(shot, frameId, imageDefaults).mode,
+    resolveFrameModel(shot, frameId, defaults.image).mode,
     frame.source.referenceBindings,
   )
   if (existing) return null
@@ -280,7 +299,6 @@ export async function shotFrameDraft(
   args: PlanCreateNodesArgs | null,
   readEntries: () => Promise<ModelEntries>,
   rowId?: string,
-  imageDefaults?: PlanModelChoice,
 ): Promise<RowDraft | null> {
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return null
@@ -295,19 +313,22 @@ export async function shotFrameDraft(
       ...landed,
       ...projectFrameForGeneration(
         ctx.plan, shot, landed, { kind: 'frame', frameId }, entries,
-        frame.source.modelKey ? {} : imageDefaults ?? await resolveStoryboardImageDefault(),
+        (await storyboardModelDefaults()).image, canvasState().nodes,
       ),
     }
     : landed
-  const nextGraph = synced === landed ? graph : replaceNode(graph, synced)
-  return { node: synced, graph: nextGraph, price: quote(synced, nextGraph, rowId ? { rowId } : {}) }
+  const nextGraph = withLinkedDrawn(synced === landed ? graph : replaceNode(graph, synced), synced.id)
+  return {
+    node: synced, graph: nextGraph, price: quote(synced, nextGraph, rowId ? { rowId } : {}),
+    parameterIssue: draftParameterIssue(synced, nextGraph, resolveFrameParams(ctx.plan, shot, frameId)),
+  }
 }
 
 /** 一张参考卡没建过时随后要落的那份 args；建过的、只有文字的（不出图）→ null。 */
 export async function anchorCardArgs(ctx: StoryboardRowDraftContext, anchor: PlanAnchor): Promise<PlanCreateNodesArgs | null> {
   const canvas = useGenerationCanvasStore.getState()
   if (storedAnchorImage(anchor, canvas.projectId) || anchorNodeFor(ctx, canvas.nodes, anchor)) return null
-  return storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, await landingOptions(ctx))
+  return storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, landingOptions(ctx, await storyboardModelDefaults()))
 }
 
 /**
@@ -348,7 +369,7 @@ function connectPlanned(graph: ComposerGraph, edge: PlanCreateNodesArgs['edges']
   if (!source || !target || !validateReferenceEdge(source, target, edge.mode).ok) return graph
   const slot = readParameterReferenceSlots(target.meta).length
     ? resolveCanvasReferenceConnection(source, target, graph.nodes, graph.edges, edge.mode)
-    : { ok: true as const, mode: edge.mode ?? 'reference' as const, targetParamKey: undefined }
+    : { ok: true as const, mode: resolvePlainEdgeMode(source, target, graph.nodes, graph.edges, edge.mode), targetParamKey: undefined }
   if (!slot.ok) return graph
   const connected = connectNodes(graph.edges, source.id, target.id, slot.mode, slot.targetParamKey, edge.order)
   if (connected === graph.edges) return graph
@@ -372,13 +393,19 @@ function landedGraph(args: PlanCreateNodesArgs, entries: ModelEntries): Composer
 /** 上游那张图还没出：按「出好了」算，用点头封请求时的同一个占位（`asAwaited`）。只在内存里，不上传、不发。 */
 const asDrawn = (node: GenerationCanvasNode): GenerationCanvasNode => ({ ...asAwaited(node), status: 'success' })
 
+/** 连进这张卡、还没图的那几张都按「出好了」算：它们和它一起报、排在它前面出，这张要发的是带着它们的那一份。 */
+export function withLinkedDrawn(graph: ComposerGraph, nodeId: string): ComposerGraph {
+  const waiting = new Set(collectUngeneratedReferenceAncestors(nodeId, graph))
+  return waiting.size ? { ...graph, nodes: graph.nodes.map((node) => (waiting.has(node.id) ? asDrawn(node) : node)) } : graph
+}
+
 /**
  * 卡上那一份，等着的图现在有了着落：`landed` = 当时的草稿 → 现在画布上的那张。出好了的填真图，这一批才出的填它现在的占位。
  * 拿它和现在要发的那一份比，就知道他点过头的还算不算数（`stillAsShown`）。
  */
 export function shownNow(draft: RowDraft, landed: ReadonlyArray<readonly [draft: RowDraft, node: GenerationCanvasNode]>): PriceCandidate {
   return shownWith(draft.price, Object.fromEntries(landed.map(([from, node]) =>
-    [awaitedMediaToken(from.node.id, 'image'), hasUsableResult(node) ? node.result!.url! : awaitedMediaToken(node.id, 'image')])))
+    [asDrawn(from.node).result!.url!, (hasUsableResult(node) ? node : asDrawn(node)).result!.url!])))
 }
 
 /** 模型清单读不出来：草稿照造（卡照开、点得出名字），价写未知，不当 0。 */
@@ -423,30 +450,32 @@ export async function shotRowDrafts(
       landedShot,
       'shot',
       entries,
+      canvasState().nodes,
       prepared.mode,
       edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined,
     ),
   })
-  const pendingFrames: GenerationCanvasNode[] = []
+  const pendingFrames: Array<{ node: GenerationCanvasNode; frameId: string }> = []
   for (const frameId of prepared.includedFrameIds) {
     const existingFrame = frameNodes[frameId]
     if (existingFrame && !hasUsableResult(existingFrame)) {
       graph = replaceNode(graph, {
         ...existingFrame,
-        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.imageDefaults),
+        ...projectFrameForGeneration(ctx.plan, shot, existingFrame, { kind: 'frame', frameId }, entries, prepared.imageDefaults, canvasState().nodes),
       })
     }
     const frameNode = nodeIn(graph, existingFrame?.id ?? shotFrameClientId(shot, frameId))
-    if (!hasUsableResult(frameNode)) pendingFrames.push(frameNode)
+    if (!hasUsableResult(frameNode)) pendingFrames.push({ node: frameNode, frameId })
   }
-  const draft = (node: GenerationCanvasNode, at: ComposerGraph): RowDraft => ({ node, graph: at, price: quote(node, at, rowId ? { rowId } : {}) })
-  let videoGraph = graph
-  for (const pendingFrame of pendingFrames) {
-    videoGraph = replaceNode(videoGraph, asDrawn(pendingFrame))
-  }
+  const draft = (node: GenerationCanvasNode, at: ComposerGraph, raw: Record<string, unknown>, issue?: string): RowDraft => ({
+    node, graph: at, price: quote(node, at, rowId ? { rowId } : {}),
+    parameterIssue: draftParameterIssue(node, at, raw) ?? issue,
+  })
+  const videoGraph = pendingFrames.reduce((at, { node }) => replaceNode(at, asDrawn(node)), withLinkedDrawn(graph, shotId))
   return [
-    ...pendingFrames.map((pendingFrame) => draft(pendingFrame, graph)),
-    draft(nodeIn(videoGraph, shotId), videoGraph),
+    ...pendingFrames.map(({ node, frameId }) => draft(node, withLinkedDrawn(graph, node.id), resolveFrameParams(ctx.plan, shot, frameId))),
+    draft(nodeIn(videoGraph, shotId), videoGraph, rawShotParameters(ctx.plan, shot, shotNode),
+      shotParameterIssue(ctx.plan, shot, prepared.mode, shotNode)),
   ]
 }
 
@@ -459,70 +488,20 @@ export async function anchorCardDraft(
   rowId?: string,
 ): Promise<RowDraft | null> {
   const { entries, quote } = await entriesOrUnknown(readEntries)
-  const graph = args ? landedGraph(args, entries) : canvasState()
-  const landed = args ? graph.nodes.find((node) => node.id === anchor.id) : anchorNodeFor(ctx, graph.nodes, anchor)
+  const landedIn = args ? landedGraph(args, entries) : canvasState()
+  const landed = args ? landedIn.nodes.find((node) => node.id === anchor.id) : anchorNodeFor(ctx, landedIn.nodes, anchor)
   if (!landed) return null
   const node = args ? landed : { ...landed, ...projectAnchorNode(anchor, landed, entries) }
-  return { node, graph, price: quote(node, graph, rowId ? { rowId } : {}) }
+  const graph = withLinkedDrawn(node === landed ? landedIn : replaceNode(landedIn, node), node.id)
+  return {
+    node, graph, price: quote(node, graph, rowId ? { rowId } : {}),
+    parameterIssue: draftParameterIssue(node, graph, anchor.params ?? {}),
+  }
 }
 
-/**
- * 参考卡那一波跑完以后会怎样（只算不写）：还没出图的卡先按「出好了」，再走真跑时同一个自动引用。一次答两件事——
- * - `plan`：卡出好以后每一镜真要发的样子（带几张参考、被切到哪个方式）；
- * - `cardsFor`：这几镜会收进去、此刻还没图的卡，也就是要先出的那几张。没有哪一镜用得上的卡不在里面：不出图、不扣钱
- *   （方案里的 `anchorIds` 只是写方案的一方记的一笔，早已不决定发不发，按它选卡就会给没人用的卡付钱）。
- *   跟着默认模型走的镜头落到画布才知道收不收参考，这里按「文字里提到了它」算。
- */
-export function afterReferenceWave(
-  ctx: StoryboardRowDraftContext,
-  keyframeDefaults?: Parameters<typeof resolveKeyframeModel>[1],
-): {
-  plan: StoryboardPlan
-  cardsFor: (shots: readonly PlanShot[]) => PlanAnchor[]
-  shotsNeeding: (unavailable: ReadonlySet<string>) => string[]
-} {
-  const { nodes } = canvasState()
-  const drawn = new Map<string, { anchor: PlanAnchor; node: GenerationCanvasNode }>()
-  for (const anchor of ctx.plan.anchors) {
-    const args = anchorCarriesOwnMaterial(anchor) ? null : storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, { storyboardDesignId: ctx.designId })
-    const node = anchorNodeFor(ctx, nodes, anchor)
-    if (args && !hasUsableResult(node)) drawn.set(node?.id ?? anchor.id, { anchor, node: asDrawn(node ?? plannedNode(args.nodes[0], new Map())) })
-  }
-  const plan = autoReferenceFromCanvas(
-    ctx.plan,
-    ctx.designId,
-    [...nodes.filter((node) => !drawn.has(node.id)), ...[...drawn.values()].map((card) => card.node)],
-    useGenerationQueueStore.getState().entries,
-    keyframeDefaults,
-  )
-  const cards = [...drawn.values()].map(({ anchor, node }) => ({ anchorId: anchor.id, name: anchor.name, url: node.result!.url! }))
-  const names = plan.anchors.map((anchor) => anchor.name)
-  const required = (shot: PlanShot) => {
-    const own = !shot.modelKey
-      ? mentionedAnchorImages(shot, cards, names).inserted.map(image => image.key)
-      : (() => {
-        const urls = boundUrls(shot.referenceBindings)
-        return cards.filter(card => urls.has(card.url)).map(card => card.anchorId)
-      })()
-    const framePlan = openingGeneratedFramePlan(shot)
-    if (!framePlan) return own
-    const frame = !(framePlan.modelKey || keyframeDefaults?.modelKey)
-      ? mentionedAnchorImages({ prompt: framePlan.prompt?.trim() || shot.prompt, autoReferenced: framePlan.autoReferenced }, cards, names).inserted.map(image => image.key)
-      : (() => {
-        const urls = boundUrls(framePlan.referenceBindings)
-        return cards.filter(card => urls.has(card.url)).map(card => card.anchorId)
-      })()
-    return [...new Set([...own, ...frame])]
-  }
-  return {
-    plan,
-    shotsNeeding: unavailable => plan.shots.filter(shot => required(shot).some(id => unavailable.has(id))).map(stableShotId),
-    cardsFor: (shots) => {
-      const ids = new Set(shots.map(stableShotId))
-      const wanted = new Set(plan.shots.filter((shot) => ids.has(stableShotId(shot))).flatMap(required))
-      return plan.anchors.filter((anchor) => wanted.has(anchor.id))
-    },
-  }
+export async function afterReferenceWave(ctx: StoryboardRowDraftContext) {
+  const defaults = await storyboardModelDefaults()
+  return referenceWaveFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries, defaults)
 }
 
 /** 这几镜按此刻的方案、画布和已发布模型重算出来的行（自动引用可能刚切过方式）。真跑和报价同一份。 */
@@ -550,10 +529,7 @@ export async function storyboardBatchDrafts(
     const draft = await anchorCardArgs(ctx, anchor).then((args) => anchorCardDraft(ctx, anchor, args, entries, rowId)).catch(() => null)
     return [rowId, draft ? [draft] : []]
   })
-  const keyframeDefaults = selection.rows.some(({ shot }) => { const plan = openingGeneratedFramePlan(shot); return Boolean(plan && !plan.modelKey) })
-    ? await resolveStoryboardImageDefault().catch(() => undefined)
-    : undefined
-  const after = { ...ctx, plan: afterReferenceWave(ctx, keyframeDefaults).plan }
+  const after = { ...ctx, plan: (await afterReferenceWave(ctx)).plan }
   const rows = await currentShotRows(after, selection.rows.map((row) => row.shot)).catch((): StoryboardRowRuntime[] => [])
   const shotDrafts = selection.rows.map(async ({ shot }): Promise<[string, RowDraft[]]> => {
     const rowId = shotRowId(shot)
@@ -565,7 +541,7 @@ export async function storyboardBatchDrafts(
       const existingOpening = findShotFrameNode(canvasState().nodes, ctx.designId, row.shot, opening.id)
       if (hasUsableResult(existingOpening)) return [rowId, []]
       const draft = await shotFrameArgs(after, row.shot, opening.id)
-        .then((args) => shotFrameDraft(after, row.shot, opening.id, args, entries, rowId, keyframeDefaults))
+        .then((args) => shotFrameDraft(after, row.shot, opening.id, args, entries, rowId))
         .catch(() => null)
       return [rowId, draft ? [draft] : []]
     }
@@ -588,6 +564,15 @@ export function storyboardBatchPrice(drafts: ReadonlyMap<string, readonly RowDra
 export async function rowMadeWith(row: readonly RowDraft[]): Promise<string> {
   const lines = await Promise.all(row.map(async ({ node, graph }) => madeWithLine(await nodeMadeWith(node, graph))))
   return lines.map((line, index) => (line && index < lines.length - 1 ? `${i18n.t('storyboardEditor.slot.plannedFirstFrame')} · ${line}` : line)).filter(Boolean).join('\n')
+}
+
+export function rowParameterIssue(row: readonly RowDraft[]): string | undefined {
+  return row.find(draft => draft.parameterIssue)?.parameterIssue
+}
+
+export function assertRowParameters(row: readonly RowDraft[]): void {
+  const issue = rowParameterIssue(row)
+  if (issue) throw new Error(issue)
 }
 
 /** 这一行此刻就发不出去（模型停用、供应商断开……）→ 写给创作者的那句为什么；发得出去 → undefined。 */

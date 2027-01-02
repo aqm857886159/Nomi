@@ -5,6 +5,7 @@ import { clipVisibleFrames, lastEndOf, type Span } from '../kernel/timelineGeome
 import { trimAsked } from '../kernel/timelineOperationRules'
 import type { TimelineEditResult, TimelineOperation } from '../kernel/timelineKernel'
 import { pictureRows, soundRows, underRows, type TimelineClip, type TimelineState } from '../timelineTypes'
+import { computeTimelineDuration } from '../timelineMath'
 import { readingTime, timelineReading, type ShotName } from './timelineReading'
 import { isClip, timelineChanges, type TimelineChange } from './timelineChanges'
 
@@ -301,7 +302,7 @@ export function timelineReceipt(
 ): TimelineReceipt {
   const changes = timelineChanges(before, after, operations, sourceRatios)
   const lists = receiptLists(changes, before, after, name)
-  const totalFrames = lastEndOf(itemsOf(after))
+  const totalFrames = computeTimelineDuration(after)
   const { changed, pushed, captionsMoved, captionsRemoved } = lists
   const aspectChange = changes.find((change): change is Extract<TimelineChange, { kind: 'aspect' }> => change.kind === 'aspect')
   const sameAspect = changes.length === 0 ? operations.find((op): op is Extract<TimelineOperation, { kind: 'aspect' }> => op.kind === 'aspect') : undefined

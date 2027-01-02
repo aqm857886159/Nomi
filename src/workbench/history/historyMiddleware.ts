@@ -1,9 +1,10 @@
-import { registerHistoryShortcut, workspaceInputSurfaceIsActive, isShortcutTextTarget } from '../shortcutSurface'
+import { registerHistoryShortcut, workspaceInputSurfaceIsActive } from '../shortcutSurface'
 import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
 import type { TimelineReceipt } from '../../../electron/shared/agentCapabilities/timelineWrite'
 import type { EditingLayoutNow } from '../preview/panelLayout'
 import type { KernelTimeline, UnreadTimelineContent } from '../timeline/kernel/timelineSavedForm'
+import { isShortcutTextTarget } from '../../design/textEntry'
 
 export type TimelineAgentUndoMetadata = Readonly<{
   projectId: string

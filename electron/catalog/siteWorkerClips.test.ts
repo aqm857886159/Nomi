@@ -9,6 +9,9 @@ const KEY = "clips/bili-bv1pi3r64ela-29.mp4";
 
 function bucketWith(entries: Record<string, { bytes: Uint8Array; type: string }>): ClipsBucket {
   return {
+    async head() {
+      return null; // 只有整包下载用到，那条路在 worker/clipsBucket.test.ts
+    },
     async get(key) {
       const hit = entries[key];
       if (!hit) return null;

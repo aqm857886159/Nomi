@@ -10,13 +10,14 @@ import { recoverableFailureMessage } from '../../../../electron/shared/generatio
 import { bodyFingerprint, landWriting, textDocumentDigest } from '../runner/textGenerationDocument'
 import { computeMediaMetaPatch, resolveNodeVisualSize, type MediaDimensions } from '../nodes/nodeSizing'
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord, GenerationNodeStatus, TextWriting, TiptapDocJson } from '../model/generationCanvasTypes'
-import { getResultTaskKind, mergeProgress, mergeRunRecord, type NodeProgressInput } from './runRecordHelpers'
+import { getResultTaskKind, isLiveGenerationStatus, isLiveRun, mergeProgress, mergeRunRecord, type NodeProgressInput } from './runRecordHelpers'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { appendNodeResultVersion, resultIdentity } from '../model/nodeResultLifecycle'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
 import { failedSampleFinalOf } from '../model/sampleFacts'
 import { editedVersionReplaced, failedRegionEditOf } from '../regionEdit/regionEditRuns'
 import { matchNomiErrorCode, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { writtenPatch, type LandedWriteback } from './nodeWriteback'
 
 export type NodeRunOutcome = (
   | Readonly<{ kind: 'result'; result: GenerationNodeResult; mediaDimensions?: MediaDimensions }>
@@ -50,7 +51,6 @@ type NodeRunOutcomePatch = Partial<Pick<GenerationCanvasNode, 'size' | 'meta' | 
 type NodeDisplay = Pick<GenerationCanvasNode, 'status' | 'error' | 'progress'>
 type Runs = readonly GenerationNodeRunRecord[]
 
-export const isLiveRun = (run: GenerationNodeRunRecord | undefined): boolean => run?.status === 'queued' || run?.status === 'running'
 const isEndedRun = (run: GenerationNodeRunRecord | undefined): boolean => run?.status === 'success' || run?.status === 'error' || run?.status === 'cancelled'
 
 /** 运行记录新的在前，按开始时间排：晚拿到准入回执的老运行排在比它新的运行后面（同号的旧条目换掉）。 */
@@ -75,7 +75,7 @@ function displayOwningRun(runs: Runs): GenerationNodeRunRecord | undefined {
 /** 点下去、主进程还没准入的那一下正占着显示（进度带它的号，记录里没有它）。 */
 function optimisticAttempt(node: Pick<GenerationCanvasNode, 'status' | 'progress'>, runs: Runs): string | undefined {
   const runId = node.progress?.runId
-  if (!runId || (node.status !== 'queued' && node.status !== 'running')) return undefined
+  if (!runId || !isLiveGenerationStatus(node.status)) return undefined
   return runs.some((run) => run.id === runId) ? undefined : runId
 }
 
@@ -232,7 +232,7 @@ function resultPatch(
   if (superseded) return { ...patch, ...projectNodeDisplay(node, nextRuns || []) }
   // Freeze the existing visual footprint before switching from placeholder to result.
   // Intrinsic media dimensions still update metadata; they cannot move the canvas on completion.
-  if (node.status === 'queued' || node.status === 'running' || isLiveRun(target)) {
+  if (isLiveGenerationStatus(node.status) || isLiveRun(target)) {
     const footprint = resolveNodeVisualSize(node)
     patch.size = footprint
     patch.meta = { ...node.meta, previewHeight: footprint.height }
@@ -293,7 +293,7 @@ function statusPatch(node: GenerationCanvasNode, outcome: StatusOutcome): NodeRu
         ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       }))
     : node.runs
-  if (!runId) return { ...body, status, error: target && status === 'running' ? undefined : nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
+  if (!runId) return { ...body, status, error: target && status === 'running' ? undefined : nextError, progress: isLiveGenerationStatus(status) ? node.progress : undefined, runs: nextRuns }
   if (target) return { ...body, ...projectNodeDisplay(node, nextRuns || []), runs: nextRuns }
   // 记录里没有这个号：只有点下去还没准入、正占着显示的那一下能动显示。
   return optimisticAttempt(node, runs) === runId ? { status, error: nextError, progress: undefined } : {}
@@ -414,6 +414,7 @@ export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRun
     case 'host-open-run': return hostOpenRunPatch(node, outcome)
     case 'text': return writingPatch(node, outcome)
     case 'content': return { contentJson: outcome.contentJson }
+    case 'written': return writtenPatch(node, outcome)
   }
 }
 
@@ -426,6 +427,8 @@ export type LandedNodeOutcome =
   | (Extract<NodeRunOutcome, { kind: 'result' }> & Readonly<{ contentJson?: TiptapDocJson }>)
   /** 没有结果版本、只有正文：停下 / 断掉时接上的那半段；旧版本的文本定稿也这么记。 */
   | Readonly<{ kind: 'content'; contentJson: TiptapDocJson }>
+  /** 后台写回改了哪几项（store/nodeWriteback）。 */
+  | LandedWriteback
 
 /** 一个结局落下去之后日志上记什么：正文动了就连整篇一起记。没换上的结果不是落地，不记。 */
 export function landedRecord<T extends HeldNodeOutcome>(outcome: T, patch: NodeRunOutcomePatch): T | LandedNodeOutcome | undefined {

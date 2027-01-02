@@ -1,6 +1,6 @@
 ---
 name: effect-character-three-view
-description: 人物三视图：使用连接的参考，保留主体一致性。 用户要求人物三视图时使用。
+description: "基于参考图在白底上生成角色正面、侧面、背面等高三视图，用于跨镜锁定人物外貌。 用户要求人物三视图时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 人物三视图
         en: Character turnaround
       summary:
-        zh-CN: 人物三视图：使用连接的参考，保留主体一致性。
-        en: 'Character turnaround: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "基于参考图在白底上生成角色正面、侧面、背面等高三视图，用于跨镜锁定人物外貌。"
+        en: "Front, side and back views on white, at one height, to keep a character the same across shots."
       appliesTo:
       - image
       group:

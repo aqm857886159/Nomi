@@ -802,7 +802,7 @@ describe('generationCanvasStore clipboard paste placement', () => {
     store.copySelectedNodes()
     store.pasteNodes({ x: 500, y: 600 })
 
-    const pasted = useGenerationCanvasStore.getState().nodes.filter((candidate) => candidate.id.includes('-copy-'))
+    const pasted = useGenerationCanvasStore.getState().nodes.filter((candidate) => !store.nodes.some((n) => n.id === candidate.id))
     expect(pasted.map((candidate) => candidate.position)).toEqual([
       { x: 500, y: 600 },
       { x: 660, y: 640 },
@@ -816,7 +816,7 @@ describe('generationCanvasStore clipboard paste placement', () => {
     store.copySelectedNodes()
     store.pasteNodes({ x: -800, y: -300 })
 
-    const pasted = useGenerationCanvasStore.getState().nodes.filter((candidate) => candidate.id.includes('-copy-'))
+    const pasted = useGenerationCanvasStore.getState().nodes.filter((candidate) => !store.nodes.some((n) => n.id === candidate.id))
     expect(pasted.map((candidate) => candidate.position)).toEqual([
       { x: -800, y: -300 },
       { x: -640, y: -260 },

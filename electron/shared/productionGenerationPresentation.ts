@@ -346,6 +346,8 @@ export type GeneratePresentationOutcome = Readonly<{
   removed: readonly string[];
   takenByCanvas: readonly string[];
   undecided: readonly Readonly<{ shotId: string; reason: GenerationPresentationCloser | "open" }>[];
+  /** 起了名字的镜头叫什么（镜头编号 → 名字）。回执说给人听只用它。 */
+  titles?: Readonly<Record<string, string>>;
 }>;
 
 export function generationPresentationOutcome(run: Pick<ProductionRun, "gates" | "generationPlan" | "jobs">, presentationId?: string): GeneratePresentationOutcome | undefined {
@@ -357,7 +359,9 @@ export function generationPresentationOutcome(run: Pick<ProductionRun, "gates" |
   const of = (...states: OfferShotState[]) => shots.filter((shot) => states.includes(shot.state)).map((shot) => shot.shotId);
   const approved = of("approved");
   const approvedFailed = approved.filter((shotId) => failedBeforeSendingIn(run, shotId, presentation));
+  const titles = Object.fromEntries((plan.shots ?? []).flatMap((shot) => (shot.title ? [[shot.shotId, shot.title]] : [])));
   return Object.freeze({
+    ...(Object.keys(titles).length ? { titles } : {}),
     closedBy,
     generating: [...approved.filter((shotId) => !approvedFailed.includes(shotId)), ...of("sent", "unknown", "handing_over")],
     failedBeforeSending: [...approvedFailed, ...of("not_sent")],

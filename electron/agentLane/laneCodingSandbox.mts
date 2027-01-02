@@ -26,6 +26,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { userInfo } from 'node:os';
 import path from 'node:path';
 import { asarUnpackedJoin } from '../shared/asarUnpackedPath.js';
 import type { LaneSandboxInactiveCode } from '../shared/agentLane/laneContracts.js';
@@ -50,6 +51,8 @@ export interface LaneSandboxPolicy {
   readonly allowWrite: readonly string[]
   /** 读也不给的路径。第一道在 OS 层，第二道在 `codingCommandPolicy` 的硬清单（两层失效原因不同）。 */
   readonly denyRead: readonly string[]
+  /** `denyRead` 里整个挡掉的目录底下仍要读得到的部分（走查里 = 当前项目）。 */
+  readonly allowRead?: readonly string[]
   /** 写不给的路径，即使它落在 allowWrite 里面。 */
   readonly denyWrite: readonly string[]
   /** 允许出网的域名。**默认空 = 全拒**；技能声明的域名进来之后仍然要过 `codingCommandPolicy` 的确认。 */
@@ -81,6 +84,14 @@ export interface LaneSandbox {
 }
 
 /**
+ * 走查起的 App 才带 `NOMI_WALK_SHELL_HOME`（唯一写入方 `tests/ux/_launchApp.mjs`）：助手命令行的家目录换成这一趟
+ * 自己的隔离夹，这台电脑账户的家目录整个读不到、只留当前项目。只收紧、不放宽；正式使用里没有这一项。
+ */
+export function walkShellHome(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.NOMI_WALK_SHELL_HOME?.trim() || undefined;
+}
+
+/**
  * 策略从项目根 derive，**一处生成**。
  *
  * `denyRead` 的三族：用户的密钥（SSH/云/GPG/npm/pypi/k8s）、Nomi 自己的设置与密钥存储、
@@ -102,13 +113,16 @@ export function sandboxPolicyFor(input: {
     // Directory may not exist yet (e.g. policy unit tests); keep resolved spelling.
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
+  const walk = walkShellHome() !== undefined;
   return {
     allowWrite: [projectDir, '/tmp'],
     denyRead: [
       '~/.ssh', '~/.aws', '~/.gnupg', '~/.netrc', '~/.npmrc', '~/.pypirc',
       '~/.config/gcloud', '~/.kube', '~/.docker/config.json',
       path.resolve(input.settingsRoot),
+      ...(walk ? [userInfo().homedir] : []),
     ],
+    ...(walk ? { allowRead: [projectDir] } : {}),
     // `.env` 与私钥即使在项目里也不许写——覆盖它们是「悄悄换掉一个凭据」，
     // 而那件事没有任何创作理由（形状照 pi 示例的 `denyWrite`，清单是我们的）。
     // `.nomi` 是 Nomi 自己存的工程文件、备份、会话和生成记录。应用开着时从外面改它，
@@ -219,6 +233,7 @@ export async function openLaneSandbox(
       network: { allowedDomains: [...policy.allowedDomains], deniedDomains: [] },
       filesystem: {
         denyRead: [...policy.denyRead],
+        ...(policy.allowRead ? { allowRead: [...policy.allowRead] } : {}),
         allowWrite: [...policy.allowWrite],
         denyWrite: [...policy.denyWrite],
       },
@@ -258,6 +273,9 @@ function inactive(localOperations: LaneBashOperations, code: LaneSandboxInactive
 function sandboxedOperations(manager: SandboxManagerLike): LaneBashOperations {
   return {
     async exec(command, cwd, { onData, signal, timeout, env }) {
+      // 0.0.83: initialize's ask callback is shared. Proxy command IDs are client-presented,
+      // not an isolation boundary. pi exec carries neither an approval receipt nor approved
+      // domains/paths, so never derive per-command grants from shell text or shared state.
       const wrapped = await manager.wrapWithSandbox(command);
       return await new Promise((resolve, reject) => {
         const child = spawn('bash', ['-c', wrapped], {

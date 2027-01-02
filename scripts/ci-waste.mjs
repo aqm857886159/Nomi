@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pnpm run ci:waste -- --since 24h
+// pnpm run report:ci-waste -- --since 24h
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -20,14 +20,14 @@ const labels = {
 export function sinceMs(value, now) {
   const match = /^([1-9]\d*)([mhd])$/.exec(value)
   const time = match && now - Number(match[1]) * units[match[2]]
-  if (!Number.isSafeInteger(time) || time < 0) throw new Error('用法：pnpm run ci:waste -- --since 24h（m / h / d）')
+  if (!Number.isSafeInteger(time) || time < 0) throw new Error('用法：pnpm run report:ci-waste -- --since 24h（m / h / d）')
   return time
 }
 
 export function collectRuns({ since, now, read = execGhReadSync }) {
   function pages(endpoint, key) {
     const args = ['api', `repos/{owner}/{repo}/actions/runs${endpoint}&per_page=100`, '--paginate', '--slurp']
-    const data = JSON.parse(read(args, { timeout: 120_000, maxBuffer: 64 * 1024 * 1024 }))
+    const data = JSON.parse(read(args, { timeout: 120_000 }))
     if (key === 'workflow_runs' && data[0]?.total_count > 1000) throw new Error('GitHub 单次检索上限 1000 条运行，请缩短 --since 时间范围')
     const rows = data.flatMap(page => {
       if (!Array.isArray(page[key])) throw new Error('gh api 未返回 ' + key)

@@ -55,6 +55,8 @@ export async function editAreaForAgent(data: Record<string, unknown>): Promise<A
     if (!draft.rect) {
       // 无框时仅在草稿为空白才预填；创作者已写下或读图期间新补的内容优先保留，不回退覆盖。
       if (!draft.text.trim()) updateRegionDraft(current, { text: area.change })
+      // 框和写字框只画在选中的卡上：要他现在动手，就把这张卡选中。
+      useGenerationCanvasStore.getState().selectNode(current.id)
       return refused('no-box')
     }
     if (!userTypedNewer) updateRegionDraft(current, { text: area.change })

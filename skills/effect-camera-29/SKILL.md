@@ -1,6 +1,6 @@
 ---
 name: effect-camera-29
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求客观视角时使用。
+description: "保持旁观者距离的中立客观视角，冷静记录人物关系与现场全貌。 用户要求客观视角时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 客观视角
         en: Objective POV
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Objective POV: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "保持旁观者距离的中立客观视角，冷静记录人物关系与现场全貌。"
+        en: "Keep an observer's distance and simply record who is where."
       appliesTo:
       - video
       group:

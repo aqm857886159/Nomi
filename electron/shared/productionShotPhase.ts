@@ -12,13 +12,13 @@
 // 同一个输入，两端的判定逐字相同，不会一个说在生成、一个说已停。
 //
 // 真相源 = Run 的 jobs[] + status（纯派生，无第二份状态）。
-import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
+import { OUTPUT_RETRIEVAL_FAILED, type ProductionArtifact, type ProductionGenerationShot, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
 import { runStopReason } from "./productionRunStop";
-import { tagNomiError } from "./nomiErrorCodes";
+import { matchNomiErrorCode, tagNomiError } from "./nomiErrorCodes";
 export { productionShotIdForNode } from "./productionShotJobs";
 export { productionJobOpenAs } from "./productionJobOpenAs";
 import { productionJobOpenAs } from "./productionJobOpenAs";
-import { currentShotAttempt, effectiveJobForShot, shotCountsTowardBatch, shotIncluded } from "./productionShotJobs";
+import { currentShotAttempt, shotIncluded, sortedJobsForShot, type ProductionShotAddress } from "./productionShotJobs";
 import { handingOverShotIds, removedShotIds, undecidedShotIds } from "./productionGenerationPresentation";
 
 /** 画布认领了这一镜的当前这一次尝试（付费卡交出去的 / 用户在节点上点的）：制作流程不再拥有它。 */
@@ -113,6 +113,31 @@ export function productionJobPhase(status: ProductionJobStatus): ProductionShotP
   }
 }
 
+/** Whether this job completed successfully. */
+export function isProductionJobDone(status: ProductionJobStatus): boolean {
+  return productionJobPhase(status) === "done";
+}
+
+function isRejectedReworkJob(job: ProductionJob): boolean {
+  return job.status === "detached" && job.errorCode === "production_gate_rejected";
+}
+
+/**
+ * The latest job that represents the shot's durable production state.
+ * A rejected rework gate detaches its unsubmitted attempt (`production_gate_rejected`) without
+ * erasing an earlier paid `ready`/`adopted` result on the same shot; `latestJobForShot` and
+ * `currentShotAttempt` still report the max attempt.
+ */
+export function effectiveJobForShot(run: ProductionRun, address?: ProductionShotAddress): ProductionJob | undefined {
+  const sorted = sortedJobsForShot(run, address);
+  const latest = sorted[0];
+  if (latest && isRejectedReworkJob(latest)) {
+    const prior = sorted.slice(1).find((job) => !isRejectedReworkJob(job));
+    if (prior && isProductionJobDone(prior.status)) return prior;
+  }
+  return latest;
+}
+
 /**
  * 这个 job 是不是还停在人工门前：报价卡 / 逐镜确认在等，供应商那边什么都没发生。
  * 写成 `Record<ProductionJobStatus, boolean>` 让编译器拦：新长一个状态而这里没表态，类型检查当场红——
@@ -140,6 +165,22 @@ function isSingleShotPlan(run: ProductionRun): boolean {
 }
 
 /**
+ * 这一镜还算不算这一批要交的活——批次「做完没有」和排队「第 n / N」都按它数，唯一的判据。三种情况不算：
+ * - 没勾进这一批（`included:false`）；
+ * - 从没被批过（一次任务都没有）：调度器只派有任务的镜（`batchScheduleDerivation.needsDispatch`），没被批的镜
+ *   不是这一批的活——把它数进来，排队会说「第 1/2」而第 2 镜永远不会来，批次也永远凑不满（付费卡① 第 12 条）；
+ * - 这一镜的有效尝试（`effectiveJobForShot`）已经被制作放手（`detached`：画布上删了它的节点、画布接手了它、
+ *   或没有先前已出片尝试的返工门被拒）。制作不会再派它，这一批也等不到它的结果。以前它被数成「在跑」，
+ *   批次永远凑不满完成数，Run 一直停在 running（2026-09-29 #921 彩排）。若被拒的是盖在先前 `ready`/`adopted`
+ *   尝试之上的返工门，则 `effectiveJobForShot` 仍返回先前已付出的那次尝试，该镜继续计入批次。
+ * 已经交给供应商的那次（在跑 / 已出片）照样算：钱花了，结果要收尾。
+ */
+export function shotCountsTowardBatch(run: ProductionRun, shot: Pick<ProductionGenerationShot, "shotId" | "included">): boolean {
+  const latest = effectiveJobForShot(run, shot.shotId);
+  return shotIncluded(shot) && latest !== undefined && latest.status !== "detached";
+}
+
+/**
  * 排队序列的分母 N 与位次按哪些镜算——**与调度器的 `progressShots` 同规则**
  * （`electron/productionRun/batchScheduleDerivation.ts`：`videoShots.length > 0 ? videoShots : anchors`）。
  * 视频镜按 `shotCountsTowardBatch` 数（被画布拿走的镜不再占一个位次），参考卡按勾没勾进这一批数。
@@ -159,11 +200,16 @@ export function productionRunRecordId(jobId: string): string {
   return `${PRODUCTION_RUN_RECORD_PREFIX}${jobId}`;
 }
 
+/** Whether the recorded artifact status is usable. Callers supply their own kind and path requirements. */
+export function isProductionArtifactReady(status: unknown): boolean {
+  return status === "ready" || status === "adopted";
+}
+
 /** 一笔作业落成的每一份图 / 视频，配上它在画布上的结果编号：编号由运行记录号派生，按落账顺序第 k 份加 `-k`。 */
 export function productionJobResults<A extends Pick<ProductionArtifact, "jobId" | "kind" | "status">>(artifacts: readonly A[], jobId: string): { id: string; artifact: A }[] {
   const recordId = productionRunRecordId(jobId);
   return artifacts
-    .filter((candidate) => candidate.jobId === jobId && (candidate.kind === "image" || candidate.kind === "video") && (candidate.status === "ready" || candidate.status === "adopted"))
+    .filter((candidate) => candidate.jobId === jobId && (candidate.kind === "image" || candidate.kind === "video") && isProductionArtifactReady(candidate.status))
     .map((artifact, index) => ({ id: index === 0 ? recordId : `${recordId}-${index + 1}`, artifact }));
 }
 
@@ -212,7 +258,8 @@ export function deriveProductionShotState(run: ProductionRun | null | undefined,
   // 提交结果未知（连接被重置 / 超时 / 提交途中重启）：供应商可能已经收下。这一镜**不是**「还没开拍」也不是「已停」，
   // 画成失败并带上机器码，节点按「结果没法确认」说话（与单镜生成同一句话），不给一键重试。
   if (job && productionJobOpenAs(job.status) === "needs_reconcile") {
-    return { phase: "failed", job, failureMessage: tagNomiError("submission-unknown", "The provider did not confirm this submission") };
+    const known = job.errorMessage && matchNomiErrorCode(job.errorMessage) === "submission-unknown" ? job.errorMessage : undefined;
+    return { phase: "failed", job, failureMessage: known ?? tagNomiError("submission-unknown", "The provider did not confirm this submission") };
   }
   const jobPhase = job ? productionJobPhase(job.status) : null;
 

@@ -19,8 +19,10 @@ test('Bilingual video routes, player sources, captions and structured data agree
       'zh-CN': ['storyboard-table', 100, 1280, 720, 6, 45, '00:00.250'],
       en: ['storyboard-table', 112, 1280, 720, 6, 51, '00:00.250'],
     },
+    'nudge-over': ['storyboard-table', 89, 720, 1280, 4, 20],
   }
-  for (const page of watchPages()) for (const locale of ['zh-CN', 'en']) {
+  // 清单里第一项是看片总页，这条只核单片页。
+  for (const page of watchPages().slice(1)) for (const locale of ['zh-CN', 'en']) {
     const html = page.render(locale, shared)
     const route = routeFromOutputPath(page.output[locale])
     const url = shared.siteUrl + route
@@ -31,8 +33,10 @@ test('Bilingual video routes, player sources, captions and structured data agree
     const spec = mediaSpec[slug]
     const [feature, seconds, width, height, nParts, nCues, first = '00:00.000', endCue] = Array.isArray(spec) ? spec : spec[locale]
     assert.ok(lessonLink(feature, locale).includes('href="' + route + '"'))
-    assert.equal((html.match(/class="lesson-replay"/g) ?? []).length, 1)
-    assert.equal((html.match(/<details><summary>/g) ?? []).length, 1)
+    // 整包页：片子在 R2、没有人说话，所以没有练习区、字幕轨和逐字稿。
+    const breakdown = Boolean(lessons.find(row => row.slug === slug).breakdown)
+    assert.equal((html.match(/class="lesson-replay"/g) ?? []).length, breakdown ? 0 : 1)
+    assert.equal((html.match(/<details><summary>/g) ?? []).length, breakdown ? 0 : 1)
     assert.equal((html.match(/<video /g) ?? []).length, 1)
     assert.ok(html.includes('rel="canonical" href="' + url + '"'))
     assert.ok(html.includes('href="' + (locale === 'en' ? '/en' : '') + '/quickstart"'))
@@ -72,7 +76,7 @@ test('Bilingual video routes, player sources, captions and structured data agree
     const poster = new URL(video.thumbnailUrl).pathname
     assert.ok(html.includes('src="' + src + '"'))
     assert.ok(html.includes('poster="' + poster + '"'))
-    const vttPath = src.slice(0, -4) + '.vtt'
+    const vttPath = breakdown ? '/assets/video/watch/' + slug + (locale === 'en' ? '-en' : '-zh') + '.vtt' : src.slice(0, -4) + '.vtt'
     assert.ok(html.includes('src="' + vttPath + '" srclang="' + locale + '"'))
     const vtt = captions.get('marketing' + vttPath)
     assert.ok(vtt.startsWith('WEBVTT\n\n' + first + ' --> '))
@@ -89,8 +93,12 @@ test('Bilingual video routes, player sources, captions and structured data agree
       assert.ok(html.includes('href="?t=' + (60 * minutes + seconds) + '"'))
       last = end
       const text = cue.split('\n')[1]
-      assert.ok(video.transcript.includes(text))
-      assert.ok(html.includes('<span class="lesson-words">' + text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '</span></li>'))
+      const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      if (breakdown) assert.ok(html.replaceAll('<wbr>', '').includes('<h3 class="lesson-words">' + escaped + '</h3>'), text)
+      else {
+        assert.ok(video.transcript.includes(text))
+        assert.ok(html.includes('<span class="lesson-words">' + text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '</span></li>'))
+      }
     }
     assert.equal(last, endCue ?? durationTag)
     assert.ok(last <= durationTag)
@@ -152,7 +160,11 @@ test('A change of language keeps the action while preserving the local edit and 
     assert.ok(zh.includes('data-cue="41.75"') && en.includes('data-cue="53.708"'))
     assert.ok(zh.includes('data-alternate="53.708"') && en.includes('data-alternate="41.75"'))
     assert.ok(cues.includes('00:53.708 --> 01:52.000\nThe camera'))
-    assert.ok(zh.includes('lesson-wide') && en.includes('lesson-wide'))
+    // 横版片子整宽放在标题下面，不塞进「左片右字」的两栏；竖版才进两栏。
+    const inPair = (html) => html.slice(0, html.indexOf('class="lesson-reel"')).includes('<div class="pair">')
+    assert.ok(!inPair(zh) && !inPair(en))
+    const vertical = watchPages().find((row) => row.output.en?.endsWith('/watch/' + lessons[0].slug + '.html'))
+    assert.ok(inPair(vertical.render('zh-CN', shared)))
     assert.ok(en.includes('width="1280" height="720"'))
   } finally {
     lessons.pop()
@@ -178,5 +190,20 @@ test('Editing lessons reject a bad caption, a displaced chapter and a missing tr
     } finally {
       lessons.pop()
     }
+  }
+})
+
+
+test('The pack page loads nothing until play and keeps the large raw pack out of the first screen', () => {
+  const page = watchPages().find((row) => row.output.en.endsWith('nudge-over.html'))
+  for (const locale of ['zh-CN', 'en']) {
+    const html = page.render(locale, shared)
+    assert.ok(html.includes('preload="none"'))
+    assert.ok(html.includes('<track kind="chapters"'))
+    const from = html.indexOf('class="page-hero')
+    const hero = html.slice(from, html.indexOf('</header>', from))
+    assert.ok(hero.includes('href="/clips/nudge-over-pack.zip" download'))
+    assert.ok(!hero.includes('nudge-over-raw-clips'))
+    assert.equal((html.match(/href="\/clips\/nudge-over-raw-clips\.zip"/g) ?? []).length, 1)
   }
 })

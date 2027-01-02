@@ -34,7 +34,7 @@ describe('model settings connection projection', () => {
       dreaminaStatus: { installed: true, loggedIn: true, totalCredit: null, vipLevel: '', notMaestroVip: false },
       localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' },
     })
-    expect(groups.apimart.map(c => c.vendorKey)).toEqual(['apimart', 'apimart--mini'])
+    expect(groups.featured.map(c => c.vendorKey)).toEqual(['apimart', 'apimart--mini'])
     expect(groups.local.map(c => [c.vendorKey, c.kind])).toEqual([
       ['comfyui-local', 'local'], ['comfyui-local-2', 'local'], ['dreamina-member', 'account'],
       ['codex-local', 'local'], ['local-text', 'local'], ['antigravity-cli', 'local'],
@@ -42,11 +42,11 @@ describe('model settings connection projection', () => {
     expect(localOptions.map(c => c.vendorKey)).toContain('local-speech')
     expect(groups.custom.map(c => c.vendorKey)).toEqual(['custom', 'apimart--candidate-1234'])
     expect(groups.legacyBuiltin.map(c => c.vendorKey)).toEqual(['kie'])
-    for (const row of [...groups.local, ...groups.custom, ...groups.apimart]) expect(row.maintenance).toBeUndefined()
+    for (const row of [...groups.local, ...groups.custom, ...groups.featured]) expect(row.maintenance).toBeUndefined()
     const platform = (key: string) => moreBuiltinPlatforms.find(item => item.vendorKey === key)!
     expect(platform('dreamina-member')).not.toHaveProperty('maintenance')
     expect(platform('kie').maintenance).toBe(groups.legacyBuiltin[0].maintenance)
-    expect(platform('fal').maintenance).toEqual({ labelKey: 'settings.modelsHome.maintenance', tone: 'warning' })
+    expect(platform('fal').maintenance).toBe('unmaintained')
     expect(classifyConnection({ kind: 'api', vendorKey: 'unknown' }, undefined)).toBe('custom')
   })
 
@@ -76,7 +76,7 @@ it('keeps a saved key on a switched-off platform visible in the available row, w
       baseUrl: 'http://127.0.0.1:1', authType: 'bearer', customCallOnly: false }]]),
   })
   expect(result.homeConnections).toEqual([])
-  expect(result.groups.apimart).toMatchObject([{ vendorKey: 'apimart', savedOnly: true }])
+  expect(result.groups.featured).toMatchObject([{ vendorKey: 'apimart', savedOnly: true }])
   expect(result.groups.legacyBuiltin).toEqual([])
   const row = result.availableHomeConnections.find(item => item.vendorKey === 'apimart')
   expect(row).toMatchObject({ vendorKey: 'apimart', name: 'APIMart' })

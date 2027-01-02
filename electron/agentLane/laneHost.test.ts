@@ -10,58 +10,81 @@ import { laneToolMetaOf } from '../shared/agentLane/laneContracts'
 import { bindLaneTool, type OpenLaneOptions } from './laneRuntimePort'
 import { openLane } from './laneHost.mjs'
 
-it.for([
-  { name: 'ask_user', args: { questions: [{ question: '要横屏还是竖屏？' }] }, text: '横屏' },
-  { name: 'generate', args: { operationId: 'op-1' }, text: '第二镜改成竖版' },
-])('delivers typed input during $name as the pending call’s successful model result', async ({ name, args, text }, { onTestFinished }) => {
+/** 真 pi + 本机假上游，问话卡或问价卡停在那里等他。 */
+async function laneWithCardOpen(onTestFinished: (done: () => void | Promise<void>) => void, replies: Parameters<typeof createHttpFixture>[0]) {
   const projectDir = makeTempDir('lane-typed-input-')
   onTestFinished(() => cleanupTestTemp(projectDir))
-  const id = 'call-waiting'
-  const http = await createHttpFixture([
-    { type: 'tool', calls: [{ id, name, arguments: args }] },
-    { type: 'text', text: 'Done.' },
-  ])
+  const http = await createHttpFixture(replies)
   onTestFinished(http.close)
   const withdrawPresentation = vi.fn(async () => undefined)
+  const tryExecute = vi.fn(async (..._call: unknown[]) => ({ ok: true as const, result: { operationId: 'op-1', nextAction: 'await_user' } }))
   const ports = createLaneExtendedDesktopPorts({
     ...extendedLaneInputs({ projectId: 'project-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }),
-    generation: () => ({
-      tryExecute: async () => ({ ok: true, result: { operationId: 'op-1', nextAction: 'await_user' } }),
-      withdrawPresentation, readPresentationOutcome: async () => undefined, dispose: vi.fn(),
-    }),
+    generation: () => ({ tryExecute, withdrawPresentation, readPresentationOutcome: async () => undefined, dispose: vi.fn() }),
     spendCard: { whenCardCloses: () => ({ closed: new Promise<void>(() => {}), settled: Promise.resolve(), dispose: vi.fn() }) },
   })
   onTestFinished(() => ports.dispose())
   const lane = await openLane({
     projectDir, fetch: globalThis.fetch, systemPrompt: 'Use the tool.',
     model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
-    tools: name === 'ask_user' ? createAskUserLaneTools() : ports.tools.filter(tool => tool.name === name),
+    tools: [...createAskUserLaneTools(), ...ports.tools.filter(tool => tool.name === 'generate')],
     toolLifecycle: ports.toolLifecycle,
     approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) },
   })
   onTestFinished(() => lane.close())
-  const waiting = new Promise<void>(resolve => {
-    const unsubscribe = lane.subscribe(projection => {
-      const ready = name === 'ask_user' ? projection.pending?.toolCallId === id : projection.awaitingDecisionToolCallIds?.includes(id)
-      if (!ready) return
-      unsubscribe()
+  const waiting = (id: string) => new Promise<void>(resolve => {
+    const stop: { current?: () => void } = {}
+    stop.current = lane.subscribe(projection => {
+      if (projection.pending?.toolCallId !== id && !projection.awaitingDecisionToolCallIds?.includes(id)) return
+      stop.current?.()
       resolve()
     })
   })
+  return { http, lane, waiting, withdrawPresentation, tryExecute }
+}
+
+it.for([
+  { name: 'ask_user', args: { questions: [{ question: '要横屏还是竖屏？' }] }, text: '竖着拍' },
+  { name: 'generate', args: { operationId: 'op-1' }, text: '第二镜改成竖版' },
+])('typed input while $name waits: the card closes, his words are the one next message, in the same request', async ({ name, args, text }, { onTestFinished }) => {
+  const id = 'call-waiting'
+  const { http, lane, waiting, withdrawPresentation } = await laneWithCardOpen(onTestFinished, [
+    { type: 'tool', calls: [{ id, name, arguments: args }] },
+    { type: 'text', text: 'Done.' },
+  ])
   const turn = lane.execute({ kind: 'prompt', text: '帮我做一条片子。' })
-  await waiting
+  await waiting(id)
   await lane.execute({ kind: 'prompt', text })
   await turn
 
+  // 两次：提问（或报价）一次，结果和他的话一起一次。话单独再跑一轮就会是三次。
   expect(http.requests).toHaveLength(2)
-  const messages = http.requests[1]!.body.messages as { role: string; content: string }[]
-  expect(messages.filter(message => message.role === 'tool')).toMatchObject([{
-    tool_call_id: id, content: name === 'ask_user' ? text : expect.stringContaining(text),
-  }])
+  const messages = http.requests[1]!.body.messages as { role: string; content: string; tool_call_id?: string }[]
+  expect(messages.at(-2)).toMatchObject({ role: 'tool', tool_call_id: id, content: expect.stringMatching(/it is the next message/i) })
+  expect(messages.at(-1)).toMatchObject({ role: 'user' })
+  expect(JSON.stringify(messages.at(-1))).toContain(text)
+  expect(JSON.stringify(messages).split(text), '他的话只出现一次').toHaveLength(2)
   expect(lane.projection().parts.filter(part => part.kind === 'tool')).toMatchObject([
     { toolCall: { toolCallId: id, status: 'completed' } },
   ])
   if (name === 'generate') expect(withdrawPresentation).toHaveBeenCalledExactlyOnceWith('op-1', 'user_wrote')
+})
+
+it.for(['好', '行'])('typing %s while the priced card waits is not a yes: that quote is withdrawn, asking again shows a new one', async (text, { onTestFinished }) => {
+  const generate = { name: 'generate', arguments: { operationId: 'op-1' } }
+  const { lane, waiting, withdrawPresentation, tryExecute } = await laneWithCardOpen(onTestFinished, [
+    { type: 'tool', calls: [{ id: 'first', ...generate }] },
+    { type: 'tool', calls: [{ id: 'again', ...generate }] },
+  ])
+  const turn = lane.execute({ kind: 'prompt', text: '生成。' })
+  await waiting('first')
+  await lane.execute({ kind: 'prompt', text })
+  await waiting('again')
+  expect(withdrawPresentation).toHaveBeenCalledExactlyOnceWith('op-1', 'user_wrote')
+  // 端口只收到过两次「把报价摆出来」，没有一次「点头」。
+  expect(tryExecute.mock.calls.map(([call]) => (call as { args: { operation?: string } }).args.operation)).toEqual(['present', 'present'])
+  await lane.execute({ kind: 'abort' })
+  await turn
 })
 
 it.for(['stop', 'window', 'pending', 'write', 'film', 'cancelled-elsewhere', 'failed', 'completed', 'late-stop'] as const)(

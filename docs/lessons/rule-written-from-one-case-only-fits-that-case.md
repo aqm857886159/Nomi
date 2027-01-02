@@ -15,6 +15,5 @@
 **怎么用**：
 - 写完一句规则，换几个不同的问题读一遍。句子里出现页面名、供应商、「真钱」这类词，先问换个问题还成不成立。
 - 试跑要看两头：该管的管到没有，不该管的有没有误伤。门岗能放回历史 PR 跑就真跑。
-- 用户定过的字不自己改，改了就拿回去。
 
 **出处**：`docs/engineering-rules.md`「改规则」；`docs/engineering-rules.md` R13「真实复现和确认」；`scripts/pr-body-criteria.mjs` `checkEscapeContract`。

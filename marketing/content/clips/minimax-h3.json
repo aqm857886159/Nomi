@@ -29,6 +29,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "7862986b2a0e344021c3e86de5635456b808b5051fbf492ca48632d151a49417",
+        "names": []
+      },
+      "cover": {
+        "of": "7862986b2a0e344021c3e86de5635456b808b5051fbf492ca48632d151a49417",
+        "at": 3.3,
+        "sha256": "8d7a38387a45abdc8fcbc6f56a11df68a0a22386b04afb513dae515ae2192487",
+        "bytes": 12646
       }
     },
     {
@@ -59,6 +69,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "7b455068d0b3587d5cf3f254f5f79801420574d449946e3c45cf7cceb6ae06a6",
+        "names": []
+      },
+      "cover": {
+        "of": "7b455068d0b3587d5cf3f254f5f79801420574d449946e3c45cf7cceb6ae06a6",
+        "at": 4.8,
+        "sha256": "93947ddcbb7f0ca0fa7b0c2da14d635f186b33cbe965d63bd7aaf061adfd579d",
+        "bytes": 28318
       }
     },
     {
@@ -89,6 +109,25 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "316d9e88763e9b7a9ed0bde12228d6075b46bab3dcc84a952ef89f5dc9caab2a",
+        "names": [
+          [
+            0.3,
+            "Sh MINIMAXT"
+          ],
+          [
+            7.7,
+            "Sih MINIMAX1 ◎ Hailuo AI"
+          ]
+        ]
+      },
+      "cover": {
+        "of": "316d9e88763e9b7a9ed0bde12228d6075b46bab3dcc84a952ef89f5dc9caab2a",
+        "at": 3.3,
+        "sha256": "93edc502c86b9d7e0d3054fc80199c692c742a9108888a0ebb6437035d0c5a51",
+        "bytes": 20890
       }
     },
     {
@@ -119,6 +158,16 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "bf114cc472bbc0a5ad30168c4553bba02634462e7e634f42c725642a1776fcf6",
+        "names": []
+      },
+      "cover": {
+        "of": "bf114cc472bbc0a5ad30168c4553bba02634462e7e634f42c725642a1776fcf6",
+        "at": 4.8,
+        "sha256": "5dfa2dadebacc1ddd6f87d12813a3453f2c143a66dcd3de193ab3d691e3fed30",
+        "bytes": 19068
       }
     },
     {
@@ -149,6 +198,25 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "98ffa0e04e36f4b7ea0db380faf19019a9afc534191db2f79d7674a81cfef16f",
+        "names": [
+          [
+            0.3,
+            "SOh MINIMAX1"
+          ],
+          [
+            0.3,
+            "◎ Hailuo AI"
+          ]
+        ]
+      },
+      "cover": {
+        "of": "98ffa0e04e36f4b7ea0db380faf19019a9afc534191db2f79d7674a81cfef16f",
+        "at": 0.3,
+        "sha256": "e7cef16464c9dfadd278c93190947090793b646aeb21535928dfd60b1b8e780d",
+        "bytes": 10160
       }
     },
     {
@@ -179,6 +247,25 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "2625384c73a0f9dca53033e719b405dc624c33f3576085fc763f10da49b843ee",
+        "names": [
+          [
+            1,
+            "Sn MINIMAX"
+          ],
+          [
+            2,
+            "JID MINIMAX1"
+          ]
+        ]
+      },
+      "cover": {
+        "of": "2625384c73a0f9dca53033e719b405dc624c33f3576085fc763f10da49b843ee",
+        "at": 3.3,
+        "sha256": "ef00926460940943910a78da42a0743b5a0c58f2ad52028d2720ef6453582c95",
+        "bytes": 20522
       }
     }
   ]

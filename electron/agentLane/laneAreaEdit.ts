@@ -3,8 +3,8 @@ import { getDesktopLocale } from '../desktopLocale'
 import { uiActionLabel } from '../shared/contracts/uiActionLabels'
 import { areaEditSchema, type AreaEdit, type AreaEditRefusal, type AreaEditReply } from '../shared/agentCapabilities/areaEdit'
 import type { RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
-import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
-import type { LaneToolNextAction } from '../shared/agentLane/laneToolNextAction'
+import { GENERATE_USER_DECISION_KEY, WROTE_INSTEAD_OF_DECIDING, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
+import { laneNextAction, type LaneToolNextAction } from '../shared/agentLane/laneToolNextAction'
 import { LaneDomainFailure, toolArgumentsRejected } from '../shared/agentLane/laneToolContract'
 import type { OpenLaneOptions } from './laneRuntimePort'
 
@@ -23,7 +23,7 @@ type AskingHost = NonNullable<Parameters<NonNullable<OpenLaneOptions['toolLifecy
 /** 改哪张、发出去没有：回执只认这一格，不从别处猜。 */
 export type AreaEditOutcome = Readonly<{ nodeId: string; sent: boolean }>
 
-type GenerateArguments = { operationId?: unknown; shotIds?: readonly unknown[]; change?: unknown }
+type GenerateArguments = { operationId?: unknown; shotIds?: readonly unknown[]; change?: unknown; anotherTake?: unknown }
 
 export function areaEditOf(args: unknown): AreaEdit | undefined {
   const { operationId, shotIds, change } = (args ?? {}) as GenerateArguments
@@ -34,8 +34,14 @@ export function areaEditOf(args: unknown): AreaEdit | undefined {
 
 /** `generate` 只有两种用法：生成一份草稿（或画布上的镜头卡），或改一张图上他框好的一块。两个都给、都不给都不知道该花哪一笔。 */
 export function requireOneGenerateTarget(args: unknown): void {
-  const { operationId, shotIds, change } = (args ?? {}) as GenerateArguments
+  const { operationId, shotIds, change, anotherTake } = (args ?? {}) as GenerateArguments
   const hasChange = change !== undefined && change !== null
+  if (anotherTake && (hasChange || !shotIds?.length)) {
+    throw new LaneDomainFailure(toolArgumentsRejected('generate', [
+      hasChange ? { path: 'anotherTake', kind: 'invalid', expected: 'either change (edit one area he boxed) or anotherTake (redo the whole shot), never both' }
+        : { path: 'shotIds', kind: 'missing', expected: 'with anotherTake: the ids of the shots he asked to redo' },
+    ]))
+  }
   if (hasChange) {
     if (operationId) {
       throw new LaneDomainFailure(toolArgumentsRejected('generate', [
@@ -99,7 +105,7 @@ export async function decideAreaEdit(
   }
   const reply = await asked
   const sent = reply?.status === 'decided' && reply.decision === 'started'
-  if (outcome.kind === 'redirected') return decided({ outcome: 'redirected', userSaid: outcome.text }, sent)
+  if (outcome.kind === 'redirected') return decided({ outcome: 'redirected' }, sent)
   if (!reply) return notStarted('Nomi\'s window closed or reloaded before he answered.')
   if (reply.status === 'refused') return notStarted(refusalMessage(reply.reason))
   if (sent) return decided({ outcome: 'approved' }, true)
@@ -114,9 +120,9 @@ export function areaEditReceipt(result: unknown, decision: GenerateUserDecision 
   const running = 'The edit was sent and is being charged. The new version will appear on the same card by itself, the old one stays and he can switch back. Do not call generate again for it and do not tell him to go and check.'
   const nothingSent = 'Nothing was sent and nothing was spent. The picture is unchanged; the box and the sentence stay on it.'
   if (decision.outcome === 'redirected') {
-    return { kind: edit.sent ? 'job_running' : 'none',
-      userSees: `While he was being asked to approve the edit, the user wrote: "${decision.userSaid}". ${edit.sent ? running : nothingSent} Do what he wrote; call generate with change again only if he still wants an edit.` }
+    return laneNextAction({ kind: edit.sent ? 'job_running' : 'none', outcome: edit.sent ? 'started' : 'not_started',
+      userSees: `${WROTE_INSTEAD_OF_DECIDING} ${edit.sent ? running : nothingSent}` })
   }
-  if (decision.outcome === 'approved') return { kind: 'job_running', userSees: `The user approved. ${running}` }
-  return { kind: 'none', userSees: `The user did not approve the edit. ${nothingSent} Acknowledge it briefly and wait for what he wants; do not ask again on your own.` }
+  if (decision.outcome === 'approved') return laneNextAction({ kind: 'job_running', outcome: 'started', userSees: `The user approved. ${running}` })
+  return laneNextAction({ outcome: 'not_started', userSees: `The user did not approve the edit. ${nothingSent} Acknowledge it briefly and wait for what he wants; do not ask again on your own.` })
 }

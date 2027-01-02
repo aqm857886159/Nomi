@@ -48,23 +48,6 @@ export function getKeyboardMoveDelta(key: string, step: number): CanvasPoint | n
   }
 }
 
-const NON_TEXT_INPUT_TYPES = new Set(['range', 'color', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image'])
-const EDITABLE_TARGET_SELECTOR = 'input,textarea,select,[contenteditable="true"],[contenteditable=""]'
-
-export function isEditableKeyboardTarget(target: EventTarget | null | undefined): boolean {
-  if (!target || typeof target !== 'object') {
-    return false
-  }
-  if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
-    if (target.isContentEditable) return true
-    const editable = target.closest(EDITABLE_TARGET_SELECTOR)
-    if (!editable) return false
-    return !(editable instanceof HTMLInputElement && NON_TEXT_INPUT_TYPES.has(editable.type.toLowerCase()))
-  }
-  const maybeElement = target as { closest?: (selector: string) => unknown }
-  return typeof maybeElement.closest === 'function' ? Boolean(maybeElement.closest(EDITABLE_TARGET_SELECTOR)) : false
-}
-
 export function isCanvasContextMenuEvent(event?: PointerEvent): boolean {
   if (!event) {
     return false

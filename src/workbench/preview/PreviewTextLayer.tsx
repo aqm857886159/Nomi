@@ -6,6 +6,7 @@ import type { TimelineTextClip } from '../timeline/timelineTypes'
 import { cn } from '../../utils/cn'
 import type { OverlayTransform, Vec2 } from '../timeline/overlayTransform'
 import OverlaySelectionBox from './OverlaySelectionBox'
+import { textEntryKey } from '../../design/textEntry'
 
 type Size = { width: number; height: number }
 
@@ -114,12 +115,12 @@ function PreviewText({ clip, frame, stage, selected, draft, onDraft, onCommit, o
         onChange={(event) => onDraft(event.target.value)}
         onBlur={() => onCommit(clip.id)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === 'Enter' && !event.shiftKey) {
+          const key = textEntryKey(event)
+          if (key === 'submit' && !event.shiftKey) {
             event.preventDefault()
             event.currentTarget.blur()
           }
-          if (event.key === 'Escape') {
+          if (key === 'cancel') {
             event.preventDefault()
             onCancel()
           }
@@ -162,6 +163,19 @@ type PreviewTextLayerProps = Omit<PreviewTextProps, 'clip' | 'selected' | 'draft
   editingId: string
   editingDraft: string
   playing: boolean
+}
+
+/** 只读字幕层（生成页小窗与画布剪辑节点共用）：直接复用 TextFrameCanvas（与大预览、成片同一 drawTextBox），无选中/输入框开销。 */
+export function PreviewReadOnlyTextLayer({ clips, frame }: { clips: readonly TimelineTextClip[]; frame: Size }): JSX.Element | null {
+  const visible = clips.filter((clip) => clip.text.trim())
+  if (visible.length === 0) return null
+  return (
+    <div className="workbench-preview-player__text-layer absolute inset-0 z-[3] pointer-events-none" aria-hidden="true">
+      {visible.map((clip) => (
+        <TextFrameCanvas key={clip.id} clip={clip} width={frame.width} height={frame.height} />
+      ))}
+    </div>
+  )
 }
 
 /** 文字叠加层（字幕/标题卡）：z 在媒体之上；容器不拦事件，仅文本框可点选/编辑。 */

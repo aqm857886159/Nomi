@@ -1,3 +1,4 @@
+import type { LaneUnsentClient, LaneUnsentLoad } from './laneUnsentContracts'
 import type { ToolCall, ToolCallContent, ToolKind } from '@agentclientprotocol/sdk'
 import type { LaneAssistantFault } from './laneAssistantFault.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevel } from '../modelFacts.generated.js';
@@ -25,6 +26,7 @@ import type { LaneToolNextAction } from './laneToolNextAction'
 import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
 import type { LaneDraftIntent } from './laneDesktopContracts'
 import type { AgentContextHandle } from '../agentContextSnapshot'
+import type { PointedAsSent } from '../pointedContext'
 
 /** 一段 = 模型一轮回复里的一个小块，或转录里的一条记录。顺序由 `sequence` 唯一决定。 */
 export interface LanePartIdentity {
@@ -149,6 +151,8 @@ export type LanePart =
       readonly storyboardTarget?: StoryboardRequestTarget
       /** 发这句话时在片子里选着的那一段（只选了一段才有）；叫什么由界面现算。 */
       readonly aboutClipId?: string
+      /** 这句话里指着的几样，发的那一刻各是什么样。 */
+      readonly pointed?: PointedAsSent
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
       readonly canvasReferences?: readonly LaneCanvasReference[]
@@ -158,6 +162,8 @@ export type LanePart =
     })
   | (LanePartIdentity & { readonly kind: 'assistant-text'; readonly text: string; readonly streaming: boolean; readonly interrupted?: true; readonly continuationEntryId?: string; readonly retryInputEntryId?: string })
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
+  /** 这一轮有图没给型号看到：`refused` = 服务商退了图、这句是不带图答的；`unsupported` = 助手读了图，型号看不了。 */
+  | (LanePartIdentity & { readonly kind: 'pictures-unseen'; readonly reason: 'refused' | 'unsupported' })
   | LaneToolCallPart
   /** 前面的对话在这里整理成了要点；`text` 就是那份要点。前面的原话照旧在上面。 */
   | (LanePartIdentity & { readonly kind: 'tidied'; readonly entryId: string; readonly text: string; /** 只有最近一次的能改，更早的已经并进它里面。 */ readonly editable?: true })
@@ -523,9 +529,13 @@ export type LaneHoldOutcome =
    * 卡待决时用户在输入框里打了字（裁决 E：那句话就是对这道闸的回答，绝不石沉大海）。
    * 它**不是** ×：「把第二镜改短点」不是在说「这份方案我不要了」。所以收回的只是这一次出价，
    * 计划留着——模型照那句话改完，对同一份草稿再出一次价。
+   * `text` 只给宿主认「先别生成」；模型读的是紧跟着的那条消息，工具结果里不再写一遍。
    */
   | Readonly<{ kind: "redirected"; text: string }>
   | Readonly<{ kind: "cancelled"; cause: LaneApprovalCancelCause }>
+
+/** 他怎么答的提问卡。在输入框里打字答的，那句话是紧跟着的一条平常消息（画面、附件都在），工具结果只说「在下一条」。 */
+export type LaneApprovalAnswer = Readonly<{ words: string; inNextMessage: boolean }>
 
 export interface LaneApprovalNote {
   readonly toolCallId: string
@@ -746,6 +756,9 @@ export type LaneSwitchFrom = LaneConversationRef & Readonly<{ operationId?: stri
 
 export interface LaneWorkspaceHandle {
   readonly isRestartRecovery?: () => boolean
+  /** 还没发出去的话：打开时读一次；之后界面每次变了整份送来。 */
+  loadUnsent?(): LaneUnsentLoad
+  saveUnsent?(client: LaneUnsentClient): void
   /** Main-only: capture before async configuration; Stop retires this conversation admission scope. */
   captureInputSignal(): AbortSignal
   /** Main-only configuration; credentials never enter the IPC projection. */

@@ -70,6 +70,7 @@ import { applyCanvasToolCall } from "../../src/workbench/generationCanvas/agent/
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import type { PlanShot, StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
@@ -86,6 +87,8 @@ import { autoReferencedMode, autoReferenceFromCanvas } from "../../src/workbench
 import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
+
+import { storyboardParameterEdit } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
 
 const VENDOR = "apimart";
 const NOW = "2026-12-26T00:00:00.000Z";
@@ -236,7 +239,11 @@ async function runBatch(plan: StoryboardPlan, designId?: string, meanwhile: Mean
     return "started";
   });
   const base = context(plan, designId);
-  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, editPlan: (edit) => (current = applyPlanEdit(current, edit)) });
+  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, editPlan: (edit) => {
+    current = applyPlanEdit(current, edit);
+    projectStoryboardDesign({ id: base.designId, plan: current }, canvas()); // 和软件里一样：方案一改，画布上那几张跟着改
+    return current;
+  } });
   await runStoryboardBatch(meanwhile.edit ? { ...base, actionGuard } : base, await rowsOf(plan, designId));
   return {
     card, asked,
@@ -262,6 +269,8 @@ const seedanceShot = (extra: Partial<PlanShot> = {}): PlanShot => ({
 const planOf = (shots: PlanShot[], extra: Partial<StoryboardPlan> = {}): StoryboardPlan => ({ title: "报价对拍", anchors: [], shots, ...extra });
 const HERO = { id: "hero", kind: "character" as const, carrier: "visual" as const, name: "阿泽", description: "短发、黑色风衣",
   modelKey: "gpt-image-2", modelVendor: VENDOR };
+/** 这一镜没单独选模型：发的时候用默认的那个。 */
+const UNPICKED: Partial<PlanShot> = { modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: { aspect_ratio: "9:16" } };
 const KEYFRAME_DRAFT = { prompt: "街口全景", modelKey: "gpt-image-2", modelVendor: VENDOR };
 const KEYFRAME_FRAMES: NonNullable<PlanShot["frames"]> = [{ id: "frame-1", source: { kind: "generate", ...KEYFRAME_DRAFT } }];
 /** 先按这份方案落好画布（只摆不生成），再把方案改掉去跑——「先前落过、后来在分镜表里改了」。 */
@@ -286,7 +295,7 @@ const SCENARIOS: Scenario[] = [
     card: ["Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"] },
   { name: "跟着默认模型的一镜",
-    plan: planOf([seedanceShot({ modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined, params: { aspect_ratio: "9:16" } })]),
+    plan: planOf([seedanceShot(UNPICKED)]),
     card: ["Seedance 2.0 Fast · 9:16 · 720p · 5s"],
     sends: ["doubao-seedance-2.0 · t2v · 720p · 9:16 · 5 秒"] },
   { name: "首帧还没出图：先发首帧，镜头按带一张首帧报",
@@ -320,6 +329,15 @@ const SCENARIOS: Scenario[] = [
     plan: planOf([seedanceShot({ prompt: "阿泽走进街口" })], { anchors: [HERO] }),
     card: ["GPT Image 2 · 自动 · 1K", "Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · omni · 480p · 9:16 · 5 秒 · 1 张图"] },
+  { name: "没选模型的一镜提到还没出图的参考卡：照默认模型带着它报、带着它发",
+    plan: planOf([seedanceShot({ prompt: "阿泽走进街口", ...UNPICKED })], { anchors: [HERO] }),
+    card: ["GPT Image 2 · 自动 · 1K", "Seedance 2.0 Fast · 9:16 · 720p · 5s"],
+    sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · omni · 720p · 9:16 · 5 秒 · 1 张图"] },
+  { name: "默认模型只收文字：提到的参考卡不列、不出，一分钱不白花",
+    before: async () => { resetGenerationModelDefaultsForTest({ loaded: true, defaults: { image: { vendorKey: VENDOR, modelKey: "z-image-turbo" } } }); },
+    plan: planOf([seedanceShot({ shotKind: "image", durationSec: 0, prompt: "阿泽走进街口", ...UNPICKED })], { anchors: [HERO] }),
+    card: ["Z-Image Turbo · 9:16 · 1K"],
+    sends: ["z-image-turbo · t2i · 1K · 9:16"] },
   { name: "参考卡落过、后来在卡上改了清晰度",
     before: async () => { await runStoryboardBatch(context(planOf([], { anchors: [HERO] })), [], { groupTitle: "参考", placementOnly: true }); },
     plan: planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni" })], { anchors: [{ ...HERO, params: { resolution: "4K" } }] }),
@@ -327,7 +345,7 @@ const SCENARIOS: Scenario[] = [
     sends: ["gpt-image-2 · t2i · 4K · auto", "doubao-seedance-2.0 · mini · omni · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "Seedance 写着 5 秒、换成只有 4 / 6 / 8 秒的 Veo 3.1：按最近的 4 秒报、按 4 秒发",
     before: landedAs(planOf([seedanceShot()])),
-    plan: planOf([seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, params: { aspect_ratio: "9:16" } })]),
+    plan: planOf([seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, durationSec: 4, params: { aspect_ratio: "9:16" } })]),
     card: ["Veo 3.1 Fast 官方 · 9:16 · 720p · 4s"],
     sends: ["veo3.1-fast-official · t2v · 720p · 9:16 · 4 秒"] },
 ];
@@ -351,7 +369,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     store.hydrateStoryboardDesigns({});
     clearCanvas();
   });
-  afterEach(() => { vi.unstubAllGlobals(); session.dispose(); });
+  afterEach(() => { vi.unstubAllGlobals(); session.dispose(); resetGenerationModelDefaultsForTest(); });
   afterAll(() => { leaveWorld(); world.cleanup(); });
 
   it("目录里有带档位的模型，矩阵不是空转", () => {
@@ -389,6 +407,22 @@ describe("分镜表报价 = 真要发的那一份", () => {
     }
   }
 
+  it("Veo 旧分镜 5 秒不能直接发，只有行内换模型才按等距较小的 4 秒存入并按 4 秒报发", async () => {
+    const raw = seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, params: { aspect_ratio: "9:16" } });
+    await landedAs(planOf([seedanceShot()]))();
+    const blocked = await runBatch(planOf([raw]));
+    expect(blocked.card[0]).toMatch(/发不出去.*5.*4/);
+    expect(blocked.sent).toHaveLength(0);
+    expect(raw.durationSec).toBe(5);
+    const option = (await preloadModelOptions("video", "any-published")).find(item => item.modelKey === raw.modelKey && item.vendor === VENDOR)!;
+    const chosen = { ...raw, ...storyboardParameterEdit(raw, option, raw.params) };
+    expect(chosen.durationSec).toBe(4);
+    const { card, quoted, sent } = await runBatch(planOf([chosen]));
+    expect(card).toEqual(["Veo 3.1 Fast 官方 · 9:16 · 720p · 4s"]);
+    expect(sent.map(item => summary(item.request))).toEqual(["veo3.1-fast-official · t2v · 720p · 9:16 · 4 秒"]);
+    expect(quoted).toEqual(sent);
+  });
+
   for (const scenario of SCENARIOS) {
     it(`整批走一遍：${scenario.name}`, async () => {
       await scenario.before?.();
@@ -399,6 +433,18 @@ describe("分镜表报价 = 真要发的那一份", () => {
       expect(asked, "没人改过东西，后面几波还是卡上那几份：不许再弹一张").not.toContain(true);
     }, 60_000);
   }
+
+  it("参考一出好，方案写回画布时把没存名字的卡写成型号：要发的还是那一份，不许再弹一张", async () => {
+    const image = (index: number, prompt: string): PlanShot => ({ index, shotId: `shot-${index}`, shotKind: "image", durationSec: 3, anchorIds: [], prompt });
+    const card = (id: string, prompt: string, meta: object) => ({ id, kind: "image" as const, title: prompt, prompt, position: { x: 0, y: 0 }, references: [], runs: [], status: "idle" as const,
+      meta: { modelKey: "gpt-image-2", modelVendor: VENDOR, storyboardDesignId: "design", ...meta } });
+    canvas().restoreSnapshot({ nodes: [card("one", "合上电脑", { shotId: "shot-1" }), card("two", "阿泽走进街口", { shotId: "shot-2" }), card("hero-card", "短发", { anchorId: "hero", referenceSheet: true })], edges: [], groups: [], selectedNodeIds: [] });
+    const { quoted, sent, asked } = await runBatch(planOf([image(1, "合上电脑"), image(2, "阿泽走进街口")], { anchors: [HERO] }), undefined, { edit: (now) => now });
+    expect(sent.map((candidate) => summary(candidate.request))).toEqual(["gpt-image-2 · t2i · 1K · auto", "gpt-image-2 · t2i · 1K · auto", "gpt-image-2 · i2i · 1K · auto · 1 张图"]);
+    expect(canvas().nodes.find((node) => node.id === "one")?.meta?.modelLabel, "名字确实被写成了型号").toBe("gpt-image-2");
+    expect(quoted).toHaveLength(3);
+    expect(asked).toEqual([false, false]);
+  }, 60_000);
 
   const VEO = "veo3.1-fast-official";
   it("一镜用的模型在设置里停用了：卡上灰着、写明停用了哪个，不算钱、点了确认也不发；另一镜照常", async () => {

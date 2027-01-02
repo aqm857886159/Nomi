@@ -2,14 +2,14 @@ import React, { type JSX } from 'react'
 import { IconChevronDown, IconTrash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { Mapping } from '../../../electron/catalog/types'
-import type { ModelUnitPrice, ModelUsagePeriod } from '../../../electron/shared/contracts/modelSettingsAccount'
+import type { ModelChatUsage, ModelUnitPrice, ModelUsagePeriod } from '../../../electron/shared/contracts/modelSettingsAccount'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { DesignButton, DesignSwitch, ICON_TIERS, NomiSegmented, NomiSelect, StatusBadge, VendorLogoImage } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { isComfyuiVendorKey } from '../../workbench/generationCanvas/model/comfyuiVendor'
-import { formatCreditValue, printableRough, sendCostRoughDescription, sendCostRoughPrinted, UNKNOWN_SHORT_KEYS } from '../../workbench/generationCanvas/spend/sendCostFormat'
+import { formatCreditValue, printableRough, publicEstimateUsd, sendCostRoughDescription, sendCostRoughPrinted, UNKNOWN_SHORT_KEYS } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { AssistantBrandLogo, SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelCapabilitySummary } from './ModelCapabilitySummary'
@@ -20,7 +20,7 @@ import type { ModelSettingsHomeConnection } from './ModelSettingsHome'
 import { formatMissing } from './modelAdapterDetailState'
 import { MODEL_CHIP_KINDS } from './modelChipGrouping'
 import { projectModelCapability } from './modelCapabilityProjection'
-import { usageTotal, useModelUsage } from './useModelUsage'
+import { usageTotal, useModelChatUsage, useModelUsage } from './useModelUsage'
 
 const USAGE_PERIODS: readonly ModelUsagePeriod[] = [7, 'today', 30]
 
@@ -389,6 +389,7 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
   const { t, i18n } = useTranslation()
   const [period, setPeriod] = React.useState<ModelUsagePeriod>(7)
   const { periods, refresh } = useModelUsage(vendor)
+  const { chatPeriods, chatLoading } = useModelChatUsage(vendor, periods)
   const [prices, setPrices] = React.useState<ModelUnitPrice[] | null>()
   const [attempt, retryPrices] = React.useReducer(n => n + 1, 0)
   React.useEffect(() => {
@@ -399,7 +400,33 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
   }, [vendor, attempt])
   const rows = periods?.[period]
   const total = rows && usageTotal(rows)
+  const chat = chatPeriods?.[period]
   const amount = (v: number | null) => v === null ? t('settings.modelsHome.pending') : t('settings.modelsHome.credits', { amount: formatCreditValue(v, i18n.language) })
+  const chatAmount = (entry: ModelChatUsage) => {
+    const creditsKey = entry.incomplete ? 'settings.modelsHome.chatAtLeastCredits' : 'settings.modelsHome.chatAboutCredits'
+    const amountKey = entry.incomplete ? 'settings.modelsHome.chatAtLeastAmount' : 'settings.modelsHome.chatAboutAmount'
+    const known = entry.unit === 'credits'
+      ? entry.estimatedCredits !== null
+        ? t(creditsKey, { amount: formatCreditValue(entry.estimatedCredits, i18n.language) })
+        : null
+      : entry.estimatedUsd !== null
+        ? t(amountKey, { amount: publicEstimateUsd({ unit: 'usd', usd: entry.estimatedUsd }, i18n.language) })
+        : null
+    if (known === null) {
+      return entry.unknownMessages && entry.unknownMessages > 0
+        ? t('settings.modelsHome.chatPriceUnknown')
+        : t('settings.modelsHome.unavailable')
+    }
+    return entry.unknownMessages && entry.unknownMessages > 0
+      ? t('settings.modelsHome.chatWithUnknown', { amount: known, count: entry.unknownMessages })
+      : known
+  }
+  const rowNote = (entry: { credits: number | null; unknownRuns?: number; failedChargedRuns?: number }) => {
+    const notes: string[] = []
+    if (entry.failedChargedRuns && entry.failedChargedRuns > 0) notes.push(t('settings.modelsHome.failedCharged', { count: entry.failedChargedRuns }))
+    if (entry.credits !== null && entry.unknownRuns && entry.unknownRuns > 0) notes.push(t('settings.modelsHome.unknownRuns', { count: entry.unknownRuns }))
+    return notes.join(' · ')
+  }
   const periodLabel = (p: ModelUsagePeriod) => p === 'today' ? t('settings.modelsHome.today') : t('settings.modelsHome.days', { count: p })
   const spec = (p: ModelUnitPrice) => t(p.kind === 'video' ? 'settings.modelsHome.specVideo'
     : p.preview?.kind === 'output-estimate' ? 'settings.modelsHome.specImageQuality' : 'settings.modelsHome.specImage')
@@ -420,7 +447,8 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
     }
     return <><span className="text-micro text-nomi-ink-60">{t(preview?.kind === 'unknown' ? UNKNOWN_SHORT_KEYS[preview.reason] : 'settings.modelsHome.unavailable')}</span> —</>
   }
-  const row = 'grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 border-b border-nomi-line-soft px-2 py-1.5 text-caption'
+  const row = 'grid grid-cols-[minmax(0,1fr)_auto_minmax(4rem,auto)] items-center gap-2 border-b border-nomi-line-soft px-2 py-1.5 text-caption'
+  const totalNote = total ? rowNote(total) : ''
   return <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="usage">
     <SettingsPageHeader title={t('settings.modelsHome.usageTitle')} subtitle={name} backLabel={t('common.back')} onBack={onBack} />
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -430,14 +458,36 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
           onChange={value => setPeriod(USAGE_PERIODS.find(p => String(p) === value) ?? 7)} />
         <span data-usage-scope className="text-micro text-nomi-ink-60">{t('settings.modelsHome.localScope')}</span></div>
       <div className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40">
-        {rows ? rows.map(r => <div key={r.modelKey} data-usage-model={r.modelKey} className={row}>
-          <span title={r.modelKey} className="truncate">{prices?.find(p => p.modelKey === r.modelKey)?.label || r.modelKey}</span>
-          <span>{amount(r.credits)}</span><span className="text-right">{t('settings.modelsHome.runs', { count: r.runs })}</span></div>)
+        {rows ? rows.map(r => {
+          const note = rowNote(r)
+          return <div key={r.modelKey} data-usage-model={r.modelKey} className={row}>
+            <div className="min-w-0">
+              <span title={r.modelKey} className="block truncate">{prices?.find(p => p.modelKey === r.modelKey)?.label || r.modelKey}</span>
+              {note && <span className="block truncate text-micro font-normal text-nomi-ink-60">{note}</span>}
+            </div>
+            <span className="tabular-nums">{amount(r.credits)}</span><span className="whitespace-nowrap text-right tabular-nums">{t('settings.modelsHome.runs', { count: r.runs })}</span></div>
+        })
           : <p className="p-2 text-caption">{periods === undefined ? t('onboardingProviders.drawer.loading') : <>
             <span>{t('settings.modelsHome.unavailable')}</span> · <DesignButton type="button" size="xs" variant="subtle" className="text-nomi-accent" onClick={refresh}>{t('settings.modelsHome.retry')}</DesignButton>
           </>}</p>}
-        {rows?.length === 0 && <p className="p-2 text-caption">{t('settings.modelsHome.empty')}</p>}
-        {total && <div className={row + ' bg-nomi-ink-05 font-semibold'}><span>{t('settings.modelsHome.total')}</span><span>{amount(total.credits)}</span><span className="text-right">{t('settings.modelsHome.runs', { count: total.runs })}</span></div>}
+        {rows?.length === 0 && !chat && !chatLoading && <p className="p-2 text-caption">{t('settings.modelsHome.empty')}</p>}
+        {total && <div className={row + ' bg-nomi-ink-05 font-semibold'}>
+          <div className="min-w-0">
+            <span className="block">{t('settings.modelsHome.total')}</span>
+            {totalNote && <span className="block truncate text-micro font-normal text-nomi-ink-60">{totalNote}</span>}
+          </div>
+          <span className="tabular-nums">{amount(total.credits)}</span><span className="whitespace-nowrap text-right tabular-nums">{t('settings.modelsHome.runs', { count: total.runs })}</span></div>}
+        {rows && (chatLoading || chat) && <div data-usage-chat className={row}>
+          <span className="min-w-0 truncate">{t('settings.modelsHome.chatRow')}</span>
+          <span className={chatLoading ? 'tabular-nums text-nomi-ink-60' : 'tabular-nums'}>
+            {chatLoading ? t('settings.modelsHome.chatCalculating') : chatAmount(chat!)}
+          </span>
+          <span className="whitespace-nowrap text-right tabular-nums">
+            {chatLoading || (chat!.incomplete && chat!.messages === 0 && chat!.estimatedUsd === null && !chat!.unknownMessages)
+              ? ''
+              : t('settings.modelsHome.chatMessages', { count: chat!.messages })}
+          </span>
+        </div>}
       </div>
       <p className="text-micro text-nomi-ink-60">{t('settings.modelsHome.receipt')}</p>
       <h3 className="text-caption font-semibold">{t('settings.modelsHome.rates')}</h3>
@@ -449,7 +499,7 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
         {prices === undefined ? <p className="p-2 text-caption">{t('onboardingProviders.drawer.loading')}</p> : !prices?.length && <p className="p-2 text-caption">
           <span>{t('settings.modelsHome.noRates')}</span> · <DesignButton type="button" size="xs" variant="subtle" className="text-nomi-accent" onClick={retryPrices}>{t('settings.modelsHome.retry')}</DesignButton>
         </p>}
-      </div><p className="text-micro text-nomi-ink-60">{t('settings.modelsHome.rateHint')}</p>
+      </div>{prices?.length ? <p className="text-micro text-nomi-ink-60">{t('settings.modelsHome.rateHint')}</p> : null}
     </div>
   </div>
 }

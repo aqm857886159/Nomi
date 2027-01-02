@@ -1,7 +1,8 @@
 import type { TimelineClip, TimelineClipType } from '../../timeline/timelineTypes'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from './generationNodeKinds'
-import { generationMediaSource, storedDurationSeconds } from '../../assets/assetTypes'
+import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
+import { assetAspectRatioFromMetadata, assetKindOf, generationMediaSource, storedDurationSeconds } from '../../assets/assetTypes'
 
 /**
  * 图片素材的默认停留秒数——时间轴 clip 与分镜表「图片镜停留时长」的**单一真相源**
@@ -107,7 +108,7 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
   const fps = readPositiveNumber(options?.fps) || 30
   const startFrame = normalizeFrame(options?.startFrame)
   const type = resolveClipType(node, result)
-  const label = readString(node.title) || readString(node.prompt) || node.id
+  const label = readString(node.title) || projectPromptForDisplay(readString(node.prompt), []).trim() || node.id
   const url = pickClipUrl(result)
   const thumbnailUrl = readString(result?.thumbnailUrl) || (type === 'image' ? url : '')
 
@@ -135,24 +136,60 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
 }
 
 /**
- * 把重新生成的结果备成一段，交给内核的「换素材」：只换文件和素材总长，放在哪、露出多长由内核定。
+ * 换版时新版媒体事实契约（两项均必填，避免任一入口漏传比例或时长）：
+ * - `sourceAspectRatio`：新版实测宽高比（仅图/视频有效）；未知传 `undefined`，绝不沿用旧片段比例。
+ * - `durationSeconds`：新版实测时长秒数（仅音/视频有效）；未知传 `undefined`，由统一换版入口异步探测补齐。
+ */
+export type TakeReplacementMedia = {
+  sourceAspectRatio: number | undefined
+  durationSeconds: number | undefined
+}
+
+/** 从新产物自身（及可选显式实测尺寸/时长）提取新版媒体事实；不读节点旧 meta，避免上一版宽高/时长串写到新版。 */
+export function resolveTakeReplacementMedia(
+  result: GenerationNodeResult | null,
+  override?: Partial<TakeReplacementMedia> & { dimensions?: { width: number; height: number } | null },
+): TakeReplacementMedia {
+  const kind = result ? assetKindOf(result.type) ?? undefined : undefined
+  const overrideRatio = readPositiveNumber(override?.sourceAspectRatio)
+    ?? (override?.dimensions && readPositiveNumber(override.dimensions.width) && readPositiveNumber(override.dimensions.height)
+      ? override.dimensions.width / override.dimensions.height
+      : undefined)
+  const sourceAspectRatio = overrideRatio
+    ?? (result ? assetAspectRatioFromMetadata(result, kind) ?? assetAspectRatioFromMetadata(result.raw, kind) : undefined)
+  const durationSeconds = readPositiveNumber(override?.durationSeconds)
+    ?? readPositiveNumber(result?.durationSeconds)
+    ?? undefined
+  return { sourceAspectRatio, durationSeconds }
+}
+
+/**
+ * 把重新生成或切换的新版备成一段，交给内核的「换素材」：只换文件、比例与素材总长，放在哪、露出多长由内核定。
  *  - URL 口径：本地 url > providerUrl > thumbnailUrl（pickClipUrl，不过 vendor 白名单，保 file://）。
- *  - 图片停多久是用户设的、与产物无关 → 只换 URL；视频和声音才按新 durationSeconds 重算总长。
- * 无可用产物（url 空）→ 原样返回（防御，不破坏既有 clip）。
- * 新产物和这段不是同一种（图片段来了视频，或反过来）→ 原样返回：图片段里塞一个视频文件只会是一张坏图。
+ *  - 比例：先剥离旧 `sourceAspectRatio` 再按新版 `media.sourceAspectRatio` 写入，杜绝 16:9 换 9:16 后仍残留旧比例。
+ *  - 时长：图片停多久由用户定；音视频有新版 `media.durationSeconds` 即按新长重算 `frameCount`，缺失时同步保原总长并由统一换版入口探测补齐。
+ * 无可用产物（url 空）或类型不匹配 → 原样返回（防御，不破坏既有 clip）。
  */
 export function applyRegeneratedResultToClip(
   clip: TimelineClip,
   result: GenerationNodeResult | null,
-  fps?: number,
+  fps: number,
+  media: TakeReplacementMedia,
 ): TimelineClip {
   const url = pickClipUrl(result)
   if (!url || result?.type !== clip.type) return clip
   const thumbnailUrl = readString(result.thumbnailUrl) || (clip.type === 'image' ? url : '')
-  const { thumbnailUrl: _oldPoster, ...source } = clip
-  const seconds = readPositiveNumber(result.durationSeconds)
+  const { thumbnailUrl: _oldPoster, sourceAspectRatio: _oldRatio, ...source } = clip
+  const seconds = readPositiveNumber(media.durationSeconds)
   const frameCount = clip.type !== 'image' && seconds
-    ? resolveFrameCount(clip.type, result, readPositiveNumber(fps) || 30)
+    ? Math.max(1, Math.round(seconds * (readPositiveNumber(fps) || 30)))
     : clip.frameCount
-  return { ...source, url, frameCount, ...(thumbnailUrl ? { thumbnailUrl } : {}) }
+  const aspectRatio = clip.type !== 'audio' ? readPositiveNumber(media.sourceAspectRatio) : null
+  return {
+    ...source,
+    url,
+    frameCount,
+    ...(aspectRatio ? { sourceAspectRatio: aspectRatio } : {}),
+    ...(thumbnailUrl ? { thumbnailUrl } : {}),
+  }
 }

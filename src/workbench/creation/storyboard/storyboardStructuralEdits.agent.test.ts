@@ -1,5 +1,6 @@
 // 单子 #464 条 6：人在分镜表里能做的（删、挪、复制、插在中间、删参考卡、换参考卡种类），助手也能做；
 // 并且走带 seen 记忆的真桌面路径（createLaneEditMemory + createLaneExtendedDesktopPorts），验证排序重编、跨场挪镜、删手改镜护栏与复制后改稿。
+import { foreignFailureCode } from '../../../../electron/shared/agentLane/laneToolContract';
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from '../../../../electron/agentLane/laneExtendedDesktopPorts'
@@ -153,7 +154,7 @@ function guardedLane() {
       })
       return result.ok
         ? { ok: true, result }
-        : { ok: false, code: result.code ?? 'undo_conflict', message: result.code ?? 'undo_conflict' }
+        : { ok: false, code: foreignFailureCode(result.code ?? 'undo_conflict'), message: result.code ?? 'undo_conflict' }
     },
     dispose() {},
   }
@@ -512,7 +513,7 @@ describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#
         videoModelOptions: [],
         nodes: useGenerationCanvasStore.getState().nodes,
       })
-      expect(runtimes[1]?.exec).toMatchObject({ status: 'done', resultUrl: videoUrl })
+      expect(runtimes[1]?.exec).toMatchObject({ status: 'done', displayUrl: videoUrl })
 
       // ⌘⇧Z 重做回到两镜，再 ⌘Z 又回到三镜。
       const store = useWorkbenchStore.getState()

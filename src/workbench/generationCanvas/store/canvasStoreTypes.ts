@@ -72,8 +72,8 @@ export type CanvasNodeActions = {
   updateNodePrompt: (nodeId: string, prompt: string, promptOverridden?: boolean) => void
   /** 铺开 / 收起版本卡片（纯视图态，不占撤销步）。铺开时带上往哪边铺（点开那一刻量的），收起时清掉。 */
   setNodeResultStackOpen: (nodeId: string, open: boolean, side?: 'left' | 'right') => void
-  /** 用户把某一版设为主图：一个撤销步；meta 是这一版的媒体尺寸（调用方读素材侧车算好，可省）。 */
-  setNodeMainResult: (nodeId: string, resultIdentity: string, meta?: Record<string, unknown>) => void
+  /** 用户把某一版设为主图：一个撤销步；meta 是这一版的媒体尺寸（调用方读素材侧车算好，可省），dimensions 同步给时间轴换版。 */
+  setNodeMainResult: (nodeId: string, resultIdentity: string, meta?: Record<string, unknown>, dimensions?: { width: number; height: number } | null) => void
   /**
    * 文本节点正文落到 contentJson 的唯一写口：编辑器手改（persist:false，编辑器自己有撤销栈）与 Agent 写入（setNodeText，
    * undoPoint:true 先打画布撤销点）都经它（文本运行写的字随运行结局落，见 nodeRunOutcome）。不许再有第二处直接写 contentJson。
@@ -159,7 +159,7 @@ export type CanvasRunActions = {
   dismissNodeError: (nodeId: string) => void
   setNodeProgress: (nodeId: string, progress?: NodeProgressInput) => void
   /** 一次运行的经过和结局（结果之外：开始、乐观的排队中、被拒、进度、正在写的字、状态）：按运行记录号收账，显示从记录算。 */
-  applyRunOutcome: (nodeId: string, outcome: Exclude<import('./nodeRunOutcome').NodeRunOutcome, { kind: 'result' }>) => void
+  applyRunOutcome: (nodeId: string, outcome: Exclude<import('./nodeRunOutcome').NodeRunOutcome, { kind: 'result' }> | import('./nodeWriteback').NodeWriteback) => void
   appendNodeRun: (nodeId: string, run: NodeRunRecordInput) => GenerationNodeRunRecord
   trackNodeRun: (nodeId: string, runId: string, patch: NodeRunRecordPatch) => void
   /** runId = 交出这张图的那次运行（按号结掉它自己的记录）；不带 = 制作投影 / 演示等不属于画布运行的落地。 */

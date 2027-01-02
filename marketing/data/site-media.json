@@ -21,6 +21,32 @@
     }
   },
   {
+    "source": "skills/cliffhanger-ad/assets/cover.png",
+    "sourceHash": "82422273bf6542e2",
+    "files": {
+      "640": "/assets/library/cliffhanger-ad-640.webp",
+      "1280": "/assets/library/cliffhanger-ad-1280.webp"
+    },
+    "artworkHash": "ddf292eb8c6e5a66",
+    "fileHashes": {
+      "640": "a050c93583bef151",
+      "1280": "1206583726f017c7"
+    }
+  },
+  {
+    "source": "skills/content-first-ad/assets/cover.png",
+    "sourceHash": "c1c8a8db64612bc1",
+    "files": {
+      "640": "/assets/library/content-first-ad-640.webp",
+      "1280": "/assets/library/content-first-ad-1280.webp"
+    },
+    "artworkHash": "2b820aba1ef8dfb8",
+    "fileHashes": {
+      "640": "335e2a7db4a7a356",
+      "1280": "c96ba0123e54dae7"
+    }
+  },
+  {
     "source": "skills/creation-edit/assets/cover.png",
     "sourceHash": "cd14ab8b0f17aa2b",
     "files": {
@@ -66,8 +92,8 @@
     }
   },
   {
-    "source": "skills/curated-boardwalk-eyewear-heat-haze/assets/cover.webp",
-    "sourceHash": "51dcd1373c3d9b52",
+    "source": "skills/curated-boardwalk-eyewear-heat-haze/assets/cover.png",
+    "sourceHash": "6d336d66062816e2",
     "files": {
       "640": "/assets/library/curated-boardwalk-eyewear-heat-haze-640.webp",
       "1280": "/assets/library/curated-boardwalk-eyewear-heat-haze-1280.webp"
@@ -282,8 +308,8 @@
     }
   },
   {
-    "source": "skills/curated-green-screen-spec-reveal/assets/cover.webp",
-    "sourceHash": "a35bf8b7a095dc97",
+    "source": "skills/curated-green-screen-spec-reveal/assets/cover.png",
+    "sourceHash": "bfd80fd6b3ed94c5",
     "files": {
       "640": "/assets/library/curated-green-screen-spec-reveal-640.webp",
       "1280": "/assets/library/curated-green-screen-spec-reveal-1280.webp"
@@ -611,6 +637,19 @@
     "fileHashes": {
       "640": "5e5051e9e60ab6ca",
       "1280": "867ab42aea704f4c"
+    }
+  },
+  {
+    "source": "skills/drama-asset-master/assets/cover.png",
+    "sourceHash": "54985ce1bff5e398",
+    "files": {
+      "640": "/assets/library/drama-asset-master-640.webp",
+      "1280": "/assets/library/drama-asset-master-1280.webp"
+    },
+    "artworkHash": "141abb3ae39c7cae",
+    "fileHashes": {
+      "640": "050026bee25116f1",
+      "1280": "03efa06be432e4bc"
     }
   },
   {
@@ -979,6 +1018,19 @@
     }
   },
   {
+    "source": "skills/explain-first-ad/assets/cover.png",
+    "sourceHash": "5b55495ec69b23bd",
+    "files": {
+      "640": "/assets/library/explain-first-ad-640.webp",
+      "1280": "/assets/library/explain-first-ad-1280.webp"
+    },
+    "artworkHash": "2fe49ff6f8171947",
+    "fileHashes": {
+      "640": "88a0855b3e5faa18",
+      "1280": "f7a42c83d2763dc8"
+    }
+  },
+  {
     "source": "skills/h3-acting-facs/assets/cover.jpg",
     "sourceHash": "d8830b702537b03d",
     "files": {
@@ -1024,6 +1076,19 @@
     "files": {
       "640": "/assets/library/pixverse-official-guide-640.webp",
       "1280": "/assets/library/pixverse-official-guide-1280.webp"
+    }
+  },
+  {
+    "source": "skills/pre-shoot-check/assets/cover.png",
+    "sourceHash": "cd9713129312729a",
+    "files": {
+      "640": "/assets/library/pre-shoot-check-640.webp",
+      "1280": "/assets/library/pre-shoot-check-1280.webp"
+    },
+    "artworkHash": "e3e5d9a9a051c930",
+    "fileHashes": {
+      "640": "ac6bd78ab8b666b6",
+      "1280": "436611d82ceb563b"
     }
   },
   {

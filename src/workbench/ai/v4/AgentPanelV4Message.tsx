@@ -11,6 +11,8 @@ import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 // 转圈没有时间感，秒数才告诉用户「没死」。它是助手文本的一个状态，不是第九个积木。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { openComposerModelPickerFrom } from '../../observability/failureActionPorts'
+import { V4BlindModelNotice } from './AgentPanelV4SandboxNotice'
 import { cn } from '../../../utils/cn'
 import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -19,6 +21,8 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import type { PointedAsSent } from '../../../../electron/shared/pointedContext'
+import { withoutThingUrls } from '../../../../electron/shared/thingLink'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import { CanvasSelectionChips } from './CanvasSelectionChips'
 import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
@@ -60,15 +64,24 @@ function AboutClip({ id }: { id: string }): JSX.Element | null {
   return clip ? <b className="mr-1.5 font-semibold" data-v4-about-clip="true">{name}</b> : null
 }
 
+/** 他说的一句话：指到的东西、@ 到的素材画成标签，别的照字。气泡里和排着队的那行都用它。 */
+export function SpokenWords({ text, chips, pointed }: { text: string; chips?: readonly V4Chip[]; pointed?: PointedAsSent }): JSX.Element {
+  if (!hasMentions(text)) return <>{text}</>
+  return <>{parsePromptSegments(text).map((segment, index) => segment.type === 'text' ? segment.value
+    : <AssetInlineReference key={index} {...chips?.find((chip) => chip.reference?.url === segment.url)?.reference} url={segment.url} was={pointed?.[segment.url]} />)}</>
+}
+
 export function V4UserBubble({
   text,
   chips,
   aboutClipId,
+  pointed,
   darkMode = false,
 }: {
   text: string
   chips?: readonly V4Chip[]
   aboutClipId?: string
+  pointed?: PointedAsSent
   darkMode?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
@@ -76,8 +89,7 @@ export function V4UserBubble({
   const inlineUrls = new Set(mentionUrlsInOrder(text))
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
   const about = aboutClipId ? <AboutClip id={aboutClipId} /> : null
-  const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
-    : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} />) : value
+  const renderContent = (value: string) => <SpokenWords text={value} chips={chips} pointed={pointed} />
   return (
     <div
       className={cn(
@@ -117,9 +129,12 @@ export function V4AssistantMessage({
   onCopy,
   onRetry,
   onContinue,
+  picturesUnseen,
 }: {
   text: string
   status: V4AssistantStatus
+  /** 这一轮有图它没看到。 */
+  picturesUnseen?: 'refused' | 'unsupported'
   /**
    * 这一轮挂着的技能名。有它就在气泡头上印一行凭据——**选了技能之后对话里看不到它**，
    * 用户只能猜到底用上没有（2026-09-10 反馈 #6）。缺席 = 这一轮没挂技能，那一行整行不渲染。
@@ -164,6 +179,7 @@ export function V4AssistantMessage({
         <MessageResponse>
           <AgentPanelV4Markdown answer text={text} status={status} />
         </MessageResponse>
+        {picturesUnseen ? <V4BlindModelNotice reason={picturesUnseen} onSwitch={openComposerModelPickerFrom} /> : null}
         {/* 完成态才有动作，且 **hover 才显**——定稿 ②「hover 出复制/重来两个图标」。 */}
         {status === 'complete' && (onCopy || onRetry) ? (
           <MessageActions className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
@@ -172,7 +188,7 @@ export function V4AssistantMessage({
                 type="button"
                 aria-label={labels.copy}
                 data-v4-copied={copied ? 'true' : undefined}
-                onClick={() => { void Promise.resolve(onCopy(text)).then(() => setCopied(true), () => setCopied(false)) }}
+                onClick={() => { void Promise.resolve(onCopy(withoutThingUrls(text))).then(() => setCopied(true), () => setCopied(false)) }}
                 className="grid size-[22px] place-items-center rounded-nomi-sm hover:bg-nomi-ink-05"
               >
                 {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}

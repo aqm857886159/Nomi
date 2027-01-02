@@ -89,7 +89,7 @@ export const PERMISSION_FILES = Object.freeze([
 // 修改 PR Body 工作流、判据脚本或自动合并入口，相当于修改权限放行门岗本身，必须计入「放行权限」由非作者「通过」。
 export const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
   /^\.github\/workflows\/(?:pr-body|pr-veto|quality-gate)\.yml$/i,
-  /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open)\.mjs$/i,
+  /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open|stale-green)\.mjs$/i,
   /^scripts\/lib\/(?:boardApprovalSource|bottomLinePaths|prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup|uiShortWords)\.mjs$/i,
 ])
 
@@ -101,6 +101,8 @@ export const BOTTOM_LINE_RULES = Object.freeze([
       // 目录优先（重命名/搬家也兜得住）
       /^electron\/(?:tasks|vendor|billing|providerAdapter|productionRun)\//i,
       /^src\/workbench\/generationCanvas\/(?:runner|spend)\//i,
+      // 出站队列已在 productionRun 里。目录外的提交账本也决定重试能否再次扣费。
+      /^electron\/submissionLedger\.[cm]?[jt]s$/i,
       // 明确入口与通用扣费/报价/外发模式
       /^electron\/capabilityCore\/(?:appIntegrationCanvasShot|canvasResendDecision)\.[cm]?[jt]s$/i,
       /^electron\/shared\/canvas\/canvasResendDecide\.[cm]?[jt]s$/i,

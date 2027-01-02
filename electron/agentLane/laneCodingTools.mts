@@ -5,16 +5,16 @@ import { isLaneCommand, laneExecutionFields, type LaneToolEffect } from '../shar
 // 工具定义完全同形，0.85.1 时期 6 参数 `AgentHarnessTool` 签名转接胶水已同提交删除；
 // 同时在 Windows（`platform === 'win32'`）原生接通 `createPowerShellToolDefinition`（`report.md:52`），
 // 与 `bash` 共用同一份 `laneBashSpawnHook`（摘密钥环境变量 + 锁项目根 `cwd`）、超时上限与审批闸策略。
+import { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES } from '../shared/agentLane/laneToolGroupNames.js';
 import path from 'node:path';
 import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
+import { MODEL_IMAGE_LIMITS } from './laneModelImages.mjs';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
 import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
-import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
+import { walkShellHome, type LaneBashOperations, type LaneSandbox } from './laneCodingSandbox.mjs';
 
-/** 跨平台常驻的 7 个 coding 工具名。 */
-export const LANE_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash'] as const;
-export const LANE_WINDOWS_CODING_TOOL_NAMES = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash', 'powershell'] as const;
+export { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES };
 /** @internal 只给测试用 */
 export type LaneCodingToolName = (typeof LANE_CODING_TOOL_NAMES)[number];
 export type AnyLaneCodingToolName = (typeof LANE_WINDOWS_CODING_TOOL_NAMES)[number];
@@ -43,9 +43,13 @@ export function sanitizeSpawnEnvironment(source: NodeJS.ProcessEnv): NodeJS.Proc
 export interface LaneBashSpawnContext { command: string; cwd: string; env: NodeJS.ProcessEnv }
 
 export function laneBashSpawnHook(projectDir: string) {
-  return (context: LaneBashSpawnContext): LaneBashSpawnContext => ({
-    command: context.command, cwd: path.resolve(projectDir), env: sanitizeSpawnEnvironment(context.env),
-  });
+  return (context: LaneBashSpawnContext): LaneBashSpawnContext => {
+    const home = walkShellHome(context.env);
+    return {
+      command: context.command, cwd: path.resolve(projectDir),
+      env: { ...sanitizeSpawnEnvironment(context.env), ...(home ? { HOME: home, USERPROFILE: home } : {}) },
+    };
+  };
 }
 
 export interface PiCodingToolFactories {
@@ -67,7 +71,7 @@ export interface PiAgentTool {
   prepareArguments?(args: unknown): unknown;
   executionMode?: 'sequential' | 'parallel';
   replay?: 'never' | 'safe';
-  execute(toolCallId: string, params: unknown, signal?: AbortSignal, onUpdate?: (partial: AgentToolResult<unknown>) => void): Promise<AgentToolResult<unknown>>;
+  execute(toolCallId: string, params: unknown, signal?: AbortSignal, onUpdate?: (partial: AgentToolResult<unknown>) => void, context?: unknown): Promise<AgentToolResult<unknown>>;
 }
 
 export async function loadPiCodingToolFactories(): Promise<PiCodingToolFactories> {
@@ -89,6 +93,8 @@ export interface LaneCodingToolsInput {
   readonly trustedSkillRoots?: LaneTrustedSkillRoots;
   readonly trustedSkillLocations?: LaneTrustedSkillLocations;
   readonly canReadProject?: () => Promise<boolean>;
+  /** 当前这个型号（pi 的读工具凭它说「这个型号看不了图」）。pi-agent-core 调工具不带它，要在这里递。 */
+  readonly readingModel?: () => { id: string; input: ('text' | 'image')[] } | undefined;
   readonly sandbox: LaneSandbox;
   readonly powerShellOperations?: LaneBashOperations;
   readonly platform?: NodeJS.Platform;
@@ -123,21 +129,25 @@ async function defaultFileSystem(): Promise<LaneCodingFileSystem> {
 export async function createLaneCodingTools(
   input: LaneCodingToolsInput,
 ): Promise<LaneExecutableTool[]> {
-  const projectDir = path.resolve(input.projectDir);
   const fileSystem = input.fileSystem ?? (await defaultFileSystem());
-  const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
+  const paths = await createLaneCodingPaths(input.projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
+  const { projectDir } = paths;
   const { factories } = input;
   const platform = input.platform ?? process.platform;
-  const readPath = async (target: string) => input.canReadProject && !(await input.canReadProject())
-    ? paths.readSkill(target)
-    : paths.read(target);
+  const readPath = async (target: string) => paths.read(target, input.canReadProject ? await input.canReadProject() : true);
+  // 认图用 pi 自带的那一个（按文件头认）：读工具换了读盘那几样之后要把它接回去，不然图按文字读出来。
+  // 它不是造工具的工厂，不放进 `factories`——那一组里的每一个都会被当成工具数。
+  const { detectSupportedImageMimeTypeFromFile } = await import('@earendil-works/pi-coding-agent');
 
   const tools: PiAgentTool[] = [
     factories.createReadTool(projectDir, {
       operations: {
         readFile: async (absolutePath: string) => fileSystem.readFile(await readPath(absolutePath)),
         access: async (absolutePath: string) => fileSystem.access(await readPath(absolutePath)),
+        detectImageMimeType: async (absolutePath: string) => detectSupportedImageMimeTypeFromFile(await readPath(absolutePath)),
       },
+      // 读进会话的图按发给模型的同一个尺寸缩：转录里存的就是发出去的那份大小。
+      resizeOptions: MODEL_IMAGE_LIMITS,
     }),
     factories.createGrepTool(projectDir, {
       operations: {
@@ -211,7 +221,9 @@ export async function createLaneCodingTools(
       const skillPath = logical ? await paths.readSkill(params.path) : undefined;
       let raw: Awaited<ReturnType<typeof annotated.execute>>;
       try {
-        raw = await annotated.execute(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3]);
+        const model = input.readingModel?.();
+        // pi 的读工具从第五个参数认型号；pi-agent-core 只传四个，类型上也就没有它。
+        raw = await (annotated.execute as PiAgentTool['execute'])(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3], model ? { model } : undefined);
       } catch (err) {
         if (logical && skillPath) {
           const message = err instanceof Error ? redactSkillHostPathText(err.message, skillPath, params.path) : 'Skill read failed.';

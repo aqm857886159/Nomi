@@ -92,6 +92,8 @@ export type AgentPanelV4PanelProps = {
    * （`V4SandboxNotice`）——它在的地方就是用户打字的地方，所以不该住在面板头上。
    */
   composerBanner?: React.ReactNode
+  /** 输入框正上方那张「下一步」卡；钉在那里，不跟着对话滚。 */
+  nextStep?: React.ReactNode
   queue?: readonly QueueRowData[]
   queueHint?: string
   composer?: Omit<AgentPanelV4ComposerProps, 'panelHeight' | 'onEmptyEnter'> & {
@@ -148,7 +150,7 @@ function V4FlowRowImpl({
 }): JSX.Element {
   const labels = useV4Labels()
   const at = index ?? 0
-  if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} aboutClipId={item.aboutClipId} darkMode={darkMode} />
+  if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} aboutClipId={item.aboutClipId} pointed={item.pointed} darkMode={darkMode} />
   if (item.kind === 'assistant') {
     // 每个动作**接了才画钮**：没有 handler 的钮和能用的钮长得一模一样，而按下去一个有事、
     // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」和「重来」还各要一个条件：
@@ -158,6 +160,7 @@ function V4FlowRowImpl({
         text={item.text}
         status={item.status}
         {...(item.skill ? { skill: item.skill } : {})}
+        {...(item.picturesUnseen ? { picturesUnseen: item.picturesUnseen } : {})}
         labels={labels.assistant}
         {...(handlers?.onCopy ? { onCopy: handlers.onCopy } : {})}
         {...(handlers?.onRetry && item.retryInputEntryId ? { onRetry: () => handlers.onRetry?.(at) } : {})}
@@ -241,6 +244,7 @@ export function AgentPanelV4Panel({
   slotWaiting,
   errorBanner,
   composerBanner,
+  nextStep,
   queue,
   queueHint,
   composer,
@@ -627,6 +631,7 @@ export function AgentPanelV4Panel({
                 <NomiAgentFigure place="panelGreeting" pose={personaFace} />
               </div>
             ) : null}
+            {nextStep}
             <AgentPanelV4Composer
               panelHeight={height}
               {...composer}

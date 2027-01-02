@@ -10,12 +10,14 @@ import {
   AnchoredPopover, NomiSegmented, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton, WorkbenchIconButton,
 } from '../../../design'
 import { LANE_TIDY_AT, laneTidyAtOf, type LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
+import { withoutThingUrls } from '../../../../electron/shared/thingLink'
 import { AutoGrowTextarea } from '../composer/AutoGrowTextarea'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { IconChevronRight, IconPencil, IconX } from './AgentPanelV4Icons'
 import { sendCostUnknownPill } from '../../generationCanvas/spend/sendCostFormat'
 import type { ContextUsage } from './agentPanelV4Types'
+import { isImeComposing } from '../../../design/textEntry'
 
 export type V4TidyControls = Readonly<{
   /** 正在整理。 */
@@ -311,7 +313,7 @@ export function V4Tidied({ text, source, onSave, onEditing }: V4TidiedProps): JS
               data-v4-control="notes-input"
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+                if (event.key !== 'Escape' || isImeComposing(event)) return
                 event.stopPropagation()
                 setDraft(undefined)
               }}
@@ -327,7 +329,7 @@ export function V4Tidied({ text, source, onSave, onEditing }: V4TidiedProps): JS
             {/* 一行一句：他怎么分行就怎么显示，不并成一段。 */}
             <div className="min-w-0 flex-1 break-words text-body-sm [overflow-wrap:anywhere] [&_p]:whitespace-pre-line"><AgentPanelV4Markdown text={text} /></div>
             {source === undefined || !onSave ? null : (
-              <WorkbenchIconButton ref={pencil} size="sm" icon={<IconPencil />} label={t('agentPanelV4.tidyEdit')} onClick={() => setDraft(source)} data-v4-control="notes-edit" />
+              <WorkbenchIconButton ref={pencil} size="sm" icon={<IconPencil />} label={t('agentPanelV4.tidyEdit')} onClick={() => setDraft(withoutThingUrls(source))} data-v4-control="notes-edit" />
             )}
           </div>
         )}

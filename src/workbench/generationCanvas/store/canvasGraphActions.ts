@@ -2,7 +2,7 @@ import { createFrameReferenceModeAction } from './canvasFrameReferenceMode'
 import { materializeGroupLink, materializeGroupOutputLink, type GroupMaterializedConnection } from './canvasConnectionMaterialization'
 import { connectNodes, disconnectEdge, removeNodes } from '../model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import { resolveCanvasReferenceConnection } from '../model/canvasReferenceConnection'
+import { resolveCanvasReferenceConnection, resolvePlainEdgeMode } from '../model/canvasReferenceConnection'
 import { canDeriveOutput } from '../model/derivedOutput'
 import { validateReferenceEdge } from '../agent/referenceEdgeCapability'
 import { deriveTargetAfterConnect } from './canvasConnectDerivations'
@@ -288,7 +288,7 @@ export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = 
         ? resolveCanvasReferenceConnection(source, target, state.nodes, state.edges, mode, targetParamKey)
         : source && target && !validateReferenceEdge(source, target, mode).ok
           ? { ok: false as const }
-          : { ok: true as const, mode: mode ?? 'reference', targetParamKey }
+          : { ok: true as const, mode: resolvePlainEdgeMode(source, target, state.nodes, state.edges, mode), targetParamKey }
     })
   },
   addDerivedOutput: ({ sourceNodeId, kind, node, mode }) => {

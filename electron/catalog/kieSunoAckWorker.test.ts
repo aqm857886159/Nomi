@@ -32,10 +32,9 @@ describe("KIE Suno callback ACK worker", () => {
     expect(response.status).toBe(405);
   });
 
-  it("keeps the worker entry module to valid workerd entrypoints (default handler + Durable Object classes)", () => {
+  it("keeps the worker entry module to valid workerd entrypoints (default handler only)", () => {
     // workerd treats every named export of the entry module as an entrypoint and refuses
     // to start the worker when one is a plain value (e.g. an exported path string).
-    expect(Object.keys(entry).sort()).toEqual(["DownloadCounter", "default"]);
-    expect(typeof entry.DownloadCounter).toBe("function");
+    expect(Object.keys(entry).sort()).toEqual(["default"]);
   });
 });

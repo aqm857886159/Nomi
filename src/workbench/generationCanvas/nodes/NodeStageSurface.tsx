@@ -27,6 +27,7 @@ import {
   isImageLikeGenerationNodeKind,
 } from '../model/generationNodeKinds'
 import { ImageQuickActionsToolbarHost } from '../quickActions/ImageQuickActionsToolbarHost'
+import { PointedOnDetail } from '../../ai/pointer/PointedOnCard'
 import { RegionEditLayer } from '../regionEdit/RegionEditLayer'
 import { RegionEditStrip } from '../regionEdit/RegionEditStrip'
 import { closeRegionEdit, openRegionEdit, useRegionEditOf } from '../regionEdit/regionEditSession'
@@ -335,6 +336,7 @@ function NodeStageSurfaceBody({
         />
       ) : null}
       {whiteboardOpen || readOnly ? null : <RegionEditLayer node={node} away={!actionsActive} />}
+      {isListDetail && !readOnly ? <PointedOnDetail node={node} /> : null}
       {localImageOpPending && hasResult ? (
         <LocalImageOpPendingStatus message={progressViewOf(node)?.message} progress={progressViewOf(node)?.percent} />
       ) : null}
@@ -435,11 +437,7 @@ function NodeStageSurfaceBody({
           <NodeLayerSplitStatus node={node} />
         </div>
       ) : null}
-      {node.result?.lastFrame?.url === null ? (
-        <div className="mt-2 flex items-center justify-center">
-          <NodeLastFrameStatus node={node} />
-        </div>
-      ) : null}
+      <NodeLastFrameStatus result={node.result} />
     </div>
   )
 

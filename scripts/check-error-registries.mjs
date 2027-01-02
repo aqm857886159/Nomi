@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
-import { gitRefSource, isScannableSource, parseSource } from './concept-owners-scan.mjs'
+import { isScannableSource, parseSource } from './concept-owners-source.mjs'
 import { trackedFiles } from './lib/gitPaths.mjs'
 
 const owner = 'electron/shared/observability/errorTaxonomy.ts'
@@ -45,7 +45,6 @@ const protocols = {
   'electron/capabilityCore/timelineTransportAdapters.ts': ['PUBLIC_FAILURE_CODES'],
   'electron/capabilityCore/generationTransportAdapters.ts': ['GENERATION_PUBLIC_FAILURE_CODES'],
   'src/workbench/project/projectOperationFailureText.ts': ['ProjectFailureReason'],
-  'src/workbench/ai/lane/laneToolFailureText.ts': ['AGENT_TOOL_FAILURE_CODES'],
 }
 
 const namedRegistry = /(?:Error|Failure|Problem|Rejection)(?:Codes?|Kinds?|Categor(?:y|ies)|Reasons?|Types?|Class(?:es)?)$|(?:ERROR|FAILURE|PROBLEM|REJECTION)_(?:CODES|KINDS|CATEGORIES|REASONS|TYPES|CLASSES|CODE_LIST)$/
@@ -128,15 +127,7 @@ export function checkRegistries(files, read) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const root = fileURLToPath(new URL('..', import.meta.url))
-  const args = process.argv.slice(2)
-  if (args.length && !(args.length === 2 && args[0] === '--source-ref' && !args[1].startsWith('-'))) {
-    throw new Error('Usage: node scripts/check-error-registries.mjs [--source-ref <commit>]')
-  }
-  const snapshot = args.length ? gitRefSource(root, args[1]) : null
-  const files = snapshot ? snapshot.listFiles().filter((file) => /^(src|electron)\//.test(file) && isScannableSource(file)) :
-    trackedFiles({ cwd: root, roots: ['src', 'electron'] })
-  snapshot?.preload(files)
-  const problems = checkRegistries(files, snapshot?.read ?? ((file) => fs.readFileSync(path.join(root, file), 'utf8')))
+  const problems = checkRegistries(trackedFiles({ cwd: root, roots: ['src', 'electron'] }), (file) => fs.readFileSync(path.join(root, file), 'utf8'))
   if (problems.length) {
     console.error(problems.join('\n'))
     process.exitCode = 1

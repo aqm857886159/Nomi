@@ -24,6 +24,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { ensureElectronSignature } from '../../scripts/ensure-electron-signature.mjs'
 import { installFeelObserver } from './_feel-observer.mjs'
@@ -35,6 +36,8 @@ import { assertElectronBuildArtifacts } from '../../scripts/electron-build-artif
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
 import { registerWalkProcess } from './_walkInstances.mjs'
 import { isIssuedWorld } from '../world/issued.mjs'
+import { installCommandCardGuard } from './_commandCard.mjs'
+import { disposableTrashScope } from './_disposableTrash.mjs'
 
 const require = createRequire(import.meta.url)
 const catalogVersionManifest = require('../../electron/catalog/catalogVersion.json')
@@ -150,6 +153,7 @@ app.once('session-created', (session) => {
  * 只收**绝对路径且文件存在**：相对路径会被 Node 当成包名去 node_modules 里找（MODULE_NOT_FOUND）。
  */
 /** 每个隔离走查默认注入同一份主进程安静仪表；调用方不再决定是否屏外。 */
+const TRASH_GUARD = fileURLToPath(new URL('_walkTrash.cjs', import.meta.url))
 export const QUIET_WALK_MODULE = path.join(path.dirname(fileURLToPath(import.meta.url)), '_quietWalk.cjs')
 export function withQuietWalk(modules) {
   const list = Array.isArray(modules) ? modules : []
@@ -165,8 +169,8 @@ export function withQuietWalk(modules) {
 export function quietElectronSpawn(appArgs, options = {}, platform = process.platform) {
   return {
     command: require('electron'),
-    args: withLinuxNoSandbox(['-r', QUIET_WALK_MODULE, ...appArgs], platform),
-    options: { ...options, env: { ...(options.env ?? process.env), NOMI_WALK_FOREGROUND_OK: '' } },
+    args: withLinuxNoSandbox(['-r', TRASH_GUARD, '-r', QUIET_WALK_MODULE, ...appArgs], platform),
+    options: { ...options, env: { ...(options.env ?? process.env), NOMI_WALK_FOREGROUND_OK: '', NOMI_WALK_TRASH_SCOPE: '' } },
   }
 }
 /** 起的是本仓库的开发构建：和 launchNomiApp 开发版同一套起跑前核对（构建戳、产物、Electron.app 签名）。 */
@@ -505,7 +509,7 @@ export function withoutInheritedProviderSecrets(env, ...inheritedFrom) {
  * （见 _launchApp.test.mjs）：**必需 env 排在 extraEnv 之后，调用方覆盖不掉**。
  * 隔离起 App（给了任一 Nomi 目录）就必须同时给 hostConfigDir：宿主配置不隔离，App 读到的是本机真配置。
  */
-export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, fixtureCredentials = false, foreground = false, requireSingleInstance = false, baseEnv = process.env }) {
+export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, shellHomeDir, fixtureCredentials = false, foreground = false, requireSingleInstance = false, baseEnv = process.env }) {
   if (requireSingleInstance && !(userDataDir && settingsDir && projectsDir && hostConfigDir)) {
     throw new Error('requireSingleInstance requires an isolated Nomi profile')
   }
@@ -532,6 +536,10 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
     // 安静仪表（_quietWalk.cjs）只看这一条决定放不放前台：声明了 foreground 的走查才是 '1'。没声明写空串、不是不写——
     // 跑走查的终端里 export 过它，不写就会被继承下去，没声明的走查也起成前台模式，仪表整个失效。
     NOMI_WALK_FOREGROUND_OK: foreground ? '1' : '',
+    NOMI_WALK_TRASH_SCOPE: '',
+    // 助手命令行的家目录 = 这一趟自己的隔离夹，开发机的真家目录读不到（产品侧 `walkShellHome`）。走查里助手读到什么，
+    // 什么就会发给模型；以前只隔离了 Nomi 自己的目录，一条 `find ~` 就把真实文件名带出去了。
+    ...(shellHomeDir ? { NOMI_WALK_SHELL_HOME: shellHomeDir } : {}),
     // ↓ 三隔离：不碰用户真实的 userData/设置/项目库。
     //   传 null（isolate:false）时整条不设——写进 env 的 undefined 会变成字符串 "undefined"，
     //   主进程当成真路径去建目录，比不设更糟。
@@ -708,6 +716,9 @@ export function withPackagedPlaywrightOrigin(args, isPackaged) {
  * @param {(win: import('playwright').Page) => Promise<void>} [options.observeWindow] Optional measurement observer
  * @param {boolean} [options.syntheticCredentialStorage]  仅供隔离目录里的非秘密测试凭据；Linux CI 使用 basic 后端。
  *   已弃用为来源开关：仅核对资料来源；真实副本必须带 REAL_CREDENTIAL_MARKER。
+ *
+ * 起来的窗口关掉时**不问，也不等存盘**（为了让自动化关得掉），用户的窗口是「问一句 → 存完盘 → 关」。
+ * 要验「关掉 / 退出 / 重启更新以后东西还在不在」，先换成用户那种窗口，不然验的不是用户走的那条路，换法见 useUserWindow。
  * @returns {Promise<{app: import('playwright').ElectronApplication, win: import('playwright').Page,
  *   tempRoot: string, userDataDir: string, settingsDir: string, projectsDir: string, hostConfigDir: string | null, close: () => Promise<void>}>}
  */
@@ -719,6 +730,25 @@ export function withPackagedPlaywrightOrigin(args, isPackaged) {
 export function instrumentWalkWindow(page, name) {
   boundRawInput(page, { label: name })
   return installFeelObserver(page, { name })
+}
+
+/**
+ * 把走查的窗口换成和用户一样的：关窗、退出会问一句，存完盘才关。返回新窗口，旧的那个 win 已经没了。
+ *
+ * 走查带着 NOMI_E2E=1，主进程见到它就不装「关窗前先问、先存盘」那一步（electron/mainWindowInteractions.ts）。
+ * 默认窗口靠的是网页卸载时补发的那一次存盘，多半也存得下，但那是另一条路：问的那一句、等存盘、没存成就不关，它一样都不走，
+ * 这几样坏了它照样绿。
+ *   · 隔离资料：起的时候带 `mainRequire: [tests/ux/_realCloseConfirmation.cjs]`，第一扇窗就是用户那种，用不着这里；
+ *   · 非隔离（isolate: false，不许带 mainRequire）：起来以后调这里，摘掉标记，再用软件自己的「重载窗口」重建一次。
+ */
+export async function useUserWindow({ app, win }) {
+  await app.evaluate(() => { delete process.env.NOMI_E2E })
+  const rebuilt = app.waitForEvent('window')
+  // 旧窗口随即销毁，这句问话断在半路是正常的。
+  await win.evaluate(() => { window.nomiDesktop.app.hardReloadWindow() }).catch(() => undefined)
+  const next = await rebuilt
+  await next.waitForFunction(() => Boolean(window.nomiDesktop && document.querySelector('.nomi-library-page__main, [data-shell-topbar]')))
+  return next
 }
 
 const LAUNCHER_DIRS_LIST = path.join(repoRoot, 'tests/ux/not-yet-migrated/launcherDirs.json')
@@ -869,6 +899,8 @@ export async function launchNomiApp(rawOptions = {}) {
   // 想要干净 profile 的脚本自己在调用前 rmSync——语义留在看得见的地方。
   if (isolate) for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
   if (isolate) prepareHostConfigDir(hostConfigDir, extraEnv)
+  const shellHomeDir = isolate ? path.join(tempRoot, 'shell-home') : null
+  if (shellHomeDir) fs.mkdirSync(shellHomeDir, { recursive: true })
   const credential = prepareCredentialSource({
     args: extraArgs, env: extraEnv, explicit: options.syntheticCredentialStorage,
     isolate, userDataDir, settingsDir,
@@ -877,12 +909,15 @@ export async function launchNomiApp(rawOptions = {}) {
 
   // 主入口之前要加载的模块：开发版拼成 `-r` 对；打包版不认 `-r`，改走调试口（见 requireBeforePackagedMain）。
   const preMainArgs = [
+    ...mainRequireArgs([TRASH_GUARD]),
     ...(options.initialLocalStorage ? prepareLocalStorageSeed(tempRoot, options.initialLocalStorage) : []),
     ...mainRequireArgs(mainRequire),
   ]
   // Assembly tests replace electron.launch and do not have a packaged main entry or inspector.
   // Keep the real packaged injection for every actual launch; only the explicit test hook skips
   // opening a debugger socket that the mock cannot service.
+  if (allowUntrackedProcessForTest && !((process.env.VITEST || process.env.NODE_TEST_CONTEXT) && electron.launch.mock)) throw new Error('A mocked launcher is required')
+  const trashCaller = projectsDir ? firstCallerOutside(fileURLToPath(import.meta.url)) : null
   const packagedPreMain = !isDevElectron && preMainArgs.length && !allowUntrackedProcessForTest
     ? { port: await freeLoopbackPort(), modules: preMainArgs.filter((_, index) => index % 2 === 1) }
     : null
@@ -903,7 +938,7 @@ export async function launchNomiApp(rawOptions = {}) {
     // 网络闸仍只认原有显式夹具声明；凭据来源不授予出网或花钱许可。
     env: buildNomiLaunchEnv({
       extraEnv,
-      userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir,
+      userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, shellHomeDir,
       fixtureCredentials: options.syntheticCredentialStorage === true,
       requireSingleInstance: options.requireSingleInstance === true,
       foreground: Boolean(foreground),
@@ -924,6 +959,8 @@ export async function launchNomiApp(rawOptions = {}) {
     if (logTail.length > 400) logTail.splice(0, logTail.length - 400)
   }
 
+  // 最后写入，不能从父进程或 options.env 继承任何删除许可。
+  launchOptions.env.NOMI_WALK_TRASH_SCOPE = disposableTrashScope(trashCaller, projectsDir, tempRoot)
   const preMainInjection = packagedPreMain ? requireBeforePackagedMain({ ...packagedPreMain, timeout }) : null
   preMainInjection?.catch(() => undefined) // 下面等它；先挂上，免得 App 先起不来时报成未处理的拒绝
 
@@ -983,6 +1020,8 @@ export async function launchNomiApp(rawOptions = {}) {
       throw new Error(diagnoseLaunchFailure(`等了 ${timeout}ms 没等到窗口`, name, error, logTail))
     }
     await win.waitForLoadState('domcontentloaded')
+    // 走查里命令卡一律不按「运行」（要按的先逐字写明）：闸装在这里，哪个脚本都绕不过。
+    await installCommandCardGuard(win)
     // 这里原先等过一次启动路由改写（09-12「热启动时 browserWindow 句柄随页面导航失效」）。那个归因不成立：
     // `app.browserWindow(win)` 的句柄活在主进程，不绑页面上下文。当时那句「Execution context was destroyed」
     // 与 10-18 起打包冒烟的间歇红是同一类——主进程正忙时 Playwright 的 evaluate 结果被 GC 收掉
@@ -1092,7 +1131,6 @@ export function diagnoseLaunchFailure(headline, name, error, logTail) {
 const RAW_CLOSE = Symbol('nomi.rawElectronClose')
 /** 走查自己 `app.close()` 时等优雅退出的上限：产品的退出收尾自己最多 3 秒（electron/quitTeardown.ts），这里留足余量。 */
 export const GRACEFUL_CLOSE_BOUND_MS = 15_000
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** 这个进程此刻的全部子孙 pid（POSIX）。主进程一退，子孙就被过继给 init，再按父子关系就找不到了——所以要在关之前拍。 */
 export function descendantPids(rootPid, list = process.platform === 'win32' ? null : () => execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })) {
@@ -1184,10 +1222,12 @@ export async function closeElectronWithin(app, rawClose, boundMs) {
   try { child = app.process?.() } catch { child = undefined }
   const tree = child?.pid ? descendantPids(child.pid) : []
   let closed = false
+  // 先关好就撤掉计时器，否则 Node 会一直等到整段退出期限耗完。
+  const deadline = new AbortController()
   await Promise.race([
     Promise.resolve().then(rawClose).then(() => { closed = true }).catch(() => undefined),
-    sleep(boundMs),
-  ])
+    sleep(boundMs, undefined, { signal: deadline.signal }),
+  ]).finally(() => deadline.abort())
   if (closed) return
   // 留痕：优雅关闭没在上限内完成（产品退出卡住，或帮手进程攥着管道）——强杀不是静默的。
   console.warn(`[launchNomiApp] app.close() 等满 ${boundMs}ms 没结束，按进程树强杀 pid=${child?.pid ?? '?'}（子孙 ${tree.length} 个）`)

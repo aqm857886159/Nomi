@@ -37,5 +37,5 @@
     "src/workbench/generationCanvas/model/generationCanvasTypes.ts"
   ],
   "since": "2026-10-16",
-  "notes": "不变式：交给画布的图 / 视频结果要么带独立小图（≠ 源、长边 ≤ 1024，由 assetPreview.attachStoredAssetPreview 派生），要么带 previewState（source = 源已有界；missing = 派生不出来）。没有事实 = 旧数据 / 只交了 URL 的入口，由 resultMediaBackfillBridge 打开后补齐。门岗：src/workbench/generationCanvas/canvasPreviewDoors.test.ts。"
+  "notes": "不变式：交给画布的图 / 视频结果要么带独立小图（≠ 源、长边 ≤ 1024，由 assetPreview.attachStoredAssetPreview 派生），要么带 previewState（source = 源已有界；missing = 派生不出来）。没有事实 = 旧数据 / 只交了 URL 的入口，由 resultMediaBackfillBridge 打开后补齐。门岗：src/workbench/generationCanvas/canvasPreviewDoors.structure.test.ts。"
 }

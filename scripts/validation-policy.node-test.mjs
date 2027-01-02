@@ -1,6 +1,5 @@
 import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -13,8 +12,8 @@ import { REAL_USER_TEST_MANIFEST } from '../tests/system/real-user-test-gates.mj
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
-import { filesReaching } from './pre-push-gate-inputs.mjs'
-import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
+import { filesReaching } from './lib/implementationFiles.mjs'
+import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, SPEND_WALK_REACHES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest } from './validation-policy.mjs'
 
 function surfaces(result) {
   return {
@@ -268,7 +267,7 @@ test('合并请求只有碰到打包的东西才开打包；合入后那一遍�
   const onPullRequest = (entry) => classifyValidationPolicy([entry]).package
   const afterMerge = (entry) => classifyValidationPolicy([entry], { eventName: 'push' }).package
   for (const file of [
-    'package.json', 'pnpm-lock.yaml', '.npmrc', 'electron-builder.preview.cjs', 'vite.config.ts', 'build/installer.nsh',
+    'package.json', 'pnpm-lock.yaml', '.npmrc', 'build/electron-builder.preview.cjs', 'vite.config.ts', 'build/installer.nsh',
     'patches/ffmpeg-static@5.3.0.patch', 'scripts/packaging/native-binaries.cjs', 'scripts/after-pack-mac.cjs',
     'scripts/ensure-ffmpeg-binary.mjs', 'scripts/electron-build-artifacts.mjs', 'electron/runtimePaths.ts', 'electron/shared/asarUnpackedPath.ts',
     'electron/capabilityCore/mcpNodeLauncher.ts', 'electron/capabilityCore/mcpHttpForwarder.ts',
@@ -558,7 +557,6 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     package: 'false',
     popup: 'false',
     orphan: 'false',
-    evals: 'false',
     release: 'false',
     fail_closed: 'false',
     reason: 'electron:electron/preload.ts',
@@ -603,29 +601,6 @@ test('合并请求：普通产品改动两道都不开，碰到被看的东西�
   ]) assert.deepEqual(narrowed([file]), { ...off, ...on }, file)
 })
 
-test('规矩文字评测的演练：碰到它或它判分用的脚本才跑，合入主干那一遍带着；不跑时名单里真的没有它', () => {
-  const evals = (file, eventName) => classifyValidationPolicy([file], { eventName }).evals
-  for (const file of ['evals/t-text/arms.mjs', 'evals/t-text/tier2.node-test.mjs', 'scripts/pr-body-criteria.mjs', 'scripts/run-node-test-suites.mjs']) {
-    assert.equal(evals(file, 'pull_request'), true, file)
-    assert.equal(classifyValidationPolicy([file], { eventName: 'pull_request' }).unit, 'full', file)
-  }
-  for (const file of ['electron/preload.ts', 'src/workbench/timeline/TimelinePanel.tsx', 'docs/plan/x.md', 'scripts/validation-policy.mjs']) {
-    assert.equal(evals(file, 'pull_request'), false, file)
-    assert.equal(evals(file, 'push'), true, file)
-  }
-  // 判分脚本的 import 现读，不手抄：evals 多引用一份仓库脚本而没登记，这里红。
-  const repoRoot = path.resolve(import.meta.dirname, '..')
-  const dir = path.join(repoRoot, 'evals/t-text')
-  const imported = fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).flatMap((name) =>
-    [...fs.readFileSync(path.join(dir, name), 'utf8').matchAll(/^import .* from '\.\.\/\.\.\/(scripts\/[^']+)'/gm)].map((match) => match[1]))
-  assert.ok(imported.length >= 3, '一份都没读到：写法变了')
-  for (const file of new Set(imported)) if (file !== 'scripts/_test-temp.mjs') assert.equal(evals(file, 'pull_request'), true, file)
-  const list = (value) => execFileSync(process.execPath, ['scripts/run-node-test-suites.mjs', '--list'], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, NOMI_EVAL_REHEARSAL: value } }).trim().split('\n')
-  const all = list('true')
-  assert.ok(all.some((file) => file.startsWith('evals/t-text/')))
-  assert.deepEqual(list('false'), all.filter((file) => !file.startsWith('evals/t-text/')))
-})
-
 test('合入主干那一遍不收窄：两道按收窄之前的规矩开，认不出的改动全开', () => {
   for (const eventName of ['push', 'merge_group']) {
     for (const file of ['docs/plan/x.md', 'src/workbench/timeline/TimelinePanel.tsx', 'electron/preload.ts', 'src/workbench/generationCanvas/components/CanvasArrivalHint.tsx', 'scripts/check-file-sizes.mjs']) {
@@ -643,7 +618,7 @@ test('合入主干那一遍不收窄：两道按收窄之前的规矩开，认�
 })
 
 test('只有静态检查读的清单不让合并请求开全套；主干照旧全开，混了产品改动就按产品改动算', () => {
-  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', 'release-please-config.json', '.release-please-manifest.json', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+  for (const file of ['eslint-suppressions.json', '.dependency-cruiser.mjs', 'site-demo.html', 'release-please-config.json', '.release-please-manifest.json', '.github/pull_request_template.md', '.github/dependabot.yml']) {
     assert.deepEqual(surfaces(classifyValidationPolicy([file])), focusedOnly, file)
     assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).failClosed, true, file)
   }
@@ -728,6 +703,7 @@ test('画布显示相关概念在概念登记（docs/engineering/concept-owners/
   for (const concept of concepts) {
     const paths = [concept.owner?.path, ...(concept.write_api ?? []).map((entry) => entry.path)].filter(Boolean)
     for (const file of new Set(paths)) {
+      assert.ok(fs.existsSync(new URL(`../${file}`, import.meta.url)), `${concept.subject} 登记的 ${file} 不在了：改登记，别拿过时的路径验`)
       assert.equal(classifyValidationPolicy([file]).canvas, 'full', `${concept.subject} 的 ${file}`)
     }
   }
@@ -743,9 +719,8 @@ test('认不出的路径 fail-closed 到全量；认得出的孤立改动仍是 
   }
   // 掺在认得出的文件里也一样：整份 diff 里只要有一个认不出的就升档。
   assert.equal(classifyValidationPolicy(['src/utils/foo.ts', 'resources/x.bin']).failClosed, true)
-  // 官网的东西合并请求上不开桌面那几台，官网照样重建。
+  // 官网的东西合并请求上不开桌面那几台。
   assert.equal(classifyValidationPolicy(['marketing-docs/src/styles/nomi.css']).desktop, false)
-  assert.equal(shouldRunSiteDeployRebuild(['marketing-docs/src/styles/nomi.css']), true)
   // 认得出的孤立改动不受影响
   const isolated = classifyValidationPolicy(['src/utils/foo.ts'])
   assert.equal(isolated.failClosed, false)
@@ -816,12 +791,17 @@ test('spend routing is data-owned and source changes select journeys', () => {
     'tests/ux/agent-spend-stop-midway.walk.mjs',
     'tests/ux/core-smoke-spend-confirm.walk.mjs',
   ])
-  for (const file of ['electron/productionRun/productionPendingSpend.ts', 'src/workbench/generationCanvas/spend/SpendApprovalCard.tsx']) {
+  for (const file of [
+    'electron/productionRun/productionPendingSpend.ts', 'src/workbench/generationCanvas/spend/SpendApprovalCard.tsx',
+    'electron/submissionLedger.ts', 'electron/productionRun/submissionOutbox.ts',
+  ]) {
     assert.equal(classifyValidationPolicy([file]).journeys, true, file)
     assert.equal(classifyValidationPolicy([file]).spendWalks, true, file)
   }
   assert.equal(classifyValidationPolicy(['electron/capabilityCore/pendingSpendReferences.ts']).spendWalks, true)
-  assert.equal(classifyValidationPolicy(['scripts/validation-policy.mjs']).spendWalks, false)
+  for (const file of ['scripts/validation-policy.mjs', 'electron/submissionLedger.test.ts', 'electron/productionRun/submissionOutbox.test.ts']) {
+    assert.equal(classifyValidationPolicy([file]).spendWalks, false, file)
+  }
   assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).journeys, false)
 })
 
@@ -829,6 +809,10 @@ test('花钱走查按走得到的代码派：只改点头挂着的那一圈也�
   const cwd = path.resolve(import.meta.dirname, '..')
   const reachOf = (file) => spendReachOf([{ path: file, status: 'M' }], { cwd, base: 'HEAD' })
   const policy = (file) => classifyValidationPolicy([file], { spendReach: reachOf(file) })
+  // 起点写在概念登记里，登记过时了没别人拦：指的文件不在了，这里先红，不然花钱走查会悄悄少派。
+  for (const { subject, owner, write_api: doors } of loadConceptRegistry(cwd).concepts.filter(({ subject }) => SPEND_WALK_REACHES.includes(subject))) {
+    for (const { path: file } of [owner, ...doors]) assert.ok(fs.existsSync(path.join(cwd, file)), `${subject} 登记的 ${file} 不在了：改登记`)
+  }
   // Nomi#2448 换掉的那一圈：名字里都没有 spend，单看名字一条都派不到，每一份单独改也要派到。
   for (const file of [
     'electron/agentLane/laneToolHooks.mts', 'electron/agentLane/lanePiSession.mts', 'electron/agentLane/laneHostDrive.mts',
@@ -900,14 +884,4 @@ test('renames retain the risk of both paths, including validation infrastructure
   const policy = classifyValidationPolicy([rename])
   assert.equal(policy.unit, 'full')
   assert.equal(policy.desktop, true)
-  assert.equal(shouldRunSiteDeployRebuild([rename]), true)
-  assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: 'marketing/old.html', path: 'docs/page.md' }]), true)
-  assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: 'docs/page.md', newPath: 'docs/new.md' }]), false)
-})
-
-test('site demo entry, config, sources and Tailwind build trigger deployment', () => {
-  for (const file of ['site-demo.html', 'vite.siteDemo.config.ts', 'src/siteDemo/nested/view.tsx', 'scripts/build-tailwind.mjs']) {
-    assert.equal(shouldRunSiteDeployRebuild([file]), true, file)
-    assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: file, path: 'docs/demo.md' }]), true, file)
-  }
 })

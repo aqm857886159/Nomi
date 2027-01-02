@@ -11,6 +11,7 @@ import { ApimartConnectedHint } from './ApimartConnectedHint'
 import { APIMART_REGISTER_URL } from './apimartConnectRoute'
 import { presentConnectionStatus } from '../../../electron/shared/modelStatusPresentation'
 import { ModelAccountCard } from './ModelAccountCard'
+import { getKnownVendor } from '../../config/knownVendors'
 
 let root: Root
 const save = vi.fn()
@@ -125,7 +126,7 @@ it.each(['amount', 'stale', 'error'])('keeps billing accessible for account stat
     accountCredits: null, reportedBalance: 0.75, accountStaleSince: state === 'stale' ? 123456 : null, unlimited: true,
   })
   await act(async () => root.render(<MantineProvider env="test">
-    <ModelAccountCard vendor="apimart" status={presentConnectionStatus({ signedInAccount: true, models: [] })} name="APIMart" onReplaceKey={vi.fn()} onAddress={vi.fn()}
+    <ModelAccountCard vendor="apimart" platform={getKnownVendor('apimart')!.home!} status={presentConnectionStatus({ signedInAccount: true, models: [] })} name="APIMart" onReplaceKey={vi.fn()} onAddress={vi.fn()}
       onManage={vi.fn()} onDisconnect={vi.fn()} onUsage={vi.fn()} readOnly={false} />
   </MantineProvider>))
   const row = document.querySelector('[data-model-account-balance-row]')!

@@ -14,25 +14,26 @@ node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEA
 
 - 从普查输出中筛选真正影响创作者的核心亮点（优先级：新内置供应商 / 新主流模型 → 计费与稳定性关键体验 → 核心工作流交互改进 → 反馈修复）。
 - 普查按每个 PR 相对第一父提交的文件差异分类。只有改动 `src/` 或 `electron/` 产品文件的 PR 才是候选，测试、夹具、设计实验室、文档、脚本、门岗和 CI 不算。逐条对照 PR 差异确认用户能做什么，分支名只辅助分组。
-- 从 **`0.25.2`** 起，`pnpm run check:release-notes` 自动对正式亮点清单强制核查：相对上一正式版新增的每一家内置供应商（`BUILTIN_VENDOR_SEEDS`）必须在 `zh` 与 `en` 两侧均被点名，漏写直接判红。
+- 从 **`0.25.2`** 起，`pnpm run verify:release-notes` 自动对正式亮点清单强制核查：相对上一正式版新增的每一家内置供应商（`BUILTIN_VENDOR_SEEDS`）必须在 `zh` 与 `en` 两侧均被点名，漏写直接判红。
 
 ### 从 v0.25.3 起逐条核对 PR
 
 在 `CHANGELOG.md` 的最新正式版（`## vX.Y.Z`）列表中给每条变化标明 PR，例如 `- 导出时片段交界处不再闪白。（#2193）`。一条涉及多个 PR 时逐个列出，如 `（#2193、#2198）`，不写范围。未发布草稿、历史段和 v0.25.2 不补号。
 
-`--showcase vX.Y.Z --check` 和 `check:release-notes` 共用核对逻辑。后者按上一正式 tag 到本版 tag（未打标用 HEAD）核对，只有 CHANGELOG 也要通过。缺号、找不到对应合并或仅改工程文件都会报错。对照输出路径删掉工程项或改引实际交付的 PR，再核对双语文案。文件范围只能证明存在产品改动，不能证明具体效果。
+`--showcase vX.Y.Z --check` 和 `verify:release-notes` 共用核对逻辑。后者按上一正式 tag 到本版 tag（未打标用 HEAD）核对，只有 CHANGELOG 也要通过。缺号、找不到对应合并或仅改工程文件都会报错。对照输出路径删掉工程项或改引实际交付的 PR，再核对双语文案。文件范围只能证明存在产品改动，不能证明具体效果。
 
 编号只写在 CHANGELOG。清单、生成的 Markdown 和应用弹窗共用纯产品文案，禁止把编号粘进去。
 
 ## 2. 唯一真源清单与多渠道内容写作
 
-1. **只写一份产品真源**：`docs/release-notes/vX.Y.Z.showcase.json`（真实版本、日期、双语短标题、一句话创作收益、2–4 张亮点卡、分组改进和有依据的反馈修复；禁用内部工程术语）。
+1. **只写一份产品真源**：`docs/release-notes/vX.Y.Z.showcase.json`（真实版本、双语短标题；不写日期，发版时 `release-rollout` 自己写，CHANGELOG 标题也不写日期、一句话创作收益、2–4 张亮点卡、分组改进和有依据的反馈修复；禁用内部工程术语）。
 2. **校验并导出双端**：
    ```sh
    node scripts/prepare-release-showcase.mjs vX.Y.Z --export-markdown docs/release-notes/vX.Y.Z.md
    node scripts/prepare-release-showcase.mjs vX.Y.Z --export-changelog-json
    node --test scripts/prepare-release-showcase.node-test.mjs
-   pnpm run check:release-notes
+   pnpm run verify:release-notes
+   pnpm run build:site   # 把图和短片同步进 marketing/assets/changelog/，连同 worker/mediaAssetSizes.ts 一起提交
    ```
 3. **基于同一份真源衍生全渠道宣发文案**（零夸大、零虚构功能、保留创作者口吻）：
    - **微信公众号**：3 个备选标题 + 54 字内摘要 + 完整长图文（标明图 1/2/3 插入位 + 老用户应用内升级 & 新用户下载指引）；
@@ -68,4 +69,4 @@ node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEA
 
 ## 已发布样例
 
-[0.25.1 清单](../release-notes/v0.25.1.showcase.json) 已随 `v0.25.1` 切版转为正式清单（中英文主宣传片 `hero.mp4`、封面 `hero.webp` 与两张双语亮点卡按语言存放在 `docs/release-notes/v0.25.1/{zh-CN,en}/`）。注：`v0.25.1` 发布后通过本手册新增的 `--audit-highlights` 补查发现遗漏了新增内置供应商「秘塔 AI（Metaso）」，自 `0.25.2` 起已由 `check:release-notes` 自动硬拦。
+[0.25.1 清单](../release-notes/v0.25.1.showcase.json) 已随 `v0.25.1` 切版转为正式清单（中英文主宣传片 `hero.mp4`、封面 `hero.webp` 与两张双语亮点卡按语言存放在 `docs/release-notes/v0.25.1/{zh-CN,en}/`）。注：`v0.25.1` 发布后通过本手册新增的 `--audit-highlights` 补查发现遗漏了新增内置供应商「秘塔 AI（Metaso）」，自 `0.25.2` 起已由 `verify:release-notes` 自动硬拦。

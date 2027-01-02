@@ -125,6 +125,7 @@ async function openModelMenu() {
 }
 /** 每个 option 各取自己的行名（和 option 一一对应，点哪一行就按这个下标取那个 option）。 */
 async function readOptionLabels() {
+  // eslint-disable-next-line playwright-wait/no-restricted-syntax -- 选项个数正是要读出来的结果；打开菜单时已等到不为 0
   const options = await menuOptions.all()
   return Promise.all(options.map(async (option) => ((await menuLabelOf(option).first().textContent()) ?? '').trim()))
 }

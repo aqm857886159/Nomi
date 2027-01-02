@@ -15,8 +15,9 @@ const NO_PRICES: StoryboardRowPrices = new Map()
 /** 有「生成」可按的行才问价：出好的、锁着的、在跑的、可找回的、缺必填参考的，钮不在或者按不下去。 */
 function rowsToPrice(rows: readonly StoryboardRowRuntime[], cards: readonly AnchorCardRuntime[]): StoryboardRowsToPrice {
   return {
+    // 等卡的镜头按「卡 + 镜头」一起确认，不能在这里标一个只含镜头的价。
     shots: rows.filter(({ exec }) => exec.status === 'ready' || exec.status === 'anchor-ignored' || exec.status === 'failed'),
-    cards: cards.filter((card) => card.visual && !card.resultUrl && !card.generating && !card.recoverable).map((card) => card.anchor),
+    cards: cards.filter((card) => card.visual && !card.displayUrl && !card.generating && !card.recoverable).map((card) => card.anchor),
   }
 }
 

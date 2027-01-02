@@ -47,7 +47,6 @@ export const zhTimelineVersions = {
   },
   join: '，',
   titled: '「{{title}}」',
-  more: '{{facts}}等',
 }
 
 export const enTimelineVersions = {
@@ -97,5 +96,4 @@ export const enTimelineVersions = {
   },
   join: ', ',
   titled: '“{{title}}”',
-  more: '{{facts}} and more',
 }

@@ -19,6 +19,7 @@ import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture, IconX } from '@tabler/icons-react'
 import { ICON_TIERS, NomiAgentFigure, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { resolveBrandFigureSize } from '../../../design/brandPlaces.mjs'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
@@ -58,6 +59,7 @@ import {
 import { BarTooltip } from './BarTooltip'
 import { nomiEntryShortcutPrefix } from './nomiEntryLook'
 import { useNomiEntry } from './useNomiEntry'
+import { FORM_CONTROL_SELECTOR } from '../../../design/textEntry'
 
 const DRAG_HANDLE = 'shell-agent-drag-handle'
 const DOCK_HEADER_DRAG_HINT_DURATION_MS = 5000
@@ -215,7 +217,7 @@ function AgentFloat({
       minWidth={Math.min(FLOAT_MIN.width, area.width)}
       minHeight={Math.min(FLOAT_MIN.height, effectiveHeight, area.height)}
       dragHandleClassName={DRAG_HANDLE}
-      cancel="button, input, textarea, [contenteditable='true'], [role='menu'], [role='group'], [role='radiogroup']"
+      cancel={`${FORM_CONTROL_SELECTOR}, button, [role='menu'], [role='group'], [role='radiogroup']`}
       onDragStop={(_event, data) => setFloatRect(surface, { ...baseRect, x: data.x, y: data.y })}
       onResizeStop={(_event, _direction, element, _delta, position) => setFloatRect(surface, {
         x: position.x, y: position.y, width: element.offsetWidth, height: element.offsetHeight,
@@ -412,6 +414,7 @@ export function ShellAgentHost({
           {...{ [BOTTOM_DOCK_ATTR]: cornerTarget ? 'true' : undefined }}
           data-status={entry.look.status}
           data-pending={entry.pendingCount}
+          style={inPlayRow ? { minHeight: resolveBrandFigureSize('editCorner').height } : undefined}
           className={cn(
             'pointer-events-auto flex h-auto items-end gap-2 border-0 bg-transparent p-0 hover:bg-transparent',
             'focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',

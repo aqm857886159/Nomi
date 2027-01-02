@@ -101,7 +101,7 @@ export const KLING_3_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       modelEnum: "kling-3.0/video",
       transportTaskKind: "image_to_video",
-      slots: [{ kind: "image_ref", label: "首/尾帧", min: 1, max: 2, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "首/尾帧", min: 1, max: 2, inputKey: "image_urls", framesByPosition: true }],
       params: KLING_PARAMS,
       vendorParams: { apimart: withoutAspectRatio(APIMART_KLING_PARAMS), kie: withoutAspectRatio(KIE_KLING_PARAMS), fal: FAL_KLING_PARAMS },
     },

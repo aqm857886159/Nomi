@@ -17,6 +17,8 @@ import { IconPlugConnected, IconCircleCheck, IconAlertTriangle, IconPhoto, IconM
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
+import type { WorkflowResume } from './modelSettingsNavigation'
+import type { OpenComfyVerification } from './comfyuiVerification'
 import { notify } from '../notificationPolicy'
 import { confirmDialog, DecisionBar, DesignButton, DesignTextInput, ICON_TIERS, VendorLogoImage } from '../../design'
 import { FoldableModelCard } from './FoldableModelCard'
@@ -25,6 +27,7 @@ import { ComfyuiPresetSection } from './ComfyuiPresetSection'
 import { ComfyuiTemplateLibrary } from './ComfyuiTemplateLibrary'
 import { ComfyuiWorkflowSettingsPage } from './workflowPage/ComfyuiWorkflowSettingsPage'
 import { normalizeComfyuiAddressInput } from './comfyuiAddress'
+import { isImeComposing } from '../../design/textEntry'
 
 /** 与后端 comfyuiLocal.ts 的 vendor key 对齐（稳定契约）。 */
 export const COMFYUI_VENDOR_KEY = 'comfyui-local'
@@ -49,9 +52,10 @@ type ComfyuiLocalCardProps = {
   onChanged: () => void
   /** Navigate to the trusted verification handoff after a canonical workflow
    * integration session is prepared. */
-  onVerificationRequested?: (modelKey?: string) => void
+  onVerificationRequested?: OpenComfyVerification
   initialWorkflowModelKey?: string
   initialWorkflowRequestId?: number
+  workflowResume?: WorkflowResume
   onOpenDetails?: () => void
   detailMode?: boolean
 }
@@ -73,7 +77,7 @@ function hasWorkflowGraph(meta: unknown, mappings: ComfyuiLocalCardProps['mappin
 
 export function ComfyuiLocalCard({
   vendorKey, instanceName, enabled, baseUrl, models, mappings, onChanged, onVerificationRequested,
-  initialWorkflowModelKey, initialWorkflowRequestId, onOpenDetails, detailMode = false,
+  initialWorkflowModelKey, initialWorkflowRequestId, workflowResume, onOpenDetails, detailMode = false,
 }: ComfyuiLocalCardProps): JSX.Element | null {
   const { t } = useTranslation()
   // 多实例：所有写操作都打到**这一台**（缺省第一台，存量调用零改动）。
@@ -225,7 +229,7 @@ export function ComfyuiLocalCard({
           data-nomi-escape-owner="true"
           className="flex min-w-[12rem] flex-1 flex-wrap items-center gap-2"
           onKeyDown={(event) => {
-            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+            if (event.key !== 'Escape' || isImeComposing(event)) return
             event.preventDefault()
             event.stopPropagation()
             cancelAddressEditing()
@@ -263,6 +267,7 @@ export function ComfyuiLocalCard({
   const workflowPage = workflowPageKey !== null ? (
     <ComfyuiWorkflowSettingsPage
       vendorKey={key}
+      workflowResume={workflowPageKey === initialWorkflowModelKey ? workflowResume : undefined}
       {...(workflowPageKey ? { initialModelKey: workflowPageKey } : {})}
       onClose={() => setWorkflowPageKey(null)}
       onChanged={onChanged}

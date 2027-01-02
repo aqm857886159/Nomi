@@ -21,5 +21,4 @@ test('authors can still generate, inspect and verify the delivery ledger locally
   const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
   assert.equal(scripts['gen:ledger'], 'node ./scripts/build-delivery-ledger.mjs')
   assert.equal(scripts['ledger:brief'], 'node ./scripts/build-delivery-ledger.mjs --brief')
-  assert.equal(scripts['check:ledger'], 'node --test ./scripts/build-delivery-ledger.node-test.mjs && node ./scripts/build-delivery-ledger.mjs --check')
 })

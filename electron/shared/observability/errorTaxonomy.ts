@@ -1,4 +1,5 @@
 // Stable problem identities and their creator-facing recovery decisions.
+import { isMissingTaskId } from '../nomiErrorCodes'
 import type { GenerationFailureEvidence } from '../generationFailureDetect'
 import type { ShotClaimReason } from '../decideShotClaim'
 import type { VendorErrorCategory } from '../vendorFailure'
@@ -13,7 +14,6 @@ import {
 
 export {
   LANE_ERROR_CODES,
-  LANE_TOOL_OWN_FAILURE_CODE_LIST,
   GenerationResolveErrorCode,
   projectDomainProblem,
   TIKHUB_ERROR_KINDS,
@@ -29,6 +29,8 @@ export {
 export type {
   LaneErrorCode,
   LaneToolOwnFailureCode,
+  LaneFailureCode,
+  LaneToolDisplayCode,
   DomainProblemIdentity,
   BrowserCaptureErrorCode,
   VideoDepthErrorCode,
@@ -133,7 +135,9 @@ function keyOf(kind: GenerationReason, part: string): string {
 /** 每一类失败的原因 / 说明词条（只返回键）；投影层（界面 i18n）翻译它。 */
 export function failureCopyOf(kind: GenerationReason, params?: Record<string, FailureCopyParam>): { reason: FailureText; hint: FailureText } {
   // 本机处理失败：生产者写的那句人话就是标题（带 detail 才用 reasonWithDetail）。
-  const reasonPart = kind === 'local-processing' && params?.detail ? 'reasonWithDetail' : 'reason'
+  const reasonPart = kind === 'local-processing' && params?.detail ? 'reasonWithDetail'
+    // 结果不明里的一种：对方回了话、没给单号，照实说。
+    : kind === 'submission-unknown' && params?.noTaskId ? 'reason_noTaskId' : 'reason'
   // 认不出的失败：服务商给了错误码就把码带进说明（不编原因，码是用户和我们排查的入口）。
   const hintPart = kind === 'unknown' && params?.code ? 'hintWithCode' : 'hint'
   return {
@@ -193,9 +197,13 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'custom-script-failed': case 'custom-script-stalled-local': case 'custom-script-stalled':
     case 'model-disabled':
     case 'model-paused':
+    case 'unfit-model':
+    case 'price-changed':
     case 'request-header-invalid':
     case 'connector-invalid':
       return local(outboundCode, facts.refusalParams)
+    case 'submission-unknown':
+      return local(outboundCode, isMissingTaskId(raw) ? { noTaskId: '1' } : undefined)
     case 'asset-invalid':
       return local('asset-invalid')
     case 'model-config':
@@ -205,7 +213,6 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'credential-redirect':
     case 'network-not-ready':
     case 'output-unreadable':
-    case 'submission-unknown':
     case 'output-retrieval-failed':
       return local(outboundCode)
   }

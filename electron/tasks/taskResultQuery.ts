@@ -12,7 +12,6 @@ import { classifyTaskCacheMiss, wasTaskAdmitted } from "./taskAdmission";
 import { taskFailureMessageFromResponse } from "./responseParsing";
 import { localizeTaskAssets } from "../assets/localizeTaskAsset";
 import { traceVendorCompleted } from "../events/vendorCallTrace";
-import { extractProviderCostActual } from "../vendor/cost";
 import { rememberTaskResult } from "../vendor/fingerprintCache";
 import { resolveComfyCandidateExecution } from "../catalog/comfyuiCandidateLifecycle";
 import {
@@ -27,7 +26,7 @@ import {
 } from "../runtime";
 import { logWarn } from "../logging/logger";
 import { retrievalStageError } from "./retrievalStageError";
-import { expectedMediaKind, readTaskResponse } from "./taskResultReading";
+import { expectedMediaKind, readTaskCostActual, readTaskResponse } from "./taskResultReading";
 
 // ── 未登记状态动词的有界容忍（根因修复，见 docs/plan/2026-08-11-unrecognized-task-status-root-fix.md）──
 //
@@ -316,8 +315,17 @@ export async function executeTaskQuery(
     }
     return { vendor: cached.vendor, result };
   }
+  return settleNoQueryTask(taskId, cached, currentCatalog);
+}
 
+async function settleNoQueryTask(
+  taskId: string,
+  cached: CachedTask,
+  currentCatalog: () => CatalogView,
+): Promise<{ vendor: string; result: TaskResult }> {
   // 没有 query 的任务：create 那一刻的响应也只经唯一读法读（tasks/taskResultReading），不另走一份兜底路径表。
+  const responseMapping = cached.mapping?.create?.response_mapping ?? null;
+  const actualCost = readTaskCostActual({ vendorKey: cached.vendor, response: cached.raw, responseMapping }).actualCost;
   const assetUrls = readTaskResponse({ response: cached.raw, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(cached.wantedKind) }).assetUrls;
   if (assetUrls.length) {
     const type: "image" | "video" | "audio" | "model3d" = cached.wantedKind === "video" ? "video" : cached.wantedKind === "audio" ? "audio" : cached.wantedKind === "model3d" ? "model3d" : "image";
@@ -326,11 +334,20 @@ export async function executeTaskQuery(
     // 落地失败由落地门自己挂取回阶段码（同一个 retrievalStageError），这里不再包一层。一笔给几份就落几份。
     const assets: TaskResult["assets"] = await localizeTaskAssets(cached.projectId, assetUrls, type, cached.nodeId, vendorHint);
     taskCache.delete(taskId);
+    traceVendorCompleted(cached.projectId, {
+      runId: taskId,
+      nodeId: cached.nodeId,
+      status: "succeeded",
+      assetCount: assets.length,
+      ...(actualCost ? { cost: actualCost } : {}),
+    });
     const lateResult: TaskResult = { id: taskId, kind: cached.request.kind, status: "succeeded", assets, raw: cached.raw };
     rememberTaskResult(cached.projectId || "", cached.fingerprint, lateResult);
     return { vendor: cached.vendor, result: lateResult };
   }
 
+  // 花钱的新单到不了下面：问不到的那种在提交时就记成结果不明（`unaskableAcceptance`）。走到这里的是本机不花钱的、
+  // 和升级前已经受理的老单。
   // ── 「查不了」是**终态事实**，不是「还没好」（同一病根的第二条路径，见本文件顶部）──────────
   // 走到这里，两件事同时成立且此后都不会再变：
   //   ① 没有可发的 query —— 同步模型（如通用中转的图像 mapping：newapiTransport.ts:304 只给 create，
@@ -346,7 +363,7 @@ export async function executeTaskQuery(
   // 余额不足就写在 create 响应体里，此前整条被丢掉）。
   // 注：`cached.model` 在所有受理点都必填（runtime.ts:445/506、本文件 165 的 `...cached`、重建），
   // 故落到这里的判据就是「无 query op」，文案如实这么说。
-  const upstreamReason = taskFailureMessageFromResponse(cached.raw, cached.mapping?.create?.response_mapping ?? null);
+  const upstreamReason = taskFailureMessageFromResponse(cached.raw, responseMapping);
   const unpollable: TaskResult = {
     id: taskId,
     kind: cached.request.kind,
@@ -357,13 +374,12 @@ export async function executeTaskQuery(
       desktopT("tasks.noQueryOperation") +
       (upstreamReason ? desktopT("tasks.upstreamSaid", { detail: upstreamReason }) : ""),
   };
-  const lateFailureCost = extractProviderCostActual(cached.vendor, cached.raw);
   traceVendorCompleted(cached.projectId, {
     runId: taskId,
     nodeId: cached.nodeId,
     status: "failed",
     assetCount: 0,
-    ...(lateFailureCost ? { cost: lateFailureCost } : {}),
+    ...(actualCost ? { cost: actualCost } : {}),
   });
   // 与其它终态一致地清缓存；额外好处：用户之后「重新拉取」会走无状态重建，那条路**重读 catalog**，
   // 模型若后来补上了 query op 就真能查出来（留着旧快照反而钉死在「永远查不了」）。

@@ -35,6 +35,27 @@ function slotName(mode: ArchetypeMode, kind: ArchetypeReferenceSlotKind): string
   return desktopT("modeInput.slotName", { label, kind: desktopT(`modeInput.slotKind.${spoken}`) });
 }
 
+/** 这个方式收的几种参考，说成「一张图、一段视频或一段声音」；种类只从槽声明取。 */
+function referenceChoices(mode: ArchetypeMode): string {
+  const media = (kind: ArchetypeReferenceSlotKind) => kind.startsWith("video") || kind === "source_video" ? "video" : kind.startsWith("audio") ? "audio" : "image";
+  const names = [...new Set(mode.slots.map((slot) => media(slot.kind)))].map((name) => desktopT(`modeInput.oneOf.${name}`));
+  const last = names.pop() ?? "";
+  return names.length ? `${names.join(desktopT("modeInput.comma"))}${desktopT("modeInput.or")}${last}` : last;
+}
+
+/**
+ * 首尾帧方式放不下多出来的普通参考图（外部助手那条路）。点名与「点名即可用」同一个推导（modeThatFitsInputs）；
+ * 点到的方式没有首帧格时，要一起说明首帧那张改按参考图给，否则原样换个方式号还是会被拒。
+ */
+export function frameModeReferenceRefusal(archetype: ModelArchetype | null, mode: ArchetypeMode, counts: ReferenceCounts, positions: readonly number[]): string {
+  const fits = archetype ? modeThatFitsInputs(archetype, mode, counts) : undefined;
+  const takes = mode.slots.map((slot) => slotName(mode, slot.kind)).join(desktopT("modeInput.comma"));
+  const message = desktopT("modeInput.referenceNoRoom", { mode: mode.vendorTerm, takes, positions: positions.join(desktopT("modeInput.comma")) });
+  if (!fits) return message;
+  const keepsFrame = fits.slots.some((slot) => slot.kind === "first_frame");
+  return `${message}${desktopT(keepsFrame ? "modeInput.fitsMode" : "modeInput.fitsModeFrameAsReference", { mode: fits.vendorTerm, modeId: fits.id })}`;
+}
+
 /** 违例 → 拒收错误（缺输入类是确定拒收，带 code；参数组合 / 参考合计沿用原来的普通错误）。 */
 export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode, counts: ReferenceCounts, violation: ModeConstraintViolation): Error {
   const fits = modeThatFitsInputs(archetype, mode, counts);
@@ -43,6 +64,8 @@ export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode,
   switch (violation.kind) {
     case "slotUnrouted":
       return new ModeRouteMissingError(`${desktopT("modeInput.routeMissing", { mode: mode.vendorTerm, slot: slotName(mode, violation.slot) })}${hint}`, fits?.id);
+    case "referenceMissing":
+      return refuse(desktopT("modeInput.referenceMissing", { choices: referenceChoices(mode) }));
     case "slotMissing":
       return refuse(desktopT("modeInput.slotMissing", { slot: slotName(mode, violation.slot) }));
     case "companionMissing":

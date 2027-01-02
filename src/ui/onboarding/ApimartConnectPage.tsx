@@ -5,6 +5,7 @@ import { useApimartVerification } from './useApimartVerification'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { FirstShotOffer } from '../../workbench/ai/firstFilm/FirstShotOffer'
 import { useShotAwaitingModel } from '../../workbench/ai/firstFilm/shotAwaitingModel'
+import type { CanvasConnectShot } from './apimartCanvasConnectShot'
 import { usePendingContentDeepLink } from '../../workbench/library/libraryContentDeepLink'
 import { lazyWithChunkBoundary } from '../chunkBoundary'
 import { ApimartCheckCard } from './ApimartCheckCard'
@@ -39,6 +40,7 @@ import {
 
 import { ApimartWaitingBanner } from './ApimartWaitingBanner'
 import { ApimartStatusNotice } from './ApimartStatusNotice'
+import { textEntryKey } from '../../design/textEntry'
 
 // 片子要用整套预览画法：单独一块，页面先出字，画面随后到。
 const FilmLastFrame = lazyWithChunkBoundary('i18n:studio.firstFilm', () => import('../../workbench/onboarding/FilmLastFrame'))
@@ -47,12 +49,14 @@ const LINK = 'inline-flex cursor-pointer items-center gap-1 border-0 bg-transpar
 
 export function ApimartConnectPage({
   originLabel,
+  canvasShot,
   focusNonce = 0,
   onBack,
   onSaved,
   onOpenSettings,
 }: {
   originLabel: string
+  canvasShot?: CanvasConnectShot
   focusNonce?: number
   onBack: () => void
   onSaved: () => void
@@ -293,7 +297,7 @@ export function ApimartConnectPage({
               }
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (textEntryKey(event) === 'submit') {
                 event.preventDefault()
                 if (!event.currentTarget.value && (checking || retryOnEnter)) {
                   retryOnEnter?.()
@@ -336,11 +340,27 @@ export function ApimartConnectPage({
             {error}
           </p>
         ) : null}
-        <p data-apimart-return-line className="m-0 break-words text-body-sm leading-5 text-nomi-ink-60">
-          {shotAwaiting
-            ? t('onboardingProviders.apimartConnect.returnToSentence')
-            : t('modelSetup.apimartVerification.returnLine', { origin: originLabel })}
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p data-apimart-return-line className="m-0 break-words text-body-sm leading-5 text-nomi-ink-60">
+            {shotAwaiting
+              ? t('onboardingProviders.apimartConnect.returnToSentence')
+              : t('modelSetup.apimartVerification.returnLine', { origin: originLabel })}
+          </p>
+          {!lockingInput && (
+            <WorkbenchButton
+              size="sm"
+              variant="text"
+              className="text-body-sm font-normal leading-5 text-nomi-accent hover:underline"
+              data-apimart-other-provider
+              onClick={() => {
+                onBack()
+                openModelSettingsHome()
+              }}
+            >
+              {t('onboardingProviders.apimartConnect.otherProvider')}
+            </WorkbenchButton>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -367,11 +387,13 @@ export function ApimartConnectPage({
         >
           <div className="mx-auto my-auto grid w-full max-w-[1520px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,520px)] items-center gap-x-[88px] px-12 py-8 [@container_(max-width:1220px)]:grid-cols-[minmax(0,1fr)_minmax(0,440px)] [@container_(max-width:1220px)]:gap-x-12 [@container_(max-width:1220px)]:px-8 [@container_(max-width:1220px)]:py-7 [@container_(max-width:850px)]:grid-cols-1 [@container_(max-width:850px)]:gap-y-6">
             <div className="flex min-w-0 items-center gap-9">
-              <React.Suspense fallback={<div className="w-[300px] shrink-0 [@container_(max-width:1220px)]:hidden" />}>
-                <FilmLastFrame width={300} className="shrink-0 [@container_(max-width:1220px)]:hidden" />
-              </React.Suspense>
+              {!canvasShot && (
+                <React.Suspense fallback={<div className="w-[300px] shrink-0 [@container_(max-width:1220px)]:hidden" />}>
+                  <FilmLastFrame width={300} className="shrink-0 [@container_(max-width:1220px)]:hidden" />
+                </React.Suspense>
+              )}
               <div className="min-w-0" data-apimart-cost>
-                <FirstShotOffer asked={shotAwaiting} size="page" />
+                <FirstShotOffer asked={shotAwaiting} canvasShot={canvasShot} size="page" />
               </div>
             </div>
             {rightColumn}

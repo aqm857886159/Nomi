@@ -61,6 +61,13 @@ function tableSource(tableId: string) {
 }
 
 describe('deconstruction node terminal state', () => {
+  it('报价卡上他说了不：表上写「你取消了」，不红、不说「检查源素材」，还能再拆', async () => {
+    bridge.deconstruct.mockResolvedValue({ declined: true })
+    const id = await deconstructToShotTable(sourceVideo(), originProject())
+    expect(tableSource(id!)).toMatchObject({ status: 'cancelled', errorMessage: undefined })
+    expect(deconstructionNoticeKey(tableSource(id!).status)).toBe('shotTable.cancelled')
+  })
+
   it('落到中断可找回态，而不是重启后永远停在「本次拆解进行中」', () => {
     // 磁盘上的项目文件：拆到一半退出，快照里 status 还是 running。
     const persistedSnapshot = {

@@ -415,12 +415,19 @@ describe('写错了，那句话照它写的那一处说，并给出能照做的�
     ['切点不在这一段里', 'split_clips', () => ({ splits: [{ clipId: 'clip-a', atFrame: 300 }] }), () => 'splits[0]: clip-a runs 0-240 and 300 is not inside it. Next: write atFrame from 1 to 239.'],
     ['音量超出范围', 'set_clip_properties', () => ({ items: [{ clipId: 'clip-a', gainDb: 6 }] }), () => 'items[0]: gainDb 6 is out of range. Next: write gainDb from -60 to 0.'],
     ['素材不够长', 'swap_clip_media', () => ({ clipId: 'clip-b', sourceId: 'node-short' }), () => 'The source has 90 frames from its frame 0 on, and clip-b is 120 long: 30 short. Next: pick a longer source, or first shorten clip-b to 90 frames.'],
-    ['两段没挨着', 'set_transitions', () => ({ items: [{ fromClipId: 'clip-a', toClipId: 'clip-c', type: 'dissolve' }] }), () => 'items[0]: No transition fits between clip-a (video, 0-240) and clip-c (video, 360-480): not adjacent. Next: use two clips with nothing between them.'],
+    ['两段没挨着、中间放着一段', 'set_transitions', () => ({ items: [{ fromClipId: 'clip-a', toClipId: 'clip-c', type: 'dissolve' }] }), () => 'items[0]: No transition fits between clip-a (video, 0-240) and clip-c (video, 360-480): not contiguous. Next: These two clips do not touch (120 frames between them). Use two clips where one starts exactly where the other ends; if nothing sits between these two, close the gap first.'],
     ['起止写反', 'add_texts', () => ({ texts: [{ text: '灯亮了', startFrame: 330, endFrame: 270, style: 'caption' }] }), () => 'texts[0]: Text cannot run from 330 to 270. Next: write an endFrame after startFrame.'],
     ['改字写了镜头编号', 'update_texts', () => ({ items: [{ clipId: 'clip-a', text: '回来了' }] }), () => 'items[0]: Text not found: clip-a. The timeline has title, caption. Next: use one of the text ids listed here.'],
   ])('%s', async (_name, tool, args, said) => {
     const sound = await narration()
     expect(await refusal(tool, args(sound) as never)).toBe(said(sound))
+  })
+
+  it('两段没挨着、中间真是空的', async () => {
+    const tracks = timeline().tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => clip.id !== 'clip-b') }))
+    useWorkbenchStore.setState({ timeline: loadTimeline({ ...timeline(), tracks }).timeline })
+    expect(await refusal('set_transitions', { items: [{ fromClipId: 'clip-a', toClipId: 'clip-c', type: 'dissolve' }] })).toBe(
+      'items[0]: No transition fits between clip-a (video, 0-240) and clip-c (video, 360-480): not contiguous. Next: These two clips do not touch (120 frames between them). Use two clips where one starts exactly where the other ends; if nothing sits between these two, close the gap first.')
   })
 
   it.each<[string, TimelineToolName, object, string]>([

@@ -41,6 +41,7 @@ export function JianyingReceipt({
       aria-label={t('timelinePreview.jianying.continue')}
       className="grid w-80 gap-2 rounded-nomi border border-workbench-border bg-nomi-paper p-3 text-caption text-workbench-ink shadow-workbench-pop"
       data-jianying-receipt={result.ok ? 'done' : result.code}
+      data-topbar-popup
     >
       {/* 回执不一定接焦点：靠 status 让读屏念出来。 */}
       <div role="status" className="grid gap-2">

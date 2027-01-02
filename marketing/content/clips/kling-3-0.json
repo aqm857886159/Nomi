@@ -29,6 +29,25 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "d5a1e1519080d2786eda5758f1a25d49e29b9864aac4be4271fd69ec2121fa77",
+        "names": [
+          [
+            0.3,
+            "可灵30"
+          ],
+          [
+            1,
+            "可灵"
+          ]
+        ]
+      },
+      "cover": {
+        "of": "d5a1e1519080d2786eda5758f1a25d49e29b9864aac4be4271fd69ec2121fa77",
+        "at": 3.3,
+        "sha256": "ed539cf12183bf7d4d55ee7001c1f913c3b2edb63236b3ebf783106952643c07",
+        "bytes": 16288
       }
     },
     {
@@ -59,6 +78,14 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "e775a49619b682ab2fb3d11a20c2b63e43530d3e38993440c065c5ab0b2c1abb",
+        "names": []
+      },
+      "cover": {
+        "of": "e775a49619b682ab2fb3d11a20c2b63e43530d3e38993440c065c5ab0b2c1abb",
+        "at": null
       }
     },
     {
@@ -89,6 +116,14 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "25b9735ed3dbb5572de17c4cde94403a909a82f5255b1c2a66d9ee497b6648de",
+        "names": []
+      },
+      "cover": {
+        "of": "25b9735ed3dbb5572de17c4cde94403a909a82f5255b1c2a66d9ee497b6648de",
+        "at": null
       }
     }
   ]

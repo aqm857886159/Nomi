@@ -14,6 +14,7 @@ import {
   type TextareaProps,
 } from '@mantine/core'
 import { cn } from '../utils/cn'
+import { textEntryKey } from './textEntry'
 
 export type DesignCheckboxProps = CheckboxProps
 export type DesignTextInputProps = TextInputProps
@@ -77,7 +78,7 @@ export function DesignPercentInput({ value, was, className, onCommit, ...props }
       defaultValue={`${value}%`}
       className={cn('w-[52px] shrink-0 rounded-field border-0 bg-transparent p-0 text-right text-body-sm tabular-nums text-nomi-ink outline-none enabled:hover:bg-nomi-ink-05 focus:bg-nomi-ink-05 disabled:opacity-40', className, changed && 'ml-0 w-auto text-inherit [field-sizing:content]')}
       onFocus={(event) => event.currentTarget.select()}
-      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+      onKeyDown={(event) => { if (textEntryKey(event) === 'submit') event.currentTarget.blur() }}
       onBlur={({ currentTarget: input }) => {
         const typed = /^\s*(\d+)\s*%?\s*$/.exec(input.value)
         input.value = `${value}%`

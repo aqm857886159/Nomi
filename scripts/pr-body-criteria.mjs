@@ -292,7 +292,7 @@ export function checkBoardClaim(body, { inferred, files = [], strict = false, cl
  *   files: [{ path, status }]（status 用本地 git 的 A / D / M / T 等单字母状态）；
  *   fetch(path, side) → 文本 | null（side = 'base' | 'head'；取不到 = null）。
  * 「被删」= 条目文件在 base 有、head 没有（D，或 head 取不到而 base 取得到）。
- * 转换怎么算只有一份实现：fixedTransitions（check:escape-ledger 同源）。
+ * 转换怎么算只有一份实现：fixedTransitions（和账本自测同源）。
  */
 export function ledgerChanges(files, fetch) {
   const parse = (text) => { try { return text ? JSON.parse(text) : null } catch { return null } }
@@ -373,7 +373,7 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
  *   6. 新引进了库，须写一行「新依赖 名字：」列它和另外两家各多少人用；
  *   7. 机器产出文件体积（checkGeneratedWeight）。
  */
-export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [], newUiShortWords = [] }) {
+export function evaluatePrBody({ body, files = [], comments = undefined, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = undefined, evidence = undefined, uiVerification = null, selfWrittenGrowth = null, newDependencyNames = [], newUiShortWords = [], missingPictures = undefined }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -423,6 +423,7 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
     selfWrittenGrowth,
     newDependencyNames,
     newUiShortWords,
+    missingPictures,
     stage,
     paidStrict: effectivePaidStrict,
     headSha: inputs.headSha ?? null,
@@ -438,6 +439,8 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
     : { allowlist, headAllowlist: undefined, unapprovedGlobs: [] }
   const weight = checkGeneratedWeight(normalized, effectiveAllowlist.allowlist, { headAllowlist: effectiveAllowlist.headAllowlist, unapprovedGlobs: effectiveAllowlist.unapprovedGlobs })
   const lines = [...core.lines, ...pinned.lines, ...weight.lines]
-  const blocked = !core.ok || !weight.ok || pinned.blocked
-  return { lines, blocked, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
+  const extraBlock = !weight.ok || pinned.blocked
+  const blocked = !core.ok || extraBlock
+  const waitingForReview = core.waitingForReview && !extraBlock
+  return { lines, blocked, waitingForReview, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
 }

@@ -12,11 +12,14 @@ import type { GenerationCanvasNode } from '../../../generationCanvas/model/gener
 import { buildCatalogTaskRequest } from '../../../generationCanvas/runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../../../generationCanvas/runner/generationReferenceResolver'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { captureApprovedGenerationInputs } from '../../../generationCanvas/runner/runProjectDelivery'
+import { writeBackToNode } from './storyboardNodeWriteBack'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { lazyModelEntryIndex, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
 import { shotPriceKey, storyboardRowRequests } from './storyboardRowPrices'
+import { deriveStoryboardBatch } from './storyboardRowStatus'
 import { resolveStoryboardBatchPlanMode, rowsNeedingOpeningFrame } from './storyboardFrameActions'
 
 const fixtureModels: ModelCatalogModelDto[] = [
@@ -114,6 +117,31 @@ beforeEach(async () => {
 afterEach(() => {
   session.dispose()
   vi.restoreAllMocks()
+})
+
+it('分镜写回：改稿收回原同意后能写，另一批仍在跑时不能覆盖', async () => {
+  const ctx = { documentId: 'doc', designId: 'design-1', plan: { title: '雨夜站台', anchors: [], shots: [] }, initiator: 'user' as const }
+  const canvas = useGenerationCanvasStore.getState()
+  const { id } = canvas.addNode({ kind: 'image', prompt: '原稿' })
+  const queue = useGenerationQueueStore.getState()
+  const batch = queue.enqueueBatch([[id]], 'project-mode-parity')
+  queue.attachCanvasConsent(batch, undefined, captureApprovedGenerationInputs([id]).inspect)
+  const write = (prompt: string) => writeBackToNode(ctx, id, () => ({ prompt }))
+  const current = () => useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.prompt
+
+  await write('不能替换排队中的原稿')
+  expect(current()).toBe('原稿')
+  canvas.updateNode(id, { prompt: '改稿' })
+  await write('分镜新稿')
+  expect(current()).toBe('分镜新稿')
+
+  const second = queue.enqueueBatch([[id]], 'project-mode-parity')
+  queue.markRunning(second, id)
+  await write('不能盖掉还在跑的那笔')
+  expect(current()).toBe('分镜新稿')
+  queue.markSettled(second, id, 'success')
+  await write('下一版')
+  expect(current()).toBe('下一版')
 })
 
 describe('分镜行模式、报价、真发请求三处单一主人对拍', () => {
@@ -270,7 +298,7 @@ describe('分镜行模式、报价、真发请求三处单一主人对拍', () =
 
     // 页脚用同一行作决定，不能为已明确排除的首张追加独立图片任务。
     const runnable = [row!]
-    expect.soft(resolveStoryboardBatchPlanMode(plan, ctx.designId, runnable, (key) => key).firstFramesOnly).toBe(false)
+    expect.soft(resolveStoryboardBatchPlanMode(plan, ctx.designId, runnable, deriveStoryboardBatch(runnable).excluded, (key) => key).firstFramesOnly).toBe(false)
     expect(rowsNeedingOpeningFrame(ctx, runnable)).toHaveLength(0)
   })
 })

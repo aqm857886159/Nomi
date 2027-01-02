@@ -537,6 +537,15 @@ test('上次异常退出率：unknown 不进分母；按补丁版', () => {
   assert.deepEqual(d.lastExit.byVersion.map((row) => [row.version, row.abnormalRate]), [['0.25.1', 100], ['0.25.0', 50]])
 })
 
+test('上次走到哪一步：按步计数进报告；没有这条事件的老数据是空的', () => {
+  const previous = (stage) => ({ eventName: 'app.previous_exit', date: '2027-01-01', systemProps: sys(25, 3), props: { stage } })
+  const events = [started(25, 3, 'abnormal'), previous('window-blank'), previous('window-blank'), previous('before-window')]
+  assert.deepEqual(summarizeDiagnosis(events).lastExit.byStage, [{ value: 'window-blank', count: 2 }, { value: 'before-window', count: 1 }])
+  assert.deepEqual(summarizeDiagnosis([started(25, 2, 'abnormal')]).lastExit.byStage, [])
+  const report = buildIntakeReport({ feedbackRecords: [], eventRecords: [{ key: 'events/x.json', record: { payload: { events } } }], newFeedbackKeys: [], newEventKeys: [], generatedAt: '2027-01-01T00:00:00.000Z' })
+  assert.match(renderMarkdown(report), /走到哪一步：window-blank×2 · before-window×1/)
+})
+
 test('主进程停顿：分布与 ≥1 秒占比；unknown 不进分母；老 perf 事件不算', () => {
   const d = summarizeDiagnosis([perfWith('gt-5000', '1-3'), perfWith('none', '0'), perfWith('unknown', 'unknown'), { eventName: 'perf.session.summary', systemProps: sys(24), props: { interactionP75: 'lt-100' } }])
   assert.equal(d.mainStall.sessions, 3)

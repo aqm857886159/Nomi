@@ -2,6 +2,7 @@ import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projec
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { logWarn } from "../logging/logger";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
+import { hasEverHadManifest, readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
 import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { WorkspaceManifestLockBusyError } from "./workspaceManifestLock";
@@ -23,10 +24,13 @@ export const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: strin
 
 async function readManifestOrMigrateLegacyAsync(
   rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
-): Promise<WorkspaceProjectRecordV2 | null> {
-  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
-    ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
-  return manifest ?? migrateLegacyProjectFolderAsync(rootPath);
+): Promise<WorkspaceReadRecord | null> {
+  const manifest = await readWorkspaceManifestSnapshotAsync(rootPath);
+  if (manifest) return manifest;
+  if (hasEverHadManifest(rootPath)) {
+    return readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
+  }
+  return migrateLegacyProjectFolderAsync(rootPath, { settingsRoot: registered.settingsRoot, projectId: registered.projectId });
 }
 
 export async function readWorkspaceProjectAsync(
@@ -54,12 +58,18 @@ export async function readWorkspaceProjectAsync(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
+  const opened = verifiedOpenedInstance(instance, manifest.nativeDirectoryInstance);
   const record = openedRecord(manifest, rootPath, phase);
-  return openedInDirectory(record, instance, instance && await nativeDirectoryInstanceAsync(rootPath));
+  return openedInDirectory(record, opened, opened && await nativeDirectoryInstanceAsync(rootPath));
 }
 
 // 仅本次展示的目录凭据，不进入清单、备份或位置表。
 export type WorkspaceReadRecord = WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string };
+
+export function verifiedOpenedInstance(before: string | undefined, migrated: string | undefined): string | undefined {
+  if (before && migrated !== undefined && before !== migrated) throw new Error("project_binding_stale");
+  return before ?? migrated;
+}
 
 // 目录凭据只交给本机读者。项目归一化后再附加，避免写进随项目同步的清单。
 export function openedInDirectory(record: WorkspaceProjectRecordV2, instance: string | undefined, current: string | undefined): WorkspaceReadRecord {
@@ -153,8 +163,13 @@ export async function readWorkspaceProjectSummary(
     }
     // 列库时已验证过的目录实例只在这次读取中复用，绝不落进位置表。
     instance = entry.verifiedInstance ?? await nativeDirectoryInstanceAsync(entry.rootPath);
-    manifest = (await readWorkspaceManifestSnapshotAsync(entry.rootPath))
-      ?? await readRegisteredManifestFallback(entry.rootPath, settingsRoot, entry.id, instance);
+    manifest = await readWorkspaceManifestSnapshotAsync(entry.rootPath);
+    // 加锁读取会创建 .nomi。没有新版清单的目录在这里止步，哪怕旧稿已损坏。
+    if (!manifest && !hasEverHadManifest(entry.rootPath)) {
+      const draft = await readLegacyProjectSnapshot(entry.rootPath, entry.id);
+      return draft ? { ...draft, rootPath: entry.rootPath, missing: false, source } : registryCard(false);
+    }
+    manifest ??= await readRegisteredManifestFallback(entry.rootPath, settingsRoot, entry.id, instance);
   } catch (error) {
     if (error instanceof WorkspaceManifestLockBusyError) return registryCard(false);
     const unreadableReason: WorkspaceProjectUnreadableReason = isWorkspaceBoundaryError(error) ? "outside-workspace" : "unreadable";

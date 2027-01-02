@@ -2,10 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeTempDir } from "../../scripts/_test-temp.mjs";
+import { renameCommand } from "../../src/workbench/project/projectRename";
+import { inspectWorkspaceSync } from "./workspaceSync";
 import { legacyProjectFile } from "./legacyProjectMigration";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
+import { ensureWorkspaceProjectIdentity, prepareOpenedWorkspaceIdentity } from "./workspaceProjectIdentity";
+import { WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
 import { WORKSPACE_BACKUP_ROTATE_INTERVAL_MS } from "./workspaceProjectWrite";
 import { bindWorkspaceLocation } from "./workspaceRegistry";
 import {
@@ -29,23 +32,30 @@ let root: string;
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T08:00:00Z") });
   deps = { settingsRoot: makeTempDir("nomi-missing-manifest-settings-"), defaultProjectsRoot: makeTempDir("nomi-missing-manifest-default-") };
+  vi.stubEnv("NOMI_SETTINGS_DIR", deps.settingsRoot);
   root = path.join(deps.defaultProjectsRoot, "Old film");
-  fs.mkdirSync(root);
-  await withWorkspaceManifestStagedTransaction(root, (tx) => {
-    tx.replaceJson(path.join(tx.canonicalRootPath, path.basename(legacyProjectFile(root))), draft);
-  });
-  fs.rmSync(workspaceNomiDir(root), { recursive: true });
+  await writeDraft();
   bindWorkspaceLocation(deps.settingsRoot, { id, name: "Old film", rootPath: root, origin: { source: "folder" } });
 });
 
+async function writeDraft(overrides: Record<string, unknown> = {}) {
+  fs.mkdirSync(root);
+  await withWorkspaceManifestStagedTransaction(root, (tx) => {
+    tx.replaceJson(path.join(tx.canonicalRootPath, path.basename(legacyProjectFile(root))), { ...draft, ...overrides });
+  });
+  fs.rmSync(workspaceNomiDir(root), { recursive: true });
+}
+
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
-const files = () => Object.fromEntries(fs.readdirSync(root, { recursive: true, encoding: "utf8" }).sort().map((name) => {
-  const file = path.join(root, name);
+const filesIn = (dir: string) => Object.fromEntries(fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).sort().map((name) => {
+  const file = path.join(dir, name);
   return [name, fs.statSync(file).isFile() ? fs.readFileSync(file).toString("base64") : "folder"];
 }));
+const files = () => filesIn(root);
 const payloadIn = (file: string) => JSON.parse(fs.readFileSync(file, "utf8")).payload;
 
 const save = (step: string) => {
@@ -133,4 +143,122 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("没有权�
   }
   expect(files()).toEqual(before);
   expect((await readWorkspaceProjectAsync(id, deps))?.payload).toEqual({ step: "latest" });
+});
+
+it.each([false, true])("从未打开的老稿：看卡不动盘，第一次改名按打开路径升级（已有日志目录：%s）", async (hasLogs) => {
+  if (hasLogs) fs.mkdirSync(path.join(workspaceNomiDir(root), "logs"), { recursive: true });
+  const before = files();
+  const [card] = await listWorkspaceProjects(deps);
+  expect.soft(await inspectWorkspaceSync(root, id)).toMatchObject({ status: "ready", manifestExists: false, contentHash: null });
+  expect.soft(files()).toEqual(before);
+  expect.soft(card).toMatchObject({ id, name: draft.name, revision: draft.revision, nativeDirectoryInstance: expect.any(String) });
+
+  const receipt = await saveWorkspaceProject(id, renameCommand(card, "New film", undefined, true), deps);
+  expect(receipt).toMatchObject({ id, name: "New film", previousName: draft.name, parentRevision: 2, revision: 3 });
+  expect(receipt?.registrationPending).toBeUndefined();
+  expect(files()["project.json"]).toBe(before["project.json"]);
+  for (const file of [workspaceProjectFile(root), workspaceProjectBackupFile(root)]) expect(payloadIn(file)).toEqual(oldPayload);
+  const [renamed] = await listWorkspaceProjects(deps);
+  expect(renamed).toMatchObject({ id, name: "New film", revision: 3 });
+  expect(await readWorkspaceProjectAsync(id, deps)).toMatchObject({ id, name: "New film", revision: 3 });
+  expect(await saveWorkspaceProject(id, renameCommand(renamed, "Next film", undefined, true), deps)).toMatchObject({ name: "Next film" });
+});
+
+it("根目录旧稿被截断仍报文件异常，不升级", async () => {
+  fs.truncateSync(legacyProjectFile(root), 128);
+  const before = files();
+  await listWorkspaceProjects(deps);
+  expect((await inspectWorkspaceSync(root, id)).status).toBe("corrupt-manifest");
+  expect(files()).toEqual(before);
+});
+
+it("列卡后同名同号的旧稿被换掉，不为替换件升级或改名", async () => {
+  const [card] = await listWorkspaceProjects(deps);
+  const command = renameCommand(card, "New film", undefined, true);
+  fs.renameSync(root, root + "-old");
+  await writeDraft();
+  const before = files();
+  await expect(saveWorkspaceProject(id, command, deps)).rejects.toThrow(STALE);
+  expect(files()).toEqual(before);
+});
+
+it.each(["async", "sync"] as const)("列出来后第一次点开即成功，再开一次也成功，老内容一字不差（%s）", async (mode) => {
+  const before = files();
+  const [card] = await listWorkspaceProjects(deps);
+  expect(card).toMatchObject({ id, name: draft.name, revision: draft.revision, missing: false });
+  expect(files()).toEqual(before);
+
+  const readOnce = () => (mode === "async" ? readWorkspaceProjectAsync(id, deps) : Promise.resolve(readWorkspaceProject(id, deps)));
+  const opened = await readOnce();
+  expect(opened).toMatchObject({ id, name: draft.name, revision: draft.revision, payload: oldPayload });
+  const firstIdentity = await prepareOpenedWorkspaceIdentity(id, opened)();
+  expect(firstIdentity.projectId).toBe(id);
+
+  const reopened = await readOnce();
+  expect(reopened).toMatchObject({ id, name: draft.name, revision: draft.revision, payload: oldPayload });
+  const secondIdentity = await prepareOpenedWorkspaceIdentity(id, reopened)();
+  expect(secondIdentity).toEqual(firstIdentity);
+
+  expect(files()["project.json"]).toBe(before["project.json"]);
+  for (const file of [workspaceProjectFile(root), workspaceProjectBackupFile(root)]) {
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({
+      id,
+      name: draft.name,
+      revision: draft.revision,
+      immutableProjectUuid: firstIdentity.immutableProjectUuid,
+      projectGeneration: firstIdentity.projectGeneration,
+      payload: oldPayload,
+    });
+  }
+});
+
+it("列出来以后旧稿被换掉或文件夹被换成同号副本，照旧拒绝、原件不动", async () => {
+  const [card] = await listWorkspaceProjects(deps);
+  const rename = renameCommand(card, "New film", undefined, true);
+  // 1) 列卡后只换掉根目录旧稿：改名拒绝，原件不动。
+  await withWorkspaceManifestStagedTransaction(root, (tx) => {
+    tx.replaceJson(path.join(tx.canonicalRootPath, path.basename(legacyProjectFile(root))), { ...draft, payload: { replaced: true } });
+  });
+  fs.rmSync(workspaceNomiDir(root), { recursive: true });
+  const afterDraftSwap = files();
+  await expect(saveWorkspaceProject(id, rename, deps)).rejects.toThrow(STALE);
+  expect(files()).toEqual(afterDraftSwap);
+
+  // 2) 首次打开读出后、提交身份前文件夹被换成同号副本：拒绝补身份，原件与替换件均不动。
+  const opened = await readWorkspaceProjectAsync(id, deps);
+  const resolveIdentity = prepareOpenedWorkspaceIdentity(id, opened);
+  const parked = root + "-original";
+  fs.renameSync(root, parked);
+  await writeDraft({ payload: { intruder: true } });
+  const copyBefore = files();
+  const originalBefore = filesIn(parked);
+  await expect(resolveIdentity()).rejects.toMatchObject({ code: "project_identity_unavailable" });
+  expect(files()).toEqual(copyBefore);
+  expect(filesIn(parked)).toEqual(originalBefore);
+
+  // 3) 首次打开完成后文件夹被换成同号副本：再次打开照旧拒绝，原件与替换件均不动。
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.renameSync(parked, root);
+  await prepareOpenedWorkspaceIdentity(id, await readWorkspaceProjectAsync(id, deps))();
+  fs.renameSync(root, parked);
+  await writeDraft({ payload: { intruder: 2 } });
+  const secondCopyBefore = files();
+  const secondOriginalBefore = filesIn(parked);
+  await expect(readWorkspaceProjectAsync(id, deps)).rejects.toBeInstanceOf(WorkspaceFolderChangedError);
+  expect(() => readWorkspaceProject(id, deps)).toThrow(WorkspaceFolderChangedError);
+  expect(files()).toEqual(secondCopyBefore);
+  expect(filesIn(parked)).toEqual(secondOriginalBefore);
+});
+
+it("只列不点不多出任何文件", async () => {
+  const beforeRoot = files();
+  const beforeSettings = filesIn(deps.settingsRoot);
+
+  const [card] = await listWorkspaceProjects(deps);
+  const sync = await inspectWorkspaceSync(root, id);
+
+  expect(card).toMatchObject({ id, name: draft.name, revision: draft.revision, missing: false });
+  expect(sync).toMatchObject({ status: "ready", manifestExists: false, backupExists: false, contentHash: null });
+  expect(files()).toEqual(beforeRoot);
+  expect(filesIn(deps.settingsRoot)).toEqual(beforeSettings);
 });

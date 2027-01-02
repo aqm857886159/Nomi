@@ -4,6 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { dirOfMetaUrl } from './lib/repoPaths.mjs'
+import { validateClipScreen } from './marketing/library/clip-screen.mjs'
 import { validateWorksDirectory } from './check-site-works.mjs'
 
 function withTempWorks(docs, fn) {
@@ -248,11 +249,11 @@ test('clips curation: a clip without curation (old case) is red; a fully-none on
     const clipsDir = path.join(root, 'clips')
     fs.mkdirSync(worksDir)
     fs.mkdirSync(clipsDir)
-    fs.writeFileSync(path.join(worksDir, 'm1.json'), JSON.stringify({ slug: 'm1', works: [{ url: 'https://x.com/a/status/1' }] }))
-    const base = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000 }
+    fs.writeFileSync(path.join(worksDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', works: [{ url: 'https://x.com/a/status/1' }] }))
+    const base = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, screen: { sha256: 'a'.repeat(64), names: [] }, cover: { of: 'a'.repeat(64), at: 1, sha256: 'd'.repeat(64) } }
     const run = (clip) => {
-      fs.writeFileSync(path.join(clipsDir, 'm1.json'), JSON.stringify({ slug: 'm1', clips: [clip] }))
-      return validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['m1']) }).errors
+      fs.writeFileSync(path.join(clipsDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', clips: [clip] }))
+      return validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['magi-2']) }).errors
     }
     assert.ok(run(base).some((m) => /缺 curation/.test(m)), 'missing curation must be red')
     assert.deepEqual(run({ ...base, curation: GOOD_CURATION }), [])
@@ -286,10 +287,10 @@ test('clips manifest: a clip whose workUrl is not in the model works file, or wh
     const clipsDir = path.join(root, 'clips')
     fs.mkdirSync(worksDir)
     fs.mkdirSync(clipsDir)
-    fs.writeFileSync(path.join(worksDir, 'm1.json'), JSON.stringify({ slug: 'm1', works: [{ url: 'https://x.com/a/status/1' }] }))
-    const good = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, curation: GOOD_CURATION }
-    const write = (clips) => fs.writeFileSync(path.join(clipsDir, 'm1.json'), JSON.stringify({ slug: 'm1', clips }))
-    const run = () => validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['m1']) }).errors
+    fs.writeFileSync(path.join(worksDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', works: [{ url: 'https://x.com/a/status/1' }] }))
+    const good = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, screen: { sha256: 'a'.repeat(64), names: [] }, cover: { of: 'a'.repeat(64), at: 1, sha256: 'd'.repeat(64) }, curation: GOOD_CURATION }
+    const write = (clips) => fs.writeFileSync(path.join(clipsDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', clips }))
+    const run = () => validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['magi-2']) }).errors
     write([good])
     assert.deepEqual(run(), [])
     write([{ ...good, workUrl: 'https://x.com/a/status/999' }])
@@ -303,4 +304,18 @@ test('clips manifest: a clip whose workUrl is not in the model works file, or wh
   } finally {
     cleanupTestTemp(root)
   }
+})
+
+// 认字记录取自线上放错过的两条片子与两条认得不准的好片子
+const screened = (names) => ({ id: 'clip', sha256: 'a', screen: { sha256: 'a', names } })
+
+test('反例：短片里中途出现别的模型名，门岗红', () => {
+  const errors = validateClipScreen(screened([[0.3, 'MAGI-2'], [4, 'Seedance2.5']]), 'magi-2', 'magi-2.json#1')
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /第 4 秒写着「Seedance2\.5」/)
+})
+
+test('自己的名字认得走样（可灵30、1.al）不算别的模型', () => {
+  assert.deepEqual(validateClipScreen(screened([[0.3, '可灵30']]), 'kling-3-0', 'a'), [])
+  assert.deepEqual(validateClipScreen(screened([[4, 'Happy Horse 1.al']]), 'happyhorse-1-1', 'b'), [])
 })

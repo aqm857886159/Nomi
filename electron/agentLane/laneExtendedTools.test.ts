@@ -14,7 +14,7 @@ import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET, LANE_DEFERRED_TOOL_CATALOG, 
 import { VERB_DECLARATIONS } from '../shared/agentCapabilities/verbDeclarations'
 import { TIMELINE_TOOLS } from '../shared/timeline/timelineTools'
 import { objectFieldKeys } from '../shared/agentCapabilities/verbs/verbProjections'
-import { laneToolPublicFailure, renderLaneToolFailure, type LaneToolFailureShape } from '../shared/agentLane/laneToolContract'
+import { laneToolPublicFailure, renderLaneToolFailure, type LaneFailureCode, type LaneToolFailureShape } from '../shared/agentLane/laneToolContract'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { desktopT } from '../desktopStrings'
 import { SAVED_STORYBOARD_ROWS, describeDraftCanvasLanding, draftCanvasLandingOf } from '../shared/agentLane/draftCanvasLanding'
@@ -88,7 +88,7 @@ it('enum merging is opt-in and never relaxes the source branch constraints', () 
 //（按配置关掉 / 还在起 / 装配抛了），这一层若只转发 code，模型仍只能对用户说「暂时不可用」。
 describe('domain failure message reaches the model', () => {
   const signal = new AbortController().signal
-  const run = async (decision: { ok: false; code: string; message?: string }) => {
+  const run = async (decision: { ok: false; code: LaneFailureCode; message?: string }) => {
     // 20 动词面：读一个任务的动词叫 `check_job`（旧的 `nomi_generation_status` 已退役）。
     // 入参先过它自己的 schema，所以这里给的是 `jobId`，不是旧契约的 operation/operationId。
     const tool = createExtendedLaneTools({ execute: async () => decision }).find(candidate => candidate.name === 'check_job')!
@@ -256,6 +256,20 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).toMatch(/generation has started/)
   })
 
+  it('点了名却已经有图的镜没摆上：三种结局都说得出，也说得出怎么才算重做', async () => {
+    const leftOut = [{ shotId: 's3', reason: 'done' }]
+    const said = async (result: unknown) => (await runVerb('generate', result, 'auto-granted', { shotIds: ['s2', 's3'] })).nextAction
+    const none = await said({ status: 'nothing_to_generate', shots: [], leftOut })
+    const some = await said({ operation: { operationId: 'op-7' }, userDecision: { outcome: 'approved' }, leftOut })
+    const auto = await said({ drafted: { operation: { operationId: 'op-7' }, leftOut }, spendDecision: { decidedBy: 'policy:full_auto' }, started: { ok: true } })
+    for (const action of [none, some, auto]) {
+      expect(action?.userSees).toContain('1 of the shots you named was left out')
+      expect(action?.userSees).toContain('Only if the user asked to redo it, call generate with its id in shotIds and anotherTake: true')
+    }
+    expect(none).toMatchObject({ kind: 'none', userSees: expect.stringContaining('No card was offered: nothing started and nothing was spent.') })
+    expect(none?.userSees).not.toContain('nothing to generate')
+  })
+
   const allShots = {
     closedBy: 'resolved', generating: ['s1', 's2'], failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [],
   }
@@ -264,7 +278,7 @@ describe('工具回执从真实审批结论派生', () => {
     ['card_closed (partial)', { outcome: 'card_closed', shots: {
       ...allShots, closedBy: 'user_closed', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_closed' }],
     } }],
-    ['redirected with shots', { outcome: 'redirected', userSaid: '第二镜改成竖版', shots: {
+    ['redirected with shots', { outcome: 'redirected', shots: {
       ...allShots, closedBy: 'user_wrote', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_wrote' }],
     } }],
   ] as const)('generate %s 回执指向聊天和画布', async (_name, userDecision) => {
@@ -392,7 +406,7 @@ describe('工具回执从真实审批结论派生', () => {
     // 2026-09-22 下午用户拍板改窄：× 收回的是这一次出价，草稿留着——回执必须这么说，
     // 否则模型会替他重新起草一份（旧文案「closed for good / draft the shots again」正是那个）。
     ['declined', { outcome: 'declined' }, 'none', /withdrew this quote, not the draft/],
-    ['redirected', { outcome: 'redirected', userSaid: '第二镜改成竖版' }, 'none', /第二镜改成竖版/],
+    ['redirected', { outcome: 'redirected' }, 'none', /it is the next message\. Whatever it says, it does not approve that card/],
   ] as const)('用户在报价卡上 %s → 成功形状的回执，照实说', async (_name, userDecision, kind, says) => {
     const outcome = await runVerb('generate', { operation: { operationId: 'op-7' }, nextAction: 'await_user', userDecision },
       'auto-granted', { operationId: 'op-7' })
@@ -511,7 +525,7 @@ describe('add_shots 回执首行写实际落成状态（复用 effectiveModePara
       ] },
     })
     const text = outcome.text ?? ''
-    for (const fact of ['shotId=s3', 'nodeId=n3', 'Harbor', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
+    for (const fact of ['shotId=s3', '[Harbor](nomi:canvas/n3)', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
     expect(text.split('\n')[0]).not.toContain('operationId=op-saved')
     expect(text).toContain('Tool arguments (internal, not shown in UI): operationId=op-saved')
     expect(text).not.toContain('Choose Generate again')

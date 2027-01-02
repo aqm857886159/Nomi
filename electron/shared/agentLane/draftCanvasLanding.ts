@@ -5,13 +5,15 @@ import { effectiveModeParams } from "../modelArchetypes/modeParams";
 import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDemand } from "../canvas/edgeAdmission";
 import { taskSourceFor, validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
 import type { SavedStoryboardRows } from "../storyboard/storyboardSubjectAdapter";
+import { projectPromptForDisplay } from "../storyboard/promptMentions";
 import { modelHandleOf } from "../agentCapabilities/modelHandle";
 import { isShotStill } from "../visualAnchorKind";
 import { LEAST_REMAKE_DENSITY, type RemakePace } from "../canvas/remake";
 import { SECONDS_KEYS } from "../videoCapabilities/paramValue";
 import { uiActionLabel, type UiActionLocale } from "../contracts/uiActionLabels";
+import { DRAFT_CANVAS_LANDING_KEY, documentCardLine, draftCardPrefix, placedDraftCards } from "./draftCardLinks";
 
-export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
+export { DRAFT_CANVAS_LANDING_KEY };
 
 // 内置 Agent 与规划器在同一进程。跨出主进程的 MCP JSON 保持原有形状。
 export const SAVED_STORYBOARD_ROWS = Symbol("savedStoryboardRows");
@@ -82,15 +84,14 @@ export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | { st
     if (record.reason === "document_plan") return { state: "not_placed", reason: "document_plan", opened: documentReceiptOf(result as Record<string, unknown>)?.opened === true };
     return record.reason === "project_closed" || record.reason === "not_landed" ? { state: "not_placed", reason: record.reason } : undefined;
   }
-  if (record.state !== "placed" || !Array.isArray(record.nodes) || typeof record.shotCount !== "number") return undefined;
-  const nodes = record.nodes.flatMap(node => isRecord(node) && typeof node.shotId === "string" && typeof node.nodeId === "string"
-    ? [{ shotId: node.shotId, nodeId: node.nodeId }] : []);
+  const placed = placedDraftCards(record);
+  if (!placed) return undefined;
   const edges = Array.isArray(record.edges) ? record.edges.flatMap(edge =>
     isRecord(edge) && typeof edge.anchorNodeId === "string" && typeof edge.shotNodeId === "string"
       ? [{ anchorNodeId: edge.anchorNodeId, shotNodeId: edge.shotNodeId }] : []) : undefined;
   const editEffects = readEditEffects(record.editEffects);
   const sparse = readRemakePace(record.sparse);
-  return { state: "placed", nodes, shotCount: record.shotCount, ...(edges ? { edges } : {}), ...(editEffects.length ? { editEffects } : {}), ...(sparse ? { sparse } : {}) };
+  return { state: "placed", ...placed, ...(edges ? { edges } : {}), ...(editEffects.length ? { editEffects } : {}), ...(sparse ? { sparse } : {}) };
 }
 
 /** 切得太稀：两边的数和下一步。说在起草的回执里，助手给用户看之前就能补。 */
@@ -214,11 +215,9 @@ function formatParamPairs(entries: ReadonlyArray<readonly [string, unknown]>): s
   return entries.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join(", ");
 }
 
-function shortQuote(shot: DraftShotLike): string {
-  const raw = (shot.title || shot.candidate.prompt || "").replace(/\s+/g, " ").trim();
-  if (!raw) return "";
-  const clipped = raw.length > 36 ? `${raw.slice(0, 35)}…` : raw;
-  return ` "${clipped}"`;
+function shortTitle(shot: DraftShotLike): string {
+  const raw = (shot.title || projectPromptForDisplay(shot.candidate.prompt ?? "", [])).replace(/\s+/g, " ").trim();
+  return raw.length > 36 ? `${raw.slice(0, 35)}…` : raw;
 }
 
 function missingSlotText(mode: ArchetypeMode, effective: Record<string, unknown>, counts: ReturnType<typeof slotCountsForMode>): string | undefined {
@@ -291,19 +290,6 @@ function formatEditDiff(entry: ReturnType<typeof editedShotsOf>[number], kept?: 
   if (changes?.modelChanged && typeof changes.nextModel === "string") parts.set("model", `model: ${String(changes.previousModel ?? "")} -> ${changes.nextModel}`);
   if (kept) for (const key of parts.keys()) if (retained(kept, key)) parts.delete(key);
   return parts.size ? `${entry.shotId} [${[...parts.values()].join(", ")}]` : "";
-}
-
-function documentEdit(row: SavedStoryboardRows[number]) {
-  const edit = row.projection;
-  if (!edit) return "";
-  const saved = row.written?.map(write => write.field).join(", ") || "none";
-  const status = {
-    updated: "updated", partial: "partly updated; check the other fields before generating",
-    protected: "kept the user's edits", pending: "update not confirmed yet",
-    missing: "no matching main card", ambiguous: "could not confirm a unique current card", unchanged: "no input changed",
-  }[edit.state];
-  const changed = edit.fields.length ? " (" + edit.fields.join(", ") + ")" : "";
-  return ", document changes: " + saved + ", canvas" + (edit.nodeId ? " nodeId=" + edit.nodeId : "") + " " + status + changed;
 }
 
 export function writtenDraftFields(result: unknown): readonly import('../agentCapabilities/seenWrite').Evidence[] {
@@ -394,21 +380,20 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
       // 画幅前面已经说过；行里存的就是那一个时不再说第二遍。
       `savedParams={${formatParamPairs(Object.entries(row.parameters).filter(([key, value]) => key !== "aspect_ratio" || value !== row.aspect))}}`,
     ];
-    const label = row.role === "anchor" ? "Anchor" : `Shot ${row.index}`;
-    return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}${documentEdit(row)}`;
+    return documentCardLine(row, facts.filter(Boolean).join(", "));
   }) : shots.map(({ shot, index }) => {
     const { candidate } = shot;
     // 静帧的号就是它那一镜的号加 `-frame`（`shotStillId`）：标题写明，助手才知道一起 generate 哪几个。
     const label = shot.role !== "anchor" ? `Shot ${index + 1}` : isShotStill(shot) ? "Still" : `Anchor ${index + 1}`;
     const nodeId = nodeByShot.get(shot.shotId);
-    const targetId = nodeId ? `shotId=${shot.shotId}, nodeId=${nodeId}` : `shotId=${shot.shotId}`;
     const preserved = kept.find(edit => edit.shotId === shot.shotId);
+    const prefix = draftCardPrefix(label, shot.shotId, preserved ? "" : shortTitle(shot), nodeId);
     const entry = editDiffByShot.get(shot.shotId);
     const editDiff = entry && formatEditDiff(entry, preserved);
     const diffSuffix = editDiff ? `, changed=${editDiff}` : "";
     if (preserved) {
       const count = preserved.referenceCount === undefined ? "" : `, references=${preserved.referenceCount}`;
-      return `- ${label} (${targetId}): ${KEPT_NOTICE}${count}${diffSuffix}`;
+      return `${prefix} ${KEPT_NOTICE}${count}${diffSuffix}`;
     }
     const handle = modelHandleOf({ vendor: candidate.providerId, modelId: candidate.modelId });
     const modelHandle = candidate.variantId ? `${handle} (variant=${candidate.variantId})` : handle;
@@ -436,7 +421,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
         ? `references=unknown${missing ? ` (${missing} external ref(s) not in this plan)` : " (references not reported)"}`
         : totalRefs === 0 ? "references=0 (none attached)" : `references=${totalRefs}`;
       const modeText = archetype && !candidate.modeId ? "effectiveMode=unknown (references not reported)" : `mode=${candidate.modeId ?? candidate.mode ?? "unknown"}`;
-      return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, ${modeText}, ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}${diffSuffix}`;
+      return `${prefix} model=${modelHandle}, ${modeText}, ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}${diffSuffix}`;
     }
     const modeResult = modeForInputs(
       archetype,
@@ -468,7 +453,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
         : `references=${totalRefs}`;
     const missing = modeResult.status === "needsInput" ? missingSlotText(effectiveMode, effectiveParams, counts) : undefined;
     const needsInput = missing ? `, NEEDS_INPUT: missing required ${missing} before generation` : "";
-    return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}${diffSuffix}`;
+    return `${prefix} model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}${diffSuffix}`;
   });
   const placed = !kept.length && shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));
   const heading = `${placed ? "Landed" : "Saved"} draft summary`;
@@ -485,7 +470,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     return [`Not used: ${key} (${key === "keyframe" ? "an image has no first frame" : "not available for this shot or model"})`];
   }) : [];
   const optionHints = availableOptionHintLines(record, result, changed.length > 0 || unused.length > 0);
-  const outcomes = effects.filter(edit => edit.effect !== "kept").map(({ shotId, nodeId, effect }) => `${shotId} (${nodeId}): ` + (effect === "withheld"
+  const outcomes = effects.filter(edit => edit.effect !== "kept").map(({ shotId, effect }) => `shotId=${shotId}: ` + (effect === "withheld"
     ? "The queued request no longer matches and will not be sent. It was not charged. Start a new generation request if this edited version should be generated."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
     : "Generation is already in progress. The edit applies to the next run."));

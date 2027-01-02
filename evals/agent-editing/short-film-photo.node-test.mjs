@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { defaultModel, photoPrompts } from './short-film-metrics.mjs'
+import { meteredModel, photoPrompts } from './short-film-metrics.mjs'
 import * as capture from './short-film-capture.mjs'
 
 // Only synthetic bytes. No account, network, files from a walk, or real photo.
@@ -19,11 +19,11 @@ function fixture(arm = 'photo') {
     for (let index = 0; index < (i ? 1 : 2); index++) {
       const promptTokens = index ? 300 : 100, hit = index ? 200 : 0
       const startedAt = sent + 10 + 35 * index
-      wire.push({ turn, index, via: 'rehearsal-vendor', model: defaultModel, provider: 'apimart', protocol: 'gemini',
+      wire.push({ turn, index, via: 'rehearsal-vendor', model: meteredModel, provider: 'apimart', protocol: 'gemini',
         bodySource: 'raw-utf8', redacted: false, truncated: false, startedAt, endedAt: startedAt + 25,
         requestBody: '  ' + JSON.stringify({ contents, systemInstruction: { parts: [{ text: 'PRIVATE' }] } }) + '\n',
         usageMetadata: { promptTokenCount: promptTokens, cachedContentTokenCount: hit, candidatesTokenCount: 1 } })
-      entries.push({ type: 'message', message: { role: 'assistant', model: defaultModel, provider: 'apimart', timestamp: startedAt,
+      entries.push({ type: 'message', message: { role: 'assistant', model: meteredModel, provider: 'apimart', timestamp: startedAt,
         usage: { input: promptTokens - hit, output: 1, cacheWrite: 0, cacheRead: hit,
           cost: { input: 1, output: 0, cacheRead: 0, cacheWrite: 0, total: 1 } } } })
       if (!i && !index) contents.push({ role: 'user', parts: [{ functionResponse: { name: 'preview', parts: [image('Aw==')] } }] })

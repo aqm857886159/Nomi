@@ -45,6 +45,7 @@ import {
   type BrowserTab,
   type BrowserTabContextMenu,
 } from './NomiBrowserDialogModel'
+import { textEntryKey } from '../../../design/textEntry'
 
 const BOOKMARK_BAR_LIMIT = 10
 
@@ -438,8 +439,9 @@ export function NomiBrowserDialogView({
                 onChange={(event) => setEditingBookmark({ id: bookmark.id, title: event.target.value })}
                 onBlur={commitBookmarkRename}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') { event.preventDefault(); commitBookmarkRename() }
-                  if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setEditingBookmark(null) }
+                  const key = textEntryKey(event)
+                  if (key === 'submit') { event.preventDefault(); commitBookmarkRename() }
+                  if (key === 'cancel') { event.preventDefault(); event.stopPropagation(); setEditingBookmark(null) }
                 }}
               /> : <button
                 key={bookmark.id}

@@ -48,6 +48,41 @@ function modeSelectOf(shot: PlanShot, onUpdate: (patch: PlanShotPatch) => void):
   return selects.find((select) => select.ariaLabel === 'generationCommon.modeMenu.heading')
 }
 
+describe('旧行按实际生效的档位显示并等待确认', () => {
+  it('没有指定模型也能采用时长建议，只写秒数，继续跟随默认模型', () => {
+    const veo = { value: 'veo3.1-fast-official', modelKey: 'veo3.1-fast-official', vendor: 'apimart', kind: 'video', label: 'Veo' } as ModelOption
+    const shot = imageShot({ shotKind: 'video', modelKey: undefined, modelVendor: undefined, modeId: undefined, durationSec: 5 })
+    const patches: PlanShotPatch[] = []
+    bars.length = 0
+    const html = renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
+      shot, effectiveOption: veo, effectiveModeId: 't2v', modelOptions: [veo], aspect: '16:9',
+      onChangeAspect: () => {}, onUpdate: edit => patches.push(edit(shot)), onGenerate: () => {},
+    })))
+    expect(html).toContain('data-parameter-adjustment="duration"')
+    expect(html).toContain('generationCommon.parameters.useValue')
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-storyboard-generate-state="idle"/)
+    expect(patches).toEqual([])
+    bars.at(-1)!.onChange({ kind: 'duration', value: 4 })
+    expect(patches).toEqual([{ durationSec: 4 }])
+    expect(shot.durationSec).toBe(5)
+  })
+
+  it('两份输入占掉两个名额，旧数量 14 的一行要能确认 13', () => {
+    const model = { value: 'doubao-seedream-4.5', modelKey: 'doubao-seedream-4.5', label: 'Seedream', vendor: 'apimart', kind: 'image' } as ModelOption
+    const shot = imageShot({ modelKey: model.value, modeId: 'edit', params: { n: 14, resolution: '2K' },
+      referenceBindings: { image_ref: [{ url: 'https://example.com/a.png' }, { url: 'https://example.com/b.png' }] } })
+    const patches: PlanShotPatch[] = []
+    const html = renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
+      shot, modelOptions: [model], aspect: '16:9', onChangeAspect: () => {}, onUpdate: edit => patches.push(edit(shot)), onGenerate: () => {},
+    })))
+    expect(html).toContain('data-parameter-adjustment="n"')
+    expect(patches).toEqual([])
+    bars.at(-1)!.onChange({ kind: 'param', key: 'resolution', value: '2K' })
+    expect(patches).toEqual([{ params: { n: 13, resolution: '2K' } }])
+    expect(shot.params?.n).toBe(14)
+  })
+})
+
 describe('分镜图片镜：存成改图、没有参考 → 这一行切得回文生图', () => {
   it('底栏有方式入口，当前显示改图，选项里有文生图', () => {
     const select = modeSelectOf(imageShot(), () => {})

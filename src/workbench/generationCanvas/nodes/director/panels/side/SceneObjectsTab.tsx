@@ -17,6 +17,7 @@ import {
 import { useDirectorStore, useDirectorStoreApi } from '../../DirectorEditorContext'
 import type { DirectorObject, DirectorScene } from '../../model/directorTypes'
 import { Popover, PopoverItem } from '../Popover'
+import { textEntryKey } from '../../../../../../design/textEntry'
 
 type RowKind = 'object' | 'camera' | 'light'
 type FlatRow = { id: string; kind: RowKind; name: string; depth: number; type?: DirectorObject['type']; visible: boolean; locked: boolean; hasChildren: boolean; isAuxiliary?: boolean }
@@ -188,7 +189,7 @@ export function SceneObjectsTab(): JSX.Element {
               >
                 <IconLayersSubtract size={14} stroke={1.9} className={active ? 'text-nomi-ink' : 'text-nomi-ink-40'} />
                 {renaming?.kind === 'layer' && renaming.id === layer.id ? (
-                  <input autoFocus onFocus={(event) => event.currentTarget.select()} className="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1 text-caption text-nomi-ink" value={renaming.draft} onChange={(event) => setRenaming({ ...renaming, draft: event.target.value })} onBlur={commitRename} onKeyDown={(event) => { if (event.key === 'Enter') commitRename(); if (event.key === 'Escape') setRenaming(null) }} onClick={(event) => event.stopPropagation()} />
+                  <input autoFocus onFocus={(event) => event.currentTarget.select()} className="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1 text-caption text-nomi-ink" value={renaming.draft} onChange={(event) => setRenaming({ ...renaming, draft: event.target.value })} onBlur={commitRename} onKeyDown={(event) => { const key = textEntryKey(event); if (key === 'submit') commitRename(); if (key === 'cancel') setRenaming(null) }} onClick={(event) => event.stopPropagation()} />
                 ) : (
                   <span className="truncate font-medium">{layer.name}</span>
                 )}
@@ -236,7 +237,7 @@ export function SceneObjectsTab(): JSX.Element {
                         )}
                         <RowIcon row={row} />
                         {renaming && renaming.kind !== 'layer' && renaming.id === row.id ? (
-                          <input autoFocus onFocus={(event) => event.currentTarget.select()} className="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1 text-caption text-nomi-ink" value={renaming.draft} onChange={(event) => setRenaming({ ...renaming, draft: event.target.value })} onBlur={commitRename} onKeyDown={(event) => { if (event.key === 'Enter') commitRename(); if (event.key === 'Escape') setRenaming(null) }} onClick={(event) => event.stopPropagation()} />
+                          <input autoFocus onFocus={(event) => event.currentTarget.select()} className="w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1 text-caption text-nomi-ink" value={renaming.draft} onChange={(event) => setRenaming({ ...renaming, draft: event.target.value })} onBlur={commitRename} onKeyDown={(event) => { const key = textEntryKey(event); if (key === 'submit') commitRename(); if (key === 'cancel') setRenaming(null) }} onClick={(event) => event.stopPropagation()} />
                         ) : (
                           <span className="truncate">{row.name}</span>
                         )}

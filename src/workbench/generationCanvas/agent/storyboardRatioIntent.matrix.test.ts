@@ -83,7 +83,7 @@ describe("①b 改整片画幅写回已落地的节点（模型没换那条路�
     const target: PlanShot = { index: 1, durationSec: 0, anchorIds: [], prompt: "海边日出", shotKind: "image", shotId: "s1", modelKey: "z-image-turbo", modelVendor: "apimart" };
     const node = { id: "n1", kind: "image", title: "", position: { x: 0, y: 0 }, prompt: "海边日出",
       meta: { modelKey: "z-image-turbo", modelVendor: "apimart", archetype: { id: "z-image-turbo", modeId: "t2i" }, size: "1:1" } } as unknown as GenerationCanvasNode;
-    const patch = projectShotNode({ title: "t", anchors: [], shots: [target], aspectRatio: "16:9" }, target, node, "shot", index);
+    const patch = projectShotNode({ title: "t", anchors: [], shots: [target], aspectRatio: "16:9" }, target, node, "shot", index, []);
     expect(patch.meta).toMatchObject({ size: "16:9" });
     expect(patch.meta).not.toHaveProperty("aspect_ratio");
   });

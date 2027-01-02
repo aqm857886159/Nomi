@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '../../design/tooltip'
+import { PREVIEW_TEXT_EDIT_EVENT, takePreviewTextEdit } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { markTimelineIncomingAssets } from './timelineDragPayload'
@@ -44,12 +45,28 @@ afterEach(() => {
 })
 
 describe('左上角的「＋」', () => {
-  it('只有画面和声音两项；点哪项，左边的素材就只列哪种', () => {
+  it('有画面、声音、文字三项；点声音列音频素材，点文字在播放头加字幕并请求预览改字', () => {
     act(() => { host.querySelector('[data-timeline-add]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
-    expect(items.map((item) => item.dataset.menuItem)).toEqual(['add-picture', 'add-sound'])
+    expect(items.map((item) => item.dataset.menuItem)).toEqual(['add-picture', 'add-sound', 'add-text'])
     act(() => items[1].click())
     expect(useWorkbenchStore.getState().previewAssetKinds).toEqual(['audio'])
+
+    const requests: Array<{ id: string; draft?: string } | null> = []
+    const onEdit = () => { requests.push(takePreviewTextEdit()) }
+    window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, onEdit)
+    try {
+      act(() => { useWorkbenchStore.setState({ timelinePlayheadFrame: 30 }) })
+      act(() => { host.querySelector('[data-timeline-add]')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
+      const reopened = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      act(() => reopened[2].click())
+      const added = useWorkbenchStore.getState().timeline.textClips
+      expect(added).toHaveLength(1)
+      expect(added[0]).toMatchObject({ style: 'caption', startFrame: 30 })
+      expect(requests).toEqual([{ id: added[0].id, draft: '' }])
+    } finally {
+      window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, onEdit)
+    }
   })
 })
 
@@ -120,5 +137,43 @@ describe('时间轴有几行', () => {
       act(() => { leaveTimeline() })
     }
     expect(useWorkbenchStore.getState().timelineLanding).toBeNull()
+  })
+})
+
+it('只有定格才显示缩短动作，点一次合拢后一镜，撤销恢复停格', () => {
+  const store = useWorkbenchStore.getState
+  const action = () => host.querySelector<HTMLButtonElement>('[data-shorten-hold]')
+  const video = () => store().timeline.tracks.find(track => track.id === 'videoTrack')!.clips
+  const take = (durationSeconds: number) => act(() => store().setTimelineClipTake('shot', {
+    id: 'take', type: 'video', url: 'nomi-local://new', durationSeconds, createdAt: 1,
+  }))
+  const next = { ...video()[0], id: 'next', sourceNodeId: 'other' }
+  act(() => { store().commitTimelineBatch([{ kind: 'place', clips: [{ clip: next, startFrame: 90 }] }]) })
+  // 差 2 帧（不到 0.1 秒）不出字也不出按钮；差 3 帧起出。
+  take(88 / 30)
+  expect(action()).toBeNull()
+  take(87 / 30)
+  expect(action()).not.toBeNull()
+  take(1)
+  expect(action()).not.toBeNull()
+  act(() => action()!.click())
+  expect(video()).toMatchObject([{ frameCount: 30, endFrame: 30, offsetEndFrame: 0 }, { startFrame: 30, endFrame: 120 }])
+  expect(action()).toBeNull()
+  act(() => store().undoTimeline())
+  expect(video()).toMatchObject([{ frameCount: 30, endFrame: 90 }, { startFrame: 90, endFrame: 180 }])
+  expect(action()).not.toBeNull()
+})
+
+describe('快捷键帮助的问号', () => {
+  it('在输入框里打问号不弹帮助；焦点不在输入框时照旧弹', () => {
+    const panel = host.querySelector('[data-shortcut-surface]')!
+    const ask = (target: Element) => act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true, cancelable: true })) })
+    // 不声明宿主在前台，时间轴什么键都不接，下面第一条就恒真。
+    host.setAttribute('data-workspace-input-active', 'true')
+    const words = panel.appendChild(document.createElement('textarea'))
+    ask(words)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    ask(panel)
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
   })
 })

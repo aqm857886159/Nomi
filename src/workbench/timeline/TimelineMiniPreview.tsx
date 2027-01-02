@@ -1,18 +1,12 @@
-import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
-import { isTimelineBlank, shownFrameAt } from './timelineMath'
 import { timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineState } from './timelineTypes'
-import { previewRatioOf } from '../preview/previewAspectRatios'
-import { selectViewedAspect } from './composition'
-import { PreviewVideoStage } from '../preview/PreviewVideoStage'
-import { usePreviewStagePlan } from '../preview/usePreviewVideoPlayheadSync'
-import { usePlayableTimeline } from './timelinePlaybackUrl'
-import { PlayheadNotice } from '../preview/PlayheadNotice'
+import { selectCompositionResolution, selectViewedAspect } from './composition'
+import { PreviewScreeningStage } from '../preview/PreviewScreeningStage'
 import { useDockCollapsed } from '../generation/useDockCollapsed'
 
 function selectHasAnyClip(state: { timeline: TimelineState }): boolean {
@@ -63,9 +57,7 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
   const timeline = useWorkbenchStore((state) => state.timeline)
   const { fps } = timeline
   const aspectRatio = selectViewedAspect({ timeline })
-  const ratio = previewRatioOf(aspectRatio)
-  const isEmpty = isTimelineBlank(timeline)
-  const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(usePlayableTimeline(timeline), shownFrameAt(timeline, trimFrame ?? playheadFrame), playing)
+  const resolution = selectCompositionResolution({ timeline })
   const timecode = timelineTimecodePrecise(playheadFrame, fps)
 
   return (
@@ -95,27 +87,21 @@ function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JS
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
       </div>
-      <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden" style={{ backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background }}>
-        <div className={cn('relative overflow-hidden', ratio.width / ratio.height > 16 / 9 ? 'w-full' : 'h-full')} style={{ aspectRatio: ratio.css }}>
-          <PreviewVideoStage
-            aspectRatio={aspectRatio}
-            plan={plan}
-            fps={fps}
-            seekEpoch={seekEpoch}
-            stageSize={null}
-            compact
-            muted
-            volume={0}
-            onPlaybackStop={keepPlaying}
-            onPlaybackResume={keepPlaying}
-          />
-        </div>
-        {!hasMedia ? (
-          <div className="absolute inset-0 grid place-items-center">
-            <PlayheadNotice clip={visibleMediaClip} empty={isEmpty} compact />
-          </div>
-        ) : null}
-      </div>
+      <PreviewScreeningStage
+        compact
+        timeline={timeline}
+        playheadFrame={trimFrame ?? playheadFrame}
+        playing={playing}
+        aspectRatio={aspectRatio}
+        resolution={resolution}
+        fps={fps}
+        seekEpoch={seekEpoch}
+        volume={0}
+        muted
+        emptyBackground="var(--nomi-paper)"
+        onPlaybackStop={keepPlaying}
+        onPlaybackResume={keepPlaying}
+      />
     </div>
   )
 }

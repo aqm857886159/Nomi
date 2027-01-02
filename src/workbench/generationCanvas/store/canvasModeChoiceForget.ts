@@ -5,6 +5,8 @@
 // 同时，方式因为「加多了」被换掉时记一条短暂的标记，参考行行尾说一句「放了 N 张，已改成 X」。
 //
 // 只看前后两态都存在、且这次输入真的变了的节点：加载项目、粘贴、新建都不在这里改盘；撤销 / 重做带着自己的状态，不重算。
+import { resolveParameterBounds } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { nodeReferenceCounts } from '../nodes/controls/nodeCrossFieldConstraints'
 import type { ModelArchetype } from '../../../../electron/shared/modelArchetypes'
 import { modeForInputs, type ModeInput } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
@@ -13,7 +15,7 @@ import { readModePreference } from '../nodes/controls/modePreference'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 /** 方式刚被输入改掉的短暂标记：只在输入数、现算方式都还和写下时一样才显示（再动一下输入就失效）。 */
-const MODE_SWITCH_NOTICE_META_KEY = 'modeSwitchNotice'
+export const MODE_SWITCH_NOTICE_META_KEY = 'modeSwitchNotice'
 export type ModeSwitchNoticeMeta = { modeId: string; count: number }
 
 type Graph = { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }
@@ -75,7 +77,11 @@ export function forgetUnfitModeChoices(previous: Graph, next: Graph, write: Writ
     const preference = readModePreference(archetype, meta)
     const resolved = modeForInputs(archetype, after.inputs, preference, { firstFrameEmpty: after.firstFrameEmpty }).mode
     const wasResolved = modeForInputs(archetype, before.inputs, readModePreference(archetype, (old.meta || {}) as Record<string, unknown>), { firstFrameEmpty: before.firstFrameEmpty }).mode
-    let nextMeta = meta
+    // 只响应真实输入手势。打开旧卡时保留原值，不靠挂载面板触发隐形写入。
+    const counts = nodeReferenceCounts(node, [...next.nodes], [...next.edges])
+    const scope = resolved.params.some(control => control.optionConstraints?.some(rule => 'slotEmpty' in rule.when))
+      ? { previousCounts: nodeReferenceCounts(old, [...previous.nodes], [...previous.edges]) } : 'numeric'
+    let nextMeta = resolveParameterBounds(resolved.params, meta, counts, scope).params
     if (preference && preference.modeId !== resolved.id) nextMeta = forgetModePreference(nextMeta, archetype)
     const grew = after.inputs.length > before.inputs.length
     const switched = grew && before.inputs.length > 0 && wasResolved.id !== resolved.id && !isTextMode(archetype, resolved.id)

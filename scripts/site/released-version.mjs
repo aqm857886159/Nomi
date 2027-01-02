@@ -35,7 +35,7 @@ export function readSiteRelease({ releasedVersion, releasedElectronVersion }) {
   return { releasedVersion, releasedElectronVersion }
 }
 
-/** 这个技能该不该上官网。没声明 availableSince 照旧展示；声明了但版本没到或版本拿不到，不展示。 */
+/** 这个技能、提示词、版本说明该不该上官网。没声明 availableSince 照旧展示；声明了但版本没到或版本拿不到，不展示。 */
 export function isReleasedForSite(availableSince, releasedVersion) {
   if (availableSince === undefined || availableSince === null || availableSince === '') return true
   const since = parseStableVersion(availableSince)

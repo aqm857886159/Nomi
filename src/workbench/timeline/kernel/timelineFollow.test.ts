@@ -206,7 +206,7 @@ const TRIM: Row[] = [
   ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'replace', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
     { video: 'a 0-100 | b 0-60' }],
   ['画布上重新生成的更短：只动那一镜，字幕、图片、配音一帧不动', { ...ABC, text: 'tb 150-180', image: 'pb 110-190', audio: 'vb 110-160' }, [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }), regenerated: true }],
-    { video: 'a 0-100 | b 100-140 | c 200-300' }],
+    { video: 'a 0-100 | b 100-200 | c 200-300' }],
 ]
 
 const TRIM_RIPPLE: Row[] = [
@@ -324,11 +324,11 @@ describe('画布上换结果、删节点、恢复节点：换结果可撤销，�
   const TEN_SECONDS: Lanes = { video: 'a 0-60 | b 60-360 | c 360-460', image: 'pb 100-300', audio: 'vb 80-340', text: 't1 80-140 | t2 200-260 | t3 290-350' }
   const store = () => useWorkbenchStore.getState()
 
-  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒也保持 5 秒', () => {
+  it('内核：10 秒换成 5 秒，别的一帧不动；再换回 10 秒始终占满原位', () => {
     const swap = (frames: number): TimelineOperation[] => [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: frames }), regenerated: true }]
     const base = film(TEN_SECONDS)
     const short = editTimeline(base, swap(150))
-    expect(table(short.timeline)).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    expect(table(short.timeline)).toEqual(table(base))
     expect(short.diagnostics).toEqual([])
     expect(table(editTimeline(short.timeline, swap(300)).timeline)).toEqual(table(short.timeline))
   })
@@ -338,7 +338,7 @@ describe('画布上换结果、删节点、恢复节点：换结果可撤销，�
     open(base)
     const regenerate = (durationSeconds: number) => store().reconcileTimelineForUpdatedNodes('node-b', { id: `r${durationSeconds}`, type: 'video', url: 'nomi-local://b.mp4', createdAt: 1, durationSeconds })
     regenerate(5)
-    expect(table(live())).toEqual({ ...table(base), video: 'a 0-60 | b 60-210 | c 360-460' })
+    expect(table(live())).toEqual(table(base))
     const shorter = live()
     regenerate(10)
     expect(table(live())).toEqual(table(shorter))

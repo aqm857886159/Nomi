@@ -26,22 +26,19 @@ export default defineConfig({
       },
       routeMiddleware: './src/docs-routes.mjs',
       favicon: '/assets/nomi-logo.svg',
-      customCss: ['./src/styles/nomi.css'],
+      // 字、颜色、间距只有一处：官网的 tokens.css（字体文件由 build-marketing-docs.mjs 按页放进 <head>）；nomi.css 只把 Starlight 的变量接过去。
+      customCss: ['../scripts/marketing/tokens.css', '../scripts/marketing/typeset.css', './src/styles/nomi.css'],
       components: {
         Head: './src/components/Head.astro',
         SiteTitle: './src/components/SiteTitle.astro',
         SocialIcons: './src/components/SocialIcons.astro',
         LanguageSelect: './src/components/LanguageSelect.astro',
+        PageTitle: './src/components/PageTitle.astro',
       },
-      head: [
-        { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' } },
-        { tag: 'link', attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' } },
-        { tag: 'link', attrs: { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap' } },
-      ],
       sidebar: [
         { slug: 'docs', label: '教程首页', translations: { en: 'Docs home' } },
         section('开始', 'Get started', ['docs/start/what-is-nomi', 'docs/start/first-project']),
-        section('AI 广告片实战', 'AI ad guides', ['docs/guides/redo-one-shot', 'docs/guides/consistent-product-character', 'docs/guides/send-to-jianying']),
+        section('AI 广告片实战', 'AI ad guides', ['docs/guides/redo-one-shot', 'docs/guides/go-back-to-first-cut', 'docs/guides/consistent-product-character', 'docs/guides/send-to-jianying']),
         section('外部 Agent（MCP）', 'External agents (MCP)', ['docs/mcp/before-you-connect', 'docs/mcp/connect-clients', 'docs/mcp/verify-and-troubleshoot']),
       ],
     }),

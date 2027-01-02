@@ -13,9 +13,9 @@ import {
   printableQuote,
   printableRough,
   sendCostRoughDescription,
-  sendCostRoughPrinted,
   sendCostDescription,
   sendCostPrinted,
+  sendCostText,
   sendCostUnknownDescription,
   sendCostUnknownPill,
   sendCostUnitMenuAria,
@@ -99,7 +99,7 @@ export function printedSendCost(
   const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, price.vendorName)
   if (price.kind === 'unknown') return { text: sendCostUnknownPill(t), unit: 'none', description: sendCostUnknownDescription(price, t, language, vendorName), price: null }
   const rough = price.kind === 'rough'
-  const { text, unit } = rough ? sendCostRoughPrinted(price, language, preferred, t) : sendCostPrinted(price, language, preferred, t)
+  const { text, unit } = sendCostText(price, language, preferred, t)
   return { text, unit, price, description: rough ? sendCostRoughDescription(price, t, language, unit, vendorName) : sendCostDescription(price, t, language, unit, vendorName) }
 }
 

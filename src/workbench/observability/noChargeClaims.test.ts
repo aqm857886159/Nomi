@@ -42,8 +42,10 @@ describe('失败文案目录里不谈钱', () => {
   it.each(['zh-CN', 'en'] as const)('%s：目录里没有任何谈钱的说法（扣钱 / 扣费 / charged / charge again…）', (language) => {
     const offenders = leaves(catalog(language)).filter((leaf) => MONEY_TALK.test(leaf.text)).map((leaf) => `${leaf.path}: ${leaf.text.slice(0, 80)}`)
     // 用户11-02批准只在未结束请求上直说可能扣费；其它类别仍不谈钱。
-    const reason = catalog(language).submissionUnknown.reason
-    expect(offenders.sort()).toEqual(['submissionUnknown.reason', 'nodeInFlight.reason', 'shotClaimed.needsReconcile.reason'].map(key => `${key}: ${reason}`).sort())
+    const { reason, reason_noTaskId: noTaskId } = catalog(language).submissionUnknown
+    expect(offenders.sort()).toEqual([...['submissionUnknown.reason', 'nodeInFlight.reason', 'shotClaimed.needsReconcile.reason'].map(key => `${key}: ${reason}`),
+      // 同一种未结束请求，只是原因说得更准（对方回了话、没给单号）。
+      `submissionUnknown.reason_noTaskId: ${noTaskId}`].sort())
   })
 
   it('探针活着：宽一档的判据看得见「再扣一次钱」「charges you again」', () => {

@@ -18,11 +18,13 @@ import { resolveOwnedArtifactFile, safeProjectRelativePath } from "./artifactPro
 import { localAssetUrl } from "../assets/assetPaths";
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
 import type { ProductionRun, ProductionGenerationShot, ProductionJob } from "./productionRunTypes";
+import type { ChargedTake } from "../shared/contracts/vendorCharge";
+import { agreedCostOf } from "../shared/productionSpendAuthority";
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { LandedWrite } from "../shared/agentCapabilities/seenWrite";
 import type { MaterializeShotCandidateWire } from "../shared/canvas/materializeShotCandidate";
 import { logInfo, logWarn } from "../logging/logger";
-import { deriveProductionShotState, productionJobResults, productionRunRecordId } from "../shared/productionShotPhase";
+import { deriveProductionShotState, isProductionJobDone, productionJobResults, productionRunRecordId } from "../shared/productionShotPhase";
 
 /**
  * 这一镜此刻在节点上该是什么运行状态——**写进节点自己的运行记录**，与普通生成同一份状态、同一套画法
@@ -44,7 +46,7 @@ type MaterializeShotGenerationWire =
 
 /** 一镜落到节点上的一份结果（跨 RPC 序列化形状）。 */
 type TaskLastFrame = import("../shared/videoCapabilities/lastFrameSources").TaskLastFrame;
-type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string; lastFrame?: TaskLastFrame };
+type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string; lastFrame?: TaskLastFrame } & Bought;
 
 /** 渲染层 materialize-shots 载荷里的一镜（与渲染层 MaterializeShotInput 对齐，跨 RPC 序列化形状）。 */
 type MaterializeShotWire = ShotAuthorFields & {
@@ -200,12 +202,22 @@ function latestReadyJobForShot(
 ): ProductionJob | undefined {
   let latest: ProductionJob | undefined;
   for (const job of run.jobs) {
-    if (job.status !== "ready" && job.status !== "adopted") continue;
+    if (!isProductionJobDone(job.status)) continue;
     if (!jobBelongsToShot(job, shot.shotId, multiShot)) continue;
     if (!jobMatchesShotKind(run, job, shot, kind, resolveNodeKind)) continue;
     if (!latest || isNewerJob(job, latest)) latest = job;
   }
   return latest;
+}
+
+/** 这几份是哪一家、哪个任务出的，点头时说的是多少钱：节点据它知道这是花钱出的一条，同一笔出几份只算一次。 */
+type Bought = Pick<ChargedTake, "priceAtLeast"> & { taskId?: string; provenance?: ChargedTake["provenance"] & { provider: string; modelKey: string; timestamp: number } };
+function boughtBy(run: ProductionRun, job: ProductionJob): Bought {
+  const { cost, ...atLeast } = agreedCostOf(run, job) ?? {};
+  return {
+    ...atLeast, ...(job.providerTaskId ? { taskId: job.providerTaskId } : {}),
+    provenance: { provider: job.provider, modelKey: job.model, timestamp: Date.parse(job.createdAt) || 0, ...(cost ? { cost } : {}) },
+  };
 }
 
 /** 尾帧那一栏：文件还在项目里才给地址，不在了如实说没有。 */
@@ -228,6 +240,7 @@ function projectReadyJobResults(
   projectRoot: string,
 ): { results: MaterializeShotResultWire[]; mediaDimensions?: { width: number; height: number } } | undefined {
   // 这笔作业账上的每一份同种产物都投（一次出几张就几张）；异种产物不越界落到当前镜种。
+  const bought = boughtBy(run, job);
   const results: MaterializeShotResultWire[] = [];
   let mediaDimensions: { width: number; height: number } | undefined;
   for (const { id, artifact } of productionJobResults(run.artifacts, job.jobId)) {
@@ -253,6 +266,7 @@ function projectReadyJobResults(
         id,
         type,
         url,
+        ...bought,
         ...preview,
         ...lastFrameWire(projectRoot, run.projectId, artifact.lastFrame),
         // 用产物自己的时刻：同一份产物每次投影都是同一个结果（幂等），「已保存」回执也不会在重开项目时再冒一次。

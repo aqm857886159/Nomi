@@ -13,20 +13,25 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { compactHeadlineParts, fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
+import { useQueuedSend } from '../runner/queueJump'
 import { COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH, COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import ModelPicker, { type ModelPickerLeadingOption } from '../../common/ModelPicker'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { revealInScrollParent, useParameterPanelPlacement } from './parameterPanelPlacement'
+import { useParameterAdjustment } from './controls/useParameterAdjustment'
 import type { ParameterNotice } from './controls/ParameterControlBody'
 import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterPanelSurface } from './InlineParameterBarParts'
+
+export type InlineSendConfig = NonNullable<ComposerFooterSlots['send']>
 
 function stripSendDisabledTarget(
   send: NonNullable<ComposerFooterSlots['send']>,
 ): React.ComponentProps<typeof ComposerSendButton> {
-  const { disabledTarget, ...rest } = send
+  const { disabledTarget, queue, ...rest } = send
   void disabledTarget
+  void queue
   return rest
 }
 
@@ -37,6 +42,10 @@ type InlineParameterBarProps = {
   /** 必填 `status`：编译期禁止省略状态，避免冷启动未知或失败态被静默当成「没有模型」（Proposal #8）。 */
   modelCatalogStatus: { status: ModelCatalogStatus; message: string }
   renderedControls: DynamicModelControl[]
+  /** 数量可以独立于面板显示，调档提示仍需知道它。 */
+  adjustmentControls?: DynamicModelControl[]
+  /** 分镜的落地投影可能已收窄。必须对照行上保存的原数，才能征得同意。 */
+  adjustmentMeta?: Record<string, unknown>
   selectedModelOption: ModelOption | null
   archetype: ReturnType<typeof resolveArchetypeForOption> // kept for prop compat, no longer used in render
   meta: Record<string, unknown>
@@ -126,9 +135,12 @@ export type ComposerFooterSlots = {
   send?: React.ComponentProps<typeof ComposerSendButton> & {
     /** 禁用原因为模型不可用时指到左侧模型钮：悬停高亮、点击聚焦模型钮，模型钮本身也挂上这句原因。 */
     disabledTarget?: 'model'
+    /** 这颗钮发的是哪张卡：它在排队时，钮换成「先生成这镜」/「排队中」（`useQueuedSend`）。`shot` = 是分镜里的一镜。 */
+    queue?: { nodeId: string; shot: boolean }
   }
   /** 未连模型时最右「连接模型」主按钮的悬停说明（O1a-canvas entry.composer-connect）。 */
   connectTooltip?: string
+  onConnectModel?: () => void
   /** 已连接的原型号登记成别的类型时，保留生成钮进入类型诊断。 */
   kindMismatch?: boolean
   /** 只放流式布局放不下就整颗换行（分镜行最窄一档）；画布一行不换。 */
@@ -156,14 +168,16 @@ export type ComposerFooterSlots = {
 // 「生成方式」（文生/图生 tab）在画布上仍住 composer 顶部，不进面板（2026-07-17 用户拍板第 2 点）。
 
 export default function InlineParameterBar({
-  modelOptions, hideModel = false, modelCatalogStatus, renderedControls, selectedModelOption, meta,
+  modelOptions, hideModel = false, modelCatalogStatus, renderedControls, adjustmentControls, adjustmentMeta, selectedModelOption, meta,
   onModelChange, onCatalogControlChange, onParameterControlChange, variantMenu,
   summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
   controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
   leadingModelOption, forceLeadingModelSelected = false, savedModel, modelMenuHeading, modelChipBoardAnchor, modelGroupLabels,
-  panelFooter, footer,
+  panelFooter, footer: hostFooter,
 }: InlineParameterBarProps): JSX.Element {
   const { t } = useTranslation()
+  const send = useQueuedSend(hostFooter?.send)
+  const footer = hostFooter && { ...hostFooter, send }
   // 去重选择 view-model（hook 必须在任何早返回前调用）。
   const modelSelect = useDedupedModelSelect(
     modelOptions, selectedModelOption?.value || '', onModelChange, selectedModelOption?.vendor, modelGroupLabels, variantMenu,
@@ -243,7 +257,7 @@ export default function InlineParameterBar({
   const selectedMode = modeMenu?.options.find(option => option.value === modeMenu.value)
   const modeText = modeMenu ? nomiSelectTriggerText(selectedMode, modeMenu.value, t('common.select')) : null
   const modeGlyph = Boolean(selectedMode?.glyph)
-  const sendText = footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : null
+  const sendText = footer?.send?.label ? footer.send.busy ? footer.send.busyLabel ?? t('storyboardEditor.frame.generating') : footer.send.label : null
   const sendCollapsible = sendText !== null
   // 忙着时钮上写的是「生成中」，不印钱。
   const sendCost = sendText !== null && !footer?.send?.busy ? footer?.send?.labelCost : undefined
@@ -404,11 +418,15 @@ export default function InlineParameterBar({
   // ── 参数浮层：静止定位（打开定位一次，绝不跟随），见 useParameterPanelPlacement。 ──
   const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()
 
+  const change = useParameterAdjustment(adjustmentControls ?? renderedControls, adjustmentMeta ?? meta, onParameterControlChange,
+    yieldStep.sendIconOnly || yieldStep.sendCostHidden ? sendCost?.text : undefined)
+  const inPanel = change && panelOpen && panelControls.some(control => control.key === change.control.key)
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
   const showFooterConnect = noUsableModels && !footer?.kindMismatch && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
   const sendConfig = footer?.send
   const sendDisabled = Boolean(
     sendConfig?.disabled
+    || change?.pending
     || pausedSentence
     || (noUsableModels && (
       modelCatalogStatus.status === 'loading'
@@ -449,7 +467,7 @@ export default function InlineParameterBar({
         <ComposerBarYieldContext.Provider value={yieldContext}>{footer.trailing}</ComposerBarYieldContext.Provider>
         <span data-yield-action className="contents">
           {showFooterConnect ? (
-            <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} />
+            <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} onConnectModel={footer.onConnectModel} />
           ) : (
             <ComposerBarYieldContext.Provider value={yieldContext}>
               {sendConfig ? (
@@ -468,6 +486,8 @@ export default function InlineParameterBar({
     )
     return (
       <div className={cn('flex w-full min-w-0 shrink-0 flex-col', footer.className)} {...footer.attrs}>
+        {/* 已经生成、锁定或只需取回的行保留状态。想重做而打开参数时，仍在控件旁说明旧数。 */}
+        {change && !inPanel && sendConfig ? <div className="mb-1">{change.notice}</div> : null}
         {yielding ? (
           <div ref={footerRowRef} data-node-composer-footer data-node-composer-footer-wrapped={yieldStep.wrapped ? 'true' : undefined} className={cn('flex w-full min-w-0 items-center', hudLockedSingleLine ? 'flex-nowrap gap-1' : 'flex-wrap gap-1.5')}>
             <div data-bar-segment="model-params" data-model-pointed={highlightModel ? 'true' : undefined} className="flex min-w-0 max-w-full items-center">{params}</div>
@@ -493,6 +513,7 @@ export default function InlineParameterBar({
       <CatalogStatusNote
         content={
           <EmptyModelCatalogControl
+            onConnectModel={footer?.onConnectModel}
             status={modelCatalogStatus.status}
             hideModel={hideModel}
             wrap={wrap}
@@ -517,7 +538,7 @@ export default function InlineParameterBar({
       activeModeId={activeModeId}
       onModeSelect={onModeSelect}
       panelControls={panelControls}
-      controlNotices={controlNotices}
+      controlNotices={change && inPanel ? { ...controlNotices, [change.control.key]: { text: change.text, adjustment: change.notice } } : controlNotices}
       controlWiring={controlWiring}
       hasProvider={hasProvider}
       providerValue={modelSelect.providerValue}

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { LandedWrite } from "../shared/agentCapabilities/seenWrite";
 // 画布落地的**宿主装配**（从 appIntegration 拆出，守 800 行门岗 · R9）。
 //
@@ -19,6 +20,7 @@ import { buildMaterializeShotsPayload, landCanvasForRun, landCanvasForRunOrThrow
 import type { GenerationShotKind } from "../shared/generationShotKind";
 import type { ProductionRun } from "./productionRunTypes";
 import { ProductionRunRevisionConflictError } from "./productionRunRepository";
+import { bindShotNodes as applyShotBindings } from "./productionRunCanvasLandingReducer";
 import type { DraftCanvasLanding, GenerationEditEffect, CanvasLandingEdit } from "../shared/agentLane/draftCanvasLanding";
 import type { RemakePace } from "../shared/canvas/remake";
 import { openProjectLease, type LandingProjectAccess, type LandingProjectLease } from "./landingProjectAccess";
@@ -197,22 +199,27 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
     bindShotNodes: async (boundProjectId, boundRunId, expectedRevision, bindings) => {
       // 命令号按「绑到哪」去重：同一份绑定反复落地只记一次。可一镜被记过 detached 之后又回报「节点还在」，
       // 那是一次**新的**纠正——绑定串和当初一字不差，按旧号会被仓库的幂等重放原样吞掉，detached 永远纠正不回来
-      // （S1-5）。所以纠正带上它纠正的那个 revision，号放在绑定串前面，截断也截不掉。
+      // （S1-5）。所以纠正带上它纠正的那个 revision。
+      // 号里放整串绑定的指纹，不放串本身：串随镜数变长，截短了两份不同的绑定就撞成一个号（#697）。
       const reattach = bindings.some((binding) => shotIsDetached(landing, binding.shotId));
       const kind = reattach ? `reattach-${expectedRevision}` : "bind";
+      const fingerprint = createHash("sha256").update(bindings.map((binding) => `${binding.shotId}=${binding.nodeId}`).join(",")).digest("hex");
+      const command = {
+        commandId: `canvas-landing:${boundRunId}:${kind}:${fingerprint}`,
+        type: "plan.bind-shot-nodes" as const,
+        payload: { bindings },
+        issuedAt: new Date().toISOString(),
+      };
       // 落节点要等渲染层（真 I/O），这段时间里 Run 常被别的写入推进（批下一张、派发一张）。绑定是幂等的事实写回：
       // 撞上 revision 冲突就按最新的 Run 重写一次——不能把并发写入误判成「没落下」（那几镜会停在 landing_failed
       // 再也不派；#1139 第二轮走查 12 张只发出 9 张）。命令号不随 revision 变，已经写进去的那一份按幂等原样认。
       let revision = expectedRevision;
       for (let attempt = 0; ; attempt += 1) {
         try {
-          await deps.command(boundProjectId, boundRunId, {
-            commandId: `canvas-landing:${boundRunId}:${kind}:${bindings.map((binding) => `${binding.shotId}=${binding.nodeId}`).join(",")}`.slice(0, 200),
-            expectedRevision: revision,
-            type: "plan.bind-shot-nodes",
-            payload: { bindings },
-            issuedAt: new Date().toISOString(),
-          });
+          // 账本已经是这样就不写（每条命令都会多一条事件、升一版修订号）。改不改由记账那一处自己说了算。
+          const recorded = deps.readRun(boundProjectId, boundRunId);
+          if (recorded && applyShotBindings(recorded, { ...command, expectedRevision: revision }, command.issuedAt).run === recorded) return;
+          await deps.command(boundProjectId, boundRunId, { ...command, expectedRevision: revision });
           return;
         } catch (error) {
           const latest = attempt < 4 && isRevisionConflict(error) ? deps.readRun(boundProjectId, boundRunId) : undefined;

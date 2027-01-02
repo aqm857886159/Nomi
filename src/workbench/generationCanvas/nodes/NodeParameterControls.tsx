@@ -1,6 +1,6 @@
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
 import { notify } from '../../../ui/notificationPolicy'
-import { normalizeConditionalParameters } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { resolveParameterBounds } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { nodeReferenceCapacity, nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -70,15 +70,15 @@ import { useVariantAxisLiveOf } from './controls/useVariantAxisLiveOf'
 import { modeTransportFor, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import ModeBar from './controls/ModeBar'
 import { frameReferenceMode } from './controls/frameReferenceMode'
-import { buildModeMenu, modeRowName } from './controls/modeMenuModel'
+import { buildModeMenu } from './controls/modeMenuModel'
 import { modeMenuOptions } from './controls/modeMenuOptions'
 import { composerAssetSlots } from './controls/composerAssetSlots'
 import { liveModeSwitchNotice } from '../store/canvasModeChoiceForget'
-import { readModePreference } from './controls/modePreference'
 import AssetReference, { type AssetSlot } from '../../assets/AssetReference'
+import { linkedFrameCells } from './linkedFrameCells'
 import { parameterChipOptions } from './primaryParameterChips'
 import QuantitySelect from './controls/QuantitySelect'
-import referenceRowTail, { modelLimitNotice } from './controls/referenceRowTail'
+import referenceRowTail, { modelLimitNotice, modeSwitchNotice, referenceModeContext } from './controls/referenceRowTail'
 import { computeReferenceRowModel } from './controls/referenceRowModel'
 import type { AssetRef, AssetKind } from '../../assets/assetTypes'
 import InlineParameterBar, { type ComposerFooterSlots } from './InlineParameterBar'
@@ -207,29 +207,17 @@ export default function NodeParameterControls({
 
   // 选项依赖参考槽（`when: { slotEmpty }`）按这张卡此刻放了几件来判；和面板收窄同一个数（nodeReferenceCounts）。
   const referenceCounts = nodeReferenceCounts(node, nodes, edges)
-  const referenceCountsKey = JSON.stringify(referenceCounts)
+  const applyParameterEdit = (next: Record<string, unknown>) => sendMode
+    ? resolveParameterBounds(sendMode.params, next, referenceCounts, 'dependent', channel?.allowOption).params
+    : next
   const updateMeta = (patch: Record<string, unknown>, options?: CanvasMutationOptions) => {
-    updateNode(node.id, {
-      meta: sendMode ? normalizeConditionalParameters(sendMode.params, { ...getLatestMeta(), ...patch }, referenceCounts) : { ...getLatestMeta(), ...patch },
-    }, options)
+    updateNode(node.id, { meta: applyParameterEdit({ ...getLatestMeta(), ...patch }) }, options)
   }
-
-  // 条件参数纠偏只在「这次发的就是节点存着的那个方式」时写：方式因为放了 / 删了图现算成别的时不写回
-  // （参数在发送时按现算方式收窄，删了图回到原来存的值）。
-  const sendModeIsStored = Boolean(sendMode && archetype && readModePreference(archetype, meta)?.modeId === sendMode.id)
-  React.useEffect(() => {
-    if (!ownsDerivedWrites || !sendMode || !sendModeIsStored) return
-    const latest = getLatestMeta()
-    const next = normalizeConditionalParameters(sendMode.params, latest, referenceCounts)
-    if (next !== latest) updateMeta(next, { history: false })
-    // The effect only writes when a conditional selection is invalid.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sendMode, sendModeIsStored, meta, ownsDerivedWrites, referenceCountsKey])
 
   const updateAspectRatioMeta = (patch: Record<string, unknown>, targetRatio: number | null) => {
     const latest = latestNode(node.id)
     if (!latest) return
-    const nextMeta = { ...(latest.meta || {}), ...patch }
+    const nextMeta = applyParameterEdit({ ...(latest.meta || {}), ...patch })
     updateNode(
       node.id,
       buildAspectRatioNodePatch(latest, nextMeta, targetRatio),
@@ -401,6 +389,7 @@ export default function NodeParameterControls({
     arrayOccupiedByKey,
     assetValuesByKey,
     slotEdgeSource,
+    frameLinksByKey,
   } = resolveNodeAssetSlotValues({
     node,
     nodes,
@@ -499,6 +488,7 @@ export default function NodeParameterControls({
         modelOptions={modelMenuOptions}
         modelCatalogStatus={modelCatalogStatus}
         renderedControls={panelRenderedControls}
+        adjustmentControls={renderedControls}
         selectedModelOption={selectedModelOption}
         savedModel={{ vendorKey: selectedModelVendor, modelKey: selectedModelValue, modelAuto: meta.modelAuto === true }}
         archetype={archetype}
@@ -559,10 +549,10 @@ export default function NodeParameterControls({
     ? <NodeInputReferenceEntry nodeId={node.id} accept={potentialReferenceKinds} onOpenMentions={onOpenMentions} /> : null
 
   const remainingCapacity = referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : undefined
-  const { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark } = computeReferenceRowModel({
+  const { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark, sendTally } = computeReferenceRowModel({
     node, nodes, edges, meta, assetSlots, assetValuesByKey, arraySlots, showReferences,
     occupiedByKey: arrayOccupiedByKey, totalLimit: remainingCapacity === 0 ? referenceMode?.maxTotalReferences : undefined,
-    unusedUploads: referencePlacement.unused, parkedUploads: referencePlacement.parked,
+    placement: referencePlacement,
     fallbackName: (kind) => t(kind === 'video' ? 'assetLibrary.referenceVideo' : kind === 'audio' ? 'assetLibrary.referenceAudio' : 'assetLibrary.referenceImage'),
   })
 
@@ -583,14 +573,14 @@ export default function NodeParameterControls({
   const inputCount = modeInputs?.inputs.length ?? 0
   // 图层分离放多了只拆第 1 张：那一句在底栏上方（layers.two-images-hint），行尾不再重复报「最多用 1 张」，也不写「按图改」。
   const splitting = Boolean(archMode && isLayerSplitMode(archMode))
-  const modelLimit = modeInputs && !splitting ? modelLimitNotice(modelOptions, selectedModelOption, modeResolution, inputCount) : null
   const switchedRow = modeMenu && archMode ? modeMenu.rows.find((row) => row.id === archMode.id) : undefined
+  const modeContext = isVideoLike ? referenceModeContext(t, modeMenu, archetype, archMode) : undefined
+  const modelLimit = modeInputs ? modelLimitNotice(modelOptions, selectedModelOption, sendTally, splitting, modeContext) : null
+  const hasUnsentNotice = unusedUrls.length > 0 || modelLimit !== null
   const switchNoticeMeta = modeInputs && archMode ? liveModeSwitchNotice(meta, inputCount, archMode.id) : null
   const tail = referenceRowTail(t, {
     unusedListReason: refsUnsupported ? 'model' : referenceArm.kind === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, marked: Boolean(fullMark), guidanceNote, modelLimit,
-    switchNotice: switchNoticeMeta && switchedRow
-      ? { count: switchNoticeMeta.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, switchedRow) }
-      : null,
+    switchNotice: modeSwitchNotice(t, switchNoticeMeta, modeInputs, switchedRow),
     imageEdit: isImageLike && arrayCount > 0 && !splitting,
   })
 
@@ -600,7 +590,7 @@ export default function NodeParameterControls({
     section === 'references' &&
     !refsUnsupported &&
     !videoAddRow &&
-    unusedUrls.length === 0 &&
+    !hasUnsentNotice &&
     referencesSectionIsEmpty({
       hasImageUrlSlots: imageUrlSlots.length > 0,
       hasArraySlots: arraySlots.length > 0,
@@ -613,7 +603,7 @@ export default function NodeParameterControls({
     return inputReferenceEntry
 
   const rootClassName = cn('generation-canvas-v2-node__ref-section', 'flex flex-col gap-1')
-  const hasReferenceRow = showReferences && (assetSlots.length > 0 || refsUnsupported || unusedUrls.length > 0 || videoAddRow)
+  const hasReferenceRow = showReferences && (assetSlots.length > 0 || refsUnsupported || hasUnsentNotice || videoAddRow)
 
   return (
     <div className={rootClassName} aria-label={t('generationCommon.parameters.referencesAria')}>
@@ -628,6 +618,7 @@ export default function NodeParameterControls({
       {hasReferenceRow ? (
         <AssetReference
           slots={assetSlots}
+          linkedCells={linkedFrameCells(frameLinksByKey, canConnect ? (edgeId) => storeDisconnectEdge(edgeId, { scope: 'parameter' }) : undefined, refsUnsupported)}
           remainingCapacity={remainingCapacity}
           {...(fullMark ? { fullMark } : {})}
           capacityMessage={referenceMode?.maxTotalReferences === undefined ? undefined : t('generationCommon.parameters.referenceTotal', { max: referenceMode.maxTotalReferences })}

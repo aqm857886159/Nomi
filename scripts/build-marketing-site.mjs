@@ -6,15 +6,19 @@ import { changelogMediaFiles } from './marketing/changelog-page.mjs'
 import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
-import { listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
+import { fontProblems, neededFonts, writeFonts } from './marketing/fonts.mjs'
+import { isStandalonePage, isUnlistedPage, listHtmlFiles, listIndexableHtmlFiles, NOT_FOUND_PAGES } from './marketing/html-scan.mjs'
 import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
+import { skillReferenceOutputs } from './marketing/library/skill-references.mjs'
+import { skillSearchIndexOutputs } from './marketing/library/skills-pages.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
 import { renderSiteOutputs, sitePages } from './marketing/pages.mjs'
 import { lessonTracks } from './marketing/watch-pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
 import { renderNotFound } from './marketing/shell.mjs'
+import { isRegisteredSiteFilmPath } from './marketing/site-films-manifest.mjs'
 import { parseRedirects } from './seo/seo-audit.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -70,7 +74,7 @@ export const expectedOutputPaths = computeExpectedOutputPaths()
 /**
  * 下线页面 301 去向的唯一判定函数（构建与 scripts/site/check-retired-page-redirects.mjs 共用）：
  * 每个被删除的已上线页面（publishedRoutes：基线 sitemap / 基线 _redirects 来源 / 当前待删孤儿 HTML）
- * 必须在 marketing/_redirects 有一条 301，且所有 301 的目标页在本次构建产物里存在。
+ * 必须在 marketing/_redirects 有一条 301，且所有 301 的目标在本次构建产物里存在；片子不在产物里，认 site-films.json 的登记。
  * 规则从 marketing/_redirects 读取，不手抄映射。构建只喂已提交数据（孤儿 HTML），基线比对在 CI 检查里。
  */
 export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes, redirectsText }) {
@@ -95,7 +99,7 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
     if (resolvesInExpected(rule.from)) {
       problems.push(`${rule.from} -> ${rule.to}: 来源页仍在本次产物中生成，不能同时保留静态页与 301`)
     }
-    if (!resolvesInExpected(rule.to)) {
+    if (!resolvesInExpected(rule.to) && !isRegisteredSiteFilmPath(rule.to)) {
       problems.push(`${rule.from} -> ${rule.to}: 301 目标页在本次构建产物中不存在`)
     }
   }
@@ -109,6 +113,20 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
   }
 
   return problems
+}
+
+/**
+ * Cloudflare 的 _redirects 逐字匹配：只写 `/docs/guides`，带结尾斜杠的 `/docs/guides/` 就是 404（别人手写的链接、旧收录多半带斜杠）。
+ * 手写的搬家规则只写不带斜杠的那一条，带斜杠的一条在这里照着生成；构建的过期检查保证两条一直成对。
+ */
+export function withSlashTwins(redirectsText) {
+  const rules = new Map(parseRedirects(redirectsText).map((rule) => [rule.from, rule]))
+  const isTwin = ({ from }) => from.endsWith('/') && rules.has(from.slice(0, -1))
+  return redirectsText.split('\n').flatMap((line) => {
+    const [rule] = parseRedirects(line)
+    if (!rule || rule.from.endsWith('/')) return rule && isTwin(rule) ? [] : [line]
+    return [line, `${rule.from}/  ${rule.to}  ${rule.status}`]
+  }).join('\n')
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
@@ -138,14 +156,24 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // 「官网有哪些页面」只有一份 owner：marketing/pages.mjs 的 sitePages()（站点地图也读它，见 build-marketing-sitemap.mjs）。
   const siteData = loadSiteData()
   const allOutputs = renderSiteOutputs(siteData, runtimeFacts)
+  const skillRefOutputs = skillReferenceOutputs(siteData, runtimeFacts)
+  const expectedSkillRefPaths = new Set(skillRefOutputs.map(({ relativePath }) => relativePath))
   const prebuiltPages = allOutputs.filter(({ prebuilt }) => prebuilt)
   const missingPrebuilt = prebuiltPages
     .filter(({ relativePath }) => !fs.existsSync(path.join(root, relativePath)))
     .map(({ relativePath }) => relativePath)
+  // Nomi Publisher 的条款两页是定稿正文，原样搬过去，不套官网模板。
+  const publisherPages = ['privacy', 'terms'].map((name) => ({
+    relativePath: `marketing/publisher/${name}/index.html`,
+    contents: fs.readFileSync(path.join(root, `scripts/marketing/publisher-approved/${name}.html`), 'utf8'),
+  }))
   const generatedOutputs = [
     ...allOutputs.filter(({ prebuilt }) => !prebuilt),
+    ...skillRefOutputs,
     ...lessonTracks(),
-    { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
+    ...skillSearchIndexOutputs(siteData),
+    ...publisherPages,
+    ...NOT_FOUND_PAGES.map(({ locale, relativePath }) => ({ relativePath, contents: renderNotFound(locale, runtimeFacts) })),
     { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },
     { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
     { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
@@ -155,15 +183,19 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       contents: `${JSON.stringify({ expires: shared.groupQr.expires, expiresAt: expiryInstant(shared.groupQr.expires), group: shared.groupQr.src, author: shared.authorQr }, null, 2)}\n`,
     },
   ]
+  // 每一页标题要哪些字体：生成的页看内容，教程页（Astro 已落盘）看盘上。
+  const fonts = () => neededFonts([...generatedOutputs.filter((output) => output.relativePath.endsWith('.html') && !isStandalonePage(output.relativePath)).map(({ contents }) => contents), ...prebuiltPages.map(({ contents }) => contents)])
   const trackedOutputs = [
     { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
+    { relativePath: 'marketing/_redirects', contents: withSlashTwins(fs.readFileSync(path.join(siteDir, '_redirects'), 'utf8')) },
   ]
   const outputs = [...generatedOutputs, ...trackedOutputs]
 
   // 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
   // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
-  const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
+  const expected = new Set([...allOutputs, ...publisherPages].map(({ relativePath }) => relativePath))
   const orphans = listIndexableHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
+  const staleUnlisted = listHtmlFiles(root).filter((relativePath) => isUnlistedPage(relativePath) && !expected.has(relativePath) && !expectedSkillRefPaths.has(relativePath))
   const redirectsPath = path.join(siteDir, '_redirects')
   const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
   const redirectProblems = validateRetiredPageRedirects({
@@ -181,10 +213,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       .map(({ relativePath }) => relativePath)
       .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
       .concat(missingPrebuilt)
+      .concat(missingPrebuilt.length ? [] : fontProblems(fonts()))
+    const allOrphans = [...orphans, ...staleUnlisted]
     if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
-    if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
+    if (allOrphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${allOrphans.map((item) => `- ${item}`).join('\n')}`)
     if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
-    if (stale.length || orphans.length || redirectProblems.length) {
+    if (stale.length || allOrphans.length || redirectProblems.length) {
       process.exitCode = 1
     } else {
       console.log('MARKETING SITE CHECK PASS')
@@ -206,18 +240,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (redirectProblems.length) {
       console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
     }
-    if (staleTracked.length || missingPrebuilt.length || redirectProblems.length) {
-      process.exitCode = 1
-    } else {
-      for (const { relativePath, contents } of generatedOutputs) {
-        const target = path.join(root, relativePath)
-        writeFileAtomicSync(target, contents, { fsync: false })
-      }
-      for (const relativePath of orphans) {
-        fs.rmSync(path.join(root, relativePath))
-      }
-      console.log(`Built ${generatedOutputs.length} generated marketing files (tracked outputs verified unchanged)`)
+    const failed = Boolean(staleTracked.length || missingPrebuilt.length || redirectProblems.length)
+    if (failed) process.exitCode = 1
+    // 红了也把页面写出来：check:site 后面二十多项读的就是这些页面，不写的话一处落后会连带几百条「找不到页面」。
+    for (const { relativePath, contents } of generatedOutputs) {
+      const target = path.join(root, relativePath)
+      writeFileAtomicSync(target, contents, { fsync: false })
     }
+    // 没配 301 的旧页留着，下一次跑还能报出来。
+    if (!redirectProblems.length) for (const relativePath of orphans) fs.rmSync(path.join(root, relativePath))
+    const cut = await writeFonts(fonts())
+    console.log(`Built ${generatedOutputs.length} generated marketing files, cut ${cut} fonts${failed ? '' : ' (tracked outputs verified unchanged)'}`)
   } else if (redirectProblems.length) {
     console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
     process.exitCode = 1
@@ -227,9 +260,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       writeFileAtomicSync(target, contents, { fsync: false })
       console.log(`Generated ${relativePath}`)
     }
-    for (const relativePath of orphans) {
+    for (const relativePath of [...orphans, ...staleUnlisted]) {
       fs.rmSync(path.join(root, relativePath))
       console.log(`Removed ${relativePath} (no longer generated)`)
     }
+    console.log(`Cut ${await writeFonts(fonts())} fonts`)
   }
 }

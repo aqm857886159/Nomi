@@ -293,7 +293,9 @@ try {
   const chosen = win.locator(AGENT_PANEL).locator('[data-v4-chip-id="canvas-node:image-versions"]')
   const v2 = uiText('zh-CN', 'generationCommon.versionCards.versionShort').replace('{{n}}', '2')
   await expect(chosen, '选择应只进入助手输入框一次').toHaveCount(1)
-  await expect(chosen, '助手收到刚看过的版本而非当前主图').toHaveAttribute('title', `雨夜入场 · ${v2}`)
+  // 名字照画布那张卡写：卡上带镜号，助手这里也带。
+  const shotOnCard = (await imageNode.locator('[data-shot-number="true"]').first().textContent())?.trim()
+  await expect(chosen, '助手收到刚看过的版本而非当前主图').toHaveAttribute('title', `${shotOnCard} · 雨夜入场 · ${v2}`)
   await expectVisible(chosen, '助手输入框标明当前预览版')
   await collapseAgentPanel(win)
   check('关闭预览和助手后主图仍为第一版', (await cardOrder()).join(',') === 'image-v3,image-v2')
@@ -348,7 +350,7 @@ try {
   await expectAbsent(copied.locator('[data-version-badge]'), { provenBy: badgeProof, message: 'Alt 拖出的单版素材不带版本角标' })
   check('Alt 拖版本卡：多出来的不是节点副本（没有带版本角标）', await copied.isVisible(), String(copiedId))
   check('Alt 拖版本卡：多出来的就是被拖的那一版', (await copied.locator('img').first().getAttribute('src') || '').includes('rain-3.svg'))
-  check('Alt 拖版本卡：原节点没被复制、版本一张不少', !(await nodeIdsOnCanvas()).some((id) => id !== 'image-versions' && id.startsWith('image-versions')) && await grid.locator('[data-version-identity]').count() === 1)
+  check('Alt 拖版本卡：原节点没被复制、版本一张不少', await copied.locator('.generation-canvas-v2-node[data-kind="asset"]').count() === 1 && await grid.locator('[data-version-identity]').count() === 1)
   await win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
   await expect.poll(async () => (await nodeIdsOnCanvas()).length, { message: '⌘Z 一次撤掉复制出来的卡', timeout: stationTimeout() }).toBe(idsBeforeCopy.length)
 
@@ -373,7 +375,7 @@ try {
     knownIds: nodes.map((node) => node.id), expectedCount: 1, viewportBefore: viewportBeforeDuplicate, label: '复制为变体',
   })
   const [duplicateId] = duplicateArrival.ids
-  expect(duplicateId, '复制出来的是一张新变体节点').toMatch(/^gen-v2-/)
+  await expect(win.locator(`.generation-canvas-v2-node[data-node-id="${duplicateId}"]`), '复制出来的是一张新变体节点').toHaveAttribute('data-kind', 'image')
   await expect(win.locator(`.generation-canvas-v2-node[data-node-id="${duplicateId}"]`), '复制变体应选中新节点').toHaveAttribute('data-selected', 'true')
   const duplicateFlowNode = win.locator(`.react-flow__node[data-id="${duplicateId}"]`)
   await expectVisible(duplicateFlowNode, '复制出的变体看得到：落在舞台里，或点边缘提示过去（画布不替用户挪）')

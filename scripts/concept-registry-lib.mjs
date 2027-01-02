@@ -2,8 +2,7 @@
 //
 // 为什么拆：原来是一个大 JSON（concepts[]），几乎每个修复 PR 都往末尾追加一个概念，并行 PR 必然互相 CONFLICTING。
 // 现在：`<目录>/<subject>.json` 一个概念一个文件；顶层字段（_schema、schema_version）在 `_meta.json`。
-// 判据（字段表、写口、棘轮）照旧全在 scripts/concept-owners-lib.mjs，本文件只管「从哪读、文件名怎么对」，
-// 不 import 判据层（那边连着 typescript 的 AST 扫描，fix-churn / capability-index 这些轻量读者不该背它）。
+// 这是「这件事归谁管」的速查：没登记、没更新都不拦。不许写第二份的那五件由 scripts/check-concept-owners.mjs 直接扫代码。
 import path from 'node:path'
 
 import { readEntryDirectory, readEntryDirectoryAtRef, refuseRetiredFile } from './lib/entryDirectory.mjs'
@@ -12,9 +11,8 @@ export const CONCEPT_OWNERS_DIR = 'docs/engineering/concept-owners'
 /** 拆分前的大文件：墓碑，不是读口（见 lib/entryDirectory.mjs 的 refuseRetiredFile）。在途 PR 都合完后一起删。 */
 export const RETIRED_CONCEPT_OWNERS_FILE = 'docs/engineering/concept-owners.json'
 /**
- * 文件名就是 subject（不转义）。subject 本来就只许点分的小写标识（字段表 R33.4），没有 `/`、没有大写，
+ * 文件名就是 subject（不转义）。subject 本来就只许点分的小写标识，没有 `/`、没有大写，
  * 所以 subject ↔ 文件名天然一一对应、大小写不敏感的文件系统上也不会撞，而且 grep subject 就能找到文件。
- * concept-owners-lib 的字段判据直接用这一条（只此一份）。
  */
 export const CONCEPT_SUBJECT_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/
 

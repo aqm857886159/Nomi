@@ -4,14 +4,14 @@
     "2026-09-08 #646：旧宿主与旧运行时删除，pi 债归零；at 已逐项验证无删除路径，旧 scope 保留以拦截重新引入。",
     "门岗 = pnpm run check:framework-boundary（scripts/check-framework-boundary.mjs），债基线 = scripts/framework-boundary-baseline.json。",
     "登记一个新框架的顺序：先出四列表（它提供 / 我们用了 / 我们另写了 / 我们拆散了，每格 file:line 或文档 URL）→",
-    "把「我们另写了」那一列翻译成这里的 forbidden 规则 → 跑 --update-baseline 把存量登记成债 → 给每条债绑方案和到期日。",
+    "把「我们另写了」那一列翻译成这里的 forbidden 规则 → 跑 --update-baseline 把存量登记成债 → 给每条债绑方案，写清被哪件事卡着。",
     "provides/evidence 不是注释，是门岗校验的必填项：没有可复核出处的规则，等于没做过研究。",
     "2026-09-07：五条 scope 都加了 electron/agentLane/（阶段 1 垂直切片的新目录）。加在写第一行代码之前，",
     "不是写完再补——否则门岗只能证明「今天的存量」，证明不了「新目录里再长一份自研版本会当场红」（R28）。"
   ],
   "capabilityInventory": {
     "_comment": [
-      "哪些在用的依赖必须有框架登记或债登记（2026-09-07 加；check:framework-boundary 逐个核）。",
+      "哪些在用的依赖必须有框架登记（2026-09-07 加；check:framework-boundary 逐个核）。",
       "2026-10-02：原先由 gen-dependency-capabilities 机器抽取能力词表（check:dependency-capabilities，零红）已删，",
       "这里只保留「在用的包清单」这一半。加一个包 = 往这个数组里加一行。"
     ],
@@ -30,45 +30,6 @@
       "@floating-ui/react"
     ]
   },
-  "advisory": {
-    "_comment": [
-      "启发式一条（2026-09-07 加，**先 advisory 不阻断**）：新增/改动文件的文件名或导出符号命中",
-      "下面的能力词，且该文件不在豁免登记里 → 出 warning。它抓的是 forbidden 正则抓不到的那半边：",
-      "换个符号名重写一份框架已有的能力。正则认的是具体写法，词表认的是**这件事本身**。",
-      "为什么先不阻断：这类启发式的死因是误报——一道天天红的门岗等于不存在（R17）。",
-      "先跑一周量误报率，按 promotion 里写死的条件再决定升不升红。",
-      "⚠️ 下面的 promotion.reviewDue 已过期且 2026-09-15 那次续期**刻意没改它**：它不阻断任何门岗，改日期只会把一次到期的复盘变成备忘录。这条复盘本身没做，是笔明账。"
-    ],
-    "watchWords": ["session", "retry", "steer", "steering", "parent", "compaction", "harness", "transcript", "persistence", "resume"],
-    "exemptions": "scripts/framework-boundary-advisory-exemptions.json",
-    "promotion": {
-      "reviewDue": "2026-09-14",
-      "criteria": [
-        "一周内累计 warning 中，真阳性（确实是重造了框架能力）占比 ≥ 50%",
-        "豁免登记条目 ≤ 8 条，且每条都写得出「为什么这个词在这里不是重造」",
-        "两条都满足 → 把 advisory 改成 exit 1，并把当时的存量写进 scripts/framework-boundary-baseline.json 同款棘轮基线；",
-        "任一条不满足 → 先收窄 watchWords（删掉误报最多的那个词），再观察一周，不许直接放弃这条"
-      ]
-    }
-  },
-  "referenceConformanceAdvisory": {
-    "_comment": [
-      "上游对齐（2026-09-07 加，**advisory 不阻断**）：登记的 upstreamVersion 落后于 node_modules 里",
-      "实装的版本 → warning。为什么不直接红：上游发一个补丁版不等于参考实现变了，一道天天红的",
-      "门岗等于不存在（R17）。为什么也不能不管：参考实现对照是有时效的——框架自己重构了一层，",
-      "我们那张表就还停在旧的分层上，而它读起来和新的一模一样。",
-      "升红条件写在 promotion 里，到期由 R14 周期审计接手复核，不靠谁记得。"
-    ],
-    "promotion": {
-      "reviewDue": "2026-11-07",
-      "criteria": [
-        "两条同时满足才升红：① 所有登记框架都已交出参考实现对照（referenceConformanceDebt 清空）；② 复核期内出现过至少一次「上游发版确实改了分层」的真阳性",
-        "满足 → 把 minor 及以上的版本落后改成 exit 1，patch 版落后仍只出 warning",
-        "不满足 → 保持 advisory，并在下一次周期审计重定 reviewDue，不许静默取消这条"
-      ]
-    }
-  },
-  "referenceConformanceDebt": [],
   "frameworks": [
     {
       "id": "whisper-cpp",

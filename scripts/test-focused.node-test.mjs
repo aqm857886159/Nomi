@@ -11,11 +11,10 @@ import {
   changedFiles,
   enforceHeadroom,
   readHeadroomCases,
-  isNodeTestFile,
   runFocusedValidation,
   selectFocusedTargets,
 } from './test-focused.mjs'
-import { OTHER_LANES, isDefaultVitestFile } from './lib/testLanes.mjs'
+import { OTHER_LANES } from './lib/testLanes.mjs'
 import { HEADROOM_RATIO, headroomViolations } from './vitest-headroom-reporter.mjs'
 
 const temporaryRoots = []
@@ -27,7 +26,7 @@ function makeProject() {
 }
 
 /** 选测结果的完整形状：只写选中的那几项，其余必须是空的。 */
-const picked = (some) => ({ vitest: [], related: [], node: [], elsewhere: [], unclaimed: [], ...some })
+const picked = (some) => ({ vitest: [], related: [], elsewhere: [], unclaimed: [], ...some })
 
 function write(projectRoot, relative, contents = '') {
   const target = path.join(projectRoot, relative)
@@ -69,18 +68,12 @@ test('未登记的锁格目录和已丢失的测试不能安静跳过', () => {
   assert.throws(() => selectFocusedTargets(['src/devlab/designLab/editing/__snapshots__/a.snap'], project), /找不到样张所属测试/)
 })
 
-test('classifies Vitest and Node test naming without overlap', () => {
-  assert.equal(isDefaultVitestFile('electron/foo.test.ts'), true)
-  assert.equal(isDefaultVitestFile('scripts/check-foo.node-test.mjs'), false)
-  assert.equal(isNodeTestFile('scripts/check-foo.node-test.mjs'), true)
-  assert.equal(isNodeTestFile('electron/foo.test.ts'), false)
-})
-
 test('selects changed tests and sibling tests without scanning the repository', () => {
   const projectRoot = makeProject()
   write(projectRoot, 'src/widget.ts')
   write(projectRoot, 'src/other.ts')
   write(projectRoot, 'src/widget.test.ts')
+  write(projectRoot, 'src/other.structure.test.ts')
   write(projectRoot, 'scripts/check-quality.mjs')
   write(projectRoot, 'scripts/check-quality.node-test.mjs')
 
@@ -89,48 +82,8 @@ test('selects changed tests and sibling tests without scanning the repository', 
     projectRoot,
   )
 
-  assert.deepEqual(targets.vitest, ['src/widget.test.ts'])
+  assert.deepEqual(targets.vitest, ['src/widget.test.ts', 'src/other.structure.test.ts'])
   assert.deepEqual(targets.related, ['src/widget.ts', 'src/other.ts', 'scripts/check-quality.mjs'])
-  assert.deepEqual(targets.node, ['scripts/check-quality.node-test.mjs'])
-})
-
-const shortFilmReports = ['source', 'wire'].map((name) => 'evals/agent-editing/short-film-' + name + '.node-test.mjs')
-
-test('改助手的输入、技能或交接，快检选到当前检出里的短片和照片离线回放', () => {
-  const root = makeProject()
-  for (const report of shortFilmReports) write(root, report)
-  for (const input of [
-    'src/workbench/ai/composer/useComposerAttachments.ts',
-    'src/workbench/ai/systemPrompt/customPromptEdits.ts',
-    'src/workbench/AssistantPane.tsx',
-    'src/workbench/creation/creationAiModes.ts',
-    'src/workbench/creation/systemPromptOverrides.ts',
-    'src/workbench/capability/capabilityApplyHandler.ts',
-    'src/workbench/skillLibrary/useWorkbenchSkills.ts',
-    'src/workbench/api/skillApi.ts',
-    ['skills', 'creation-edit', 'SKILL.md'].join('/'),
-    'scripts/check-default-assistant-completeness.mjs',
-    'evals/agent-editing/short-film-metrics.mjs',
-  ]) {
-    write(root, input)
-    assert.deepEqual(selectFocusedTargets([input], root).node, shortFilmReports, input)
-  }
-  // 同时守住真实文件的改名，避免夹具里有回放、实际仓库选不出来。
-  const real = selectFocusedTargets(['src/workbench/ai/lane/laneClient.ts'])
-  for (const report of shortFilmReports) assert.ok(real.node.includes(report), report)
-})
-
-test('混合改动只加一次离线回放，保留原来的同名和关联测试，纯文档、测试和无关源码不加', () => {
-  const root = makeProject()
-  const file = 'src/workbench/ai/lane/laneClient.ts'
-  const sibling = 'src/workbench/ai/lane/laneClient.test.ts'
-  const other = ['src/widget.ts', ['src', 'workbench', 'ai', 'README.md'].join('/'), sibling, 'evals/agent-editing/paid.mjs']
-  for (const entry of [file, ...other, ...shortFilmReports]) write(root, entry)
-  const targets = selectFocusedTargets([file.replaceAll('/', '\\'), shortFilmReports[0], file], root)
-  assert.deepEqual(targets, picked({ vitest: [sibling], related: [file], node: shortFilmReports }))
-  const commands = buildFocusedCommands(targets).filter(({ command }) => command === process.execPath)
-  assert.deepEqual(commands.map(({ args }) => args), [['--test', ...shortFilmReports]])
-  assert.deepEqual(selectFocusedTargets(other, root).node, [])
 })
 
 test('a sibling test runs directly without hiding downstream consumers from vitest related', () => {
@@ -167,7 +120,7 @@ function runCapturing(projectRoot, files) {
 
 // 用例从 OTHER_LANES 出：以后加一条车道，自动就测到。
 const elsewhereCases = OTHER_LANES.map(({ dir = 'electron', suffix, script }) => ({ file: `${dir}/sample${suffix}`, script }))
-for (const { file, script } of [{ file: 'tests/ux/design-lab/design-lab.visual.spec.mjs', script: 'check:design-lab' }, ...elsewhereCases]) {
+for (const { file, script } of [{ file: 'tests/ux/design-lab/design-lab.visual.spec.mjs', script: 'ci:design-lab' }, ...elsewhereCases]) {
   test(`旧案必红：只改 ${file} → 不交给 vitest，日志点名由 ${script} 跑`, () => {
     const projectRoot = makeProject()
     write(projectRoot, file)
@@ -214,13 +167,13 @@ test('正例：只改一份仓库里没有测试读的文档 → 选出 0 个测
   assert.deepEqual(selectFocusedTargets([unreferencedDoc]), picked({}))
 })
 
-test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 node:test，未被引用的文档 0 个，源码原有选法不变', () => {
+test('git 仓库夹具：非源码改动按字面相对路径命中 vitest，未被引用的文档 0 个，源码原有选法不变', () => {
   const projectRoot = makeProject()
   execFileSync('git', ['init', '--quiet'], { cwd: projectRoot })
   write(projectRoot, 'README.md', '# demo\n')
   write(projectRoot, 'docs/guide/mcp.md', '# guide\n')
   write(projectRoot, 'docs/unreferenced.md', '# untouched\n')
-  write(projectRoot, 'scripts/escaped.node-test.mjs', "const f = '../docs/镜头 [1] (A+B).md'\n")
+  write(projectRoot, 'scripts/escaped.test.mjs', "const f = '../docs/镜头 [1] (A+B).md'\n")
   write(projectRoot, 'src/nearly.test.ts', "const f = 'x/docs/镜头 [1] (A+B).md'\n")
   write(projectRoot, 'electron/docContract.test.ts', "const r = fs.readFileSync(path.join(root, 'README.md'), 'utf8')\n")
   // 专用车道（OTHER_LANES）里的测试即使字面引用 README.md，也不塞进默认 vitest run，只点名由谁跑
@@ -229,7 +182,7 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
   write(projectRoot, 'scripts/packaging/demo.test.cjs', "const r = 'README.md'\n")
   write(projectRoot, 'tests/ux/demo.spec.ts', "const r = 'README.md'\n")
   write(projectRoot, 'tests/ux/design-lab/demo.spec.mjs', "const r = 'README.md'\n")
-  write(projectRoot, 'scripts/guideCheck.node-test.mjs', "const g = fs.readFileSync(new URL('../docs/guide/mcp.md', import.meta.url), 'utf8')\n")
+  write(projectRoot, 'scripts/guideCheck.test.mjs', "const g = fs.readFileSync(new URL('../docs/guide/mcp.md', import.meta.url), 'utf8')\n")
   write(projectRoot, 'src/widget.ts', 'export const x = 1\n')
   write(projectRoot, 'src/widget.test.ts', 'export {}\n')
   write(projectRoot, 'src/other.ts', 'export const y = 2\n')
@@ -242,14 +195,14 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
       { file: 'scripts/packaging/demo.test.cjs', script: 'test:packaging' },
       { file: 'tests/agent-runtime/demo.test.mts', script: 'test:agent-runtime' },
       { file: 'tests/ux/demo.spec.ts', script: 'test:toast-layout' },
-      { file: 'tests/ux/design-lab/demo.spec.mjs', script: 'check:design-lab' },
+      { file: 'tests/ux/design-lab/demo.spec.mjs', script: 'ci:design-lab' },
     ],
   }))
-  assert.deepEqual(selectFocusedTargets(['docs/guide/mcp.md'], projectRoot), picked({ node: ['scripts/guideCheck.node-test.mjs'] }))
+  assert.deepEqual(selectFocusedTargets(['docs/guide/mcp.md'], projectRoot), picked({ vitest: ['scripts/guideCheck.test.mjs'] }))
   assert.deepEqual(selectFocusedTargets(['docs/unreferenced.md'], projectRoot), picked({}))
   const batch = Array.from({ length: 101 }, (_, i) => 'docs/ignored-' + i + '.md')
   batch.push('docs/镜头 [1] (A+B).md')
-  assert.deepEqual(selectFocusedTargets(batch, projectRoot), picked({ node: ['scripts/escaped.node-test.mjs'] }))
+  assert.deepEqual(selectFocusedTargets(batch, projectRoot), picked({ vitest: ['scripts/escaped.test.mjs'] }))
   assert.deepEqual(selectFocusedTargets(['src/widget.ts', 'src/other.ts'], projectRoot), picked({
     vitest: ['src/widget.test.ts'],
     related: ['src/widget.ts', 'src/other.ts'],

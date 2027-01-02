@@ -5,7 +5,7 @@
 // 不按「文件在不在」分叉——以前那样写，构建机上没打包演示时首页会悄悄少一块，谁也不知道（2026-12-21 拍板：缺了必须大声报红）。
 // 两种模式：
 //   默认（check:site 里跑，不打包）：每个 data-live-demo 指向同一个入口，demo= 是 src/siteDemo/demos/ 里登记过的演示 id。拦拼错 id、改了入口没改页面。
-//   --built（build:site 最后一步，Cloudflare 部署与 CI 的无标签浅克隆重建都会跑）：再加上入口文件和它引用的每个脚本 / 样式都在 marketing/ 里。
+//   --built（build:site 最后一步；上线脚本 site:go 在传上去之前也会跑）：再加上入口文件和它引用的每个脚本 / 样式都在 marketing/ 里。
 //     拦「演示没打包 / 打包失败被吞 / 打到别的目录」——部署前就红，不会上线一个空框。
 //
 // 用法：node scripts/check-site-live-demos.mjs [--built] [--root <官网副本目录>]

@@ -5,7 +5,7 @@ import type { VendorPriceRequest } from '../../../../electron/shared/contracts/v
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
-import { isPaintedReference, nodeCost } from './filmCost'
+import { filmCosts, isPaintedReference } from './filmCost'
 import { priceLinesText, type SendCostPrinted } from './sendCostFormat'
 import { useSendCostUnit } from './sendCostUnitStore'
 import { useNodesPricePreview, usePricePreview } from './useNodePricePreview'
@@ -40,12 +40,13 @@ export function useFilmCost(film: readonly FilmShot[], reading: FilmReading): Fi
   return React.useMemo(() => {
     if (!prices || prices.length !== nodes.length || readingPending) return undefined
     const used = new Set(film.filter((shot) => !shot.dropped).flatMap((shot) => [shot.node.id, ...shot.pictures]))
-    const costs = nodes.flatMap((node, index) => used.has(node.id) ? [{ shot: index < film.length, ...nodeCost(node, prices[index]!) }] : [])
+    const counted = nodes.flatMap((node, index) => used.has(node.id) ? [{ node, card: prices[index]!, shot: index < film.length }] : [])
+    const costs = filmCosts(counted).map((cost, index) => ({ ...cost, shot: counted[index]!.shot }))
     const readOne = { vendorKey: perShot.vendorKey ?? '', price: perShot.quote }
     const { lines, total, atLeast } = priceLinesText([
       [...Array.from({ length: reading.shots }, () => readOne), ...(reading.paidTranscript ? [{ vendorKey: '', price: null }] : [])],
-      costs.filter((cost) => !cost.shot).map((cost) => cost.now),
-      costs.filter((cost) => cost.shot).map((cost) => cost.now),
+      costs.filter((cost) => !cost.shot).flatMap((cost) => cost.now),
+      costs.filter((cost) => cost.shot).flatMap((cost) => cost.now),
       costs.flatMap((cost) => cost.earlier),
     ], i18n.language, unit, t)
     return { reading: lines[0]!, references: lines[1]!, shots: lines[2]!, reshoots: lines[3]!, total, atLeast }

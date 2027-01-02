@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { expect } from './_assert.mjs'
+import { expect, allOf } from './_assert.mjs'
 import { ensureAgentPanelOpen, switchGenerationView, switchWorkspace } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
@@ -182,8 +182,7 @@ try {
     if (await process.getAttribute('open') === null) await summary.click()
     // 现役收据没有可展开的内容时直接渲染行，有详情时才用 summary。
     const toolRows = process.locator('[data-v4-block="tool"]:not(details), details[data-v4-block="tool"] > summary')
-    await expect(toolRows).toHaveCount(3)
-    for (const row of await toolRows.all()) await expect(row).toBeVisible()
+    for (const row of await allOf(toolRows, 3)) await expect(row).toBeVisible()
     if (state === 'failed') await expect(process.locator(TOOL_ERROR)).toBeVisible()
     await page.mouse.move(10, 990)
     const styles = await toolRows.evaluateAll((rows) => rows.map((row) => {

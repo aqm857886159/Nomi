@@ -137,16 +137,30 @@ export function retryTransientSync(fn, {
 }
 
 /**
+ * GitHub 超限回 403 / 429，只认响应头说的（别的 4xx 照样立刻交回给调用方）。
+ * 返回要等的毫秒数；不是限流返回 null。
+ */
+export function rateLimitWaitMs(response, now = Date.now()) {
+  if (response.status !== 403 && response.status !== 429) return null
+  const header = (name) => response.headers?.get(name) ?? null
+  const retryAfter = header('retry-after')
+  if (retryAfter !== null) return Number(retryAfter) * 1000 || 60_000
+  if (header('x-ratelimit-remaining') === '0') return Math.max(Number(header('x-ratelimit-reset')) * 1000 - now, 4_000) + 1_000 || 60_000
+  return response.status === 429 ? 60_000 : null
+}
+
+/**
  * 带重试的 fetch：只认 GET / HEAD。网络层抛错和 5xx 重试；2xx / 3xx / 4xx 原样返回给调用方自己判。
  * 5xx 用完次数后抛错（message 含状态码与重试次数）。
  * timeoutMs：每次尝试一个新的超时信号（放进 init 里会被重试复用，第二次一出手就是已中止的）。
+ * waitForRateLimitUntil（毫秒时间戳）：给了才等限流重置；过了这个时刻还取不到就抛「没查成，GitHub 限流」。
  */
-export async function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, ...retryOptions } = {}) {
+export async function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, waitForRateLimitUntil, now = Date.now, ...retryOptions } = {}) {
   const method = String(init.method ?? 'GET').toUpperCase()
   if (method !== 'GET' && method !== 'HEAD') {
     throw new Error(`fetchWithRetry 只给只读请求（GET / HEAD），收到 ${method}：重试可能把写操作做两次`)
   }
-  return retryTransient(async () => {
+  const once = () => retryTransient(async () => {
     const response = await fetchImpl(url, retryOptions.timeoutMs ? { ...init, signal: AbortSignal.timeout(retryOptions.timeoutMs) } : init)
     if (response.status >= 500) {
       const error = new Error(`HTTP ${response.status}: ${url}`)
@@ -155,6 +169,16 @@ export async function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fe
     }
     return response
   }, { retryTimeouts: true, ...retryOptions })
+  const sleep = retryOptions.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+  for (;;) {
+    const response = await once()
+    const wait = waitForRateLimitUntil ? rateLimitWaitMs(response, now()) : null
+    if (wait === null) return response
+    if (now() + wait > waitForRateLimitUntil) {
+      throw new Error(`没查成，GitHub 限流（HTTP ${response.status}，还要等 ${Math.ceil(wait / 60_000)} 分钟，超过本项时限）：${url}`)
+    }
+    await sleep(wait)
+  }
 }
 
 const GH_READ_SUBCOMMANDS = new Set(['pr view', 'pr list', 'pr diff', 'pr checks', 'run view', 'run list', 'run download', 'issue view', 'issue list', 'release view', 'release list', 'api'])
@@ -178,11 +202,12 @@ export function assertGhReadOnly(args) {
 /**
  * 带重试的 `gh` 只读调用（同步）。stdio 默认 [ignore, pipe, pipe]：stderr 必须能被读到，才分得出网络错误和权限错误。
  * bin 只给测试换成假的子进程。
+ * 输出上限由这里给：Node 默认 1 MB，运行记录攒着攒着就超了（ENOBUFS），调用点不用各自记得补。
  */
 export function execGhReadSync(args, { bin = 'gh', ...execOptions } = {}, retryOptions = {}) {
   if (bin === 'gh') assertGhReadOnly(args)
   return retryTransientSync(
-    () => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...execOptions }),
+    () => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, ...execOptions }),
     { retryTimeouts: true, timeoutMs: execOptions.timeout, ...retryOptions },
   )
 }

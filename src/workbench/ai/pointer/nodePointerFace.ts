@@ -19,7 +19,7 @@ import { isLocalProcessingProgressPhase } from '../../generationCanvas/model/loc
 import type { ProductionShotState } from '../../../../electron/shared/productionShotPhase'
 import { hasProductionShotCorner } from '../../generationCanvas/nodes/productionShotCorner'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import { formatSeconds, readDurationSeconds } from '../../generation/list/generationListMediaFacts'
+import { formatSeconds, readDurationSeconds, requestedDurationSeconds } from '../../generation/list/generationListMediaFacts'
 import { ASPECT_RATIO_META_KEYS, readAspectRatioGeometry } from '../../../../electron/shared/aspectRatioValue'
 import { progressViewOf } from '../../generationCanvas/model/progressView'
 import { sentResolutionOfNode } from '../../generationCanvas/nodes/nodeModelRecord'
@@ -175,6 +175,13 @@ export function nodePointerSummaryFacts(node: GenerationCanvasNode | undefined, 
   const durationSec = node && (execution === 'video' || execution === 'audio') ? readDurationSeconds(node) : null
   const resolution = sentResolutionOfNode(node)
   return { model: modelLabel, aspect, duration: durationSec ? formatSeconds(durationSec) : null, resolution, durationSec: durationSec || null }
+}
+
+/** 花钱前那几处读的摘要：几秒是这次要拍的，不是节点上那条旧片的（重拍时两个数常常不一样）。其余同上。 */
+export function requestedSummaryFacts(node: GenerationCanvasNode | undefined, modelLabel: string): ReturnType<typeof nodePointerSummaryFacts> {
+  const facts = nodePointerSummaryFacts(node, modelLabel)
+  const durationSec = node && facts.durationSec ? requestedDurationSeconds(node) : null
+  return { ...facts, duration: durationSec ? formatSeconds(durationSec) : null, durationSec }
 }
 
 export type NodePointerSummaryInput = Readonly<{

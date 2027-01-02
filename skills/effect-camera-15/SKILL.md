@@ -1,6 +1,6 @@
 ---
 name: effect-camera-15
-description: 用明确的画面结构组织视觉重点。 用户要求对角线构图时使用。
+description: "把主体与景物沿对角线排布，给静态构图注入不稳定感与运动张力。 用户要求对角线构图时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 对角线构图
         en: Diagonal dynamic
       summary:
-        zh-CN: 用明确的画面结构组织视觉重点。
-        en: 'Diagonal dynamic: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "把主体与景物沿对角线排布，给静态构图注入不稳定感与运动张力。"
+        en: "Lay the subject along a diagonal, and a still frame gains tension and movement."
       appliesTo:
       - image
       group:

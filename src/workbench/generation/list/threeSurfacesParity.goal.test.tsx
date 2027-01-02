@@ -787,9 +787,9 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       },
     ]
     for (const aspect_ratio of ['21:9', '9:16']) {
-      expect(reconcileModeSwitchParams(sizeControls, { aspect_ratio, size: '999:999' })).toEqual({ aspect_ratio })
+      expect(reconcileModeSwitchParams(sizeControls, { aspect_ratio, size: '999:999' }).params).toEqual({ aspect_ratio })
     }
-    expect(reconcileModeSwitchParams(sizeControls, { size: '999:999' })).toEqual({ size: '1024:1024' })
+    expect(reconcileModeSwitchParams(sizeControls, { size: '999:999' }).params).toEqual({ size: '1024:1024' })
 
     // N2a: one-shot list unmount grace only absorbs the first unmount cleanup; a second dispose cancels
     useGenerationViewStore.setState({ view: 'list', inspectorKey: 'shot-1' })
@@ -799,14 +799,7 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     disposeScoped()
     expect(isCanvasPickModeActive()).toBe(false)
 
-    // N2b: resident caller (e.g. ProjectAgentResidentShell) cancels immediately on first dispose even when launched from list
-    useGenerationViewStore.setState({ view: 'list', inspectorKey: 'shot-1' })
-    const disposeResident = enterCanvasPickMode({ resident: true, eligible: () => true, onPick: () => {} })
-    expect(useGenerationViewStore.getState().view).toBe('canvas')
-    disposeResident()
-    expect(isCanvasPickModeActive()).toBe(false)
-
-    // N2c: manually navigating back to list or leaving generation workspace cancels active pick without trapping view
+    // N2b: manually navigating back to list or leaving generation workspace cancels active pick without trapping view
     let externalCancels = 0
     useGenerationViewStore.setState({ view: 'list', inspectorKey: 'shot-1' })
     enterCanvasPickMode({ eligible: () => true, onPick: () => {}, onCancel: () => { externalCancels += 1 } })

@@ -20,9 +20,9 @@ import {
   type SceneGroup,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
-import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
+import type { StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import { deriveStoryboardBatch } from './exec/storyboardRowStatus'
-import { useShotMentionPool, useShotRowMentions, type ShotMentionPool } from './shotRow/useShotMentionSource'
+import { useShotMentionPool } from './shotRow/useShotMentionSource'
 import { StoryboardRowDensityContext, StoryboardRowWidthContext, useStoryboardRowsMetrics } from './shotRow/storyboardRowDensity'
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
@@ -31,6 +31,7 @@ import { framePromptId, keyframePromptId, transitionPromptId } from './shotRow/s
 import { openingGeneratedFramePlan, shotFrameById, shotFrameTransitionPrompt } from '../../../../electron/shared/storyboard/shotFrames'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { useStoryboardDefaultModel } from './shotRow/useStoryboardDefaultModel'
+import { ShotRowWithMention } from './shotRow/ShotRowWithMention'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
 import { densityBox, frameMediaBox, isPortraitBox, type FrameMediaBox } from './shotRow/shotFrameGeometry'
 import {
@@ -96,38 +97,7 @@ type TableItem =
 const promptEditorOf = (row: HTMLElement): HTMLElement | null =>
   row.querySelector<HTMLElement>('[data-prompt-box] [contenteditable="true"]')
 
-/**
- * 行级 @ mention 适配层（C1）：`useShotMentionSource` 需要 shot 作为参数，所以必须在行级调用。
- * 这一层**只**负责把 hook 的产出补进行 props——其余 props 原样透传（以前逐字段重列一遍，
- * 每加一个行属性就要在三处同步，是典型的"同一份契约抄了两遍"）。
- */
-type ShotRowProps = React.ComponentProps<typeof StoryboardShotRow>
-
-function ShotRowWithMention({
-  rowProps,
-  anchorCards,
-  pool,
-}: {
-  rowProps: ShotRowProps
-  anchorCards: AnchorCardRuntime[]
-  pool: ShotMentionPool
-}): JSX.Element {
-  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
-    useShotRowMentions(rowProps.shot, anchorCards, pool)
-  return (
-    <StoryboardShotRow
-      {...rowProps}
-      mentionSearch={mentionSearch}
-      onMentionSelect={onMentionSelect}
-      referenceByUrl={referenceByUrl}
-      currentRefUrls={currentReferenceUrls}
-      mentionUpload={mentionUpload}
-      frameMentionInput={frameMentionInput}
-    />
-  )
-}
-
-export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
+export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onRevealAnchor, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
@@ -393,7 +363,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     setSelectionAnchor(visiblePositions.indexOf(position))
   }
   const deleteSelected = async (): Promise<void> => {
-    const generated = selectedRows.some((row) => Boolean(row.exec.resultUrl))
+    const generated = selectedRows.some((row) => Boolean(row.exec.displayUrl))
     if (generated && !(await confirmDialog({ title: t('storyboardEditor.rowActions.deleteTitle'), message: t('storyboardEditor.rowActions.deleteMessage'), confirmLabel: t('storyboardEditor.selection.delete'), danger: true }))) return
     onDeleteSelected(selectedRows)
     setSelectedShotIds(new Set())
@@ -543,6 +513,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       promptInvalid: emptyPromptShots.has(shot.index),
       durationWarning: durationWarnings?.get(shotKey),
       exec: runtime?.exec,
+      onRevealAnchor,
       onGenerate: runtime ? () => onGenerateRow(runtime) : undefined,
       onGenerateFrame: runtime && onGenerateFrameRow ? (frameId: string) => onGenerateFrameRow(runtime, frameId) : undefined,
       onRegenerate: runtime ? () => onRegenerateRow(runtime) : undefined,
@@ -588,7 +559,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       onUpdate,
       onRemove: () => {
         const runtimeForRow = rows[pos]
-        if (runtimeForRow?.exec.resultUrl) {
+        if (runtimeForRow?.exec.displayUrl) {
           void confirmDialog({ title: t('storyboardEditor.rowActions.deleteTitle'), message: t('storyboardEditor.rowActions.deleteMessage'), confirmLabel: t('storyboardEditor.row.delete'), danger: true }).then((ok) => { if (ok) onDeleteSelected([runtimeForRow]) })
         } else onDeleteSelected([runtimeForRow])
       },

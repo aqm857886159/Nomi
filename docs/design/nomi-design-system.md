@@ -207,7 +207,7 @@ Script → Generate → Edit → Preview → Export
    - 留下的怎么写：只说一次，写在出事的那一处、那一刻。对每一行都成立的事，只说一次或不说。能用位置、分组、状态、图标或按钮名说清的，不写字。
    - 必须写全的三处：花钱、不可逆、第一次把文件发给第三方，原因和后果都要写全；这三处也只写在发生的那一刻。
    - 控件同理：删掉它用户不会做错的，就删。
-   - 门岗：官网由 `check:site` 的 `check-site-notes` 逐页数「字号比正文小的整句」：只能经 `scripts/marketing/note.mjs` 的 `note()` 写出，每页条数登记在 `scripts/marketing/note-baseline.json`，只减不增，新增一句就要同时删掉一句；版面另有 `check-site-layout`：图文两栏只用 `.pair`，左右内容块竖直中线差 ≤8px。产品数说明类文案，同样按登记的存量只减不增。
+   - 门岗：官网由 `ci:site` 的 `check-site-notes` 逐页数「字号比正文小的整句」：只能经 `scripts/marketing/note.mjs` 的 `note()` 写出，每页条数登记在 `scripts/marketing/note-baseline.json`，只减不增，新增一句就要同时删掉一句；版面另有 `check-site-layout`：图文两栏只用 `.pair`，左右内容块竖直中线差 ≤8px。产品数说明类文案，同样按登记的存量只减不增。
    - 首屏保留：macOS 未签名的首次打开提示。创作者在点下载那一刻最需要它，删了会卡在系统拦截上。价格的「预估」标注与「出处 + 核对日期」也保留，日期每页只写一次。
    官方文档写明、且没有别处能完成的模型能力，不适用这条删除：删掉它创作者就用不了该能力。它仍按频次进 L1–L4，不因为「对齐已有型号的参数面」进 L0（R5.1）。
    落到清单上：旧功能普查里留下来的每一项写一句「删掉它创作者会做错什么」（`functionCensus` 的 `ifRemoved`，格式见 `docs/engineering/design-pipeline.md`）。
@@ -889,8 +889,8 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | 什么时候 | 接在哪 | 拦什么 |
 |---|---|---|
 | 画图时 | `check:board-parity`（R18，2026-12-27 起的板） | 样张清单没写 `brand: { shows, place 或 why }` → 红。报错里直接印上面三问 |
-| 写码时 | 类型：纸人组件只收 `place`，大小由登记表给，不收 `size`（#125 第二步落地） | 没登记的地方编译不过。图片素材只许 `identity.tsx` 引，别处引 → `check:concept-owners` 红 |
-| 上官网时 | `check:site`（用现成的 `listSitePages` 数页面族） | 新页面族没登记 → 红；页面上有纸人而登记写 `none`，或反过来 → 红；有纸人没有 Nomi 名字 → 红 |
+| 写码时 | 类型：纸人组件只收 `place`，大小由登记表给，不收 `size`（#125 第二步落地） | 没登记的地方编译不过 |
+| 上官网时 | `ci:site`（用现成的 `listSitePages` 数页面族） | 新页面族没登记 → 红；页面上有纸人而登记写 `none`，或反过来 → 红；有纸人没有 Nomi 名字 → 红 |
 
 #### 依据
 
@@ -1066,7 +1066,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 |---|---|
 | 悬停 / 键盘聚焦 | 指向元素这一头：`card` 画面框外一圈 1.5px 深色细线（`--nomi-ink`）+ `--nomi-shadow-md`，列表行 / `chip` 淡底（`bg-nomi-ink-05`）；画布那一头：节点外壳同样 1.5px 深色细线 + `--nomi-shadow-lg`（`externalHighlightShellClass('hover')`）。一律中性，不用蓝（§8「描边颜色」）|
 | 谁在亮 | 悬停是**一摞认领**（每个指向元素最多一条，亮最后到的那一条指着的节点）：同一节点被几个指向元素指着，谁先走谁后走都不清掉别人还亮着的；已删除 / 占位不点亮画布 |
-| 点击 | `revealNodeFromChat`：切到生成页 / 画布视图 → 窄窗口先收对话 → 派现役对焦事件（`viewNodeInCanvas`，缩放封顶 100%、扣掉浮层、目标闪 1.4 秒：外壳 1.5px 细线 + 9px ink 12% 淡光晕）。指向元素自己不动视口（`pointerDoors.test.ts` 守）|
+| 点击 | `revealNodeFromChat`：切到生成页 / 画布视图 → 窄窗口先收对话 → 派现役对焦事件（`viewNodeInCanvas`，缩放封顶 100%、扣掉浮层、目标闪 1.4 秒：外壳 1.5px 细线 + 9px ink 12% 淡光晕）。只是去看一眼的不选中、不弹生成框，也不给它留位置，卡最多占画布七成宽，两边看得见邻镜；去动手的（「去改镜 3」、报价里还没交的那几行）才选中。指向元素自己不动视口（`pointerDoors.test.ts` 守）|
 | 已定位 | 点过的那一项左上小标「已定位」（`IconFocus2` 11px / stroke 1.8，压过制作小标）；回到对话后仍标着；全局只有一项 |
 
 **窄窗口「回到对话」**（`NodePointerReturnToChat`）：浮着的对话把画布盖住大半（或停靠但窗口太窄）时，点指向元素 → 对话**先**收起（入口在顶栏）露出目标、**再**对焦；画布底部出现一颗深色胶囊 `h-9 rounded-full bg-nomi-ink text-nomi-paper shadow-nomi-lg`（`text-body-sm`、`IconMessage` 16px / stroke 1.8）；P2 形态在最前面带那一镜的圆缩略图和标签（「镜 02 · 回到对话」）。点它或按 Esc：对话回到收起前的形态，焦点落回被点的那一项（它仍标着「已定位」）。可见文字 §1.8 规则 3：中文「回到对话」（4 字）、英文「Back」（≤2 词）；读屏名 / 悬停名写全（英文「Back to chat」）。

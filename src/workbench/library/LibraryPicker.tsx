@@ -4,6 +4,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '../../design'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
 import { LibraryGroup } from './LibraryGroup'
 import { groupLibraryItems, type LibraryCategory } from './libraryGroups'
+import { isImeComposing } from '../../design/textEntry'
 
 export type LibraryPickerRow = Readonly<{
   group?: LibraryCategory
@@ -109,7 +110,7 @@ export function LibraryPicker({
   }, [effectiveActiveId])
 
   const handleNavigationKey = React.useCallback((event: LibraryPickerKeyEvent): boolean => {
-    if (event.nativeEvent?.isComposing) return false
+    if (isImeComposing(event)) return false
     if (event.key === 'Escape') {
       if (!onClose) return false
       event.preventDefault()

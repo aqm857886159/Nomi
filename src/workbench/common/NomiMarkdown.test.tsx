@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import React from 'react'
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -167,5 +168,43 @@ describe('NomiMarkdown', () => {
     expect(markup).toContain('[&amp;_[data-streamdown=code-block]]:border-nomi-line-soft')
     expect(markup).toContain('[&amp;_[data-streamdown=code-block]]:rounded-nomi')
     expect(markup).toContain('[&amp;_[data-streamdown=code-block-actions]]:border-0')
+  })
+})
+
+describe('renderLink', () => {
+  const draw = (href: string, words: string): React.JSX.Element | null => (href.startsWith('nomi:') ? <b data-own={href}>{words}</b> : null)
+  const render = (source: string, renderLink?: typeof draw): Document =>
+    parseHtml(renderToStaticMarkup(<NomiMarkdown compact profile="agent-v4" renderLink={renderLink}>{source}</NomiMarkdown>))
+
+  it('hands a nomi: link to the caller with its address and words intact, and leaves web links alone', () => {
+    const doc = render('看 [镜 **03**](nomi:canvas/n3?v=v1&box=0.5,0.5,0.1,0.1) 和 [官网](https://example.com/)', draw)
+    const own = doc.querySelector('[data-own]')
+    expect(own?.getAttribute('data-own')).toBe('nomi:canvas/n3?v=v1&box=0.5,0.5,0.1,0.1')
+    expect(own?.textContent).toBe('镜 03')
+    expect(doc.querySelector('a')?.getAttribute('href')).toBe('https://example.com/')
+  })
+
+  it('without a caller a nomi: link is just its words, and script links are still scrubbed', () => {
+    expect(render('看 [镜 03](nomi:canvas/n3)').querySelector('a')).toBeNull()
+    const doc = render('[x](javascript:alert(1))', draw)
+    expect(doc.body.innerHTML).not.toContain('javascript:')
+  })
+
+  it('while it is still being written: the address never shows, and a finished tag stays the same element', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const line = '- [镜 03](nomi:canvas/n3?v=v1&box=0.5,0.5,0.1,0.1&n=1) 是陶杯，[镜 04](nomi:canvas/n4) 不是'
+    let first: Element | null = null
+    for (let end = 1; end <= line.length; end += 1) {
+      await act(async () => root.render(<NomiMarkdown compact status="streaming" profile="agent-answer" renderLink={draw}>{line.slice(0, end)}</NomiMarkdown>))
+      expect(host.textContent, line.slice(0, end)).not.toMatch(/nomi:|box=|\]\(/)
+      const tag = host.querySelector('[data-own="nomi:canvas/n3?v=v1&box=0.5,0.5,0.1,0.1&n=1"]')
+      if (first) expect(tag, line.slice(0, end)).toBe(first)
+      first ??= tag
+    }
+    expect(host.querySelectorAll('[data-own]')).toHaveLength(2)
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
   })
 })

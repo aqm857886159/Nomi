@@ -1,5 +1,5 @@
-#!/usr/bin/env node
-// 全功能走查目录（= 功能状态表）的自检门岗。目录是**活的**：它指向的代码、剧本、文案、事件只要有一样漂了，这里就红。
+// 全功能走查目录（= 功能状态表）的自检。目录是**活的**：它指向的代码、剧本、文案、事件只要有一样漂了，这里就红。
+// 两处用它：自测拿真目录跑一遍（整套 node 测试，每份请求都跑）；整趟走查开跑前跑一遍，坏了不开跑（run.mjs）。
 //
 // 查什么（tests/ux/full-walk/catalog.mjs 的文件头写了为什么）：
 //   1. owner 写成「文件#符号」，文件在、符号真的在那个文件里声明；
@@ -14,9 +14,11 @@
 //      （不登记，跑到那一步 violate 才抛错——那太晚，在这里就红）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import * as catalog from '../tests/ux/full-walk/catalog.mjs'
 import { loadDictionaries, UI_LOCALES } from '../tests/ux/full-walk/invariants.mjs'
 import { rootOfRule } from '../tests/ux/full-walk/rules.mjs'
+import { USER_REPORTED_ISSUES } from '../tests/ux/full-walk/userReports.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATE_KINDS = new Set(['user', 'system', 'terminal'])
@@ -216,18 +218,10 @@ function fullWalkSources(root = repoRoot) {
   return files.map((file) => ({ file: path.relative(root, file).split(path.sep).join('/'), text: fs.readFileSync(file, 'utf8') }))
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const catalog = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/full-walk/catalog.mjs')).href)
-  const { USER_REPORTED_ISSUES } = await import(pathToFileURL(path.join(repoRoot, 'tests/ux/full-walk/userReports.mjs')).href)
-  const problems = [
+/** 真目录现在有哪几处不成立（空 = 成立）。 */
+export function fullWalkProblems() {
+  return [
     ...checkFullWalkCatalog({ journeys: catalog.FULL_WALK_JOURNEYS, playbooks: catalog.FULL_WALK_PLAYBOOKS, inventory: catalog.FULL_WALK_INVENTORY, clickTargets: catalog.CLICK_TARGETS, clickContract: catalog.CLICK_TARGET_CONTRACT }),
     ...checkRuleRegistry({ issues: USER_REPORTED_ISSUES, sources: fullWalkSources() }),
   ]
-  if (problems.length) {
-    console.error(`✖ 全功能走查目录不成立（${problems.length} 处）：\n  ${problems.join('\n  ')}`)
-    process.exit(1)
-  }
-  const states = catalog.FULL_WALK_JOURNEYS.reduce((sum, journey) => sum + journey.states.length, 0)
-  const gaps = catalog.FULL_WALK_JOURNEYS.flatMap((journey) => journey.states.filter((state) => state.deadline?.gap)).length
-  console.log(`✓ 全功能走查目录：${catalog.FULL_WALK_JOURNEYS.length} 条旅程 · ${states} 个状态（${gaps} 个非终态没有登记时限，已明写 gap）· ${catalog.FULL_WALK_PLAYBOOKS.length} 条剧本 · 清单 ${catalog.FULL_WALK_INVENTORY.length} 条 · ⑫ 可点目标 ${catalog.CLICK_TARGETS.length} 个`)
 }

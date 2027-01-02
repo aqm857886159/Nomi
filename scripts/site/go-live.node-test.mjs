@@ -29,6 +29,7 @@ node() {
   case "$1" in
     */build-marketing-site.mjs) [ "$CASE" != clean ] ;;
     */check-site-live-demos.mjs) log "$2" ;;
+    */no-pending.mjs) "$NODE_BIN" "$@" ;;
     */settled.mjs) read -r page && [ "$CASE" != pending ] ;;
     */click-site.mjs)
       [ "$NODE_USE_ENV_PROXY" = 1 ] || return 1 # 不读代理设置，有的电脑连不上预览地址
@@ -50,10 +51,6 @@ npx() {
       if [ "$3" != --json ]; then echo "Message: $AFTER"; return 0; fi
       read -r id version < "$HOME/state"
       printf '{"id":"%s","versions":[{"version_id":"%s","percentage":%s}]}\\n' "$id" "$version" "$PERCENT" ;;
-    "versions view")
-      binding=''
-      if [ "$CASE" = counter ]; then binding='{"name":"DOWNLOAD_COUNTER","type":"durable_object_namespace"}'; fi
-      printf '{"id":"%s","resources":{"bindings":[%s]}}\\n' "$3" "$binding" ;;
     "versions upload")
       log upload
       printf '{"type":"version-upload","version":1,"worker_name":"nomi","version_id":"%s","preview_url":"%s"}\\n' "$AFTER" "$URL" > "$WRANGLER_OUTPUT_FILE_PATH" ;;
@@ -89,15 +86,16 @@ function run(scenario, ...args) {
     fs.mkdirSync(target, { recursive: true })
     fs.mkdirSync(path.join(root, 'bin'))
     fs.copyFileSync(new URL('./go-live.sh', import.meta.url), path.join(target, 'go-live.sh'))
+    fs.copyFileSync(new URL('./no-pending.mjs', import.meta.url), path.join(target, 'no-pending.mjs'))
     fs.copyFileSync(new URL('../../wrangler.json', import.meta.url), path.join(root, 'wrangler.json'))
     fs.mkdirSync(path.join(root, 'marketing'))
-    fs.writeFileSync(path.join(root, 'marketing/index.html'), 'demo')
+    fs.writeFileSync(path.join(root, 'marketing/index.html'), scenario === 'unshot' ? '<figure class="launch-film" data-launch-pending="still"></figure>' : 'demo')
     fs.writeFileSync(path.join(root, 'state'), 'initial ' + before + '\n')
     fs.writeFileSync(path.join(root, 'steps'), '')
     fs.writeFileSync(path.join(root, 'crons'), oldCrons)
     const result = spawnSync('bash', ['-c', fake + '\nsource "$0"', 'scripts/site/go-live.sh', ...args], {
       cwd: root, encoding: 'utf8',
-      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, CASE: scenario,
+      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, CASE: scenario, NODE_BIN: process.execPath,
         AFTER: after, CRONS: oldCrons, PERCENT: scenario === 'partial' ? '50' : '100',
         URL: scenario === 'wrong' ? preview.replace('22222222', '11111111') : preview },
     })
@@ -110,7 +108,7 @@ function run(scenario, ...args) {
 
 // 发布前线上的定时故意和新的不一样，这样「没动过」和「退回去了」都看得出来。
 const newCrons = '["*/5 * * * *"]'
-const trial = ['check:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
+const trial = ['ci:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
 const published = [...trial, 'deploy ' + after + '@100%', 'live']
 test('干净工作区先生成再核，试发只走预览，同版正式核对后才通知', () => {
   const dry = run('clean', '--', '只试')
@@ -122,6 +120,12 @@ test('干净工作区先生成再核，试发只走预览，同版正式核对�
   assert.deepEqual(live.steps, [...published, 'crons ' + newCrons, 'notify'])
   assert.equal(live.crons, newCrons)
   assert.doesNotMatch(live.output, /不在主线/)
+})
+test('页面里还有待拍的静帧或占位框：查站过了也不传、不换', () => {
+  const result = run('unshot')
+  assert.equal(result.status, 1, result.output)
+  assert.match(result.output, /待拍的静帧或占位框/)
+  assert.deepEqual(result.steps, ['ci:site', 'build:site-demo', '--built'])
 })
 test('不在主线上只提醒一句，不拦', () => {
   const result = run('off-main')
@@ -137,7 +141,7 @@ test('定时没设成要报出来，恢复成发布前的样子，不说上线�
 })
 test('错参数、流量不明、预览版本错配或点不通均不能切换', () => {
   for (const [scenario, args, expected] of [
-    ['ok', ['--dry-run'], []], ['partial', [], trial.slice(0, 3)], ['counter', [], trial.slice(0, 3)],
+    ['ok', ['--dry-run'], []], ['partial', [], trial.slice(0, 3)],
     ['unreadable-crons', [], trial.slice(0, 3)],
     ['wrong', [], trial.slice(0, 4)], ['broken-preview', [], trial],
   ]) {

@@ -1,4 +1,4 @@
-// 空对话里的每一句都是点完就进输入框的话。最怕的是它变成一排好看的假按钮：字写得漂亮，发出去模型手里没有那个工具。
+// 开场那三句点完进输入框，下一步卡上的话点了就发给模型。最怕的是它变成一排好看的假按钮：字写得漂亮，发出去模型手里没有那个工具。
 // 前半对着真的能力表和模型工具面查，不复述清单；后半证明「拍到哪了」和画布、时间轴说的是同一件事。
 import { describe, expect, it } from 'vitest'
 import { modelFacingToolSpecs } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
@@ -7,7 +7,7 @@ import { createEmptyStoryboardPlan, type StoryboardPlan } from '../../generation
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { StoryboardDesign } from '../../workbenchTypes'
-import { filmLineParts, FIRST_FILMS, NEXT_STEPS, nextSteps, projectGlance, type ShotCell } from './agentPanelV4EmptyState'
+import { filmLineParts, FIRST_FILMS, NEXT_STEPS, nextStep, projectGlance, type ShotCell } from './agentPanelV4EmptyState'
 
 const LOCALES = [zhAgentPanelV4, enAgentPanelV4] as unknown as readonly Record<string, string | undefined>[]
 const text = (locale: Record<string, string | undefined>, key: unknown): string => {
@@ -36,14 +36,18 @@ describe('空对话里能点的每一句', () => {
 })
 
 const cell = (done: boolean, placed = false): ShotCell => ({ image: null, done, placed })
-describe('接着能做哪几步', () => {
-  it('还差的先配好；两镜以上才谈接不接得上；全剪上了就看节奏，都拍完了才导出', () => {
-    expect(nextSteps([])).toEqual([])
-    expect(nextSteps([cell(true)])).toEqual([])
-    expect(nextSteps([cell(false), cell(false)])).toEqual(['finish'])
-    expect(nextSteps([cell(true, true), cell(true), cell(false)])).toEqual(['finish', 'flow', 'cut'])
-    expect(nextSteps([cell(true, true), cell(true, true), cell(false)])).toEqual(['finish', 'flow', 'pace'])
-    expect(nextSteps([cell(true, true), cell(true, true)])).toEqual(['flow', 'pace', 'export'])
+describe('现在该做哪一步', () => {
+  const none = { images: 0, script: false }
+  it('还没有镜头：写了稿就拆，只放了图就写稿，什么都没放不出卡', () => {
+    expect(nextStep([], none)).toBeNull()
+    expect(nextStep([], { images: 3, script: false })).toBe('write')
+    expect(nextStep([], { images: 3, script: true })).toBe('split')
+  })
+
+  it('差的先配好；拍完没排全就剪成一条；全排上了才是看片', () => {
+    expect(nextStep([cell(true), cell(false)], none)).toBe('finish')
+    expect(nextStep([cell(true, true), cell(true)], none)).toBe('cut')
+    expect(nextStep([cell(true, true), cell(true, true)], none)).toBe('watch')
   })
 })
 
@@ -58,6 +62,17 @@ describe('这个项目拍到哪了', () => {
   })
   const planOf = (title: string, shotIds: readonly string[]): StoryboardPlan => ({
     title, anchors: [], shots: shotIds.map((shotId, position) => ({ shotId, index: position + 1, durationSec: 5, anchorIds: [], prompt: shotId })),
+  })
+
+  it('只统计写过提示词或已有结果的图片，不把空白卡算成镜头', () => {
+    const nodes = Array.from({ length: 14 }, (_, i) => video(String(i), i + 1, { kind: 'image', title: '图片' }))
+    const shots = () => projectGlance({ nodes, edges: [] }, {}, null, empty).shots
+    expect(shots()).toEqual([])
+    expect(projectGlance({ nodes: [...nodes, video('v', 15, { title: '视频' })], edges: [] }, {}, null, empty).shots).toEqual([])
+    nodes[0] = { ...nodes[0]!, prompt: '夜雨' }
+    expect(shots()).toHaveLength(1)
+    nodes[1] = { ...nodes[1]!, result: { id: 'still', type: 'image', url: 'nomi-local://a.png', createdAt: 1 } }
+    expect(shots()).toHaveLength(2)
   })
 
   it('按镜号排；只有首帧图的还不算拍好；段数只数画面', () => {

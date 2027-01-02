@@ -20,21 +20,20 @@
 // 用法：node scripts/check-site-pricing.mjs [--root <官网副本目录>]
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
+import { listIndexableHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
 import {
-  CALCULATOR_ALLOWED_AMOUNTS,
-  CALCULATOR_CHECKED,
-  CALCULATOR_ESTIMATE_NOTES,
   buildMetasoPageAllowedAmounts,
   getMetasoPricing,
   METASO_TABLE_PRICE_NOTES,
   MODEL_PAGE_ALLOWED_AMOUNTS,
+  GUIDE_RATES,
+  MODEL_PRICE_CHECKED,
   MODEL_PRICE_ESTIMATE_PATTERN,
+  MODEL_PRICING_BY_SLUG,
   MODEL_TABLE_PRICE_NOTES,
   PRICE_AMOUNTS,
   PRICE_CHECKED,
   PRICE_ESTIMATE_LABELS,
-  PRICE_EXAMPLES,
 } from './marketing/prices.mjs'
 
 export const PRICE_RULES = [
@@ -58,12 +57,8 @@ export function findPriceMentions(text) {
 
 const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\S]*?<\/pre>/gi
 // 价格块是 prices.mjs 的固定结构：外层 div[data-price-table] > div.price-scroll（里面只有 table）+ 一条 note()（出处与日期）。
-// 计算器块同样由 prices.mjs 产出：section[data-price-calculator]（不含嵌套 section，且包含 data-calc-total 与 data-calc-lines）。
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
 const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
-const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-calc-total\b(?:(?!<section\b)[\s\S])*?\bdata-calc-lines\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
-const SNAPSHOT_BREAKDOWN_BLOCK = /<section\b[^>]*\bdata-price-snapshot-breakdown\b[^>]*>(?:(?!<section\b)[\s\S])*?<table\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
-const EXAMPLE_BLOCK = /<section\b[^>]*\bdata-price-examples\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const MODEL_TABLE_PRICE_BLOCK = /<article\b[^>]*\bdata-model-price-table\b[^>]*>(?:(?!<article\b)[\s\S])*?\bdata-price-grid\b(?:(?!<article\b)[\s\S])*?class="note"(?:(?!<article\b)[\s\S])*?<\/article>/gi
@@ -73,22 +68,58 @@ const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
 const SINGLE_DECIMAL_AMOUNT = /^[$¥￥€£]\d+\.\d$/
 const AT_LEAST_TWO_DECIMALS_AMOUNT = /^[$¥￥€£]\d+\.\d{2,}$/
 
-/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表、合格计算器块与合格模型页价格块）+ 标题 + meta 描述。 */
-export function pageText(html) {
+// 新上架页：首屏与常见问题两节带 data-price-launch。日期跟价目表里这个模型自己的取价日，金额只认它自己的每秒单价（不替人加成一条的总价）。
+const LAUNCH_PRICE_BLOCK = /<section\b[^>]*\bdata-price-launch\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
+
+// 跨型号比较只放行一格金额。型号、档位、日期和官网展示金额逐格核对，周围文字仍走普通检查。
+const GUIDE_RATE = /<span data-guide-rate="([a-z0-9-]+)" data-rate-row="([a-z0-9-]+)" data-checked="([\d-]+)">([^<]+)<\/span>/g
+
+function launchAmounts(slug, pricingMap) {
+  const rates = (pricingMap[slug]?.rows ?? []).map((row) => Number(String(row.apimart).slice(1))).filter((rate) => rate > 0)
+  return new Set(rates.map((rate) => `$${rate.toFixed(2)}`))
+}
+
+export function launchBlockProblems(html, pricingMap = MODEL_PRICING_BY_SLUG) {
+  const problems = []
+  for (const [, slug, id, checked, value] of html.matchAll(GUIDE_RATE)) {
+    const row = GUIDE_RATES.find((r) => r.slug === slug && r.id === id && r.unit === 'second')
+    if (!row || value !== row.apimart) problems.push(`${slug} / ${id} 的单价 ${value} 不符合官网价目表`)
+    if (!row || checked !== PRICE_CHECKED || !visibleText(html).includes(checked)) problems.push(`${slug} / ${id} 的取价日期缺失或不一致`)
+  }
+  for (const [block] of html.matchAll(LAUNCH_PRICE_BLOCK)) {
+    const slug = block.match(/\bdata-price-model="([^"]+)"/)?.[1]
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    const expected = pricingMap[slug]?.checkedAt
+    if (!expected || checked !== expected) problems.push(`新上架页价格核对日期是 ${checked ?? '（没写）'}，应为 ${expected ?? `价目表里 ${slug} 的取价日`}`)
+    const text = visibleText(block)
+    if (expected && !text.includes(expected)) problems.push(`新上架页价格旁没写取价日 ${expected}`)
+    const allowed = launchAmounts(slug, pricingMap)
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      if (!allowed.has(amount.replace(/\s/g, ''))) problems.push(`新上架页金额 ${amount} 不是价目表里 ${slug} 的每秒单价`)
+    }
+  }
+  return problems
+}
+
+/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表与合格模型页价格块）+ 标题 + meta 描述。 */
+export function pageText(html, pricingMap = MODEL_PRICING_BY_SLUG) {
+  // 新上架页的标题和描述直接答价钱：只放行这一页自己那个模型的价。
+  const launchSlug = html.match(/<section\b[^>]*\bdata-price-launch\b[^>]*\bdata-price-model="([^"]+)"/)?.[1]
+  const own = launchSlug ? launchAmounts(launchSlug, pricingMap) : new Set()
+  const head = (text) => String(text).replace(AMOUNT, (amount) => (own.has(amount.replace(/\s/g, '')) ? ' ' : amount))
   return [
     visibleText(
       html
         .replace(PROMPT_PAYLOAD, ' ')
         .replace(PRICE_BLOCK, ' ')
-        .replace(CALCULATOR_BLOCK, ' ')
-        .replace(SNAPSHOT_BREAKDOWN_BLOCK, ' ')
-        .replace(EXAMPLE_BLOCK, ' ')
         .replace(MODEL_HERO_PRICE_BLOCK, ' ')
         .replace(MODEL_SCORES_PRICE_BLOCK, ' ')
-        .replace(MODEL_TABLE_PRICE_BLOCK, ' '),
+        .replace(MODEL_TABLE_PRICE_BLOCK, ' ')
+        .replace(LAUNCH_PRICE_BLOCK, ' ')
+        .replace(GUIDE_RATE, ' '),
     ),
-    titleOf(html) ?? '',
-    metaContent(html, 'name', 'description') ?? '',
+    head(titleOf(html) ?? ''),
+    head(metaContent(html, 'name', 'description') ?? ''),
   ].join('\n')
 }
 
@@ -109,7 +140,7 @@ function checkAmountDecimals(rawAmount, label, problems, { allowIntegerAxisTicks
 function checkModelBlocks(html, regex, label, requiredNotes, problems, { allowIntegerAxisTicks = false } = {}) {
   for (const [block] of html.matchAll(regex)) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
-    if (checked !== PRICE_CHECKED) problems.push(`${label}核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
+    if (checked !== MODEL_PRICE_CHECKED) problems.push(`${label}核对日期是 ${checked ?? '（没写）'}，应为 ${MODEL_PRICE_CHECKED}`)
     const text = visibleText(block)
     if (requiredNotes === MODEL_PRICE_ESTIMATE_PATTERN ? !requiredNotes.test(text) : !Object.values(requiredNotes).some((note) => text.includes(note))) {
       problems.push(`${label}缺「预估」标注${requiredNotes === MODEL_PRICE_ESTIMATE_PATTERN ? '' : '（或核对日期）'}`)
@@ -123,9 +154,9 @@ function checkModelBlocks(html, regex, label, requiredNotes, problems, { allowIn
   }
 }
 
-/** 页面上每个价格块 / 计算器块 / 模型页价格块的问题（空数组 = 合格）：核对日期、预估说明句、至少两位小数、表外金额。 */
+/** 页面上每个价格块 / 模型页价格块的问题（空数组 = 合格）：核对日期、预估说明句、至少两位小数、表外金额。 */
 export function priceBlockProblems(html) {
-  const problems = []
+  const problems = launchBlockProblems(html)
   for (const [block] of html.matchAll(PRICE_BLOCK)) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
     if (checked !== PRICE_CHECKED) problems.push(`核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
@@ -137,25 +168,6 @@ export function priceBlockProblems(html) {
     for (const [amount] of text.matchAll(AMOUNT)) {
       checkAmountDecimals(amount, '', problems)
       if (!PRICE_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`金额 ${amount} 不在 prices.mjs 的 PRICE_ROWS 里`)
-    }
-  }
-  for (const [block] of [...html.matchAll(CALCULATOR_BLOCK), ...html.matchAll(SNAPSHOT_BREAKDOWN_BLOCK)]) {
-    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
-    if (checked !== CALCULATOR_CHECKED) problems.push(`计算器核对日期是 ${checked ?? '（没写）'}，应为 ${CALCULATOR_CHECKED}`)
-    const text = visibleText(block)
-    if (!Object.values(CALCULATOR_ESTIMATE_NOTES).some((note) => text.includes(note))) problems.push('计算器缺「核对日期 + 实际以扣费为准」声明')
-    for (const [amount] of text.matchAll(AMOUNT)) {
-      checkAmountDecimals(amount, '计算器', problems)
-      if (!CALCULATOR_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`计算器金额 ${amount} 不在 priceSnapshot.json 现算集合里`)
-    }
-  }
-  for (const [block] of html.matchAll(EXAMPLE_BLOCK)) {
-    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
-    if (checked !== PRICE_CHECKED) problems.push(`片型预估核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
-    const text = visibleText(block)
-    if (!/预估|Estimate|概算/.test(text)) problems.push('片型预估缺「预估」标注')
-    for (const [amount] of text.matchAll(AMOUNT)) {
-      if (!PRICE_EXAMPLES.some((item) => item.total === amount.replace(/\s/g, ''))) problems.push(`片型预估金额 ${amount} 不是 prices.mjs 现算的`)
     }
   }
   checkModelBlocks(html, MODEL_HERO_PRICE_BLOCK, '模型首屏价格块', MODEL_PRICE_ESTIMATE_PATTERN, problems)
@@ -194,7 +206,7 @@ export function priceBlockProblems(html) {
 }
 
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
-  const pages = listHtmlFiles(root)
+  const pages = listIndexableHtmlFiles(root)
   const offenders = []
   const badBlocks = []
   let blocks = 0
@@ -202,9 +214,6 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
     const html = readRelative(root, file)
     blocks +=
       [...html.matchAll(PRICE_BLOCK)].length +
-      [...html.matchAll(CALCULATOR_BLOCK)].length +
-      [...html.matchAll(SNAPSHOT_BREAKDOWN_BLOCK)].length +
-      [...html.matchAll(EXAMPLE_BLOCK)].length +
       [...html.matchAll(MODEL_HERO_PRICE_BLOCK)].length +
       [...html.matchAll(MODEL_SCORES_PRICE_BLOCK)].length +
       [...html.matchAll(MODEL_TABLE_PRICE_BLOCK)].length

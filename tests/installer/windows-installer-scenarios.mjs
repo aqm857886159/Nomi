@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Windows 安装器真装真升真卸：设计卡 ★9 的场景 A1–A17 与注册的全部变异包
+// Windows 安装器真装真升真卸：设计卡 ★9 的场景 A1–A19 与注册的全部变异包
 // （docs/plan/2026-10-29-installer-keep-user-files.md）。只在 Windows 上跑，由 .github/workflows/win-installer.yml 调用；
 // 场景登记在 tests/installer/scenarios.mjs，普查在 tests/installer/installerScenarios.test.mjs。
 //
@@ -157,7 +157,7 @@ New-ItemProperty -LiteralPath $key -Name ${psq(name)} -Value ${psq(value)} -Prop
 function processesUnder(dir) {
   const json = powershell(`
 $dir = ${psq(dir)}
-$found = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{ pid = $_.ProcessId; path = $_.ExecutablePath } })
+$found = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{ pid = $_.ProcessId; path = $_.ExecutablePath; main = $_.CommandLine -notlike '*--type=*' } })
 ConvertTo-Json -InputObject $found -Compress
 `)
   return JSON.parse(json || '[]')
@@ -237,8 +237,21 @@ if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force
   if (!state.profileExisted) forgetApp(state)
 }
 
-/** 开着对话框记录器做一件事；返回那件事的结果和这期间弹过的框。watcherArgs 见 dialog-watcher.ps1。 */
-async function watchDialogs(state, watcherArgs, work) {
+/** 软件到现在真正开起来过的那几次，按先后给出版本号；开起来又因为已经开着一份而退掉的不算。 */
+export function appStarts(logs) {
+  const starts = []
+  for (const name of fs.existsSync(logs) ? fs.readdirSync(logs).filter((file) => /^nomi-\d{4}-\d{2}-\d{2}\.log$/.test(file)).sort() : []) {
+    for (const line of fs.readFileSync(path.join(logs, name), 'utf8').split('\n')) {
+      const version = / session-start .*?version=(\S+)/.exec(line)?.[1]
+      if (version) starts.push(version)
+      else if (line.includes(' single-instance-exit')) starts.pop()
+    }
+  }
+  return starts
+}
+
+/** 开着对话框记录器做一件事；返回那件事的结果和这期间弹过的框。 */
+async function watchDialogs(state, work) {
   state.runCounter += 1
   const tag = `${String(state.runCounter).padStart(3, '0')}`
   const dialogDir = path.join(state.work, 'dialogs')
@@ -246,7 +259,7 @@ async function watchDialogs(state, watcherArgs, work) {
   const outFile = path.join(dialogDir, `${tag}.jsonl`)
   const readyFile = path.join(dialogDir, `${tag}.ready`)
   const stopFile = path.join(dialogDir, `${tag}.stop`)
-  const watcherProcess = spawnPowerShell(['-File', WATCHER, '-OutFile', outFile, '-ReadyFile', readyFile, '-StopFile', stopFile, ...watcherArgs])
+  const watcherProcess = spawnPowerShell(['-File', WATCHER, '-OutFile', outFile, '-ReadyFile', readyFile, '-StopFile', stopFile])
   const watcher = watcherProcess.child
   const watcherExit = exitOf(watcher, INSTALLER_TIMEOUT_MS + 5 * 60_000)
   for (let i = 0; i < 600 && !fs.existsSync(readyFile) && !watcherProcess.result.closed; i += 1) await sleep(100)
@@ -278,7 +291,7 @@ async function watchDialogs(state, watcherArgs, work) {
 async function runInstaller(state, exe, args, label, onSpawn) {
   if (/\s/.test(exe)) throw new Error(`installer path must not contain spaces (the NSIS command line is passed verbatim): ${exe}`)
   let durationMs
-  const { result, dialogs } = await watchDialogs(state, [], async () => {
+  const { result, dialogs } = await watchDialogs(state, async () => {
     const started = performance.now()
     const child = spawn(exe, args, { windowsVerbatimArguments: true, stdio: 'ignore', cwd: state.work })
     const pendingExit = exitOf(child, INSTALLER_TIMEOUT_MS)
@@ -320,6 +333,14 @@ export function expectedTopLevelNames({ app = true, legacy = false, manifest, le
   return new Set([...ownerEntries, ...userTopLevel].map((name) => name.toLowerCase()))
 }
 
+/**
+ * 和 build/installer.nsh 同一条规矩：标记是当前登记的那一版自己写的，就信它自带的卸载程序，不换。
+ * 0.24.0 没有标记（卸载程序会整个目录删掉），0.25.2 起有。看装上以后登记的是什么，不按版本号猜。
+ */
+export function installerTrusts(registered) {
+  return Boolean(registered.marker) && registered.marker === registered.displayVersion
+}
+
 /** 一个场景里能用的动作和断言；断言失败一律抛错，消息写清是哪一项（反例按消息认红在哪）。 */
 function scenarioContext(state, root, newExe) {
   const manifest = state.manifest
@@ -352,12 +373,16 @@ function scenarioContext(state, root, newExe) {
       t.expectNoDialogs(run)
       return t.learnRegistration(allUsers ? 'HKLM' : 'HKCU', dir, t.oldVersion)
     },
-    async installLatest(dir) {
+    /** 只给自己装、没换位置时，安装程序会装到的地方。 */
+    defaultInstallDir: path.join(process.env.LOCALAPPDATA ?? '', 'Programs', manifest.productFilename),
+    /** 装到默认位置时不带 /D=，位置由安装程序自己定，像用户一路点「下一步」那样。 */
+    async installLatest(dir, { allUsers = false } = {}) {
       fs.mkdirSync(path.dirname(dir), { recursive: true })
-      const run = await runInstaller(state, state.latestExe, ['/S', `/D=${dir}`], `install latest ${t.latestVersion}`)
+      const args = ['/S', ...(allUsers ? ['/allusers'] : []), ...(dir === t.defaultInstallDir ? [] : [`/D=${dir}`])]
+      const run = await runInstaller(state, state.latestExe, args, `install latest ${t.latestVersion}${allUsers ? ' for all users' : ''}`)
       t.expectExit(run, 0)
       t.expectNoDialogs(run)
-      return t.learnRegistration('HKCU', dir, t.latestVersion)
+      return t.learnRegistration(allUsers ? 'HKLM' : 'HKCU', dir, t.latestVersion)
     },
     async installNew(dir) {
       fs.mkdirSync(path.dirname(dir), { recursive: true })
@@ -493,8 +518,16 @@ function scenarioContext(state, root, newExe) {
       const left = powershell(`@('HKCU:', 'HKLM:') | ForEach-Object { if (Test-Path -LiteralPath ($_ + '\\Software\\' + ${psq(t.guid)})) { $_ } }`)
       if (left) throw new Error(`Software\\${t.guid} left behind in ${left}`)
     },
+    shortcuts: () => shortcutPaths(manifest.productFilename).filter((file) => fs.existsSync(file)),
+    /** 这台机器上只有一份 Nomi：登记只有这一条、就在这个位置，程序也没有多装一份到默认的两处。 */
+    expectOnlyInstall(hive, dir) {
+      const entries = registryEntries()
+      if (entries.length !== 1 || entries[0].hive !== hive || !samePath(entries[0].installLocation, dir)) throw new Error(`expected only one Nomi, registered in ${hive} at ${dir}: ${JSON.stringify(entries)}`)
+      const copies = [t.defaultInstallDir, path.join(process.env.ProgramFiles, manifest.productFilename)].filter((place) => !samePath(place, dir) && fs.existsSync(path.join(place, appExe)))
+      if (copies.length > 0) throw new Error(`a second copy of Nomi was installed: ${copies.join(', ')}`)
+    },
     expectNoShortcuts() {
-      const left = shortcutPaths(manifest.productFilename).filter((file) => fs.existsSync(file))
+      const left = t.shortcuts()
       if (left.length > 0) throw new Error(`shortcuts left behind: ${left.join(', ')}`)
     },
     async lockFile(file) {
@@ -535,13 +568,55 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       child.unref()
       await t.expectAppRunning(dir)
     },
+    /** 起来了、而且没有马上退；返回头一眼看见它的时刻。 */
     async expectAppRunning(dir) {
       let aliveChecks = 0
+      let seenAt
       for (let i = 0; i < 120 && aliveChecks < 6; i += 1) {
         await sleep(500)
         aliveChecks = processesUnder(dir).length > 0 ? aliveChecks + 1 : 0
+        if (aliveChecks === 1) seenAt = performance.now()
       }
       if (aliveChecks < 6) throw new Error(`setup: ${dir}\\${appExe} did not stay running`)
+      return seenAt
+    },
+    /**
+     * 开着的只有一份，而且是 version 那一版。版本看软件自己的日志：每次起来记一行带版本号的开头；
+     * 起来发现已经开着一份、自己退掉的，也记一行，那一次不算。
+     */
+    expectOnlyRunning(dir, version) {
+      const running = processesUnder(dir).filter((proc) => proc.main)
+      const starts = appStarts(path.join(state.profile, 'logs'))
+      if (running.length !== 1 || starts.at(-1) !== version) throw new Error(`expected only Nomi ${version} to be open: ${JSON.stringify({ running, starts })}`)
+    },
+    /**
+     * 他等不及，自己双击图标。点三下，一下一个时候：软件刚不见（旧的还在）、旧的已经拆掉、新的刚拷进来还没拷全。
+     * 回来时安装程序多半还在跑。
+     */
+    async clickIconWhileInstalling(dir) {
+      const exe = path.join(dir, appExe)
+      const click = () => new Promise((resolve) => {
+        try {
+          const child = spawn(exe, [], { cwd: dir, detached: true, stdio: 'ignore' })
+          child.once('spawn', () => { child.unref(); resolve('started') })
+          child.once('error', (error) => resolve(error.code))
+        } catch (error) {
+          // 新文件正写到一半，Windows 不让开（EBUSY）：Node 对这一类当场抛，不走 error 事件。
+          resolve(error.code)
+        }
+      })
+      const until = async (what, reached) => {
+        for (const deadline = performance.now() + 3 * 60_000; !(await reached());) {
+          if (performance.now() > deadline) throw new Error(`after double-clicking the icon during the install: ${what}`)
+          await sleep(50)
+        }
+      }
+      const clicks = [`old one still there: ${await click()}`]
+      await until('the old Nomi was never taken away', () => !fs.existsSync(exe))
+      clicks.push(`old one gone: ${await click()}`)
+      let started
+      await until('the new Nomi never came', async () => fs.existsSync(exe) && (started = await click()) === 'started')
+      return [...clicks, `new one just arrived: ${started}`]
     },
     async stopApp(dir) {
       for (const proc of processesUnder(dir)) killTree(proc.pid)
@@ -551,6 +626,17 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
     expectNoAppProcesses(dir) {
       const left = processesUnder(dir)
       if (left.length > 0) throw new Error(`processes still running from ${dir}: ${JSON.stringify(left)}`)
+    },
+    /** 种一个手上有活的用户，放在软件自己的默认目录里（要在软件没开着时种）。 */
+    async seedWork() {
+      const { seedWork } = await import('./user-steps.mjs')
+      const work = await seedWork({ settingsDir: state.profile, projectsDir: path.join(state.documents, DEFAULT_PROJECTS_FOLDER) })
+      state.outsideSeeds.push(work.root)
+      state.cleanups.push(async () => {
+        await work.stop()
+        work.world.cleanup()
+      })
+      return work
     },
     forgetApp() {
       if (state.profileExisted) throw new Error(`setup: ${state.profile} was already here before this run; the in-app update steps would wipe real settings`)
@@ -574,11 +660,11 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
         await sleep(1000)
       }
     },
-    /** 在软件里查到最新一版并下完，核安装包是从该走的那边拿到的；回来时软件还开着。 */
-    async downloadInApp(dir, ownDomain) {
-      const started = performance.now()
+    /** 起装好的那一份，窗口换成和用户一样的（关之前会问、会存盘）。ownDomain 'cut' = 让我们的域名解析不出来。 */
+    async launchApp(dir, { ownDomain = 'up' } = {}) {
       // 用到才载入：普查测试在 Mac 上也读这个文件，不该为它带上整个走查启动器。
       const { launchNomiApp } = await import('../ux/_launchApp.mjs')
+      const { openLikeUser } = await import('./user-steps.mjs')
       const launched = await launchNomiApp({
         name: 'installer-in-app-update',
         isolate: false,
@@ -591,8 +677,34 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
         await launched.close()
       })
       const askedSoFar = await recordRequests(launched.app)
+      state.window = await openLikeUser(launched)
+      return { app: launched.app, win: state.window, dir, ownDomain, askedSoFar }
+    },
+    /** 存一张软件此刻的样子，和弹窗记录一起传回来给人看。 */
+    async shot(name) {
+      const dialogDir = path.join(state.work, 'dialogs')
+      fs.mkdirSync(dialogDir, { recursive: true })
+      await state.window.screenshot({ path: path.join(dialogDir, `${state.current.card}-${name}.png`), animations: 'disabled', timeout: 15_000 })
+    },
+    /** 存一张整个屏幕的样子。重开的那份不归测试管，只能这样给人看；截不到只提醒一句。 */
+    shotScreen(name) {
       try {
-        await downloadUpdate(launched.win, t.latestVersion)
+        powershell(`
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$area = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+$image.Save(${psq(path.join(state.work, 'dialogs', `${state.current.card}-${name}.png`))})
+`)
+      } catch (error) {
+        console.log(`::warning::no picture of the screen for ${state.current.card}-${name}: ${String(error).split('\n')[0]}`)
+      }
+    },
+    /** 在软件里查到最新一版并下完，核安装包是从该走的那边拿到的；回来时软件还开着。 */
+    async downloadInApp({ win, ownDomain, askedSoFar }) {
+      const started = performance.now()
+      try {
+        await downloadUpdate(win, t.latestVersion)
       } catch (error) {
         throw new Error(`${error.message}; asked so far: ${JSON.stringify(await askedSoFar())}`, { cause: error })
       }
@@ -602,30 +714,49 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       console.log(`    in-app download, own domain ${ownDomain}: installer came from ${route.from}`)
       if (route.note) console.log(`::warning::${route.note}`)
       if (route.problem) throw new Error(`in-app download, own domain ${ownDomain}: ${route.problem}`)
-      return launched
     },
-    /** 点「重启以更新」，在弹出的安装向导里一路按到「完成」，等软件自己重开。 */
-    async restartIntoUpdate(launched, dir) {
-      const label = 'restart to update'
+    /**
+     * 按 leave 关掉软件（点「重启以更新」或正常退出），等下好的那一份自己装完：一个窗口都不许弹。
+     * reopens = 装完该不该自己重开；重开的，记下屏幕上有多久没有 Nomi，再核开着的只有一份、是新版。
+     * impatient = 装的时候他自己又去双击图标。
+     */
+    async closeIntoUpdate({ app, dir }, label, leave, { reopens, impatient = false }) {
       const started = performance.now()
-      const { dialogs } = await watchDialogs(state, ['-PressThrough'], async () => {
-        await restartToUpdate(launched.win)
-        let seen = false
-        for (;;) {
+      const { result, dialogs } = await watchDialogs(state, async () => {
+        await leave()
+        const exit = await exitOf(app.process(), 60_000)
+        if (exit.timedOut) throw new Error(`${label}: the app did not close`)
+        const closedAt = performance.now()
+        const clicks = impatient ? await t.clickIconWhileInstalling(dir) : null
+        if (clicks) console.log(`    ${label}: double-clicked the icon while it was installing; ${clicks.join('; ')}`)
+        // 点完图标回来，新文件已经在拷了：安装程序肯定起来过。
+        for (let seen = impatient; ;) {
           const running = processesUnder(state.updaterCache).length > 0
           if (seen && !running) break
           seen ||= running
-          const waited = performance.now() - started
+          const waited = performance.now() - closedAt
           if (!seen && waited > 90_000) throw new Error(`${label}: the downloaded installer never started`)
           if (waited > 8 * 60_000) throw new Error(`${label}: the installer never finished`)
           await sleep(500)
         }
-        await t.expectAppRunning(dir)
+        if (reopens) {
+          const awayMs = Math.round(await t.expectAppRunning(dir) - closedAt)
+          t.shotScreen('reopened')
+          t.expectOnlyRunning(dir, t.latestVersion)
+          return clicks ? { clicks } : { awayMs }
+        }
+        await sleep(5000)
+        t.expectNoAppProcesses(dir)
+        return {}
       })
-      const presses = dialogs.filter((dialog) => dialog.pressed)
-      const run = { label, durationMs: Math.round(performance.now() - started), presses, dialogs: dialogs.filter((dialog) => !dialog.pressed && INSTALLER_PROCESS.test(dialog.process)) }
+      const run = {
+        label,
+        durationMs: Math.round(performance.now() - started),
+        ...result,
+        dialogs: dialogs.filter((dialog) => dialog.process === manifest.productFilename || INSTALLER_PROCESS.test(dialog.process)),
+      }
       state.current.runs.push(run)
-      console.log(`    ${label}: pressed ${presses.map((press) => `"${press.pressed}" on "${press.text}"`).join(', ')}, app reopened, ${run.durationMs}ms`)
+      console.log(`    ${label}: ${reopens ? 'reopened by itself' : 'installed quietly, stayed closed'}${result.awayMs === undefined ? '' : `, no Nomi on screen for ${result.awayMs}ms`}, ${run.dialogs.length} dialog(s)`)
       t.expectNoDialogs(run)
     },
     /** 坏样：此刻这份检查必须红，而且红在 match 那一句。 */
@@ -683,9 +814,17 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       if (finished.error || finished.exitCode !== 0) throw new Error(`late uninstaller failed: ${JSON.stringify(finished)}`)
       return captured
     },
-    expectGateImage(captured) {
+    expectGateImage(captured, registered, registeredSha256) {
+      if (installerTrusts(registered)) {
+        if (captured.sha256 !== registeredSha256) throw new Error(`the installer replaced an uninstaller it trusts: held ${captured.sha256}, registered ${registeredSha256}`)
+        return
+      }
       const expected = sha256File(state.safeUninstaller)
       if (captured.sha256 !== expected) throw new Error(`held image is not the current uninstaller: ${captured.sha256}, expected ${expected}`)
+    },
+    expectCurrentUninstaller(dir) {
+      const [installed, expected] = [path.join(dir, manifest.uninstallerFileName), state.safeUninstaller].map(sha256File)
+      if (installed !== expected) throw new Error(`the uninstaller in ${dir} is not the one of this build: ${installed}, expected ${expected}`)
     },
     replaceRegisteredUninstaller(dir) {
       fs.copyFileSync(state.safeUninstaller, path.join(dir, manifest.uninstallerFileName))
@@ -871,7 +1010,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
 
   async 'late-deleter-after-killed-installer'(t) {
     const dir = path.join(t.root, 'Late')
-    await t.installOld(dir)
+    const registered = await t.installOld(dir)
     const oldHash = sha256File(path.join(dir, t.manifest.uninstallerFileName))
     const places = t.seedPlaces(dir, [...INCIDENT_FILES, ...NESTED_FILES])
     const captured = await t.lateDeleter()
@@ -879,7 +1018,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     captured.legacySha256 = oldHash
     captured.wasLegacy = captured.sha256 === oldHash
     const problems = []
-    try { t.expectGateImage(captured) } catch (error) { problems.push(error.message) }
+    try { t.expectGateImage(captured, registered, oldHash) } catch (error) { problems.push(error.message) }
     try { t.expectPlaces(places, 'after the late deleter finished') } catch (error) { problems.push(error.message) }
     if (problems.length > 0) throw new Error(problems.join('; '))
     const final = await t.reinstallTo(dir, 'reinstall after the late uninstaller removed registration')
@@ -921,7 +1060,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
 
   async 'old-to-new-locked-uninstaller'(t) {
     const dir = path.join(t.root, 'LockedUninstaller')
-    await t.installOld(dir)
+    const registered = await t.installOld(dir)
     const seeded = t.seed(dir, [...INCIDENT_FILES, ...NESTED_FILES])
     const before = t.snapshotTree(dir)
     const registration = t.registrationSnapshot()
@@ -929,6 +1068,22 @@ export const SCENARIO_RUNNERS = Object.freeze({
     const release = await t.lockFile(uninstaller)
     const blocked = await t.upgrade('upgrade with a locked registered uninstaller')
     await release()
+    if (installerTrusts(registered)) {
+      // 它自带的卸载程序本来就只删自己的文件，不用换：占着也不拦更新、不弹框。
+      t.expectNoDialogs(blocked)
+      t.expectExit(blocked, 0)
+      t.expectUserFiles(dir, seeded)
+      t.expectNoSidecar(dir)
+      t.expectAppInstalled(dir)
+      t.expectRegistration('HKCU', dir)
+      const next = await t.upgrade('next update after releasing the registered uninstaller')
+      t.expectExit(next, 0)
+      t.expectNoDialogs(next)
+      t.expectUserFiles(dir, seeded)
+      t.expectAppInstalled(dir)
+      t.expectCurrentUninstaller(dir)
+      return
+    }
     if (blocked.dialogs.length !== 1 || !blocked.dialogs[0].text.includes(uninstaller) || !blocked.dialogs[0].text.includes('Nomi was not updated')) {
       throw new Error(`expected exactly one bilingual dialog naming ${uninstaller}, got ${JSON.stringify(blocked.dialogs)}`)
     }
@@ -1008,46 +1163,32 @@ export const SCENARIO_RUNNERS = Object.freeze({
 
   async 'latest-release-to-new-update'(t) {
     const dir = path.join(t.root, 'Nomi_latest')
-    const appCode = path.join(dir, 'resources', 'app.asar')
-    t.forgetApp()
-    await t.installLatest(dir)
-    await t.muteReports(dir)
-    const latestAppCode = sha256File(appCode)
-    const places = t.seedPlaces(dir, [...INCIDENT_FILES, ...NESTED_FILES])
-    const run = await t.upgrade(`upgrade from latest ${t.latestVersion} --updated /S`)
-    t.expectExit(run, 0)
-    t.expectNoDialogs(run)
-    t.expectPlaces(places, `after upgrading from latest ${t.latestVersion}`)
-    t.expectNoSidecar(dir)
+    const { places, expectUpdated, backToBuildUnderTest } = await installForInAppUpdate(t, dir)
     // 严格核对顶层：0.24.1+ 自带清单卸载器，升级后不应多出任何已退出顶层的旧文件（如 dxil.dll / libEGL.dll / libGLESv2.dll）。
     t.expectTopLevel(dir, INCIDENT_TOP_LEVEL)
-    t.expectAppInstalled(dir)
-    t.expectRegistration('HKCU', dir)
 
     // 被测版在软件里把自己更新到最近发布版。同一份检查装之前先问一次、挪走一个项目再问一次：两次都必须红。
-    const expectUpdated = () => {
-      t.expectRegistration('HKCU', dir, { version: t.latestVersion, marker: t.latestVersion })
-      if (sha256File(appCode) !== latestAppCode) throw new Error(`the app in ${dir} is not the released ${t.latestVersion}`)
-      t.expectPlaces(places, 'after updating inside the app')
-    }
-    const running = await t.downloadInApp(dir, 'up')
+    const restarted = await t.launchApp(dir)
+    await t.downloadInApp(restarted)
     t.expectRed(expectUpdated, `DisplayVersion is ${t.newVersion}, expected ${t.latestVersion}`)
-    await t.restartIntoUpdate(running, dir)
+    await t.closeIntoUpdate(restarted, 'restart to update', () => restartToUpdate(restarted.win), { reopens: true })
     expectUpdated()
     await t.stopApp(dir)
     fs.renameSync(places[0].dir, `${places[0].dir}.away`)
     t.expectRed(expectUpdated, 'user file missing')
     fs.renameSync(`${places[0].dir}.away`, places[0].dir)
 
-    // 换回被测版，断开我们的域名再来：自己换 GitHub 下完。到「下好了」为止，直接结束进程（正常退出会顺手装上）。
+    // 换回被测版，断开我们的域名再来：自己换 GitHub 下完；这回不点重启，正常退出，它顺手装上、不重开。
     // 先清一次：不清的话会直接用头一遍下好的包，量不到从哪边下。
     t.forgetApp()
-    const back = await t.upgrade('put the build under test back')
-    t.expectExit(back, 0)
-    t.expectNoDialogs(back)
-    await t.downloadInApp(dir, 'cut')
-    await t.stopApp(dir)
+    await backToBuildUnderTest()
+    const quitting = await t.launchApp(dir, { ownDomain: 'cut' })
+    await t.downloadInApp(quitting)
+    const { quitLikeUser } = await import('./user-steps.mjs')
+    await t.closeIntoUpdate(quitting, 'quit with an update ready', () => quitLikeUser(quitting), { reopens: false })
+    expectUpdated()
 
+    await backToBuildUnderTest()
     const removal = await t.uninstall(dir)
     t.expectExit(removal, 0)
     t.expectNoDialogs(removal)
@@ -1056,12 +1197,85 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectTopLevel(dir, [...INCIDENT_TOP_LEVEL, 'resources', 'locales'], { app: false, legacy: false })
     t.expectNoRegistration()
   },
+
+  // 手上有活时点「重启以更新」：镜头还在生成就不走；出完了、刚改的字还没存就点，装的时候又等不及去双击图标，重开以后图和字一样不少。
+  async 'in-app-update-with-work-in-progress'(t) {
+    const dir = t.defaultInstallDir
+    const { expectUpdated, backToBuildUnderTest } = await installForInAppUpdate(t, dir)
+    const { expectRestartWaits } = await import('./user-steps.mjs')
+    const work = await t.seedWork()
+    const running = await t.launchApp(dir)
+    await work.open(running.win)
+    await work.startGenerating(running.win)
+    await t.downloadInApp(running)
+    await expectRestartWaits(running.win, t.shot)
+    await work.finishGenerating(running.win)
+    t.expectRed(() => work.expectSaved('before restarting to update'), 'the last edit is not in the project')
+    t.expectRed(() => t.expectOnlyRunning(dir, t.latestVersion), 'to be open')
+    await t.closeIntoUpdate(running, 'restart to update right after an edit', () => work.editThenRestart(running.win, t.shot), { reopens: true, impatient: true })
+    expectUpdated()
+    work.expectSaved('after updating inside the app')
+    await t.stopApp(dir)
+    // 再用被测版打开看一眼（最近发布版的界面不归这里管）。
+    await backToBuildUnderTest()
+    const again = await t.launchApp(dir)
+    await work.open(again.win)
+    await work.expectShown(again.win)
+    await t.shot('kept')
+  },
+
+  async 'in-app-update-for-all-users'(t) {
+    t.requireElevation()
+    const dir = path.join(t.root, 'Nomi_all_users')
+    const { expectUpdated } = await installForInAppUpdate(t, dir, { allUsers: true })
+    const running = await t.launchApp(dir)
+    await t.downloadInApp(running)
+    await t.closeIntoUpdate(running, 'restart to update, installed for all users', () => restartToUpdate(running.win), { reopens: true })
+    expectUpdated()
+  },
 })
+
+/**
+ * 在软件里更新的几个场景共用的开头：装最近发布版、断掉它的数据上报、种好用户数据，再升到被测版。
+ * expectUpdated = 在软件里更新完该满足的全部；backToBuildUnderTest = 把被测版换回来。
+ */
+async function installForInAppUpdate(t, dir, { allUsers = false } = {}) {
+  const hive = allUsers ? 'HKLM' : 'HKCU'
+  const appCode = path.join(dir, 'resources', 'app.asar')
+  t.forgetApp()
+  await t.installLatest(dir, { allUsers })
+  await t.muteReports(dir)
+  const latestAppCode = sha256File(appCode)
+  const shortcuts = t.shortcuts()
+  const places = t.seedPlaces(dir, [...INCIDENT_FILES, ...NESTED_FILES])
+  const backToBuildUnderTest = async () => {
+    const run = await t.upgrade(`${t.latestVersion} to the build under test, --updated /S`)
+    t.expectExit(run, 0)
+    t.expectNoDialogs(run)
+    t.expectPlaces(places, `after upgrading from latest ${t.latestVersion}`)
+    t.expectNoSidecar(dir)
+    t.expectAppInstalled(dir)
+    t.expectRegistration(hive, dir)
+  }
+  await backToBuildUnderTest()
+  return {
+    places,
+    backToBuildUnderTest,
+    expectUpdated() {
+      t.expectRegistration(hive, dir, { version: t.latestVersion, marker: t.latestVersion })
+      if (sha256File(appCode) !== latestAppCode) throw new Error(`the app in ${dir} is not the released ${t.latestVersion}`)
+      t.expectOnlyInstall(hive, dir)
+      if (t.shortcuts().join() !== shortcuts.join()) throw new Error(`shortcuts changed: ${JSON.stringify({ before: shortcuts, after: t.shortcuts() })}`)
+      t.expectPlaces(places, 'after updating inside the app')
+    },
+  }
+}
 
 async function runScenario(state, scenario, newExe) {
   const record = { id: scenario.id, card: scenario.card, title: scenario.title, ok: false, runs: [] }
   state.current = record
   state.cleanups = []
+  state.window = null
   const started = performance.now()
   try {
     resetMachine(state)
@@ -1071,6 +1285,8 @@ async function runScenario(state, scenario, newExe) {
     record.ok = true
   } catch (error) {
     record.error = error instanceof Error ? error.message : String(error)
+    // 软件还开着就留一张它当时的样子；已经关了就没得留。
+    if (state.window) await scenarioContext(state, state.work, newExe).shot('failed').catch(() => undefined)
   } finally {
     // 倒着收：后开的先关，软件先停、它用的地址再还原。
     for (const cleanup of state.cleanups.splice(0).reverse()) {
@@ -1094,11 +1310,19 @@ async function runScenario(state, scenario, newExe) {
 }
 
 /** 反例：临时改一份 installer.nsh → --prepackaged 重打安装包 → 跑预期该红的场景，必须红在 failureMatch。 */
+/** 反例只在它量得到的旧版上跑：旧版自带的卸载程序已经可信时，「不换」本来就不伤文件，那几条红不了。 */
+export function counterexamplesFor(trusted) {
+  return COUNTEREXAMPLES.filter((item) => item.oldUninstaller === undefined || item.oldUninstaller === (trusted ? 'trusted' : 'untrusted'))
+}
+
 async function runCounterexamples(state) {
   const results = []
   const builderCli = createRequire(import.meta.url).resolve('electron-builder/cli.js')
   const source = fs.readFileSync(path.join(repoRoot, 'build', 'installer.nsh'), 'utf8')
-  for (const counterexample of COUNTEREXAMPLES) {
+  const applicable = counterexamplesFor(state.oldTrusted)
+  const skipped = COUNTEREXAMPLES.filter((item) => !applicable.includes(item)).map((item) => `${item.card} ${item.id}`)
+  console.log(`counterexamples: v${state.oldVersion} ships ${state.oldTrusted ? 'an uninstaller this installer trusts' : 'an uninstaller this installer has to replace'}; not measurable on it: ${skipped.join(', ')}`)
+  for (const counterexample of applicable) {
     const dir = path.join(repoRoot, '.tmp', 'installer-cx', counterexample.id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
@@ -1152,11 +1376,13 @@ function verifyChecksum(file, sumsFile) {
 
 function writeSummary(report) {
   const latestLabel = report.latestVersion ? `; latest installer: v${report.latestVersion}` : ''
-  const lines = ['## Windows installer scenarios', '', `build under test: ${report.version}; old installer: v${report.oldVersion}${latestLabel}`, '', '| card | scenario | result | duration |', '|---|---|---|---|']
+  const lines = ['## Windows installer scenarios', '', `build under test: ${report.version}; old installer: v${report.oldVersion} (${report.oldTrusted ? 'its uninstaller is trusted' : 'its uninstaller has to be replaced'})${latestLabel}`, '', '| card | scenario | result | duration |', '|---|---|---|---|']
   for (const item of report.scenarios) lines.push(`| ${item.card} | ${item.id} | ${item.ok ? 'pass' : `**fail**: ${String(item.error).replaceAll('|', '\\|').slice(0, 300)}`} | ${Math.round(item.durationMs / 1000)}s |`)
   for (const item of report.scenarios.flatMap((scenario) => scenario.updates ?? [])) {
     lines.push('', `In-app download with our own domain ${item.ownDomain}: installer came from **${item.from}** in ${Math.round(item.durationMs / 1000)}s.${item.note ? ` ${item.note}` : ''}`)
   }
+  for (const run of report.scenarios.flatMap((scenario) => scenario.runs).filter((item) => item.awayMs !== undefined)) lines.push('', `${run.label}: no Nomi on screen for ${Math.round(run.awayMs / 1000)}s.`)
+  for (const run of report.scenarios.flatMap((scenario) => scenario.runs).filter((item) => item.clicks)) lines.push('', `${run.label}: double-clicked the icon while it was installing; ${run.clicks.join('; ')}.`)
   if (report.counterexamples.length > 0) {
     lines.push('', '| counterexample | expected red | went red |', '|---|---|---|')
     for (const item of report.counterexamples) lines.push(`| ${item.card} ${item.id} | ${item.expectRed} | ${item.wentRed ? 'yes' : `**no**: ${String(item.error).replaceAll('|', '\\|').slice(0, 300)}`} |`)
@@ -1180,11 +1406,11 @@ async function main() {
   }
   const selected = args.only ? SCENARIOS.filter((scenario) => scenario.id === args.only) : SCENARIOS
   if (selected.length === 0) throw new Error(`no scenario matches --only ${args.only}`)
-  const needsLatest = selected.some((scenario) => scenario.id === 'latest-release-to-new-update')
+  const needsLatest = selected.some((scenario) => scenario.covers.includes('in-app-update'))
   if (needsLatest || args.latest || args['latest-sums'] || args['latest-version']) {
     for (const key of ['latest', 'latest-sums', 'latest-version']) {
       if (!args[key]) {
-        console.error(`windows-installer-scenarios: missing --${key} required by latest-release-to-new-update`)
+        console.error(`windows-installer-scenarios: missing --${key} required by the in-app update scenarios`)
         process.exit(2)
       }
     }
@@ -1207,7 +1433,7 @@ async function main() {
   const manifest = JSON.parse(fs.readFileSync(path.resolve(args.manifest), 'utf8'))
   // 被测包必须和旧版不同号：A7 要的是「标记不是当前登记的那一版写的」，同号时这个场景量不到任何东西（工作流会先改一个测试版本号）。
   if (manifest.version === oldVersion) throw new Error(`the build under test is version ${oldVersion}, the same as the old installer; give it its own version first (see .github/workflows/win-installer.yml)`)
-  // 还要比最近发布版小、不带后缀：A17 要它在软件里查到最近发布版并装上；带后缀的版本，更新器走的是另一条查法。
+  // 还要比最近发布版小、不带后缀：A17–A19 要它在软件里查到最近发布版并装上；带后缀的版本，更新器走的是另一条查法。
   if (latestVersion && !(OLD_VERSION_PATTERN.test(manifest.version) && manifest.version.localeCompare(latestVersion, 'en', { numeric: true }) < 0)) throw new Error(`the build under test is version ${manifest.version}; it must be a plain x.y.z below the latest release ${latestVersion} (see .github/workflows/win-installer.yml)`)
   // 「默认位置」= Electron app.getPath('documents') 那个目录（同一个系统已知文件夹）。
   const documents = powershell("[Environment]::GetFolderPath('MyDocuments')")
@@ -1225,7 +1451,7 @@ async function main() {
   fs.copyFileSync(path.join(probe, manifest.uninstallerFileName), state.safeUninstaller)
   resetMachine(state)
   const legacyProbe = path.join(state.work, 's', 'legacy-probe')
-  await scenarioContext(state, legacyProbe, newExe).installOld(legacyProbe)
+  state.oldTrusted = installerTrusts(await scenarioContext(state, legacyProbe, newExe).installOld(legacyProbe))
   const { legacyUpgrade } = manifest
   const retired = legacyUpgrade.versions.includes(oldVersion) ? legacyUpgrade.files : []
   const owned = new Set([...manifest.files, ...retired, manifest.uninstallerFileName, 'uninstallerIcon.ico'].map((rel) => rel.toLowerCase()))
@@ -1245,7 +1471,7 @@ async function main() {
       // 不存在或不空：都不动
     }
   }
-  const report = { legacyOnly: state.legacyOnly, version: manifest.version, oldVersion, latestVersion, only: args.only ?? null, scenarios, counterexamples }
+  const report = { legacyOnly: state.legacyOnly, version: manifest.version, oldVersion, oldTrusted: state.oldTrusted, latestVersion, only: args.only ?? null, scenarios, counterexamples }
   fs.mkdirSync(path.dirname(path.resolve(args.report)), { recursive: true })
   fs.writeFileSync(path.resolve(args.report), `${JSON.stringify(report, null, 2)}\n`)
   writeSummary(report)

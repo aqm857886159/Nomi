@@ -4,7 +4,7 @@ name: Unit Durations
 # 有变化就开一个只含那张表的合并请求。表旧了只会让某一片稍长，不会漏跑，所以一周一次够了。
 on:
   schedule:
-    - cron: '11 3 * * 1' # 每周一 03:11 UTC，跟 seo-radar（01:31）、site-data-sync（02:47）错开
+    - cron: '11 3 * * 1' # 每周一 03:11 UTC，跟 site-data-sync（02:47）错开
   workflow_dispatch: {}
 
 permissions:

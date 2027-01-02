@@ -7,7 +7,7 @@
 // 1. 存在「供应商已存 Key、只是文本模型被关掉」的可恢复大脑（entry.kept-recovery）：
 //    优先给「启用 {{model}}」一键恢复主按钮 +「连接模型」次按钮。
 // 2. 全新未连模型（无已存 Key 的可恢复文本模型，O1c-agent entry.agent-pointer）：
-//    遵守 §P5「一个东西一个家、Agent 只指路」——只放两句人话和一颗「连接 APIMart」，
+//    遵守 §P5「一个东西一个家、Agent 只指路」——只放两句人话和一颗「连接模型」，
 //    点一下直接打开整窗「连接 APIMart」大页（openApimartConnect），绝不在聊天流内塞配置表单。
 //    左右对齐跟着摆它的地方走：空对话里居中，对话流里靠左。
 import React, { type JSX } from 'react'
@@ -153,7 +153,7 @@ export function NoTextModelRecoveryCard({
       <p className="m-0 text-body leading-relaxed text-nomi-ink-60">{t('onboardingProviders.entries.agentPointerBody')}</p>
       <WorkbenchButton variant="primary" className="mt-3.5 h-9 rounded-full px-[18px] text-body" onClick={openConnect} data-agent-pointer-action="apimart">
         <IconPlugConnected />
-        {t('onboardingProviders.entries.agentPointerTitle')}
+        {t('onboardingProviders.entries.connectModel')}
       </WorkbenchButton>
     </div>
   )

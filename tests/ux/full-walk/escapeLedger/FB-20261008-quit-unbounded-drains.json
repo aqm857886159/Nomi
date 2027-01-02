@@ -23,7 +23,7 @@
   "evidence": [
     "electron/quitTeardown.test.ts",
     "electron/windowCloseConfirmation.test.ts",
-    "electron/quitLifecycleGuard.test.ts",
+    "electron/quitLifecycleGuard.structure.test.ts",
     "electron/mainProcessLifecycle.test.ts",
     "tests/ux/quit-teardown-real.e2e.mjs"
   ],

@@ -4,12 +4,16 @@ import vm from 'node:vm'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../_test-temp.mjs'
-import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
+import { MODEL_PRICING_BY_SLUG, renderAllPricesTable } from '../prices.mjs'
 import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
+import { CHART_TEXT_PX } from './model-charts.mjs'
+import { creditedClips, guideFaqs } from './creator-guide.mjs'
+import { modelLaunches } from './launches.mjs'
 import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
-import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
+import { modelMetaDescription, modelPages, renderModelDetail as renderDetail, specRows } from './models-pages.mjs'
+import { withoutBreakMarks } from '../html-scan.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
 import { rankWorksForLocale, resolveFactOwner, selectWorksForLocale } from './works.mjs'
@@ -21,6 +25,152 @@ const model = (facts = {}) => ({
   facts: { intents: ['text', 'single'], references: { image_ref: 2 }, resolutions: ['1080P', '4k'], aspectRatios: ['16:9'], durationSeconds: { min: 4, max: 12 }, audio: true, variants: [], ...facts },
 })
 const row = (rows, label) => rows.find(([name]) => name === label)?.[1]
+
+// 只管断行的记号不算字：比的是读者念到的那句话
+const renderModelDetail = (...args) => withoutBreakMarks(renderDetail(...args))
+
+test('模型库能按版本和网址找到同一张 Seedance 样页，不把比较对象当成它的版本', () => {
+  const index = modelPages(loadSiteData()).find((p) => p.output.en === 'marketing/en/models.html')
+  for (const locale of ['zh-CN', 'en']) {
+    const html = index.render(locale, { ...shared, version: '0.25.2' })
+    const url = `${locale === 'en' ? '/en' : ''}/models/seedance-2-0`
+    const cards = [...html.matchAll(/<a [^>]*href="([^"]+)" [^>]*data-find="([^"]*)"/g)]
+    const hits = (query) => cards.filter(([, , words]) => query.toLowerCase().split(' ').every((word) => words.includes(word))).map(([, href]) => href)
+    for (const term of ['Seedance 2.0 Fast', 'Seedance 2.0 Mini', 'seedance2.0', 'seedance-2.0', 'seedance-2-0', locale === 'en' ? 'Seedance 2.0 Standard' : 'Seedance 2.0 标准版']) {
+      assert.deepEqual(hits(term), [url], `${locale} ${term}`)
+    }
+    for (const other of ['Kling', 'Seedance 2.5']) assert.ok(!hits(other).includes(url))
+  }
+})
+
+test('Seedance 两种语言各保留一个正式网址，模型介绍、创作者作品和实测都有独立来源', () => {
+  const pages = modelPages(loadSiteData())
+  const guide = modelLaunches().guides.get('seedance-2-0')
+  for (const locale of ['zh-CN', 'en']) {
+    const path = `marketing/${locale === 'en' ? 'en/' : ''}models/seedance-2-0.html`
+    const matches = pages.filter((p) => p.output[locale] === path)
+    assert.equal(matches.length, 1)
+    const rendered = matches[0].render(locale, { ...shared, version: '0.26.0' })
+    const html = withoutBreakMarks(rendered)
+    const graph = JSON.parse(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/.exec(html)[1])['@graph']
+    const citations = graph.find((e) => e['@type'] === 'TechArticle').citation
+    const questions = graph.find((e) => e['@type'] === 'FAQPage').mainEntity
+    assert.equal(questions.length, 11)
+    const lede = /<p class="lede">(.+?)<\/p>/.exec(html)[1]
+    assert.match(lede, locale === 'zh-CN' ? /字节跳动.+AI 视频模型.+4–15 秒.+有声/ : /ByteDance.+AI video model.+4–15 seconds.+sound/)
+    for (const question of questions) assert.doesNotMatch(question.acceptedAnswer.text, /\{\w+\}/)
+    const clips = [...html.matchAll(/<button [^>]*data-clip data-index="(\d+)"[^>]*data-url="([^"]+)"[^>]*><video muted loop/g)]
+    assert.equal(clips.length, 1 + guide.features.length + guide.cases.length)
+    assert.ok(guide.cases.length >= 5)
+    assert.deepEqual(clips.map((m) => Number(m[1])), clips.map((_, n) => n))
+    const authors = clips.map(([tag]) => /data-author="([^"]+)"/.exec(tag)[1])
+    assert.ok(authors.every((a) => authors.filter((other) => a === other).length <= 2))
+    assert.ok(clips.some(([tag]) => {
+      const [, width, height] = /data-w="(\d+)" data-h="(\d+)"/.exec(tag)
+      return Number(height) > Number(width)
+    }))
+    const videos = [...html.matchAll(/<video\b[^>]*\bposter="([^"]+)"/g)].map(([, poster]) => poster)
+    assert.equal(videos.length, clips.length + guide.prompts.length + 1)
+    assert.equal([...html.matchAll(/<button [^>]*data-listen\b/g)].length, videos.length, '每段原声在页内可听')
+    for (const { id } of guide.prompts) {
+      assert.ok(html.includes(`data-src="/clips/${id}.mp4"`))
+      assert.ok(html.includes(`src="/clips/${id}.preview.mp4"`))
+    }
+    assert.equal(new Set(videos).size, videos.length, '首屏、作品、提示词和模型介绍不得复用一条片')
+    assert.equal([...html.matchAll(/data-demo data-index="/g)].length, 3)
+    assert.equal([...html.matchAll(/data-copy="guide-prompt-\d+"/g)].length, 3)
+    assert.match(html, /\/clips\/film-seedance-2-0-mini-foam\.mp4/)
+    const how = /<ol class="cg-steps">([\s\S]+?)<\/ol>/.exec(html)[1]
+    assert.equal([...how.matchAll(/<img /g)].length, 3)
+    assert.doesNotMatch(how, /target="_blank"|<h3>[^<]*APIMart/i)
+    assert.match(how, locale === 'zh-CN' ? /以 APIMart 为例/ : /example shows APIMart/i)
+    assert.doesNotMatch(html, /接入自己的 APIMart|Connect your APIMart key|去官方演示听原声|Official demos with sound|静音节选|silent excerpts/i)
+    assert.ok(questions.every(({ acceptedAnswer: { text } }) => !/APIMart/i.test(text)))
+    for (const key of ['step-connect', 'canvas-refs', 'send-price']) {
+      assert.ok(how.includes(`/assets/home/${key}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`))
+    }
+    const prices = [...html.matchAll(/<span data-guide-rate="[^"]+" data-rate-row="([^"]+)" data-checked="[^"]+">([^<]+)<\/span>/g)]
+    assert.deepEqual(Object.fromEntries(prices.map(([, id, value]) => [id, value])), {
+      'seedance-2-0-720p': '$0.142',
+      'seedance-2-0-fast-720p': '$0.0856',
+      'seedance-2-0-mini-720p': '$0.039',
+      'seedance-2-5-720p': '$0.216',
+      'kling-3-720p-audio': '$0.1008',
+    })
+    assert.equal(prices.length, 5)
+    const pricingHtml = renderAllPricesTable(locale, slug => `/${slug}`)
+    const pricingRows = [...pricingHtml.matchAll(/<tr>[^\n]*?<\/tr>/g)].map(([row]) => row)
+    for (const [, id, value] of prices.filter(([, id]) => !id.includes('-fast-') && !id.includes('-mini-'))) {
+      const slug = id === 'kling-3-720p-audio' ? 'kling-3-0' : id.replace('-720p', '')
+      assert.ok(pricingRows.some(row => row.includes(`href="/${slug}"`) && row.includes(`<td class="price-apimart">${value}<`)), `${locale} ${id}`)
+    }
+    const about = /<section [^>]*aria-labelledby="overview">([\s\S]+?)<\/section>/.exec(html)?.[1]
+    assert.ok(about && html.indexOf('data-board="model.sticky-toc"') < html.indexOf(about) && html.indexOf(about) < html.indexOf('id="prompts"'))
+    assert.match(about, locale === 'zh-CN' ? /字节跳动.+2026 年 2 月 12 日/ : /ByteDance.+February 12, 2026/)
+    assert.match(about, /Seedance 1\.5 Pro/)
+    assert.match(about, locale === 'zh-CN' ? /文字、图片、视频和音频/ : /text, images, video and audio/)
+    assert.match(about, locale === 'zh-CN' ? /香水瓶.+全能参考/ : /perfume bottle.+“Reference”/)
+    assert.match(rendered.replaceAll('<wbr>', ''), /<p class="section-intro"><span class="turn">[^<]*(?:香水瓶|perfume bottle)[^<]*[？?]<\/span>/, '介绍里的问答沿用全站短句断行')
+    assert.match(about, locale === 'zh-CN' ? /9 张图片.+3 段视频.+3 段音频/ : /9 images.+3 videos.+3 audio clips/)
+    assert.match(about, locale === 'zh-CN' ? /对白、环境声和背景音乐.+口型.+失真/ : /dialogue, ambient sound and background music.+lip sync.+distort/i)
+    assert.match(about, /<button [^>]*data-listen/)
+    assert.doesNotMatch(about, /href="https:\/\/seed\.bytedance\.com/)
+    assert.ok(questions.some(({ acceptedAnswer: { text } }) => ['9:16', '21:9'].every((ratio) => text.includes(ratio))))
+    const features = [...about.matchAll(/<figure\b[^>]*>([\s\S]+?)<\/figure>/g)]
+    assert.equal(features.length, 5)
+    for (const [i, [, card]] of features.entries()) {
+      assert.equal([...card.matchAll(/<video /g)].length, 1)
+      assert.ok(card.includes(guide.features[i].label[locale]) && guide.features[i].note[locale].split('\n').every((line) => card.includes(line)))
+      assert.ok(card.includes(`href="${clips[i + 1][2]}"`))
+    }
+    assert.doesNotMatch(/<section [^>]*aria-labelledby="price">([\s\S]+?)<\/section>/.exec(html)[1], /1\.5 Pro/)
+    assert.doesNotMatch(html, /href="(?:\/en)?\/models\/seedance-2-0-(?:fast|mini)"/)
+    const selection = selectWorksForLocale('seedance-2-0', locale)
+    const promptClips = guide.prompts.map((example) => selection.clips.find((item) => item.clip.id === example.id))
+    assert.equal(promptClips.length, 2)
+    const creators = [...clips.map((m) => m[2]), ...promptClips.map(({ work }) => work.url)]
+    assert.equal(new Set(creators).size, videos.length - 1)
+    for (const url of [...creators, ...guide.reviews.map((r) => r.url)]) {
+      assert.ok(html.includes(`href="${url}"`) && citations.includes(url), url)
+    }
+    for (const slug of ['seedance2_0', 'blog/official-launch-of-seedance-2-0', 'blog/sound-and-vision-all-in-one-take-the-official-release-of-seedance-1-5-pro']) {
+      const url = `https://seed.bytedance.com/${locale === 'zh-CN' ? 'zh' : 'en'}/${slug}`
+      const official = /<details class="cg-references">([\s\S]+?)<\/details>/.exec(html)?.[1]
+      assert.ok(official?.includes(`href="${url}"`) && citations.includes(url))
+    }
+    assert.doesNotMatch(about, /(?:src|poster)="https?:\/\//)
+    assert.doesNotMatch(html, /\bkie\b|data-launch-pending/i)
+  }
+})
+
+test('案例不能重复或缺署名，问答用模型目录的时长、分辨率和参考图上限', () => {
+  const guide = modelLaunches().guides.get('seedance-2-0')
+  const selection = selectWorksForLocale('seedance-2-0', 'en')
+  assert.throws(() => creditedClips({ ...guide, features: [] }, selection), /模型介绍/)
+  assert.throws(() => creditedClips({ ...guide, features: [guide.cases[0], ...guide.features] }, selection), /只能出现一次/)
+  assert.throws(() => creditedClips({ ...guide, cases: [guide.hero] }, selection), /只能出现一次/)
+  const prompt = guide.prompts[0]
+  assert.throws(() => creditedClips({ ...guide, prompts: [{ ...prompt, id: guide.hero.id }] }, selection), /只能出现一次/)
+  assert.throws(() => creditedClips({ ...guide, prompts: [{ ...prompt, text: '  ' }] }, selection), /提示词/)
+  const repeated = structuredClone(selection)
+  const source = (id) => repeated.clips.find((item) => item.clip.id === id).work
+  source(prompt.id).url = source(guide.cases[0].id).url
+  assert.throws(() => creditedClips(guide, repeated), /原作只能出现一次/)
+  const missing = structuredClone(selection)
+  missing.clips[0].work.author = ''
+  assert.throws(() => creditedClips(guide, missing), /署名/)
+  assert.throws(() => creditedClips({ ...guide, cases: [] }, selection), /双语说明/)
+  for (const entry of [guide.hero, ...guide.features, ...guide.cases, ...guide.prompts]) {
+    const silent = structuredClone(selection)
+    silent.clips.find((item) => item.clip.id === entry.id).clip.hasAudio = false
+    assert.throws(() => creditedClips(guide, silent), /音轨/)
+  }
+  const facts = model({ durationByVendor: { apimart: { min: 4, max: 15 } }, resolutionsByVendor: { apimart: ['720p'] } }).facts
+  const answer = (a) => guideFaqs([{ q: '?', a }], facts, 'en')[0].a
+  assert.equal(answer('{seconds}, {resolution}, {image_ref}'), '4–12 s, 1080p, 4K, 2', '通用问答从目录读取，不能把一种渠道的范围写成全模型的限制')
+  assert.equal(answer('{ratios}'), '16:9')
+  assert.throws(() => answer('{missing}'), /missing/)
+})
 
 test('meta description: an explicit description wins over the headline', () => {
   const editorial = { headline: '一句话定位，五十个字以内就够了。'.repeat(1), description: '这是专门写给搜索结果的描述，比一句话定位更完整，长度正好落在五十到一百六十个字符之间，说明这个模型是什么、适合谁。' }
@@ -288,12 +438,14 @@ test('model with zero works omits hero figure, omits works wall, and omits works
     const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan, {
       worksDir: pathToFileURL(`${emptyDir}/`),
     })
-    assert.ok(!html.includes('class="mp-herofig"'), 'zero works -> no hero media figure')
-    assert.ok(html.includes('mp-hero is-text-only'), 'zero works -> text-only hero layout')
+    const hero = /<section class="page-hero"[^>]*data-board="model\.hero">([\s\S]*?)<\/section>/.exec(html)?.[1] ?? ''
+    assert.ok(hero.includes('data-board="model.hero-copy"'), 'hero copy still renders')
+    assert.ok(!/<(?:img|video|figure)\b|class="pair"/.test(hero), 'zero works -> text-only hero, no empty media column')
     assert.ok(!html.includes('data-board="model.works-wall"'), 'zero works -> no works wall section')
-    const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+    const toc = /data-board="model\.sticky-toc">([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+    assert.ok(toc.includes('href="#prompts"'), 'sticky TOC renders')
     assert.ok(!toc.includes('href="#cases"'), 'zero works -> sticky TOC omits #cases')
-    assert.ok(html.includes('<span id="cases" class="mp-anchor-alias"'), 'zero works -> legacy #cases deep-link alias stays alive on #prompts')
+    assert.ok(html.includes('<span id="cases" class="anchor-alias"'), 'zero works -> legacy #cases deep-link alias stays alive on #prompts')
   } finally {
     cleanupTestTemp(emptyDir)
   }
@@ -305,9 +457,9 @@ test('rank chart SVG numbers match the benchmark snapshot row for row', () => {
   const happywan = data.models.find((m) => m.slug === 'happywan')
   const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
   const snapshot = getBenchmarkSnapshot('higgsfield-video')
-  const chartBlock = /<figure class="mp-chart-card" data-benchmark-chart="higgsfield-video">([\s\S]*?)<\/figure>/.exec(html)?.[1] ?? ''
+  const chartBlock = /<figure class="card mp-chart-card" data-benchmark-chart="higgsfield-video">([\s\S]*?)<\/figure>/.exec(html)?.[1] ?? ''
   const wideBlock = /<div class="c-wide">([\s\S]*?)<\/div>/.exec(chartBlock)?.[1] ?? ''
-  const groups = [...wideBlock.matchAll(/<g data-rank="(\d+)" data-elo="([^"]+)"( data-current-model="true")?>/g)]
+  const groups = [...wideBlock.matchAll(/<g(?: class="is-cur")? data-rank="(\d+)" data-elo="([^"]+)"( data-current-model="true")?>/g)]
   assert.equal(groups.length, snapshot.rows.length, 'chart plots all 8 rows of higgsfield-video snapshot')
   groups.forEach((m, idx) => {
     const snapRow = snapshot.rows[idx]
@@ -340,7 +492,8 @@ test('deleting a model from the pricing map removes its hero amount, scatter poi
   assert.ok(!noPriceHtml.includes('data-hero-price-stat'), 'removed price entry -> hero price stat disappears')
   assert.ok(!noPriceHtml.includes('data-scatter-slug="happywan"'), 'removed price entry -> scatter dot for HappyWan disappears')
   assert.ok(!noPriceHtml.includes('data-model-price-table'), 'removed price entry -> price table disappears')
-  const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(noPriceHtml)?.[1] ?? ''
+  const toc = /data-board="model\.sticky-toc">([\s\S]*?)<\/nav>/.exec(noPriceHtml)?.[1] ?? ''
+  assert.ok(toc.includes('href="#prompts"'), 'sticky TOC renders')
   assert.ok(!toc.includes('href="#price"'), 'removed price entry -> sticky TOC omits #price')
   assert.ok(!/\$\s*0(?:\.0+)?(?!\.\d|\d)/.test(noPriceHtml.replace(/\$0<\/text>/g, '')), 'never falls back to $0 or $0.00 for missing model price')
 })
@@ -458,7 +611,7 @@ test('hero subtitle strips redundant leading maker-model prefix and appends snap
   const getLede = (slug, locale) => {
     const m = data.models.find((item) => item.slug === slug)
     const html = renderModelDetail(locale, runtimeFacts, data, m)
-    return /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+    return /<p class="lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
   }
 
   assert.equal(getLede('happywan', 'zh-CN'), '一次出 45 秒、带声音的多镜头视频。Higgsfield 视频盲测总榜第 1。')
@@ -482,13 +635,13 @@ test('comparison table excludes sameModelAs variants and picks the two closest d
   const runtimeFacts = { ...shared, version: '0.25.0' }
   const happywan = data.models.find((m) => m.slug === 'happywan')
   const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
-  const summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(html)?.[1] ?? ''
+  const summary = /<details class="fold" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(html)?.[1] ?? ''
   assert.equal(summary, '看对比表：HappyWan · Seedance 2.5 · MAGI-2')
   assert.ok(!summary.includes('HappyWan Prime'))
 
   const nb3 = data.models.find((m) => m.slug === 'nano-banana-3')
   const nb3Html = renderModelDetail('zh-CN', runtimeFacts, data, nb3)
-  const nb3Summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(nb3Html)?.[1] ?? ''
+  const nb3Summary = /<details class="fold" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(nb3Html)?.[1] ?? ''
   assert.ok(!nb3Summary.includes('Nano Banana 3 Ext'), `must exclude sameModelAs variant, got: ${nb3Summary}`)
 })
 
@@ -514,19 +667,19 @@ test('scatter plot SVG labels do not overlap across all rendered model pages', (
         if (String(err?.message).includes('没有介绍的模型不出详情页')) continue
         throw err
       }
-      const scatterFig = /<figure class="mp-chart-card" data-price-scatter="[^"]+">([\s\S]*?)<\/figure>/.exec(html)?.[1]
+      const scatterFig = /<figure class="card mp-chart-card" data-price-scatter="[^"]+">([\s\S]*?)<\/figure>/.exec(html)?.[1]
       if (!scatterFig) continue
       for (const svgMatch of scatterFig.matchAll(/<svg\b[^>]*>([\s\S]*?)<\/svg>/g)) {
         checkedSvgs += 1
         const boxes = []
-        for (const gMatch of svgMatch[1].matchAll(/<g data-scatter-slug="([^"]+)">([\s\S]*?)<\/g>/g)) {
-          const tMatch = /<text x="([^"]+)" y="([^"]+)"[^>]*font-size="(\d+)"[^>]*text-anchor="([^"]+)"[^>]*>([\s\S]*?)<\/text>/.exec(gMatch[2])
+        for (const gMatch of svgMatch[1].matchAll(/<g(?: class="is-cur")? data-scatter-slug="([^"]+)">([\s\S]*?)<\/g>/g)) {
+          const tMatch = /<text x="([^"]+)" y="([^"]+)"[^>]*text-anchor="([^"]+)"[^>]*>([\s\S]*?)<\/text>/.exec(gMatch[2])
           assert.ok(tMatch, `${model.slug} (${locale}) scatter group missing text`)
           const lx = Number(tMatch[1])
           const ly = Number(tMatch[2])
-          const fs = Number(tMatch[3])
-          const anchor = tMatch[4]
-          const rawText = tMatch[5].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+          const fs = CHART_TEXT_PX
+          const anchor = tMatch[3]
+          const rawText = tMatch[4].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
           const w = estWidth(rawText, fs)
           const left = anchor === 'start' ? lx : anchor === 'end' ? lx - w : lx - w / 2
           const right = left + w
@@ -595,8 +748,8 @@ test('non-variant pages (happywan, seedance-2-5, nano-banana-3) keep hero lede, 
     const m = data.models.find((item) => item.slug === slug)
     for (const [locale, lock] of Object.entries(byLocale)) {
       const html = withFixtureClip(slug, (clipsDir) => renderModelDetail(locale, runtimeFacts, data, m, { clipsDir }))
-      const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
-      const wall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? ''
+      const lede = /<p class="lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+      const wall = /<h2 id="cases" class="visually-hidden">([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? ''
       const subs = [...html.matchAll(/<span class="mp-chart-sub">([\s\S]*?)<\/span>/g)].map((x) => x[1])
       assert.equal(lede, lock.lede, `${slug} (${locale}) lede drifted`)
       assert.equal(wall, lock.wall, `${slug} (${locale}) works wall title drifted`)
@@ -611,8 +764,8 @@ test('borrowed benchmark ranks on variant pages name the true tested model in he
   const inspectPage = (slug, locale) => {
     const m = data.models.find((item) => item.slug === slug)
     const html = renderModelDetail(locale, runtimeFacts, data, m)
-    const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
-    const rankChartBlocks = [...html.matchAll(/<figure class="mp-chart-card" data-benchmark-chart="[^"]+">([\s\S]*?)<\/figure>/g)].map((x) => x[1])
+    const lede = /<p class="lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+    const rankChartBlocks = [...html.matchAll(/<figure class="card mp-chart-card" data-benchmark-chart="[^"]+">([\s\S]*?)<\/figure>/g)].map((x) => x[1])
     const rankSubs = rankChartBlocks.map((b) => /<span class="mp-chart-sub">([\s\S]*?)<\/span>/.exec(b)?.[1] ?? '')
     return { html, lede, rankChartBlocks, rankSubs }
   }
@@ -679,8 +832,8 @@ test('all 7 sameModelAs variant pages name their parent model in the works wall 
     const m = data.models.find((item) => item.slug === slug)
     const zhHtml = withFixtureClip(slug, (clipsDir) => renderModelDetail('zh-CN', runtimeFacts, data, m, { clipsDir }))
     const enHtml = withFixtureClip(slug, (clipsDir) => renderModelDetail('en', runtimeFacts, data, m, { clipsDir }))
-    const zhWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(zhHtml)?.[1] ?? ''
-    const enWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(enHtml)?.[1] ?? ''
+    const zhWall = /<h2 id="cases" class="visually-hidden">([\s\S]*?)<\/h2>/.exec(zhHtml)?.[1] ?? ''
+    const enWall = /<h2 id="cases" class="visually-hidden">([\s\S]*?)<\/h2>/.exec(enHtml)?.[1] ?? ''
     assert.equal(zhWall, `大家用 ${ownerNames['zh-CN']} 做了什么`, `${slug} zh works wall title must name parent`)
     assert.equal(enWall, `What people made with ${ownerNames.en}`, `${slug} en works wall title must name parent`)
   }
@@ -771,4 +924,19 @@ test('minimax-h3 separates APIMart (15 s USD) and Metaso (30 s credits) tables a
   const enCompareHtml = pages.find((p) => p.output.en === 'marketing/en/models/compare.html').render('en', runtimeFacts)
   assert.ok(enIndexHtml.includes('Metaso AI') && !/秘塔/.test(enIndexHtml), 'English /models index must use Metaso AI')
   assert.ok(enCompareHtml.includes('Metaso\u00a0AI') && !/秘塔/.test(enCompareHtml), 'English /models/compare must use Metaso AI')
+})
+
+test('the download step names the requested model without requiring one provider’s key', () => {
+  const data = loadSiteData()
+  for (const slug of ['seedance-2-0', 'flux-1-krea']) {
+    const entry = data.models.find((item) => item.slug === slug)
+    for (const locale of ['zh-CN', 'en']) {
+      const html = renderModelDetail(locale, { ...shared, version: '0.26.0' }, data, entry)
+      const step = /<p>([^<]*(?:Nomi 开源，不收订阅费|Nomi is open source and subscription-free)[^<]*)<\/p>/.exec(html)?.[1]
+      assert.ok(step, slug)
+      assert.match(step, locale === 'en' ? /^Download → .+ → .+on the canvas/ : /^下载 → .+ → 在画布里选/)
+      assert.equal(step.split(' → ').length, 3)
+      for (const provider of entry.vendors) assert.ok(!step.includes(provider.name + ' Key'))
+    }
+  }
 })

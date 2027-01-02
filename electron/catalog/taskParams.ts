@@ -32,7 +32,7 @@ import { isLayerSplitMode, layerSplitWireReady } from "../shared/modelArchetypes
 import { desktopT } from "../desktopStrings";
 import { encodeParamsForWire } from "../shared/videoCapabilities/paramValue";
 import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
-import { carriedReferenceUrlsByFamily, firstReferenceImage, referenceUrlsByFamily, withoutOmittedReferenceSlots } from "./taskParamsReferences";
+import { carriedReferenceUrlsByFamily, referenceUrlsByFamily, singleImageAlias, withoutOmittedReferenceSlots } from "./taskParamsReferences";
 
 
 /** taskTemplateParams 实际用到的 TaskRequest 子集（结构化，避免与 runtime 的 TaskRequest 循环依赖）。 */
@@ -244,7 +244,7 @@ export function prepareHeadlessTaskParams(
   createBody?: unknown,
   /** 这次真实派发走哪条路（发送口用 sendRouteFor 定一次）。缺省 = 就按这份 createBody 发。 */
   route: SendRoute = MAPPING_BODY_ROUTE,
-): { extras: Record<string, unknown> | undefined; checkedVideoMode?: ArchetypeMode } {
+): { extras: Record<string, unknown> | undefined; checkedVideoMode?: ArchetypeMode; maxPromptCharacters?: number } {
   assertDeclaredCapabilityForTask(selected.modelMeta, selected.taskKind);
   const { taskKind, vendorKey } = selected;
   const selection = resolveHeadlessMode(selected, extras);
@@ -268,7 +268,11 @@ export function prepareHeadlessTaskParams(
     return { extras: params };
   }
   // ③ 参考键形态投影（既有值优先 → 渲染层已填 archetypeInput 时 no-op）。在缺参兜底之后做，看到的是合并后的 extras。
-  if (typeof createBody === "undefined") return { extras: withDefaults };
+  if (typeof createBody === "undefined") {
+    // 本机命令等没有 HTTP 正文。槽位看不清，已声明的参数边界仍然有效。
+    if (modeSelection) assertModeAcceptsInputs(modeSelection, withDefaults ?? {}, { route: "unseen", counts: {} });
+    return { extras: withDefaults };
+  }
   const projected = headlessReferenceLowering(withDefaults, createBody, selected);
   const lowered = projected.placedKeys.length ? withLoweredReferences(withDefaults || {}, projected) : withDefaults;
   // ④ 这个方式收不收这一次的参数和输入（缺必需输入 / 依赖的槽没有 / 选项要的槽没有 / 参数组合 / 参考合计）：
@@ -285,7 +289,7 @@ export function prepareHeadlessTaskParams(
   const checkedVideoMode = route.sends === "mapping-body" && taskKind === "image_to_video"
     && modeSelection.archetype.kind === "video" && modeTransportFor(mode, modeSelection.archetype, vendorKey) === taskKind
     ? mode : undefined;
-  return { extras: accepted, checkedVideoMode };
+  return { extras: accepted, checkedVideoMode, maxPromptCharacters: mode.maxPromptCharacters };
 }
 
 /** @internal 只给测试用。保留只读取参数的断言入口，发送和计价都用 prepareHeadlessTaskParams。 */
@@ -543,6 +547,7 @@ function assertModeAcceptsInputs(
   if (evidence.route === "seen" && archetype.kind === "video" && archetype.modes.some(hasVideoOperation)) {
     // 同一模板会读多个方式的槽。拒绝显式夹带别的方式的媒体，不能只数本方式接得下的那几件。
     const accepted = new Set(mode.slots.map((slot) => slot.inputKey));
+    if (mode.combineSlotsInto) accepted.add(mode.combineSlotsInto.key);
     // 模板别名只认该模板真正读取的键。手填脚本只认自己声明的槽。
     for (const key of evidence.template?.aliases ?? []) accepted.add(key);
     const reject = (key: string): never => {
@@ -626,7 +631,7 @@ export function taskTemplateParams(request: TaskParamsInput, selected?: Paramete
     ...(speed !== undefined ? { speed } : {}),
     // 空→undefined（不是 ""）：body 的 `image: "{{request.params.image_url}}"` 整 token 渲染时，
     // undefined 会被丢弃、"" 却会当空字段发出去（纯文生图/文生视频误带 image:"" 会被部分中转拒）。
-    image_url: firstReferenceImage({ extras }, selected) || undefined,
+    image_url: singleImageAlias(extras, refInput, selected),
     // 参考输入（单图首/尾帧 + 多参考数组）—— 构建逻辑在 electron/catalog/archetypeInput（M5）。
     ...refInput,
     // chat/completions 多模态图生图（通用中转 gemini/nano-banana 系）：参考图 → content 里的 image_url 项数组。

@@ -11,6 +11,19 @@ vi.mock('../../observability/useGenerationFeedback', async () => {
 // 夹具时钟钉在 13000：落地回执的窗口按 `completedAt` 算，所以这一条也钉在同一条时间线上。
 const node: GenerationCanvasNode = { id: 'light-shot', kind: 'image', title: 'Shot', shotIndex: 2, position: { x: 0, y: 0 }, status: 'success', runs: [{ id: 'run-0', status: 'success', startedAt: 1000, updatedAt: 12000, completedAt: 12000 }] }
 const render = (patch: Partial<GenerationCanvasNode>) => renderToStaticMarkup(React.createElement(LightweightGenerationNode, { node: { ...node, ...patch }, appear: false }))
+
+it('shows a missing last frame only for a playable video result', () => {
+  const missing = 'data-node-last-frame-status="missing"'
+  const video = { id: 'r', type: 'video', url: 'file:///legacy/shot.mp4', lastFrame: { url: null }, createdAt: 1 } as const
+
+  expect(render({ kind: 'video', result: video })).toContain(missing)
+  expect(render({ kind: 'video', result: { ...video, type: 'image' } })).not.toContain(missing)
+  expect(render({ kind: 'video', result: { ...video, url: undefined, thumbnailUrl: 'file:///legacy/poster.png' } })).not.toContain(missing)
+  expect(render({ kind: 'video', result: { ...video, url: '  ' } })).not.toContain(missing)
+  expect(render({ kind: 'video', result: { ...video, lastFrame: undefined } })).not.toContain(missing)
+  expect(render({ kind: 'video', result: { ...video, lastFrame: { url: 'file:///legacy/frame.png' } } })).not.toContain(missing)
+})
+
 describe('lightweight shots use the shared lifecycle feedback', () => {
   it('shows scheduled reruns instead of stale success', () => {
     expect(render({ id: 'queued-rerun' })).toContain('前面 2 个')

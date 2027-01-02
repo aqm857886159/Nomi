@@ -6,7 +6,7 @@ export interface LaneBranchReader {
   findBranchEntries(query?: LaneBranchQuery): LaneEntry[];
 }
 
-const isInput = (entry: LaneEntry) => entry.type === 'message'
+export const isLaneInputEntry = (entry: LaneEntry) => entry.type === 'message'
   && (isLaneInputMessage(entry.message) || entry.message.role === 'user');
 
 /** Current-branch membership is required even when the ID exists elsewhere in the session. */
@@ -17,7 +17,7 @@ export function originalLaneEntry(reader: LaneBranchReader, id: string): LaneEnt
   return entry;
 }
 
-/** Paged ancestor lookup, used only on history page loads and explicit replay actions. */
+/** Paged ancestor lookup for explicit replay actions. */
 export function precedingLaneInput(reader: LaneBranchReader, start: string | null): LaneEntry | undefined {
   if (!start) return undefined;
   let cursor: { seq: number } | undefined;
@@ -29,7 +29,7 @@ export function precedingLaneInput(reader: LaneBranchReader, start: string | nul
       limit: 80,
       ...(cursor ? { cursor } : {}),
     });
-    const input = page.find(isInput);
+    const input = page.find(isLaneInputEntry);
     if (input) return input;
     if (page.length < 80) return undefined;
     cursor = { seq: page.at(-1)!.seq };
@@ -38,7 +38,7 @@ export function precedingLaneInput(reader: LaneBranchReader, start: string | nul
 
 /** Intent is immutable history; permissions, model and model catalogue are always current. */
 export function replayLaneInput(entry: LaneEntry, current: LaneComposerContext, text: string): LaneInputMessage {
-  if (entry.type !== 'message' || !isInput(entry)) throw new Error('agent_lane_input_reference_invalid');
+  if (entry.type !== 'message' || !isLaneInputEntry(entry)) throw new Error('agent_lane_input_reference_invalid');
   const recorded = entry.message;
   const previous = isLaneInputMessage(recorded) ? recorded.details : undefined;
   const originalText = laneOriginalText(entry);

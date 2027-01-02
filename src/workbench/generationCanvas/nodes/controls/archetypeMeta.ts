@@ -1,6 +1,7 @@
 import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
-import { normalizeConditionalParameters } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
-import { resolveModelParams } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
+import { ARRAY_SLOT_ROUTE, arrangeReferences, type ReferenceArrangement, type ReferenceConnection } from '../../runner/referencePlacementCore'
+import { hasNumericBounds } from '../../../../../electron/shared/videoCapabilities/paramConstraints'
+import { resolveParameterBounds, type ReferenceCounts } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 // 内置「模型档案」与生成节点 UI 之间的桥（C2b）。
 //
 // 职责：把档案的 modes/slots/params（electron/shared/modelArchetypes，供应商无关）映射成节点 UI
@@ -9,7 +10,7 @@ import { resolveModelParams } from '../../../../../electron/shared/videoCapabili
 //
 // **参考图存储模型（2026-10-22 方向检查重写）**：上传的图片只存**一份有序列表**（referenceList.ts，
 // meta.referenceImageUrls），跨模式、跨模型不动；「落哪个槽、在不在用」每次由 placeUploadedImages 推导，
-// 参考行（resolveReferencePlacement）和发送（buildArchetypeInputParams / uploadPlacementForMode）同一个函数。
+// 参考行（resolveReferencePlacement）和发送（sentReferenceSlots）读同一个落槽结果（arrangeReferences）。
 // 视频 / 音频 / 源视频仍按 slot 键存在 flat meta 里。**模式互斥（M2）**：archetypeInput 只含当前模式声明的槽键。
 // node.meta.archetype 只记 { id, modeId }（当前模式），不囤参考数据。
 //
@@ -28,7 +29,7 @@ import {
 } from '../../../../../electron/shared/modelArchetypes'
 import type { ImageUrlSlot } from '../../model/parameterReferenceSlots'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { isImageUploadSlot, listPlacementInputs, normalizeReferenceListMeta, placeUploadedImages, type UploadPlacement } from './referenceList'
+import { normalizeReferenceListMeta } from './referenceList'
 import { readModePreference, withHumanModePreference } from './modePreference'
 import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
@@ -37,7 +38,6 @@ import { EDGE_MODE_SLOTS, referenceDemandForRole } from '../../../../../electron
 import { collectModeInputs, resolveCanvasMode } from '../../../../../electron/shared/canvas/canvasModeInputs'
 export { collectModeInputs } from '../../../../../electron/shared/canvas/canvasModeInputs'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
-import { readArchetypeArray } from './archetypeArrayValues'
 export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite } from './archetypeArrayValues'
 import {
   modeSlotReach,
@@ -67,22 +67,6 @@ const FRAME_SLOT_FLAT: Partial<
 > = {
   first_frame: { urlKey: 'firstFrameUrl', refKey: 'firstFrameRef', group: 'first_frame' },
   last_frame: { urlKey: 'lastFrameUrl', refKey: 'lastFrameRef', group: 'last_frame' },
-}
-
-/**
- * 多参考**数组**槽（C3）→ 路由键。值有两个来源：① 有序画布边（edge.order 保 character1..N，
- * audit 2026-06-16 §1d 收口）② 手动上传存 meta（无源节点的真上传）；两者在 resolveReferenceSlots/
- * buildArchetypeInputParams 合并去重、按序。
- * - metaKey：渲染层把**手动上传**的数组存这（camelCase，全局持久，跨模式保留）。
- * - paramKey：runtime taskTemplateParams 映射出的**通用 snake 参数键**（与供应商无关）。
- *   供应商真正的 input 键（如 kie 的 `reference_video_urls ` 含尾随空格 §2 坑1）只在该供应商的
- *   mapping body 里写一次（electron/catalog/kieSeedance），不在这里 —— 档案供应商无关（M1 单源）。
- */
-type ArraySlotRoute = { metaKey: string; paramKey: string; accept: 'image' | 'video' | 'audio' }
-const ARRAY_SLOT_ROUTE: Partial<Record<ArchetypeReferenceSlotKind, ArraySlotRoute>> = {
-  image_ref: { metaKey: 'referenceImageUrls', paramKey: 'reference_image_urls', accept: 'image' },
-  video_ref: { metaKey: 'referenceVideoUrls', paramKey: 'reference_video_urls', accept: 'video' },
-  audio_ref: { metaKey: 'referenceAudioUrls', paramKey: 'reference_audio_urls', accept: 'audio' },
 }
 
 type ArchetypeNodeMeta = {
@@ -313,137 +297,79 @@ export type EdgeReferenceLists = {
 
 /** 画布边解析结果的判定/发送共用视图（= ResolvedGenerationReferences 的子集，避免反向依赖 runner）。 */
 export type ResolvedReferenceValues = EdgeReferenceLists & {
-  orderedKeyframes?: readonly string[]
+  /** 画布上连进来的东西（经画布解析时带着）；发送拿它走和卡上同一个落槽函数。 */
+  connections?: readonly ReferenceConnection[]
   firstFrameUrl?: string | null
   lastFrameUrl?: string | null
   relayFromVideoUrl?: string | null
-  sourceVideoUrl?: string | null
 }
 
 /**
- * 数组槽 ← 画布边的**唯一映射规则**：槽收哪种资产，就喂 resolver 分流出的哪一列。
- *
- * 判定（hasArchetypeArrayReferences）与发送（buildArchetypeInputParams）必须共用这一份。此前只有发送侧
- * 写了这段分流、判定侧只读 meta 手动上传 → 「连线放了一段参考视频」明明发得出去（也在缩略图上显示着），
- * ↑ 按钮却灰着还提示「需要先添加参考素材」（2026-08-20 用户反馈）。回归自 f3b573f0（B4 把视频从
- * referenceImages 拆出去修好发送侧，判定侧没跟着改）——在这一层收成一个函数，两侧从此不可能再分裂。
+ * 发送和判定读的参考：卡上那份落槽结果（arrangeReferences），逐格取地址。**这里不排、不合并、不重新落槽**——
+ * 卡上 ①②③ 的顺序就是发出去的顺序。连着还没出图的那一格没有地址；接上一镜的那一格发提交前取到的那一帧。
  */
-function edgeListForArraySlotAccept(
-  accept: ArraySlotRoute['accept'],
-  references: EdgeReferenceLists | undefined,
-): readonly string[] {
-  if (accept === 'image') return references?.referenceImages ?? []
-  if (accept === 'video') return references?.referenceVideos ?? []
-  if (accept === 'audio') return references?.referenceAudios ?? []
-  return []
-}
-
-/**
- * 画布边给某个**单值**槽（首帧/尾帧/源视频）解析出的、**真正发上线的值**；没有则空串。
- * 首帧只认已解析好的 firstFrameUrl —— 绝不把 relayFromVideoUrl（还没抽帧的源视频）当首帧发出去，
- * 那条「不冒充」不变量由 relayFrameResolver 兜（它在提交前把真尾帧填进 firstFrameUrl）。
- */
-export function sentValueForSingleSlot(
-  kind: ArchetypeReferenceSlotKind,
-  references: ResolvedReferenceValues | undefined,
-): string {
-  if (kind === 'first_frame') return references?.firstFrameUrl?.trim() || ''
-  if (kind === 'last_frame') return references?.lastFrameUrl?.trim() || ''
-  if (kind === 'source_video') return references?.sourceVideoUrl !== undefined
-    ? references.sourceVideoUrl?.trim() || ''
-    : references?.referenceVideos?.[0]?.trim() || ''
-  return ''
-}
-
-/**
- * 判定用：这个单值槽「有没有东西」。比发送侧多认一个 relayFromVideoUrl —— 首帧槽连了视频时，
- * 抽帧是**提交时**的一步，不是能不能点的前提；判定阶段它就代表「这个槽已经放了东西」。
- */
-function filledValueForSingleSlot(
-  kind: ArchetypeReferenceSlotKind,
-  references: ResolvedReferenceValues | undefined,
-): string {
-  const sent = sentValueForSingleSlot(kind, references)
-  if (sent) return sent
-  return kind === 'first_frame' ? references?.relayFromVideoUrl?.trim() || '' : ''
-}
-
-/**
- * 发送 / 判定侧的上传图落槽：连线占位从画布边解析结果（references）算，上传图交给 placeUploadedImages——
- * 和参考行 resolveReferencePlacement 同一个函数、同一份有序列表，所以「标在用的」=「发出去的」。
- * purpose='judge' 时首帧槽连着待抽帧的视频也算占位（同 filledValueForSingleSlot）；'send' 只认真发上线的值。
- */
-export function uploadPlacementForMode(
+export function sentReferenceSlots(
   meta: Record<string, unknown> | undefined,
   mode: ArchetypeMode,
   references: ResolvedReferenceValues | undefined,
-  purpose: 'send' | 'judge' = 'send',
-): UploadPlacement {
-  const countBySlot: number[] = []
-  const urls = new Set<string>()
-  let occupied = 0
-  mode.slots.forEach((slot, slotIndex) => {
-    const route = ARRAY_SLOT_ROUTE[slot.kind]
-    let edgeCount = 0
-    if (route) {
-      const fromEdges = mergeOrderedReferenceImageUrls(edgeListForArraySlotAccept(route.accept, references), [], slot.max)
-      if (route.accept === 'image') fromEdges.forEach((url) => urls.add(url))
-      edgeCount = fromEdges.length
-      // 视频 / 音频上传各住各的键：只占总数预算，不占图片槽。
-      if (route.accept !== 'image') occupied += mergeOrderedReferenceImageUrls(fromEdges, readArchetypeArray(meta, route.metaKey), slot.max).length - edgeCount
-    } else {
-      const value = purpose === 'judge' ? filledValueForSingleSlot(slot.kind, references) : sentValueForSingleSlot(slot.kind, references)
-      if (value) {
-        edgeCount = 1
-        if (isImageUploadSlot(slot.kind)) urls.add(value)
-      } else if (slot.kind === 'source_video' && typeof meta?.sourceVideoUrl === 'string' && meta.sourceVideoUrl.trim()) occupied += 1
-    }
-    countBySlot[slotIndex] = edgeCount
-    occupied += edgeCount
-  })
-  const inputs = listPlacementInputs(meta, mode)
-  return placeUploadedImages(mode, inputs.list, { countBySlot, urls }, {
-    ...(mode.maxTotalReferences === undefined ? {} : { totalBudget: mode.maxTotalReferences - occupied }),
-    firstFrameEmpty: inputs.firstFrameEmpty,
-    parked: inputs.parked,
-  })
+): Omit<ReferenceArrangement, 'slots'> & { slots: string[][] } {
+  const card = arrangeReferences(meta || {}, mode, references?.connections ?? suppliedReferenceConnections(mode, references))
+  const relayed = references?.firstFrameUrl?.trim() || ''
+  return {
+    unused: card.unused,
+    parked: card.parked,
+    heldCards: card.heldCards,
+    slots: card.slots.map((slot) => slot.fills
+      .map((fill) => (fill.status === 'pending-extraction' ? relayed : fill.url?.trim() || ''))
+      .filter(Boolean)),
+  }
+}
+
+/** 只数本次提交会发出去的参考。付费前复核、报价与发出都使用相同的槽位。 */
+export function sentReferenceCounts(
+  meta: Record<string, unknown>, mode: ArchetypeMode, references: ResolvedReferenceValues | undefined,
+): ReferenceCounts {
+  const counts: ReferenceCounts = {}
+  if (mode.params.some(control => control.sharedSlotBudget || control.optionConstraints?.some(rule => 'slotEmpty' in rule.when))) {
+    sentReferenceSlots(meta, mode, references).slots.forEach((urls, index) => {
+      const { kind } = mode.slots[index]!
+      counts[kind] = (counts[kind] ?? 0) + urls.length
+    })
+  }
+  return counts
 }
 
 /**
- * **当前模式的参考槽里是否已经放进了任何东西 —— 判定侧的唯一入口。**
- *
- * 覆盖**所有**槽种（数组槽 image_ref/video_ref/audio_ref + 单值槽 first_frame/last_frame/source_video）
- * × **两条来源**（画布边 + meta 手动上传），与显示（resolveReferenceSlots）、发送
- * （buildArchetypeInputParams）同一口径。
- *
- * 为什么要收成一个函数：此前判定是一串就地展开的 OR（referenceImages 非空 / firstFrameUrl 有值 /
- * 只读 meta 的数组判断），每加一种槽就得记得再补一条，于是漏了三处 —— 连线的参考视频（用户 2026-08-20
- * 报的「↑ 点不动」）、尾帧接力（显示写着「待抽帧」按钮却死）、HappyHorse 视频编辑的源视频槽。
- * 按「遍历本模式声明的槽」写，新槽种自动被覆盖，不必再逐处想起来补。
- *
- * 接受任意非空字符串（含 nomi-local://，传输前 R1 会本地化），不做 http 过滤——这只是「有没有参考」。
+ * 没经画布（调用方直接递地址）时，把递进来的地址说成连接项，落槽仍走同一个函数。这条口子里首 / 尾帧和接上一镜都有自己的字段，
+ * 所以参考图 / 视频列表只进收列表的格子，不顶进首帧格。
+ */
+function suppliedReferenceConnections(mode: ArchetypeMode, references: ResolvedReferenceValues | undefined): ReferenceConnection[] {
+  const takes = (...kinds: ArchetypeReferenceSlotKind[]) => mode.slots.some((slot) => kinds.includes(slot.kind))
+  const item = (url: string | null | undefined, asset: ReferenceConnection['asset'], edgeMode: ReferenceConnection['edgeMode']): ReferenceConnection[] =>
+    url?.trim() ? [{ url: url.trim(), asset, edgeMode, sourceNodeId: '' }] : []
+  const first = references?.firstFrameUrl?.trim()
+  const last = references?.lastFrameUrl?.trim()
+  return [
+    ...item(first, 'image', 'first_frame'),
+    ...item(last, 'image', 'last_frame'),
+    ...item(references?.relayFromVideoUrl, 'video', 'first_frame'),
+    ...(takes('image_ref') ? references?.referenceImages ?? [] : []).filter((url) => url !== first && url !== last).flatMap((url) => item(url, 'image', 'reference')),
+    ...(takes('video_ref', 'source_video') ? references?.referenceVideos ?? [] : []).flatMap((url) => item(url, 'video', 'reference')),
+    ...(references?.referenceAudios ?? []).flatMap((url) => item(url, 'audio', 'reference')),
+  ]
+}
+
+/**
+ * **当前模式的参考槽里是否已经放进了任何东西 —— 判定侧的唯一入口。**读卡上那份：有地址、或接了上一镜等取帧都算；
+ * 连着但源还没出图不算。接受任意非空字符串（含 nomi-local://）——这只是「有没有参考」。
  */
 export function hasAnyArchetypeReference(
   meta: Record<string, unknown> | undefined,
   mode: ArchetypeMode,
   references?: ResolvedReferenceValues,
 ): boolean {
-  const placement = uploadPlacementForMode(meta, mode, references, 'judge')
-  return mode.slots.some((slot, slotIndex) => {
-    if (isImageUploadSlot(slot.kind) && placement.bySlot[slotIndex]!.length > 0) return true
-    const route = ARRAY_SLOT_ROUTE[slot.kind]
-    if (route) {
-      return (
-        (route.accept !== 'image' && readArchetypeArray(meta, route.metaKey).length > 0) ||
-        edgeListForArraySlotAccept(route.accept, references).length > 0
-      )
-    }
-    if (isImageUploadSlot(slot.kind)) return Boolean(filledValueForSingleSlot(slot.kind, references))
-    const metaKey = SINGLE_SLOT_META_KEY[slot.kind]
-    if (!metaKey) return false
-    const uploaded = typeof meta?.[metaKey] === 'string' ? (meta[metaKey] as string).trim() : ''
-    return Boolean(uploaded || filledValueForSingleSlot(slot.kind, references))
-  })
+  return arrangeReferences(meta || {}, mode, references?.connections ?? suppliedReferenceConnections(mode, references))
+    .slots.some((slot) => slot.fills.some((fill) => fill.status === 'pending-extraction' || Boolean(fill.url?.trim())))
 }
 
 /** 切模式时跟着写回的 variantId = 此刻显示的那个变体（无 variants → 空串）。 */
@@ -456,18 +382,25 @@ function preservedVariantId(meta: Record<string, unknown>, archetype: ModelArche
  * 菜单只让点「放得下全部输入」的方式，所以写进去的偏好当下一定成立；之后输入加多放不下，由画布边界忘掉它
  * （canvasModeChoiceForget），不会「减少就跳回」。
  * 机器（连线、换模型、自动参考、交付…）不再写方式：这次按什么发由 effectiveArchetypeMode 按输入现算。
- * 参数不在这里夹：按现算出的方式在发的时候问方式参数 owner（modeParams.effectiveModeParams）、再过 fixDropdownsBeforeSend，删了图就回到原来存的值。
+ * 人手换方式时同步调整数值。仅仅增删输入导致的临时方式仍由实际落槽决定。
  * 旧工程按槽存的参考图，先按**改之前存着的方式**落成规范形（旧界面那时看不见的记进「先放一边」，#1269 条件 4）。
  */
-export function applyHumanModeChoice(
+export function resolveHumanModeChoice(
   rawMeta: Record<string, unknown>,
   archetype: ModelArchetype,
   modeId: string,
-): Record<string, unknown> {
+) {
   const meta = normalizeReferenceListMeta(rawMeta, storedPreferenceMode(archetype, rawMeta)) ?? rawMeta
   const variantId = preservedVariantId(meta, archetype)
-  const next = withHumanModePreference(meta, archetype.id, archetypeModeById(archetype, modeId).id)
-  return variantId ? { ...next, archetype: { ...(next.archetype as object), variantId } } : next
+  const mode = archetypeModeById(rescopeArchetypeVariant(archetype, { variantId, modelId: undefined }), modeId)
+  const numeric = resolveParameterBounds(mode.params, meta, undefined, 'numeric')
+  const next = withHumanModePreference(numeric.params, archetype.id, mode.id)
+  const selected = variantId ? { ...next, archetype: { ...(next.archetype as object), variantId } } : next
+  return { meta: selected, changes: numeric.changes }
+}
+
+export function applyHumanModeChoice(...args: Parameters<typeof resolveHumanModeChoice>): Record<string, unknown> {
+  return resolveHumanModeChoice(...args).meta
 }
 
 /**
@@ -516,7 +449,7 @@ function rewriteArchetypeRecord(
   const variantId = preservedVariantId(meta, archetype)
   const specialized = rescopeArchetypeVariant(archetype, { variantId, modelId: undefined })
   const nextMode = specialized.modes.find((m) => m.id === modeId) ?? specialized.modes[0]
-  const params = paramsPolicy === 'reconcile' ? resolveModelParams({ controls: nextMode.params, intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params : meta
+  const params = paramsPolicy === 'reconcile' ? resolveParameterBounds(nextMode.params, meta).params : meta
   return { ...params, archetype: { ...keep, id: archetype.id, modeId: nextMode.id, ...(variantId ? { variantId } : {}) } }
 }
 
@@ -525,25 +458,29 @@ function rewriteArchetypeRecord(
  * 不动参考值）+ 夹取被新变体收窄掉的越界参数值（D1）。返回**整份新 meta**。无效 variantId → 回落默认。
  * 无 variants 档案 → no-op（原样返回 meta）。
  */
-export function applyArchetypeVariantSwitch(
+export function resolveArchetypeVariantSwitch(
   meta: Record<string, unknown>,
   archetype: ModelArchetype,
   nextVariantId: string,
-): Record<string, unknown> {
+) {
   const variants = archetype.variants
-  if (!variants || variants.length === 0) return meta
+  if (!variants || variants.length === 0) return { meta, changes: [] }
   const stored = readArchetypeNodeMeta(meta)
   const modeId = readModePreference(archetype, meta)?.modeId || archetype.defaultModeId
   // 用户点的那一档；认不出的 id 与不传一样落默认变体（唯一 owner 的规则）。
   const nextVariant = resolveArchetypeVariant(archetype, { variantId: nextVariantId })!
-  // 按新变体特化出当前模式的参数声明，把存量越界的 select 值夹回默认（D1：4k→fast 变体不再漏发）。
+  // 按新变体特化出当前模式的参数声明，数值取最近合法档，语义选项按声明回落（D1：4k→fast 变体不再漏发）。
   const specialized = rescopeArchetypeVariant(archetype, { variantId: nextVariant.id, modelId: undefined })
   const mode =
     specialized.modes.find((m) => m.id === modeId) ??
     specialized.modes.find((m) => m.id === specialized.defaultModeId) ??
     specialized.modes[0]
-  const clamped = mode ? resolveModelParams({ controls: mode.params, intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params : meta
-  return { ...clamped, archetype: { ...(stored?.id === archetype.id ? storedArchetypeRecord(meta) : {}), id: archetype.id, modeId: mode?.id ?? modeId, variantId: nextVariant.id } }
+  const { params, changes } = resolveParameterBounds(mode?.params ?? [], meta)
+  return { meta: { ...params, archetype: { ...(stored?.id === archetype.id ? storedArchetypeRecord(meta) : {}), id: archetype.id, modeId: mode?.id ?? modeId, variantId: nextVariant.id } }, changes }
+}
+
+export function applyArchetypeVariantSwitch(...args: Parameters<typeof resolveArchetypeVariantSwitch>): Record<string, unknown> {
+  return resolveArchetypeVariantSwitch(...args).meta
 }
 
 /** 新装的人那一档落到节点上：变体切到便宜的那个，清晰度写成他停着的那一格。没有 `starter`（老用户）原样返回。 */
@@ -645,25 +582,6 @@ function preserveLegacyPixelRatio(meta: Record<string, unknown>, mode: Archetype
 }
 
 /** 单图 frame 槽（含 source_video）在 meta 里的存储键。source_video UI 本轮从简（meta 直存）。 */
-const SINGLE_SLOT_META_KEY: Partial<Record<ArchetypeReferenceSlotKind, string>> = {
-  first_frame: 'firstFrameUrl',
-  last_frame: 'lastFrameUrl',
-  source_video: 'sourceVideoUrl',
-}
-
-// 参考放进哪个键、什么形状、带什么 role：只有 electron/shared/generationLowering/lowerGenerationIntent.ts 回答
-// （画布路、主进程 headless 路、Run 路同一个函数）。这里只负责把画布上的东西说成「每个槽收哪些地址」。
-
-/** 一个声明槽在 meta 里的存储形态（单一真相源：槽→存储键 的知识只在这里）。无存储映射 → null。 */
-export type ReferenceSlotStorage = { metaKey: string; isArray: boolean }
-export function referenceSlotStorage(slot: { kind: ArchetypeReferenceSlotKind }): ReferenceSlotStorage | null {
-  const arr = ARRAY_SLOT_ROUTE[slot.kind]
-  if (arr) return { metaKey: arr.metaKey, isArray: true }
-  const single = SINGLE_SLOT_META_KEY[slot.kind]
-  if (single) return { metaKey: single, isArray: false }
-  return null
-}
-
 /**
  * 「这个槽是一格还是一袋」的**唯一判据**（P1）：声明的 `asArray` 优先，缺省按 kind 推——判据住在降级函数旁边
  * （loweringAsArray），发出去的形状与界面上的一格 / 一袋同一个答案。任何「单槽 vs 数组槽」的分叉都必须问这个函数。
@@ -687,59 +605,18 @@ export function referenceSlotAccept(kind: ArchetypeReferenceSlotKind): 'image' |
   return ARRAY_SLOT_ROUTE[kind]?.accept ?? SINGLE_SLOT_ACCEPT[kind] ?? 'image'
 }
 
-/**
- * 「有序参考图列表」单一真相源（option 2 · 2026-06-25 用户拍板）：**连线在前、上传在后**、去重、截到 maxCap。
- * 面板编号①②③（resolveReferenceSlots）、@ 候选、@ 发送投影 character{N}、实际发送的 reference_image 数组
- * 四处共用同一顺序——杜绝「面板①与模型 character1 不是同一张」的张冠李戴。edgeImageUrls = 画布边解析出的
- * 有序图（与 resolveReferenceSlots 同口径：边按 order 升序在前）。maxCap ≤ 0 表示不截断。
- */
-export function mergeOrderedReferenceImageUrls(
-  edgeImageUrls: readonly string[],
-  uploadUrls: readonly string[],
-  maxCap?: number,
-  orderedKeyframes?: readonly string[],
-): string[] {
-  const merged: string[] = []
-  for (const candidate of [...edgeImageUrls, ...uploadUrls]) {
-    const url = typeof candidate === 'string' ? candidate.trim() : ''
-    if (url && !merged.includes(url)) merged.push(url)
-  }
-  // 只认当前落槽的完整集合，额外地址、残缺或超限的序列不能影响本次准入。
-  if (orderedKeyframes?.length && (maxCap === undefined || orderedKeyframes.length <= maxCap)
-      && new Set(orderedKeyframes).size === merged.length && orderedKeyframes.every((url) => merged.includes(url))) {
-    return [...orderedKeyframes]
-  }
-  return maxCap !== undefined && maxCap > 0 ? merged.slice(0, maxCap) : merged
-}
-
-/** 当前模式所有数组媒体参考的发送顺序 + 类型编号，供 @imageN/@videoN/@audioN 共用。 */
+/** 当前模式所有数组媒体参考的发送顺序 + 类型编号，供 @imageN/@videoN/@audioN 共用。顺序就是卡上那份的顺序。 */
 export function orderedSentMediaReferenceUrls(
   meta: Record<string, unknown>,
   mode: ArchetypeMode,
-  edgeReferences: {
-    image?: readonly string[]
-    video?: readonly string[]
-    audio?: readonly string[]
-  },
+  references?: ResolvedReferenceValues,
 ): Array<{ url: string; kind: 'image' | 'video' | 'audio'; index: number }> {
   const counts: Record<'image' | 'video' | 'audio', number> = { image: 0, video: 0, audio: 0 }
-  const out: Array<{ url: string; kind: 'image' | 'video' | 'audio'; index: number }> = []
-  const placement = uploadPlacementForMode(meta, mode, {
-    referenceImages: edgeReferences.image ?? [], referenceVideos: edgeReferences.video ?? [], referenceAudios: edgeReferences.audio ?? [],
+  return sentReferenceSlots(meta, mode, references).slots.flatMap((urls, slotIndex) => {
+    const route = ARRAY_SLOT_ROUTE[mode.slots[slotIndex]!.kind]
+    if (!route) return []
+    return urls.map((url) => ({ url, kind: route.accept, index: (counts[route.accept] += 1) }))
   })
-  for (const [slotIndex, slot] of mode.slots.entries()) {
-    const route = ARRAY_SLOT_ROUTE[slot.kind]
-    if (!route) continue
-    const kind = route.accept
-    const edgeUrls = edgeReferences[kind] ?? []
-    const uploads = kind === 'image' ? placement.bySlot[slotIndex]! : readArchetypeArray(meta, route.metaKey)
-    const urls = mergeOrderedReferenceImageUrls(edgeUrls, uploads, slot.max)
-    for (const url of urls) {
-      counts[kind] += 1
-      out.push({ url, kind, index: counts[kind] })
-    }
-  }
-  return out
 }
 
 /**
@@ -756,48 +633,20 @@ export function buildArchetypeInputParams(
   mode: ArchetypeMode,
   references?: ResolvedReferenceValues,
 ): Readonly<Record<string, unknown>> {
-  const intent: IntentReference[] = []
-  // 上传图落哪个槽：和参考行同一个函数（uploadPlacementForMode → placeUploadedImages），列表里用不上的图不进来。
-  const placement = uploadPlacementForMode(meta, mode, references)
-  for (const [slotIndex, slot] of mode.slots.entries()) {
-    const arr = ARRAY_SLOT_ROUTE[slot.kind]
-    if (arr) {
-      // 画布边产出的实时参考图 + 手动拖入的 meta 数组，经 mergeOrderedReferenceImageUrls 单源合并：
-      // **连线在前、上传在后**（option 2 · 2026-06-25 拍板），去重、截到 slot.max——与面板编号①②③、
-      // @ 候选、@ 投影 character{N} 同一顺序，杜绝张冠李戴。仅 image 槽收图片边（video/audio 槽不污染，
-      // edgeList=[]）；cap 顺带封死手动超额导致的 vendor 422。
-      const metaList = arr.accept === 'image' ? placement.bySlot[slotIndex]! : readArchetypeArray(meta, arr.metaKey)
-      // 按槽资产类型喂对应的连线参考（B4：video_ref/audio_ref 槽此前只收 meta 上传，连线的视频/音频被丢）。
-      // 这条规则与判定侧 hasArchetypeArrayReferences 共用同一个函数，别在这里就地展开成 ternary。
-      const edgeList = edgeListForArraySlotAccept(arr.accept, references)
-      const order = arr.accept === 'image' ? references?.orderedKeyframes : undefined
-      for (const url of mergeOrderedReferenceImageUrls(edgeList, metaList, slot.max, order)) intent.push({ binding: slotIndex, value: url })
-      continue
-    }
-    const metaKey = SINGLE_SLOT_META_KEY[slot.kind]
-    if (!metaKey) continue
-    // 单值槽的连线来源与判定侧共用 sentValueForSingleSlot —— 此前这里只认首/尾帧，source_video 槽
-    // 连了线也取不到值（meta.sourceVideoUrl 为空 → video_url 键根本不发），HappyHorse 视频编辑
-    // 「拖一段视频进去」等于白拖（2026-08-20 不变量测试扫出，与判定侧同一根因）。
-    const fromRef = sentValueForSingleSlot(slot.kind, references)
-    const uploaded = isImageUploadSlot(slot.kind)
-      ? placement.bySlot[slotIndex]![0] ?? ''
-      : typeof meta[metaKey] === 'string' ? (meta[metaKey] as string).trim() : ''
-    const raw = typeof fromRef === 'string' && fromRef.trim() ? fromRef.trim() : uploaded
-    if (raw) intent.push({ binding: slotIndex, value: raw })
-  }
+  const intent: IntentReference[] = sentReferenceSlots(meta, mode, references).slots.flatMap((urls, slotIndex) => {
+    const kind = mode.slots[slotIndex]!.kind
+    return (ARRAY_SLOT_ROUTE[kind] ? urls : urls.slice(0, 1)).map((value) => ({ binding: slotIndex, value }))
+  })
   // 放进哪个键、单图还是数组、火山 content 项、角色数组合并、模式固定参数：全部由共享解析写入过程按绑定回答（绑定序 = 槽序）。
-  // 画布这边已经按槽上限截过，降级不会再报超量。renderer 只拿解析产物的独立冻结快照（跨 IPC 本来就只剩普通数据）。
+  // 落槽时已按槽上限收过，降级不会再报超量。renderer 只拿解析产物的独立冻结快照（跨 IPC 本来就只剩普通数据）。
   return lowerGenerationIntent(declarationForMode(mode), { references: intent }).snapshot()
 }
 
-/**
- * 渲染层发送前（只此一处：buildCatalogTaskRequest，紧跟方式参数 owner 之后）把不在这个方式选项里的下拉值修成默认
- * （「只修下拉不管数值」，原 clampParamsToMode 那一档）。不写回节点。主进程不调：无界面请求已给的值一个字节不动。
- */
-export function fixDropdownsBeforeSend(selection: ModeParamsSelection, params: Record<string, unknown>): Record<string, unknown> {
+/** 投影不写回。提交时调用方必须核对 changes，不能拿问价用的建议值替换创作者的选择。 */
+export function projectModeParameters(selection: ModeParamsSelection, params: Record<string, unknown>, counts?: ReferenceCounts) {
   const declared = declaredModeParams(selection)
-  if (!declared) return params
-  const resolved = resolveModelParams({ controls: declared.controls, intent: {}, previousParams: params, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params
-  return normalizeConditionalParameters([...declared.controls], resolved)
+  const projected = resolveParameterBounds(declared?.controls ?? [], params, counts, 'request')
+  // 比例等语义选项会随输入改走对应的表示法（如首帧强制 adaptive）。数值越界不能这样代选。
+  const invalid = projected.changes.find(({ key }) => declared?.controls.some(control => control.key === key && hasNumericBounds(control)))
+  return { ...projected, invalid }
 }

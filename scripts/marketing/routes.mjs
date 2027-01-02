@@ -31,8 +31,8 @@ export function fileCandidatesForPath(pathname) {
   return [`marketing/${trimmed}`, `marketing/${trimmed}.html`, `marketing/${trimmed}/index.html`]
 }
 
-/** 官网的规范地址里，只有首页带结尾斜杠；其余都不带，也不带 .html。 */
-export const TRAILING_SLASH_ROUTES = new Set(['/', '/en/', '/ja/'])
+/** 官网的规范地址里，只有首页和 Publisher 条款两页带结尾斜杠（地址已交给 TikTok）；其余都不带，也不带 .html。 */
+export const TRAILING_SLASH_ROUTES = new Set(['/', '/en/', '/ja/', '/publisher/privacy/', '/publisher/terms/'])
 
 /** 同一页另一种语言的落盘路径：中文 `marketing/models.html` ←→ 英文 `marketing/en/models.html`（首页是 index.html）。 */
 export function counterpartOutputPath(relativePath) {
@@ -41,14 +41,18 @@ export function counterpartOutputPath(relativePath) {
     : `marketing/en/${relativePath.slice('marketing/'.length)}`
 }
 
-// 日文只发布已翻译的整页。页面清单、站内导航、语言切换和 SEO 都从这里取同一组地址。
-const japaneseRoutes = new Set(['/', '/features', '/pricing', '/models', '/quickstart', '/faq', '/docs'])
+// 日文覆盖已翻译的整页及全部技能库页面。页面清单、站内导航、语言切换和 SEO 都从这里取同一组地址。
+const japaneseRoutes = new Set(['/', '/features', '/pricing', '/models', '/quickstart', '/faq', '/docs', '/skills'])
 export { baseRoute }
 export const localeOfOutput = (file) => file.match(/^marketing\/(en|ja)\//)?.[1] ?? 'zh-CN'
 
+export function hasJapaneseRoute(base) {
+  return japaneseRoutes.has(base) || base.startsWith('/skills/')
+}
+
 export function localizedRoutes(route) {
   const base = baseRoute(route)
-  return { 'zh-CN': base, en: '/en' + base, ...(japaneseRoutes.has(base) ? { ja: '/ja' + base } : {}) }
+  return { 'zh-CN': base, en: '/en' + base, ...(hasJapaneseRoute(base) ? { ja: '/ja' + base } : {}) }
 }
 
 // 尚未翻译的详情页链接到英文原文，保留锚点。调用方在日文链接旁标明「英語」。
@@ -59,3 +63,15 @@ export function localizedPath(locale, pathname) {
   if (!target) throw new Error('Unknown marketing locale: ' + locale)
   return target + pathname.slice(path.length)
 }
+
+/** 顶栏：八个站内去处（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
+export const NAV_ITEMS = [
+  { key: 'features', path: '/features' },
+  { key: 'models', path: '/models' },
+  { key: 'prompts', path: '/prompts' },
+  { key: 'skills', path: '/skills' },
+  { key: 'watch', path: '/watch' },
+  { key: 'docs', path: '/docs' },
+  { key: 'pricing', path: '/pricing' },
+  { key: 'quickstart', path: '/quickstart' },
+]

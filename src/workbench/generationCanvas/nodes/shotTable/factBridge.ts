@@ -16,6 +16,7 @@ import {
   isDeconstructionRunCancelled,
   markDeconstructionCancelled,
   deconstructionReading,
+  needsDeconstructionQuote,
   noteDeconstructionReading,
   noteShotReread,
   registerDeconstructionRun,
@@ -33,6 +34,37 @@ async function visionLegPayload(table: DeconstructionShotTableDocument) {
   if (chosen) return { vision: chosen }
   const preferred = await resolveUsableAssistantModelPref()
   return preferred?.vendorKey ? { visionPreferred: preferred } : {}
+}
+
+/** 问剩余报价和真正开拆带同一张表的输入，单镜重读也沿用同一份读图参数。 */
+async function readingInputs(table: DeconstructionShotTableDocument) {
+  return {
+    ...await visionLegPayload(table),
+    customColumns: table.columns.filter(column => column.kind === 'custom').map(column => ({ name: column.columnId, hint: column.hint || column.labelKey })),
+  }
+}
+
+async function tableRequest(nodeId: string, table: DeconstructionShotTableDocument, videoUrl: string, project: ProjectExecutionContext, requestId: string,
+  transcribe: DeconstructionShotTableDocument['source']['transcribeModel'] | 'cloud' = table.source.transcribeModel) {
+  return {
+    nodeId, videoUrl, requestId, projectId: project.binding.projectId, projectBinding: project.binding,
+    ...(transcribe ? { transcribe } : {}), ...await readingInputs(table),
+  }
+}
+
+export async function quoteRemainingShots(nodeId: string, table: DeconstructionShotTableDocument, project: ProjectExecutionContext, signal: AbortSignal) {
+  const video = getDesktopBridge()?.video
+  const url = useGenerationCanvasStore.getState().nodes.find(node => node.id === table.source.sourceNodeId)?.result?.url
+  if (!video || !url) return null
+  const request = await tableRequest(nodeId, table, url, project, crypto.randomUUID())
+  if (signal.aborted || project.signal.aborted) return null
+  const cancel = () => stopMainDeconstruction(request.requestId)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    return await video.quoteDeconstruction(request)
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
 }
 
 /**
@@ -57,8 +89,13 @@ async function writeTable(
   if (!node || current?.source.kind !== 'deconstruction' || !('columns' in current)) return false
   const next = update(current)
   if (!next) return false
-  if (userEdit) pushUndoSnapshot()
-  store.updateNode(tableNodeId, { meta: { ...node.meta, shotTable: next } }, { history: false })
+  const patch = { meta: { ...node.meta, shotTable: next } }
+  if (!userEdit) store.applyRunOutcome(tableNodeId, { kind: 'writeback', patch })
+  else {
+    pushUndoSnapshot()
+    // eslint-disable-next-line background-writeback/no-restricted-syntax -- 他亲手改表的一笔，要撤得掉
+    store.updateNode(tableNodeId, patch, { history: false })
+  }
   return true
 }
 
@@ -115,6 +152,7 @@ export async function deconstructToShotTable(
    * 代码不许在失败时自己切（那样用户会在不知情的情况下花钱，也就再没人知道本地那条坏了）。
    */
   transcribe?: { vendorKey: string; modelKey: string } | 'cloud',
+  resumeQuoteId?: string,
 ): Promise<string | undefined> {
   const { projectId } = project.binding
   const generation = getUndoJournalGeneration()
@@ -129,6 +167,8 @@ export async function deconstructToShotTable(
   // 能不能再起一次由终态 owner 答（`running` 会起第二条，`ready` 已经有结果）。
   // 中断 / 取消都是可以再起的终态——它们正是「找回入口」通向的地方。
   if (!canRestartDeconstruction(table.source.status)) return id
+  // 其它入口只能选中停在涨价的表，不能替他点还没看过的新价。
+  if (needsDeconstructionQuote(table.source) && !resumeQuoteId) return id
   const deconstruct = getDesktopBridge()?.video?.deconstruct
   if (!deconstruct || !projectId || !source.result?.url) {
     await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', errorMessage: i18n.t('generationCommon.node.deconstruct.desktopOnly') } }))
@@ -152,22 +192,19 @@ export async function deconstructToShotTable(
     void writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, phase: event.phase, progressDetail: event.detail || undefined } }))
   })
   try {
-    const vision = await visionLegPayload(table)
+    const request = await tableRequest(id, table, source.result.url, project, requestId, transcribe)
     if (project.signal.aborted || !canWrite() || isDeconstructionRunCancelled(id, requestId)) return id
-    const result = await deconstruct({
-      // nodeId：这次拆解的账按它认是哪张表（断了重来接着用已经读到的），主进程的一次报价卡也按它显示。
-      // 转写腿：这一次显式给的（「改用云端」）优先，其次是表上选的，都没有 = 主进程自动挑。
-      // requestId + projectBinding：主进程按它们登记这次拆解（取消口寻址、项目会话复核），缺了直接拒。
-      videoUrl: source.result.url, projectId, requestId, projectBinding: project.binding, nodeId: id, ...((transcribe ?? table.source.transcribeModel) ? { transcribe: transcribe ?? table.source.transcribeModel } : {}), ...vision,
-      customColumns: table.columns.filter((column) => column.kind === 'custom').map((column) => ({ name: column.columnId, hint: column.hint || column.labelKey })),
-    })
+    const result = await deconstruct({ ...request, resumeQuoteId })
     // 主进程回 null = 这次拆解被停下了（用户取消 / 项目换了 / 窗口没了）：不写结果、不落失败；
     // 表的终态由取消那一下（已取消）或下面 finally 的收敛（已中断）给。
-    if (!result || result.retryShot) return id
+    if (!result) return id
     // A completion from a departed project must never write into its successor.
     if (!canWrite()) return id
     // 用户在这次跑的中途按了「取消」：结果作废，取消态是终态，不许被迟到的 ready 拽回去。
     if (isDeconstructionRunCancelled(id, requestId)) return id
+    // 报价卡上他说了不：和点「取消拆解」是同一件事，不是失败。
+    if ('declined' in result) { cancelDeconstruction(id); return id }
+    if (result.retryShot) return id
     await writeTable(id, canWrite, current => deconstructionResultToShotTable({ ...current, source: { ...current.source, progressDetail: undefined } }, withRereads(result, id)))
   } catch (error) {
     if (!canWrite()) return id
@@ -199,7 +236,7 @@ function settleInterruptedDeconstructions(): void {
   // 扫描与判据都在 owner 那一份里；这里只负责**怎么落笔**——走 updateNode 而不是直接
   // setState，才会进持久化与事件日志（收敛结果本身也要能跨重启留下来）。
   for (const { node, table } of convergedDeconstructionEntries(store.nodes)) {
-    store.updateNode(node.id, { meta: { ...node.meta, shotTable: { ...table, updatedAt: new Date().toISOString() } } }, { history: false })
+    store.applyRunOutcome(node.id, { kind: 'writeback', patch: { meta: { ...node.meta, shotTable: { ...table, updatedAt: new Date().toISOString() } } } })
   }
 }
 
@@ -222,12 +259,12 @@ export function cancelDeconstruction(tableNodeId: string): void {
   const node = store.nodes.find((entry) => entry.id === tableNodeId)
   const table = readShotTable(node?.meta)
   if (!node || table?.source.kind !== 'deconstruction' || !('columns' in table)) return
-  store.updateNode(tableNodeId, { meta: { ...node.meta, shotTable: {
+  store.applyRunOutcome(tableNodeId, { kind: 'writeback', patch: { meta: { ...node.meta, shotTable: {
     ...table,
     // 同 convergeDeconstructionTable：取消没有原因可抄，那句话在渲染时按当前语言取。
     source: { ...table.source, status: 'cancelled', phase: undefined, progressDetail: undefined, errorMessage: undefined },
     updatedAt: new Date().toISOString(),
-  } } }, { history: false })
+  } } } })
 }
 
 
@@ -245,7 +282,7 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
   const deconstruct = getDesktopBridge()?.video?.deconstruct
   if (!shot || !source?.result?.url || !deconstruct || project.signal.aborted) return
   const order = 'index' in shot ? shot.index : shot.order
-  const vision = await visionLegPayload(table)
+  const inputs = await readingInputs(table)
   if (project.signal.aborted || getUndoJournalGeneration() !== generation || !isProjectExecutionContextCurrent(project)) return
   // 单镜重试也走同一条停止边界：没有取消按钮（不改界面），项目被换走 / 窗口要关时撤主进程那 1 次读图。
   const requestId = crypto.randomUUID()
@@ -253,14 +290,14 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
   project.signal.addEventListener('abort', stopMain, { once: true })
   noteShotReread(tableNodeId, order, undefined)
   const result = await deconstruct({ requestId, projectBinding: project.binding, videoUrl: source.result.url, projectId, shotIndexes: [order],
-    retryShotRange: { startSeconds: shot.startSeconds, endSeconds: shot.endSeconds }, nodeId: tableNodeId, ...vision,
-    customColumns: table.columns.filter(column => column.kind === 'custom').map(column => ({ name: column.columnId, hint: column.hint || column.labelKey })),
+    retryShotRange: { startSeconds: shot.startSeconds, endSeconds: shot.endSeconds }, nodeId: tableNodeId, ...inputs,
   }).catch((error: unknown) => {
     noteShotReread(tableNodeId, order, reading?.read)
     throw error
   }).finally(() => project.signal.removeEventListener('abort', stopMain))
-  // 主进程回 null = 这次重试被停下了（项目换了 / 窗口没了）：不写表、不报错。
+  // 主进程回 null = 这次重试被停下了（项目换了 / 窗口没了）；报价卡上他说了不：都不写表、不报错。
   if (!result) return
+  if ('declined' in result) { noteShotReread(tableNodeId, order, reading?.read); return }
   const canWrite = () => getUndoJournalGeneration() === generation && isProjectExecutionContextCurrent(project)
   if (!canWrite()) return
   // 那次拆解还没完：先记在它名下，整份回来时一起落进表；已经完了，直接改这一行。

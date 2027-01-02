@@ -1,6 +1,6 @@
 ---
 name: effect-object-six-view
-description: 物件六视图：使用连接的参考，保留主体一致性。 用户要求物件六视图时使用。
+description: "为同一道具或产品生成六个角度的标准设定图，确保多镜头里结构不走样。 用户要求物件六视图时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 物件六视图
         en: Object views
       summary:
-        zh-CN: 物件六视图：使用连接的参考，保留主体一致性。
-        en: 'Object views: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "为同一道具或产品生成六个角度的标准设定图，确保多镜头里结构不走样。"
+        en: "Six views of one prop or product, so its shape holds from shot to shot."
       appliesTo:
       - image
       group:

@@ -435,7 +435,7 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       ...createCameraActions(set, get, commitProject),
       ...createCharacterActions(set, get, commitProject),
       ...createAssetActions(set, get, commitProject),
-      ...createOutputActions(set, get, commitProject),
+      ...createOutputActions(set, get, commitProject, history.amend),
       ...createAiSceneActions(set, get, commitProject),
     }
   })

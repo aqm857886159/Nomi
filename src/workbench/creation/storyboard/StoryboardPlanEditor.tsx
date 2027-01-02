@@ -1,5 +1,6 @@
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import React, { type JSX } from 'react'
+import { useGenerationQueueKey } from '../../generationCanvas/components/canvasProductionScope'
 import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows } from './storyboardDeleteUndo'
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
@@ -43,6 +44,7 @@ import {
   deriveAnchorCardRuntimes,
   deriveStoryboardBatch,
   deriveStoryboardRowRuntimes,
+  batchProgressText,
   type AnchorCardRuntime,
   type StoryboardRowRuntime,
 } from './exec/storyboardRowStatus'
@@ -57,7 +59,7 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
-import { isStoryboardPlaced } from './exec/storyboardRowDrafts'
+import { isStoryboardPlaced, storyboardBatchCards } from './exec/storyboardRowDrafts'
 import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
@@ -137,6 +139,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   // 分镜页的滚动区：镜头表按它的视口只挂看得见的行（StoryboardShotTable 窗口化）。
   const [selectionHost, setSelectionHost] = React.useState<HTMLDivElement | null>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
+  const revealAnchorRef = React.useRef<(anchorId: string) => void>(null)
   const appendRevealRef = React.useRef<(shotId: string) => void>(null)
   const currentTargetRef = React.useRef({ projectId, activeDocumentId, designId, plan })
   currentTargetRef.current = { projectId, activeDocumentId, designId, plan }
@@ -170,24 +173,25 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     }
   }
 
+  const queueKey = useGenerationQueueKey()
   // 行执行态：plan × 画布节点的实时 derive（F2：组头/标题/footer 计数同一份，禁静态快照）。
   const rows = React.useMemo(
-    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, defaultModels, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
-    [plan, designId, imageModelOptions, videoModelOptions, defaultModels, canvasNodes, storyboardHistory?.past],
+    () => (void queueKey, plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, defaultModels, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
+    [plan, designId, imageModelOptions, videoModelOptions, defaultModels, canvasNodes, storyboardHistory?.past, queueKey],
   )
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。
   const anchorCards = React.useMemo(
-    () => (plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
-    [plan, designId, canvasNodes, projectId],
+    () => (void queueKey, plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
+    [plan, designId, canvasNodes, projectId, queueKey],
   )
 
   // 自动引用（设计卡 §B，owner = `insertAutoMentions`，画布调同一个函数）：参考卡出图 → 提示词里出现它名字的镜头，
   // 在名字后面补一枚 @、参考框绑上这张图。只在「出图的那几张」变化时跑（含打开方案时补一次），
   // 用户打字时不跑——打着字突然冒出一枚芯片会抢光标；名字是之后才写进去的，用户自己 @ 一下即可。
   const readyAnchorSignature = anchorCards
-    .filter((card) => card.node && card.visual && card.resultUrl && !card.generating)
-    .map((card) => `${card.anchor.id}=${card.resultUrl}`)
+    .filter((card) => card.node && card.visual && card.referenceUrl && !card.generating)
+    .map((card) => `${card.anchor.id}=${card.referenceUrl}`)
     .join('|')
   const enabledKeyframeSignature = plan?.shots.filter(hasOpeningGeneratedFrame).map(stableShotId).join('|')
   React.useEffect(() => {
@@ -322,10 +326,10 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onPlaceOnCanvas = (): void => {
     if (placed) {
       flushSync(() => setWorkspaceMode('generation'))
-      // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」。
-      // 所以只跳不选（`select: false`）：选中第 1 镜会浮出它那张 composer，
-      // 而 composer 比卡本身宽，正好盖住紧挨着的第 2 镜——用户点「查看」却看不见第二个。
-      if (rows[0]) onLocateInCanvasRow(rows[0])
+      // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」：整批装进一屏、一起亮一下，一张都不选
+      //（选中第 1 镜会浮出它那张 composer，比卡本身宽，正好盖住紧挨着的第 2 镜）。
+      const nodeIds = storyboardBatchCards(rows, anchorCards)
+      if (nodeIds.length) window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeIds, select: false } }))
       return
     }
     void runAction(context => runStoryboardBatch(context, rows, { groupTitle: plan.title, placementOnly: true }))
@@ -340,7 +344,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onGenerateFrameRow = (runtime: StoryboardRowRuntime, frameId: string): void => {
     void runAction(context => generateShotFrame(context, runtime.shot, frameId), [stableShotId(runtime.shot)], `shot:${stableShotId(runtime.shot)}:frame:${frameId}`)
   }
-  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, t)
+  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, batch.excluded, t)
   const onRunBatch = (): void => {
     const running = batch.runnable
     void guardMaterialize(
@@ -408,13 +412,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     if (runtime.node) toggleNodeFrozen(runtime.node.id)
   }
   const onOpenPreviewRow = (runtime: StoryboardRowRuntime): void => {
-    if (runtime.exec.node && runtime.exec.resultUrl) {
+    if (runtime.exec.node && runtime.exec.displayUrl) {
       setMentionPreviewAsset(null)
       setPreviewNodeId(runtime.exec.node.id)
     }
   }
   const onOpenPreviewAnchor = (runtime: AnchorCardRuntime): void => {
-    const url = runtime.resultUrl
+    const url = runtime.referenceUrl ?? runtime.displayUrl
     if (!url) return
     if (runtime.node) {
       setMentionPreviewAsset(null)
@@ -436,12 +440,6 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }
   const previewNode = previewNodeId ? canvasNodes.find((node) => node.id === previewNodeId) ?? null : null
   const previewAsset = previewNode ? canvasNodeToAssetRefs(previewNode)[0] ?? null : null
-  // 不进批量的原因摘要（footer 写明原因，与批次判定同一份 derive）。
-  const excludedReasons: string[] = []
-  if (batch.excluded.missingRequired > 0) excludedReasons.push(t('storyboardEditor.footer.reasonMissing', { count: batch.excluded.missingRequired }))
-  if (batch.excluded.generating > 0) excludedReasons.push(t('storyboardEditor.footer.reasonGenerating', { count: batch.excluded.generating }))
-  if (batch.excluded.recoverable > 0) excludedReasons.push(t('storyboardEditor.footer.reasonRecoverable', { count: batch.excluded.recoverable }))
-  if (batch.excluded.locked > 0) excludedReasons.push(t('storyboardEditor.footer.reasonFrozen', { count: batch.excluded.locked }))
 
   return (
     <section
@@ -477,7 +475,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
           {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
         </WorkbenchButton>
-        <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
+        <StoryboardBatchButton label={batchMode.generateLabel} busy={busy} batch={batch} onGenerate={onRunBatch} />
       </StoryboardPlanEditorHeader>
 
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，
@@ -489,6 +487,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
         <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} reservedShotIds={reservedShotIds} />
         <StoryboardAnchorZone
+          revealRef={revealAnchorRef}
           // 正在写的参考卡只进收起条：它还不能改、不能生成。
           cards={writing && !anchorsExpanded ? [...anchorCards, ...writing.cards] : anchorCards}
           pendingActions={pendingActions}
@@ -524,7 +523,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               <IconPlayerPlay size={12} stroke={1.8} />
               {t('storyboardEditor.playback.start')}
             </button>
-            <StoryboardFilmAspect plan={plan} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} onChange={edit => {
+            <StoryboardFilmAspect plan={plan} rows={rows} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} defaultModels={defaultModels} onChange={edit => {
               const next = editPlan(edit)
               const aspect = next && planDefaultAspect(next)
               if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')
@@ -545,6 +544,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
             {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
               plan={plan}
               appendRevealRef={appendRevealRef}
+              onRevealAnchor={anchorId => revealAnchorRef.current?.(anchorId)}
               reservedShotIds={reservedShotIds}
               planSource={ACTIVE_PLAN_SOURCE}
               projectId={projectId}
@@ -604,7 +604,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
         failed={batch.countByStatus.failed}
-        progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
+        progress={batchProgressText(batch, t)}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
         summary={batchMode.summary}
       />

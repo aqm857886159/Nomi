@@ -34,7 +34,7 @@ const PLAN = {
   ],
 }
 const URL_V1 = 'nomi-local://asset/p/preview-1.mp4'
-const output = { id: 'out-1', name: 'preview-output', width: 1280, height: 720, duration: 6, createdAt: 1 }
+const output = { name: 'preview-output', width: 1280, height: 720, duration: 6 }
 
 const node = (id: string) => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === id)
 const projectOf = (id: string): DirectorProject => normalizeDirectorProject(node(id)?.meta?.[DIRECTOR_PROJECT_META_KEY])

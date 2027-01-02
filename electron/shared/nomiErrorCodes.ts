@@ -48,6 +48,10 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'custom-script-stalled': false,
   'model-disabled': true,
   'model-paused': true,
+  // 拆参考片：选的模型看不了图 / 听不了对白，或者一个能用的都没有。
+  'unfit-model': true,
+  // 报过价以后价变了：后面的没有再发。
+  'price-changed': true,
   'request-header-invalid': true,
   'network-not-ready': true,
   'connector-invalid': true,
@@ -110,6 +114,10 @@ export function nomiErrorParams(message: string): Record<string, string> {
     return {}
   }
 }
+
+/** 供应商收了单、没给任务号时消息正文的固定开头。码还是 `submission-unknown`（处置一样），只有说给人听的那一句不同。 */
+export const MISSING_TASK_ID_MESSAGE = 'The provider accepted this but gave no job ID.'
+export const isMissingTaskId = (message: string | null | undefined): boolean => String(message || '').includes(MISSING_TASK_ID_MESSAGE)
 
 /** 「这一次问不了」那一句（查询方抛、账本存都用它）：固定英文，不带任何外部原文。给人看的话在词表里，按码选。 */
 export const RETRIEVAL_UNAVAILABLE_MESSAGE = tagNomiError('retrieval-unavailable', 'Nomi cannot ask the provider about this accepted task right now')

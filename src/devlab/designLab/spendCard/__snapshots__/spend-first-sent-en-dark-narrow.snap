@@ -10,10 +10,7 @@
 字：1 step
 图标：chevron-right
 图标：list-check
-字：Prepare generation
-字：Prepare a media generation
-图标：check
-字：Done
+字：Generate Started
 字：All three are being made and will land on the canvas.
 按钮 「1 “Hello, your order is here.” Generating」 语义名：1 “Hello, your order is here.”, Generating. Opens it on the canvas 提示：“Hello, your order is here.” Generating
 按钮 「2 “Zhou? Are you…” Generating」 语义名：2 “Zhou? Are you…”, Generating. Opens it on the canvas 提示：“Zhou? Are you…” Generating

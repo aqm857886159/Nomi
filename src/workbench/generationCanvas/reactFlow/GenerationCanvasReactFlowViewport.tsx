@@ -42,6 +42,7 @@ import { CanvasPickModeDim } from '../components/CanvasPickModeLayer'
 import { CANVAS_LAYER_CSS_VARS } from './canvasLayerOrder'
 import { reportCanvasKernelError, useCanvasKernelAriaLabels } from './canvasKernelProps'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { stopPointing, usePointing } from '../../ai/pointer/pointedThings'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { selectSelectedContactSheetCount } from '../components/useCanvasGroupActions'
 import { useGenerationCanvasReactFlowProjection, type CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
@@ -49,6 +50,10 @@ import { useGenerationCanvasReactFlowProjection, type CanvasFlowProjectionInput 
 // 内核自己接的键只在画布在台前时开着：它挂在 document 上、藏起来照样拦默认动作（剪辑页按空格曾因此放不了）。
 // 在台前时空格平移、⌘ 缩放用内核默认值；删除键恒关（deleteKeyCode），归画布自己那套。
 const OFF_STAGE_KERNEL_KEYS = { selectionKeyCode: null, multiSelectionKeyCode: null, panActivationKeyCode: null, zoomActivationKeyCode: null }
+
+// 「指一处」按下时，画布上只有卡接手（每张卡外壳上的 PointedOnCanvasCard）。分组框、折叠的编组卡、连线都让开：
+// 按在它们上面就是按在空白处，拖是平移、点是退出，不选中也不搬动任何东西。
+const POINTING_CLASS_NAME = String.raw`[&_:is([data-group-id],.react-flow\_\_edge,.generation-canvas-v2\_\_edge-control)]:!pointer-events-none [&_:is([data-group-id],.react-flow\_\_edge,.generation-canvas-v2\_\_edge-control)_*]:!pointer-events-none`
 
 type GenerationCanvasReactFlowViewportProps = {
   /** 投影的结构输入（不含选区）：选区在这一层自己订阅，画布壳不因选中重渲。 */
@@ -258,9 +263,11 @@ export function GenerationCanvasReactFlowViewport({
   const occlusion = useCanvasChromeOcclusionController()
   const kernelAriaLabels = useCanvasKernelAriaLabels()
   const onStage = useGenerationPageLayerActive()
+  const pointing = usePointing((state) => state.pointing)
   return (
     <ReactFlow
           style={CANVAS_LAYER_CSS_VARS}
+          className={pointing ? POINTING_CLASS_NAME : undefined}
           // 内核报错进渲染层日志主人、读屏文案跟界面语言走（canvasKernelProps.ts）。
           // 光暗不传 forceColorMode：13.1.0 内核按 <html data-theme> 跟随主题主人 applyNomiColorScheme（登记 upstream-default）。
           onError={reportCanvasKernelError}
@@ -276,9 +283,9 @@ export function GenerationCanvasReactFlowViewport({
       // capture 阶段偷它的 pointerdown（R29 §6.2：偷法在框架改事件绑定阶段时会静默失效）。
       // 空格 / 中键 / 右键平移不走 panOnDrag，由 useGenerationCanvasReactFlowPointer 的
       // 辅助平移接管，所以就绪期间画布并没有被这颗工具锁死。
-      nodesDraggable={!readOnly && !frameToolArmed}
+      nodesDraggable={!readOnly && !frameToolArmed && !pointing}
       nodesConnectable={!readOnly}
-      elementsSelectable={!readOnly}
+      elementsSelectable={!readOnly && !pointing}
       elevateNodesOnSelect={false}
       panOnDrag={frameToolArmed ? false : [0, 1]}
       autoPanOnConnect={false}
@@ -316,7 +323,11 @@ export function GenerationCanvasReactFlowViewport({
       onEdgesDelete={onEdgesDelete}
       onNodeContextMenu={onNodeContextMenu}
       onPaneContextMenu={onPaneContextMenu}
-      onPaneClick={onPaneClick}
+      onPaneClick={() => {
+        // 点空白 = 不指了；拖着画布走的那一下不算点。
+        if (!canvasPanMovedRef.current) stopPointing()
+        onPaneClick()
+      }}
       connectionLineComponent={CanvasBatchConnectionLine}
       onConnect={onConnect}
       onConnectStart={onConnectStart}
