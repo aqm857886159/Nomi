@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { writeJsonBytesAtomic } from "../jsonFile";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 
 // 落盘素材的 sidecar（`<file>.meta`）读写。单一实现：projectAssetStore（写入者）与 assetPreview（预览回填）共用。
@@ -21,7 +22,7 @@ export function writeAssetSidecarMeta(absolutePath: string, meta: JsonRecord): v
   }
   if (Object.keys(sidecar).length === 0) return;
   try {
-    fs.writeFileSync(`${absolutePath}${ASSET_SIDECAR_SUFFIX}`, JSON.stringify(sidecar));
+    writeJsonBytesAtomic(`${absolutePath}${ASSET_SIDECAR_SUFFIX}`, Buffer.from(JSON.stringify(sidecar), "utf8"));
   } catch {
     /* non-fatal */
   }

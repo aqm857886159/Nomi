@@ -2,7 +2,6 @@ import type { PriceUnknownReason } from '../../shared/contracts/vendorPricePrevi
 import { SEEDREAM_55_4K_SIZES, SEEDREAM_55_MODEL } from '../../shared/imageCapabilities/seedream55WireFacts'
 import { FLUX_3_VIDEO_SAMPLE_ARCHETYPE } from '../../shared/videoCapabilities/flux3VideoSample'
 import { GEMINI_OMNI_12_FLASH_ARCHETYPE, GEMINI_OMNI_12_FLASH_EXT_ARCHETYPE } from '../../shared/videoCapabilities/geminiOmni12'
-import { KLING_4_ARCHETYPE } from '../../shared/videoCapabilities/kling4'
 import { FLUX_3_VIDEO_ARCHETYPE, MUSE_VIDEO_EXT_ARCHETYPE } from '../../shared/videoCapabilities/museFluxVideo'
 
 // 只解释渠道已核过的请求形状。价格仍从选中连接的价目读取，不在这里渲染或计费。
@@ -35,13 +34,6 @@ export function videoPriceInput(
   if (omni && (!input.rendered || body.omni_reference_task_type === 'edit')) return { reason: 'auto-param' }
   if (input.fromTask && (!omni || body.omni_reference_task_type !== 'extend')) return { reason: 'not-listed' }
   if (builtinVendor === APIMART && modelId === MUSE_VIDEO_EXT_ARCHETYPE.id && body.duration === 'auto') return { reason: 'auto-param' }
-  // 可灵编辑和视频参考还要计输入秒数和输入档，普通输出档不能代替。
-  if (builtinVendor === APIMART && modelId === KLING_4_ARCHETYPE.id) {
-    if (body.omni_reference_task_type === 'edit' && body.duration == null) return { reason: 'auto-param' }
-    if (body.omni_reference_task_type === 'edit' || (body.omni_reference_task_type === 'reference' && input.videoUrls)) {
-      return { reason: 'not-listed' }
-    }
-  }
   const flux = builtinVendor === APIMART && modelId === FLUX_3_VIDEO_ARCHETYPE.id
   if (flux && (body.mode === 'v2v') !== input.videoInput) return { reason: 'not-listed' }
   return {

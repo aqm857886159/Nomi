@@ -1,7 +1,7 @@
 import React from 'react'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { computeMediaMetaPatch, MEDIA_DIMENSION_UPDATE_OPTIONS } from './nodeSizing'
+import { computeMediaMetaPatch, MEDIA_DIMENSION_UPDATE_OPTIONS, NODE_BELOW_ROW_GAP } from './nodeSizing'
 
 type Measurement =
   | { kind: 'image'; sourceUrl: string | null; width: number; height: number }
@@ -48,4 +48,25 @@ export function useNodeMediaMeasurement(node: GenerationCanvasNode) {
     onImageLoad: (event: React.SyntheticEvent<HTMLImageElement>) => measure({ kind: 'image', sourceUrl: event.currentTarget.getAttribute('src'), width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }),
     onVideoMetadata: (event: React.SyntheticEvent<HTMLVideoElement>) => measure({ kind: 'video', width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight, durationSeconds: event.currentTarget.duration }),
   }
+}
+
+/** 节点下方行（样片行、卡下失败条）向宿主报自己占的画布高度（含缝），让生成框往下让。 */
+export function useBelowRowSpace(
+  ref: React.RefObject<HTMLElement | null>,
+  active: boolean,
+  onSpace?: (space: number) => void,
+): void {
+  React.useLayoutEffect(() => {
+    if (!onSpace) return
+    const element = ref.current
+    if (!active || !element) {
+      onSpace(0)
+      return
+    }
+    const report = () => onSpace(NODE_BELOW_ROW_GAP + element.offsetHeight)
+    report()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report)
+    observer?.observe(element)
+    return () => { observer?.disconnect(); onSpace(0) }
+  }, [active, onSpace, ref])
 }

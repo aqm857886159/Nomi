@@ -17,9 +17,8 @@
  *
  * 不 import electron（可在纯 Node 单测直接导入）；落盘路径由 main.ts 启动时注入。
  */
-import fs from "node:fs";
-import path from "node:path";
 import { appFetch } from "../appFetch";
+import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
 import { logError, logInfo, logWarn } from "../logging/logger";
 import { APIMART_MIRROR_DOMAINS, APIMART_PRIMARY_DOMAIN, apimartApiOrigin } from "../shared/vendorDomains";
 
@@ -95,8 +94,7 @@ export function isConnectPhaseError(error: unknown): boolean {
 function persist(): void {
   if (!stateFilePath) return;
   try {
-    fs.mkdirSync(path.dirname(stateFilePath), { recursive: true });
-    fs.writeFileSync(stateFilePath, JSON.stringify({ version: STATE_VERSION, overrides }, null, 2), "utf8");
+    writeConfigFileAtomic(stateFilePath, { version: STATE_VERSION, overrides });
   } catch (error) {
     logError("vendor", "base-override-persist-failed", error);
   }
@@ -104,20 +102,20 @@ function persist(): void {
 
 function loadPersisted(): void {
   if (!stateFilePath) return;
-  try {
-    const raw = JSON.parse(fs.readFileSync(stateFilePath, "utf8")) as { overrides?: Record<string, unknown> };
-    const loaded: Record<string, string> = {};
-    for (const [vendorKey, base] of Object.entries(raw.overrides ?? {})) {
-      const family = FAMILIES.find((f) => f.vendorKey === vendorKey);
-      // 只接受本 family 名单内的域——落盘文件被手改成任意站也不会把 key 发过去。
-      if (family && typeof base === "string" && familyOfOrigin(normalizeOrigin(base)) === family) {
-        loaded[vendorKey] = normalizeOrigin(base);
-      }
+  const raw = readConfigFileOrDefault<{ overrides?: Record<string, unknown> }>(
+    stateFilePath,
+    () => ({}),
+    (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value),
+  );
+  const loaded: Record<string, string> = {};
+  for (const [vendorKey, base] of Object.entries(raw.overrides ?? {})) {
+    const family = FAMILIES.find((f) => f.vendorKey === vendorKey);
+    // 只接受本 family 名单内的域——落盘文件被手改成任意站也不会把 key 发过去。
+    if (family && typeof base === "string" && familyOfOrigin(normalizeOrigin(base)) === family) {
+      loaded[vendorKey] = normalizeOrigin(base);
     }
-    overrides = loaded;
-  } catch {
-    overrides = {};
   }
+  overrides = loaded;
 }
 
 /**

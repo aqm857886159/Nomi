@@ -30,6 +30,11 @@
 // `git config --global core.longpaths true`（不带 `if`、不带 `continue-on-error`）。
 // 仓库内已包含 >260 字符的真实旧版用户数据夹具，而 Git for Windows 默认 `core.longpaths=false`；
 // 2026-11-27 实测 `win-installer.yml` 在第一步 `actions/checkout@v4` 直接因 `Filename too long` 崩溃。
+//
+// 第五条（硬零）：任何 workflow 都不许使用 `pull_request_target` 触发器。
+// GitHub 公开仓默认禁用 `pull_request_target`（运行直接 `startup_failure`，不放开仓库安全策略；
+// 2027-01-02 真事：`bottom-line-route.yml` 进主线后第一次运行 53277783242 即 `startup_failure`）。
+// 需要在默认分支上下文写 CheckRun / 重排时，一律改用 `workflow_run`（固定跑默认分支、绝不检出 PR 代码）。
 import fs from 'node:fs'
 import { load } from 'js-yaml'
 import path from 'node:path'
@@ -189,6 +194,27 @@ export function findWindowsCheckoutsWithoutLongpaths(files, { fsImpl = fs, root 
   return offenders
 }
 
+/** 被禁用的触发方式：公开仓默认被 GitHub Actions 策略直接判 startup_failure。 */
+export const FORBIDDEN_TRIGGERS = Object.freeze(['pull_request_target'])
+
+/** 回所有用了被禁触发方式（如 pull_request_target）的 workflow 位置（只看解析后的 on: 触发器，注释不误报）。 */
+export function findForbiddenTriggers(files, { fsImpl = fs, root = repoRoot } = {}) {
+  const offenders = []
+  for (const file of files) {
+    const source = fsImpl.readFileSync(file, 'utf8')
+    const triggers = workflowTriggers(source)
+    const lines = source.split('\n')
+    const rel = path.relative(root, file).split(path.sep).join('/')
+    for (const trigger of triggers) {
+      if (!FORBIDDEN_TRIGGERS.includes(trigger)) continue
+      const pattern = new RegExp(`\\b${trigger}\\b`)
+      const lineIndex = lines.findIndex((raw) => pattern.test(raw.replace(/(^|\s)#.*$/, '')))
+      offenders.push({ file: rel, line: lineIndex >= 0 ? lineIndex + 1 : 1, trigger })
+    }
+  }
+  return offenders
+}
+
 /**
  * 覆盖不变量：至少要扫到一份 workflow、且至少解析出一处引用。
  * 不断言具体条数（派生值写死会在下次增删 workflow 时假红，而假红会诱人直接改数字）；
@@ -214,6 +240,7 @@ export function main({ root = repoRoot, log = console.log } = {}) {
   const floating = findFloatingRunners(files, { root })
   const unexercised = findUnexercisedRunners(files, { root })
   const missingLongpaths = findWindowsCheckoutsWithoutLongpaths(files, { root })
+  const forbiddenTriggers = findForbiddenTriggers(files, { root })
   if (missing.length > 0) {
     log(`✖ workflow 脚本引用门岗未通过：${missing.length} 处引用了 package.json 里不存在的 script`)
     for (const item of missing) log(`    ${item.file}:${item.line}  pnpm run ${item.script}`)
@@ -240,7 +267,13 @@ export function main({ root = repoRoot, log = console.log } = {}) {
     log('        run: git config --global core.longpaths true')
     log('    仓库内已有 >260 字符的夹具路径，Git for Windows 默认 core.longpaths=false 会在检出第一步直接报 Filename too long。')
   }
-  if (missing.length > 0 || floating.length > 0 || unexercised.length > 0 || missingLongpaths.length > 0) return 1
-  log(`✅ workflow 脚本引用门岗通过：${files.length} 份 workflow、${refCount} 处 \`pnpm run\` 全部解析得到，机器标签全部写死版本且日常有 workflow 在用，Windows 检出均已先启用 core.longpaths（硬零）`)
+  if (forbiddenTriggers.length > 0) {
+    log(`✖ workflow 触发器门岗未通过：${forbiddenTriggers.length} 处使用了公开仓默认禁止的触发器`)
+    for (const item of forbiddenTriggers) log(`    ${item.file}:${item.line}  ${item.trigger}`)
+    log('  → GitHub 公开仓默认禁止 pull_request_target（运行直接 startup_failure，不放开仓库策略）。')
+    log('    需要在默认分支上下文上报 CheckRun / 重排时，改用 workflow_run（固定跑默认分支且绝不检出 PR 代码）。')
+  }
+  if (missing.length > 0 || floating.length > 0 || unexercised.length > 0 || missingLongpaths.length > 0 || forbiddenTriggers.length > 0) return 1
+  log(`✅ workflow 脚本引用门岗通过：${files.length} 份 workflow、${refCount} 处 \`pnpm run\` 全部解析得到，机器标签全部写死版本且日常有 workflow 在用，Windows 检出均已先启用 core.longpaths，无被禁触发器（pull_request_target）（硬零）`)
   return 0
 }

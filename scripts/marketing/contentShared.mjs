@@ -38,8 +38,8 @@ export const shared = Object.freeze({
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
   // 首屏宣传片位：视频托管在 R2（nomi-site-clips，走 /clips/*，登记在 marketing/content/site-films.json），
   // 登记存在才出看片入口 / 循环底片，没登记时只放海报，页面不缺东西、不报 404。
-  promoFilm: { 'zh-CN': siteFilmSrc('nomi-promo-zh'), en: siteFilmSrc('nomi-promo-en'), ja: siteFilmSrc('nomi-promo-en') },
-  promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop-3'), en: siteFilmSrc('nomi-promo-loop-3-en'), ja: siteFilmSrc('nomi-promo-loop-3-en') },
+  promoFilm: { 'zh-CN': siteFilmSrc('first-cut-zh'), en: siteFilmSrc('nomi-promo-en'), ja: siteFilmSrc('nomi-promo-en') },
+  promoLoop: { 'zh-CN': siteFilmSrc('first-cut-loop-zh'), en: siteFilmSrc('nomi-promo-loop-3-en'), ja: siteFilmSrc('nomi-promo-loop-3-en') },
 })
 
 
@@ -63,6 +63,7 @@ const HOME_SHOT_SIZES = Object.freeze({
   'agent-connect': { width: 1280, height: 1024 },
   // Nomi 0.26.0 正式版深色界面。接入页英文说明换行较多，保留各自的真实高度。
   'step-connect': { width: 1136, height: 888, enHeight: 1016 },
+  'step-export': { width: 1920, height: 1080 },
   'canvas-refs': { width: 2560, height: 1600 },
   'send-price': { width: 1225, height: 493 },
 })

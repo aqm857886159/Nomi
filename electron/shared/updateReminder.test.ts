@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { dialogDigest, reduceUpdaterState, UPDATER_INITIAL_STATE, type VersionNotes } from "./updateReminder";
+import {
+  beginUpdaterActivity,
+  canAutoCheckAfterEarlyAccess,
+  dialogDigest,
+  finishUpdaterActivity,
+  INITIAL_UPDATER_RUNTIME,
+  isAutoCheckBusy,
+  isUpdaterDetailState,
+  isUpdaterRunWithdrawn,
+  reduceUpdaterState,
+  UPDATER_INITIAL_STATE,
+  updaterEventPolicy,
+  updaterFailureSurface,
+  updaterRetryAction,
+  withdrawUpdaterActivity,
+  type VersionNotes,
+} from "./updateReminder";
 
 const digest = (title: string | null, heading: string, items: string[], hidden = 0) => ({ title, groups: [{ heading, items }], hiddenGroups: hidden });
 const notes = (version: string, zh: ReturnType<typeof digest>, en: ReturnType<typeof digest>): VersionNotes => ({ version, zh, en, platforms: null });
@@ -66,5 +82,76 @@ describe("dialogDigest", () => {
 
   it("没有可用摘要 → 空分组（界面只显示版本号和完整说明链接）", () => {
     expect(dialogDigest([], "zh")).toEqual({ title: null, groups: [], hiddenGroups: 0 });
+  });
+});
+
+describe("唯一主人决策：重试动作、界面详情与主进程运行态", () => {
+  it("updaterRetryAction：按阶段与平台能力唯一决定重试做什么，未签名平台绝不走软件内下载", () => {
+    expect(updaterRetryAction({ errorStage: null }, true)).toBe("check");
+    expect(updaterRetryAction({ errorStage: "check" }, true)).toBe("check");
+    expect(updaterRetryAction({ errorStage: "download" }, true)).toBe("download");
+    expect(updaterRetryAction({ errorStage: "download" }, false)).toBe("open-download");
+    expect(updaterRetryAction({ errorStage: "open-download" }, false)).toBe("open-download");
+    expect(updaterRetryAction({ errorStage: "open-download" }, true)).toBe("open-download");
+    expect(updaterRetryAction({ errorStage: "install" }, true)).toBe("install");
+  });
+
+  it("isUpdaterDetailState / updaterFailureSurface / canAutoCheckAfterEarlyAccess 对 open-download 一致收口", () => {
+    expect(updaterFailureSurface("check")).toBe("check");
+    expect(updaterFailureSurface(null)).toBe("check");
+    expect(updaterFailureSurface("download")).toBe("download");
+    expect(updaterFailureSurface("open-download")).toBe("download");
+    expect(updaterFailureSurface("install")).toBe("install");
+
+    expect(isUpdaterDetailState({ phase: "error", errorStage: "check" })).toBe(false);
+    expect(isUpdaterDetailState({ phase: "error", errorStage: "download" })).toBe(true);
+    expect(isUpdaterDetailState({ phase: "error", errorStage: "open-download" })).toBe(true);
+    expect(isUpdaterDetailState({ phase: "error", errorStage: "install" })).toBe(true);
+
+    expect(canAutoCheckAfterEarlyAccess({ phase: "idle", errorStage: null })).toBe(true);
+    expect(canAutoCheckAfterEarlyAccess({ phase: "up-to-date", errorStage: null })).toBe(true);
+    expect(canAutoCheckAfterEarlyAccess({ phase: "error", errorStage: "check" })).toBe(true);
+    expect(canAutoCheckAfterEarlyAccess({ phase: "checking", errorStage: null })).toBe(false);
+    expect(canAutoCheckAfterEarlyAccess({ phase: "available", errorStage: null })).toBe(false);
+    expect(canAutoCheckAfterEarlyAccess({ phase: "error", errorStage: "open-download" })).toBe(false);
+  });
+
+  it("UpdaterRuntime：runId 隔离并发结束，撤回后旧下载失活，后台任务报错绝不上屏", () => {
+    const silent = beginUpdaterActivity(INITIAL_UPDATER_RUNTIME, "silent-check");
+    expect(updaterEventPolicy(silent.runtime).errorStage).toBeNull();
+    expect(updaterEventPolicy(silent.runtime).broadcastCheckLifecycle).toBe(false);
+    expect(isAutoCheckBusy(silent.runtime, { phase: "idle" })).toBe(true);
+
+    // 静默检查未结束时启动手动检查：旧静默检查结束不得覆盖新手动检查。
+    const manual = beginUpdaterActivity(silent.runtime, "manual-check");
+    const afterSilentEnds = finishUpdaterActivity(manual.runtime, silent.runId);
+    expect(afterSilentEnds.activity).toEqual({ kind: "manual-check", runId: manual.runId });
+    expect(updaterEventPolicy(afterSilentEnds).errorStage).toBe("check");
+
+    const idle = finishUpdaterActivity(afterSilentEnds, manual.runId);
+    expect(idle.activity).toEqual({ kind: "idle" });
+    expect(isAutoCheckBusy(idle, { phase: "downloaded" })).toBe(true);
+    expect(isAutoCheckBusy(idle, { phase: "available" })).toBe(false);
+
+    // 下载被撤回后立刻开始新下载：旧 runId 持续判定为已撤回，新 runId 正常收进度。
+    const dl1 = beginUpdaterActivity(idle, "download");
+    const withdrawn = withdrawUpdaterActivity(dl1.runtime);
+    expect(isUpdaterRunWithdrawn(withdrawn, dl1.runId)).toBe(true);
+    expect(updaterEventPolicy(withdrawn).acceptDownloaded).toBe(false);
+    const dl2 = beginUpdaterActivity(withdrawn, "download");
+    expect(isUpdaterRunWithdrawn(dl2.runtime, dl1.runId)).toBe(true);
+    expect(isUpdaterRunWithdrawn(dl2.runtime, dl2.runId)).toBe(false);
+    expect(updaterEventPolicy(dl2.runtime).broadcastProgress).toBe(true);
+
+    // 后台缓存核对期间禁止对外广播进度、下载完成与错误。
+    const prep = beginUpdaterActivity(idle, "prepare-cached");
+    expect(updaterEventPolicy(prep.runtime)).toMatchObject({
+      broadcastCheckLifecycle: false,
+      broadcastAvailable: false,
+      broadcastProgress: false,
+      acceptDownloaded: true,
+      broadcastDownloaded: false,
+      errorStage: null,
+    });
   });
 });

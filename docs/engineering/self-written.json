@@ -4178,6 +4178,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/NodeBelowFailureStrip.tsx",
+      "reason": "画布节点：已有成品时的卡下失败与可找回条，独立于样片行"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -10240,6 +10244,7 @@
       "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
       "paths": [
         "electron/ai/onboarding/vendorPricePreview.ts",
+        "electron/ai/onboarding/referenceVideoPricing.ts",
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "electron/ai/onboarding/channelPriceFacts.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",

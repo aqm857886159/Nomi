@@ -30,7 +30,7 @@ import { assertFullCanvasShardPartition, assertPerformanceCanvasShardPartition, 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workflow = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'))
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-const ready = "(github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+const ready = "(github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true')"
 // 改到 LARGE_CHANGE_FILES 个文件的大草稿，这两样也先跑。
 const readyOrLarge = `${ready.slice(0, -1)} || needs.scope.outputs.large == 'true')`
 const runCommands = (job) => job.steps?.flatMap((step) => (typeof step.run === 'string' ? [step.run] : [])) ?? []
@@ -103,6 +103,7 @@ test('scope exposes every independent validation surface from the shared classif
     reason: '${{ steps.profile.outputs.reason }}',
     changed_count: '${{ steps.profile.outputs.changed_count }}',
     large: '${{ steps.profile.outputs.large }}',
+    mergify_queue: "${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'mergify[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'mergify/merge-queue/') && 'true' || 'false' }}",
     orphan_shards: '${{ steps.orphan.outputs.shards }}',
   })
   assert.match(runCommands(workflow.jobs.scope).join('\n'), /select-quality-gate-profile\.mjs/)
@@ -369,7 +370,7 @@ test('草稿只跑 scope 和 PR Body，大草稿再加 Contracts 与单测；汇
       assert.equal(job.if, '${{ !cancelled() }}', 'quality 绝不能在草稿上跳过（GitHub 会把 skipped 算通过）')
       const [draftGate] = job.steps
       assert.equal(draftGate.id, 'draft-gate')
-      assert.equal(draftGate.if, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}")
+      assert.equal(draftGate.if, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && needs.scope.outputs.mergify_queue != 'true' }}")
       const draftRun = spawnSync('bash', ['-ec', draftGate.run], { encoding: 'utf8' })
       assert.equal(draftRun.status, 1)
       assert.ok((draftRun.stdout + draftRun.stderr).trim(), '拒绝草稿时必须给出原因')
@@ -1269,8 +1270,8 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(definition.name, PR_BODY_WORKFLOW_NAME)
   // edited = 改标题 / 正文 / 基线分支；ready_for_review = 与 Quality Gate 对齐，GITHUB_TOKEN 草稿 PR（如 release-please）转待审即触发，无需新密钥。
   assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } })
-  // 只读：判正文要读 PR（gh pr view）和仓库内容（git diff），别的一概不要。
-  assert.deepEqual(definition.permissions, { contents: 'read', 'pull-requests': 'read' })
+  // 只读：判正文要读 PR（gh pr view）、仓库内容（git diff）和 Mergify 批次原 PR 的检查结论（check-runs），别的一概不要。
+  assert.deepEqual(definition.permissions, { checks: 'read', contents: 'read', 'pull-requests': 'read' })
   // 旧 run 的复评可以晚于正文编辑进组，不能挤掉同头的新检查，排队中的也要保留。
   assert.deepEqual(definition.concurrency, {
     group: 'pr-body-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}',
@@ -1285,6 +1286,9 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(cmds.length, 2)
   assert.equal(job.env.PR_JUDGEMENT_HEAD_REF, '${{ github.event.pull_request.head.sha }}')
   assert.equal(job.env.PR_TARGET_BRANCH, '${{ github.event.pull_request.base.ref }}')
+  assert.equal(job.env.PR_AUTHOR_LOGIN, '${{ github.event.pull_request.user.login }}')
+  assert.equal(job.env.PR_HEAD_REF, '${{ github.event.pull_request.head.ref }}')
+  assert.equal(job.env.PR_HEAD_REPO, '${{ github.event.pull_request.head.repo.full_name }}')
   assert.equal(job.env.PR_TARGET_SHA, undefined)
   assert.doesNotMatch(cmds.join('\n'), /\$\{\{/, 'PR 字段不能插进 shell 命令')
   assert.match(job.steps[1].run, /git check-ref-format "refs\/heads\/\$PR_TARGET_BRANCH"/)
@@ -1735,4 +1739,83 @@ process.exit(2);
   const cancelStuck = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 99 })
   assert.equal(cancelStuck.status, 1, '取消未完成超时必须 fail-closed')
   assert.ok(!cancelStuck.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'))
+})
+
+test('Mergify 并车草稿跑整套验证、一项不跳过；伪造分支名或跨仓草稿仍被草稿闸拦住', () => {
+  const evalExpr = (raw, ctx) => {
+    const body = String(raw).trim().replace(/^\$\{\{\s*([\s\S]+?)\s*\}\}$/, '$1')
+    return vm.runInNewContext(body, {
+      ...ctx,
+      startsWith: (s, prefix) => String(s ?? '').startsWith(String(prefix ?? '')),
+      always: () => true,
+      cancelled: () => false,
+    }, { timeout: 1000 })
+  }
+  const simulate = ({ author, headRef, headRepo, draft = true, repository = 'aqm857886159/Nomi' }) => {
+    const github = {
+      event_name: 'pull_request',
+      repository,
+      event: { pull_request: { draft, user: { login: author }, head: { ref: headRef, repo: { full_name: headRepo } } } },
+    }
+    const mergifyQueueExpr = workflow.jobs.scope.outputs.mergify_queue
+    const mergifyQueue = mergifyQueueExpr ? String(evalExpr(mergifyQueueExpr, { github })) : ''
+    const needs = {
+      scope: {
+        outputs: {
+          large: 'false',
+          mergify_queue: mergifyQueue,
+          core_smoke: 'true',
+          desktop: 'true',
+          journeys: 'true',
+          canvas: 'full',
+          performance: 'true',
+          package: 'true',
+          popup: 'true',
+          orphan: 'true',
+        },
+      },
+    }
+    const ctx = { github, needs }
+    const jobRuns = (id) => Boolean(evalExpr(workflow.jobs[id].if, ctx))
+    const stepRuns = (nameOrId) => {
+      const step = workflow.jobs.quality.steps.find((s) => s.id === nameOrId || s.name === nameOrId)
+      return Boolean(evalExpr(step.if, ctx))
+    }
+    return {
+      mergifyQueue,
+      site: jobRuns('site'),
+      contracts: jobRuns('contracts'),
+      unit: jobRuns('unit'),
+      desktop: jobRuns('desktop-linux'),
+      canvasAcceptance: jobRuns('canvas-acceptance'),
+      canvasPerf: jobRuns('canvas-performance'),
+      coreSmoke: jobRuns('core-smoke'),
+      macPackage: jobRuns('mac-package'),
+      orphan: jobRuns('design-lab-orphan'),
+      audit: jobRuns('dependency-audit'),
+      draftGate: stepRuns('draft-gate'),
+      ciHygiene: stepRuns('ci-hygiene'),
+      requireAll: stepRuns('Require every validation surface'),
+    }
+  }
+
+  // 1) 真实 Mergify 并车草稿：mergify[bot] + 本仓 + mergify/merge-queue/ 前缀 → 整套验证全跑，不走 draft-gate
+  const trusted = simulate({ author: 'mergify[bot]', headRef: 'mergify/merge-queue/main/batch-1', headRepo: 'aqm857886159/Nomi' })
+  for (const key of ['contracts', 'unit', 'site', 'desktop', 'canvasAcceptance', 'canvasPerf', 'coreSmoke', 'macPackage', 'orphan', 'audit', 'ciHygiene', 'requireAll']) {
+    assert.equal(trusted[key], true, `Mergify 并车草稿绝不能跳过 ${key}`)
+  }
+  assert.equal(trusted.mergifyQueue, 'true', 'scope 必须识别可信 Mergify 并车草稿')
+  assert.equal(trusted.draftGate, false, 'Mergify 并车草稿不能被 draft-gate 直接拒掉')
+
+  // 2) 反例：只伪造分支名（非 mergify[bot]）、跨仓 fork、或非队列前缀 → 仍当普通草稿跳过并由 draft-gate 拦住
+  for (const [label, spoof] of [
+    ['人类伪造分支名', { author: 'aqm857886159', headRef: 'mergify/merge-queue/main/fake', headRepo: 'aqm857886159/Nomi' }],
+    ['fork 跨仓伪造', { author: 'mergify[bot]', headRef: 'mergify/merge-queue/main/fake', headRepo: 'evil/Nomi' }],
+    ['非队列前缀', { author: 'mergify[bot]', headRef: 'mergify/bp/main/pr-1', headRepo: 'aqm857886159/Nomi' }],
+  ]) {
+    const res = simulate(spoof)
+    assert.equal(res.contracts, false, `${label} 不得绕过草稿跳过`)
+    assert.equal(res.unit, false, `${label} 不得绕过草稿跳过`)
+    assert.equal(res.draftGate, true, `${label} 必须仍被 draft-gate 拦住`)
+  }
 })

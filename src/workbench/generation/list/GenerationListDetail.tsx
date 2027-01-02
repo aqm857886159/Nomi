@@ -18,7 +18,8 @@ import { NODE_COMPOSER_WIDTH } from '../../generationCanvas/nodes/nodeSizing'
 import { NodeStageSurface } from '../../generationCanvas/nodes/NodeStageSurface'
 import { getNodeSurfaceContract } from '../../generationCanvas/nodes/nodeSurfaceContract'
 import { isCardRenderKind, nodeHasGenerationComposer, resolveNodeRenderKind } from '../../generationCanvas/nodes/resolveRenderKind'
-import { NodeBelowFailureStrip, NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip } from '../../generationCanvas/nodes/NodeBelowFailureStrip'
 import { useWhiteboardSession } from '../../generationCanvas/nodes/whiteboard/whiteboardSession'
 import { useNodeNoticeAutoClear, type NodeInlineFailure } from '../../generationCanvas/nodes/useNodeImageEditing'
 import { nodeVersionEntries } from '../../generationCanvas/nodes/versionCards/nodeVersionEntries'
@@ -262,7 +263,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
                 {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
                   <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}
-                <NodeBelowFailureStrip node={node} failure={inlineFailure} onDismissFailure={dismissInlineFailure} inFlow />
+                <NodeBelowFailureStrip node={node} failure={inlineFailure} onDismissFailure={dismissInlineFailure} onFeedback={reportFeedback} inFlow />
                 {nodeHasGenerationComposer(node.kind) || regionEditOpen ? (
                   <div ref={composerRef} className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
                     <LazyNodeGenerationComposer

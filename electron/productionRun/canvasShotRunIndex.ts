@@ -68,9 +68,7 @@ const SEPARATOR = "~";
 
 export function markCanvasRunOpen(projectDir: string, runId: string, nodeId: string): void {
   const dir = canvasOpenDir(projectDir);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, `${nodeKey(nodeId)}${SEPARATOR}${canvasRunIdGuard(runId)}.json`), `${JSON.stringify({ nodeId })}
-`, "utf8");
+  writeJsonFileAtomic(path.join(dir, `${nodeKey(nodeId)}${SEPARATOR}${canvasRunIdGuard(runId)}.json`), { nodeId });
 }
 
 export function markCanvasRunSettled(projectDir: string, runId: string): void {

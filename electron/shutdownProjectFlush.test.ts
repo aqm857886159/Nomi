@@ -89,8 +89,7 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
   });
   // The preload wiring: run the renderer handler, answer on the response channel.
   const replies: Promise<void>[] = [];
-  const responses: Array<{ index: number; ok: boolean; ms: number }> = [];
-  const elapsed = () => performance.now() - (signalAt ?? NaN);
+  const responses: Array<{ index: number; ok: boolean }> = [];
   const windows = kinds.map((kind, index) => ({
     send: vi.fn((channel: string, payload: { requestId: string }) => {
       mark("flush-request", { index, kind });
@@ -101,7 +100,7 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
       replies.push((async () => {
         let ok = true;
         try { await handler(); } catch { ok = false; }
-        responses.push({ index, ok, ms: elapsed() });
+        responses.push({ index, ok });
         mark("flush-response", { index, ok });
         responseListeners.forEach((listener) => listener({ requestId: payload.requestId, ok }));
         expect(SHUTDOWN_FLUSH_RESPONSE_CHANNEL).toBeTruthy();
@@ -140,7 +139,7 @@ function createHarness(options: { renderer?: "answers" | "silent"; windows?: Arr
   };
   return {
     app, errors, webContents, windows, emitApp, sessionEnd, settle, mark, details, responses,
-    elapsed, exitReceipt, finishReplies,
+    exitReceipt, finishReplies,
   };
 }
 
@@ -160,6 +159,8 @@ describe("OS session end silently saves the project", () => {
   let current: ReturnType<typeof createHarness> | undefined;
   const initialWorkbench = useWorkbenchStore.getState();
   const harness = (options: Parameters<typeof createHarness>[0]) => {
+    // 关机预算走假钟：不推它就不到点，机器再忙也不会把慢当成超时；读写磁盘照旧是真的。
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     current = createHarness(options);
     return current;
   };
@@ -169,11 +170,10 @@ describe("OS session end silently saves the project", () => {
     let secondDisk: ReturnType<typeof manifestSnapshot> | undefined;
     const file = fs.realpathSync(workspaceProjectFile(projectDirById(projectId)!));
     let read: Promise<void> | undefined;
-    type Visibility = { ms: number; disk: ReturnType<typeof manifestSnapshot> };
+    type Visibility = { disk: ReturnType<typeof manifestSnapshot> };
     let reportRead!: (result: Visibility) => void;
     const firstRead = new Promise<Visibility>((resolve) => { reportRead = resolve; });
     let atExit: {
-      ms: number;
       disk: ReturnType<typeof manifestSnapshot>;
       writes: number;
       replies: typeof run.responses;
@@ -190,17 +190,16 @@ describe("OS session end silently saves the project", () => {
       if (!measureVisibility || read || atExit) return;
       read = fs.promises.readFile(file, "utf8").then((raw) => {
         const disk = manifestSnapshot(raw);
-        reportRead({ ms: run.elapsed(), disk });
+        reportRead({ disk });
         run.mark("manifest-read", disk);
       }).catch((error: unknown) => { run.mark("manifest-read-failed", { error: String(error) }); });
     };
     stopObserving = async () => { onSaveSettled = undefined; await read; };
     run.app.exit.mockImplementationOnce(() => {
-      const ms = run.elapsed();
       run.mark("app.exit");
       try {
         const disk = manifestSnapshot(fs.readFileSync(file, "utf8"));
-        atExit = { ms, disk, writes, replies: [...run.responses], errors: [...run.errors] };
+        atExit = { disk, writes, replies: [...run.responses], errors: [...run.errors] };
         run.mark("exit-file", disk);
         if (secondFile) {
           secondDisk = manifestSnapshot(fs.readFileSync(secondFile, "utf8"));
@@ -221,14 +220,10 @@ describe("OS session end silently saves the project", () => {
         expect(run.app.exit, details).toHaveBeenCalledOnce();
         if (!atExit) throw new Error(`Missing project snapshot at exit: ${details}`);
         expect(atExit.disk.id, details).toBe(projectId);
-        expect(atExit.ms, details).toBeLessThanOrEqual(500);
         expect(receipt.reason, details).toBe("session-end");
         expect(run.windows.every(({ send }) => send.mock.calls.length === 1), details).toBe(true);
         expect(atExit.replies.map(({ index }) => index).sort((a, b) => a - b), details).toEqual(answeringWindows);
-        for (const reply of atExit.replies) {
-          expect(reply.ok, details).toBe(true);
-          expect(reply.ms, details).toBeLessThanOrEqual(400);
-        }
+        for (const reply of atExit.replies) expect(reply.ok, details).toBe(true);
         if (secondId) expect(secondDisk?.id, details).toBe(secondId);
         return { ...atExit, secondDisk };
       },
@@ -265,7 +260,17 @@ describe("OS session end silently saves the project", () => {
       saveProject: saveSpy, onSaved: ({ revision }) => { current?.mark("onSaved", { revision }); },
     });
   });
+  async function expectExitAtFlushBudget(run: ReturnType<typeof createHarness>) {
+    await vi.advanceTimersByTimeAsync(399);
+    expect(run.app.exit, run.details()).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(run.app.exit, run.details()).toHaveBeenCalledWith(0);
+  }
+
   afterEach(async () => {
+    // 半路红了的那条也要走完关机，不然下一条跟着红。
+    if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1_000);
+    vi.useRealTimers();
     // If an assertion fails before release, settle this case's write and quit before resetting the owner.
     releaseWrite?.();
     releaseWrite = undefined;
@@ -293,7 +298,8 @@ describe("OS session end silently saves the project", () => {
     expect(savedCategoryNames()).not.toContain("关机前的新分组");
 
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exitReceipt;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(savedCategoryNames()).toContain("关机前的新分组");
     expect(run.errors).toEqual([]);
   });
@@ -308,7 +314,8 @@ describe("OS session end silently saves the project", () => {
     run.emitApp("will-quit");
     run.sessionEnd();
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exitReceipt;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(run.webContents.send).toHaveBeenCalledOnce();
     expect(saveSpy).toHaveBeenCalledOnce();
     expect(atExit).toContain(name);
@@ -319,14 +326,15 @@ describe("OS session end silently saves the project", () => {
     const run = harness({ renderer: "silent" });
     useWorkbenchStore.getState().addCategory("没人回执的分组");
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0), { timeout: 1500 });
+    await expectExitAtFlushBudget(run);
     expect(run.errors).toContain("renderer-project-flush-timeout");
   });
 
   it("does not touch the disk when nothing changed since the last save", async () => {
     const run = harness({ renderer: "answers" });
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exitReceipt;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(run.webContents.send).toHaveBeenCalledOnce();
     expect(saveSpy).not.toHaveBeenCalled();
   });
@@ -336,7 +344,8 @@ describe("OS session end silently saves the project", () => {
     const run = harness({ renderer: "answers" });
     useWorkbenchStore.getState().addCategory("磁盘满的分组");
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exitReceipt;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(run.errors).toContain("renderer-project-flush-failed");
   });
 
@@ -349,10 +358,10 @@ describe("OS session end silently saves the project", () => {
     useWorkbenchStore.getState().addCategory("存盘途中新改的分组");
 
     run.sessionEnd();
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await vi.advanceTimersByTimeAsync(80);
     expect(run.app.exit, run.details()).not.toHaveBeenCalled(); // receipt waits for the in-flight write
     release();
-    const receipt = await vi.waitFor(() => run.exitReceipt);
+    const receipt = await run.exitReceipt;
     const exit = await observation.exit(receipt, 0);
     const details = run.details();
     expect(exit.disk.names, details).toEqual(expect.arrayContaining(["在途那次的分组", "存盘途中新改的分组"]));
@@ -372,7 +381,8 @@ describe("OS session end silently saves the project", () => {
       const observation = observeProject(run, false, secondId);
       useWorkbenchStore.getState().addCategory("两个窗口的新分组");
       run.sessionEnd();
-      await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+      await run.exitReceipt;
+      expect(run.app.exit).toHaveBeenCalledWith(0);
       const names = (id: string) => ((readProject(id)?.payload as { categories?: Array<{ name: string }> } | undefined)?.categories ?? []).map((c) => c.name);
       expect(names(projectId), run.details()).toContain("两个窗口的新分组");
       expect(names(secondId), run.details()).toContain("两个窗口的新分组");
@@ -394,19 +404,14 @@ describe("OS session end silently saves the project", () => {
     const name = "另一个窗口没回执的分组";
     useWorkbenchStore.getState().addCategory(name);
     run.sessionEnd();
-    // Both waits subscribe to one-shot signals. Keep collecting the exit evidence on a missed read.
-    const [visibility, receipt] = await Promise.allSettled([
-      vi.waitFor(() => observation.firstRead, { timeout: 300 }),
-      vi.waitFor(() => run.exitReceipt, { timeout: 1500 }),
-    ]);
-    if (receipt.status === "rejected") throw new Error(run.details(), { cause: receipt.reason });
-    const exit = await observation.exit(receipt.value, 1);
+    // 钟没走，沉默窗口的预算一点没耗：这时盘上已经读得到，就是没被它拖着。
+    const visibility = await observation.firstRead;
+    expect(visibility.disk.id, run.details()).toBe(projectId);
+    expect(visibility.disk.names, run.details()).toContain(name);
+    expect(run.app.exit, run.details()).not.toHaveBeenCalled();
+    await expectExitAtFlushBudget(run);
+    const exit = await observation.exit(await run.exitReceipt, 1);
     const details = run.details();
-    if (visibility.status === "rejected") throw new Error(`No project read within 300 ms: ${details}`, { cause: visibility.reason });
-    expect(visibility.value.disk.id, details).toBe(projectId);
-    expect(visibility.value.disk.names, details).toContain(name);
-    expect(visibility.value.ms, details).toBeLessThanOrEqual(300);
-    expect(visibility.value.ms, details).toBeLessThanOrEqual(exit.ms);
     expect(exit.disk.names, details).toContain(name);
     expect(exit.errors, details).toContain("renderer-project-flush-timeout");
   });
@@ -418,11 +423,13 @@ describe("OS session end silently saves the project", () => {
     await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1), { timeout: 2000 });
 
     run.sessionEnd(); // flush starts and waits on the blocked first write
-    await vi.waitFor(() => expect(run.webContents.send).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.webContents.send).toHaveBeenCalledTimes(1);
     useWorkbenchStore.getState().addCategory("flush 开始后才产生的分组"); // re-arms saveScheduled
     expect(run.app.exit).not.toHaveBeenCalled();
     release();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exitReceipt;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(savedCategoryNames()).toEqual(expect.arrayContaining(["首笔卡住的分组", "flush 开始后才产生的分组"]));
     expect(saveSpy).toHaveBeenCalledTimes(2);
   });
@@ -433,7 +440,8 @@ describe("OS session end silently saves the project", () => {
       useWorkbenchStore.getState().addCategory("普通退出前的分组");
       run.emitApp("before-quit");
       run.emitApp("will-quit");
-      await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+      await run.exitReceipt;
+      expect(run.app.exit).toHaveBeenCalledWith(0);
       expect(run.windows.every((w) => w.send.mock.calls.length === 0)).toBe(true);
     });
 
@@ -443,7 +451,8 @@ describe("OS session end silently saves the project", () => {
       expect(run.app.quit).toHaveBeenCalled();
       run.emitApp("before-quit");
       run.emitApp("will-quit");
-      await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+      await run.exitReceipt;
+      expect(run.app.exit).toHaveBeenCalledWith(0);
       expect(run.windows.every((w) => w.send.mock.calls.length === 0)).toBe(true);
     });
   });

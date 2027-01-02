@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { writeJsonBytesAtomic, writeJsonFileAtomic } from "../jsonFile";
 import type { JsonRecord } from "../jsonUtils";
 import { contentTypeFromPath } from "../assets/assetPaths";
 import { contentTypeFromMagicBytes, extensionFromContentType, mediaKindFromExtension } from "../assets/mediaTypes";
@@ -148,7 +149,6 @@ function codexJobPath(jobId: string): string {
 
 function persistJob(record: CodexImageJobRecord): void {
   try {
-    mkdirSync(codexJobsDir(), { recursive: true });
     const persisted: CodexImageJobRecord = {
       ...record,
       prompt: "",
@@ -156,7 +156,7 @@ function persistJob(record: CodexImageJobRecord): void {
       stderr: "",
       request: { ...record.request, prompt: "" },
     };
-    writeFileSync(codexJobPath(record.jobId), JSON.stringify(persisted, null, 2), "utf8");
+    writeJsonFileAtomic(codexJobPath(record.jobId), persisted);
   } catch {
     /* job persistence is best-effort; in-memory query still works */
   }
@@ -315,15 +315,14 @@ function isReadableImageFile(filePath: string): boolean {
 }
 
 function stagePersistentCodexOutput(jobId: string, source: { copyFrom: string } | { bytes: Buffer; ext: string }): string {
-  mkdirSync(codexJobsDir(), { recursive: true });
   if ("copyFrom" in source) {
     const ext = path.extname(source.copyFrom) || ".png";
     const dest = path.join(codexJobsDir(), `${jobId}-output${ext}`);
-    writeFileSync(dest, readFileSync(source.copyFrom));
+    writeJsonBytesAtomic(dest, readFileSync(source.copyFrom));
     return dest;
   }
   const dest = path.join(codexJobsDir(), `${jobId}-output.${source.ext}`);
-  writeFileSync(dest, source.bytes);
+  writeJsonBytesAtomic(dest, source.bytes);
   return dest;
 }
 

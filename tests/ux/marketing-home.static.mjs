@@ -9,7 +9,7 @@ import { isFile, readRelative, tagAttributes } from '../../scripts/marketing/htm
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { homeShot, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
 import { downloadUrls } from '../../scripts/marketing/downloads.mjs'
-import { isRegisteredSiteFilmPath } from '../../scripts/marketing/site-films-manifest.mjs'
+import { isRegisteredSiteFilmPath, siteFilmDurationIso } from '../../scripts/marketing/site-films-manifest.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
 import { filmIds, readmeOutputs } from '../../scripts/readme/build.mjs'
 import { readmeWords } from '../../scripts/readme/words/index.mjs'
@@ -131,7 +131,8 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!html.includes('film-play'), 'the retired center play overlay is gone')
   expect(html.includes('<a class="button" data-watch-film') === filmOnDisk, `the hero watch-film CTA appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
   expect(html.includes('<video class="film-loop" data-film-loop') === loopOnDisk, `the muted loop appears exactly when ${localLoop ?? 'this locale’s loop'} is in the repo`)
-  expect(html.includes('"@type":"VideoObject"') === filmOnDisk && (!filmOnDisk || html.includes('"duration":"PT1M30S"')), 'VideoObject JSON-LD matches the 90s film presence')
+  const expectedDuration = filmOnDisk ? siteFilmDurationIso(localFilm, root) : null
+  expect(html.includes('"@type":"VideoObject"') === filmOnDisk && (!filmOnDisk || html.includes(`"duration":"${expectedDuration}"`)), `VideoObject JSON-LD matches the registered film duration (${expectedDuration})`)
   expect(!html.includes('data-segment') && !html.includes('data-open-dialog'), 'retired feature segments and page-owned dialogs are gone')
 
   // 价格：只有 prices.mjs 写得出价，带核对日期和「预估」；块外一个报价都没有。

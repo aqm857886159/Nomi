@@ -22,7 +22,7 @@ import { WORKSPACE_FILE_DRAG_MIME } from '../../explorer/workspaceFileDrag'
 import { ASSET_LIBRARY_DRAG_MIME } from '../../assets/assetLibraryDrag'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { disconnectByHand } from '../store/canvasAutoReference'
+import { disconnectEdgesWithUndoToast } from '../store/canvasAutoReference'
 import { useStableCategoryNodes } from './useStableCategoryNodes'
 import { getCanvasGroupBoxes } from '../components/generationCanvasGeometry'
 import { projectCollapsedGroups } from '../model/canvasCardStackModel'
@@ -421,13 +421,13 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
 
   const handleEdgesDelete: OnEdgesDelete<GenerationFlowEdge> = React.useCallback((deletedEdges) => {
     if (readOnly) return
-    disconnectByHand(deletedEdges.map((edge) => edge.id))
+    disconnectEdgesWithUndoToast(deletedEdges.map((edge) => edge.id))
     setSelectedEdgeId(null)
   }, [readOnly])
 
   const deleteActiveEdge = React.useCallback(() => {
     if (readOnly || !selectedEdgeId) return
-    disconnectByHand([selectedEdgeId])
+    disconnectEdgesWithUndoToast([selectedEdgeId])
     setSelectedEdgeId(null)
   }, [readOnly, selectedEdgeId])
 
