@@ -23,38 +23,18 @@ const UPDATE_EVENT_CHANNEL = "nomi:update:event";
 let state: UpdaterState = UPDATER_INITIAL_STATE;
 let runtime: UpdaterRuntime = INITIAL_UPDATER_RUNTIME;
 
-export function currentUpdaterState(): UpdaterState {
-  return state;
-}
-
-export function currentUpdaterRuntime(): UpdaterRuntime {
-  return runtime;
-}
+export const currentUpdaterState = (): UpdaterState => state;
+export const currentUpdaterRuntime = (): UpdaterRuntime => runtime;
+export const finishUpdaterRun = (runId: number): void => { runtime = finishUpdaterActivity(runtime, runId); };
+export const withdrawUpdaterRun = (): void => { runtime = withdrawUpdaterActivity(runtime); };
+export const isUpdaterRunWithdrawnNow = (runId: number): boolean => isUpdaterRunWithdrawn(runtime, runId);
+export const isAutoCheckBlocked = (): boolean => isAutoCheckBusy(runtime, state);
+export const currentUpdaterEventPolicy = (): UpdaterEventPolicy => updaterEventPolicy(runtime);
 
 export function beginUpdaterRun(kind: UpdaterActivityKind): number {
   const next = beginUpdaterActivity(runtime, kind);
   runtime = next.runtime;
   return next.runId;
-}
-
-export function finishUpdaterRun(runId: number): void {
-  runtime = finishUpdaterActivity(runtime, runId);
-}
-
-export function withdrawUpdaterRun(): void {
-  runtime = withdrawUpdaterActivity(runtime);
-}
-
-export function isUpdaterRunWithdrawnNow(runId: number): boolean {
-  return isUpdaterRunWithdrawn(runtime, runId);
-}
-
-export function isAutoCheckBlocked(): boolean {
-  return isAutoCheckBusy(runtime, state);
-}
-
-export function currentUpdaterEventPolicy(): UpdaterEventPolicy {
-  return updaterEventPolicy(runtime);
 }
 
 export function publishUpdateEvent(event: UpdateEvent): void {

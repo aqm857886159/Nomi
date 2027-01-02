@@ -125,61 +125,31 @@ export type UpdaterEventPolicy = Readonly<{
   errorStage: "check" | null;
 }>;
 
+const SILENT_POLICY: UpdaterEventPolicy = {
+  broadcastCheckLifecycle: false,
+  broadcastAvailable: false,
+  silentAvailable: false,
+  broadcastProgress: false,
+  acceptDownloaded: false,
+  broadcastDownloaded: false,
+  errorStage: null,
+};
+
 /** 当前活动状态下对底层更新器事件的唯一分发策略。 */
 export function updaterEventPolicy(runtime: UpdaterRuntime): UpdaterEventPolicy {
   const { activity } = runtime;
   switch (activity.kind) {
     case "idle":
-      return {
-        broadcastCheckLifecycle: true,
-        broadcastAvailable: true,
-        silentAvailable: false,
-        broadcastProgress: true,
-        acceptDownloaded: true,
-        broadcastDownloaded: true,
-        errorStage: "check",
-      };
+      return { ...SILENT_POLICY, broadcastCheckLifecycle: true, broadcastAvailable: true, broadcastProgress: true, acceptDownloaded: true, broadcastDownloaded: true, errorStage: "check" };
     case "manual-check":
-      return {
-        broadcastCheckLifecycle: true,
-        broadcastAvailable: true,
-        silentAvailable: false,
-        broadcastProgress: false,
-        acceptDownloaded: true,
-        broadcastDownloaded: true,
-        errorStage: "check",
-      };
+      return { ...SILENT_POLICY, broadcastCheckLifecycle: true, broadcastAvailable: true, acceptDownloaded: true, broadcastDownloaded: true, errorStage: "check" };
     case "silent-check":
-      return {
-        broadcastCheckLifecycle: false,
-        broadcastAvailable: true,
-        silentAvailable: true,
-        broadcastProgress: false,
-        acceptDownloaded: true,
-        broadcastDownloaded: false,
-        errorStage: null,
-      };
+      return { ...SILENT_POLICY, broadcastAvailable: true, silentAvailable: true, acceptDownloaded: true };
     case "download":
-      return {
-        broadcastCheckLifecycle: false,
-        broadcastAvailable: false,
-        silentAvailable: false,
-        broadcastProgress: !activity.withdrawn,
-        acceptDownloaded: !activity.withdrawn,
-        broadcastDownloaded: !activity.withdrawn,
-        errorStage: null,
-      };
+      return { ...SILENT_POLICY, broadcastProgress: !activity.withdrawn, acceptDownloaded: !activity.withdrawn, broadcastDownloaded: !activity.withdrawn };
     case "prepare-cached":
     case "install-preparing":
-      return {
-        broadcastCheckLifecycle: false,
-        broadcastAvailable: false,
-        silentAvailable: false,
-        broadcastProgress: false,
-        acceptDownloaded: !activity.withdrawn,
-        broadcastDownloaded: false,
-        errorStage: null,
-      };
+      return { ...SILENT_POLICY, acceptDownloaded: !activity.withdrawn };
   }
 }
 
