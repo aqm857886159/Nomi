@@ -130,4 +130,12 @@ describe("fingerprintCache — S8 指纹缓存", () => {
     rememberTaskResult("p1", "fp-x", result());
     expect(readCachedTaskResult({ projectId: "p2", fingerprint: "fp-x" })).toBeNull();
   });
+
+  it("缓存受 LRU 上限约束，超出容量淘汰最久未用的条目（不无限涨内存）", () => {
+    for (let i = 0; i < 600; i += 1) {
+      rememberTaskResult("p1", `fp-${i}`, result(`task-${i}`));
+    }
+    expect(readCachedTaskResult({ projectId: "p1", fingerprint: "fp-0" })).toBeNull();
+    expect(readCachedTaskResult({ projectId: "p1", fingerprint: "fp-599" })?.id).toBe("task-599");
+  });
 });
