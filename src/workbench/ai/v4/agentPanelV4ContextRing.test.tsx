@@ -3,6 +3,7 @@
 // 没有的数一律不画，不拿 0 顶。
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
 import i18n from '../../../i18n'
@@ -21,6 +22,7 @@ let root: Root
 let host: HTMLElement
 beforeAll(async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', vi.fn(() => Object.assign(new EventTarget(), { matches: false })))
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   await i18n.changeLanguage('zh-CN')
 })
@@ -33,7 +35,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-const show = (node: React.ReactNode) => act(() => { root.render(node) })
+const show = (node: React.ReactNode) => act(() => { root.render(<MantineProvider>{node}</MantineProvider>) })
 const click = (target: Element) => act(() => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
 const submit = () => act(() => { find('[data-v4-block="tidy-form"]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
 const type = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => act(() => {
@@ -180,6 +182,19 @@ describe('点开', () => {
   it('装满时光标直接停在「现在整理」', () => {
     open({ percent: 100, full: true, tidyAt: 'off' })
     expect(document.activeElement).toBe(tidyNow())
+  })
+
+  it('用量条走 DesignProgress（Mantine Progress），装满切 warning 色，不手写 width% 进度条', () => {
+    open({ percent: 62, full: false })
+    const section = document.querySelector<HTMLElement>('.mantine-Progress-section')
+    expect(section, '必须走 DesignProgress 渲染 Mantine Progress').not.toBeNull()
+    expect(section!.getAttribute('aria-valuenow')).toBe('62')
+    expect(section!.style.getPropertyValue('--progress-section-color')).toBe('var(--nomi-ink-60)')
+
+    open({ percent: 100, full: true, tidyAt: 'off' })
+    const fullSection = document.querySelector<HTMLElement>('.mantine-Progress-section')
+    expect(fullSection!.getAttribute('aria-valuenow')).toBe('100')
+    expect(fullSection!.style.getPropertyValue('--progress-section-color')).toBe('var(--nomi-warning-ink)')
   })
 })
 

@@ -7,7 +7,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import {
-  AnchoredPopover, NomiSegmented, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton, WorkbenchIconButton,
+  AnchoredPopover, DesignProgress, NomiSegmented, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton, WorkbenchIconButton,
 } from '../../../design'
 import { LANE_TIDY_AT, laneTidyAtOf, type LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
 import { withoutThingUrls } from '../../../../electron/shared/thingLink'
@@ -155,9 +155,14 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
       <div className="px-3.5 pb-2.5">
         {held ? <p className="m-0 mb-1 text-nomi-warning-ink" data-v4-context-held="">{t('agentPanelV4.contextFull')}</p> : null}
         {percent === undefined ? null : (
-          <div className="mb-2 mt-0.5 h-1 overflow-hidden rounded-pill bg-nomi-ink-10" aria-hidden="true">
-            <div className={cn('h-full rounded-pill', full ? 'bg-nomi-warning-ink' : 'bg-nomi-ink-60')} style={{ width: `${percent}%` }} />
-          </div>
+          <DesignProgress
+            aria-hidden="true"
+            value={percent}
+            size={4}
+            radius="xl"
+            color={full ? 'var(--nomi-warning-ink)' : 'var(--nomi-ink-60)'}
+            className="mb-2 mt-0.5 bg-nomi-ink-10"
+          />
         )}
         <dl className="m-0 grid gap-[3px]" data-v4-context-rows="">
           {rows.map(([name, value]) => (
