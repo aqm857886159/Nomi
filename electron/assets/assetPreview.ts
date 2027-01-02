@@ -58,8 +58,7 @@ export type StoredAssetPreview = {
   durationSeconds?: number;
 };
 
-function previewScaleFilter(): string {
-  const edge = PREVIEW_LONG_EDGE_PX;
+function previewScaleFilter(edge: number): string {
   return `scale='if(gt(iw,ih),min(iw,${edge}),-2)':'if(gt(iw,ih),-2,min(ih,${edge}))'`;
 }
 
@@ -173,9 +172,9 @@ async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<b
 export async function createStoredAssetPreview(
   absolutePath: string,
   contentType: string,
-  options: { previewOwnerPath?: string; onMetadata?: (facts: Omit<StoredAssetPreview, "previewPath">) => void } & AssetPreviewOptions = {},
+  options: { previewOwnerPath?: string; longEdge?: number; onMetadata?: (facts: Omit<StoredAssetPreview, "previewPath">) => void } & AssetPreviewOptions = {},
 ): Promise<StoredAssetPreview> {
-  const { signal } = options;
+  const { signal, longEdge = PREVIEW_LONG_EDGE_PX } = options;
   throwIfCancelled(signal);
   // 图和视频派生预览，声音只量时长；kind 本身不在这里判（mediaTypes 单源），这里只收窄到这三种。
   const mediaKind = mediaKindFromContentType(contentType);
@@ -204,7 +203,7 @@ export async function createStoredAssetPreview(
   // 同一次探测先交时长和尺寸，首帧可能还要等 ffmpeg。
   if (dimensions.width || duration.durationSeconds) options.onMetadata?.({ ...dimensions, ...duration });
   if (kind === "audio") return duration;
-  if (kind === "image" && (!probe.width || !probe.height || Math.max(probe.width, probe.height) <= PREVIEW_LONG_EDGE_PX)) {
+  if (kind === "image" && (!probe.width || !probe.height || Math.max(probe.width, probe.height) <= longEdge)) {
     return { ...dimensions };
   }
   if (options.previewOwnerPath) ensureDirFor(options.previewOwnerPath);
@@ -213,10 +212,10 @@ export async function createStoredAssetPreview(
   // ffmpeg 只写这一次自己的临时文件；成功后才发布成正式预览名（见 pendingPreviewPathFor）。
   const pendingPath = pendingPreviewPathFor(previewPath);
   const args = kind === "video"
-    ? ["-ss", String(VIDEO_POSTER_SEEK_SECONDS), "-i", absolutePath, "-an", "-sn", "-frames:v", "1", "-vf", previewScaleFilter(), "-q:v", "4", pendingPath]
+    ? ["-ss", String(VIDEO_POSTER_SEEK_SECONDS), "-i", absolutePath, "-an", "-sn", "-frames:v", "1", "-vf", previewScaleFilter(longEdge), "-q:v", "4", pendingPath]
     : pendingPath.endsWith(".png")
-      ? ["-i", absolutePath, "-frames:v", "1", "-vf", previewScaleFilter(), pendingPath]
-      : ["-i", absolutePath, "-frames:v", "1", "-vf", previewScaleFilter(), "-q:v", "4", pendingPath];
+      ? ["-i", absolutePath, "-frames:v", "1", "-vf", previewScaleFilter(longEdge), pendingPath]
+      : ["-i", absolutePath, "-frames:v", "1", "-vf", previewScaleFilter(longEdge), "-q:v", "4", pendingPath];
   try {
     const ok = await runFfmpegPreview(args, signal);
     if (!signal?.aborted && ok && fs.existsSync(pendingPath) && fs.statSync(pendingPath).size > 0 && publishPendingPreview(pendingPath, previewPath)) {
@@ -242,16 +241,16 @@ const memoryPreviews = new LRUCache<string, MemoryPreview>({
 // Reopened cards can request the derived URL directly, outside the renderer backfill queue.
 const limitPreviewReads = pLimit(2);
 
-export async function readMemoryPreview(absolutePath: string, contentType: string, signal?: AbortSignal): Promise<MemoryPreview> {
+export async function readMemoryPreview(absolutePath: string, contentType: string, signal?: AbortSignal, longEdge = PREVIEW_LONG_EDGE_PX): Promise<MemoryPreview> {
   throwIfCancelled(signal);
   const stat = await fs.promises.stat(absolutePath);
-  const key = JSON.stringify([absolutePath, stat.size, stat.mtimeMs, stat.ctimeMs]);
+  const key = JSON.stringify([absolutePath, stat.size, stat.mtimeMs, stat.ctimeMs, longEdge]);
   return limitPreviewReads(async () => {
     throwIfCancelled(signal);
     const cached = memoryPreviews.get(key);
     if (cached) return cached;
     const preview = await withVideoImportScratchDir("nomi-canvas-preview-", signal, async (dir, scoped): Promise<MemoryPreview> => {
-      const image = await createStoredAssetPreview(absolutePath, contentType, { previewOwnerPath: path.join(dir, "frame"), signal: scoped });
+      const image = await createStoredAssetPreview(absolutePath, contentType, { previewOwnerPath: path.join(dir, "frame"), signal: scoped, longEdge });
       if (!image.previewPath) {
         return { previewState: mediaKindFromContentType(contentType) === "image" && isBoundedImage(image.width, image.height) ? "source" : "missing" };
       }

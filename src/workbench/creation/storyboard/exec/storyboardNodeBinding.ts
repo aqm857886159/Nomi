@@ -200,15 +200,16 @@ function anchorCandidates(nodes: readonly GenerationCanvasNode[], designId: stri
   })
 }
 
-function projectImage(url: string | undefined, projectId: string | null | undefined): string | null {
+function projectImage(url: string | undefined, projectId: string | null | undefined, includeImports = false): string | null {
   const target = parseNomiLocalAssetUrl(url)
-  return url && !/[?#]/.test(url) && projectId && target?.projectId === projectId && target.relativePath.startsWith('assets/generated/')
+  return url && !/[?#]/.test(url) && projectId && target?.projectId === projectId
+    && (target.relativePath.startsWith('assets/generated/') || (includeImports && target.relativePath.startsWith('assets/imported/')))
     ? url : null
 }
 
 /** 静态原图只供预览和显式选用，没有可写节点，也不是一次新出图。 */
 export function storedAnchorImage(anchor: PlanAnchor, projectId: string | null | undefined): string | null {
-  return anchor.referenceKind === 'image' && !anchor.referenceSourceNodeId ? projectImage(anchor.referenceUrl, projectId) : null
+  return anchor.referenceKind === 'image' && !anchor.referenceSourceNodeId ? projectImage(anchor.referenceUrl, projectId, true) : null
 }
 
 /** 保留镜头绑定与锚本身的输入。只固定源方案的主图，不复制节点、任务、历史或生成权限。 */

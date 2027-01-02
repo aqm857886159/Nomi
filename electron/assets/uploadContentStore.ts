@@ -5,7 +5,7 @@ import { assertInsideWorkspace } from '../workspace/workspacePaths'
 import { isJsonRecord, type JsonRecord } from '../jsonUtils'
 import { boundedPngBytes, isStoredAssetPreviewPath, readBoundedPngSize } from './assetPreview'
 import { contentHashForFile, hashSnapshot, needsPngFrameCheck, readAssetHeader } from './assetBytes'
-import { assertAdmitted } from './assetImportAdmission'
+import { assertAdmitted, assertNativeImportAdmitted } from './assetImportAdmission'
 import { MediaImportRejectedError } from '../shared/contracts/mediaImportPolicy'
 import { projectDirById } from '../projects/repository'
 import { assetBucketFromMeta, localAssetUrl, stableAssetId } from './assetPaths'
@@ -24,6 +24,7 @@ import { logWarn } from '../logging/logger'
 import { providerMediaSaveFailure } from './providerMediaFetch'
 import { BoundedProcessError } from '../export/mediaProbe'
 import { desktopT } from '../desktopStrings'
+import { AssetImportError } from '../shared/contracts/assetImportResult'
 
 export { contentHashForFile } from './assetBytes'
 
@@ -81,9 +82,14 @@ function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, m
 }
 
 type PublishedFile = { file: string; owned: fs.BigIntStats; data?: string | Buffer }
+const unpublishedAssets = new Set<string>()
+
+export function isUnpublishedUpload(projectId: string, relativePath: string): boolean {
+  return unpublishedAssets.has(localAssetUrl(projectId, relativePath))
+}
 
 // Called only in the serialized commit section, after authorization and all reuse lookups.
-async function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGeneratedOriginal, created: PublishedFile[]) {
+async function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGeneratedOriginal, created: PublishedFile[], hidden?: Set<string>) {
   function writeNewFile(file: string, data: string | Buffer) {
     // An exclusive open proves ownership even if the first write runs out of space.
     const fd = fs.openSync(file, 'wx')
@@ -124,6 +130,11 @@ async function publish(context: AssetWriteContext, upload: PreparedUpload | Prep
   if ('publish' in upload) return await upload.publish(writeFiles)
   const { contentType, hash, meta } = upload
   const target = uploadPath(context, upload)
+  if (hidden) {
+    const url = localAssetUrl(context.projectId, path.relative(context.root, target).replace(/\\/g, '/'))
+    hidden.add(url)
+    unpublishedAssets.add(url)
+  }
   const storedMeta = { ...meta, contentHash: hash, contentType }
   await writeFiles(target, { ...upload, meta: storedMeta })
   return storedAssetRecord(context.projectId, target, path.basename(target), contentType, storedMeta, hash, context)
@@ -207,15 +218,38 @@ async function fillSource(absolutePath: string, meta: JsonRecord, sourceEvidence
 type StoredAsset = ReturnType<typeof storedAssetRecord>
 export type WritePairedOriginal = (target: string, staged: VerifiedStagedAsset) => Promise<void>
 type PreparedGeneratedOriginal = { hash: string; publish: (write: WritePairedOriginal) => Promise<StoredAsset> }
-const pendingUploads = new Map<string, Promise<{ source: StoredAsset; receipt: StoredAsset }>>()
+const pendingUploads = new Map<string, Promise<unknown>>()
 
-// Reserve both identities together. Two imports sharing either hash cannot interleave their
-// reuse checks and publication, even when they arrive in opposite order.
-function commitUpload(context: AssetWriteContext, original: PreparedUpload | PreparedGeneratedOriginal, playback?: PreparedUpload) {
-  const keys = (playback ? [original, playback] : [original]).map(({ hash }) =>
+// Overlapping groups wait on all shared identities before reuse checks or publication.
+function commitUploads<T>(context: AssetWriteContext, uploads: readonly { hash: string }[],
+  write: (created: PublishedFile[], hidden: Set<string>) => Promise<T>): Promise<T> {
+  const keys = uploads.map(({ hash }) =>
     `${context.root}:${context.binding.immutableProjectUuid}:${context.binding.projectGeneration}:${hash}`)
   const result = Promise.allSettled(keys.map(key => pendingUploads.get(key))).then(async () => {
     context.assertCurrent()
+    context.signal?.throwIfAborted()
+    const created: PublishedFile[] = []
+    const hidden = new Set<string>()
+    try {
+      const receipt = await write(created, hidden)
+      for (const url of hidden) unpublishedAssets.delete(url)
+      if (created.length) broadcastAssetsUpdated(context.projectId)
+      return receipt
+    } catch (error) {
+      for (const { file, owned, data } of created.reverse()) await safeUnlink(file, owned, data)
+      throw error
+    } finally {
+      for (const url of hidden) unpublishedAssets.delete(url)
+    }
+  }).finally(() => {
+    for (const key of keys) if (pendingUploads.get(key) === result) pendingUploads.delete(key)
+  })
+  for (const key of keys) pendingUploads.set(key, result)
+  return result
+}
+
+function commitUpload(context: AssetWriteContext, original: PreparedUpload | PreparedGeneratedOriginal, playback?: PreparedUpload) {
+  return commitUploads(context, playback ? [original, playback] : [original], async created => {
     const existing = 'publish' in original ? null : await reuseStoredUpload(context, original)
     // A playback copy can only be reused with the same already stored original.
     const linked = (copy: PreparedUpload, source: StoredAsset) => ({
@@ -225,23 +259,10 @@ function commitUpload(context: AssetWriteContext, original: PreparedUpload | Pre
     context.assertCurrent()
     context.signal?.throwIfAborted()
     if (existing && (reused || !playback)) return { source: existing, receipt: reused ?? existing }
-
-    // Both records must be ready before notifying readers. Reused paths never enter this list.
-    const created: PublishedFile[] = []
-    try {
-      const source = existing ?? await publish(context, original, created)
-      const receipt = playback ? await publish(context, linked(playback, source), created) : source
-      broadcastAssetsUpdated(context.projectId)
-      return { source, receipt }
-    } catch (error) {
-      for (const { file, owned, data } of created.reverse()) await safeUnlink(file, owned, data)
-      throw error
-    }
-  }).finally(() => {
-    for (const key of keys) if (pendingUploads.get(key) === result) pendingUploads.delete(key)
+    const source = existing ?? await publish(context, original, created)
+    const receipt = playback ? await publish(context, linked(playback, source), created) : source
+    return { source, receipt }
   })
-  for (const key of keys) pendingUploads.set(key, result)
-  return result
 }
 
 async function uploadReceipt(stored: StoredAsset, context: AssetWriteContext, original?: DecodeVerdict) {
@@ -416,6 +437,58 @@ export async function persistUploadFile(
   context.assertCurrent()
   if (videoImport) return importVideo(context, source, fileName, contentType, meta, videoImport, onCopyProgress)
   return persistUploadSnapshot(context, source, fileName, contentType, meta, onCopyProgress, emptyPng)
+}
+
+type UploadSetSource = {
+  path: string
+  fileName: string
+  contentType: string
+  nativeSource: NonNullable<AssetWriteContext['nativeSource']>
+  sha256: string
+  meta: JsonRecord
+}
+
+/** Checked images publish together; ordinary single-file and paired uploads use the same storage transaction. */
+export async function persistUploadFileSet(context: AssetWriteContext, files: readonly UploadSetSource[]): Promise<StoredAsset[]> {
+  const capacity = context.importCapacity
+  if (!capacity) throw new Error('Upload set requires disk admission')
+  reapAbandonedUploadStaging(context.root)
+  const staging: string[] = []
+  const prepared: PreparedUpload[] = []
+  try {
+    for (const file of files) {
+      context.assertCurrent()
+      const { stat, header } = file.nativeSource
+      await assertNativeImportAdmitted({
+        projectRoot: context.root, fileName: file.fileName, contentType: file.contentType,
+        sizeBytes: Number(stat.size), surface: 'asset-library', header, sourceDev: stat.dev,
+        capacity, ...(context.signal ? { signal: context.signal } : {}),
+      })
+      const directory = createUploadStagingDirSync(context.root)
+      staging.push(directory)
+      const snapshot = path.join(directory, 'content')
+      await stageSource({ ...context, nativeSource: file.nativeSource }, file.path, snapshot, file.fileName, file.contentType)
+      capacity.written(snapshot)
+      const upload = await prepareSnapshot(snapshot, file.fileName, file.contentType, finalizeAssetMeta(file.meta), context)
+      if (upload.hash !== file.sha256) {
+        throw new AssetImportError({ code: 'capability_execution_failed', reason: 'source-unreadable' })
+      }
+      prepared.push(upload)
+    }
+    return await commitUploads(context, prepared, async (created, hidden) => {
+      const records: StoredAsset[] = []
+      for (const upload of prepared) {
+        context.assertCurrent()
+        context.signal?.throwIfAborted()
+        records.push(await reuseStoredUpload(context, upload) ?? await publish(context, upload, created, hidden))
+      }
+      context.assertCurrent()
+      context.signal?.throwIfAborted()
+      return records
+    })
+  } finally {
+    await Promise.all(staging.map(removeScratchAfterUse))
+  }
 }
 
 async function persistUploadSnapshot(

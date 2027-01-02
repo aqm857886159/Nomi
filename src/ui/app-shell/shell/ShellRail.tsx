@@ -102,7 +102,7 @@ function RailButton({ id, icon: Icon, active, onClick }: { id: ShellDrawerItem; 
   )
 }
 
-function DrawerBody({ item, projectId, categoryActions, libraryToolbar }: { item: ShellDrawerItem; projectId: string | null; categoryActions: React.RefObject<CategoryTreeActions | null>; libraryToolbar: HTMLElement | null }): JSX.Element {
+function DrawerBody({ item, projectId, categoryActions, libraryToolbar, characterRequest }: { item: ShellDrawerItem; projectId: string | null; categoryActions: React.RefObject<CategoryTreeActions | null>; libraryToolbar: HTMLElement | null; characterRequest: number | null }): JSX.Element {
   const { t } = useTranslation()
   const categories = useWorkbenchStore((state) => state.categories)
   // 剪辑页：「目录」抽屉最上面是可拖进时间轴 / 点击追加的已出片镜头（同片库「镜头」那一页的格子），
@@ -124,7 +124,8 @@ function DrawerBody({ item, projectId, categoryActions, libraryToolbar }: { item
         : item === 'docs' ? <DocumentListSidebar />
           : item === 'assets' ? (editing
             ? <AssetLibraryContent projectId={projectId} compact showHeader={false} includeAudio usageContext="timeline" />
-            : <AssetLibraryContent projectId={projectId} compact showHeader={false} />)
+            : <AssetLibraryContent key={characterRequest ?? 'assets'} projectId={projectId} compact showHeader={false}
+                initialSource={characterRequest === null ? 'all' : 'characters'} />)
             : item === 'flows' ? <WorkflowLibraryContent projectId={projectId} compact showHeader={false} toolbarHost={libraryToolbar} />
               : item === 'skills' ? <SkillLibraryContent host="drawer" toolbarHost={libraryToolbar} />
                 : <PromptLibraryContent host="drawer" toolbarHost={libraryToolbar} />}
@@ -193,6 +194,8 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   const setCollapsed = useShellLayoutStore((state) => state.setRailCollapsed)
   const drawerWidths = useShellLayoutStore((state) => state.drawerWidth)
   const [open, setOpen] = React.useState<ShellDrawerItem | null>(null)
+  const [characterRequest, setCharacterRequest] = React.useState<number | null>(null)
+  const nextCharacterRequest = React.useRef(0)
   const categoryActions = React.useRef<CategoryTreeActions>(null)
   const [railNode, setRailNode] = React.useState<HTMLElement | null>(null)
   const [drawerNode, setDrawerNode] = React.useState<HTMLElement | null>(null)
@@ -263,7 +266,12 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
 
   // 现役入口照旧能打开对应抽屉：素材 picker 的「浏览全部 →」、Agent / Skill 选择器的「去 Skill 库」。
   React.useEffect(() => {
-    const openAssets = () => { setCollapsed(false); setOpen('assets') }
+    const openAssets = (event: Event) => {
+      const fromCharacterButton = event instanceof CustomEvent && event.detail?.source === 'characters'
+      setCharacterRequest(fromCharacterButton ? ++nextCharacterRequest.current : null)
+      setCollapsed(false)
+      setOpen('assets')
+    }
     const openSkills = () => { setCollapsed(false); setOpen('skills') }
     window.addEventListener('nomi-open-files-panel', openAssets)
     window.addEventListener('nomi-open-skill-library', openSkills)
@@ -274,7 +282,10 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   }, [setCollapsed])
 
   if (collapsed) return null
-  const toggle = (item: ShellDrawerItem) => setOpen((current) => (current === item ? null : item))
+  const toggle = (item: ShellDrawerItem) => {
+    if (item === 'assets') setCharacterRequest(null)
+    setOpen((current) => (current === item ? null : item))
+  }
   const width = open ? drawerWidths[open] ?? (open === 'assets' ? SHELL_ASSET_DRAWER_WIDTH : SHELL_DRAWER_WIDTH) : SHELL_DRAWER_WIDTH
   const headerAction = open === 'docs'
     ? <WorkbenchIconButton icon={<IconPlus size={16} stroke={1.5} />} label={t('creationAi.documentList.newDocumentAria')} size="sm" onClick={() => createAndOpenCreationDocument()} />
@@ -349,7 +360,8 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
           </header>
           {/* 内容区沿用各库原来的面板名当无障碍名（素材库 / 流程库…）：外壳只搬容器，不改内容的身份。 */}
           <section className="flex min-h-0 flex-1 flex-col overflow-hidden" aria-label={open ? drawerPanelLabel(t, open) : undefined}>
-            {open ? <DrawerBody item={open} projectId={projectId} categoryActions={categoryActions} libraryToolbar={libraryToolbar} /> : null}
+            {open ? <DrawerBody item={open} projectId={projectId} categoryActions={categoryActions} libraryToolbar={libraryToolbar}
+              characterRequest={characterRequest} /> : null}
           </section>
           {open ? <DrawerResizeHandle item={open} width={width} /> : null}
         </div>

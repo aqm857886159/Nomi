@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronUp, IconPlus } from '../../../../vendor/tablerIcons'
 import { WorkbenchButton } from '../../../../design'
+import { getDesktopBridge } from '../../../../desktop/bridge'
 import type { ModelOption } from '../../../../config/models'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import type { AnchorCardKind, PlanAnchorEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
@@ -89,6 +90,13 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
       {t('storyboardEditor.addAnchor')}
     </WorkbenchButton>
   ) : null
+  const libraryButton = props.onAddAnchor && getDesktopBridge()?.assets?.characters ? (
+    <WorkbenchButton size="sm" onClick={() => window.dispatchEvent(new CustomEvent('nomi-open-files-panel', {
+      detail: { source: 'characters' },
+    }))}>
+      {t('assetLibrary.characters.openFromStoryboard')}
+    </WorkbenchButton>
+  ) : null
 
   // 区头小结与卡面同一份 derive（F2 禁静态快照）。
   const visual = cards.filter((card) => card.visual)
@@ -127,6 +135,7 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
         <div className="flex flex-wrap items-center gap-2 py-1 text-caption text-nomi-ink-40">
           <span>{t('storyboardEditor.noAnchors')}</span>
           {addButton}
+          {libraryButton}
         </div>
       ) : expanded ? (
         <StoryboardRowsBox className="overflow-hidden rounded-nomi border border-nomi-line">
@@ -162,7 +171,7 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
         />
       )}
 
-      {hasCards && expanded && addButton ? <div className="mt-2">{addButton}</div> : null}
+      {hasCards ? <div className="mt-2 flex flex-wrap gap-2">{expanded ? addButton : null}{libraryButton}</div> : null}
     </section>
   )
 }

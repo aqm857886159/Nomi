@@ -8,6 +8,7 @@ import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
 import { setAutoSavePrefs } from "./downloadPrefs";
 import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
+import { registerCharacterLibraryIpc } from './characterLibrary';
 import { copyProjectAsset } from "./projectAssetStore";
 import { importRemoteAsset } from "./projectAssetRemoteImport";
 import { MediaImportRejectedError } from "./assetImportAdmission";
@@ -187,6 +188,7 @@ export function parseCopyProjectAssetPayload(payload: unknown): {
 
 export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture): void {
   const imports = createIpcRequestRegistry();
+  registerCharacterLibraryIpc(captureInteraction, imports);
   // 退出时停导入：界面发起的导入请求（连临时目录一起收尾），加上任何一扇门起的导入转码
   // （Agent 的 asset.import 不走这张请求表）。两次调用都幂等，同一个函数按 quitTeardown 的语义登记两次：
   // · 可选项在 will-quit（退出已不可撤销）那一刻就挨着内置收尾链跑：立刻中止。必选项排在 Agent 收尾之后，

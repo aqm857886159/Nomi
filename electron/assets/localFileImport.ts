@@ -15,7 +15,7 @@ import {
   transcodeFileToPlayableMp4IfNeeded,
 } from "./videoImportNormalize";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { contentHashForFile, storedAssetRecord } from "./uploadContentStore";
+import { contentHashForFile, persistUploadFileSet, storedAssetRecord } from "./uploadContentStore";
 import { logWarn } from "../logging/logger";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
 import { isPhonePhoto, phonePhotoToJpeg, readPhonePhotoDimensions } from "./phonePhoto";
@@ -259,6 +259,24 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
       ...(surfaceFromPayload(raw) === "agent-composer" ? { checkUpload: captureAgentAdmission(null) } : {}) };
     return importToCapturedProject(payload, options, destination, kind);
   });
+}
+
+type LocalImageSetFile = { path: string; fileName: string; contentType: string; sha256: string };
+
+export async function importLocalImageSet(binding: ProjectBinding, files: readonly LocalImageSetFile[],
+  options: { assertCurrent: () => void; signal: AbortSignal }) {
+  const context = await captureAssetWriteContext(binding.projectId, binding, options.assertCurrent, options.signal);
+  const kind = checkedUserAssetKind(undefined, 'upload', 'local_file_import_refuses_generated_output');
+  const sources = await Promise.all(files.map(async file => {
+    const nativeSource = await readAssetSource(file.path, options.signal);
+    const contentType = effectiveContentType(file.fileName, file.contentType, nativeSource.header);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+      throw new AssetImportError({ code: 'capability_execution_failed', reason: 'source-unreadable' });
+    }
+    const fileName = canonicalAssetFileName(file.fileName, contentType);
+    return { ...file, fileName, contentType, nativeSource, meta: localUploadMeta({ fileName }, kind) };
+  }));
+  return withLocalImportCapacity(context.root, importCapacity => persistUploadFileSet({ ...context, importCapacity }, sources));
 }
 
 async function importToCapturedProject<K extends string>(payload: LocalFileImportPayload<K>, options: ImportLocalFileOptions,

@@ -9,9 +9,11 @@ import type { AssetSound, AssetSoundRequest } from '../../electron/shared/agentC
 import type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
 import type { FirstFilmAssets, FirstFilmLocale } from '../../electron/shared/firstFilm'
 import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from '../../electron/shared/contracts/autoSave'
+import type { CharacterLibraryRequest, CharacterLibraryResponse } from '../../electron/shared/contracts/characterLibrary'
 import type { DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 
 export type DesktopAssetsSurface = {
+  characters?: (payload: CharacterLibraryRequest) => Promise<CharacterLibraryResponse>
   list: (payload: {
     projectId: string
     cursor?: string | null

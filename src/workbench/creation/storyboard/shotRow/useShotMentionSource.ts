@@ -18,6 +18,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { mentionShotNames } from '../../../assets/assetShotNames'
+import { libraryCharacterImage } from '../../../assets/characterLibraryAnchor'
 import { useAssetPool, type AssetPool } from '../../../assets/useAssetPool'
 import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggestionList'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
@@ -212,6 +213,10 @@ export function useShotMentionSource(
   const referenceByUrl = React.useCallback((url: string): ShotReferencePick => {
     const card = anchorCards.find((candidate) => candidate.visual && (candidate.referenceUrl === url || candidate.displayUrl === url))
     if (card) return { url, name: card.anchor.name.trim() || t('storyboardEditor.unnamed'), kind: 'image', anchorId: card.anchor.id }
+    for (const { anchor } of anchorCards) {
+      const image = libraryCharacterImage(anchor, url)
+      if (image) return { url, name: image.name ?? anchor.name, kind: 'image', anchorId: anchor.id }
+    }
     const asset = [...canvasAssets, ...projectAssets].find((candidate) => candidate.renderUrl === url)
     if (asset) return { url, name: asset.name, kind: asset.kind, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) }
     const uploaded = uploadedAssets.find((attachment) => attachment.url === url)
