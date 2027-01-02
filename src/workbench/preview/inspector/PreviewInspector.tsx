@@ -25,6 +25,7 @@ import { InspectorGroup, InspectorRow } from './InspectorRow'
 import { TextClipFields } from './TextClipFields'
 import { ClipTransitionFields } from './ClipTransitionFields'
 import { ClipVersions } from './ClipVersions'
+import { textEntryKey } from '../../../design/textEntry'
 
 /** 一段时间有多长：写成「2.00 秒」，敲 `0.5` 或 `0:00.50` 都认；按回车或点到别处才算数，认不出就回到原来的数。 */
 function SecondsInput({ frames, was = frames, fps, ariaLabel, className, onCommit }: { frames: number; was?: number; fps: number; ariaLabel: string; className?: string; onCommit: (frames: number) => void }): JSX.Element {
@@ -37,7 +38,7 @@ function SecondsInput({ frames, was = frames, fps, ariaLabel, className, onCommi
     title={changed ? t('timelinePreview.previewInspector.was', { value: inSeconds(was) }) : undefined}
     className={cn('h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40', changed ? CHANGED_VALUE_TONE : 'bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10', className)}
     onFocus={(event) => event.currentTarget.select()}
-    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+    onKeyDown={(event) => { if (textEntryKey(event) === 'submit') event.currentTarget.blur() }}
     onBlur={({ currentTarget: input }) => {
       const typed = parseTimelineTimecode(input.value.replace(/[^\d.:]+$/, ''), fps)
       input.value = shown

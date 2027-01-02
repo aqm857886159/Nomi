@@ -49,6 +49,10 @@ export interface NomiModelConfig {
   thinkingLevelMap?: ThinkingLevelMap
   /** pi Model 上的 `compat`（按协议分型），声明原样递过去；键的含义归 pi。 */
   compat?: Record<string, unknown>
+  /**
+   * 目录对「能不能看图」的结论（`modelImageInputSupport`），只有对话这一路给。缺席 = 照常发图（一次性调用：拆解读图、画布文本任务）。
+   */
+  imageInput?: 'supported' | 'unsupported' | 'unknown'
   /** 请求体里要固定的几格（白名单：只有这两个键），由写入口的初值函数写进目录、这里只读。Anthropic 协议不吃。 */
   requestBodyOverrides?: { temperature?: number; enable_thinking?: boolean }
 }

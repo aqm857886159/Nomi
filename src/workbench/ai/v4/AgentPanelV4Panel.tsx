@@ -160,6 +160,7 @@ function V4FlowRowImpl({
         text={item.text}
         status={item.status}
         {...(item.skill ? { skill: item.skill } : {})}
+        {...(item.picturesUnseen ? { picturesUnseen: item.picturesUnseen } : {})}
         labels={labels.assistant}
         {...(handlers?.onCopy ? { onCopy: handlers.onCopy } : {})}
         {...(handlers?.onRetry && item.retryInputEntryId ? { onRetry: () => handlers.onRetry?.(at) } : {})}

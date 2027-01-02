@@ -3,7 +3,7 @@ import { Plugin, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import i18n from '../../i18n'
 import { findPromptCommand, isPromptCommand, PROMPT_COMMAND } from './promptCommand'
-import { isPromptCompositionKey } from './promptSuggestionMenu'
+import { isImeComposing } from '../../design/textEntry'
 
 // 想说一句要求，就在同一个框里打「/帮写 换成黄昏」，回车才跑（这段字是什么、怎么不漏出去，见 promptCommand）。
 
@@ -58,7 +58,7 @@ export const createPromptCommand = (run: () => ((requirement: string) => void) |
         handleKeyDown(view, event) {
           const command = findPromptCommand(view.state.doc)
           const { $from, empty } = view.state.selection
-          if (!command || isPromptCompositionKey(event) || view.composing || $from.pos < command.from || $from.pos > command.to) return false
+          if (!command || isImeComposing(event) || view.composing || $from.pos < command.from || $from.pos > command.to) return false
           const requirement = command.text.replace(head(), '').trim()
           const wanted = event.key === 'Enter' && !event.shiftKey ? 'run' : event.key === 'Escape' || (event.key === 'Backspace' && empty && !requirement) ? 'drop' : null
           if (!wanted) return false

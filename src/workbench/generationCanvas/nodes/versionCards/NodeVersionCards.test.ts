@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -140,16 +141,22 @@ describe('卡上能点 / 能拖的部件不触发画布内核拖节点', () => {
 })
 
 describe('Esc 收起版本宫格 · 归属与顺序', () => {
-  // 节点测试环境没有 DOM：用只实现 closest 的替身，祖先链上有哪些选择器就命中哪些。
-  const target = (...ancestors: string[]): Element => ({ closest: (selector: string) => (selector.split(',').some((part) => ancestors.includes(part.trim())) ? {} : null) }) as unknown as Element
+  // 真元素：祖先链照页面里的写，取最里面那个当焦点。
+  const target = (html = '<div></div>'): Element => {
+    const host = document.createElement('div')
+    host.innerHTML = html
+    let element = host.firstElementChild!
+    while (element.firstElementChild) element = element.firstElementChild
+    return element
+  }
   const esc = (element: Element | null, extra: Partial<KeyboardEvent> = {}) => ({ key: 'Escape', defaultPrevented: false, isComposing: false, target: element, ...extra })
 
   it('画布空白处、角标、宫格里按 Esc 归宫格；输入框 / 提示词框 / 弹层里按的不归；别人已处理的不管', () => {
-    expect(escapeBelongsToVersionGrid(esc(target('.react-flow__pane')))).toBe(true)
-    expect(escapeBelongsToVersionGrid(esc(target('[data-version-grid]', 'button')))).toBe(true)
-    expect(escapeBelongsToVersionGrid(esc(target('textarea')))).toBe(false)
-    expect(escapeBelongsToVersionGrid(esc(target('[contenteditable="true"]')))).toBe(false)
-    expect(escapeBelongsToVersionGrid(esc(target('[role="dialog"]', 'button')))).toBe(false)
+    expect(escapeBelongsToVersionGrid(esc(target('<div class="react-flow__pane"></div>')))).toBe(true)
+    expect(escapeBelongsToVersionGrid(esc(target('<div data-version-grid><button></button></div>')))).toBe(true)
+    expect(escapeBelongsToVersionGrid(esc(target('<textarea></textarea>')))).toBe(false)
+    expect(escapeBelongsToVersionGrid(esc(target('<div contenteditable="true"><p></p></div>')))).toBe(false)
+    expect(escapeBelongsToVersionGrid(esc(target('<div role="dialog"><button></button></div>')))).toBe(false)
     expect(escapeBelongsToVersionGrid(esc(target(), { defaultPrevented: true }))).toBe(false)
     expect(escapeBelongsToVersionGrid(esc(target(), { key: 'Enter' }))).toBe(false)
   })

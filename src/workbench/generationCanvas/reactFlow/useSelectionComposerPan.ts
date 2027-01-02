@@ -15,6 +15,7 @@ import { useRegionEditSession } from '../regionEdit/regionEditSession'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
 import { composerMounted, editingBoundsFitInView, editingView, fitEditingBounds, overviewBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
 export function useSelectionComposerPan(
@@ -126,7 +127,7 @@ export function useSelectionComposerPan(
       if (!pressed || !target || dragging.current || host?.dataset.dragging === 'true') return
       if (Math.hypot((mouse.clientX ?? 0) - pressed.x, (mouse.clientY ?? 0) - pressed.y) > 4) return
       if (target.closest?.<HTMLElement>('.react-flow__node')?.dataset.id !== pressed.id) return
-      if (target.closest?.('button, input, textarea, select, [contenteditable], [data-composer-host], [data-node-floating-toolbar]')) return
+      if (isShortcutTextTarget(target) || target.closest?.('button, [data-composer-host], [data-node-floating-toolbar]')) return
       scheduleReveal(pressed.id)
     }
     host?.addEventListener('click', handleClick, true)

@@ -36,6 +36,7 @@ const OnboardingDrawer = lazyWithChunkBoundary('模型', () =>
 // 纯类型（`import type` 会被编译期抹掉），不会把上面那个 160KB chunk 拽进首屏。
 import type { ModelPageRequest } from '../../ui/onboarding/useModelPageRequest'
 import { AssistantConnectionContext, type AssistantCheckResults } from '../../ui/onboarding/assistantConnectionContext'
+import { FORM_CONTROL_SELECTOR } from '../../design/textEntry'
 
 // 语言用「母语名」直读，不随界面语言翻译——换语言时两个名字都稳定可认（沿用 PR#50 的判断）。
 const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese', en: 'common.english' }
@@ -128,7 +129,7 @@ export function SettingsDialog({
       const workspace = contentRef.current?.querySelector<HTMLElement>('[data-settings-model-workspace]')
       // 不卸载仍在编辑的表单。只记录输入控件身份，不读、不保存输入内容。
       const editing = workspace && (hasSettingsUnsavedChanges(workspace)
-        || Array.from(workspace.querySelectorAll('input, textarea')).some(field => editedFields.current.has(field)))
+        || Array.from(workspace.querySelectorAll(FORM_CONTROL_SELECTOR)).some(field => editedFields.current.has(field)))
       if (!editing) requestModelHome()
     }
     if (id === 'automation' && tab === id && contentRef.current?.querySelector('[data-settings-section="mcp-assistant-connections"]')) {

@@ -355,6 +355,13 @@ describe("删项目目录只有进回收站这一种做法", () => {
       expect(source, file).not.toMatch(/\b(rmSync|rmdirSync|unlinkSync|rm|rmdir|unlink)\s*\(/);
     }
   });
+  // 「另存一份」是唯一的例外：失败时收掉自己刚写、还没交给人的临时夹。
+  it("projectCopy.ts 里的永久删除只有两处，删的都是临时夹里自己写的", () => {
+    const source = fs.readFileSync(path.resolve(process.cwd(), "electron/projects/projectCopy.ts"), "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(source.match(/\b(rmSync|rmdirSync|unlinkSync|rm|unlink)\s*\([^,)]*/g)).toEqual(["rm(destination", "rm(written"]);
+    expect(source).toContain("const destination = resolveWorkspaceRelativePath(written, relative);");
+    expect(source).toContain("const written = path.join(stagingRoot, path.basename(target.rootPath));");
+  });
 });
 
 // 回收站报错原文 → 三类原因。样本是 2026-10-23 在真 macOS 上用 Electron shell.trashItem 采到的原文（不是凭记忆写的）：

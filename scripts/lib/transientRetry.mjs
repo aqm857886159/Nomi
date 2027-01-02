@@ -202,11 +202,12 @@ export function assertGhReadOnly(args) {
 /**
  * 带重试的 `gh` 只读调用（同步）。stdio 默认 [ignore, pipe, pipe]：stderr 必须能被读到，才分得出网络错误和权限错误。
  * bin 只给测试换成假的子进程。
+ * 输出上限由这里给：Node 默认 1 MB，运行记录攒着攒着就超了（ENOBUFS），调用点不用各自记得补。
  */
 export function execGhReadSync(args, { bin = 'gh', ...execOptions } = {}, retryOptions = {}) {
   if (bin === 'gh') assertGhReadOnly(args)
   return retryTransientSync(
-    () => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...execOptions }),
+    () => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024, ...execOptions }),
     { retryTimeouts: true, timeoutMs: execOptions.timeout, ...retryOptions },
   )
 }
