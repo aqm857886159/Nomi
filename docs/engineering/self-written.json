@@ -3990,6 +3990,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/localImageBitmap.ts",
+      "reason": "图片本地编辑里碰位图的那几步，从 useNodeImageEditing.ts 原样搬出：解码、裁、旋转翻转、编码都是浏览器自带的 createImageBitmap 和 OffscreenCanvas，这里只写裁哪一格"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/localImageOpPhase.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -9640,6 +9644,30 @@
       ],
       "whyNotIntegrated": "Domain constraint: 只有胶水，没有通用能力在自写——框架本身全部接入；这两个文件只做官网独有的三件事：产物落进官网既有的目录与干净地址规范、页面清单并进 sitePages 这个唯一 owner（sitemap / hreflang / 门岗一视同仁）、孤儿清理不误删。没有现成工具认识官网的 sitePages。",
       "revisitWhen": "Starlight 提供无 .html 的 file 格式链接，或官网整体迁到 Astro 时，胶水可以删"
+    },
+    {
+      "id": "canvas-image-grid-split-hook",
+      "capability": "一张图切成几格：逐张落卡，失败从缺的那张接着切，撤销、重做后重新数还差几张",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/useImageGridSplit.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "画布自己的撤销步（续写同一步、封口、撤掉的标记）：直接用，不另记一份历史",
+          "source": "src/workbench/generationCanvas/events/canvasPatchHistory.ts"
+        },
+        {
+          "name": "素材入库那条路（落盘后给回执）：直接用，这里不写文件",
+          "source": "src/workbench/generationCanvas/adapters/persistNodeImage.ts"
+        },
+        {
+          "name": "解码、裁格、编码：浏览器自带的 createImageBitmap 和 OffscreenCanvas",
+          "source": "https://developer.mozilla.org/docs/Web/API/OffscreenCanvas"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：哪几格算切好了，要看画布上那几张切片卡还在不在、那一步是不是被撤掉了、用户有没有单独删掉其中一张。这是画布卡和撤销步之间的事实，通用的任务队列只知道任务跑没跑完。从 useNodeImageEditing.ts 搬出来，没有新增第二条切图的路。",
+      "revisitWhen": "画布上再出现一种「一批卡逐张落、断了接着做」的动作时，把进度和撤销的对应抽成一份共用"
     },
     {
       "id": "canvas-source-video-session-hooks",
