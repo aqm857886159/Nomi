@@ -160,8 +160,12 @@ async function runScenario(scenario) {
       expect(framePosts('Opening frame two'), scenario.revert ? '改回原样照常发' : '改过的第 2 镜一笔都不能发').toHaveLength(scenario.revert ? 1 : 0)
       expect(fixture.videos, '这一下点头只管图').toHaveLength(0)
       expect(await win.locator('body').innerText(), '他自己刚改的：不另起一条底部提示').not.toContain(uiTextWith(locale, 'storyboardEditor.batch.editedLeftBatch', { shots: '2', count: 1 }))
-      const send2 = row2.getByRole('button', { name: uiTextWith(locale, 'storyboardEditor.frame.generateAria', { index: 2 }) })
-      if (!scenario.revert) await expect(send2).toBeEnabled({ timeout })
+      if (!scenario.revert) {
+        // 第 2 镜此刻选中的是首帧图，它的发送钮写「生成图片」。
+        await expect(row2.getByRole('button', { name: uiText(locale, 'storyboardEditor.frames.generateImage') })).toBeEnabled({ timeout })
+        // 顶上只剩这一张要出：这一镜退出了这一批，别的照走。
+        await expect(win.locator('[data-storyboard-batch="true"]')).toContainText(uiTextWith(locale, 'storyboardEditor.batch.generateFirstFrames', { count: 1 }), { timeout })
+      }
       record('after-keyframe-edit', { images: fixture.images.map(row => row.body?.prompt), row2: await row2.innerText(), screen: await win.locator('body').innerText() })
       await snap('03-keyframe-result')
       report.passed = true
