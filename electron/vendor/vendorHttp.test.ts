@@ -1,7 +1,7 @@
 import { observeSubmissionHandoffs, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
 import { submissionFailureOutcome } from "../productionRun/submissionOutbox";
 import { withHttpLoopback } from "../capabilityCore/generationProvider.testFixtures";
-import { encodeVendorErrorMessage } from "../shared/vendorFailure";
+import { encodeVendorErrorMessage, parseRetryAfterMs } from "../shared/vendorFailure";
 import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
 import { decideProblem } from "../shared/observability/errorTaxonomy";
 import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
@@ -190,6 +190,28 @@ describe("categorizeVendorFailure", () => {
     expect(categorizeVendorFailure(422)).toEqual({ category: "input", retryable: false });
     expect(categorizeVendorFailure(503)).toEqual({ category: "server", retryable: true });
     expect(categorizeVendorFailure(undefined, 402)).toEqual({ category: "balance", retryable: false });
+  });
+
+  it("parses Retry-After (seconds & HTTP-date) and retry-after-ms into providerAnswer", async () => {
+    const now = Date.UTC(2026, 11, 23, 12, 0, 0);
+    expect(parseRetryAfterMs(new Headers({ "retry-after-ms": "1500" }), now)).toBe(1500);
+    expect(parseRetryAfterMs(new Headers({ "Retry-After": "4" }), now)).toBe(4000);
+    expect(parseRetryAfterMs(new Headers({ "Retry-After": "Wed, 23 Dec 2026 12:00:05 GMT" }), now)).toBe(5000);
+    expect(parseRetryAfterMs(new Headers({ "retry-after-ms": "250", "Retry-After": "9" }), now)).toBe(250);
+
+    const vendor = { key: "metaso", name: "秘塔 AI", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://metaso.cn", authType: "none" as const };
+    const busyErr = await requestJson(vendor, "", "POST", "https://metaso.cn/api/minimax/v2/video_generation", {}, {}, {}, undefined, {
+      fetchImpl: (async () => Response.json({ code: 1002, message: "rate limit" }, { status: 429, headers: { "retry-after-ms": "1800" } })) as unknown as typeof fetch,
+    }).catch((e) => e);
+    expect(busyErr).toBeInstanceOf(VendorRequestError);
+    expect(busyErr).toMatchObject({ providerAnswer: { httpStatus: 429, concurrencyBusy: true, taskIdReturned: false, retryAfterMs: 1800 } });
+
+    const balanceErr = await requestJson(vendor, "", "POST", "https://metaso.cn/api/minimax/v2/video_generation", {}, {}, {}, undefined, {
+      fetchImpl: (async () => Response.json({ code: 1002, message: "余额不足，请充值" }, { status: 429, headers: { "Retry-After": "2" } })) as unknown as typeof fetch,
+    }).catch((e) => e);
+    expect(balanceErr).toBeInstanceOf(VendorRequestError);
+    expect((balanceErr as VendorRequestError).structured).toMatchObject({ category: "balance", retryable: false });
+    expect((balanceErr as VendorRequestError).providerAnswer?.concurrencyBusy).toBeUndefined();
   });
 });
 

@@ -139,7 +139,10 @@ export function failureCopyOf(kind: GenerationReason, params?: Record<string, Fa
     // 结果不明里的一种：对方回了话、没给单号，照实说。
     : kind === 'submission-unknown' && params?.noTaskId ? 'reason_noTaskId' : 'reason'
   // 认不出的失败：服务商给了错误码就把码带进说明（不编原因，码是用户和我们排查的入口）。
-  const hintPart = kind === 'unknown' && params?.code ? 'hintWithCode' : 'hint'
+  // 真取不回来：带上服务商名，说清楚去哪家后台找。
+  const hintPart = kind === 'unknown' && params?.code ? 'hintWithCode'
+    : (kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete') && params?.provider ? 'hintWithProvider'
+    : 'hint'
   return {
     reason: { key: keyOf(kind, reasonPart), ...(params ? { params } : {}) },
     hint: kind === 'submission-unknown' ? { text: '' } : { key: keyOf(kind, hintPart), ...(params ? { params } : {}) },
@@ -221,8 +224,9 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'credential-redirect':
     case 'network-not-ready':
     case 'output-unreadable':
-    case 'output-retrieval-failed':
       return local(outboundCode)
+    case 'output-retrieval-failed':
+      return local(outboundCode, facts.refusalParams.provider ? { provider: facts.refusalParams.provider } : undefined)
   }
   // 缺参考图按码认（词条和按钮沿用「参数」那一类）；按字面认只给升级前存下的老卡：没有我们的码、也没有服务商原话。
   const missingImageReference = outboundCode === 'reference-missing' ? facts.refusalParams.mode
@@ -241,7 +245,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     }
   }
   if (facts.retrievalStage) {
-    return reported('retrieval-incomplete')
+    return reportFor('retrieval-incomplete', facts.displayRaw, providerMessage, facts.refusalParams.provider ? { provider: facts.refusalParams.provider } : undefined)
   }
   if (outboundCode === 'local-processing') {
     // 第一行 = 生产者写的那句人话（标题）；其余行是技术细节，只进「技术详情」。先切行再剥码——剥码会把换行压成空格。

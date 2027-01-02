@@ -60,8 +60,9 @@ vi.mock('../../api/taskApi', async (importOriginal) => ({
 
 const TICK_MS = GENERATION_PHASE_DEADLINE.generating.maxMs
 const SECOND = 1_000
-/** 查结果连续失败的宽限（catalogTaskActions 的 POLL_FAILURE_GRACE_MS 是 45s）之后再多给一点。 */
-const PAST_GRACE_MS = 60 * SECOND
+/** 删掉 45s 断头台后，只剩总预算这一道；测试给 10s 预算并越过它验证 lastError 原样保留。 */
+const POLL_BUDGET_FOR_TEST_MS = 10 * SECOND
+const PAST_BUDGET_MS = 12 * SECOND
 const TARGET_FOR_UNIT = { projectId: 'project-test', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 } as const
 
 /** 事故本身：一次永远不返回的查结果。 */
@@ -182,7 +183,7 @@ describe('awaitWithinPhase：work 落定、时限到、被叫停，三者先到�
   })
 })
 
-describe('查结果连续失败超过宽限：把最后那次取回错误原样交出去，不一律说「超时」', () => {
+describe('查结果持续失败到总预算：把最后那次取回错误原样交出去，不一律说「超时」', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
@@ -202,9 +203,9 @@ describe('查结果连续失败超过宽限：把最后那次取回错误原样�
         throw new Error(lastMessage)
       },
       pollIntervalMs: SECOND,
-      pollTimeoutMs: 20 * 60 * SECOND,
+      pollTimeoutMs: POLL_BUDGET_FOR_TEST_MS,
     }).catch((error: unknown) => error)
-    await vi.advanceTimersByTimeAsync(PAST_GRACE_MS)
+    await vi.advanceTimersByTimeAsync(PAST_BUDGET_MS)
     const error = await run
     expect(isRecoverableTimeoutError(error)).toBe(true)
     expect((error as Error).message).toBe(lastMessage)
@@ -233,7 +234,12 @@ function queueEntry(id: string) {
 }
 
 /** 付费提交成功（拿到 taskId），之后的查结果由 fetchTaskResult 决定。 */
-function runStuckNode(id: string, fetchTaskResult: () => Promise<{ vendor: string; result: TaskResultDto }>, pollIntervalMs = 1) {
+function runStuckNode(
+  id: string,
+  fetchTaskResult: () => Promise<{ vendor: string; result: TaskResultDto }>,
+  pollIntervalMs = 1,
+  pollTimeoutMs?: number,
+) {
   const runTask = vi.fn(async (_vendor: string, request: TaskRequestDto): Promise<TaskResultDto> => (
     { id: 'paid-task-1', kind: request.kind, status: 'queued', assets: [], raw: {} }
   ))
@@ -246,6 +252,7 @@ function runStuckNode(id: string, fetchTaskResult: () => Promise<{ vendor: strin
       runTask,
       fetchTaskResult,
       pollIntervalMs,
+      ...(pollTimeoutMs !== undefined ? { pollTimeoutMs } : {}),
     }),
   })
   return { settled, runTask }
@@ -334,11 +341,11 @@ describe('节点存活性：注入一个永不返回的查结果函数', () => {
     const id = addVideoNode()
     const { settled } = runStuckNode(id, async () => {
       throw new Error('Fetch failed: HTTP 403')
-    }, SECOND)
-    await vi.advanceTimersByTimeAsync(PAST_GRACE_MS)
+    }, SECOND, POLL_BUDGET_FOR_TEST_MS)
+    await vi.advanceTimersByTimeAsync(PAST_BUDGET_MS)
     await settled
     expect(nodeById(id)?.status).toBe('recoverable')
-    // 宽限到期交出去的是那次取回的原话，不是一句「超时」。
+    // 预算到期交出去的是那次取回的原话，不是一句「超时」。
     expect(queueEntry(id)?.error).toBe('Fetch failed: HTTP 403')
 
     vi.mocked(fetchWorkbenchTaskResultByVendor).mockImplementation(neverAnswers)

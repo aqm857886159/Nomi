@@ -11,7 +11,7 @@ import {
 } from "./singleShotRunLifecycle";
 import { ProductionRunLockBusyError, ProductionRunLockLostError } from "./productionRunLock";
 import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
-import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
+import { matchNomiErrorCode, nomiErrorParams, RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 
 function fixture(status: ProductionRun["status"] = "draft"): ProductionRun {
   const timestamp = "2026-08-31T00:00:00.000Z";
@@ -140,11 +140,13 @@ describe("single-shot durable run lifecycle", () => {
     const unknown = harness(fixture("running"));
     markSingleShotAttention(unknown.repository, "project-1", "run-single", "job-1");
     expect(matchNomiErrorCode(unknown.read().jobs[0]!.errorMessage ?? "")).toBe("retrieval-query");
+    expect(nomiErrorParams(unknown.read().jobs[0]!.errorMessage ?? "")).toEqual({ provider: "apimart" });
 
     const finishedRun = fixture("running");
     const finished = harness({ ...finishedRun, jobs: finishedRun.jobs.map((job) => ({ ...job, providerStatus: "completed" })) });
     markSingleShotAttention(finished.repository, "project-1", "run-single", "job-1");
     expect(matchNomiErrorCode(finished.read().jobs[0]!.errorMessage ?? "")).toBe("output-retrieval-failed");
+    expect(nomiErrorParams(finished.read().jobs[0]!.errorMessage ?? "")).toEqual({ provider: "apimart" });
   });
 
   it("这一次问不了（模型 / Key 用不了）：账本记这个原因，还是待取回；原因只取机器码，不存原文", () => {

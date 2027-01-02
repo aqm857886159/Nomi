@@ -61,16 +61,18 @@ export function isObservationContention(error: unknown): boolean {
 /**
  * 观察这一笔失败了（查不到 / 取不回 / 落不下），任务号还在：它只差取回，不是失败。**不写人话**：界面按机器码说话（zh / en 都走词表）。
  * 这一次连问都问不了（模型 / Key 用不了）就说这个，它是眼下最新的事实；供应商说过做完了才说「已经生成」；否则只知道这次没查成
- * （`narrate` 的 `retrieval-incomplete`，用户 10-22 拍板不说「已经生成」）。原因只取机器码，不存原文。
+ * （`narrate` 的 `retrieval-incomplete`，用户 10-22 拍板不说「已经生成」）。原因只取机器码，不存原文；服务商只存键，显示名由界面从型号库取。
  */
-function retrievalAttentionPatch(job: Pick<ProductionJob, "providerStatus">, cause: unknown): { errorCode: string; errorMessage: string } {
+function retrievalAttentionPatch(job: Pick<ProductionJob, "providerStatus" | "provider">, cause: unknown): { errorCode: string; errorMessage: string } {
   const finished = classifyUpstreamTaskStatus(job.providerStatus ?? "") === "succeeded";
   const unavailable = matchNomiErrorCode(cause instanceof Error ? cause.message : "") === "retrieval-unavailable";
+  const provider = String(job.provider ?? "").replace(/^canvas:/, "").trim();
+  const params = provider ? { provider } : undefined;
   return {
     errorCode: OUTPUT_RETRIEVAL_FAILED,
     errorMessage: unavailable ? RETRIEVAL_UNAVAILABLE_MESSAGE : finished
-      ? tagNomiError("output-retrieval-failed", "The provider finished this task, but Nomi could not retrieve the result")
-      : tagNomiError("retrieval-query", "Nomi could not check this accepted task this time"),
+      ? tagNomiError("output-retrieval-failed", "The provider finished this task, but Nomi could not retrieve the result", params)
+      : tagNomiError("retrieval-query", "Nomi could not check this accepted task this time", params),
   };
 }
 

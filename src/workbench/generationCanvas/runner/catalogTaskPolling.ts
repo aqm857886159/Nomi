@@ -1,7 +1,8 @@
-// 已提交任务的查结果轮询：间隔分档、429 退避与抖动、软 / 硬超时、查询失败的可找回收口。
+// 已提交任务的查结果轮询：间隔分档、429 退避与抖动、断网暂停不扣预算、软 / 硬超时、查询失败的可找回收口。
 // 从 catalogTaskActions 拆出（2026-12-18，按职责：那边管「组请求、发出去」，这里管「发出去之后怎么等」）。
 // 每一圈往外报两种进度，各走各的栏（runRecordHelpers.NodeProgressInput）：心跳（还活着、已等多久）与
 // 查询回包里供应商报的百分比。两栏互不覆盖，ComfyUI 的 ws 报数也不会被这里的心跳盖掉。
+import { getDesktopBridge } from '../../../desktop/bridge'
 import type { TaskKind, TaskRequestDto, TaskResultDto } from '../../api/taskApi'
 import { fetchWorkbenchTaskResultByVendor } from '../../api/taskApi'
 import { narrateProgress } from '../../observability/narrate'
@@ -11,11 +12,16 @@ import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { RecoverableTimeoutError, isRecoverableTimeoutError, type RecoverableTimeoutDetail } from './recoverableTimeout'
 import { awaitUnlessCancelled, awaitWithinPhase, isGenerationPhaseStalledError, type PhaseWaitGuard } from './generationPhaseDeadline'
 import { parseVendorErrorFromMessage } from '../../../../electron/shared/generationFailureWire'
+import {
+  classifyPollConnectivity,
+  createPollErrorTracker,
+  isKnownOffline,
+  subscribeNetworkWake,
+  waitForPollOrWake,
+  type NetworkWakeReason,
+  type PollConnectivityState,
+} from '../../../../electron/shared/retryPolicy'
 import { isTerminalTaskStatus } from '../../../../electron/shared/taskStatus'
-
-// 任务已提交(付费已发生)后，查结果连续失败多久就放弃轮询、落「可找回」态（不重发，给「重新拉取」入口）。
-// 短于此 = 网络抖动，免费重试查询；长于此 = 上游/网络持续不可达，没必要干等到硬超时(视频 20min)空耗。
-const POLL_FAILURE_GRACE_MS = 45000
 
 // 本地进程/队列后端：codex(`codex exec $imagegen`,官方 smoke 就 ~75s)、本地 ComfyUI 队列(可达数分钟)——
 // 都跑在用户机器上,时延本质是「秒级到分钟级」且方差大,不能和「秒级返回的云图像 API」共用 2min 硬超时:
@@ -65,6 +71,12 @@ const POLL_JITTER_RATIO = 0.3
 /** 连续 429 的退避封顶(ms)。没有封顶的话久限流会把间隔滚到分钟级，白白拖长「出片了但界面没反应」。 */
 const POLL_BACKOFF_CAP_MS = 30000
 
+/** 断网等待时的探测封顶(ms)，与主进程观察者 / pollTaskToTerminal 统一（15s），收到 online/resume 仍立刻唤醒。 */
+const OFFLINE_RECHECK_CAP_MS = 15000
+
+/** 等待时间比预期多出这么多毫秒即视为系统休眠/合盖跨越，不从总预算扣。 */
+const SYSTEM_SLEEP_GAP_MS = 15000
+
 /**
  * 下一次查询前该等多久 = 基准间隔 × 429 连击退避（2^n），再叠 ±30% 抖动，最后封顶。
  *
@@ -92,8 +104,81 @@ export function isRateLimitedPollError(error: unknown): boolean {
   return /(^|\D)429(\D|$)/.test(message) || /rate limit|too many requests/i.test(message)
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => globalThis.setTimeout(resolve, ms))
+/** 问主进程唯一主人（net.isOnline()）与浏览器状态：只有明确返回 false 才算系统断网。 */
+async function readRendererOnline(): Promise<boolean> {
+  if (isKnownOffline()) return false
+  const probe = getDesktopBridge()?.app?.isNetworkOnline
+  if (!probe) return true
+  try {
+    return (await probe()) !== false
+  } catch {
+    return true
+  }
+}
+
+/** 联网（window online）、系统唤醒（主进程 powerMonitor resume）或统一唤醒源任一触发即立刻继续查。 */
+function subscribeRendererWake(listener: (reason: NetworkWakeReason) => void): () => void {
+  const unsubShared = subscribeNetworkWake(listener)
+  const unsubResume = getDesktopBridge()?.app?.onSystemResume?.(() => listener('resume'))
+  const onOnline = () => listener('online')
+  const hasWindow = typeof window !== 'undefined' && typeof window.addEventListener === 'function'
+  if (hasWindow) window.addEventListener('online', onOnline)
+  return () => {
+    unsubShared()
+    unsubResume?.()
+    if (hasWindow) window.removeEventListener('online', onOnline)
+  }
+}
+
+function resolvePollWaitMs(input: {
+  connectivity: PollConnectivityState
+  pollIntervalMs: number
+  offlineStreak: number
+  rateLimitStreak: number
+  hardTimeoutMs: number
+  activeElapsedMs: number
+  pollRandom?: () => number
+}): number {
+  const offline = input.connectivity === 'offline'
+  const baseDelay = offline
+    ? Math.min(OFFLINE_RECHECK_CAP_MS, nextPollDelayMs(input.pollIntervalMs, Math.min(input.offlineStreak, 4), input.pollRandom))
+    : nextPollDelayMs(input.pollIntervalMs, input.rateLimitStreak, input.pollRandom)
+  return offline ? baseDelay : Math.min(baseDelay, Math.max(1, input.hardTimeoutMs - input.activeElapsedMs))
+}
+
+function emitPollProgress(
+  options: CatalogTaskRunOptions,
+  taskId: string,
+  vendor: string,
+  state: { connectivity: PollConnectivityState; queued: boolean; activeElapsedMs: number; softTimeoutMs: number },
+): void {
+  if (state.connectivity === 'offline') {
+    options.onProgress?.({
+      taskId,
+      heartbeat: {
+        phase: 'generating',
+        message: narrateProgress('generating', { waitingForNetwork: true }),
+        narrationContext: { waitingForNetwork: true },
+      },
+    })
+    return
+  }
+  if (state.connectivity === 'provider_unreachable') {
+    options.onProgress?.({
+      taskId,
+      heartbeat: {
+        phase: 'generating',
+        message: narrateProgress('generating', { unreachableProvider: vendor }),
+        narrationContext: { unreachableProvider: vendor },
+      },
+    })
+    return
+  }
+  const phase = state.queued ? 'queued' : state.activeElapsedMs > state.softTimeoutMs ? 'still-generating' : 'generating'
+  options.onProgress?.({
+    taskId,
+    heartbeat: { phase, message: narrateProgress(phase, { elapsedMs: state.activeElapsedMs }) },
+  })
 }
 
 export async function waitForCatalogTaskResult(
@@ -113,50 +198,81 @@ export async function waitForCatalogTaskResult(
   const pollIntervalMs = options.pollIntervalMs ?? resolvePollIntervalMs(request.kind, vendor)
   // 软超时：到点不报错，只把文案切成「仍在生成·已超常规时长」，后台继续等（慢道 5min→续拉到 hard）。
   // 硬超时：真停，抛可找回错误（慢道=视频/本地进程后端 20min；快道云 API 2min）。
-  // 分档见 resolvePollBudget：按后端时延分,不再把本地生图(codex/comfyui)当快道云 API 腰斩。
-  // options.pollTimeoutMs 覆盖时 soft=hard（测试可控）。
+  // 断网暂停与系统合盖休眠期间的时间不从总预算扣，只剩总预算这一道（不再有 45s 断头台）。
   const budget = resolvePollBudget(request.kind, vendor)
   const softTimeoutMs = options.pollTimeoutMs ?? budget.softMs
   const hardTimeoutMs = options.pollTimeoutMs ?? budget.hardMs
-  let startedAt = Date.now()
-  let deadline = startedAt + hardTimeoutMs
+  let activeElapsedMs = 0
   const fetchResult = options.fetchTaskResult || canvasFetcher || fetchWorkbenchTaskResultByVendor
 
   // ⚠️ 钱安全铁律：到这里 runTask 已成功、付费已发生(initialResult.id 是真任务)。本轮询【只查不提交】，
-  // 且查结果失败【绝不】能冒泡出去——否则会落进外层 runGenerationNode 的重试循环重新 runTask 二次扣费
-  // (单确认最多 ×3/节点、批量再乘节点数 = 用户报「平台冒出很多视频、被扣费」的根因)。查结果是免费的：
-  // 抖动就免费重试查询；持续失败超 grace(或到硬超时) → 落可找回态(不重发)。recoverable 在外层不触发重试。
-  // 落可找回时，最后一次查结果若是失败的，把那次失败原样交出去（它说得出下一步），不一律说「超时」。
+  // 且查结果失败【绝不】能冒泡出去——否则会落进外层 runGenerationNode 的重试循环重新 runTask 二次扣费。
+  // 断网不算失败、也不扣等待预算：停在原地等联网或系统唤醒，回来接着问同一个任务号；
+  // 非断网的查询失败免费重试直到总预算到期 → 落可找回态(不重发)。
   const recoverableTimeout = (lastError?: unknown) => new RecoverableTimeoutError(receipt, { lastError })
+  const errorTracker = createPollErrorTracker()
   let current = initialResult
-  let pollFailureStreakStartedAt: number | null = null
+  let connectivity: PollConnectivityState = 'online'
+  let offlineStreak = 0
   let lastPollError: unknown
   // 连续被限流的次数 → 指数退避的指数。查成功或换成别的失败原因即复位。
   let rateLimitStreak = 0
   const cancelNodeId = asTrimmedString(request.extras?.nodeId)
+  const assertNotCancelled = () => {
+    if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
+  }
   while (!isTerminalTaskStatus(current.status)) {
     // P 轨遮罩取消：/interrupt 已发（免费幂等），这里把免费轮询也即刻停掉，不等 20min 硬超时。
-    if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
-    const now = Date.now()
-    // A local Run handle can precede provider acceptance. Only a successful queue read
-    // suspends the generation budget. A broken poll still has its normal grace period.
-    const queued = current.providerQueued === true && pollFailureStreakStartedAt === null
-    if (queued) {
-      startedAt = now
-      deadline = startedAt + hardTimeoutMs
+    assertNotCancelled()
+    const onlineNow = await readRendererOnline()
+    if (classifyPollConnectivity({ isOnline: () => onlineNow }) === 'offline') {
+      if (connectivity !== 'offline') offlineStreak = 0
+      connectivity = 'offline'
+      errorTracker.reset()
+    } else if (connectivity === 'offline') {
+      connectivity = 'online'
+      offlineStreak = 0
     }
-    if (now >= deadline) throw recoverableTimeout(lastPollError)
-    const elapsedMs = now - startedAt
-    const overSoft = elapsedMs > softTimeoutMs
-    const phase = queued ? 'queued' : overSoft ? 'still-generating' : 'generating'
-    options.onProgress?.({
-      taskId: initialResult.id,
-      heartbeat: { phase, message: narrateProgress(phase, { elapsedMs }) },
+    const offline = connectivity === 'offline'
+    // A local Run handle can precede provider acceptance. Only a successful queue read
+    // suspends the generation budget.
+    const queued = current.providerQueued === true && connectivity === 'online' && lastPollError === undefined
+    if (queued) activeElapsedMs = 0
+    if (!offline && activeElapsedMs >= hardTimeoutMs) throw recoverableTimeout(lastPollError)
+    emitPollProgress(options, initialResult.id, vendor, { connectivity, queued, activeElapsedMs, softTimeoutMs })
+    const waitMs = resolvePollWaitMs({
+      connectivity,
+      pollIntervalMs,
+      offlineStreak,
+      rateLimitStreak,
+      hardTimeoutMs,
+      activeElapsedMs,
+      pollRandom: options.pollRandom,
     })
-    const waitMs = Math.min(nextPollDelayMs(pollIntervalMs, rateLimitStreak, options.pollRandom), deadline - now)
-    await awaitUnlessCancelled(delay(waitMs), guard.cancelled)
-    if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
-    if (Date.now() >= deadline) throw recoverableTimeout(lastPollError)
+    const waitStartedAt = Date.now()
+    const wake = await awaitUnlessCancelled(
+      waitForPollOrWake(waitMs, { subscribeWake: subscribeRendererWake }),
+      guard.cancelled,
+    )
+    assertNotCancelled()
+    const waited = Math.max(0, Date.now() - waitStartedAt)
+    // 只有系统断网暂停、联网/合盖唤醒、或跨过系统休眠的时间不扣总预算；系统有网但连不上供应商时总预算照扣。
+    const sleptAcrossSuspend = wake.woken || waited > waitMs + SYSTEM_SLEEP_GAP_MS
+    if (!offline && !sleptAcrossSuspend) activeElapsedMs += waited
+    const onlineAfterWait = await readRendererOnline()
+    if (classifyPollConnectivity({ isOnline: () => onlineAfterWait }) === 'offline') {
+      connectivity = 'offline'
+      offlineStreak += 1
+      errorTracker.reset()
+      emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
+      continue
+    }
+    if (offline) {
+      connectivity = 'online'
+      offlineStreak = 0
+    }
+    if (!offline && !sleptAcrossSuspend && activeElapsedMs >= hardTimeoutMs) throw recoverableTimeout(lastPollError)
+    const attemptStartedAt = Date.now()
     try {
       // 这次查结果有时限（这一格的时限；主进程开始落地时换成落地的时限），用户点停止也立刻不再等。
       const response = await awaitWithinPhase(fetchResult({
@@ -167,34 +283,53 @@ export async function waitForCatalogTaskResult(
         modelKey: asTrimmedString(request.extras?.modelKey) || null,
         projectId: options.projectTarget.projectId,
       }), guard)
-      if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
+      assertNotCancelled()
+      activeElapsedMs += Math.max(0, Date.now() - attemptStartedAt)
       current = response.result
       // 查询回包带了上游报的百分比：这是供应商的事实，走报数那一栏（回包没带就不报，上一次的数留着）。
       if (!isTerminalTaskStatus(current.status) && typeof current.progressPercent === 'number' && Number.isFinite(current.progressPercent)) {
         options.onProgress?.({ taskId: initialResult.id, report: { percent: current.progressPercent } })
       }
-      pollFailureStreakStartedAt = null // 查成功 → 重置失败连击计数
+      connectivity = 'online'
+      offlineStreak = 0
       lastPollError = undefined
       rateLimitStreak = 0
+      errorTracker.reset()
     } catch (error) {
-      if (error instanceof LocalTaskCancelledError) throw error
-      // 时限到了（这次查结果一直没回音）：已经是结论，不当成一次可以再查的抖动——
-      // 再发一次只会在同一个卡住的地方再压一个请求。
-      if (isRecoverableTimeoutError(error) || isGenerationPhaseStalledError(error)) throw error
-      // 查结果失败：免费重试(下一轮再查)，绝不冒泡触发重发。持续失败超 grace 或已到硬超时 → 落可找回。
-      // 被限流才累计退避；别的失败（网络抖动等）复位，否则一次抖动就把间隔滚上去、白拖出片。
+      if (error instanceof LocalTaskCancelledError || isRecoverableTimeoutError(error) || isGenerationPhaseStalledError(error)) {
+        throw error
+      }
+      const attemptMs = Math.max(0, Date.now() - attemptStartedAt)
+      const onlineOnError = await readRendererOnline()
+      const disposition = errorTracker.onError(error, () => onlineOnError)
+      if (disposition.kind === 'offline') {
+        // 系统断网：不算失败、不扣预算，保持「在做」形态并说明在等网。
+        offlineStreak = connectivity === 'offline' ? offlineStreak + 1 : 0
+        connectivity = 'offline'
+        rateLimitStreak = 0
+        lastPollError = error
+        emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
+        continue
+      }
+      if (disposition.kind === 'definite_give_up') {
+        // 供应商明确拒绝查询（401/403/404/400 等）连续满 45 秒：带着原话立刻落待取回，不等满总预算。
+        throw recoverableTimeout(disposition.error)
+      }
+      // 系统有网：瞬态错（连不上这家 / 429 / 5xx）或尚未满 45 秒的明确拒绝，免费接着问、总预算照扣（绝不冒泡触发重发）。
+      connectivity = disposition.kind === 'transient' ? disposition.connectivity : 'online'
+      offlineStreak = 0
+      activeElapsedMs += attemptMs
       rateLimitStreak = isRateLimitedPollError(error) ? rateLimitStreak + 1 : 0
       lastPollError = error
-      const now = Date.now()
-      if (pollFailureStreakStartedAt == null) pollFailureStreakStartedAt = now
-      if (now - pollFailureStreakStartedAt > POLL_FAILURE_GRACE_MS || now >= deadline) {
-        throw recoverableTimeout(error)
+      if (activeElapsedMs >= hardTimeoutMs) throw recoverableTimeout(error)
+      if (connectivity === 'provider_unreachable') {
+        emitPollProgress(options, initialResult.id, vendor, { connectivity, queued: false, activeElapsedMs, softTimeoutMs })
+      } else {
+        options.onProgress?.({
+          taskId: initialResult.id,
+          heartbeat: { phase: 'still-generating', message: narrateProgress('still-generating', { elapsedMs: activeElapsedMs }) },
+        })
       }
-      // 仍在 grace 内：回报「仍在生成」(对用户=后台还在等)，继续下一轮免费查询。
-      options.onProgress?.({
-        taskId: initialResult.id,
-        heartbeat: { phase: 'still-generating', message: narrateProgress('still-generating', { elapsedMs: now - startedAt }) },
-      })
     }
   }
   return current

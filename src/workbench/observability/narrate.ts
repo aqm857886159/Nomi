@@ -5,7 +5,14 @@
 // 设计系统铁律呼应:No fake progress——没有真实百分比就不给 percent,用"已等 N 秒"说真话。
 import i18n from '../../i18n'
 import type { TranslationKey } from '../../i18n/translationKey'
+import { peekVendorDisplayName } from '../../config/modelCatalogCache'
 import { liveReferenceName } from './failureReferenceName'
+
+function providerDisplayName(vendorKey: string): string {
+  const clean = vendorKey.trim()
+  if (!clean) return ''
+  return peekVendorDisplayName(clean)?.trim() || clean
+}
 
 /** 运行器自己走到哪一步（心跳那一栏只认这些）：谁写都只有运行器，见 GenerationProgressHeartbeat。 */
 export type RunLifecyclePhase =
@@ -35,6 +42,10 @@ export type ProgressNarrationContext = {
   totalNodes?: number
   /** comfyui-queued：前面还有几个任务。 */
   queueAhead?: number
+  /** 查结果时系统断网暂停等待：沿用现有的「在做」状态行，只换一句话说明在等网。 */
+  waitingForNetwork?: boolean
+  /** 系统有网但连不上该供应商（存供应商键，显示名由型号库取）：沿用现有的「在做」状态行。 */
+  unreachableProvider?: string
 }
 
 /** C1: backend stages stay stable; this is the sole user-facing phase vocabulary. */
@@ -63,7 +74,20 @@ function queuedNarration(ctx: ProgressNarrationContext): string {
     : i18n.t('generationCommon.observability.progress.queued')
 }
 
+function connectivityNarration(ctx: ProgressNarrationContext): string | null {
+  if (ctx.waitingForNetwork) return i18n.t('generationCommon.observability.progress.waitingForNetwork')
+  const unreachable = ctx.unreachableProvider?.trim()
+  if (unreachable) {
+    return i18n.t('generationCommon.observability.progress.providerUnreachable', {
+      provider: providerDisplayName(unreachable),
+    })
+  }
+  return null
+}
+
 function generatingNarration(ctx: ProgressNarrationContext): string {
+  const connectivity = connectivityNarration(ctx)
+  if (connectivity) return connectivity
   return typeof ctx.elapsedMs === 'number' && Number.isFinite(ctx.elapsedMs) && ctx.elapsedMs >= 0
     ? i18n.t('generationCommon.observability.progress.generatingElapsed', { seconds: Math.floor(ctx.elapsedMs / 1000) })
     : i18n.t('generationCommon.observability.progress.generating')
@@ -81,11 +105,12 @@ const NARRATE_PROGRESS: Record<GenerationProgressPhase, (ctx: ProgressNarrationC
   requesting: submittingNarration,
   waiting: submittingNarration,
   generating: generatingNarration,
-  'still-generating': (ctx) => typeof ctx.elapsedMs === 'number' && Number.isFinite(ctx.elapsedMs)
-    ? ctx.elapsedMs < 60000
-      ? i18n.t('generationCommon.observability.progress.stillGeneratingSeconds', { seconds: Math.max(0, Math.floor(ctx.elapsedMs / 1000)) })
-      : i18n.t('generationCommon.observability.progress.stillGeneratingElapsed', { minutes: Math.floor(ctx.elapsedMs / 60000) })
-    : i18n.t('generationCommon.observability.progress.stillGenerating'),
+  'still-generating': (ctx) => connectivityNarration(ctx)
+    ?? (typeof ctx.elapsedMs === 'number' && Number.isFinite(ctx.elapsedMs)
+      ? ctx.elapsedMs < 60000
+        ? i18n.t('generationCommon.observability.progress.stillGeneratingSeconds', { seconds: Math.max(0, Math.floor(ctx.elapsedMs / 1000)) })
+        : i18n.t('generationCommon.observability.progress.stillGeneratingElapsed', { minutes: Math.floor(ctx.elapsedMs / 60000) })
+      : i18n.t('generationCommon.observability.progress.stillGenerating')),
   retrying: generatingNarration,
   finalizing: () => i18n.t('generationCommon.observability.progress.finalizing'),
   'comfyui-node': generatingNarration,
@@ -123,8 +148,9 @@ export function narrateFailureText(text: FailureText): string {
   const live = typeof ref === 'string' ? liveReferenceName(ref, String(text.params?.node ?? '')) : null
   const params = text.params
     ? Object.fromEntries(Object.entries(live ? { ...text.params, name: live } : text.params).map(([name, value]): [string, string | number] => {
-        // 拒发参数跨进程时都是字符串，i18next 只对数值 count 选择单复数。
+        // 拒发参数跨进程时都是字符串，i18next 只对数值 count 选择单复数；provider 存的是供应商键，显示名从型号库取。
         if (typeof value !== 'string') return [name, narrateModelKind(value.modelKind)]
+        if (name === 'provider') return [name, providerDisplayName(value)]
         return [name, name === 'count' && /^\d+$/.test(value) ? Number(value) : value]
       }))
     : undefined

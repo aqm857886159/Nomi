@@ -409,6 +409,8 @@ export const zhGenerationCommon = {
       stillGenerating: '比平时久，还在跑',
       stillGeneratingSeconds: '比平时久 · {{seconds}} 秒，还在跑',
       stillGeneratingElapsed: '比平时久 · {{minutes}} 分钟，还在跑',
+      waitingForNetwork: '网络断开，连上后继续',
+      providerUnreachable: '连不上 {{provider}}，还在接着问',
       finalizing: '正在存到你电脑上',
       comfyQueuedAhead_one: '排队 · 前面 {{count}} 个',
       comfyQueuedAhead_other: '排队 · 前面 {{count}} 个',
@@ -582,12 +584,14 @@ export const zhGenerationCommon = {
       outputRetrievalFailed: {
         reason: '已经生成，但结果没能取回到本机',
         hint: '服务商那边这一镜已经做完了，是 Nomi 把结果下载回项目这一步没成（地址不让访问、对方拒绝了下载，或者返回的不是能用的文件）。不要重新生成，那会另做一份新的。到任务面板点「重新取回」，Nomi 只会再查一次、再下载一次。具体原因见下方技术详情。',
+        hintWithProvider: '{{provider}} 那边这一镜已经做完了，是 Nomi 把结果下载回项目这一步没成。不要重新生成（那会另做一份新的）。可以到 {{provider}} 后台查看结果，或到任务面板点「重新取回」再下载一次。具体原因见下方技术详情。',
       },
       // 已提交、这次没取回（⑬）：查结果 / 读结果 / 下载结果这一次没成，不知道服务商那边做完没有——不说「已经生成」。
       // 只给「去任务面板重新取回」，绝不给重试：重试 = 再生成一份新的。
       retrievalIncomplete: {
         reason: '任务已提交，这次没能取回结果',
         hint: '这一镜已经交给服务商了，是 Nomi 这一次查结果、读结果或下载结果没成（常见原因：本机网络或代理一时不通、服务商的查询接口报错）。不要重新生成，那会另做一份新的。点「重新取回」，Nomi 只会再查一次、再下载一次。具体原因见下方技术详情。',
+        hintWithProvider: '这一镜已经交给 {{provider}} 了，Nomi 这一次没能取回结果。不要重新生成（那会另做一份新的）。可以到 {{provider}} 后台查看进度与结果，或点「重新取回」再查一次。具体原因见下方技术详情。',
         // 没有可以再查的任务（同步供应商：结果只在那一次回答里）：不提「重新取回」，下一步是重试（会重新生成）。
         hintWithoutTask: '服务商这次把结果直接放在了回答里，是 Nomi 把它下载回项目这一步没成（常见原因：结果地址过期或不让访问、本机网络或代理一时不通、返回的不是能用的文件）。这一次没有可以再查的任务，没法再下载一次；重试会重新生成一次。具体原因见下方技术详情。',
       },
@@ -2700,6 +2704,8 @@ export const enGenerationCommon = {
       stillGenerating: 'Still generating · Taking longer than usual',
       stillGeneratingSeconds: 'Taking longer than usual · {{seconds}}s, still running',
       stillGeneratingElapsed: 'Taking longer than usual · {{minutes}} min, still running',
+      waitingForNetwork: 'Offline · Resumes when back online',
+      providerUnreachable: "Can't reach {{provider}} · still checking",
       finalizing: 'Saving to your computer',
       comfyQueuedAhead_one: 'Queued · 1 task ahead',
       comfyQueuedAhead_other: 'Queued · {{count}} tasks ahead',
@@ -2871,10 +2877,12 @@ export const enGenerationCommon = {
       outputRetrievalFailed: {
         reason: 'Generated, but the result could not be retrieved',
         hint: 'The provider finished this shot; the step that failed is Nomi downloading the result into your project (the address was not allowed, the download was refused, or what came back was not a usable file). Do not generate again — that makes a brand-new one. Open the task panel and click “Retrieve again”: Nomi only checks the task and downloads it once more. The technical details below give the exact reason.',
+        hintWithProvider: '{{provider}} finished this shot, but Nomi could not download it into your project. Do not generate again — that makes a brand-new one. Check your {{provider}} dashboard, or click “Retrieve again” in the task panel to download it once more. The technical details below give the exact reason.',
       },
       retrievalIncomplete: {
         reason: 'Submitted, but the result could not be retrieved this time',
         hint: 'This shot was already handed to the provider; what failed is Nomi checking the task, reading its result or downloading it this time (usually the local network or proxy dropped for a moment, or the provider’s status endpoint returned an error). Do not generate again — that makes a brand-new one. Use “Retrieve again”: Nomi only checks the task and downloads it once more. The technical details below give the exact reason.',
+        hintWithProvider: 'This shot was already sent to {{provider}}, and Nomi could not retrieve the result this time. Do not generate again — that makes a brand-new one. Check your {{provider}} dashboard for its status and output, or use “Retrieve again” to check once more. The technical details below give the exact reason.',
         hintWithoutTask: 'This time the provider put the result directly in its reply; the step that failed is Nomi downloading it into your project (usually the result address expired or was not allowed, the local network or proxy dropped for a moment, or what came back was not a usable file). There is no task to check this time, so it cannot be downloaded again; a retry generates a new one. The technical details below give the exact reason.',
       },
       localProcessing: {

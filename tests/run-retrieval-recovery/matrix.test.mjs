@@ -201,9 +201,12 @@ function createHost({ project, projectRoot, row }, crash, { forgetSubmitResult =
     materializeOutput: async ({ projectId, providerTaskId, output, outputIndex }) => canvasLocalArtifactReceipt({ projectId, projectRoot: input.projectRoot, providerTaskId, output, outputIndex }),
   })
   const identity = { immutableProjectUuid: 'uuid-1', projectGeneration: 1 }
+  // 生产环境单镜观察窗为 5 分钟（300_000ms，见 singleShotGenerationObserver.ts）；测试里压缩成 500ms（40ms 起、封顶 80ms），
+  // 既让瞬态查错真正跨越多轮重试（gets >= 2），又让持续连不上的用例在真预算到点后自然落待取回，不靠放大 waitFor 上限。
   const drivers = createRunObservationDrivers({
     repository, buildSchedulerForRun: () => null,
     buildSubmissionForRun: () => buildSubmission({ projectRoot, ...identity, providers }),
+    observerTiming: { pollHorizonMs: 500, initialDelayMs: 40, maxDelayMs: 80 },
   })
   registerBatchSchedulerKicker(drivers.kickSchedulerForRun)
   const runs = createCanvasShotRuns({
@@ -348,6 +351,9 @@ describe('任务号还在就只取回：矩阵', () => {
     await waitForProduction(() => settled(host.job(record)) || (cell.after.jobStatus === 'provider_accepted' && (failed.threw || failed.result)))
     const job = host.job(record)
     expect(vendor.state.posts, 'the failure itself never posts again').toBe(1)
+    if (cell.window !== 'open' && (cell.failure === 'query-disconnect' || cell.failure === 'query-5xx')) {
+      expect(vendor.state.gets, 'online transient failure must retry across the horizon before landing in needs_attention').toBeGreaterThanOrEqual(2)
+    }
     if (cell.after.jobStatus !== 'provider_accepted') {
       expect(job.status).toBe(cell.after.jobStatus)
       expect(job.errorCode ?? null).toBe(cell.after.errorCode)
@@ -710,6 +716,44 @@ describe('同步模型崩在受理和落地之间', () => {
     expect(cardMainButton(view.node().error, taskId)).toBe('retry')
     await host.submit('rec-sync-2')
     expect(vendor.state.posts).toBe(2)
+  }, 60_000)
+})
+
+describe('主进程观察窗内供应商恢复：不用等用户点，自己落回成片', () => {
+  it.each([
+    ['closed', 'query-disconnect'],
+    ['restart', 'query-disconnect'],
+    ['closed', 'query-5xx'],
+    ['restart', 'query-5xx'],
+  ])('%s/%s 在观察窗到点前恢复：不落待取回、自己落地，POST 仍 1', async (windowMode, failure) => {
+    const prepared = await prepareProject()
+    let host = createHost(prepared)
+    const record = 'rec-recover'
+    await host.submit(record)
+    expect(vendor.state.posts).toBe(1)
+
+    vendor.state.fault = failure
+    if (windowMode === 'closed') {
+      host.runs.releaseSender(SENDER)
+    } else {
+      host.drivers.stop()
+      taskCache.delete(host.job(record)?.providerTaskId)
+      host = createHost(prepared)
+      host.runs.recoverOrphans(prepared.project.id)
+    }
+
+    // 等观察者真正连续重试过（至少两次失败 GET）且作业仍在等待，未过早落成待取回
+    await waitForProduction(() => vendor.state.gets >= 2)
+    expect(host.job(record)?.status).not.toBe('needs_attention')
+
+    // 预算到点前供应商恢复：无需用户点「重新取回」，观察者自己查回并落盘
+    vendor.state.fault = null
+    await waitForProduction(() => host.run(record)?.status === 'completed')
+    expect(host.job(record)?.status).toBe('ready')
+    expect(vendor.state.posts).toBe(1)
+    const artifact = readyArtifacts(host.run(record))[0]
+    expect(artifact?.projectRelativePath).toBeTruthy()
+    expect(fs.existsSync(path.join(prepared.projectRoot, artifact.projectRelativePath))).toBe(true)
   }, 60_000)
 })
 

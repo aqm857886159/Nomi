@@ -518,13 +518,16 @@ describe('paidRunVerdict · 真付费总闸判据（按产品 decideProblem 归�
   })
 
   it.each([
-    [{ code: 'insufficient_quota', message: 'You exceeded your current quota' }, 'balance'],
-    [{ type: 'insufficient_quota', message: 'Request rejected' }, 'balance'],
-    [{ code: 'rate_limit_exceeded', message: 'Request rejected' }, 'quota'],
-  ])('classifies vendor 429 by its identifier in both HTTP and logical errors: %j', (error, kind) => {
-    const expected = { kind, vendorSide: true }
-    expect(classifyAllowedVendorResponse(responseRow(429, { error }))).toMatchObject(expected)
-    expect(classifyAllowedVendorResponse(responseRow(200, { code: 429, error }))).toMatchObject(expected)
+    [{ code: 'insufficient_quota', message: 'You exceeded your current quota' }, 'balance', 'balance'],
+    [{ type: 'insufficient_quota', message: 'Request rejected' }, 'balance', 'balance'],
+    // HTTP 429 + rate_limit_exceeded 已纳入 BUSY_ERROR_CODES（按忙拒排队重试，不与余额不足混淆）；
+    // HTTP 200 逻辑 429 信封不走付费提交重发队列，仍按 categorizeVendorFailure 归为 quota。
+    [{ code: 'rate_limit_exceeded', message: 'Request rejected' }, 'concurrency_busy', 'quota'],
+    // 无忙码也无余额词的裸 HTTP 429 仍归 quota。
+    [{ message: 'Too Many Requests' }, 'quota', 'quota'],
+  ])('classifies vendor 429 by its identifier in both HTTP and logical errors: %j', (error, httpKind, logicalKind) => {
+    expect(classifyAllowedVendorResponse(responseRow(429, { error }))).toMatchObject({ kind: httpKind, vendorSide: true })
+    expect(classifyAllowedVendorResponse(responseRow(200, { code: 429, error }))).toMatchObject({ kind: logicalKind, vendorSide: true })
   })
 
   it('marks授权供应商 balance / quota exhaustion as unverified, while relay 429 or product 400 stays 不过', () => {

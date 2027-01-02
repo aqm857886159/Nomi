@@ -18,6 +18,7 @@ import { dispatch } from "../dispatcher";
 import { tryModel, TRY_MODEL_WAIT_BUDGET_MS } from "./tryModel";
 import { runTask, fetchTaskResult } from "../../runtime";
 import { pollTaskToTerminal } from "../pollTaskToTerminal";
+import { notifyNetworkWake } from "../../shared/retryPolicy";
 
 vi.mock("electron", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
@@ -286,6 +287,105 @@ describe("试跑等待上限", () => {
       expect(out.ended).toBe("timeout");
       expect(out.result.id).toBe("job-hang");
       expect(settledAt).toBeLessThanOrEqual(TRY_MODEL_WAIT_BUDGET_MS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("断网超过 65 秒再唤醒不扣等待预算、不落失败，立刻接着问同一个任务号拿到终态", async () => {
+    vi.useFakeTimers();
+    try {
+      let online = false;
+      const fetch = vi.fn(async () => {
+        if (!online) throw new TypeError("fetch failed");
+        return { result: { id: "job-offline", status: "succeeded", assets: [] } };
+      });
+      const pending = pollTaskToTerminal({
+        initial: { id: "job-offline", status: "running", assets: [] },
+        fetch: fetch as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
+        timeoutMs: 30_000, intervalMs: 3_000,
+        isOnline: () => online,
+      });
+      await vi.advanceTimersByTimeAsync(65_000);
+      expect(fetch).not.toHaveBeenCalled();
+      online = true;
+      notifyNetworkWake("resume");
+      await vi.advanceTimersByTimeAsync(0);
+      const out = await pending;
+      expect(out.ended).toBe("terminal");
+      expect(out.result).toMatchObject({ id: "job-offline", status: "succeeded" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("系统有网但连不上供应商时总预算照扣，到点返回 timeout 不永久卡住", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn(async () => { throw new TypeError("fetch failed"); });
+      const pending = pollTaskToTerminal({
+        initial: { id: "job-unreachable", status: "running", assets: [] },
+        fetch: fetch as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
+        timeoutMs: 10_000, intervalMs: 3_000,
+        isOnline: () => true,
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      const out = await pending;
+      expect(out.ended).toBe("timeout");
+      expect(out.waitedMs).toBeGreaterThanOrEqual(10_000);
+      expect(fetch).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("一直回 401 在 45 到 60 秒之间带原话停下；一直回 503 在 60 秒时还在问", async () => {
+    vi.useFakeTimers();
+    try {
+      let authSettled = false;
+      const authFetch = vi.fn(async () => {
+        throw new Error("Provider request failed (HTTP 401): invalid api key");
+      });
+      const authPending = pollTaskToTerminal({
+        initial: { id: "job-401", status: "running", assets: [] },
+        fetch: authFetch as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
+        timeoutMs: 120_000, intervalMs: 3_000,
+        isOnline: () => true,
+      }).then((out) => {
+        authSettled = true;
+        return out;
+      });
+      await vi.advanceTimersByTimeAsync(44_000);
+      expect(authSettled, '45 秒以前还在问').toBe(false);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(authSettled, '60 秒时已经停下').toBe(true);
+      const authOut = await authPending;
+      expect(authOut.ended).toBe("poll_failed");
+      expect(String((authOut.lastError as Error | undefined)?.message ?? "")).toContain("invalid api key");
+
+      let serverSettled = false;
+      let allowServerSuccess = false;
+      const serverFetch = vi.fn(async () => {
+        if (!allowServerSuccess) {
+          throw new Error("Provider request failed (HTTP 503): service unavailable");
+        }
+        return { result: { id: "job-503", status: "succeeded", assets: [] } };
+      });
+      const serverPending = pollTaskToTerminal({
+        initial: { id: "job-503", status: "running", assets: [] },
+        fetch: serverFetch as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
+        timeoutMs: 120_000, intervalMs: 3_000,
+        isOnline: () => true,
+      }).finally(() => { serverSettled = true; });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(serverSettled).toBe(false);
+      expect(serverFetch.mock.calls.length).toBeGreaterThanOrEqual(15);
+      allowServerSuccess = true;
+      await vi.advanceTimersByTimeAsync(6_000);
+      const serverOut = await serverPending;
+      expect(serverOut.ended).toBe("terminal");
+      expect(serverOut.result.status).toBe("succeeded");
     } finally {
       vi.useRealTimers();
     }

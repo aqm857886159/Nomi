@@ -14,7 +14,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { resetModelHealthMemory } from './modelHealthMemory'
-import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { matchNomiErrorCode, nomiErrorParams, tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import { recoverNodeResult } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { fetchWorkbenchTaskResultByVendor, releaseCanvasShotRun, submitCanvasShotRun } from '../../api/taskApi'
@@ -306,6 +306,8 @@ describe('结果取回族（#1213）：带阶段码的取回失败一律可找�
 
   it('纯等待超时带 retrieval-timeout 阶段码（失败看得见：每次取回失败都说清卡在哪一步）', () => {
     const error = new RecoverableTimeoutError({ taskId: 'timeout-2', vendor: 'relay', taskKind: 'text_to_video', modelKey: 'demo' })
-    expect(error.message).toMatch(/^NOMI_ERR::retrieval-timeout::[\s\S]*timeout-2/)
+    expect(matchNomiErrorCode(error.message)).toBe('retrieval-timeout')
+    expect(nomiErrorParams(error.message)).toEqual({ provider: 'relay' })
+    expect(error.message).toMatch(/timeout-2/)
   })
 })

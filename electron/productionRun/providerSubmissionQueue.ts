@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import pLimit from "p-limit";
-import { retryWithBackoff } from "../shared/retryPolicy";
+import { exponentialBackoffMs, retryWithBackoff } from "../shared/retryPolicy";
 import type { ProductionRun } from "./productionRunTypes";
 import type { ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionGenerationSubmission } from "./productionGenerationSubmission";
@@ -49,12 +49,17 @@ export async function resumeProviderQueue(
   return submission.start({ projectId, operationId: runId, attempt: job.attempt, admission });
 }
 
+/** 并发上限降下去以后，连着成功这么多次就回升 +1（AIMD 加性增）。 */
+const CONCURRENCY_RECOVERY_SUCCESSES = 3;
+
 type ProviderLane = {
   users: number;
   admit: ReturnType<typeof pLimit>;
   active: number;
   wake?: () => void;
   capacity: number;
+  consecutiveSuccesses: number;
+  cooldownUntil: number;
 };
 
 const lanes = new Map<string, ProviderLane>();
@@ -66,6 +71,8 @@ export type ProviderQueuePermit = { readonly [providerQueuePermit]: true };
 export function isActiveProviderQueuePermit(permit: unknown): permit is ProviderQueuePermit {
   return typeof permit === "object" && permit !== null && activeQueuePermits.has(permit as ProviderQueuePermit);
 }
+
+const delayMs = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Adapt only the affected provider during a burst. Never retain a Run lock during backoff. */
 export async function submitWhenAvailable<T>(
@@ -79,31 +86,56 @@ export async function submitWhenAvailable<T>(
     admit: pLimit(1),
     active: 0,
     capacity: Infinity,
+    consecutiveSuccesses: 0,
+    cooldownUntil: 0,
   };
   lanes.set(provider, lane);
   lane.users++;
   // p-limit v3 dequeues from the previous caller's context. Keep this shot's before-send guard.
   const dispatch = AsyncLocalStorage.bind(submit);
   try {
-    if (lane.active + lane.admit.pendingCount >= lane.capacity) beforeWait?.();
+    if (lane.active + lane.admit.pendingCount >= lane.capacity || lane.cooldownUntil > Date.now()) beforeWait?.();
     return await retryWithBackoff(async () => {
       // p-limit v3 has fixed concurrency. Serialize slot reservations only, so a
       // smaller capacity still counts every submission already in flight.
       await lane.admit(async () => {
-        while (lane.active >= lane.capacity) {
-          await new Promise<void>(resolve => { lane.wake = resolve; });
+        for (;;) {
+          const cooldown = lane.cooldownUntil - Date.now();
+          if (cooldown > 0) {
+            await delayMs(cooldown);
+            continue;
+          }
+          if (lane.active >= lane.capacity) {
+            await new Promise<void>(resolve => { lane.wake = resolve; });
+            continue;
+          }
+          break;
         }
         lane.active++;
       });
       const permit: ProviderQueuePermit = Object.freeze({ [providerQueuePermit]: true });
       activeQueuePermits.add(permit);
       try {
-        return await dispatch(permit);
+        const result = await dispatch(permit);
+        if (Number.isFinite(lane.capacity)) {
+          lane.consecutiveSuccesses += 1;
+          if (lane.consecutiveSuccesses >= CONCURRENCY_RECOVERY_SUCCESSES) {
+            lane.capacity += 1;
+            lane.consecutiveSuccesses = 0;
+            lane.wake?.();
+            lane.wake = undefined;
+          }
+        }
+        return result;
       } catch (error) {
         if (error instanceof ProviderBusyError) {
           // The rejected request did not fit. Keep one probe when all slots are external.
+          lane.consecutiveSuccesses = 0;
           const capacity = Math.max(1, lane.active - 1);
           lane.capacity = Math.min(lane.capacity, capacity);
+          if (error.retryAfterMs !== undefined) {
+            lane.cooldownUntil = Math.max(lane.cooldownUntil, Date.now() + error.retryAfterMs);
+          }
           onQueued?.();
         }
         throw error;
@@ -118,6 +150,10 @@ export async function submitWhenAvailable<T>(
       initialDelayMs: 1000,
       maxDelayMs: 30000,
       shouldRetry: error => error instanceof ProviderBusyError,
+      delayAfterFailure: (error, attempt) => {
+        if (!(error instanceof ProviderBusyError)) return null;
+        return error.retryAfterMs ?? exponentialBackoffMs(1000, attempt - 1, 30000);
+      },
     });
   } finally {
     if (--lane.users === 0) lanes.delete(provider);

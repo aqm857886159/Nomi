@@ -18,7 +18,16 @@ type Observation = { task: SettledTask; startedAt: number }
 const waiting = new BoundedCache<string, Observation>({ maxEntries: 200, ttlMs: 60 * 60 * 1000 })
 
 /** Internal control flow after the outbox has durably requeued a refused submission. */
-export class ProviderBusyError extends Error {}
+export class ProviderBusyError extends Error {
+  readonly retryAfterMs?: number
+  constructor(message?: string, options?: { retryAfterMs?: number }) {
+    super(message)
+    // 供应商说「等 0 秒」或负数都不算数：这里不收，排队的一方就照自己的间隔等，不会一刻不停地重提。
+    if (typeof options?.retryAfterMs === 'number' && Number.isFinite(options.retryAfterMs) && options.retryAfterMs > 0) {
+      this.retryAfterMs = options.retryAfterMs
+    }
+  }
+}
 
 type SubmissionScope = {
   task: SettledTask | null

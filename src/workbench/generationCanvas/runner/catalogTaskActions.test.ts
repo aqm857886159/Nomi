@@ -791,12 +791,167 @@ describe('runCatalogGenerationTask — 轮询查询失败绝不重新提交付�
     expect(result.url).toBe('https://x/out.mp4')
   })
 
+  it('拿到任务号以后系统断网 65 秒（超过 30 秒预算）再恢复 → 停表不落待取回、等恢复后拿回成片、提交次数恰好 1', async () => {
+    const { installConnectivitySource, notifyNetworkWake } = await import('../../../../electron/shared/retryPolicy')
+    let online = false
+    const uninstall = installConnectivitySource({ isOnline: () => online })
+    try {
+      let submitCount = 0
+      const progressContexts: Array<{ waitingForNetwork?: boolean; unreachableProvider?: string }> = []
+      const pending = runCatalogGenerationTask(videoNode, {
+        projectTarget: TEST_TARGET,
+        runTask: async (_v, req) => {
+          submitCount += 1
+          return { id: 'up-offline-65s', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+        },
+        fetchTaskResult: async () => ({
+          vendor: 'asyncv',
+          result: {
+            id: 'up-offline-65s',
+            kind: 'text_to_video' as const,
+            status: 'succeeded' as const,
+            assets: [{ type: 'video' as const, url: 'https://x/recovered-after-65s.mp4' }],
+            raw: {},
+          },
+        }),
+        onProgress: (event) => {
+          if ('heartbeat' in event && event.heartbeat?.narrationContext) {
+            progressContexts.push(event.heartbeat.narrationContext)
+          }
+        },
+        pollIntervalMs: 3000,
+        pollRandom: () => 0.5,
+        pollTimeoutMs: 30_000,
+      })
+      await vi.advanceTimersByTimeAsync(65_000)
+      expect(progressContexts.some((ctx) => ctx.waitingForNetwork === true)).toBe(true)
+      online = true
+      notifyNetworkWake('online')
+      await vi.advanceTimersByTimeAsync(1_000)
+      const [result] = await pending
+      expect(submitCount).toBe(1)
+      expect(result.url).toBe('https://x/recovered-after-65s.mp4')
+    } finally {
+      uninstall()
+    }
+  })
+
+  it('系统有网但连不上供应商 65 秒（超过旧 45 秒、在总预算内）再恢复 → 写连不上并照常计时、拿回成片、提交次数恰好 1', async () => {
+    let submitCount = 0
+    const startAt = Date.now()
+    const progressContexts: Array<{ waitingForNetwork?: boolean; unreachableProvider?: string }> = []
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => {
+        submitCount += 1
+        return { id: 'up-unreachable-65s', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+      },
+      fetchTaskResult: async () => {
+        if (Date.now() - startAt < 65_000) throw new TypeError('Failed to fetch')
+        return {
+          vendor: 'asyncv',
+          result: {
+            id: 'up-unreachable-65s',
+            kind: 'text_to_video' as const,
+            status: 'succeeded' as const,
+            assets: [{ type: 'video' as const, url: 'https://x/recovered-unreachable.mp4' }],
+            raw: {},
+          },
+        }
+      },
+      onProgress: (event) => {
+        if ('heartbeat' in event && event.heartbeat?.narrationContext) {
+          progressContexts.push(event.heartbeat.narrationContext)
+        }
+      },
+      pollIntervalMs: 3000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 120_000,
+    })
+    await vi.advanceTimersByTimeAsync(75_000)
+    const [result] = await pending
+    expect(submitCount).toBe(1)
+    expect(result.url).toBe('https://x/recovered-unreachable.mp4')
+    expect(progressContexts.some((ctx) => ctx.unreachableProvider === 'asyncv')).toBe(true)
+    expect(progressContexts.some((ctx) => ctx.waitingForNetwork === true)).toBe(false)
+  })
+
+  it('一直回 401 → 45 到 60 秒之间带原话落待取回且提交次数 1；一直回 503 → 60 秒时还在问', async () => {
+    const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
+
+    let authSubmitCount = 0
+    let authSettled = false
+    const authPending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => {
+        authSubmitCount += 1
+        return { id: 'up-401', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+      },
+      fetchTaskResult: async () => {
+        throw new Error('Provider request failed (HTTP 401): invalid api key')
+      },
+      pollIntervalMs: 3000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 120_000,
+    }).then(
+      () => { authSettled = true; return null },
+      (error) => { authSettled = true; return error },
+    )
+    await vi.advanceTimersByTimeAsync(44_000)
+    expect(authSettled, '45 秒以前还在问').toBe(false)
+    await vi.advanceTimersByTimeAsync(16_000)
+    expect(authSettled, '60 秒时已经停下').toBe(true)
+    const authError = await authPending
+    expect(isRecoverableTimeoutError(authError)).toBe(true)
+    expect((authError as Error).message).toContain('invalid api key')
+    expect(authSubmitCount).toBe(1)
+
+    let serverSubmitCount = 0
+    let serverPolls = 0
+    let serverSettled = false
+    let allowServerSuccess = false
+    const serverPending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => {
+        serverSubmitCount += 1
+        return { id: 'up-503', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }
+      },
+      fetchTaskResult: async () => {
+        serverPolls += 1
+        if (!allowServerSuccess) {
+          throw new Error('Provider request failed (HTTP 503): service unavailable')
+        }
+        return {
+          vendor: 'asyncv',
+          result: {
+            id: 'up-503',
+            kind: 'text_to_video' as const,
+            status: 'succeeded' as const,
+            assets: [{ type: 'video' as const, url: 'https://x/recovered-503.mp4' }],
+            raw: {},
+          },
+        }
+      },
+      pollIntervalMs: 3000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 120_000,
+    }).finally(() => { serverSettled = true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(serverSettled).toBe(false)
+    expect(serverPolls).toBeGreaterThanOrEqual(15)
+    allowServerSuccess = true
+    await vi.advanceTimersByTimeAsync(6_000)
+    const [serverResult] = await serverPending
+    expect(serverResult.url).toBe('https://x/recovered-503.mp4')
+    expect(serverSubmitCount).toBe(1)
+  })
+
   it('轮询持续失败 → 落 RecoverableTimeoutError（可找回，非重发），runTask 仍只一次', async () => {
     const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
     let submitCount = 0
     const pending = runCatalogGenerationTask(videoNode, { projectTarget: TEST_TARGET,
       runTask: async (_v, req) => { submitCount += 1; return { id: 'up-2', kind: req.kind, status: 'queued' as const, assets: [], raw: {} } },
-      fetchTaskResult: async () => { throw new TypeError('Failed to fetch') }, // 查结果一直失败
+      fetchTaskResult: async () => { throw new TypeError('Failed to fetch') }, // 系统有网但供应商一直连不上：总预算照扣，到点落待取回
       pollIntervalMs: 1,
       pollTimeoutMs: 4,
     }).catch((e) => e)

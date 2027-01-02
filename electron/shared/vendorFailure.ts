@@ -5,7 +5,7 @@
 // provider 时，要按同一张表给 Agent 的失败编码（laneModelProvider → runtimeVendorError.modelCallFailure），
 // 一拖进 vendorHttp 就把整个运行时编进岛里，岛编译当场红（logging/diskSafeFailure.ts 早先就为同一个原因抄过一份类别表）。
 // vendorHttp 照旧把这几个名字转出去，已有的 import 不用改；会被编进岛里的轻模块直接从这里引。
-import { PARAMETER_REJECTION_CODES } from "./observability/errorTaxonomyDomains";
+import { BUSY_ERROR_CODES, PARAMETER_REJECTION_CODES } from "./observability/errorTaxonomyDomains";
 
 /**
  * 供应商对这次提交的**回复**。执行器只在**真的收到了响应**之后才把它挂到错误上（两台发动机各一处：
@@ -20,6 +20,8 @@ export type ProviderAnswer = {
   /** 响应里有没有任务号。有任务号就可能已经受理，不算拒绝。 */
   taskIdReturned: boolean;
   concurrencyBusy?: boolean;
+  /** 供应商在 429/503 响应头（retry-after-ms / Retry-After）里给的等待时长（毫秒）。 */
+  retryAfterMs?: number;
 };
 
 export type VendorErrorCategory = "auth" | "balance" | "quota" | "input" | "server" | "network" | "timeout" | "unknown";
@@ -178,15 +180,153 @@ export function detectBalance(message: string): boolean {
   return ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text);
 }
 
-/** Only positive evidence of capacity rejection can authorize another paid dispatch. */
-export function providerConcurrencyBusy(status: number, fields: { message: string; code?: string; type?: string }): boolean {
+const MAX_RETRY_AFTER_MS = 5 * 60_000;
+
+/**
+ * 按 OpenAI / AWS 官方 SDK 约定解析 `retry-after-ms` 与 `Retry-After`（秒数或 HTTP 日期）。
+ * 缺失、非法或过去日期的负值归一化（非负封顶），不抛错。
+ */
+export function parseRetryAfterMs(
+  headers: { get(name: string): string | null } | null | undefined,
+  nowMs: number = Date.now(),
+): number | undefined {
+  if (!headers) return undefined;
+  const rawMs = headers.get("retry-after-ms")?.trim();
+  if (rawMs) {
+    const parsedMs = Number(rawMs);
+    if (Number.isFinite(parsedMs) && parsedMs >= 0) {
+      return Math.min(MAX_RETRY_AFTER_MS, Math.ceil(parsedMs));
+    }
+  }
+  const raw = headers.get("retry-after")?.trim();
+  if (!raw) return undefined;
+  if (/^\d+(?:\.\d+)?$/.test(raw)) {
+    const seconds = Number(raw);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.min(MAX_RETRY_AFTER_MS, Math.ceil(seconds * 1000));
+    }
+  }
+  const parsedDate = Date.parse(raw);
+  if (Number.isFinite(parsedDate)) {
+    return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, Math.ceil(parsedDate - nowMs)));
+  }
+  return undefined;
+}
+
+/** Only positive evidence of capacity or rate-limit rejection can authorize another paid dispatch. */
+export function providerConcurrencyBusy(
+  status: number,
+  fields: { message: string; code?: string; type?: string; logicalCode?: number | string },
+): boolean {
   if (status !== 429 || matchesIdentifiers(fields, BALANCE_IDENTIFIERS) || matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return false;
   if ([fields.code, fields.type].some((id) => Boolean(id && (detectBalance(id) || /balance|credit|quota|billing|payment/i.test(id))))) return false;
   if (detectBalance(fields.message) || /quota|billing|余额|配额|积分|充值|timeout|timed out/i.test(fields.message)) return false;
+  const codes = [fields.code, fields.type, fields.logicalCode !== undefined ? String(fields.logicalCode) : undefined]
+    .filter((value): value is string => Boolean(value && value.trim()))
+    .map((value) => value.trim().toLowerCase());
+  if (codes.some((code) => BUSY_ERROR_CODES.has(code))) return true;
   const reason = fields.message.replace(/[_-]+/g, " ").trim();
   return /^too many (?:concurrent|simultaneous) (?:video |image )?(?:requests|tasks|jobs)\b/i.test(reason)
     || /^(?:maximum |max )?(?:concurrent|concurrency|simultaneous)(?: (?:video|image|generation|task|job|request)s?){0,3} limit (?:has been |is )?(?:reached|exceeded)\b/i.test(reason)
     || /^并发(?:任务|请求|数|量)*(?:已达上限|超限|限制|达到上限)/.test(reason);
+}
+
+type ErrorLike = {
+  code?: unknown;
+  providerAnswer?: unknown;
+  syscall?: unknown;
+  cause?: unknown;
+  message?: unknown;
+  name?: unknown;
+  structured?: unknown;
+};
+
+/** DNS 解析失败：连接从未建立，请求不可能写出去。 */
+const DNS_CODES = new Set(["ENOTFOUND", "EAI_AGAIN"]);
+
+/** undici 建连阶段就超时/失败：同上。 */
+const CONNECT_CODES = new Set(["UND_ERR_CONNECT_TIMEOUT", "ERR_SOCKET_CONNECTION_TIMEOUT"]);
+
+/** TLS 握手阶段就失败（证书不被信任、主机名对不上）：握手没完成，应用层请求一个字节都没发。 */
+const TLS_HANDSHAKE_CODES = new Set([
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+]);
+
+/** 对面在 TLS 握手完成前就把连接复位：同上，请求还没写。 */
+const PRE_TLS_RESET = /before secure TLS connection was established|disconnected before secure TLS/i;
+
+const TRANSPORT_CODES = new Set(["ECONNRESET", "EPIPE", "ETIMEDOUT", "ECONNABORTED"]);
+
+export function asErrorLike(value: unknown): ErrorLike | null {
+  return value && typeof value === "object" ? (value as ErrorLike) : null;
+}
+
+/** 把 `error.cause` 链摊平（最多 5 层，防自引用成环）。 */
+export function causeChain(error: unknown): ErrorLike[] {
+  const chain: ErrorLike[] = [];
+  let current = asErrorLike(error);
+  while (current && !chain.includes(current) && chain.length < 5) {
+    chain.push(current);
+    current = asErrorLike(current.cause);
+  }
+  return chain;
+}
+
+function provesNotWritten(node: ErrorLike): boolean {
+  const code = typeof node.code === "string" ? node.code : "";
+  // 建连阶段失败（`syscall: "connect"` 覆盖 ECONNREFUSED / EHOSTUNREACH / ENETUNREACH / 连接 ETIMEDOUT）。
+  if (node.syscall === "connect") return true;
+  if (DNS_CODES.has(code) || CONNECT_CODES.has(code) || TLS_HANDSHAKE_CODES.has(code)) return true;
+  return code === "ECONNRESET" && typeof node.message === "string" && PRE_TLS_RESET.test(node.message);
+}
+
+/** 这次 `fetch()` 的失败，能不能证明请求一个字节都没写出去？证明不了就是 false。 */
+export function outboundRequestWasNeverWritten(error: unknown): boolean {
+  return causeChain(error).some(provesNotWritten);
+}
+
+/** 这次失败是不是连接层失败（连接被重置 / 对面关闭 / 头体超时），而不是供应商给了 HTTP 回复。 */
+export function isTransportLevelFailure(error: unknown): boolean {
+  return causeChain(error).some((node) => {
+    const code = typeof node.code === "string" ? node.code : "";
+    if (code.startsWith("UND_ERR_") || TRANSPORT_CODES.has(code)) return true;
+    return typeof node.message === "string" && /socket hang up|other side closed/i.test(node.message);
+  });
+}
+
+const UNREACHABLE_BROWSER_TEXT = /\b(?:failed to fetch|fetch failed|network\s*(?:error|request failed)|econnrefused|ehostunreach|enetunreach|err_connection_|err_name_not_resolved|err_internet_disconnected|err_network_changed|err_timed_out)\b/i;
+
+/** 外部/浏览器层未收到 HTTP 答复的连接失败判断（复用 isTransportLevelFailure / outboundRequestWasNeverWritten，不另建错误码表）。 */
+export function isExternalUnreachableError(error: unknown, message: string): boolean {
+  if (/\bHTTP\s+[45]\d\d\b/i.test(message)) return false;
+  if (isTransportLevelFailure(error) || outboundRequestWasNeverWritten(error)) return true;
+  for (const node of causeChain(error)) {
+    const code = typeof node.code === "string" ? node.code : "";
+    if (code === "ECONNREFUSED" || code === "EHOSTUNREACH" || code === "ENETUNREACH") return true;
+    const nodeMsg = typeof node.message === "string" ? node.message : "";
+    if (node instanceof TypeError && /\bfetch\b/i.test(nodeMsg)) return true;
+    if (UNREACHABLE_BROWSER_TEXT.test(nodeMsg)) return true;
+  }
+  return UNREACHABLE_BROWSER_TEXT.test(message);
+}
+
+/** 外部/供应商原文里明确表示「任务不存在 / 404」的判断。 */
+export function isExternalTaskNotFoundMessage(message: string, upstreamMsg?: string): boolean {
+  if (upstreamMsg && /\b(?:task|job)\s+(?:not\s+found|does\s+not\s+exist)|unknown\s+task\b/i.test(upstreamMsg)) {
+    return true;
+  }
+  return /\bHTTP\s+404\b|\btask_not_found\b|\bnot_found_error\b/i.test(message);
+}
+
+/** 外部原文里 429 / 5xx 瞬态 HTTP 状态判断（仅在没有结构化载荷时兜底）。 */
+export function isExternalTransientHttpMessage(message: string): boolean {
+  return /\bHTTP\s+(?:429|5\d\d)\b/i.test(message);
 }
 
 /**

@@ -84,6 +84,12 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
   },
   app: {
     hardReloadWindow: () => ipcRenderer.send("nomi:app:hard-reload-window"),
+    isNetworkOnline: (): Promise<boolean> => ipcRenderer.invoke("nomi:app:is-online"),
+    onSystemResume: (cb: () => void) => {
+      const listener = () => cb();
+      ipcRenderer.on("nomi:app:system-resume", listener);
+      return () => ipcRenderer.removeListener("nomi:app:system-resume", listener);
+    },
     onProductionDeepLink: (cb: (payload: ProductionDeepLinkTarget) => void) => {
       productionDeepLinkListeners.add(cb);
       if (queuedProductionDeepLink) {

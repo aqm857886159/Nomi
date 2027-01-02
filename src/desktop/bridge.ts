@@ -161,6 +161,10 @@ export type DesktopBridge = DesktopMediaBridge &
   }
   app?: {
     hardReloadWindow?: () => void
+    /** 主进程 net.isOnline()（唯一主人：只有 false 可信，true 不代表上游真可达）。 */
+    isNetworkOnline?: () => Promise<boolean>
+    /** 主进程 powerMonitor resume 广播：合盖唤醒后立刻恢复查结果。 */
+    onSystemResume?: (cb: () => void) => () => void
     /** 深链形状：工程（projectId / nodeId / runId+artifactId）或内容（kind: skill|prompt|case + slug）。 */
     onProductionDeepLink?: (cb: (payload: ProductionDeepLinkTarget) => void) => () => void
   }

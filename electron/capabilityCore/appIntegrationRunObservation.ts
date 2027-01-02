@@ -20,13 +20,15 @@ import type { MultiShotBatchScheduler } from '../productionRun/multiShotBatchSch
 import type { ProductionRun } from '../productionRun/productionRunTypes'
 import type { createProductionGenerationSubmission } from '../productionRun/productionGenerationSubmission'
 import type { ProductionRunRepository } from '../productionRun/productionRunRepository'
-import { observeSingleShotGeneration } from '../productionRun/singleShotGenerationObserver'
+import { observeSingleShotGeneration, type SingleShotGenerationObserverInput } from '../productionRun/singleShotGenerationObserver'
 import { createSingleShotObservationLifecycle } from '../productionRun/singleShotObservationLifecycle'
 import {
   isObservationContention,
   markSingleShotAttention,
   markSingleShotCompleted,
 } from '../productionRun/singleShotRunLifecycle'
+import { classifyPollConnectivity, subscribeNetworkWake } from '../shared/retryPolicy'
+import { isTransientPollError } from '../shared/generationFailureWire'
 
 // 慢供应商未到静止点时定时重踢；Run lock、intent log 与 commandId 保证重启/并发幂等。
 const REKICK_DELAY_MS = 15_000
@@ -50,14 +52,25 @@ export function createRunObservationDrivers(deps: {
   buildSchedulerForRun: (projectId: string, runId: string, run: ProductionRun) => Pick<MultiShotBatchScheduler, 'runToQuiescence'> | null;
   /** 单镜 Run 被「重新取回」放回轮询之后，由它造观察者要用的提交门面。不给 = 这个驱动只管多镜。 */
   buildSubmissionForRun?: (run: ProductionRun) => ReturnType<typeof createProductionGenerationSubmission> | null;
+  /** 可选注入单镜观察者时序（仅测试压缩等待窗用；生产沿用默认 300s 观察窗与 3s/15s 退避）。 */
+  observerTiming?: Pick<SingleShotGenerationObserverInput, 'pollHorizonMs' | 'initialDelayMs' | 'maxDelayMs'>;
 }): RunObservationDrivers {
-  const { repository, buildSchedulerForRun, buildSubmissionForRun } = deps
+  const { repository, buildSchedulerForRun, buildSubmissionForRun, observerTiming } = deps
   // 单镜与多镜共用的「过一会儿再来问一次」定时器。**两半必须是同一条规则**：
   // 供应商在观察窗（默认 300s）内没给结论，就歇一歇再接着问，直到它给出终态。
   // 2026-09-25 之前只有多镜这一半——单镜观察窗一过就静静退出、没有人再问，
   // 一段要跑 6 分钟的 15 秒视频在供应商那边早就出好了，节点却永远停在「生成中」，
   // 任务卡还说「Nomi 仍会查询已有任务」（其实已经没人在查）。
-  const rekickTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const rekickTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; kick: () => void }>()
+  // 联网或系统从休眠唤醒（powerMonitor resume）时，立刻重踢所有等待中的单镜/多镜观察，不再干等 15s。
+  const unsubscribeWake = subscribeNetworkWake(() => {
+    const pending = [...rekickTimers.entries()]
+    rekickTimers.clear()
+    for (const [, entry] of pending) {
+      clearTimeout(entry.timer)
+      entry.kick()
+    }
+  })
   // Single-shot submissions intentionally return the durable provider receipt
   // immediately. Keep observation outside the MCP turn, but dedupe it by Run
   // so a replay/reconnect can never start two poll/materialize loops. The
@@ -97,7 +110,7 @@ export function createRunObservationDrivers(deps: {
       kick()
     }, REKICK_DELAY_MS)
     timer.unref?.()
-    rekickTimers.set(key, timer)
+    rekickTimers.set(key, { timer, kick })
   }
   const scheduleBatchRekick = (projectId: string, runId: string): void => {
     scheduleRekick(`batch:${projectId}:${runId}`, () => kickSchedulerForRun(projectId, runId))
@@ -189,6 +202,7 @@ export function createRunObservationDrivers(deps: {
           input: { projectId, operationId: runId },
           signal,
           isCurrent,
+          ...observerTiming,
           // 出片落盘之后画布怎么跟上，不归观察者管：物化写进 Run 的那一下经过仓库 execute 的事件旁路，
           // 画布落地的跟随者（canvasLandingHost.followRunChange）据此把结果投到节点上——多镜、单镜、
           // 恢复、返工都走那一条，这里不再另投一次。
@@ -206,7 +220,7 @@ export function createRunObservationDrivers(deps: {
             ...(result.materialized?.artifactId ? { artifactId: result.materialized.artifactId } : {}),
           })
         } else if (result.nextAction === 'attention') {
-          settleSingleShotAttention(projectId, runId, result.lastPoll?.jobId ?? activeSingleShotJobId(projectId, runId))
+          settleSingleShotAttention(projectId, runId, result.lastPoll?.jobId ?? activeSingleShotJobId(projectId, runId), result.lastError)
         }
       } catch (error) {
         // 撞上别的观察者或写者不是这笔任务的失败，记成「待取回」反而会打断正在写的那一方。
@@ -215,9 +229,15 @@ export function createRunObservationDrivers(deps: {
           logInfo('production-run', 'single-shot-observation-contended')
           return
         }
-        // Poll/materialization failures are durable attention, not a silent
-        // promise rejection that causes the same provider task to be retried
-        // forever on the next project reopen. Never submit from this path.
+        // 一时查不到（断网 / 连不上供应商 / 429 / 5xx）：作业留在原状态（provider_accepted / polling），
+        // 只在内存里过一会儿接着问，不往盘上写新状态、不落 needs_attention、绝不重发。
+        if (classifyPollConnectivity({ error }) !== 'online' || isTransientPollError(error)) {
+          if (isCurrent()) askAgainLater()
+          logInfo('production-run', 'single-shot-observation-transient-retry')
+          return
+        }
+        // Definite provider/materialization failures (e.g., 404 task not found)
+        // settle durable attention. Never submit from this path.
         if (isCurrent()) settleSingleShotAttention(projectId, runId, activeSingleShotJobId(projectId, runId), error)
         logWarn('production-run', 'single-shot-observation-failed', undefined, error)
       }
@@ -236,8 +256,9 @@ export function createRunObservationDrivers(deps: {
     kickSchedulerForRun,
     observeSingleShotRun,
     stop: () => {
+      unsubscribeWake()
       singleShotObservationLifecycle.stop()
-      for (const timer of rekickTimers.values()) clearTimeout(timer)
+      for (const entry of rekickTimers.values()) clearTimeout(entry.timer)
       rekickTimers.clear()
     },
   }
