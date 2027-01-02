@@ -150,6 +150,16 @@ export function catalogReferenceSelection(
   }
 }
 
+/** 占位换回原件：请求里的参考字段和按地址记的视频时长一起换。 */
+export function resolveReferenceFields(meta: Record<string, unknown>, parameterKeys: readonly string[], resolve: (bound: string) => string): Record<string, unknown> {
+  const next = projectReferenceFields(meta, parameterKeys, resolve)
+  const seconds = next.referenceVideoSeconds
+  if (seconds && typeof seconds === 'object') {
+    next.referenceVideoSeconds = Object.fromEntries(Object.entries(seconds).map(([key, value]) => [resolve(key), value]))
+  }
+  return next
+}
+
 export function projectReferenceFields(
   meta: Record<string, unknown>,
   parameterKeys: readonly string[],

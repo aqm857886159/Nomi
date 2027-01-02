@@ -48,7 +48,7 @@ import {
   selectedVendor,
   uniqueStrings,
 } from './catalogTaskResolve'
-import { catalogReferenceSelection, projectReferenceFields, type CatalogReferenceSelection } from './catalogReferenceSelection'
+import { catalogReferenceSelection, projectReferenceFields, resolveReferenceFields, type CatalogReferenceSelection } from './catalogReferenceSelection'
 import { promptRequiredForNode } from './promptRequirement'
 import { normalizeCatalogTaskResults, type GenerationNodeResults } from './catalogTaskResultParse'
 import { landTaskResults } from './landTaskResults'
@@ -411,13 +411,7 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   const { referenceExtras, promptReferences } = buildReferenceExtras({ ...selection, meta }, sendMode)
   // Materialize only the projected inputs. Parked or replaced previews never reach this step.
   const parameterKeys = readParameterReferenceSlots(meta).map(slot => slot.key)
-  const finalMeta = projectReferenceFields({ ...meta, ...referenceExtras }, parameterKeys, selection.resolve)
-  const videoSeconds = finalMeta.referenceVideoSeconds
-  if (videoSeconds && typeof videoSeconds === 'object') {
-    finalMeta.referenceVideoSeconds = Object.fromEntries(
-      Object.entries(videoSeconds).map(([key, seconds]) => [selection.resolve(key), seconds]),
-    )
-  }
+  const finalMeta = resolveReferenceFields({ ...meta, ...referenceExtras }, parameterKeys, selection.resolve)
   const exactParameterInputs = comfyParameterContract(meta)
     ? projectReferenceFields(parameterReferenceInputs(meta, selection.references), parameterKeys, selection.resolve)
     : {}

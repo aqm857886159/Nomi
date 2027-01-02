@@ -45,11 +45,11 @@ import { ShotHeadingBar, ShotRefChangedLine, ShotRowMenuItem, ShotTransitionEdit
 import type { PreviousShotTailSource } from './ShotFrameEditorBar'
 import { useShotFrameEditing } from './useShotFrameEditing'
 import { modeDisplayLabel, referenceCapableSibling } from './shotReferenceCells'
-import { bindingsOf, orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
+import { bindingsPointingAt, orderedReferenceUrls, referenceFromAddress, removeReferenceWithMention, type ShotReferencePick } from './shotReferenceSlots'
 import { ReferenceRemovalNotice } from '../../../common/ReferenceRemovalNotice'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { removeReferencePicture } from '../../../generationCanvas/nodes/referencePicture'
-import { failedReferenceRef, referencePictureRef } from '../../../../../electron/shared/referenceFailure'
+import { failedReferenceRef } from '../../../../../electron/shared/referenceFailure'
 import { followMentions, type ReferenceRow } from './shotReferencePlacement'
 import { referenceChipNamesOf, useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext } from '../../../assets/referenceNames'
@@ -541,11 +541,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
                     message={generationFailureActions(visualExec?.errorMessage ?? '').reason}
                     onRemove={() => {
                       // 认不回原件的那张，绑着它的每个槽都发不出去：逐槽走参考栏删图那一个函数（最后一个槽删掉时 @ 才一起走）。
-                      for (const slotKey of Object.keys(shot.referenceBindings ?? {})) {
-                        for (const { url } of bindingsOf(shot.referenceBindings, slotKey)) {
-                          if (referencePictureRef(url) === lostRef) removeReference(slotKey, url)
-                        }
-                      }
+                      for (const [slotKey, url] of bindingsPointingAt(shot.referenceBindings, lostRef)) removeReference(slotKey, url)
                       if (visualExec?.failedNode) removeReferencePicture(visualExec.failedNode.id, lostRef)
                     }}
                   />
