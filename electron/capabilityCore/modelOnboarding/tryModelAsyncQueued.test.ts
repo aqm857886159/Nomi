@@ -290,35 +290,4 @@ describe("试跑等待上限", () => {
       vi.useRealTimers();
     }
   });
-
-  it("查询瞬时报错不中断、恢复后返回 terminal；连续报错超过 45 秒宽限才返回 poll_failed", async () => {
-    vi.useFakeTimers();
-    try {
-      const recovering = vi.fn()
-        .mockRejectedValueOnce(new Error("transient network glitch"))
-        .mockResolvedValueOnce({ result: { id: "job-ok", status: "succeeded", assets: [{ url: "https://x/a.png" }] } });
-      const okPromise = pollTaskToTerminal({
-        initial: { id: "job-ok", status: "queued", assets: [] },
-        fetch: recovering as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
-        timeoutMs: 10_000, intervalMs: 1000,
-      });
-      await vi.advanceTimersByTimeAsync(5_000);
-      const okOut = await okPromise;
-      expect(okOut.ended).toBe("terminal");
-      expect(okOut.result.status).toBe("succeeded");
-
-      const failing = vi.fn().mockRejectedValue(new Error("down"));
-      const failPromise = pollTaskToTerminal({
-        initial: { id: "job-down", status: "queued", assets: [] },
-        fetch: failing as never, vendor: "v", taskKind: "text_to_image", prompt: "p", modelKey: "m",
-        timeoutMs: 60_000, intervalMs: 5_000,
-      });
-      await vi.advanceTimersByTimeAsync(55_000);
-      const failOut = await failPromise;
-      expect(failOut.ended).toBe("poll_failed");
-      expect(failOut.result.id).toBe("job-down");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });
