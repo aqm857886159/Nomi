@@ -1,7 +1,8 @@
+import type { LaneErrorCode } from '../../../electron/shared/observability/errorTaxonomy'
+
 // Agent lane 失败码 → 用户读到的那句话。
 //
-// 码表的真相源是 `electron/shared/agentLane/laneErrorCodes.ts`；这里每个键都必须与它一一对应，
-// 少一条或多一条由 `check:error-surface` 报红。
+// 每个键都必须与 LANE_ERROR_CODES 一一对应，由类型检查校验。
 //
 // 写法约束（R2 用户视角 + 极简）：每句话只说两件事——**发生了什么** + **他现在该做什么**。
 // 不出现「workspace」「lane」「IPC」这类我们内部的词；它们在用户那里没有指称。
@@ -37,7 +38,7 @@ export const zhAgentLaneError = {
   agent_lane_tidy_failed: '整理失败，原话和草稿都还在。',
   agent_lane_approval_missing: '这张卡已经不在等了，不用再答。',
   agent_lane_execute_failed: '这次没执行成功，再试一次。',
-} as const
+} as const satisfies Record<LaneErrorCode, string>
 
 export const enAgentLaneError = {
   agent_lane_bridge_absent: 'The agent is not available in this build. Open Nomi desktop and try again.',

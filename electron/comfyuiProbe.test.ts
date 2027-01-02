@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resetComfyuiCapabilitiesForTest } from "./comfyui/capabilityStore";
 import { probeComfyuiSystemStats } from "./comfyuiProbe";
+import { _resetComfyObjectInfoCacheForTest, bustComfyObjectInfoCache, comfyWorkflowBilling, fetchComfyuiObjectInfoIndex } from "./comfyuiObjectInfo";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   resetComfyuiCapabilitiesForTest();
+  _resetComfyObjectInfoCacheForTest();
+  vi.useRealTimers();
 });
 
 describe("ComfyUI system probe", () => {
@@ -32,6 +35,7 @@ describe("ComfyUI system probe", () => {
     });
     expect(fetchMock.mock.calls.map(([input]) => String(input)).sort()).toEqual([
       "http://127.0.0.1:8188/features",
+      "http://127.0.0.1:8188/object_info",
       "http://127.0.0.1:8188/system_stats",
     ]);
   });
@@ -49,5 +53,30 @@ describe("ComfyUI system probe", () => {
       version: undefined,
       protocol: "compatibility",
     });
+  });
+
+  it("keeps observed Partner billing on the original connection after two minutes and a failed refresh", async () => {
+    const baseUrl = "http://STUDIO.lan:80/automation/";
+    const sameConnection = "http://studio.lan/automation";
+    const graph = { "1": { class_type: "PartnerImage" } };
+    let readable = true;
+    const started = Date.now();
+    vi.setSystemTime(started);
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      if (!String(input).endsWith("/object_info")) return Response.json({ system: {} });
+      return readable ? Response.json({ PartnerImage: { api_node: true } }) : new Response(null, { status: 503 });
+    }));
+
+    await expect(probeComfyuiSystemStats(baseUrl)).resolves.toMatchObject({ ok: true });
+    expect(comfyWorkflowBilling(baseUrl, graph)).toBe("partner");
+    vi.setSystemTime(started + 120_000);
+    readable = false;
+    bustComfyObjectInfoCache(sameConnection);
+    await expect(fetchComfyuiObjectInfoIndex(sameConnection)).resolves.toBeNull();
+    expect(comfyWorkflowBilling(sameConnection, graph)).toBe("partner");
+    for (const other of ["http://other-studio.lan/automation", "http://studio.lan:8188/automation",
+      "https://studio.lan/automation", "http://studio.lan/other-prefix"]) {
+      expect(comfyWorkflowBilling(other, graph)).toBe("unknown");
+    }
   });
 });

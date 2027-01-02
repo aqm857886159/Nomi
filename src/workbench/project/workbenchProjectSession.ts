@@ -92,7 +92,23 @@ type ActiveWorkbenchProjectSaveTarget = {
   canPersist: () => boolean
   persist: (reason?: 'close') => Promise<WorkbenchProjectRecordV1 | null>
   rejectedDraft?: (reopened: WorkbenchProjectRecordV1) => WorkbenchProjectPayload | undefined
+  /** 最后一次正文保存没成。成功一次就回到 undefined。 */
+  unsaved?: () => UnsavedProject | undefined
+  /** 有一次写入超过 10 秒还没回来。 */
+  slow?: () => SlowSave | undefined
+  /** 人点过「仍然离开」：这笔账照样留着、照样重试，但不再挡着他换项目；关软件和重载仍然要问。 */
+  acknowledged?: boolean
+  /** 已解绑、盘上一步没动过时，把没存上的那份交给重新打开的这一次。 */
+  draftFor?: (reopened: WorkbenchProjectRecordV1) => WorkbenchProjectPayload | undefined
+  savedRecord?: () => WorkbenchProjectRecordV1 | null
+  /** 最后一次没写下去的那份内容（另存一份带走的就是它）。 */
+  content?: () => WorkbenchProjectPayload | undefined
+  /** 内容已经另存走了：这个订阅从此不再写原项目。 */
+  discard?: () => void
 }
+
+export type UnsavedProject = Readonly<{ projectId: string; name: string; error: unknown }>
+export type SlowSave = Readonly<{ projectId: string; name: string }>
 
 let activeWorkbenchProjectSaveTarget: ActiveWorkbenchProjectSaveTarget | null = null
 const projectSaveOwners = new Map<ActiveWorkbenchProjectSaveTarget, ActiveWorkbenchProjectSaveTarget['persist']>()
@@ -114,12 +130,97 @@ export function releaseRecoveredProjectWrites(reopened: WorkbenchProjectRecordV1
       categoryViewports: draft.categoryViewports,
     }
     try {
-      if (equal(JSON.parse(JSON.stringify(expected)), JSON.parse(JSON.stringify(draft)))) projectSaveOwners.delete(owner)
+      if (equal(JSON.parse(JSON.stringify(expected)), JSON.parse(JSON.stringify(draft)))) {
+        projectSaveOwners.delete(owner)
+        publishUnsavedProjects()
+      }
     } catch (error) {
       // 无法证明已恢复，就保留旧稿和退出保护，不妨碍本次打开。
       logRendererWarn('project-recovery-comparison-failed', { projectId: reopened.id }, error)
     }
   }
+}
+
+// 「哪个项目没存上」只在这里算：答案来自各个保存队列自己，屏幕上的红字和离开前那一问都读它。
+let unsavedSnapshot: readonly UnsavedProject[] = []
+let slowSnapshot: readonly SlowSave[] = []
+const unsavedListeners = new Set<() => void>()
+
+function publishUnsavedProjects(): void {
+  const byProject = new Map<string, UnsavedProject>()
+  for (const owner of projectSaveOwners.keys()) {
+    const entry = owner.unsaved?.()
+    if (entry) byProject.set(entry.projectId, entry)
+  }
+  const next = [...byProject.values()]
+  if (next.length === unsavedSnapshot.length && next.every((entry, index) =>
+    entry.projectId === unsavedSnapshot[index].projectId && entry.error === unsavedSnapshot[index].error)) return
+  unsavedSnapshot = next
+  unsavedListeners.forEach((listener) => listener())
+}
+
+export const unsavedProjects = (): readonly UnsavedProject[] => unsavedSnapshot
+export const slowSaves = (): readonly SlowSave[] => slowSnapshot
+
+function publishSlowSaves(): void {
+  const next = [...projectSaveOwners.keys()].flatMap((owner) => owner.slow?.() ?? [])
+  if (next.length === slowSnapshot.length && next.every((entry, index) => entry.projectId === slowSnapshot[index].projectId)) return
+  slowSnapshot = next
+  unsavedListeners.forEach((listener) => listener())
+}
+
+export function subscribeUnsavedProjects(listener: () => void): () => void {
+  unsavedListeners.add(listener)
+  return () => { unsavedListeners.delete(listener) }
+}
+
+const recoveredListeners = new Set<(project: Readonly<{ projectId: string; name: string }>) => void>()
+
+/** 欠着的那份写下去了。 */
+export function subscribeRecoveredProjects(listener: (project: Readonly<{ projectId: string; name: string }>) => void): () => void {
+  recoveredListeners.add(listener)
+  return () => { recoveredListeners.delete(listener) }
+}
+
+export async function unsavedContent(projectId: string): Promise<{ name: string; payload: WorkbenchProjectPayload } | null> {
+  // 先再存一次：拿到的是此刻最新的一版；要是这次就存上了，也就不用另存了。
+  await retryUnsavedProject(projectId)
+  for (const owner of [...projectSaveOwners.keys()].reverse()) {
+    if (owner.projectId !== projectId) continue
+    const payload = owner.content?.()
+    const name = owner.unsaved?.()?.name
+    if (payload && name !== undefined) return { name, payload }
+  }
+  return null
+}
+
+export function releaseUnsavedProject(projectId: string): void {
+  for (const owner of [...projectSaveOwners.keys()]) {
+    if (owner.projectId !== projectId || !owner.unsaved?.()) continue
+    owner.discard?.()
+    projectSaveOwners.delete(owner)
+  }
+  publishUnsavedProjects()
+}
+
+export function acknowledgeUnsavedProjects(): void {
+  for (const owner of projectSaveOwners.keys()) if (owner.unsaved?.()) owner.acknowledged = true
+}
+
+/** 「再存一次」。成没成看 unsavedProjects()，这里不另报。 */
+export async function retryUnsavedProject(projectId: string): Promise<void> {
+  await Promise.allSettled([...projectSaveOwners]
+    .filter(([owner]) => owner.projectId === projectId).map(([, flush]) => flush()))
+}
+
+/** 重新打开时：有没有一份这个项目没存上、而盘上此后没变过的内容。盘上变过就不接，账仍留着。 */
+export function takeUnsavedDraft(reopened: WorkbenchProjectRecordV1) {
+  const owner = [...projectSaveOwners.keys()].reverse().find((candidate) => candidate.draftFor?.(reopened))
+  const payload = owner?.draftFor?.(reopened)
+  const savedRecord = owner?.savedRecord?.()
+  if (!owner || !payload || !savedRecord) return null
+  // 新订阅接手之后旧账才销：任何时刻这份内容都有人拿着。
+  return { payload, savedRecord, takenOver: () => { projectSaveOwners.delete(owner); publishUnsavedProjects() } }
 }
 
 const activeWorkbenchProjectSaveTargetListeners = new Set<() => void>()
@@ -193,10 +294,15 @@ export async function persistActiveWorkbenchProjectNow(reason?: 'close'): Promis
   // UI hydration may clear activeProject before the outgoing subscription is
   // disposed. Its captured writes still own a receipt and must finish on exit.
   const previous = [...projectSaveOwners].filter(([owner]) => owner !== target)
-  if (previous.length) await Promise.all(previous.map(([, flush]) => flush()))
-  if (!target) return null
-  if (activeWorkbenchProjectSaveTarget === target && target.canPersist()) return target.persist(reason)
-  return projectSaveOwners.get(target)?.() ?? null
+  // 别的项目欠的账不能拦住当前这个项目落盘：先都试一遍，当前的照写，最后才报还没认过的那笔。
+  const settled = await Promise.allSettled(previous.map(([, flush]) => flush()))
+  const record = !target ? null
+    : activeWorkbenchProjectSaveTarget === target && target.canPersist() ? await target.persist(reason)
+      : await (projectSaveOwners.get(target)?.() ?? null)
+  const owed = settled.find((result, index): result is PromiseRejectedResult =>
+    result.status === 'rejected' && !previous[index][0].acknowledged)
+  if (owed) throw owed.reason
+  return record
 }
 
 /** OS shutdown drains every owner, including failed writes from outgoing projects. */
@@ -210,6 +316,8 @@ export type WorkbenchProjectSaveBaseline = {
   savedRecord: WorkbenchProjectRecordV1
   workbenchRevision: number
   canvasRevision: number
+  /** 接手了上一次没存上的内容时，新订阅装好后销掉旧账。 */
+  takenOver?: () => void
 }
 
 export type WorkbenchProjectPersistenceOptions = {
@@ -232,12 +340,16 @@ type QueuedWorkbenchProjectSave = {
 )
 
 const PROJECT_SAVE_DEBOUNCE_MS = 700
+/** 一次写入超过这么久还没回来，屏幕上要说「还在存」。 */
+const PROJECT_SAVE_SLOW_MS = 10_000
 
 function createProjectSaveQueue(input: {
   receipt: { savedRecord: WorkbenchProjectRecordV1 | null }
   saveProject: WorkbenchProjectSaveFn
   onSaved: (record: WorkbenchProjectRecordV1) => void
   onSaveError?: (error: unknown) => void
+  onOutcome: () => void
+  onSlow: (slow: boolean) => void
   isActive: () => boolean
 }) {
   let running = false
@@ -278,8 +390,13 @@ function createProjectSaveQueue(input: {
       while (pending) {
         const next = pending
         pending = null
+        let slow = false
+        const slowTimer = setTimeout(() => { slow = true; input.onSlow(true) }, PROJECT_SAVE_SLOW_MS)
         try {
-          const saved = await write(next)
+          const saved = await write(next).finally(() => {
+            clearTimeout(slowTimer)
+            if (slow) input.onSlow(false)
+          })
           if (saved === null) continue
           if (next.viewportsOnly) {
             // 视角落盘不代表编辑器已经吸收盘上的其他改动，也不能解除正文写入失败。
@@ -292,10 +409,12 @@ function createProjectSaveQueue(input: {
           }
           input.receipt.savedRecord = saved
           failed = undefined
+          input.onOutcome()
           if (input.isActive()) input.onSaved(saved)
         } catch (error: unknown) {
           failed = next
           failure = error
+          input.onOutcome()
           if (input.isActive()) input.onSaveError?.(error)
         }
       }
@@ -308,6 +427,9 @@ function createProjectSaveQueue(input: {
   return {
     hasPending(): boolean { return running || pending !== null },
     hasFailed(): boolean { return !!failed },
+    failure(): { error: unknown; payload: WorkbenchProjectPayload } | undefined {
+      return failed && !failed.viewportsOnly ? { error: failure, payload: failed.payload } : undefined
+    },
     rejectedDraft() {
       if (!failed || running || pending || failed.viewportsOnly) return
       const reason = projectSaveReason(failure) ?? projectSaveFailure(failure, 'save-project').kind
@@ -335,17 +457,29 @@ function createProjectSaveQueue(input: {
 
 export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPersistenceOptions): () => Promise<void> {
   let disposed = false
+  let discarded = false
   let saveScheduled = false
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let ownedSave: QueuedWorkbenchProjectSave | null = null
   const ownsRuntime = () => !options.isHydrating() && options.canPersist()
   const { baseline } = options
   const receipt = baseline ?? { savedRecord: null }
+  let owed = Boolean(baseline?.takenOver)
+  let slow = false
   const saveQueue = createProjectSaveQueue({
     receipt,
     saveProject: options.saveProject,
     onSaved: options.onSaved,
     onSaveError: options.onSaveError,
+    onOutcome: () => {
+      if (!saveQueue.hasFailed()) {
+        target.acknowledged = false
+        if (owed) recoveredListeners.forEach((listener) => listener({ projectId: options.projectId, name: receipt.savedRecord?.name ?? options.projectId }))
+      }
+      owed = saveQueue.hasFailed()
+      publishUnsavedProjects()
+    },
+    onSlow: (next) => { slow = next; publishSlowSaves() },
     isActive: () => !disposed && ownsRuntime(),
   })
   // 只更新仍属本项目、尚未发出的快照。切项目后的清理绝不从新项目取值。
@@ -355,6 +489,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     return { ...save, payload: { ...save.payload, categoryViewports } }
   }
   const flushOwned = async (reason?: 'close'): Promise<WorkbenchProjectRecordV1 | null> => {
+    if (discarded) return receipt.savedRecord
     let record: WorkbenchProjectRecordV1 | null
     // An edit can land while the write is awaited (saveIfReady re-arms saveScheduled): catch up until
     // nothing is owed, otherwise the newest edit would only have a debounce timer left.
@@ -380,7 +515,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
         }
       }
     } while (saveScheduled && !disposed)
-    if (disposed) projectSaveOwners.delete(target)
+    if (disposed && projectSaveOwners.delete(target)) publishUnsavedProjects()
     return record
   }
   const flushSave = async () => {
@@ -389,11 +524,11 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
       saveTimer = null
     }
     saveScheduled = false
-    if (disposed || !ownedSave) return
+    if (disposed || discarded || !ownedSave) return
     saveQueue.enqueue(withLatestView(ownedSave))
   }
   const flushPendingSave = () => {
-    if (!saveScheduled || disposed || !ownedSave) return
+    if (!saveScheduled || disposed || discarded || !ownedSave) return
     if (saveTimer) {
       clearTimeout(saveTimer)
       saveTimer = null
@@ -407,7 +542,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
   const saveIfReady = () => {
     // The restored stores can receive edits while React is still opening the Agent lane.
     // The service invalidates this opening's canPersist before the next restore starts.
-    if (disposed || !options.canPersist() || (!baseline && options.isHydrating())) return
+    if (disposed || discarded || !options.canPersist() || (!baseline && options.isHydrating())) return
     ownedSave = {
       projectId: options.projectId,
       payload: readCurrentWorkbenchProjectPayload(),
@@ -447,10 +582,30 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
         || prior.revision === undefined || reopened.revision === undefined || reopened.revision <= prior.revision) return
       return saveQueue.rejectedDraft()
     },
+    slow: () => slow ? { projectId: options.projectId, name: receipt.savedRecord?.name ?? options.projectId } : undefined,
+    unsaved() {
+      const broken = saveQueue.failure()
+      return broken && { projectId: options.projectId, name: receipt.savedRecord?.name ?? options.projectId, error: broken.error }
+    },
+    savedRecord: () => receipt.savedRecord,
+    content: () => saveQueue.failure()?.payload,
+    discard() {
+      discarded = true
+      saveScheduled = false
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+    },
+    draftFor(reopened) {
+      const prior = receipt.savedRecord
+      if (!disposed || !prior || !sameProjectInstance(prior, reopened)
+        || prior.nativeDirectoryInstance !== reopened.nativeDirectoryInstance || prior.revision !== reopened.revision) return
+      return saveQueue.failure()?.payload
+    },
   }
   if (baseline && (baseline.workbenchRevision !== useWorkbenchStore.getState().persistRevision
     || baseline.canvasRevision !== useGenerationCanvasStore.getState().persistRevision)) saveIfReady()
   projectSaveOwners.set(target, flushOwned)
+  baseline?.takenOver?.()
+  if (baseline) delete baseline.takenOver
   setActiveWorkbenchProjectSaveTarget(target)
   const dispose = async () => {
     // Cancel the debounce timer so it doesn't fire after disposal
@@ -465,7 +620,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     unsubscribeGesture()
     // Global stores may already belong to the next project. Only drain snapshots
     // captured while this subscription owned the runtime; never sample on cleanup.
-    const needsReceipt = saveScheduled || saveQueue.hasPending() || saveQueue.hasFailed()
+    const needsReceipt = !discarded && (saveScheduled || saveQueue.hasPending() || saveQueue.hasFailed())
     disposed = true
     try {
       const record = await flushOwned()

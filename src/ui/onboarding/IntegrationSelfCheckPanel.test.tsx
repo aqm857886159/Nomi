@@ -221,10 +221,11 @@ describe('integration self-check exit', () => {
   it('distinguishes a completed unsaved result from a task whose outcome was never seen', async () => {
     const { find, shows } = await mount(async () => ({
       ...workflow, previousResultCompleted: true, comfyRecoveryToken: 'confirmed-miss',
-      blockingReason: { code: 'comfy_previous_not_found_local' },
+      blockingReason: { code: 'comfy_previous_result_unavailable' },
     }))
     expect(shows(i18n.t('modelSetup.integrationComfyCompletedMissing'))).toBe(true)
-    expect(find(startButton).children).toBe(i18n.t('modelSetup.integrationComfyConfirmLocalRetry'))
+    expect(find(startButton).children).toBe(i18n.t('modelSetup.integrationComfySaveAgain'))
+    expect(find('data-self-check-view-previous').onClick).toBeTypeOf('function')
   })
 
   it('shows the saved success when reopened after session recovery', async () => {

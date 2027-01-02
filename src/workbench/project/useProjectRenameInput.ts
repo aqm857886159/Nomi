@@ -7,6 +7,7 @@ import { showUndoToast } from '../../utils/showUndoToast'
 import type { LocalProjectSummary } from '../library/localProjectStore'
 import { projectOperationFailureText } from './projectOperationFailureText'
 import { applyRenameReceipt, sameProjectInstance } from './projectRename'
+import { isImeComposing } from '../../design/textEntry'
 
 export type RenameProject = (
   target: LocalProjectSummary,
@@ -196,7 +197,7 @@ export function useProjectRenameInput(
       onBlur: () => void commit(false),
       onKeyDown: (event) => {
         event.stopPropagation()
-        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+        if (isImeComposing(event) || (event.key !== 'Enter' && event.key !== 'Escape')) return
         event.preventDefault()
         if (event.key === 'Escape') {
           if (editable()) close(true)

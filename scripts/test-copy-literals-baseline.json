@@ -29,7 +29,6 @@
   "electron/skills/skillPackage.test.ts": 2,
   "electron/telemetry/trajectoryProjection.test.ts": 1,
   "electron/vendor/vendorHttp.test.ts": 2,
-  "scripts/check-control-contract.test.mjs": 4,
   "scripts/check-i18n-visible-text.test.ts": 1,
   "scripts/check-walkthroughs.node-test.mjs": 1,
   "scripts/lib/intake-radar/aggregate.node-test.mjs": 1,

@@ -128,7 +128,7 @@ function kindFromAsset(asset: Record<string, unknown>, parentKey: string): Comfy
  * 自定义保存节点的键名，同时不会把 latent/checkpoint 误当成可预览产物。标准键（gifs/videos/images）先访问，
  * 只是为了同节点同时出「预览图 + 最终视频」时选对，不影响自定义键的识别。
  */
-function findOutputAssets(outputs: Record<string, unknown>): { image: Record<string, unknown> | null; video: Record<string, unknown> | null; model3d: Record<string, unknown> | null } {
+function findOutputAssets(outputs: Record<string, unknown>, finalOnly = false): { image: Record<string, unknown> | null; video: Record<string, unknown> | null; model3d: Record<string, unknown> | null } {
   let image: Record<string, unknown> | null = null;
   let video: Record<string, unknown> | null = null;
   let model3d: Record<string, unknown> | null = null;
@@ -136,10 +136,11 @@ function findOutputAssets(outputs: Record<string, unknown>): { image: Record<str
 
   const visit = (value: unknown, parentKey = ""): void => {
     if (image && video && model3d) return;
+    if (finalOnly && parentKey.toLowerCase().includes("preview")) return;
     if ((isRec(value) || Array.isArray(value)) && seen.has(value)) return;
     if (isRec(value) || Array.isArray(value)) seen.add(value);
 
-    if (hasFilename(value)) {
+    if (hasFilename(value) && (!finalOnly || value.type === "output" || value.type == null)) {
       const kind = kindFromAsset(value, parentKey);
       if (kind === "image" && !image) image = value;
       if (kind === "video" && !video) video = value;
@@ -203,7 +204,10 @@ export const comfyuiHistoryTransform: ResponseTransformFn = (response, { baseUrl
   // Task polling knows the accepted prompt id. A different history entry is no evidence.
   const entry = taskId ? response[taskId] : findHistoryEntry(response);
   if (!isRec(entry)) return taskId ? {} : response;
+  return normalizeComfyHistoryEntry(entry, baseUrl) ?? response;
+};
 
+function normalizeComfyHistoryEntry(entry: Record<string, unknown>, baseUrl: string, finalOnly = false) {
   const status = isRec(entry.status) ? entry.status : null;
   if (status && status.status_str === "error") {
     return { error: comfyuiErrorMessage(status) };
@@ -212,16 +216,39 @@ export const comfyuiHistoryTransform: ResponseTransformFn = (response, { baseUrl
   const statusText = typeof status?.status_str === "string" ? status.status_str.toLowerCase() : "";
   const completed = status?.completed === true
     || (status?.completed !== false && ["success", "completed", "complete"].includes(statusText));
-  const { video, image, model3d } = findOutputAssets(isRec(entry.outputs) ? entry.outputs : {});
-  if (!completed && !video && !image && !model3d) return response;
+  const { video, image, model3d } = findOutputAssets(isRec(entry.outputs) ? entry.outputs : {}, finalOnly);
+  if (!completed && !video && !image && !model3d) return;
   return {
-    ...(completed ? { status: "succeeded" } : {}),
+    ...(completed ? { status: "succeeded" as const } : {}),
     // model_url 是 runtime 既有的 3D 产物读点（mappedAssetValues 含它；runninghub3d 同款）。
     ...(model3d ? { model_url: buildViewUrl(baseUrl, model3d) } : {}),
     ...(video ? { video_url: buildViewUrl(baseUrl, video) } : {}),
     ...(image ? { image_url: buildViewUrl(baseUrl, image) } : {}),
   };
+}
+
+/** Certification accepts the exact prompt's completion or final output, never a preview. */
+type ComfyCertificationHistoryResponse = {
+  status?: "queued" | "succeeded";
+  error?: string;
+  image_url?: string;
+  video_url?: string;
+  model_url?: string;
 };
+
+export type ComfyHistoryEvidence = "completed" | "output_seen";
+
+export function readComfyCertificationHistory(raw: unknown, baseUrl: string, promptId: string): {
+  response: ComfyCertificationHistoryResponse;
+  evidence?: ComfyHistoryEvidence;
+} {
+  const entry = isRec(raw) ? raw[promptId] : undefined;
+  const response: ComfyCertificationHistoryResponse =
+    (isRec(entry) && normalizeComfyHistoryEntry(entry, baseUrl, true)) || { status: "queued" };
+  const evidence = response.status === "succeeded" ? "completed"
+    : response.image_url || response.video_url || response.model_url ? "output_seen" : undefined;
+  return { response, evidence };
+}
 
 registerResponseTransform("comfyui-history", comfyuiHistoryTransform);
 

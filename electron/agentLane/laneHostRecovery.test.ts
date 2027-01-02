@@ -1,3 +1,4 @@
+import { undoShortcut } from '../shared/agentLane/laneToolNextAction'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
@@ -295,12 +296,12 @@ it('权限选择不提示撤销，文稿写入的撤销提示不声称用户开�
   }
   expect(await settle('nomi_request_tools', { group: 'coding' })).not.toMatch(/Cmd\+Z|Ctrl\+Z|Direct mode/i)
   const text = await settle('write_script', { where: 'end', content: 'More.' })
-  expect(text).toContain('Cmd+Z / Ctrl+Z')
+  expect(text).toContain(undoShortcut(process.platform))
   expect(text).not.toContain('Direct mode')
   const aspect = { aspectRatio: '9:16' }
   expect(await settle('set_aspect_ratio', aspect, { ...aspect, applied: true })).toBe('Done.')
   expect(await settle('set_aspect_ratio', aspect, { applied: false })).toBe('Done.')
-  expect(await settle('set_aspect_ratio', aspect, { ...aspect, applied: true, changeId: 'timeline:v1:one' })).toContain('Cmd+Z / Ctrl+Z')
+  expect(await settle('set_aspect_ratio', aspect, { ...aspect, applied: true, changeId: 'timeline:v1:one' })).toContain(undoShortcut(process.platform))
 })
 
 it.each(['interactive', 'headless', 'no-gate'])('直接模式重启续跑不能自动生成 (%s)', async mode => {

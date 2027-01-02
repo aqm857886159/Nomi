@@ -36,6 +36,7 @@ import {
   createRuntimeWalk, expandResidentPanel, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import { lastUserText } from './full-walk/brain.mjs'
+import { refuseCommandCard } from './_commandCard.mjs'
 
 const { values } = parseArgs({ options: {
   model: { type: 'string', default: 'apimart/gemini-4-neon' }, only: { type: 'string' }, rates: { type: 'string' },
@@ -116,6 +117,7 @@ async function say(win, projectRoot, text) {
   await sendCanvas(win, text)
   await expect.poll(async () => {
     relay.check()
+    await refuseCommandCard(win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}`).first())
     for (const confirm of confirms) if (await confirm.isVisible()) await clickOrFail(confirm, '卡上的「确认」')
     const last = written().slice(before).at(-1)
     const calling = Array.isArray(last?.content) && last.content.some(part => part.type === 'toolCall')

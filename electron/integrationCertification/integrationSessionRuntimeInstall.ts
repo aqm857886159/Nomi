@@ -21,7 +21,7 @@ import { isJsonRecord } from "../jsonUtils";
 import { isDeepStrictEqual } from "node:util";
 import { appIntent, claimAppTask } from "../productionRun/appOrder";
 import { capabilityCoreDir } from "../capabilityCore/security";
-import { mutateCatalog, readCatalog } from "../catalog/catalogStore";
+import { readCatalog } from "../catalog/catalogStore";
 import { decryptStoredApiKeyRecord } from "../catalog/secrets";
 import { candidateRevisionId } from "../catalog/stagedVendorIdentity";
 import type { ProfileKind } from "../catalog/types";
@@ -42,7 +42,8 @@ import { certificationModeOperationKey } from "./modeIdentity";
 import { OperationLedger } from "./operationLedger";
 import { sessionVendorKey } from "./sessionVendorKey";
 import { getConnectionCertificationService, type ConnectionCertificationService } from "./service";
-import { COMFY_COMPLETED_OUTPUT_TO_SAVE, type ComfyCertificationRuntime } from "./types";
+import { hasComfyOutputEvidence, hasObservedComfyCompletion, type ComfyCertificationRuntime } from "./types";
+import type { ComfyHistoryEvidence } from "../catalog/comfyuiLocal";
 import {
   IntegrationSessionService,
   installRuntimeIntegrationSessionService,
@@ -75,26 +76,30 @@ export function createRuntimeIntegrationSessionService(
     const vendorKey = sessionVendorKey(session, catalog.vendors);
     return vendorKey ? decryptStoredApiKeyRecord(catalog.apiKeysByVendor[vendorKey]) || undefined : undefined;
   };
-  const runTask = input.runTask;
+  const { runTask: submitCandidate } = input;
   const fetchTaskResult = input.fetchTaskResult;
+  const recordComfyOutputEvidence = (runId: string, remoteTaskId: string, comfyEvidence: ComfyHistoryEvidence) => {
+    const current = comfyOperationLedger.getByRunId(runId);
+    if (!current || current.remoteTaskId !== remoteTaskId || hasObservedComfyCompletion(current)
+      || (comfyEvidence === "output_seen" && hasComfyOutputEvidence(current))
+      || (current.submissionState !== "submitted" && current.submissionState !== "unknown")) return;
+    comfyOperationLedger.markReconciled(runId, {
+      operationKey: current.operationKey, remoteTaskId, expectedRevision: current.revision, comfyEvidence,
+      now: (input.now || (() => new Date().toISOString()))(),
+    });
+  };
   const reconcileComfy: NonNullable<IntegrationSessionDependencies["reconcileComfy"]> = async (session, operation, remoteTaskId) => {
     const modelKey = String(session.config.modelKey || "").trim();
     if (!modelKey) throw new Error("comfy_recovery_model_missing");
     const history = comfyHistoryOf(session.config.baseUrl);
     const result = await observeComfyPrompt(session.config.baseUrl, remoteTaskId, history);
-    const current = comfyOperationLedger.getByRunId(operation.runId);
-    const previouslyCompleted = current?.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE;
     if (result.status === "failed") {
-      if (previouslyCompleted) throw new ComfyHistoryUndeterminedError("comfy_history_conflicts_with_observed_completion");
+      if (hasComfyOutputEvidence(comfyOperationLedger.getByRunId(operation.runId))) {
+        throw new ComfyHistoryUndeterminedError("comfy_history_conflicts_with_observed_output");
+      }
       throw new ComfyTaskFailedError(result.error || "comfy_task_failed");
     }
-    if (result.completed && current?.remoteTaskId === remoteTaskId && !previouslyCompleted
-      && (current.submissionState === "submitted" || current.submissionState === "unknown")) {
-      comfyOperationLedger.markReconciled(current.runId, {
-        operationKey: current.operationKey, remoteTaskId, expectedRevision: current.revision, completedOutput: true,
-        now: (input.now || (() => new Date().toISOString()))(),
-      });
-    }
+    if (result.evidence) recordComfyOutputEvidence(operation.runId, remoteTaskId, result.evidence);
     const source = readCatalog().vendors.find((vendor) => vendor.key === operation.lineageRootVendorKey);
     if (!source || comfyOrigin(source.baseUrlHint ?? undefined).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
       throw new ComfyRecoveryConnectionChangedError("comfy_previous_connection_changed");
@@ -147,20 +152,15 @@ export function createRuntimeIntegrationSessionService(
   const certifyComfy: NonNullable<IntegrationSessionDependencies["certifyComfy"]> = async (session, idempotencyKey, options) => {
     const workflow = session.config.workflow;
     if (!workflow) throw new Error("comfy_workflow_missing");
-    const { sourceVendorKey, baseUrl, needsCreate } = planComfySourceVendorKey(session.config);
-    if (needsCreate) {
-      mutateCatalog((tx) => {
-        tx.upsertVendor({ key: sourceVendorKey, name: session.config.name || "本地 ComfyUI", enabled: false, baseUrlHint: baseUrl, authType: "none" });
-      });
-    }
+    const { sourceVendorKey, baseUrl } = planComfySourceVendorKey(session.config);
     const analyzed = await (input.certification || getConnectionCertificationService()).analyzeComfyWorkflow(
       workflow,
       sourceVendorKey,
     );
     if (!analyzed.ok) throw new Error("comfy_workflow_unresolved");
     const apiWorkflow = analyzed.convertedText || workflow;
-    // The price gate uses this same endpoint's live node definitions. A failed
-    // read leaves the price unknown and therefore requires confirmation.
+    // First runs use the known facts from this connection. Retrying an unknown
+    // outcome requires stronger evidence from the same endpoint.
     await fetchComfyuiObjectInfoIndex(baseUrl);
     const certification = input.certification || getConnectionCertificationService();
     const stageInput = {
@@ -247,21 +247,23 @@ export function createRuntimeIntegrationSessionService(
           return observe(await task.submit((payload, admission, options) => {
             signal.throwIfAborted();
             markSubmitting();
-            return runTask(payload, admission, options);
+            return submitCandidate(payload, admission, options);
           }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult);
         },
         fetchTaskResult: async (payload) => ({
           vendor: String((payload as { vendor?: unknown }).vendor || staged.vendorKey),
-          result: observe((await fetchTaskResult(payload as never)).result as unknown as import("../runtime").TaskResult),
+          result: observe((await fetchTaskResult(payload as never,
+            (promptId, evidence) => recordComfyOutputEvidence(reserved.runId, promptId, evidence))).result as unknown as import("../runtime").TaskResult),
         }),
         onSubmitted: recordSubmitted,
         signal: options?.signal,
       },
     );
     // 做成了，或对方亲口说没做成（当场拒收、收下后报失败），这一单才算有了结局。断网、超时、说成功却没给东西都还不知道，照旧挂着，不放新的一单。
-    const ended = result.ok || taskFailed || (!!task && endedBeforeAcceptance(task.receipt()));
-    if (ended && operation.remoteTaskId) await task?.finish(result.ok ? "succeeded" : "failed");
     const current = comfyOperationLedger.getByRunId(operation.runId);
+    const ended = result.ok || (!hasComfyOutputEvidence(current)
+      && (taskFailed || (!!task && endedBeforeAcceptance(task.receipt()))));
+    if (ended && operation.remoteTaskId) await task?.finish(result.ok ? "succeeded" : "failed");
     if (ended && current && ["submitted", "submitting"].includes(current.submissionState)) {
       comfyOperationLedger.markSettled(operation.runId, {
         operationKey: current.operationKey,
@@ -341,7 +343,7 @@ function loadRuntimeModule(): Promise<typeof import("../runtime")> {
 export function integrationSessionRuntimeDependencies(): ComfyCertificationRuntime {
   return {
     runTask: async (payload, admission, options) => (await loadRuntimeModule()).runTask(payload, admission, options),
-    fetchTaskResult: async (payload) => (await loadRuntimeModule()).fetchTaskResult(payload),
+    fetchTaskResult: async (payload, onComfyHistoryEvidence) => (await loadRuntimeModule()).fetchTaskResult(payload, undefined, onComfyHistoryEvidence),
   };
 }
 

@@ -10,6 +10,16 @@
   ],
   "enforceFrom": "2026-10-08",
   "domainRoots": [
+    { "path": "src/workbench/ai/v4/AgentPanelV4NextStep.tsx", "reason": "下一步卡（#494）：按镜头与制作流程的进度给一个动作，只用现有设计件排版，Nomi 独有" },
+    { "path": "src/workbench/timeline/arrangeShots.ts", "reason": "把分镜的镜头排进时间轴并回报结果：镜头与制作流程的领域胶合，原在 TimelinePanel 里（#494 搬出一处）" },
+    {
+      "path": "src/workbench/generationCanvas/nodes/canvasPromptOwner.ts",
+      "reason": "画布卡提示词框的写口，和框里撤到头以后撤哪一步：画布撤销步是 Nomi 自己的事实（结果落地、时间轴一起退），富文本撤销仍用编辑器自带的。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/nodeWriteback.ts",
+      "reason": "机器事后写回画布卡（自检结论、落盘地址、尺寸）不占撤销步、撤销重做时叠回：画布撤销与生成落地的领域语义，复用现有落地事件。"
+    },
     {
       "path": "electron/shared/agentLane/draftCardLinks.ts",
       "reason": "助手回执和对话共用本轮分镜草稿的落地关系。镜头号只在方案内唯一，只有宿主确认的节点能作为卡片地址。链接格式复用 thingLink。"
@@ -2069,6 +2079,10 @@
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
     {
+      "path": "electron/tasks/unaskableAcceptance.ts",
+      "reason": "供应商收了单、结果以后问不到时这一单怎么记账、要不要先问人再发，是创作者的花钱语义（结果不明、再发可能再扣一次）"
+    },
+    {
       "path": "electron/tasks/responseTransforms.ts",
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
@@ -2353,8 +2367,20 @@
       "reason": "画布事件：主进程改了盘上的画布，把改前改后的差别记成我们自己的画布事件（卡片、连线、组）"
     },
     {
+      "path": "electron/projects/caseProjectContent.ts",
+      "reason": "案例副本必须同时保留分镜、画布各版产物、参考快照与时间轴的归属，所有素材指回新项目"
+    },
+    {
+      "path": "electron/projects/prepareCaseProject.ts",
+      "reason": "案例专用独立副本在首次打开前只写已核准的素材及新项目主备，检查版本和原生表后交给工作区"
+    },
+    {
       "path": "electron/projects/projectCanvasWrite.ts",
       "reason": "项目库：目录、最近项目与项目身份"
+    },
+    {
+      "path": "electron/projects/projectCopy.ts",
+      "reason": "项目库：把一个项目（含素材库）另存成一个新项目，先写临时目录核过再改名，带不走的素材如实报数；认得 Nomi 自己的项目文件与素材记录"
     },
     {
       "path": "electron/projects/projectOpenRead.ts",
@@ -5732,6 +5758,10 @@
       "reason": "打开项目时提醒哪几张卡的字被 0.25.0 / 0.25.1 换掉了，弹出走现成的提示件（0.30.0 起删）"
     },
     {
+      "path": "src/workbench/project/UnsavedProjectsNotice.tsx",
+      "reason": "项目：没存上时的横幅与出路（再存、另存一份、仍然离开），读的是本仓项目会话的欠账"
+    },
+    {
       "path": "src/workbench/project/projectAgentLaneOpen.ts",
       "reason": "项目：分类、封面、备份、创建流程"
     },
@@ -5750,6 +5780,14 @@
     {
       "path": "src/workbench/project/projectCategoryMigration.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/projectCopyNotice.ts",
+      "reason": "项目：另存完说去哪了、几个素材没带上"
+    },
+    {
+      "path": "src/workbench/project/projectExit.ts",
+      "reason": "项目：离开一个项目只有一个出口，先存上才放手"
     },
     {
       "path": "src/workbench/project/projectCreationFlight.ts",
@@ -7851,6 +7889,7 @@
     }
   ],
   "entries": [
+    {"id": "agent-next-step-card", "capability": "助手输入框上的下一步卡：按这个项目拍到哪一步给一个动作，点了发那句话（带素材和他已打的字）或在本机剪成一条", "status": "justified", "paths": ["src/workbench/ai/v4/useNextStepCard.ts", "src/workbench/ai/v4/useProjectStep.ts"], "alternativesChecked": [{"name": "React useMemo 与 useRef 管派生和重复点击，已直接使用", "source": "https://react.dev/reference/react/useMemo"}, {"name": "发送与挂附件沿用常驻助手现成的 send 和 addAsset，不另起发送通道", "source": "src/workbench/ai/v4/useAgentPanelV4Actions.ts"}, {"name": "排时间轴沿用分镜排片那一套", "source": "src/workbench/timeline/arrangeShots.ts"}], "whyNotIntegrated": "通用库不知道镜头拍到哪、哪几镜还没上时间轴、这一步该配哪句话；这里只做这层领域接线。", "revisitWhen": "助手框架自带按项目状态给建议动作的接口时换过去。"},
     {
       "id": "adapter-publication-mode-retry",
       "capability": "在已有供应商连接上只补没通过的用途，原有型号、已验证的请求和用户编辑保持有效",
@@ -8074,7 +8113,8 @@
         "electron/ai/modelCallBridge.ts",
         "electron/ai/modelCallFetch.ts",
         "electron/ai/modelImageInput.ts",
-        "electron/agentLane/laneModelImages.mts"
+        "electron/agentLane/laneModelImages.mts",
+        "electron/agentLane/laneModelPictures.mts"
       ],
       "alternativesChecked": [
         {
@@ -8096,6 +8136,10 @@
         {
           "name": "pi-coding-agent 的 resizeImage（缩图本身用它，不自写；仓内只留「在唯一出口调它、同一张图只缩一次」）",
           "source": "node_modules/@earendil-works/pi-coding-agent/dist/utils/image-resize.js:69"
+        },
+        {
+          "name": "pi-ai 的图片降级 downgradeUnsupportedImages（型号不收图时换占位字用它，不自写；它只看型号声明，服务商退回带图请求时不会去掉图重发）",
+          "source": "node_modules/@earendil-works/pi-ai/dist/api/transform-messages.js:38"
         },
         {
           "name": "pi-ai 的子路径导出（createModels / createProvider / InMemoryCredentialStore 只在入口 index 导出，冷装约 2s，无法按需只装用得到的部分）",
@@ -11289,6 +11333,46 @@
       ],
       "whyNotIntegrated": "领域约束：创作者的素材文件不能被盖，半个文件不能冒充素材。",
       "revisitWhen": "Node 提供不覆盖的改名时。"
+    },
+    {
+      "id": "project-autosave-binding",
+      "capability": "打开着的项目那一份自动存盘订阅：打开时接上、存完接回执、出错时说话、换项目时解开（从应用壳里原样移出）",
+      "status": "justified",
+      "paths": [
+        "src/workbench/project/useProjectAutosaveBinding.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 自带的 useEffect / useEffectEvent：接上和解开用的就是它，这个文件只是把这段接线从应用壳里挪出来",
+          "source": "node_modules/@types/react/index.d.ts:1794-1798"
+        },
+        {
+          "name": "zustand 自带的 persist 中间件：每次 set 就把整份状态写进一个存储键，不认项目实例、版本回执，也没有存不上时的欠账",
+          "source": "node_modules/zustand/esm/middleware.mjs:337-360"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：订阅跟着本仓的项目实例和版本号走，回执要认是不是同一个项目、带不带同步冲突副本。它不新增计时器、队列或重试。",
+      "revisitWhen": "项目会话层自己管订阅的接和解、应用壳不再经手时并过去。"
+    },
+    {
+      "id": "text-entry-keys",
+      "capability": "键是不是打给输入框的、输入法在不在组字：工作区快捷键和文字框回车共用的判定",
+      "status": "justified",
+      "paths": [
+        "src/design/textEntry.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "原生 KeyboardEvent.isComposing：本判定就建立在它上面，另认 keyCode 229（组字事件的旧表示）",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/isComposing"
+        },
+        {
+          "name": "tinykeys defaultKeybindingsHandlerIgnore：只在它自己绑定的快捷键里生效，用 matches 看目标本身、不认可编辑区里的子元素，也不分滑杆勾选框",
+          "source": "https://raw.githubusercontent.com/jamiebuilds/tinykeys/main/src/tinykeys.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：画布、导演台、时间轴对「焦点在滑杆、勾选框上时快捷键要不要让开」答案不同，文字框的回车、React 的 onKeyDown、浮层和指针守卫都要问同一句，它们不经任何快捷键库绑定；约 30 行，不加依赖。",
+      "revisitWhen": "工作区快捷键整体换到一个按键绑定库、且它的忽略规则能表达上述两问时，删除本文件"
     }
   ]
 }

@@ -79,6 +79,7 @@ import {
 // 付费确认复用全仓唯一的 useSpendConfirmStore（不另造并行 UI，P1）。
 
 type SpendConfirmPayload = {
+  source?: 'user'
   projectId?: string
   projectName?: string
   nodeId?: string
@@ -205,7 +206,9 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
       ? i18n.t('runtime.capability.deconstructTitle')
       : isReference
         ? i18n.t('runtime.capability.referenceTitle')
-        : i18n.t('runtime.capability.spendTitle', { intent: describeIntent(info.intent) }),
+        : info.source === 'user'
+          ? i18n.t('generationCommon.spend.startGeneration')
+          : i18n.t('runtime.capability.spendTitle', { intent: describeIntent(info.intent) }),
     message: [
       isDeconstruct
         ? i18n.t('runtime.capability.deconstructMessage')
@@ -216,7 +219,7 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
           : i18n.t('runtime.capability.spendMessage'),
     ].join('\n'),
     confirmLabel: i18n.t(isDeconstruct ? 'runtime.capability.confirmDeconstruct' : 'runtime.capability.confirmGenerate'),
-    source: isDeconstruct ? 'user' : 'agent',
+    source: isDeconstruct || info.source === 'user' ? 'user' : 'agent',
     ...(info.quote?.lines?.length ? { quoted: info.quote.lines } : {}),
     ...(isDeconstruct && info.quote?.quoteId ? { challengeId: info.quote.quoteId } : {}),
     ...(isDeconstruct && info.projectId && info.shotCount && Number.isInteger(info.shotCount)

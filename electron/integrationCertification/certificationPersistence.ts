@@ -3,7 +3,7 @@ import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { writeJsonBytesAtomic } from "../jsonFile";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
-import { COMFY_COMPLETED_OUTPUT_TO_SAVE, type CertificationOperationRecord, type CertificationSettledResult } from "./types";
+import { isComfyOutputAction, type CertificationOperationRecord, type CertificationSettledResult } from "./types";
 
 /**
  * 这一族状态文件的硬上限：**最后一道兜底，不该是用户撞上的那一道**。谁在它之前按预算
@@ -46,7 +46,7 @@ export function assertSubmissionSemantics(input: {
   if ((input.checkpoint === "submitting" || input.checkpoint === "prepared") && input.remoteTaskId) {
     throw new CertificationPersistenceError("invalid_state", "Pre-submission work cannot have a remote task id");
   }
-  if (input.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE && input.checkpoint !== "submitted") {
+  if (isComfyOutputAction(input.userAction) && input.checkpoint !== "submitted") {
     throw new CertificationPersistenceError("invalid_state", "An observed unsaved result requires its submitted receipt");
   }
   if (input.checkpoint === "submitted" && !input.remoteTaskId) throw new CertificationPersistenceError("invalid_state", "Submitted work requires a remote task id");

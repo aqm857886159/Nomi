@@ -49,7 +49,7 @@ export function buildTable({ run, date, jobs, logs }) {
 }
 
 function main(argv = process.argv.slice(2)) {
-  const gh = (args) => execGhReadSync(args, { maxBuffer: 1 << 28 })
+  const gh = (args) => execGhReadSync(args)
   const at = argv.indexOf('--run')
   const run = at >= 0 ? Number(argv[at + 1])
     : JSON.parse(gh(['run', 'list', '--workflow', 'quality-gate.yml', '--branch', 'main', '--event', 'push', '--status', 'success', '--limit', '1', '--json', 'databaseId']))[0]?.databaseId

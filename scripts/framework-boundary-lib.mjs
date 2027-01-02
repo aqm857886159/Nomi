@@ -2,7 +2,7 @@
 // 而不用在真仓库里造违规文件——门岗自己的测试如果只能靠真实代码验证，它就永远只测得到
 // 「今天的存量」，测不到「明天新增一条会不会红」。
 //
-// 判据形状（和 check:heavy-path / check:batch-machines 同一套棘轮）：
+// 判据形状（和 check:batch-machines 同一套棘轮）：
 //   登记表（docs/engineering/framework-boundaries.json）声明「框架提供了什么能力」→
 //   「仓库里出现哪些符号/路径就说明我们自己又写了一份」；
 //   基线（scripts/framework-boundary-baseline.json）把现存的自研版本登记成**债**，只减不增，

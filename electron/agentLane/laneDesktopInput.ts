@@ -1,4 +1,4 @@
-import { formatLaneAmbientFocus, formatLaneModelDelta } from "./laneModelContext"
+import { formatLaneAmbientFocus, formatLaneModelDelta, formatSelectedPicturePaths } from "./laneModelContext"
 import { formatStoryboardRequestTarget } from '../shared/agentCapabilities/generationInvocationContext'
 import { agentModelEntrySchema } from "../shared/agentCapabilities/availableModelsSchema"
 import { createHash } from 'node:crypto'
@@ -17,6 +17,8 @@ import { readNomiLocalAsset } from '../assets/localAssetFile'
 import { extractTextFromLocalAsset } from '../files/extractText'
 import { buildAgentUserContent, projectAcceptedPrompt, projectAgentPromptForSend, modelImageInputSupport, type AgentUserAttachment } from '../ai/agentUserContent'
 import { pointedPicture } from '../ai/pointedPicture'
+import { readProject } from '../projects/repository'
+import type { ResultSource } from '../shared/canvas/canvasReferenceUrl'
 import { pointedInMessage, withoutPointed } from '../shared/pointedContext'
 import { readModelDeclaration } from '../catalog/modelDeclaration'
 import { rewritePdfPayload, type NativePdf } from '../ai/nativePdfPayload'
@@ -173,6 +175,11 @@ export function parseLaneComposerContext(value: unknown): LaneComposerContext {
   return parsed
 }
 
+function canvasNodes(projectId: string): readonly (ResultSource & { id: string })[] {
+  const payload = readProject(projectId)?.payload as { generationCanvas?: { nodes?: (ResultSource & { id: string })[] } } | undefined
+  return payload?.generationCanvas?.nodes ?? []
+}
+
 /** 解出来、能拼进消息的那几个附件。 */
 function sendable(refs: readonly ProjectAgentAttachmentResolution[]): AgentUserAttachment[] {
   return refs.flatMap((ref) => ref.missing || !ref.display ? [] : [{
@@ -222,7 +229,7 @@ export function createDesktopLaneInput(input: {
       const content = await buildAgentUserContent({
         pointed: pointedInMessage(message.content, contextSnapshot),
         ...(compacting ? {} : { pointedPicture }),
-        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(contextSnapshot ? { ...message.details, contextSnapshot: withoutPointed(contextSnapshot) } : message.details), formatStoryboardRequestTarget(message.details.storyboardTarget), formatLaneModelDelta(message.details, previous)].filter(Boolean).join('\n\n'),
+        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(contextSnapshot ? { ...message.details, contextSnapshot: withoutPointed(contextSnapshot) } : message.details), formatSelectedPicturePaths(message.details, input.projectId, () => canvasNodes(input.projectId)), formatStoryboardRequestTarget(message.details.storyboardTarget), formatLaneModelDelta(message.details, previous)].filter(Boolean).join('\n\n'),
         attachments,
         missing: { gone: missing('gone'), unread: missing('unread') },
         imageInput: modelImageInputSupport(model, selected.kind),

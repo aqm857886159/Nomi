@@ -39,7 +39,7 @@ const PLAN = {
 }
 const URL_V1 = 'nomi-local://asset/p/preview-1.mp4'
 const USER_CLIP = 'nomi-local://asset/p/user-clip.mp4'
-const output = { id: 'out-1', name: 'preview-output', width: 1280, height: 720, duration: 6, createdAt: 1 }
+const output = { name: 'preview-output', width: 1280, height: 720, duration: 6 }
 // kie 的 seedance-2：omni 模式有参考视频槽（上限 3）；veo-3.1 没有任何参考视频槽。
 const SLOT_MODEL = { modelKey: 'bytedance/seedance-2', modelVendor: 'kie', vendor: 'kie', archetype: { id: 'seedance-2', modeId: 't2v' } }
 const NO_SLOT_MODEL = { modelKey: 'google/veo-3.1', modelVendor: 'kie', vendor: 'kie', archetype: { id: 'veo-3.1', modeId: 't2v' } }

@@ -2192,6 +2192,36 @@
     "z-image": {
       "page": null,
       "rows": []
+    },
+    "magi-2-5": {
+      "page": "https://apimart.ai/zh/model/magi-2-5",
+      "checkedAt": "2026-12-31",
+      "rows": [
+        {
+          "id": "magi-2-5-1080p",
+          "label": {
+            "zh-CN": "MAGI-2.5 · 1080P",
+            "en": "MAGI-2.5 · 1080p"
+          },
+          "apimart": "$0.08",
+          "unit": "second",
+          "resolution": "1080p",
+          "audio": true,
+          "mode": "全部"
+        },
+        {
+          "id": "magi-2-5-1080p-ref-video",
+          "label": {
+            "zh-CN": "MAGI-2.5 · 参考视频",
+            "en": "MAGI-2.5 · reference video"
+          },
+          "apimart": "$0.05",
+          "unit": "second",
+          "resolution": "1080p",
+          "audio": true,
+          "mode": "参考视频"
+        }
+      ]
     }
   }
 }

@@ -1,6 +1,6 @@
-import crypto from "node:crypto";
 import { readCatalog } from "../catalog/catalogStore";
-import { COMFYUI_VENDOR_KEY, isComfyuiVendor } from "../catalog/types";
+import { isComfyuiVendor } from "../catalog/types";
+import { normalizeComfyuiBaseUrl } from "../comfyui/endpointResolver";
 import { candidateRevisionId, isCandidateVendor, resolvedVendorLineageRoot } from "../shared/vendorLineage";
 import { comfyOrigin } from "./integrationSessionComfyHistory";
 
@@ -35,19 +35,14 @@ export function planComfySourceVendorKey(config: WorkflowSource) {
   const { baseUrl } = comfyOrigin(config.baseUrl);
   const catalog = readCatalog();
   const matches = catalog.vendors.filter((vendor) => isComfyuiVendor(vendor) && !isCandidateVendor(vendor)
-    && String(vendor.baseUrlHint || "").trim().replace(/\/+$/, "") === baseUrl);
+    && normalizeComfyuiBaseUrl(vendor.baseUrlHint || "") === baseUrl);
   const { workflowVendorKey: key, modelKey } = config;
   const eligible = key ? matches.filter((entry) => entry.key === key)
     : matches.length > 1 && modelKey ? matches.filter((entry) => ownsWorkflow(catalog, entry.key, modelKey))
       : matches;
-  if (eligible.length > 1 || (!eligible.length && (key || matches.length))) throw new Error("comfy_source_connection_unavailable");
-  if (eligible.length) return { sourceVendorKey: eligible[0].key, baseUrl, needsCreate: false };
-  // An external client may supply a new endpoint without going through the settings catalog.
-  let sourceVendorKey = COMFYUI_VENDOR_KEY;
-  if (catalog.vendors.some((vendor) => vendor.key === sourceVendorKey)) {
-    sourceVendorKey = "comfyui-local-" + crypto.createHash("sha256").update(baseUrl).digest("hex").slice(0, 10);
-  }
-  return { sourceVendorKey, baseUrl, needsCreate: true };
+  // The selected connection must already have been saved in Model Settings.
+  if (eligible.length !== 1) throw new Error("comfy_source_connection_unavailable");
+  return { sourceVendorKey: eligible[0].key, baseUrl };
 }
 
 export function findStagedComfyVendor(config: WorkflowSource, modelKey: string, lineageRoot: string, submittedVendor?: string) {

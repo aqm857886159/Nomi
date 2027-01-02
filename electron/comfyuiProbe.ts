@@ -4,6 +4,7 @@
 import { getComfyuiCapabilities } from "./comfyui/capabilityStore";
 import { comfyuiEndpoint, normalizeComfyuiBaseUrl } from "./comfyui/endpointResolver";
 import { appFetch } from "./appFetch";
+import { fetchComfyuiObjectInfoIndex } from "./comfyuiObjectInfo";
 
 export type ComfyuiProbeResult =
   | { ok: true; summary: string; version?: string; protocol: "enhanced" | "compatibility" }
@@ -34,7 +35,7 @@ export async function probeComfyuiSystemStats(baseUrl: string): Promise<ComfyuiP
       if (Number.isFinite(vram) && vram > 0) parts.push(`${Math.round(vram / 1024 / 1024 / 1024)}GB 显存`);
     }
     const version = typeof sys.comfyui_version === "string" ? sys.comfyui_version : undefined;
-    const capabilities = await capabilitiesPromise;
+    const [capabilities] = await Promise.all([capabilitiesPromise, fetchComfyuiObjectInfoIndex(base, 3500)]);
     return {
       ok: true,
       summary: parts.join(" · ") || "已连上 ComfyUI",

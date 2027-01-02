@@ -19,8 +19,8 @@
     "docs/plan/2026-10-29-director-layer-in-page.direction-check.md",
     "docs/plan/2026-10-29-director-layer-in-page.md",
     "docs/fixes/2026-10-29-director-layer-in-page.root-cause.json",
-    "src/workbench/pageLayerCensus.test.ts",
-    "src/ui/app-shell/windowChrome.test.ts",
+    "src/workbench/pageLayerCensus.structure.test.ts",
+    "src/ui/app-shell/windowChrome.structure.test.ts",
     "tests/ux/director-layer-in-page.walk.mjs"
   ],
   "completionCommits": [
@@ -31,6 +31,6 @@
   ],
   "classCheck": {
     "kind": "matrix",
-    "file": "src/workbench/pageLayerCensus.test.ts"
+    "file": "src/workbench/pageLayerCensus.structure.test.ts"
   }
 }

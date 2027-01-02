@@ -29,9 +29,8 @@ import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
-import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineClipboard, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey, type TimelineShortcutAction } from './timelineShortcuts'
-import { shortcutSurfaceMayHandle, isShortcutTextTarget } from '../shortcutSurface'
+import { shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { useTimelineViewport } from './useTimelineViewport'
 import { useTimelineMarquee } from './useTimelineMarquee'
@@ -41,7 +40,8 @@ import { TimelineShortcutsDialog } from './TimelineShortcutsDialog'
 import { TimelineToolbar } from './TimelineToolbar'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
 import { useWatchTimelineFiles } from './timelineFiles'
-import { arrangedMessage } from './arrangeableShots'
+import { arrangeShots } from './arrangeShots'
+import { isShortcutTextTarget } from '../../design/textEntry'
 
 type TimelinePanelProps = {
   density?: 'compact' | 'full'
@@ -123,23 +123,11 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const handleArrange = React.useCallback(() => {
     setFeedback('')
     const { activeStoryboardId, activeCategoryId } = useWorkbenchStore.getState()
-    void import('../generationCanvas/agent/sendStoryboardToTimeline').then(({ arrangeStoryboardToTimeline }) => {
-      return arrangeStoryboardToTimeline({
-        ...(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}),
-        categoryId: activeCategoryId,
-      }).then((result) => {
-        // 没有可排的时候这一项点不了；点得了却一个都没排上，是那几镜的文件读不出来。
-        if (result.outcome.status === 'nothing_to_adopt') {
-          presentFeedback(t('timelineEditor.adoption.failedRecovered'))
-          return
-        }
-        reportAdoptionOutcome(result.outcome, {
-          level: 'inline', present: setFeedback,
-          successMessage: result.sent.length > 0 ? arrangedMessage(result.sent.length) : undefined,
-        })
-      })
-    }).catch((error: unknown) => presentFeedback(assetPlacementFailureText(error)))
-  }, [presentFeedback, t])
+    void arrangeShots({
+      ...(activeStoryboardId ? { storyboardDesignId: activeStoryboardId } : {}),
+      categoryId: activeCategoryId,
+    }, { receipt: setFeedback, refuse: presentFeedback })
+  }, [presentFeedback])
 
   /** 配乐和别的素材都从最左边那一列的「素材」里点进来；在生成页点，就先去剪辑页。 */
   const openAssets = React.useCallback((kinds: readonly AssetKind[] = ASSET_KIND_FILTER_VALUES) => {
@@ -290,7 +278,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
       // 与上面的 dispatchTimelineShortcut 同款去重：预览/生成两个 TimelinePanel 因 keep-alive 同时挂载、各注册一个 window keydown。
       // 面只负责打开：帮助框是模态，开着时这里收不到键，再按 `?` 和 Esc 的关闭都归帮助框自己。
       // Escape 幂等（各关各的菜单，执行两次无副作用），不参与去重，否则第二面板的菜单就关不掉了。
-      if (isTimelineShortcutsHelpKey(event)) {
+      if (isTimelineShortcutsHelpKey(event) && !isShortcutTextTarget(event.target)) {
         if (event.defaultPrevented) return
         event.preventDefault()
         setShortcutsOpen(true)

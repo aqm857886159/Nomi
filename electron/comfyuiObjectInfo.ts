@@ -177,8 +177,9 @@ export function parseObjectInfoIndex(json: unknown): ComfyObjectInfoIndex {
   return { classNames, executionByClass, enumsByClass, unknownComboShapes };
 }
 
-function normalizeBase(baseUrl: string): string {
-  return normalizeComfyuiBaseUrl(baseUrl);
+function objectInfoUrl(baseUrl: string, classType?: string): string {
+  const endpoint = comfyuiEndpoint(baseUrl, "objectInfo", classType);
+  return URL.parse(endpoint)?.href ?? endpoint;
 }
 
 async function fetchJson(url: string, timeoutMs: number): Promise<unknown | null> {
@@ -203,13 +204,16 @@ function cached(url: string): ComfyObjectInfoIndex | null {
 }
 
 export function comfyWorkflowBilling(baseUrl: string, graph: unknown,
-  index = cached(comfyuiEndpoint(baseUrl, "objectInfo"))): "local" | "partner" | "unknown" {
-  if (!index || !isRec(graph)) return "unknown";
+  index = cached(objectInfoUrl(baseUrl))): "local" | "partner" | "unknown" {
+  if (!isRec(graph)) return "unknown";
+  const remembered = cache.get(objectInfoUrl(baseUrl))?.value.executionByClass;
   const locations = Object.values(graph).map(node =>
-    isRec(node) && typeof node.class_type === "string" ? index.executionByClass.get(node.class_type) : undefined);
+    isRec(node) && typeof node.class_type === "string"
+      ? (remembered?.get(node.class_type) === "partner" ? "partner" : index?.executionByClass.get(node.class_type))
+      : undefined);
   if (locations.includes("partner")) return "partner";
-  const host = URL.canParse(baseUrl) ? new URL(baseUrl).hostname : "";
-  if (["127.0.0.1", "[::1]", "localhost"].includes(host)
+  const host = URL.parse(normalizeComfyuiBaseUrl(baseUrl))?.hostname;
+  if (host && ["127.0.0.1", "[::1]", "localhost"].includes(host)
     && locations.length && locations.every(location => location === "local")) return "local";
   return "unknown";
 }
@@ -226,25 +230,32 @@ export function _resetComfyObjectInfoCacheForTest(): void {
  * 缓存不受影响（那边 60s 内多次提交共享一份没问题）。
  */
 export function bustComfyObjectInfoCache(baseUrl: string): void {
-  const prefix = normalizeBase(baseUrl);
-  for (const key of [...cache.keys()]) {
-    if (key.startsWith(prefix)) cache.delete(key);
+  for (const url of [objectInfoUrl(baseUrl), objectInfoUrl(baseUrl, "CheckpointLoaderSimple")]) {
+    const hit = cache.get(url);
+    if (hit) hit.at = Number.NEGATIVE_INFINITY;
   }
 }
 
 /** 全量能力索引（导入对账用）。null = 服务器不可达/异常（调用方跳过核对，别当「没装任何节点」）。 */
-export async function fetchComfyuiObjectInfoIndex(baseUrl: string): Promise<ComfyObjectInfoIndex | null> {
-  const url = comfyuiEndpoint(baseUrl, "objectInfo");
+export async function fetchComfyuiObjectInfoIndex(baseUrl: string, timeoutMs = 15_000): Promise<ComfyObjectInfoIndex | null> {
+  const url = objectInfoUrl(baseUrl);
   const hit = cached(url);
   if (hit) return hit;
   const pending = inFlight.get(url);
   if (pending) return pending;
   const request = (async (): Promise<ComfyObjectInfoIndex | null> => {
-    const json = await fetchJson(url, 15_000); // 全量含全部自定义节点，可到几 MB —— 给足时间
+    const json = await fetchJson(url, timeoutMs);
     if (json === null) return null;
     const index = parseObjectInfoIndex(json);
     // 空 classNames = 形状不认识（真 ComfyUI 至少有内置节点），按不可核对处理，别误报「全缺」。
     if (index.classNames.size === 0) return null;
+    // Keep positive billing evidence for this connection when a refreshed index omits it.
+    for (const [classType, location] of cache.get(url)?.value.executionByClass ?? []) {
+      const definition = isRec(json) ? json[classType] : undefined;
+      if (location === "partner" && (!isRec(definition) || definition.api_node !== false)) {
+        index.executionByClass.set(classType, "partner");
+      }
+    }
     cache.set(url, { at: Date.now(), value: index });
     return index;
   })();
@@ -265,7 +276,7 @@ function checkpointNames(index: ComfyObjectInfoIndex | null): string[] | null {
 
 /** 本机已装 checkpoint 文件名（内置文生图 ckpt_name 留空时 derive 用）。null = 不可达。 */
 export async function fetchComfyuiCheckpoints(baseUrl: string): Promise<string[] | null> {
-  const url = comfyuiEndpoint(baseUrl, "objectInfo", "CheckpointLoaderSimple");
+  const url = objectInfoUrl(baseUrl, "CheckpointLoaderSimple");
   const hit = cached(url);
   if (hit) return checkpointNames(hit);
   const pending = inFlight.get(url);

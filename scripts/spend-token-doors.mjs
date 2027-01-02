@@ -17,7 +17,7 @@ export const MINT_SYMBOLS = ['mintSpendGrant', 'confirmSpendAndMintGrant']
 export const SPEND_TOKEN_DOOR_ROLES = ['run-approved', 'free-local', 'test-utility', 'known-gap']
 
 const TRY_MODEL = 'write|electron/capabilityCore/modelOnboarding/tryModel.ts|runTask'
-const CERTIFICATION = 'write|electron/integrationCertification/integrationSession.ts|runTask'
+const CERTIFICATION = 'write|electron/integrationCertification/integrationSessionRuntimeInstall.ts|runTask'
 const BROWSER_EXTRACTION = 'write|electron/browser/prompt/browserPromptExtractionRun.ts|runTask'
 
 /**
@@ -31,7 +31,7 @@ export const SPEND_TOKEN_DOORS = [
   { door: TRY_MODEL, role: 'run-approved', test: 'electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts',
     why: '本次尝试的 Run 批准后发一次。全自动只可代答非显式新单且上单结果确定的试跑。' },
   { door: CERTIFICATION, role: 'run-approved', test: 'electron/integrationCertification/runtimeComfyReconcile.test.ts',
-    why: '认证沿用 ComfyUI 预留的 Run 号和价目主人的 local 判定，不按主机地址另问。' },
+    why: '认证沿用 ComfyUI 预留的 Run 和价目主人判定。只把本次批准的请求交给执行器。' },
   { door: 'write|electron/video/deconstructSpend.ts|runTask', role: 'run-approved', test: 'electron/video/deconstructSpend.test.ts',
     why: '视频拆解逐镜读图：一镜一个 Run，整批只问一次，每单只认报过价的那一份。' },
   { door: 'write|electron/video/understanding.ts|runTask', role: 'run-approved', test: 'electron/video/deconstructSpend.test.ts',
@@ -46,15 +46,14 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'read|electron/capabilityCore/modelOnboarding/dispatch.ts|runTask', role: 'run-approved', why: '模型接入工具分派到试跑。' },
   { door: 'read|electron/capabilityCore/rpcServer.ts|runTask', role: 'run-approved', why: 'RPC 服务装配时递 runTask。' },
   { door: 'write|electron/main.ts|runTask', role: 'run-approved', why: '启动能力核时传递试跑 Run 的准入和幂等键。' },
-  { door: 'read|electron/integrationCertification/integrationSession.ts|runTask', role: 'run-approved', why: '认证服务从注入里取出 runTask。' },
-  { door: 'write|electron/integrationCertification/integrationSessionRuntimeInstall.ts|runTask', role: 'run-approved',
-    why: '把批准准入与幂等键一起传给认证运行时。' },
+  { door: 'read|electron/integrationCertification/integrationSessionRuntimeInstall.ts|runTask', role: 'run-approved',
+    why: '运行时装配提供执行器，认证回调在 Run 的批准与原单账本核对后调用。' },
 
   // ── 画布单镜 / 本地 ComfyUI 不花钱 ──
   { door: 'write|electron/capabilityCore/canvasTransportProvider.ts|runTask', role: 'run-approved',
     why: '画布单镜 Run 的传输：批准住在单镜 Run 的门上（主进程手势收据），准入里带着批的那份请求的指纹。' },
-  { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'free-local',
-    why: 'ComfyUI 候选试跑沿用 local 报价；接入工作流的认证会话从主进程直接调它，不经 nomi:tasks:run。' },
+  { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'run-approved',
+    why: 'ComfyUI 候选试跑经接入认证注入的 Run 提交口发送，收费或结果不明时由同一个 Run 询价批准。' },
 
   // ── 渲染层经 nomi:tasks:run 的门：主进程只给 LOCAL_ONLY_ADMISSION，价目主人说本机跑的才放行，付费种类一律拒 ──
   { door: 'write|electron/tasks/taskIpcHandlers.ts|runTask', role: 'free-local',

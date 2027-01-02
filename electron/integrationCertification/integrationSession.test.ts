@@ -258,6 +258,7 @@ describe("IntegrationSessionService", () => {
     expect(certifyComfy).toHaveBeenCalledWith(
       expect.objectContaining({ config: expect.objectContaining({ workflow: '{"nodes":{}}' }) }),
       "comfy-key",
+      { signal: expect.any(AbortSignal), previousOutcomeUnknown: false },
     );
   });
 

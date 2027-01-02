@@ -1,0 +1,325 @@
+{
+  "slug": "seedance-2-0",
+  "guide": {
+    "hero": {
+      "id": "x-2020717903134204344-5",
+      "label": {
+        "zh-CN": "高架桥上的橘猫",
+        "en": "A cat above the city"
+      },
+      "note": {
+        "zh-CN": "从公交车旁到高架桥上，留意猫和车的大小关系。",
+        "en": "Watch the cat go from towering over a bus to curling up on an overpass."
+      }
+    },
+    "prompts": [
+      {
+        "id": "x-2020267913316561195-0",
+        "title": {
+          "zh-CN": "用两张图拍香水",
+          "en": "Give two images different roles"
+        },
+        "context": {
+          "zh-CN": "作者原词节选。第一张是分镜脚本，第二张是香水照，原帖还有关于光线和节奏的要求。",
+          "en": "Excerpt in the author’s Chinese. Image 1 is the storyboard, image 2 the bottle. The post also covers lighting and timing."
+        },
+        "text": "根据@图片1的脚本生成@图片2香水产品的广告内容，旁白的声音参考自然的女声用英文读"
+      },
+      {
+        "id": "x-2021260675960504802-3",
+        "title": {
+          "zh-CN": "一句话做品牌概念片",
+          "en": "Start from a single sentence"
+        },
+        "context": {
+          "zh-CN": "作者只给了品牌名和任务。看片时留意，换了几把椅子，房间的光线还连不连得上。",
+          "en": "The original Chinese asks for a film about MUJI. Watch the light in the room as one chair replaces another."
+        },
+        "text": "帮我生成一个讲述无印良品这个品牌的宣传片"
+      }
+    ],
+    "cases": [
+      {
+        "id": "x-2028463622486389167-6",
+        "label": {
+          "zh-CN": "产品广告",
+          "en": "Product ad"
+        },
+        "note": {
+          "zh-CN": "Rion Wu 从一张旧菜板的照片开始。先拍切番茄，再拍手握木柄端起菜板。两个动作就把耐用和握感讲清了。",
+          "en": "Rion Wu started with a photo of a worn cutting board. A tomato is sliced, then a hand lifts the board by its handle. The two shots show how it stands up to a knife and how it feels to hold."
+        }
+      },
+      {
+        "id": "x-2027217275116486982-5",
+        "label": {
+          "zh-CN": "品牌片",
+          "en": "Brand film"
+        },
+        "note": {
+          "zh-CN": "沐阳只用了文字。镜头从车轮切到落日，最后拉高，看见车停在家门口。这是作者自制的概念片。",
+          "en": "A text-only concept by 沐阳. The shot cuts from a wheel to the sunset, then pulls up to show the car parked outside the family home."
+        }
+      },
+      {
+        "id": "x-2081342566524486102-6",
+        "label": {
+          "zh-CN": "生活短片",
+          "en": "Short film"
+        },
+        "note": {
+          "zh-CN": "她在咖啡店找不到钱包，镜头也跟着晃了起来。听她松了口气，再看她走上街头。",
+          "en": "She can’t find her wallet at the café. The camera shakes as she searches, then steadies when she walks outside with her coffee."
+        }
+      },
+      {
+        "id": "x-2020794007291404726-6",
+        "label": {
+          "zh-CN": "动作特效",
+          "en": "Action & VFX"
+        },
+        "note": {
+          "zh-CN": "车冲上沙丘时，摄影机从侧面跟住它。看车轮离地后，沙尘怎样追上来。",
+          "en": "The camera tracks a car up a dune. Watch the sand catch up with the wheels as they leave the ground."
+        }
+      },
+      {
+        "id": "x-2081981900122427834-0",
+        "label": {
+          "zh-CN": "竖屏社媒广告",
+          "en": "Vertical social ad"
+        },
+        "note": {
+          "zh-CN": "从煎牛排切到卷起意面、挤上奶油，再拍朋友碰杯。竖屏里，食物和手都靠近画面中间。",
+          "en": "A steak sizzles. Pasta twirls on a fork and cream tops a dessert before friends raise a toast. The food and hands stay near the center of the vertical frame."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "shot": "step-connect",
+        "title": {
+          "zh-CN": "选一家支持这个模型的服务商",
+          "en": "Choose a provider for this model"
+        },
+        "text": {
+          "zh-CN": "已经接入了 Seedance 2.0？直接去画布选模型。第一次使用，在设置里选择支持它的服务商，按提示连接自己的账号。图中以 APIMart 为例。",
+          "en": "Already connected to Seedance 2.0? Select it on the canvas. Otherwise, choose a provider that offers it in Settings and follow the connection steps. This example shows APIMart."
+        },
+        "alt": {
+          "zh-CN": "接入示例，APIMart 页面下方有密钥输入框和粘贴按钮",
+          "en": "Example connection screen showing the key field and paste button for APIMart"
+        }
+      },
+      {
+        "shot": "canvas-refs",
+        "title": {
+          "zh-CN": "在画布上放参考图",
+          "en": "Add reference images"
+        },
+        "text": {
+          "zh-CN": "在画布中选视频生成和 Seedance 2.0。像图里的护手霜广告，首尾帧可以分别指定动作开始和结束的画面。",
+          "en": "Select Seedance 2.0 for video on the canvas. In this hand cream ad, two frames show where the motion starts and ends."
+        },
+        "alt": {
+          "zh-CN": "画布上的护手霜分镜和下方的首尾帧参考图",
+          "en": "Hand cream shots on the canvas with start and end images attached"
+        }
+      },
+      {
+        "shot": "send-price",
+        "title": {
+          "zh-CN": "核对版本和报价",
+          "en": "Check the version and cost"
+        },
+        "text": {
+          "zh-CN": "粘贴提示词，在左下角选版本和时长。右下角如有预估费用，确认后再生成。如果没有报价，先查服务商的计费规则。",
+          "en": "Paste your prompt. Set the version and duration at bottom left. Check the estimate beside the arrow or see your provider’s rates before you generate."
+        },
+        "alt": {
+          "zh-CN": "视频面板左下角的 Seedance 2.0 和发送箭头旁的预计费用",
+          "en": "Seedance 2.0 selector at bottom left and the estimate beside the send arrow"
+        }
+      }
+    ],
+    "versionTip": {
+      "zh-CN": "想出 4K？先看选的是哪一版。",
+      "en": "Need 4K? Check the version first."
+    },
+    "versionDetail": {
+      "zh-CN": "以下面的报价为例，Fast 和 Mini 最高到 720p。要交 1080p 或 4K 成片，在视频面板切到标准版，再核对费用。不同服务商提供的版本和画质可能不同。",
+      "en": "In this example, Fast and Mini go up to 720p. For 1080p or 4K, switch to Standard and check the new price. Versions and resolutions vary by provider."
+    },
+    "compare": [
+      {
+        "slug": "seedance-2-0",
+        "row": "seedance-2-0-fast-720p",
+        "version": {
+          "zh-CN": "Fast",
+          "en": "Fast"
+        },
+        "when": {
+          "zh-CN": "先试镜头节奏，再做精细调整",
+          "en": "Test the timing of a shot before refining it"
+        }
+      },
+      {
+        "slug": "seedance-2-0",
+        "row": "seedance-2-0-mini-720p",
+        "version": {
+          "zh-CN": "Mini",
+          "en": "Mini"
+        },
+        "when": {
+          "zh-CN": "预算有限，先试几种小动作",
+          "en": "Try several small movements on a tight budget"
+        }
+      },
+      {
+        "slug": "seedance-2-0",
+        "row": "seedance-2-0-720p",
+        "when": {
+          "zh-CN": "要交付 1080p 或 4K 的成片",
+          "en": "Finish a shot in 1080p or 4K"
+        },
+        "version": {
+          "zh-CN": "标准版",
+          "en": "Standard"
+        }
+      },
+      {
+        "slug": "kling-3-0",
+        "row": "kling-3-720p-audio",
+        "when": {
+          "zh-CN": "重点是控制动作的首尾画面",
+          "en": "Guide a movement with start and end frames"
+        }
+      },
+      {
+        "slug": "seedance-2-5",
+        "row": "seedance-2-5-720p",
+        "when": {
+          "zh-CN": "要一镜连续拍完更长的动作",
+          "en": "Keep a longer action in one continuous shot"
+        }
+      }
+    ],
+    "features": [
+      {
+        "id": "x-2024864600680776001-8",
+        "listen": true,
+        "label": {
+          "zh-CN": "听对白，看看口型对不对",
+          "en": "Listen and check the lip sync"
+        },
+        "note": {
+          "zh-CN": "— 你要我怎么样？道歉吗？好，对不起。\n— 大卫，我不想再听你道歉了。我要的是你。",
+          "en": "— What do you want from me? An apology? Fine. I’m sorry.\n— I don’t want apologies anymore, David. I want you."
+        },
+        "detail": {
+          "zh-CN": "给角色写好台词，画面、对白、环境声和背景音乐可以一起生成。多人对话要逐句检查口型，声音偶尔也会失真。",
+          "en": "Write a line for each character. Seedance can generate dialogue, ambient sound and background music with the video. Check lip sync for each speaker and listen for any distortion."
+        }
+      },
+      {
+        "id": "x-2040030453298811099-4",
+        "label": {
+          "zh-CN": "用两张图指定人物和场景",
+          "en": "Give each reference image a job"
+        },
+        "note": {
+          "zh-CN": "第一张图给出穿红衣的骑手，第二张图给出临海山路。镜头翻转、再落到骑手身后时，看看红衣和路面的细节。",
+          "en": "The first image supplies the rider in red. The second sets the ride on a coastal road. Follow the red coat and the road as the camera rolls and settles behind the rider."
+        }
+      },
+      {
+        "id": "x-2028304779026505763-19",
+        "label": {
+          "zh-CN": "用几个镜头讲完一件事",
+          "en": "Tell a story across several shots"
+        },
+        "note": {
+          "zh-CN": "一次生成就能切换景别。先拍两个剪纸娃娃挂鞭炮，切到火花特写，再拉远看他们在院里拍手。",
+          "en": "One generation can include several shots. Two paper figures hang firecrackers. Cut to the sparks, then pull back to the pair clapping in the courtyard."
+        }
+      },
+      {
+        "id": "x-2042033033390547196-0",
+        "label": {
+          "zh-CN": "跟着白鹤飞过屋脊",
+          "en": "Fly over the rooftops"
+        },
+        "note": {
+          "zh-CN": "从白鹤背后俯冲，掠过屋脊，再钻入云雾。试着把路线一段段写出来，听贴近屋顶时的风声。",
+          "en": "Dive behind a white crane, skim the rooftops and disappear into cloud. Describe the route one move at a time. Listen for the rush of wind over the tiles."
+        }
+      },
+      {
+        "id": "x-2066653055517610331-6",
+        "label": {
+          "zh-CN": "把高速动作连起来",
+          "en": "Follow fast action through a wave"
+        },
+        "note": {
+          "zh-CN": "字节跳动称，2.0 比 1.5 更擅长处理复杂运动。看冲浪者俯身钻进浪管，再穿过水雾。她转向时，水花也跟着变。",
+          "en": "ByteDance reports better handling of complex motion than in 1.5. Watch the surfer crouch inside the barrel and the spray change direction as she turns."
+        }
+      }
+    ],
+    "reviews": [
+      {
+        "name": "小堤一明",
+        "url": "https://note.com/pon_kozutsumi/n/n97a02c8ad035",
+        "vendor": false,
+        "worked": {
+          "zh-CN": "饮料广告里的跑步和运球有动感。",
+          "en": "The running and basketball shots felt lively in a drink ad."
+        },
+        "watch": {
+          "zh-CN": "喝水时人变了，结尾像定格。作者只重做收尾，用同一张瓶照固定首尾帧，让水珠动。",
+          "en": "The face changed and the final product shot froze. He reused one bottle photo at both ends and animated the droplets."
+        }
+      },
+      {
+        "name": "r/aivideos",
+        "url": "https://www.reddit.com/r/aivideos/comments/1smtzb9/",
+        "vendor": false,
+        "worked": {
+          "zh-CN": "每一镜都用同一张光线清楚的正脸照，人物更容易认。",
+          "en": "Reusing a well-lit front view helped keep the same character recognizable."
+        },
+        "watch": {
+          "zh-CN": "跨镜后发型、脸型和衣料会变。剪在一起前，先比对特写。",
+          "en": "Hair, face shape and fabric still drifted. Compare the close-ups before cutting shots together."
+        }
+      },
+      {
+        "name": "Emily Peng · Kapwing",
+        "url": "https://www.kapwing.com/resources/is-seedance-2-5-actually-better-than-2-0-heres-what-i-found/",
+        "vendor": true,
+        "worked": {
+          "zh-CN": "对比 2.5，作者更喜欢 2.0 拍出的追气球画面。",
+          "en": "In a balloon chase, Peng preferred the look of 2.0 over 2.5."
+        },
+        "watch": {
+          "zh-CN": "开汽水罐时，拉环不清楚，气泡声晚了。把手指碰到拉环的画面和声音对一遍。",
+          "en": "The soda tab was hard to see and the fizz came late. Check the sound against the moment the tab lifts."
+        }
+      },
+      {
+        "name": "Rohit Rao · Segmind",
+        "url": "https://blog.segmind.com/seedance-2-0-generated-video-examples-from-real-prompt-tests/",
+        "vendor": true,
+        "worked": {
+          "zh-CN": "摄影机绕着手表走，金属反光也跟着变化。",
+          "en": "Metal reflections shifted as the camera moved around a watch."
+        },
+        "watch": {
+          "zh-CN": "短片里同时要求三次切镜和细致音效时，请求失败了。原因未确认，可以先拆成单镜。",
+          "en": "A short three-shot request with detailed sound failed on Segmind. The cause is unclear. Try one shot at a time."
+        }
+      }
+    ],
+    "exerciseFilm": "film-seedance-2-0-mini-foam"
+  }
+}

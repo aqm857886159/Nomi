@@ -33,7 +33,6 @@ import { ComfyTaskFailedError } from "./comfyuiConnector";
 import type { OperationLedger } from "./operationLedger";
 import type { CertificationModeOperation, CertificationOperationRecord } from "./types";
 import type { WorkflowBinding, WorkflowEnumOption } from "../catalog/comfyuiWorkflowImport";
-export type { ComfyCertificationRuntime } from "./types";
 import {
   proposalCandidates,
   proposalRejected,

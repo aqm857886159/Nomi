@@ -43,6 +43,7 @@ function recoveryState(reason: ComfyRecoveryReason): RecoveryState {
     case 'comfy_retry_group_pending': return { notice: 'integrationComfyRetryGroupPending', completedNotice: 'integrationComfyCompletedGroupPending', action: 'retrieve', view: true }
     case 'comfy_recovery_receipt_changed': return { notice: 'integrationComfyReceiptChanged', action: 'view' }
     case 'comfy_previous_import_failed': return { notice: 'integrationComfyImportFailed', action: 'save' }
+    case 'comfy_previous_result_unavailable': return { notice: 'integrationComfyCompletedMissing', action: 'save', view: true }
     case 'comfy_previous_finished': return { notice: 'integrationComfyPreviousFinished', action: 'start', view: true }
     case 'certification_abandoned_locally': return { notice: 'integrationComfyStoppedWaiting', action: 'view' }
     case 'certification_cancelled': return { notice: 'integrationComfyStopped', action: 'view' }

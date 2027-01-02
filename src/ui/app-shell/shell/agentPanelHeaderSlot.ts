@@ -5,6 +5,7 @@
 // 外壳给了这个插口，头部就用外壳的形态切换代替那颗「收起」；没给（设计实验室、单测）照旧。
 // 面板窄（浮窗被拖小）时，历史和形态切换一起收进头部一颗「⋯」，菜单项由 menuItems 给。
 import React from 'react'
+import { FORM_CONTROL_SELECTOR } from '../../../design/textEntry'
 
 /** disabled + disabledReason：此刻点不了、为什么（例如窄窗档里的「停靠」）。 */
 type AgentPanelHeaderSlotMenuItem = { id: string; label: string; onSelect: () => void; disabled?: boolean; disabledReason?: string }
@@ -64,7 +65,7 @@ export function resetDockDragHintFallbackForTest(): void {
 }
 
 const HEADER_DRAG_THRESHOLD_PX = 4
-const HEADER_NON_DRAG_SELECTOR = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="menu"], [role="menuitem"], [role="group"], [role="radiogroup"]'
+const HEADER_NON_DRAG_SELECTOR = `${FORM_CONTROL_SELECTOR}, button, a, [role="button"], [role="menu"], [role="menuitem"], [role="group"], [role="radiogroup"]`
 
 type HeaderDrag = {
   startX: number

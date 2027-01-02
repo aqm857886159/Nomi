@@ -2,11 +2,15 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isComfyuiVendor } from "../catalog/types";
+import type { ComfyHistoryEvidence } from "../catalog/comfyuiLocal";
 import { ProductionRunLockBusyError, createProductionRunLock, type ProductionRunLock } from "../productionRun/productionRunLock";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
 import {
   CERTIFICATION_LEDGER_VERSION,
   COMFY_COMPLETED_OUTPUT_TO_SAVE,
+  COMFY_OBSERVED_OUTPUT_TO_RETRIEVE,
+  hasComfyOutputEvidence,
+  isComfyOutputAction,
   CERTIFICATION_SUBMISSION_STATES,
   type CertificationArchiveRef,
   type CertificationModeIndex,
@@ -167,7 +171,7 @@ function validateMode(raw: unknown, allowLegacyOperationKey = false): Certificat
   if (!["supported", "unsupported", "unknown"].includes(mode.providerIdempotency)) throw new CertificationPersistenceError("invalid_state", "Invalid mode idempotency capability");
   if (raw.remoteTaskId !== undefined) mode.remoteTaskId = opaqueRemoteTaskId(raw.remoteTaskId);
   if (raw.settledResult !== undefined) mode.settledResult = validateSettledResult(raw.settledResult);
-  if (raw.userAction === "reconcile_or_contact_provider" || raw.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE) mode.userAction = raw.userAction;
+  if (raw.userAction === "reconcile_or_contact_provider" || isComfyOutputAction(raw.userAction)) mode.userAction = raw.userAction;
   assertSubmissionSemantics(mode);
   return mode;
 }
@@ -286,7 +290,7 @@ function validateOperation(raw: unknown): CertificationOperationRecord {
   }
   if (raw.remoteTaskId !== undefined) operation.remoteTaskId = opaqueRemoteTaskId(raw.remoteTaskId);
   if (raw.settledResult !== undefined) operation.settledResult = validateSettledResult(raw.settledResult);
-  if (raw.userAction === "reconcile_or_contact_provider" || raw.userAction === "review_newer_certification" || raw.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE) operation.userAction = raw.userAction;
+  if (raw.userAction === "reconcile_or_contact_provider" || raw.userAction === "review_newer_certification" || isComfyOutputAction(raw.userAction)) operation.userAction = raw.userAction;
   for (const key of ["credentialFingerprint", "catalogIdentityFingerprint", "customHeaderIdentityFingerprint"] as const) {
     if (raw[key] !== undefined) operation[key] = digest(raw[key], key);
   }
@@ -306,7 +310,7 @@ function validateOperation(raw: unknown): CertificationOperationRecord {
     const mode = operation.modeOperations[operation.operationKey];
     if (!mode || mode.checkpoint !== operation.checkpoint || mode.submissionState !== operation.submissionState
       || mode.remoteTaskId !== operation.remoteTaskId || mode.settledResult?.ok !== operation.settledResult?.ok
-      || (mode.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE) !== (operation.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE)) {
+      || ((isComfyOutputAction(mode.userAction) || isComfyOutputAction(operation.userAction)) && mode.userAction !== operation.userAction)) {
       throw new CertificationPersistenceError("invalid_state", "Top-level mode projection is contradictory");
     }
   }
@@ -494,7 +498,7 @@ export class OperationLedger {
       const approved = input.acknowledgedComfySubmissions;
       if (approved && !unresolved.length) throw new Error("comfy_retry_offer_changed");
       if (unresolved.length && (!approved || approved.length !== unresolved.length
-        || unresolved.some((item, index) => item.runId !== approved[index].runId || item.revision !== approved[index].revision))) {
+        || unresolved.some((item, index) => hasComfyOutputEvidence(item) || item.runId !== approved[index].runId || item.revision !== approved[index].revision))) {
         throw new UnresolvedCertificationSubmissionError(clone(unresolved));
       }
       const operation = validateOperation({
@@ -592,7 +596,7 @@ export class OperationLedger {
   markUnknown(runId: string, input: { operationKey?: string; expectedRevision: number; userAction: "reconcile_or_contact_provider"; now: string; remoteTaskId?: string }): CertificationOperationRecord {
     return this.update(runId, input.expectedRevision, (current) => this.updateCurrentMode(current, input.operationKey, (mode) => {
       if (!["submitting", "submitted"].includes(mode.submissionState)) throw new Error("Only in-flight work can become unknown");
-      if (mode.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE) return mode;
+      if (isComfyOutputAction(mode.userAction)) return mode;
       return validateMode({
         ...mode,
         submissionState: "unknown",
@@ -604,15 +608,18 @@ export class OperationLedger {
     }));
   }
 
-  markReconciled(runId: string, input: { operationKey?: string; remoteTaskId: string; expectedRevision: number; now: string; completedOutput?: true }): CertificationOperationRecord {
+  markReconciled(runId: string, input: { operationKey?: string; remoteTaskId: string; expectedRevision: number; now: string; comfyEvidence?: ComfyHistoryEvidence }): CertificationOperationRecord {
     return this.update(runId, input.expectedRevision, (current) => this.updateCurrentMode(current, input.operationKey, (mode) => {
       if (!["unknown", "submitted"].includes(mode.submissionState)) throw new Error("Only submitted or unknown work can reconcile");
-      const outputSeen = input.completedOutput || mode.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE;
-      if (outputSeen && (!isComfyuiVendor({ key: current.lineageRootVendorKey }) || mode.remoteTaskId !== input.remoteTaskId)) {
-        throw new Error("Completed output must match its ComfyUI receipt");
+      const userAction = input.comfyEvidence === "completed" || mode.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE
+        ? COMFY_COMPLETED_OUTPUT_TO_SAVE
+        : input.comfyEvidence === "output_seen" || mode.userAction === COMFY_OBSERVED_OUTPUT_TO_RETRIEVE
+          ? COMFY_OBSERVED_OUTPUT_TO_RETRIEVE : undefined;
+      if (userAction && (!isComfyuiVendor({ key: current.lineageRootVendorKey }) || mode.remoteTaskId !== input.remoteTaskId)) {
+        throw new Error("Output evidence must match its ComfyUI receipt");
       }
       return validateMode({ ...mode, submissionState: "submitted", checkpoint: "submitted", remoteTaskId: input.remoteTaskId,
-        userAction: outputSeen ? COMFY_COMPLETED_OUTPUT_TO_SAVE : undefined, updatedAt: input.now });
+        userAction, updatedAt: input.now });
     }));
   }
 

@@ -57,6 +57,7 @@ import { localizeTaskReferences, runCustomCallTask } from "./catalog/customCallD
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
 import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
+import { unaskableAcceptance } from "./tasks/unaskableAcceptance";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
   AiSdkProviderKind,
@@ -389,6 +390,11 @@ async function dispatchTask(
       createOperation = fallbackOp;
       executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
     }
+    const unaskable = unaskableAcceptance({ response: executed.response, mapping, operation: createOperation, request, wantedKind, vendor, model, apiKey });
+    if (unaskable) {
+      traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
+      throw unaskable;
+    }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
       captureCreate: { modeId, ...(idempotencyKey && createOperation.idempotency ? { idempotencyKey } : {}) },
@@ -458,6 +464,11 @@ async function dispatchTask(
   await checkDispatchConnection(catalog, vendor.key);
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;
+  const unaskable = unaskableAcceptance({ response: providerResponse, operation: {} as HttpOperation, request, wantedKind, vendor, model, apiKey });
+  if (unaskable) { // 要赶在记「供应商已收」的回执之前抛，否则提交账会当成交成了
+    traceVendorRequested(projectId, { runId: taskId, nodeId, recipe: fallbackRecipe });
+    throw unaskable;
+  }
   checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });
   const assetUrls = readTaskResponse({ response: providerResponse, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(wantedKind) }).assetUrls; // 无 mapping 兜底提交也走唯一读法
   const upstreamTaskId = remoteTaskId || taskId;

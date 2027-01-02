@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // 层级优先矩阵：模态弹层开 / 关 × 各工作区面 × 六个键（设计卡 docs/plan/2026-10-31-modal-input-priority.md ★9）。
 // 跑的是真实的按键处理函数，只有宿主元素是假的；挡住的格子配了「没挡时真的有效果」的正向格，按键没绑和按键被挡不会长得一样。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -350,7 +351,7 @@ describe('弹层开在手势中途：和宿主隐藏走同一条打断', () => {
 
 describe('浏览器的编辑默认动作（全选、撤销、重做）：没有面接时，也不能落到框后面', () => {
   const dialogButton = { closest: () => null } as unknown as Element
-  const dialogInput = { closest: () => ({}) } as unknown as Element
+  const dialogInput = document.createElement('input')
   /** 灯箱里的按钮：格子里、不是输入框（灯箱打开时焦点在它的关闭钮上）。 */
   let inLightbox: Element
   beforeEach(() => {

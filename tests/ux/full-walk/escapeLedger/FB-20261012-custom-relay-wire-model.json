@@ -14,7 +14,7 @@
     "docs/plan/2026-10-16-custom-relay-wire-model.md",
     "docs/engineering/direction-checks/2026-10-24-custom-relay-wire-model.md",
     "docs/engineering/direction-check-2026-10-16-custom-relay-wire-model.md",
-    "electron/catalog/customRelayWireModel.test.ts",
+    "electron/catalog/customRelayWireModel.structure.test.ts",
     "electron/parity/vendorScopedModelId.matrix.test.ts",
     "docs/evidence/2026-10-24-custom-relay-wire-model/outbound.json",
     "docs/evidence/2026-10-24-custom-relay-wire-model/mcp-agent-list.json",
@@ -23,7 +23,7 @@
   "completionCommits": [],
   "classCheck": {
     "kind": "matrix",
-    "file": "electron/catalog/customRelayWireModel.test.ts"
+    "file": "electron/catalog/customRelayWireModel.structure.test.ts"
   },
   "fixedInPr": 1207
 }

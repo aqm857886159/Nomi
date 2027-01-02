@@ -6,6 +6,7 @@ import type { TimelineTextClip } from '../timeline/timelineTypes'
 import { cn } from '../../utils/cn'
 import type { OverlayTransform, Vec2 } from '../timeline/overlayTransform'
 import OverlaySelectionBox from './OverlaySelectionBox'
+import { textEntryKey } from '../../design/textEntry'
 
 type Size = { width: number; height: number }
 
@@ -114,12 +115,12 @@ function PreviewText({ clip, frame, stage, selected, draft, onDraft, onCommit, o
         onChange={(event) => onDraft(event.target.value)}
         onBlur={() => onCommit(clip.id)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return
-          if (event.key === 'Enter' && !event.shiftKey) {
+          const key = textEntryKey(event)
+          if (key === 'submit' && !event.shiftKey) {
             event.preventDefault()
             event.currentTarget.blur()
           }
-          if (event.key === 'Escape') {
+          if (key === 'cancel') {
             event.preventDefault()
             onCancel()
           }

@@ -3,10 +3,10 @@ import { randomUUID, createHash } from "node:crypto";
 import { BoundedCache } from "../shared/boundedCache";
 import { logError } from "../logging/logger";
 import type { IntegrationSession } from "./integrationSession";
-import { COMFY_COMPLETED_OUTPUT_TO_SAVE, type CertificationOperationRecord } from "./types";
+import { hasComfyOutputEvidence, hasObservedComfyCompletion, type CertificationOperationRecord } from "./types";
 import type { ComfyRecoveryReason } from "../shared/integrationContract";
 import { submissionRevision } from "./operationLedger";
-import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
+import { readComfyCertificationHistory, type ComfyHistoryEvidence } from "../catalog/comfyuiLocal";
 import { hardenedFetch } from "../hardenedFetch";
 import { isJsonRecord } from "../jsonUtils";
 import type { ComfyProductionRunnerDependencies } from "./comfyuiConnector";
@@ -33,7 +33,7 @@ function parseUrl(url: string, code: string): URL {
   }
 }
 
-type ComfyHistoryResult = Awaited<ReturnType<ComfyProductionRunnerDependencies["readHistory"]>> & { notFound?: true; completed?: true };
+type ComfyHistoryResult = Awaited<ReturnType<ComfyProductionRunnerDependencies["readHistory"]>> & { notFound?: true; evidence?: ComfyHistoryEvidence };
 
 export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductionRunnerDependencies, "readView"> & {
   readHistory: (promptId: string) => Promise<ComfyHistoryResult>;
@@ -56,21 +56,16 @@ export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductio
       if (isJsonRecord(raw) && Object.keys(raw).length === 0) return { status: "queued", notFound: true };
       const entry = isJsonRecord(raw) ? raw[promptId] : undefined;
       if (!isJsonRecord(entry)) throw new Error("comfy_history_invalid_response");
-      const normalized = comfyuiHistoryTransform(entry, { baseUrl: target.baseUrl });
-      const record = isJsonRecord(normalized) ? normalized : {};
-      const status = isJsonRecord(entry.status) ? entry.status : {};
-      if (status.status_str === "error" && typeof record.error === "string") return { status: "failed", error: record.error };
+      const { response: record, evidence } = readComfyCertificationHistory(raw, target.baseUrl, promptId);
+      if (record.error) return { status: "failed", error: record.error };
+      if (!evidence) return { status: "queued" };
       const outputs = ([
         ["image_url", "image/*"], ["video_url", "video/*"], ["model_url", "model/gltf-binary"],
       ] as const).flatMap(([key, contentType]) => {
         const url = record[key];
         return typeof url === "string" && url.trim() ? [{ url, contentType }] : [];
       });
-      // A job can complete with no usable artifact. It is still an accepted
-      // result and must not unlock another submission.
-      const completed = record.status === "succeeded";
-      return outputs.length || completed
-        ? { status: "succeeded", outputs, ...(completed && { completed: true }) } : { status: "queued" };
+      return { status: "succeeded", outputs, evidence };
     },
     readView: async (url) => {
       const parsed = parseUrl(url, "comfy_view_url_invalid");
@@ -154,7 +149,7 @@ export class ComfyHistoryRecovery {
   async observePrior(session: IntegrationSession, operations: readonly CertificationOperationRecord[]) {
     let outcome: ComfyHistoryObservation | undefined;
     const priority: ComfyRecoveryReason[] = ["comfy_previous_finished", "comfy_previous_not_found_local", "comfy_previous_unknown", "comfy_previous_partner",
-      "comfy_previous_running", "comfy_previous_import_failed", "comfy_previous_connection_changed", "comfy_certification_recovery_required"];
+      "comfy_previous_running", "comfy_previous_import_failed", "comfy_previous_result_unavailable", "comfy_previous_connection_changed", "comfy_certification_recovery_required"];
     for (const operation of [...operations].reverse()) {
       const observed = await this.observe(session, operation);
       if (observed.recovered) return observed;
@@ -169,7 +164,7 @@ export class ComfyHistoryRecovery {
       return { code: "comfy_certification_recovery_required", canRetry: false };
     }
     const previousComfyBaseUrl = comfyOrigin(previous.config.baseUrl).baseUrl;
-    const completed = operation.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE;
+    const completed = hasObservedComfyCompletion(operation);
     const receipt = { recoveryRunId: operation.runId, previousComfyBaseUrl, ...(completed && { previousResultCompleted: true as const }) };
     if (this.deps.isActive(previous.id) || this.active.has(operation.runId)) {
       return { code: completed ? "comfy_previous_import_failed" : "comfy_previous_running", canRetry: false, ...receipt };
@@ -189,7 +184,8 @@ export class ComfyHistoryRecovery {
       }
     } catch (error) {
       logError("onboarding", "comfy-history-recovery-unavailable", error, { sessionId: previous.id });
-      const previousResultCompleted = this.deps.getOperation(operation.runId)?.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE;
+      const current = this.deps.getOperation(operation.runId);
+      const previousResultCompleted = completed || hasObservedComfyCompletion(current);
       const fact = { ...receipt, ...(previousResultCompleted && { previousResultCompleted: true as const }) };
       if (!previousResultCompleted && error instanceof ComfyHistoryUndeterminedError && error.message === "comfy_previous_running") {
         return { code: "comfy_previous_running", canRetry: false, ...fact };
@@ -198,6 +194,10 @@ export class ComfyHistoryRecovery {
         return { code: "comfy_previous_connection_changed", canRetry: false, ...fact };
       }
       if (error instanceof ComfyPromptNotFoundError) {
+        if (previousResultCompleted) return { code: "comfy_previous_result_unavailable", canRetry: false, ...fact };
+        if (hasComfyOutputEvidence(operation) || hasComfyOutputEvidence(current)) {
+          return { code: "comfy_certification_recovery_required", canRetry: false, ...fact };
+        }
         const billing = await this.deps.billing(session);
         const code = billing === "local" ? "comfy_previous_not_found_local"
           : billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown";
@@ -211,11 +211,15 @@ export class ComfyHistoryRecovery {
   }
   bind(session: IntegrationSession, observed: Omit<ComfyHistoryObservation, "canRetry">) {
     const { code, recoveryRunId, previousComfyBaseUrl, previousResultCompleted } = observed;
+    this.clearRetry(session.id);
     const projection = { blockingReason: { code }, previousComfyBaseUrl, previousResultCompleted };
     const operation = recoveryRunId && this.deps.getOperation(recoveryRunId);
     if (!operation || !operation.remoteTaskId) return projection;
     const comfyRecoveryToken = randomUUID();
     if (observed.retryGroup) {
+      if (previousResultCompleted || !this.retryGroupHasNoOutputEvidence(observed.retryGroup)) {
+        return { ...projection, blockingReason: { code: "comfy_certification_recovery_required" } };
+      }
       this.retryOffers.set(session.id, {
         token: comfyRecoveryToken, revision: session.revision, configDigest: session.configDigest,
         runId: operation.runId, promptId: operation.remoteTaskId, code, operations: observed.retryGroup.map(submissionRevision),
@@ -250,6 +254,7 @@ export class ComfyHistoryRecovery {
 
   /** Read siblings only for the retry gate. A save action still owns just its displayed receipt. */
   private async peerIsMissing(session: IntegrationSession, peer: CertificationOperationRecord): Promise<boolean> {
+    if (hasComfyOutputEvidence(peer)) return false;
     const previous = this.deps.findSession(session.ownerClientId, peer.runId);
     if (!previous || !peer.remoteTaskId || this.deps.isActive(previous.id) || this.active.has(peer.runId)) return false;
     if (comfyOrigin(previous.config.baseUrl).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) return false;
@@ -261,13 +266,21 @@ export class ComfyHistoryRecovery {
     const offer = this.retryOffers.get(session.id);
     if (!offer || offer.token !== token || offer.revision !== session.revision || offer.configDigest !== session.configDigest) return undefined;
     this.retryOffers.delete(session.id);
-    return offer;
+    return this.retryGroupHasNoOutputEvidence(offer.operations) ? offer : undefined;
   }
 
   retryStillMatches(offer: NonNullable<ReturnType<ComfyHistoryRecovery["takeRetry"]>>, observed: ComfyHistoryObservation): boolean {
     return observed.canRetry && observed.code === offer.code && observed.recoveryRunId === offer.runId
+      && !observed.previousResultCompleted && this.retryGroupHasNoOutputEvidence(offer.operations)
       && this.deps.getOperation(offer.runId)?.remoteTaskId === offer.promptId
       && JSON.stringify(offer.operations) === JSON.stringify(observed.retryGroup?.map(submissionRevision));
+  }
+
+  private retryGroupHasNoOutputEvidence(group: readonly Pick<CertificationOperationRecord, "runId">[]): boolean {
+    return group.length > 0 && group.every(({ runId }) => {
+      const current = this.deps.getOperation(runId);
+      return current !== undefined && !hasComfyOutputEvidence(current);
+    });
   }
 
   clearRetry(sessionId: string): void {

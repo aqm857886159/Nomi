@@ -1,10 +1,18 @@
 import type { CertificationSubmissionState } from "../shared/contracts/providerAdapterContract";
 export { CERTIFICATION_SUBMISSION_STATES, type CertificationSubmissionState } from "../shared/contracts/providerAdapterContract";
 import type { ProfileKind } from "../catalog/types";
+import type { ComfyHistoryEvidence } from "../catalog/comfyuiLocal";
 import type { FetchTaskResultFn, RunTaskFn } from "../capabilityCore/core";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
 import type { AdapterVerificationResult } from "../providerAdapter/verifier";
 export const COMFY_COMPLETED_OUTPUT_TO_SAVE = "save_completed_output";
+export const COMFY_OBSERVED_OUTPUT_TO_RETRIEVE = "retrieve_observed_output";
+
+type ComfyOutputAction = typeof COMFY_COMPLETED_OUTPUT_TO_SAVE | typeof COMFY_OBSERVED_OUTPUT_TO_RETRIEVE;
+
+export function isComfyOutputAction(action: unknown): action is ComfyOutputAction {
+  return action === COMFY_COMPLETED_OUTPUT_TO_SAVE || action === COMFY_OBSERVED_OUTPUT_TO_RETRIEVE;
+}
 
 export const CERTIFICATION_LEDGER_VERSION = 3 as const;
 export const PROMOTION_JOURNAL_VERSION = 2 as const;
@@ -62,7 +70,7 @@ export type CertificationModeOperation = {
   remoteTaskId?: string;
   artifactEvidence: CertificationMediaEvidence[];
   settledResult?: CertificationSettledResult;
-  userAction?: "reconcile_or_contact_provider" | typeof COMFY_COMPLETED_OUTPUT_TO_SAVE;
+  userAction?: "reconcile_or_contact_provider" | ComfyOutputAction;
   createdAt: string;
   updatedAt: string;
 };
@@ -105,10 +113,20 @@ export type CertificationOperationRecord = {
     createdAt: string;
     updatedAt: string;
   };
-  userAction?: "reconcile_or_contact_provider" | "review_newer_certification" | typeof COMFY_COMPLETED_OUTPUT_TO_SAVE;
+  userAction?: "reconcile_or_contact_provider" | "review_newer_certification" | ComfyOutputAction;
   createdAt: string;
   updatedAt: string;
 };
+
+/** A lost history entry cannot undo the durable observation of a completed task. */
+export function hasObservedComfyCompletion(record: CertificationOperationRecord | undefined): boolean {
+  return record?.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE || record?.settledResult?.ok === true;
+}
+
+/** Either observation binds recovery to the original prompt. Only completion changes the notice. */
+export function hasComfyOutputEvidence(record: CertificationOperationRecord | undefined): boolean {
+  return isComfyOutputAction(record?.userAction) || record?.settledResult?.ok === true;
+}
 
 export type CertificationOperationTombstone = {
   version: 1;
@@ -186,5 +204,5 @@ export type PromotionJournalState = {
 export type ComfyCertificationRuntime = {
   /** Canonical native ComfyUI candidate runner. Supplied by both GUI and stdio. */
   runTask: RunTaskFn;
-  fetchTaskResult: FetchTaskResultFn;
+  fetchTaskResult: (payload: Parameters<FetchTaskResultFn>[0], onComfyHistoryEvidence?: (promptId: string, evidence: ComfyHistoryEvidence) => void) => ReturnType<FetchTaskResultFn>;
 };

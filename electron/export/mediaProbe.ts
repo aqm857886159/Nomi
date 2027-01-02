@@ -410,6 +410,7 @@ type FfprobeStream = Record<string, unknown> & {
   duration?: unknown;
   tags?: unknown;
   disposition?: unknown;
+  side_data_list?: unknown;
 };
 
 type FfprobeOutput = {
@@ -489,6 +490,16 @@ function isAttachedPicture(stream: FfprobeStream): boolean {
   return isRecord(stream.disposition) && (stream.disposition.attached_pic === 1 || stream.disposition.attached_pic === true);
 }
 
+/**
+ * 播放器要不要把画面转四分之一圈。手机竖拍存的是横着的像素加一个旋转标记（新文件在 side_data_list，老文件在 tags.rotate）。
+ */
+function isQuarterTurned(stream: FfprobeStream | undefined): boolean {
+  const sideData = Array.isArray(stream?.side_data_list) ? stream.side_data_list.filter(isRecord) : [];
+  const tagged = isRecord(stream?.tags) ? stream.tags.rotate : undefined;
+  const degrees = Number(sideData.find((entry) => entry.rotation !== undefined)?.rotation ?? tagged ?? 0);
+  return Math.abs(degrees % 180) === 90;
+}
+
 export function parseFfprobeJson(json: string): MediaProbeMetadata {
   let parsed: FfprobeOutput;
   try {
@@ -513,8 +524,10 @@ export function parseFfprobeJson(json: string): MediaProbeMetadata {
   }
 
   const durationSeconds = parseDuration(parsed.format, videoStream, audioStream);
-  const width = finitePositiveInteger(videoStream?.width);
-  const height = finitePositiveInteger(videoStream?.height);
+  // 对外只报看到的宽高（认过旋转标记）：解码端默认也照它转正，两边对得上。别处不要自己去量。
+  const turned = isQuarterTurned(videoStream);
+  const width = finitePositiveInteger(turned ? videoStream?.height : videoStream?.width);
+  const height = finitePositiveInteger(turned ? videoStream?.width : videoStream?.height);
   const fps = parseRational(videoStream?.avg_frame_rate) ?? parseRational(videoStream?.r_frame_rate);
   const videoCodec = stringValue(videoStream?.codec_name);
   const pixelFormat = stringValue(videoStream?.pix_fmt);

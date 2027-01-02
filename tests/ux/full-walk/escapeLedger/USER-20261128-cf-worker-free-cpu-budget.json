@@ -12,12 +12,12 @@
   "manualReview": "reviewed",
   "classCheck": {
     "kind": "matrix",
-    "file": "scripts/marketing/serving-contract.test.mjs"
+    "file": "scripts/marketing/serving-contract.structure.test.mjs"
   },
   "evidence": [
     "docs/plan/2026-11-28-cloudflare-worker-free-cpu-budget.md",
     "electron/catalog/siteWorkerByteRange.test.ts",
-    "scripts/marketing/serving-contract.test.mjs",
+    "scripts/marketing/serving-contract.structure.test.mjs",
     "tests/asset-relay/worker.node-test.mjs",
     "infra/feedback-worker/test/worker.node-test.mjs"
   ],
