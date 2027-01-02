@@ -3,7 +3,7 @@
 //   pnpm run semgrep           全仓扫描 src / electron / scripts，按规则数数（--list 同时列出文件:行）
 //   pnpm run semgrep -- --test 跑 .semgrep/ 全部规则的 ruleid / ok 单测
 //   pnpm run check:semgrep     先跑规则自测，再用 --baseline-commit <合并基点> 只拦本次新增的命中
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,15 +12,35 @@ import { baseRevision } from './lib/baseRevision.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const PINNED_SEMGREP_VERSION = '1.190.0'
-export const LOCAL_SEMGREP_PATH = '/Users/aoqimin/Nomi-coord/ext/semgrep/.venv/bin/semgrep'
 export const SCAN_TARGETS = Object.freeze(['src', 'electron', 'scripts'])
+export const LOCAL_MISSING_NOTICE = '这台没装，没查，云端会查'
+
+const CODE_FILE_RE = /\.(?:tsx?|jsx?|[cm][jt]s)$/
+const IGNORED_PATH_RE = /(?:^|\/)(?:__tests__|testkit|devlab|siteDemo|i18n)\/|\.(?:test|spec|node-test|testkit)\.|TestUtils/
+
+export function isCiEnv(env = process.env) {
+  const value = String(env.CI ?? '').trim().toLowerCase()
+  return Boolean(value) && value !== '0' && value !== 'false'
+}
 
 export function installHint() {
   return [
-    `找不到 semgrep（需要开源版 ${PINNED_SEMGREP_VERSION}，不悄悄跳过）。`,
-    `本机安装：python3 -m venv /Users/aoqimin/Nomi-coord/ext/semgrep/.venv && /Users/aoqimin/Nomi-coord/ext/semgrep/.venv/bin/pip install semgrep==${PINNED_SEMGREP_VERSION}`,
-    `或装到 PATH：pip install semgrep==${PINNED_SEMGREP_VERSION}（或用 NOMI_SEMGREP_BIN 指向可执行文件）`,
+    `找不到 semgrep（需要开源版 ${PINNED_SEMGREP_VERSION}）。`,
+    `安装方式：pip install semgrep==${PINNED_SEMGREP_VERSION}（或用虚拟环境装好后把 bin 加入 PATH，或设 NOMI_SEMGREP_BIN 指向 semgrep 可执行文件）`,
   ].join('\n')
+}
+
+export function handleMissingSemgrep({
+  env = process.env,
+  log = (msg) => console.log(msg),
+  error = (msg) => console.error(msg),
+} = {}) {
+  if (isCiEnv(env)) {
+    error(installHint())
+    return 1
+  }
+  log(LOCAL_MISSING_NOTICE)
+  return 0
 }
 
 function isExecutableFile(candidate) {
@@ -37,14 +57,12 @@ function isExecutableFile(candidate) {
 
 export function resolveSemgrepBin({
   env = process.env,
-  localPath = LOCAL_SEMGREP_PATH,
   exists = isExecutableFile,
   platform = process.platform,
 } = {}) {
   if (env.NOMI_SEMGREP_BIN) {
     return exists(env.NOMI_SEMGREP_BIN) ? env.NOMI_SEMGREP_BIN : null
   }
-  if (exists(localPath)) return localPath
   const names = platform === 'win32' ? ['semgrep.exe', 'semgrep.cmd', 'semgrep'] : ['semgrep']
   const dirs = String(env.PATH || '').split(path.delimiter).filter(Boolean)
   for (const dir of dirs) {
@@ -82,6 +100,40 @@ export function summarizeFindings(results) {
   return { total: results.length, rows }
 }
 
+export function filterScannableCodeFiles(files, targets = SCAN_TARGETS) {
+  const prefixes = targets.map((dir) => `${dir.replace(/\/$/, '')}/`)
+  return [...new Set(files)]
+    .map((file) => String(file).replace(/\\/g, '/').trim())
+    .filter((file) => file && prefixes.some((prefix) => file.startsWith(prefix)) && CODE_FILE_RE.test(file) && !IGNORED_PATH_RE.test(file))
+}
+
+export function changedScannableFiles(cwd, base, targets = SCAN_TARGETS) {
+  const opts = { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }
+  const diffOut = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', '--diff-filter=ACMRTUXB', base, '--', ...targets], opts)
+  const untrackedOut = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '--', ...targets], opts)
+  return filterScannableCodeFiles([...diffOut.split('\n'), ...untrackedOut.split('\n')], targets)
+}
+
+export function checkFullScanCoverage(scannedCount) {
+  if (!Number.isFinite(scannedCount) || scannedCount <= 0) {
+    return {
+      ok: false,
+      message: '✖ semgrep 全仓扫描实际扫了 0 份文件（规则路径或工作目录不对，不能算通过）',
+    }
+  }
+  return { ok: true, message: '' }
+}
+
+export function checkBaselineScanCoverage(scannedCount, changedFiles) {
+  if (changedFiles.length > 0 && (!Number.isFinite(scannedCount) || scannedCount <= 0)) {
+    return {
+      ok: false,
+      message: `✖ check:semgrep 改动了 ${changedFiles.length} 份受检代码文件但实际扫了 0 份（规则路径或工作目录不对，不能算通过）`,
+    }
+  }
+  return { ok: true, message: '' }
+}
+
 function jobsFlag() {
   return String(Math.max(1, Math.min(4, os.availableParallelism())))
 }
@@ -117,8 +169,13 @@ function runFullCount(bin, { list = false } = {}) {
     return res.status ?? 1
   }
   const parsed = JSON.parse(res.stdout)
-  const { total, rows } = summarizeFindings(parsed.results || [])
   const scanned = parsed.paths?.scanned?.length ?? 0
+  const coverage = checkFullScanCoverage(scanned)
+  if (!coverage.ok) {
+    console.error(coverage.message)
+    return 1
+  }
+  const { total, rows } = summarizeFindings(parsed.results || [])
   console.log(`Semgrep 全仓扫描：${scanned} 份文件，${seconds}s，命中 ${total} 处（${rows.length} 条规则）`)
   for (const row of rows) {
     console.log(`  ${String(row.count).padStart(4)}  ${row.ruleId}`)
@@ -136,26 +193,45 @@ function runBaselineGate(bin, baseOverride) {
     return testCode
   }
   const base = baseRevision(repoRoot, baseOverride, process.env.SEMGREP_BASE_REF, process.env.LINT_BASE_REF)
+  const changed = changedScannableFiles(repoRoot, base)
   const started = Date.now()
   const res = runCommand(
     bin,
-    ['scan', '--config', '.semgrep/', '--baseline-commit', base, '--error', '--quiet', '-j', jobsFlag(), ...SCAN_TARGETS],
+    ['scan', '--config', '.semgrep/', '--baseline-commit', base, '--error', '--quiet', '-j', jobsFlag(), '--json', ...SCAN_TARGETS],
+    { capture: true },
   )
   const seconds = ((Date.now() - started) / 1000).toFixed(2)
-  if ((res.status ?? 1) === 0) {
-    console.log(`✔ check:semgrep 通过（相对 ${base.slice(0, 10)} 无新增命中，${seconds}s）`)
+  if (!res.stdout.trim()) {
+    if (res.stderr) process.stderr.write(res.stderr)
+    console.error(`✖ check:semgrep 未输出扫描结果（退出码 ${res.status ?? 1}，${seconds}s）`)
+    return res.status || 1
+  }
+  const parsed = JSON.parse(res.stdout)
+  const scanned = parsed.paths?.scanned?.length ?? 0
+  const coverage = checkBaselineScanCoverage(scanned, changed)
+  if (!coverage.ok) {
+    console.error(coverage.message)
+    return 1
+  }
+  const results = parsed.results || []
+  if ((res.status ?? 1) === 0 && results.length === 0) {
+    console.log(`✔ check:semgrep 通过（扫 ${scanned} 份，相对 ${base.slice(0, 10)} 无新增命中，${seconds}s）`)
     return 0
   }
-  console.error(`✖ check:semgrep 拦下本次新增命中（相对 ${base.slice(0, 10)}，${seconds}s）`)
-  return res.status ?? 1
+  const { total, rows } = summarizeFindings(results)
+  console.error(`✖ check:semgrep 拦下 ${total} 处本次新增命中（扫 ${scanned} 份，相对 ${base.slice(0, 10)}，${seconds}s）：`)
+  for (const row of rows) {
+    console.error(`  · ${row.ruleId} (${row.count})`)
+    for (const loc of row.locations) console.error(`      ${loc}`)
+  }
+  return res.status || 1
 }
 
 function main() {
   const args = process.argv.slice(2)
   const bin = resolveSemgrepBin()
   if (!bin) {
-    console.error(installHint())
-    process.exit(1)
+    process.exit(handleMissingSemgrep())
   }
   if (args.includes('--test')) {
     process.exit(runRuleTests(bin))

@@ -1,6 +1,7 @@
 // 规则 media-kind-binary-coercion 的测试夹具
 
 declare function dropKindFromFile(file: File): 'image' | 'video' | 'audio' | 'model3d' | null
+declare function shotTypeOf(shot: { shotKind?: 'image' | 'video' }): 'image' | 'video'
 
 export function badImport(file: File) {
   // ruleid: media-kind-binary-coercion
@@ -28,4 +29,19 @@ export function goodExplicitKind(file: File): 'image' | 'video' | 'audio' | 'mod
 export function goodBooleanFlag(isVideo: boolean) {
   // ok: media-kind-binary-coercion
   return isVideo ? 'video' : 'image'
+}
+
+export function goodShotKind(shot: { shotKind?: 'image' | 'video' }, shotKind: 'image' | 'video') {
+  // ok: media-kind-binary-coercion
+  const a = shot.shotKind === 'image' ? 'image' : 'video'
+  // ok: media-kind-binary-coercion
+  const b = (shot.shotKind ?? 'video') === 'image' ? 'image' : 'video'
+  // ok: media-kind-binary-coercion
+  const c = shotKind === 'video' ? 'video' : 'image'
+  // ok: media-kind-binary-coercion
+  const d = shotTypeOf(shot) === 'image' ? 'image' : 'video'
+  const derived = shot.shotKind ?? 'video'
+  // ok: media-kind-binary-coercion
+  const e = derived === 'image' ? 'image' : 'video'
+  return [a, b, c, d, e]
 }

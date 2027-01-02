@@ -5,17 +5,26 @@ rules:
     message: >-
       不要把非 video 一律兜底成 image（或非 image 一律兜底成 video），会把声音（audio）和
       3D 模型（model3d）错当成图片/视频处理。按 electron/shared/contracts/mediaImportPolicy.ts
-      的完整媒体种类显式分支或拒收未知类型。
+      的完整媒体种类显式分支或拒收未知类型（分镜镜头 shotKind 本身只有图/视两种，不在拦截范围）。
     paths:
       include:
         - src/**
         - electron/**
-    pattern-either:
-      - pattern: "$X === 'video' ? 'video' : 'image'"
-      - pattern: "$X === 'video' ? ('video' as const) : ('image' as const)"
-      - pattern: "$X === 'image' ? 'image' : 'video'"
-      - pattern: "$X === 'image' ? ('image' as const) : ('video' as const)"
-      - pattern: "$X !== 'video' ? 'image' : 'video'"
-      - pattern: "$X !== 'video' ? ('image' as const) : ('video' as const)"
-      - pattern: "$X !== 'image' ? 'video' : 'image'"
-      - pattern: "$X !== 'image' ? ('video' as const) : ('image' as const)"
+      exclude:
+        - electron/shared/generationShotKind.ts
+    patterns:
+      - pattern-either:
+          - pattern: "$X === 'video' ? 'video' : 'image'"
+          - pattern: "$X === 'video' ? ('video' as const) : ('image' as const)"
+          - pattern: "$X === 'image' ? 'image' : 'video'"
+          - pattern: "$X === 'image' ? ('image' as const) : ('video' as const)"
+          - pattern: "$X !== 'video' ? 'image' : 'video'"
+          - pattern: "$X !== 'video' ? ('image' as const) : ('video' as const)"
+          - pattern: "$X !== 'image' ? 'video' : 'image'"
+          - pattern: "$X !== 'image' ? ('video' as const) : ('image' as const)"
+      - metavariable-regex:
+          metavariable: $X
+          regex: '^(?!.*\b(?:shotKind|shotTypeOf)\b)[\s\S]*$'
+      - pattern-not-inside: |
+          const $X = <... $S.shotKind ...>
+          ...
