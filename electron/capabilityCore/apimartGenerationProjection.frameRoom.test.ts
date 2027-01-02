@@ -18,3 +18,12 @@ describe("首尾帧方式收到首帧加一张普通参考图", () => {
     )).toThrow(/首尾帧.*首帧.*尾帧.*第 2 个放不下.*（omni）.*reference/);
   });
 });
+
+it("asks for a fresh confirmation when a sealed request lists the same reference twice", () => {
+  const reference = { assetId: "asset-1", contentHash: "a".repeat(64), version: 1, kind: "image" as const, role: "reference" as const };
+  expect(() => placeRunReferences(
+    { modelId: "doubao-seedance-2.5", mode: "image_to_video", modeId: "omni", prompt: "p", parameters: {}, references: [reference, { ...reference }],
+      referenceUrls: { [spendReferenceKey(reference)]: "https://cdn.example/one.png" } } as never,
+    { image_urls: "{{request.params.image_urls}}" }, archetype.modes.find(mode => mode.id === "omni")!, null, providerReferenceValueValidator(), archetype,
+  )).toThrow(/^generation_requote_required$/);
+});

@@ -24,6 +24,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { ensureElectronSignature } from '../../scripts/ensure-electron-signature.mjs'
@@ -36,6 +37,8 @@ import { assertElectronBuildArtifacts } from '../../scripts/electron-build-artif
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
 import { registerWalkProcess } from './_walkInstances.mjs'
 import { isIssuedWorld } from '../world/issued.mjs'
+import { installCommandCardGuard } from './_commandCard.mjs'
+import { disposableTrashScope } from './_disposableTrash.mjs'
 
 const require = createRequire(import.meta.url)
 const catalogVersionManifest = require('../../electron/catalog/catalogVersion.json')
@@ -151,6 +154,7 @@ app.once('session-created', (session) => {
  * 只收**绝对路径且文件存在**：相对路径会被 Node 当成包名去 node_modules 里找（MODULE_NOT_FOUND）。
  */
 /** 每个隔离走查默认注入同一份主进程安静仪表；调用方不再决定是否屏外。 */
+const TRASH_GUARD = fileURLToPath(new URL('_walkTrash.cjs', import.meta.url))
 export const QUIET_WALK_MODULE = path.join(path.dirname(fileURLToPath(import.meta.url)), '_quietWalk.cjs')
 export function withQuietWalk(modules) {
   const list = Array.isArray(modules) ? modules : []
@@ -166,8 +170,8 @@ export function withQuietWalk(modules) {
 export function quietElectronSpawn(appArgs, options = {}, platform = process.platform) {
   return {
     command: require('electron'),
-    args: withLinuxNoSandbox(['-r', QUIET_WALK_MODULE, ...appArgs], platform),
-    options: { ...options, env: { ...(options.env ?? process.env), NOMI_WALK_FOREGROUND_OK: '' } },
+    args: withLinuxNoSandbox(['-r', TRASH_GUARD, '-r', QUIET_WALK_MODULE, ...appArgs], platform),
+    options: { ...options, env: { ...(options.env ?? process.env), NOMI_WALK_FOREGROUND_OK: '', NOMI_WALK_TRASH_SCOPE: '' } },
   }
 }
 /** 起的是本仓库的开发构建：和 launchNomiApp 开发版同一套起跑前核对（构建戳、产物、Electron.app 签名）。 */
@@ -506,7 +510,7 @@ export function withoutInheritedProviderSecrets(env, ...inheritedFrom) {
  * （见 _launchApp.test.mjs）：**必需 env 排在 extraEnv 之后，调用方覆盖不掉**。
  * 隔离起 App（给了任一 Nomi 目录）就必须同时给 hostConfigDir：宿主配置不隔离，App 读到的是本机真配置。
  */
-export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, fixtureCredentials = false, foreground = false, requireSingleInstance = false, baseEnv = process.env }) {
+export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, shellHomeDir, fixtureCredentials = false, foreground = false, requireSingleInstance = false, baseEnv = process.env }) {
   if (requireSingleInstance && !(userDataDir && settingsDir && projectsDir && hostConfigDir)) {
     throw new Error('requireSingleInstance requires an isolated Nomi profile')
   }
@@ -533,6 +537,10 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
     // 安静仪表（_quietWalk.cjs）只看这一条决定放不放前台：声明了 foreground 的走查才是 '1'。没声明写空串、不是不写——
     // 跑走查的终端里 export 过它，不写就会被继承下去，没声明的走查也起成前台模式，仪表整个失效。
     NOMI_WALK_FOREGROUND_OK: foreground ? '1' : '',
+    NOMI_WALK_TRASH_SCOPE: '',
+    // 助手命令行的家目录 = 这一趟自己的隔离夹，开发机的真家目录读不到（产品侧 `walkShellHome`）。走查里助手读到什么，
+    // 什么就会发给模型；以前只隔离了 Nomi 自己的目录，一条 `find ~` 就把真实文件名带出去了。
+    ...(shellHomeDir ? { NOMI_WALK_SHELL_HOME: shellHomeDir } : {}),
     // ↓ 三隔离：不碰用户真实的 userData/设置/项目库。
     //   传 null（isolate:false）时整条不设——写进 env 的 undefined 会变成字符串 "undefined"，
     //   主进程当成真路径去建目录，比不设更糟。
@@ -892,6 +900,8 @@ export async function launchNomiApp(rawOptions = {}) {
   // 想要干净 profile 的脚本自己在调用前 rmSync——语义留在看得见的地方。
   if (isolate) for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
   if (isolate) prepareHostConfigDir(hostConfigDir, extraEnv)
+  const shellHomeDir = isolate ? path.join(tempRoot, 'shell-home') : null
+  if (shellHomeDir) fs.mkdirSync(shellHomeDir, { recursive: true })
   const credential = prepareCredentialSource({
     args: extraArgs, env: extraEnv, explicit: options.syntheticCredentialStorage,
     isolate, userDataDir, settingsDir,
@@ -900,12 +910,15 @@ export async function launchNomiApp(rawOptions = {}) {
 
   // 主入口之前要加载的模块：开发版拼成 `-r` 对；打包版不认 `-r`，改走调试口（见 requireBeforePackagedMain）。
   const preMainArgs = [
+    ...mainRequireArgs([TRASH_GUARD]),
     ...(options.initialLocalStorage ? prepareLocalStorageSeed(tempRoot, options.initialLocalStorage) : []),
     ...mainRequireArgs(mainRequire),
   ]
   // Assembly tests replace electron.launch and do not have a packaged main entry or inspector.
   // Keep the real packaged injection for every actual launch; only the explicit test hook skips
   // opening a debugger socket that the mock cannot service.
+  if (allowUntrackedProcessForTest && !((process.env.VITEST || process.env.NODE_TEST_CONTEXT) && electron.launch.mock)) throw new Error('A mocked launcher is required')
+  const trashCaller = projectsDir ? firstCallerOutside(fileURLToPath(import.meta.url)) : null
   const packagedPreMain = !isDevElectron && preMainArgs.length && !allowUntrackedProcessForTest
     ? { port: await freeLoopbackPort(), modules: preMainArgs.filter((_, index) => index % 2 === 1) }
     : null
@@ -926,7 +939,7 @@ export async function launchNomiApp(rawOptions = {}) {
     // 网络闸仍只认原有显式夹具声明；凭据来源不授予出网或花钱许可。
     env: buildNomiLaunchEnv({
       extraEnv,
-      userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir,
+      userDataDir, settingsDir, projectsDir, capabilityDir, hostConfigDir, shellHomeDir,
       fixtureCredentials: options.syntheticCredentialStorage === true,
       requireSingleInstance: options.requireSingleInstance === true,
       foreground: Boolean(foreground),
@@ -947,6 +960,8 @@ export async function launchNomiApp(rawOptions = {}) {
     if (logTail.length > 400) logTail.splice(0, logTail.length - 400)
   }
 
+  // 最后写入，不能从父进程或 options.env 继承任何删除许可。
+  launchOptions.env.NOMI_WALK_TRASH_SCOPE = disposableTrashScope(trashCaller, projectsDir, tempRoot)
   const preMainInjection = packagedPreMain ? requireBeforePackagedMain({ ...packagedPreMain, timeout }) : null
   preMainInjection?.catch(() => undefined) // 下面等它；先挂上，免得 App 先起不来时报成未处理的拒绝
 
@@ -962,7 +977,7 @@ export async function launchNomiApp(rawOptions = {}) {
   // （夜跑 run 40035294026：断言全过的 preview-export-busy / editing-real-user-pass 挂到 600 秒）。
   const rawClose = app.close.bind(app)
   app[RAW_CLOSE] = rawClose
-  app.close = () => closeElectronWithin(app, rawClose, GRACEFUL_CLOSE_BOUND_MS)
+  app.close = () => closeGuardedElectron(app, rawClose, GRACEFUL_CLOSE_BOUND_MS)
   const instanceRegistration = registerWalkProcess(app.process(), { worktree: repoRoot, name, allowUntrackedProcessForTest })
   const foregroundGuard = startMacForegroundGuard({ appPid: app.process()?.pid, foreground: Boolean(foreground) })
   const close = async ({ preserveProfile = false } = {}) => {
@@ -976,6 +991,15 @@ export async function launchNomiApp(rawOptions = {}) {
     }
   }
   const shutdown = () => close({ preserveProfile: true })
+
+  if (launchOptions.env.NOMI_WALK_NET_LOG) {
+    const stderr = app.process()?.stderr
+    if (stderr) observeNetworkGuardStderr(app, stderr)
+    else if (!allowUntrackedProcessForTest) {
+      app[NETWORK_GUARD_LOG_FAILURE] = { kind: 'guard-error', layer: 'log-write', code: 'STDERR_UNAVAILABLE' }
+      await close()
+    }
+  }
 
   if (preMainInjection) {
     try {
@@ -1006,6 +1030,8 @@ export async function launchNomiApp(rawOptions = {}) {
       throw new Error(diagnoseLaunchFailure(`等了 ${timeout}ms 没等到窗口`, name, error, logTail))
     }
     await win.waitForLoadState('domcontentloaded')
+    // 走查里命令卡一律不按「运行」（要按的先逐字写明）：闸装在这里，哪个脚本都绕不过。
+    await installCommandCardGuard(win)
     // 这里原先等过一次启动路由改写（09-12「热启动时 browserWindow 句柄随页面导航失效」）。那个归因不成立：
     // `app.browserWindow(win)` 的句柄活在主进程，不绑页面上下文。当时那句「Execution context was destroyed」
     // 与 10-18 起打包冒烟的间歇红是同一类——主进程正忙时 Playwright 的 evaluate 结果被 GC 收掉
@@ -1110,6 +1136,33 @@ export function diagnoseLaunchFailure(headline, name, error, logTail) {
   }
   lines.push(`原始错误：${raw}`)
   return lines.join('\n')
+}
+
+const NETWORK_GUARD_LOG_FAILURE = Symbol('nomi.networkGuardLogFailure')
+
+export function networkGuardLogFailure(app) {
+  return app?.[NETWORK_GUARD_LOG_FAILURE] ?? null
+}
+
+/** Read complete stderr lines and keep the first guard error outside the rolling diagnostics. */
+export function observeNetworkGuardStderr(app, stderr) {
+  const reader = createInterface({ input: stderr, crlfDelay: Infinity })
+  reader.on('line', (line) => {
+    if (networkGuardLogFailure(app) || !line.startsWith('{"kind":"guard-error"')) return
+    try {
+      const { kind, layer, code } = JSON.parse(line)
+      if (kind === 'guard-error' && layer === 'log-write') app[NETWORK_GUARD_LOG_FAILURE] = { kind, layer, code }
+    } catch { /* Unrelated or malformed stderr line. */ }
+  })
+  reader.on('error', () => {
+    app[NETWORK_GUARD_LOG_FAILURE] ??= { kind: 'guard-error', layer: 'log-write', code: 'STDERR_UNAVAILABLE' }
+  })
+}
+
+async function closeGuardedElectron(app, close, boundMs) {
+  await closeElectronWithin(app, close, boundMs)
+  const fault = networkGuardLogFailure(app)
+  if (fault) throw new Error('Walkthrough network guard log is incomplete (' + fault.code + ')')
 }
 
 const RAW_CLOSE = Symbol('nomi.rawElectronClose')
@@ -1236,7 +1289,7 @@ export async function closeElectronWithin(app, rawClose, boundMs) {
  */
 export async function closeNomiApp(app) {
   if (!app) return
-  await closeElectronWithin(app, app[RAW_CLOSE] ?? (() => app.close()), 3000)
+  await closeGuardedElectron(app, app[RAW_CLOSE] ?? (() => app.close()), 3000)
 }
 
 /**

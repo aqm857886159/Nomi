@@ -6,6 +6,7 @@ import {
   replayCanvasRecoveryTail,
   releaseRecoveredProjectWrites,
   restoreWorkbenchProjectPayload,
+  takeUnsavedDraft,
   subscribeWorkbenchProjectPersistence,
   type WorkbenchProjectSaveBaseline,
 } from './workbenchProjectSession'
@@ -232,13 +233,16 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     }
     if (retiredTables > 0) retiredTableCounts.set(guard, retiredTables)
     // S5-b-1:上次离开时没存进项目文件的那几笔(强退恢复)。先读好,下面换画布时同一拍接上。
-    const tail = await measureProjectOpenStage('replay-events', () => readCanvasRecoveryTail(upgraded.id, project.payload))
+    // 上次没存上就离开的那份还在内存里：给人看它，不看盘上的旧内容。
+    const carried = takeUnsavedDraft(project)
+    const content = carried?.payload ?? upgraded.payload
+    const tail = await measureProjectOpenStage('replay-events', () => readCanvasRecoveryTail(upgraded.id, carried?.payload ?? project.payload))
     // A turn begun while the reads were pending still targets the outgoing project.
     abandonHydratingProjectOwnership()
     guard.assertCurrent()
     measureProjectOpenStageSync('restore-store', () => {
-      restoreWorkbenchProjectPayload(upgraded.payload, upgraded.id)
-      replayCanvasRecoveryTail(upgraded.id, upgraded.payload, tail)
+      restoreWorkbenchProjectPayload(content, upgraded.id)
+      replayCanvasRecoveryTail(upgraded.id, content, tail)
       releaseRecoveredProjectWrites(project, tail)
     })
     if (useGenerationCanvasStore.getState().nodes?.some((node) => node.meta?.interruptedImport === true)) {
@@ -248,10 +252,12 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       guard.assertCurrent()
     }
     baseline = {
-      savedRecord: project,
+      savedRecord: carried?.savedRecord ?? project,
       expectedRootPath,
-      workbenchRevision: useWorkbenchStore.getState().persistRevision,
+      // -1：接手的那份还没进盘，订阅一装好就去存它。
+      workbenchRevision: carried ? -1 : useWorkbenchStore.getState().persistRevision,
       canvasRevision: useGenerationCanvasStore.getState().persistRevision,
+      takenOver: carried?.takenOver,
     }
     writeLastActiveProjectId(upgraded.id)
     guard.assertCurrent()

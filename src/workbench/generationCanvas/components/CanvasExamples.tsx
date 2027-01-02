@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn'
 import { IconUpload } from '../../../vendor/tablerIcons'
 import { StarterCards } from '../../common/StarterCards'
 import { useGenerationPageLayerActive } from '../../generation/pageLayerContext'
+import { userFailureText } from '../../observability/userText'
 import foam from '../../ai/v4/assets/first-ad.webp'
 import movie from '../../ai/v4/assets/first-ad.mp4'
 import timer from '../../creation/assets/timer.jpg'
@@ -20,7 +21,7 @@ import stage from '../assets/director-stage.jpg'
 import { CANVAS_EXAMPLES } from './canvasExamplesModel'
 import { isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { applyCanvasExample, canvasStillEmpty } from './applyCanvasExample'
-import { prepareCanvasExample } from './canvasExampleAssets'
+import { prepareCanvasExample, type CanvasExampleImportProgress } from './canvasExampleAssets'
 import type { CanvasExample } from './canvasExamplesModel'
 import { reportCanvasFeedback } from './canvasFeedback'
 
@@ -119,6 +120,7 @@ export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onIm
   const scene = useMemo(() => scenes(still), [still])
   const active = useRef(false)
   const pending = useRef(false)
+  const imported = useRef<CanvasExampleImportProgress>({ owner: null, assets: new Map() })
   useLayoutEffect(() => {
     active.current = true
     return () => { active.current = false }
@@ -126,20 +128,21 @@ export function CanvasExamples({ getInsertionPosition, onFitAfterPlacement, onIm
   const choose = (id: CanvasExample) => {
     const ready = () => active.current && canvasStillEmpty()
     if (pending.current || !ready()) return
-    const failed = (projectId: string) => reportCanvasFeedback(
-      t('generationCommon.canvas.examples.unavailable'), 'error',
+    const failed = (projectId: string, error?: unknown) => reportCanvasFeedback(
+      userFailureText('generationCommon.canvas.examples.unavailable', error, null), 'error',
       { projectId, identity: 'canvas-example', reason: 'sample-import' },
     )
     void withProjectAction(async project => {
       pending.current = true
       try {
-        const example = await prepareCanvasExample(id, project, ready, t)
+        const example = await prepareCanvasExample(id, project, ready, t, imported.current)
         project.assertCurrent()
         if (!example || !ready()) return
         if (id === 'move' || id === 'same' || id === 'sample') onFitAfterPlacement?.()
         applyCanvasExample(example, getInsertionPosition())
+        imported.current.assets.clear()
       } catch (error) {
-        if (active.current && !project.signal.aborted && !isProjectImportCancellation(error)) failed(project.binding.projectId)
+        if (ready() && !project.signal.aborted && !isProjectImportCancellation(error)) failed(project.binding.projectId, error)
       } finally {
         pending.current = false
       }

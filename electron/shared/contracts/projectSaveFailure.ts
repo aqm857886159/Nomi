@@ -53,3 +53,17 @@ export function projectSaveReason(error: unknown): ProjectSaveReason | null {
   const kind = reason && typeof reason === 'object' ? (reason as { kind?: unknown }).kind : null
   return typeof kind === 'string' && (PROJECT_SAVE_REASONS as readonly string[]).includes(kind) ? kind as ProjectSaveReason : null
 }
+
+/**
+ * 自动补存每 10 秒一次：同一个项目、同一个原因只记第一次和变了的时候。存上后传 null 清零。
+ * 主进程和渲染层各拿一个，日志里一夜不再是几千行。
+ */
+export function createRepeatFailureGate(): (projectId: string, reason: string | null) => boolean {
+  const last = new Map<string, string>()
+  return (projectId, reason) => {
+    if (reason === null) { last.delete(projectId); return false }
+    if (last.get(projectId) === reason) return false
+    last.set(projectId, reason)
+    return true
+  }
+}

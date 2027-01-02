@@ -488,7 +488,7 @@ describe("search_library capability transport adapter", () => {
       toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
       args: { query: "雨声", kind: "audio" },
     });
-    expect(invalid).toMatchObject({ ok: false, code: "library_search_invalid_input" });
+    expect(invalid).toMatchObject({ ok: false, code: "capability_input_invalid" });
   });
 
   it("caps returned items at exactly 5 when more than 5 short entries match", async () => {

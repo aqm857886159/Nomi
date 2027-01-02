@@ -1,9 +1,10 @@
-// Agent 面板 v4 · 对话还空着时说什么（纯换算，不碰 React；长相在 AgentPanelV4Empty.tsx）。
+// Agent 面板 v4 · 对话还空着时说什么、以及「下一步是什么」（纯换算，不碰 React；长相在 AgentPanelV4Empty.tsx 和 AgentPanelV4NextStep.tsx）。
 //
-// 只有两种空：项目里还没有镜头 → 给三条短片，挑一条，把那句话换成自己的；已经有镜头 → 说清拍到哪了，接着做哪一步。
-// 每一句都是点完进输入框、由他自己按发送的话，所以必须真的做得到：各自写明靠哪个已注册能力，
-// `agentPanelV4EmptyState.test.ts` 逐条对着能力表和模型手里的工具查，能力改名 / 下架当场红。
+// 开场：项目里还没有镜头 → 给三条短片，挑一条，把那句话换成自己的。
+// 下一步：整个产品只有这一处判断（输入框上的卡、分镜页右上那颗钮都问它），一次只给一步。
+// 凡是要模型做的话都各自写明靠哪个已注册能力，`agentPanelV4EmptyState.test.ts` 逐条对着能力表和模型手里的工具查，能力改名 / 下架当场红。
 import type { TranslationKey } from '../../../i18n/translationKey'
+import { deriveShotRowExec, isShotRowCompleted } from '../../creation/storyboard/exec/storyboardRowStatus'
 import { resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
@@ -36,10 +37,12 @@ export function filmLineParts(line: string): readonly FilmLinePart[] {
 }
 
 export type ShotCell = Readonly<{
+  /** 画布上那个节点；分镜里写了、还没放上画布的没有。 */
+  nodeId?: string
   /** 画布上写着的那个镜号；认不出号的没有。 */
   number?: number
   image: CanvasImageSource | null
-  /** 拍好了：视频出来了，或者这一镜本来就是一张图。只有首帧图还不算。 */
+  /** 拍好了：分镜里的镜头问分镜表那一份（storyboardRowStatus）；没进分镜的卡看它自己出没出结果（只有首帧图的视频卡不算）。 */
   done: boolean
   placed: boolean
 }>
@@ -47,6 +50,8 @@ export type ShotCell = Readonly<{
 export type ProjectGlance = Readonly<{
   /** 项目里不止一份分镜时，数的是哪一份。 */
   storyboard?: string
+  /** 数的是哪一份分镜；剪成一条要按它排、取它的画幅。 */
+  designId?: string
   shots: readonly ShotCell[]
   clips: number
   seconds: number
@@ -88,6 +93,7 @@ export function projectGlance(
   ].map(({ nodeId, done }) => {
     const node = byId.get(nodeId)
     return {
+      nodeId,
       number: resolveDisplayShotLabel(node, source)?.number,
       image: canvasImageSourceOf(node?.result) ?? canvasVideoPosterOf(node?.result),
       done,
@@ -95,40 +101,51 @@ export function projectGlance(
     }
   })
   const design = storyboards.find((candidate) => candidate.designId === plan.storyboardDesignId)
+  // 分镜里的镜头拍没拍完，和分镜表同一份回答：一整版改成视频，原来那些图就不算了。
+  const counted = Object.values(designs).flat().find(({ id }) => id === design?.designId)
+  const rows = new Map(counted?.plan.shots.map((shot) => [shot.index, deriveShotRowExec({ plan: counted.plan, shot, designId: counted.id, nodes, mode: null })]))
   const planned = (design?.shots ?? []).map(({ index }) => ({ number: index, image: null, done: false, placed: false }))
   // 同一镜出过好几版只算一镜，拍好的那版说了算；分镜里写了、还没放上画布的也算还差。
   const shots = new Map<number | string, ShotCell>()
-  for (const [position, cell] of [...cells, ...planned].entries()) {
+  for (const [position, drawn] of [...cells, ...planned].entries()) {
+    const row = drawn.number === undefined ? undefined : rows.get(drawn.number)
+    const done = row ? isShotRowCompleted(row) : drawn.done
+    // 拍好的那一镜，画和「上没上时间轴」都取分镜表认的那张卡。
+    const owner = done ? row?.node : null
+    const cell = owner
+      ? { ...drawn, done, image: canvasImageSourceOf(owner.result) ?? canvasVideoPosterOf(owner.result), placed: onTimeline.has(owner.id) }
+      : { ...drawn, done }
     const key = cell.number ?? `unnumbered-${position}`
     const known = shots.get(key)
     if (!known || (cell.done && !known.done)) shots.set(key, cell)
   }
   return {
     ...(design && storyboards.length > 1 ? { storyboard: design.title } : {}),
+    ...(plan.storyboardDesignId ? { designId: plan.storyboardDesignId } : {}),
     shots: [...shots.values()].sort((one, other) => (one.number ?? Infinity) - (other.number ?? Infinity)),
     clips: timeline.tracks.filter((track) => track.type === 'visual').reduce((count, track) => count + track.clips.length, 0),
     seconds: Math.round(timelineEnd(timeline) / timeline.fps),
   }
 }
 
-/** 接着能做的那几步。`say` 是行上的字，`ask` 是点完进输入框的那句。 */
+/** 点了就发给模型的那几句。`say` 是卡上的字，`ask` 是发出去的话。 */
 export const NEXT_STEPS = {
+  write: { needs: 'document.write', say: 'agentPanelV4.nextWrite', ask: 'agentPanelV4.nextWriteAsk' },
   finish: { needs: 'canvas.write', say: 'agentPanelV4.nextFinish', ask: 'agentPanelV4.nextFinishAsk' },
+  // 「直接生成」档下发出去就开跑，字说的是拍，不是配。
+  shootAll: { needs: 'canvas.write', say: 'agentPanelV4.nextShootAll', ask: 'agentPanelV4.nextShootAsk' },
+  shootRest: { needs: 'canvas.write', say: 'agentPanelV4.nextShootRest', ask: 'agentPanelV4.nextShootAsk' },
   flow: { needs: 'canvas.read', say: 'agentPanelV4.nextFlow', ask: 'agentPanelV4.nextFlowAsk' },
-  cut: { needs: 'timeline.write', say: 'agentPanelV4.nextCut', ask: 'agentPanelV4.nextCutAsk' },
-  pace: { needs: 'timeline.read', say: 'agentPanelV4.nextPace', ask: 'agentPanelV4.nextPaceAsk' },
-  export: { needs: 'export.write', say: 'agentPanelV4.nextExport', ask: 'agentPanelV4.nextExportAsk' },
 } as const satisfies Record<string, { needs: string; say: TranslationKey; ask: TranslationKey }>
 
-/** 最多三步：还差的先配好；两镜以上才谈接不接得上；没剪的先剪，全剪上了就看节奏、都拍完了就导出。 */
-export function nextSteps(shots: readonly ShotCell[]): readonly (keyof typeof NEXT_STEPS)[] {
-  const done = shots.filter((shot) => shot.done)
-  const left = done.length < shots.length
-  const cut = done.length > 0 && done.every((shot) => shot.placed)
-  return [
-    ...(left ? ['finish'] as const : []),
-    ...(done.length > 1 ? ['flow'] as const : []),
-    ...(cut ? ['pace'] as const : done.length > 1 ? ['cut'] as const : []),
-    ...(cut && !left ? ['export'] as const : []),
-  ]
+export type NextStep = 'write' | 'split' | 'finish' | 'cut' | 'watch'
+
+/**
+ * 现在该做哪一步。还没有镜头：写了稿就拆镜头，只放了图就写稿。有镜头：差的先配好，拍完没排上就剪成一条，排上了就看片。
+ * 「看看接得上吗」是剪底下那行灰字，不单独算一步；导出在预览页右上，卡上不再放。
+ */
+export function nextStep(shots: readonly ShotCell[], materials: Readonly<{ images: number; script: boolean }>): NextStep | null {
+  if (shots.length === 0) return materials.script ? 'split' : materials.images > 0 ? 'write' : null
+  if (shots.some((shot) => !shot.done)) return 'finish'
+  return shots.every((shot) => shot.placed) ? 'watch' : 'cut'
 }

@@ -9,6 +9,7 @@ import { ASPECT_RATIO_SEMANTIC_KEY, shapeControlKey } from "../shared/aspectRati
 import { draftFieldForMisplacedParameter } from "../shared/agentCapabilities/draftFieldAliases";
 import { hasMentions, numberPromptReferences, projectPromptForSend } from "../shared/storyboard/promptMentions";
 import { closestKey as nearestKeyOf } from "../shared/agentLane/toolInputIssues";
+import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
 import { generationProblemFrom, type GenerationProblem, type GenerationProblemInput } from "../shared/generationProblem";
 
 const EXECUTION_CONTRACT_SCHEMA_VERSION = 1 as const;
@@ -395,12 +396,13 @@ export function admitDraftSettings(
   if (candidate.sealedContractHash) throw new NewDraftRequiredError();
   const module = registry.resolve({ moduleId: candidate.moduleId, providerId: candidate.providerId, modelId: candidate.modelId, mode: candidate.mode });
   const referenceMax = module.assetInputSchema.references?.max;
-  if (referenceMax !== undefined && candidate.references.length > referenceMax) {
+  const referenceCount = new Set(candidate.references.map(spendReferenceKey)).size;
+  if (referenceMax !== undefined && referenceCount > referenceMax) {
     throw new ContractCompilationError(
       `${candidate.providerId}/${candidate.modelId} takes at most ${referenceMax} reference${referenceMax === 1 ? "" : "s"} in this mode; `
-      + `got ${candidate.references.length}. Keep the ones that matter most, or ask the user which to drop.`,
+      + `got ${referenceCount}. Keep the ones that matter most, or ask the user which to drop.`,
       { code: "parameter_out_of_range", path: "references", max: referenceMax },
-      { code: "reference_over_capacity", field: "references", max: referenceMax, model: `${candidate.providerId}/${candidate.modelId}`, value: candidate.references.length },
+      { code: "reference_over_capacity", field: "references", max: referenceMax, model: `${candidate.providerId}/${candidate.modelId}`, value: referenceCount },
     );
   }
   const effectiveModule = options.parameterSchema ? { ...module, parameterSchema: options.parameterSchema } : module;
@@ -418,15 +420,20 @@ function projectContractPrompt(candidate: PlanCandidate, sourceUrls: readonly (s
       "提示词里有 @ 内联引用，但这条路没有提供参考素材的源地址，投影不出 @image1 —— 原样发出去等于把内部标记塞给供应商",
     );
   }
-  const ordered = candidate.references.map((reference, index) => ({ url: sourceUrls[index], kind: reference.kind }));
+  const ordered = candidate.references.map((reference, index) => ({
+    key: spendReferenceKey(reference), url: sourceUrls[index], kind: reference.kind,
+  }));
   const missing = ordered.findIndex((entry) => typeof entry.url !== "string" || !entry.url);
   if (missing >= 0) {
     throw new ContractCompilationError(`参考素材 ${candidate.references[missing].assetId} 解析不出源地址，提示词里的 @ 引用无法投影`);
   }
-  const projected = projectPromptForSend(
-    candidate.prompt,
-    numberPromptReferences(ordered as ReadonlyArray<{ url: string; kind?: "image" | "video" | "audio" }>),
-  );
+  const byKey = new Map<string, { url: string; kind?: "image" | "video" | "audio" }>();
+  for (const entry of ordered) if (!byKey.has(entry.key)) byKey.set(entry.key, { url: entry.url!, kind: entry.kind });
+  const numbered = numberPromptReferences([...byKey.values()]);
+  const numberByKey = new Map([...byKey.keys()].map((key, index) => [key, numbered[index]!]));
+  const projected = projectPromptForSend(candidate.prompt, ordered.map(entry => ({
+    ...numberByKey.get(entry.key)!, url: entry.url!,
+  })));
   if (!projected.trim()) throw new ContractCompilationError("Prompt is required");
   return projected;
 }
@@ -462,6 +469,11 @@ export function compileExecutionContract(
 ): ExecutionContractV1 {
   const { module, parameters, warnings } = admitPlanCandidate(candidate, registry, options);
   const prompt = projectContractPrompt(candidate, options.referenceSourceUrls);
+  const references = new Map<string, PlanAssetReference>();
+  for (const reference of candidate.references) {
+    const key = spendReferenceKey(reference);
+    if (!references.has(key)) references.set(key, { ...reference });
+  }
   const semantic = {
     schemaVersion: EXECUTION_CONTRACT_SCHEMA_VERSION,
     candidateId: candidate.candidateId,
@@ -475,7 +487,7 @@ export function compileExecutionContract(
     mode: module.mode,
     prompt,
     parameters,
-    references: candidate.references.map((reference) => ({ ...reference })),
+    references: [...references.values()],
   } satisfies Omit<ExecutionContractV1, "contractHash" | "warnings">;
   return { ...semantic, contractHash: hashContract(semantic), warnings };
 }

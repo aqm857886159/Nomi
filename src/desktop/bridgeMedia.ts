@@ -29,7 +29,7 @@ export type DesktopMediaBridge = {
       /** 交互动作签发的原项目绑定：主进程据此在落盘前复验，换项目即取消发布。不带 = 明确项目的后台 IO。 */
       projectBinding?: ProjectBinding
       forceRerun?: boolean
-    }) => Promise<{ url: string }>
+    }) => Promise<{ url: string; assetId?: string }>
     /**
      * 直接剪辑：把视频的 [startSeconds, endSeconds] 精确切出来 → 新项目素材 mp4（重编码、保持源分辨率）。
      * 长任务：进度走 onTrimProgress（按 jobId），取消走 cancelTrim。见 electron/video/trimVideo.ts。

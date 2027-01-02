@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { persistNodeImageBlob, persistNodeMediaFile } from '../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../adapters/assetImportAdapter'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { userFailureText } from '../../observability/userText'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { PanoramaScreenshot } from './PanoramaViewer'
@@ -46,10 +47,12 @@ export function useNodePanoramaHandlers(
         try {
           const media = await persistNodeMediaFile(file, node.id, project)
           project.assertCurrent()
-          if (!media) return
+          if (!media) { reportFeedback(t('generationCommon.node.assetDrop.uploadFailed')); return }
           updateNode(node.id, { result: { id: `panorama-asset-${createdAt}`, type: 'image', ...media, createdAt } })
         } catch (error) {
-          if (!project.signal.aborted && !isProjectImportCancellation(error)) reportFeedback(t('generationCommon.panorama.captureFailed'))
+          if (!project.signal.aborted && !isProjectImportCancellation(error)) {
+            reportFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error, null))
+          }
         }
       })
     },
@@ -120,8 +123,9 @@ export function useNodePanoramaHandlers(
         })
       } catch (error) {
         if (project.signal.aborted || isProjectImportCancellation(error)) return
-        if (screenshotNodeId) updateNode(screenshotNodeId, { status: 'error', error: t('generationCommon.panorama.captureFailed') })
-        reportFeedback(t('generationCommon.panorama.captureFailed'))
+        const message = userFailureText('generationCommon.panorama.captureFailed', error, null)
+        if (screenshotNodeId) updateNode(screenshotNodeId, { status: 'error', error: message })
+        reportFeedback(message)
       }
     },
     [addDerivedOutput, t, node.position.x, node.position.y, node.id, visualSize.width, updateNode, reportFeedback],

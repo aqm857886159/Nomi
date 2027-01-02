@@ -142,7 +142,7 @@ export function judgeComplexityReplacements(file, base, head) {
     : [`✖ ${file}：新增超限函数不能占用旧函数的冻结数\n    ${describe(message)}`])
 }
 
-/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 存量变少了但没收紧。只提示，不拦。 */
+/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 收掉了但旧账没跟着少。拦：留着的额度能让同一种写法长回来。 */
 export function judgeUnprunedSuppressions(entries, suppressions) {
   const stale = []
   for (const { file, suppressedByRule, head = [] } of entries) {
@@ -154,7 +154,7 @@ export function judgeUnprunedSuppressions(entries, suppressions) {
     }
   }
   if (stale.length === 0) return []
-  return [`⚠ ${SUPPRESSIONS_FILE}：存量变少了（好事，不拦），可以顺手收紧冻结数\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
+  return [`✖ ${SUPPRESSIONS_FILE}：存量变少了，旧账要同一次跟着少（不然能原样长回来）\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
 }
 
 /** 纯函数：每个文件的 head / base 结果 → 拦截项文字。suppressions 只用来提示「冻结的存量被超过」。 */
@@ -194,23 +194,27 @@ function suppressedCounts(result) {
   return counts
 }
 
-// 两个入口共用文件选择、ESLint 配置、禁用保护和函数归属检查。CI 的全仓 CLI 另管错误、警告预算和过期抑制。
+// 两个入口共用文件选择、ESLint 配置、禁用保护、函数归属检查和「收掉了旧账没跟着少」。CI 的全仓 CLI 另管错误和警告预算。
 async function lintDiff(base, complexityOnly) {
   const files = changedLintableFiles(base)
-  if (!files.length) return { entries: [], replacements: [] }
+  // 删掉的文件在旧账里的条目也要跟着删，不然同名新文件能白捡额度。
+  const deleted = git(['diff', '-z', '--name-only', '--no-renames', '--diff-filter=D', base, 'HEAD']).split('\0').filter(Boolean)
+    .map((file) => ({ file, suppressedByRule: {} }))
+  if (!files.length) return { entries: complexityOnly ? deleted : [], replacements: [], deleted }
   const { ESLint } = await import('eslint')
   const eslint = new ESLint({ cwd: repoRoot, applySuppressions: true })
   const lintable = []
   for (const file of files) if (!(await eslint.isPathIgnored(path.join(repoRoot, file.path)))) lintable.push(file)
-  if (!lintable.length) return { entries: [], replacements: [] }
+  if (!lintable.length) return { entries: complexityOnly ? deleted : [], replacements: [], deleted }
   const headResults = await eslint.lintFiles(lintable.map((file) => file.path))
   const relative = (result) => path.relative(repoRoot, result.filePath).split(path.sep).join('/')
   const byFile = new Map(headResults.map((result) => [relative(result), result]))
-  const entries = []
+  const entries = complexityOnly ? [...deleted] : []
   const replacements = []
   for (const file of lintable) {
     const head = byFile.get(file.path)
     if (head && !head.fatalErrorCount) replacements.push(...await judgeFileWideDisables(eslint, file.path, head))
+    if (complexityOnly && head && !head.fatalErrorCount) entries.push({ file: file.path, head: head.messages, suppressedByRule: suppressedCounts(head) })
     if (complexityOnly && !head?.suppressedMessages.some(isComplexity)) continue
     let baseResult
     if (file.status !== 'A') {
@@ -224,15 +228,17 @@ async function lintDiff(base, complexityOnly) {
     if (head) replacements.push(...judgeComplexityReplacements(file.path, baseResult, head))
     if (!complexityOnly) entries.push({ file: file.path, head: head?.messages ?? [], base: baseResult?.messages ?? [], suppressedByRule: suppressedCounts(head) })
   }
-  return { entries, replacements }
+  return { entries, replacements, deleted }
 }
 
 export async function main({ complexityOnly = false } = {}) {
   const base = baseRevision(repoRoot, complexityOnly ? process.env.LINT_BASE_REF : '')
-  const { entries, replacements } = await lintDiff(base, complexityOnly)
+  const { entries, replacements, deleted } = await lintDiff(base, complexityOnly)
   if (complexityOnly) {
-    if (replacements.length) console.error(replacements.join('\n'))
-    return replacements.length ? 1 : 0
+    // 只看这份改动碰过的文件：全仓查的话，两份各自收掉一处、合到一起就把主线判红（2026-12-27 出过）。
+    const problems = [...replacements, ...judgeUnprunedSuppressions(entries, jsonAtRevision(repoRoot, 'HEAD', SUPPRESSIONS_FILE) ?? {})]
+    if (problems.length) console.error(problems.join('\n'))
+    return problems.length ? 1 : 0
   }
   // 冻结数按提交里的版本算（推送的是提交，不是工作树）；冻结上涨在推送前给出提醒，由云端 PR Body 要求非作者「通过 + 提交号」阻断合并
   const headSuppressions = jsonAtRevision(repoRoot, 'HEAD', SUPPRESSIONS_FILE) ?? {}
@@ -241,14 +247,13 @@ export async function main({ complexityOnly = false } = {}) {
   const problems = [
     ...judgeLint(entries, headSuppressions),
     ...replacements,
+    ...judgeUnprunedSuppressions([...entries, ...deleted], headSuppressions),
   ]
   if (problems.length) {
     console.error(problems.join('\n'))
     return 1
   }
   if (suppressionNotices.length) console.warn(suppressionNotices.join('\n'))
-  const unpruned = judgeUnprunedSuppressions(entries, headSuppressions)
-  if (unpruned.length) console.warn(unpruned.join('\n'))
   console.log(`✅ lint:changed：${entries.length} 个改动文件，错误 0，警告不比 origin/main 多`)
   return 0
 }

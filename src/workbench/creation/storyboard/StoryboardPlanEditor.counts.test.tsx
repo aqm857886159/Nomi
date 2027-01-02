@@ -12,7 +12,7 @@ it.each(['zh-CN', 'en'])('keeps the batch result visible even with a warning (%s
   expect(html).toContain('warning')
   expect(html.replace(/<[^>]*>/g, '')).toContain(locale === 'en' ? 'Done 7 · 5 failed' : '已完成 7 · 失败 5')
   const button = renderToStaticMarkup(<StoryboardBatchButton label={i18n.t('storyboardEditor.batch.generateRemaining', { shots: i18n.t('storyboardEditor.shotCount', { count: 5 }) })}
-    onGenerate={vi.fn()} disabled />)
+    onGenerate={vi.fn()} busy batch={{ runnable: [1] }} />)
   expect(button).toContain('data-storyboard-batch')
   expect(button).toContain('disabled')
   expect(button).toContain('5')

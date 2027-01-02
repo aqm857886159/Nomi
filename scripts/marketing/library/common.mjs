@@ -14,6 +14,15 @@ export function apiVendors(model, locale) {
     .map((vendor) => ({ ...vendor, name: names[vendor.key] ?? vendor.name }))
 }
 
+const normalizeResolution = (value) => String(value).trim().replace(/^(\d+)\s*[pP]$/, '$1p').replace(/^(\d+)\s*[kK]$/, '$1K')
+const resolutionRank = (value) => {
+  const progressive = /^(\d+)p$/.exec(value)
+  if (progressive) return Number(progressive[1])
+  const k = /^(\d+(?:\.\d+)?)K$/.exec(value)
+  return k ? Number(k[1]) * 1000 : 0
+}
+export const sortedResolutions = (values) => [...new Set(values.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+
 export function durationMaxOf(duration, { includeOptions = true } = {}) {
   if (!duration) return null
   if (duration.max != null) return duration.max
@@ -98,15 +107,20 @@ export function renderJump(anchors, label) {
 }
 
 /** 每一页的开头：面包屑、一句大标题、一句小字、按钮、分组跳转。`media` 给了就放右半边（左边一句话，右边就是这句话的样子）。 */
-export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '' }) {
+/** 标题里的那个总数标出来，搜的时候由 finder.mjs 跟着结果改。 */
+export const markCount = (html, count) => count == null ? html : html.replace(new RegExp(`(?<![\\d.])${count}(?![\\d.])`), `<span data-count-of="">${count}</span>`)
+
+export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '', after = '', liveCount }) {
   const actionRow = actions.length
-    ? `<div class="actions">${actions.map((action) => `<a class="button${action.primary ? ' primary' : ''}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
+    ? `<div class="actions">${actions.map((action) => action.copyText !== undefined
+      ? renderCopyButton(action.copyFallbackId, locale, { label: action.label, text: action.copyText })
+      : `<a class="button${action.primary ? ' primary' : ''}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
   // A model number next to a collection count must not read as one larger number.
   const separator = /\d$/.test(titleLead) && /^\d/.test(titleEmphasis) ? ' · ' : titleJoiner(locale)
   const emphasis = titleEmphasis ? `${separator}<em>${escapeText(titleEmphasis)}</em>` : ''
   const copy = [
-    `<h1${attrs}><span>${escapeText(titleLead)}</span>${emphasis}</h1>`,
+    `<h1${attrs}><span>${markCount(escapeText(titleLead), liveCount)}</span>${emphasis}</h1>`,
     lede ? `<p class="lede">${escapeText(lede)}</p>` : '',
     chips.length ? `<ul class="chips">${chips.map((chip) => `<li>${escapeText(chip)}</li>`).join('')}</ul>` : '',
     actionRow,
@@ -114,18 +128,20 @@ export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = []
   const jump = anchors.length ? renderJump(anchors, crumbs?.at(-1)?.name ?? titleLead) : ''
   return `<section class="page-hero">
   <div class="wrap">
-    ${[crumbs ? renderBreadcrumbs(crumbs, locale) : '', media ? `<div class="pair"><div>${copy}</div>${media}</div>` : copy, jump].filter(Boolean).join('\n    ')}
+    ${[crumbs ? renderBreadcrumbs(crumbs, locale) : '', media ? `<div class="pair"><div>${copy}</div>${media}</div>` : copy, jump, after].filter(Boolean).join('\n    ')}
   </div>
 </section>`
 }
 
 /** 一张卡：有真画面放画面，没有就只有字。`href` 为空时整张不可点（例如还没写介绍的模型）。 */
-export function renderCard({ id, title, body, chips = [], media, href, meta, locale, className = '', eager = false }) {
+export function renderCard({ id, title, maker, body, samples = [], chips = [], media, href, meta, locale, className = '', kind, find, findMore, uncounted = false, eager = false }) {
   const tag = href ? 'a' : 'article'
-  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}`
+  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}${findMore ? ` data-find-more="${escapeAttr(findMore)}"` : ''}${uncounted ? ' data-uncounted' : ''}`
   const text = [
     `<h3>${escapeText(title)}</h3>`,
+    maker ? `<p class="card-maker">${escapeText(maker)}</p>` : '',
     body ? `<p class="card-text">${escapeText(body)}</p>` : '',
+    samples.length ? `<ul class="card-samples">${samples.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>` : '',
     chips.length ? `<ul class="chips">${chips.map((chip) => `<li>${escapeText(chip)}</li>`).join('')}</ul>` : '',
     meta ? `<p class="card-meta">${escapeText(meta)}</p>` : '',
   ].filter(Boolean).join('')
@@ -137,9 +153,9 @@ const CARDS_PER_ROW = 3
 
 /**
  * 一组卡。同一行要么都有画面、要么都只有字（混着放标题就对不齐）：有画面的凑满整行排在前面，其余只留字排在后面。
- * 只有两张或四张时排成两列，不剩半行。`foldAfter`：先露几张，其余带 .is-extra，由页面脚本收起（不开脚本就全露着）。
+ * 只有两张或四张时排成两列，不剩半行（`halves: false` 一律三列：模型库上下两组要同宽）。`foldAfter`：先露几张，其余带 .is-extra，由页面脚本收起（不开脚本就全露着）。
  */
-export function renderCardGrid(cards, { foldAfter = 0, eagerFirstRow = false } = {}) {
+export function renderCardGrid(cards, { foldAfter = 0, halves = true, eagerFirstRow = false } = {}) {
   const pictured = cards.filter((card) => card.media)
   const keep = pictured.length === cards.length ? pictured.length : pictured.length - (pictured.length % CARDS_PER_ROW)
   const first = pictured.slice(0, keep)
@@ -148,7 +164,7 @@ export function renderCardGrid(cards, { foldAfter = 0, eagerFirstRow = false } =
   return [first, rest].filter((group) => group.length).map((group) => {
     const allExtra = foldAfter > 0 && index >= foldAfter
     const html = group.map((card, position) => renderCard({ ...card, eager: eagerFirstRow && position < CARDS_PER_ROW, className: foldAfter > 0 && index++ >= foldAfter ? ' is-extra' : '' })).join('\n')
-    return `<div class="card-grid${group.length === 2 || group.length === 4 ? ' two' : ''}${allExtra ? ' is-extra' : ''}">${html}</div>`
+    return `<div class="card-grid${halves && (group.length === 2 || group.length === 4) ? ' two' : ''}${allExtra ? ' is-extra' : ''}">${html}</div>`
   }).join('\n')
 }
 
@@ -201,14 +217,14 @@ export function renderAttribution({ source, authors = [source.author], license, 
 }
 
 /** 页底下载条：一句话 + 一颗按钮，全站同一条。 */
-export function renderDownloadBand(locale, { title, body, id, actions } = {}) {
+export function renderDownloadBand(locale, { title, body, id, actions, centered = false } = {}) {
   const content = contentByLocale[locale]
   const heading = title ?? copyFor(locale).downloadBand.title
   const line = body ?? copyFor(locale).downloadBand.body
-  return `<section class="block download-band"${id ? ` id="${escapeAttr(id)}"` : ''}>
+  return `<section class="block download-band${centered ? ' centered' : ''}"${id ? ` id="${escapeAttr(id)}"` : ''}>
   <div class="wrap download-band-inner">
     <div>
-      <h2>${escapeText(heading)}</h2>${line ? `\n      <p>${escapeText(line)}</p>` : ''}
+      <h2${centered ? ' class="t-big"' : ''}>${escapeText(heading)}</h2>${line ? `\n      <p>${escapeText(line)}</p>` : ''}
     </div>
     <div class="actions">${actions ?? `<a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>`}</div>
   </div>
@@ -224,9 +240,11 @@ export function renderPromptText(text, id) {
   return `<pre class="prompt-text" id="${escapeAttr(id)}">${marked}</pre>`
 }
 
-export function renderCopyButton(targetId, locale) {
+/** 不带 `text` 时抄 `targetId` 那块字；带了就抄 `text`，`targetId` 只在剪贴板被拒时用（是链接就带人过去）。 */
+export function renderCopyButton(targetId, locale, { label, text } = {}) {
   const copy = copyFor(locale)
-  return `<button class="button copy-button" type="button" data-copy="${escapeAttr(targetId)}"><span class="copy-idle">${escapeText(copy.copy)}</span><span class="copy-done">${escapeText(copy.copied)}</span></button>`
+  const whole = text === undefined ? '' : ` data-copy-text="${escapeAttr(text)}"`
+  return `<button class="button copy-button" type="button" data-copy="${escapeAttr(targetId)}"${whole}><span class="copy-idle">${escapeText(label ?? copy.copy)}</span><span class="copy-done">${escapeText(copy.copied)}</span></button>`
 }
 
 /** 提示词原文 + 复制按钮。 */

@@ -250,7 +250,7 @@ test('clips curation: a clip without curation (old case) is red; a fully-none on
     fs.mkdirSync(worksDir)
     fs.mkdirSync(clipsDir)
     fs.writeFileSync(path.join(worksDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', works: [{ url: 'https://x.com/a/status/1' }] }))
-    const base = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, screen: { sha256: 'a'.repeat(64), names: [] } }
+    const base = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, screen: { sha256: 'a'.repeat(64), names: [] }, cover: { of: 'a'.repeat(64), at: 1, sha256: 'd'.repeat(64) } }
     const run = (clip) => {
       fs.writeFileSync(path.join(clipsDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', clips: [clip] }))
       return validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['magi-2']) }).errors
@@ -288,7 +288,7 @@ test('clips manifest: a clip whose workUrl is not in the model works file, or wh
     fs.mkdirSync(worksDir)
     fs.mkdirSync(clipsDir)
     fs.writeFileSync(path.join(worksDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', works: [{ url: 'https://x.com/a/status/1' }] }))
-    const good = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, screen: { sha256: 'a'.repeat(64), names: [] }, curation: GOOD_CURATION }
+    const good = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, screen: { sha256: 'a'.repeat(64), names: [] }, cover: { of: 'a'.repeat(64), at: 1, sha256: 'd'.repeat(64) }, curation: GOOD_CURATION }
     const write = (clips) => fs.writeFileSync(path.join(clipsDir, 'magi-2.json'), JSON.stringify({ slug: 'magi-2', clips }))
     const run = () => validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['magi-2']) }).errors
     write([good])

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { migrateReferenceImageUrlsToEdges } from './referenceImageUrlsToEdges'
+import { migrateProjectV51ToV60 } from '../../project/projectV51ToV60Migration'
+import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from './generationCanvasTypes'
 
 // 迁移：旧项目数组参考存 meta.referenceImageUrls（有序、不画线）→ 有序 character_ref 边。
@@ -68,6 +70,18 @@ describe('migrateReferenceImageUrlsToEdges', () => {
     expect(result.edges).toMatchObject([{ source: 'a', target: 'dst', mode: 'character_ref' }])
   })
 
+  it('preserves a reference to an earlier result instead of connecting to the current image', () => {
+    const current = imgNode('source', 'https://cdn/current.png')
+    current.history = [{
+      id: 'earlier', type: 'image', url: 'https://cdn/earlier.png',
+      thumbnailUrl: 'https://cdn/earlier-preview.png', createdAt: 0,
+    }]
+    const target = omni('shot', ['https://cdn/earlier-preview.png'])
+    const result = migrateReferenceImageUrlsToEdges([current, target], [])
+    expect(result.edges).toEqual([])
+    expect(result.nodes[1]).toBe(target)
+  })
+
   it('无 referenceImageUrls 的节点 → no-op（nodes/edges 原引用，调用方据此判幂等不写盘）', () => {
     const a = imgNode('a', 'https://cdn/a.png')
     const dst = { id: 'dst', kind: 'video', title: 'dst', position: { x: 0, y: 0 }, prompt: '', meta: {} } as GenerationCanvasNode
@@ -77,5 +91,17 @@ describe('migrateReferenceImageUrlsToEdges', () => {
     expect(result.edgesCreated).toBe(0)
     expect(result.nodes).toBe(nodes)
     expect(result.edges).toBe(edges)
+  })
+})
+
+describe('盘上已有的线', () => {
+  it('同一张来源卡的「参考」和「角色参考」两条都留着，打开项目不改线', () => {
+    const nodes = [imgNode('a', 'https://cdn/a.png'), imgNode('b', 'https://cdn/b.png'), { ...omni('dst', []), meta: {} }]
+    const line = (source: string, mode: GenerationCanvasEdge['mode'], order: number) =>
+      ({ id: `${source}-${order}`, source, target: 'dst', mode, order }) as GenerationCanvasEdge
+    const edges = [line('a', 'reference', 0), line('b', 'style_ref', 1), line('a', 'character_ref', 2), line('b', 'character_ref', 3)]
+    const record = { payload: { generationCanvas: { nodes, edges, groups: [] } } } as unknown as WorkbenchProjectRecordV1
+    const opened = migrateProjectV51ToV60(record).record.payload.generationCanvas.edges
+    expect(opened).toBe(edges)
   })
 })

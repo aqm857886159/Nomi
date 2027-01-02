@@ -61,6 +61,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator } from '../project/projectCanvasReadSurface'
 import { createWorkbenchProjectPersistenceService } from '../project/projectPersistenceService'
 import { suspendProjectSession } from '../project/useProjectWindowLifecycle'
+import { passForDeletedProject } from '../project/projectExit'
 import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSession'
 import { registerCapabilityApplyHandler } from './capabilityApplyHandler'
 
@@ -126,7 +127,7 @@ function createWindow() {
       hydrating = true
       let opening: Awaited<ReturnType<typeof suspendProjectSession>> | null = null
       try {
-        opening = await suspendProjectSession(projectSurface, () => true, unbind)
+        opening = await suspendProjectSession(projectSurface, () => true, passForDeletedProject(), unbind)
         activeId = null
         const project = await service.hydrateProject(projectId, opening)
         if (!project) return false
@@ -477,7 +478,7 @@ describe('first opening a project without a UUID', () => {
     const disk = read()
     expect(disk).toMatchObject({ ...identity, payload: { timeline: { resolution } } })
     expect(trace.saved).toMatchObject({ ...identity, rootPath, revision: disk.revision })
-    // NomiStudioApp.acceptSaved 接回执时使用的实例、路径和版本条件。
+    // 自动存盘订阅（useProjectAutosaveBinding 的 acceptSaved）接回执时使用的实例、路径和版本条件。
     expect.soft(sameProjectInstance(active, trace.saved!)).toBe(true)
     expect.soft(trace.saved!.nativeDirectoryInstance).toBe(trace.before!.nativeDirectoryInstance)
     expect.soft(rejected).toBeUndefined()
@@ -675,7 +676,7 @@ describe('an outside write that meets the creator opening the same project', () 
     const app = fs.readFileSync(path.resolve('src/workbench/NomiStudioApp.tsx'), 'utf8')
     const opening = app.slice(app.indexOf('const hydrateProject = '), app.indexOf('[ensureProjectPersistenceService, navigate, projectSurface'))
     const steps = [
-      'await suspendProjectSession(projectSurface,', 'projectPersistenceUnbindRef.current)', 'await hydrateWorkbenchProjectWithRecovery(',
+      'await suspendProjectSession(projectSurface,', 'pass, projectPersistenceUnbindRef.current)', 'await hydrateWorkbenchProjectWithRecovery(',
       'commitCanvasRead(hydrated.id)', 'service.adoptCommittedBinding(hydrated, committedBinding.binding)', 'setActiveProject(opened)', '} finally {', 'await opening?.releaseUnlessCommitted()',
     ].map((step) => opening.indexOf(step))
     expect(steps).not.toContain(-1)

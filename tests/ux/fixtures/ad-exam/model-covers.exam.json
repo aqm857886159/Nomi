@@ -1,0 +1,375 @@
+{
+  "说明": "没点头不许跑：真花钱的命令里，只有第一批（image-grok-2、image-gpt-25-flare、sample-video）协调说了明天拍。免费演练随便跑。",
+  "projectName": "模型库封面｜拧开再挤，同一句词",
+  "brief": "同一张首帧、同一段话、同样 4 秒 16:9 有声：一只手拿着护手霜，另一只手把盖子拧下来拿着，挤出一小点。",
+  "pictures": [
+    {
+      "title": "首帧（虚构的护手霜）",
+      "file": "tests/ux/fixtures/ad-exam/twist-cap-first-frame.png"
+    }
+  ],
+  "prompt": "固定机位，一镜到底，不切镜头，不推拉。图中左手拿着这支护手霜软管，盖子朝下，右手捏着浅绿色盖子。右手把盖子拧开，往下取下来，一直拿在右手里。盖子拿开以后，左手轻轻一挤，管口冒出一小点白色护手霜，停住。软管上的字保持原样。只有拧盖子的轻响和安静的房间声。没有人说话，不加音乐，不加字幕，画面里不出现别的文字。",
+  "takes": 1,
+  "way": "firstFrame",
+  "ask": {
+    "ratio": "16:9",
+    "audio": true,
+    "duration": 4,
+    "resolution": "480p"
+  },
+  "totalCapUsd": 0.18,
+  "models": [
+    {
+      "name": "Wan 3.0",
+      "capUsd": 0.17
+    }
+  ],
+  "draw": {
+    "name": "Muse Image",
+    "ratio": "16:9",
+    "capUsd": 0.01,
+    "references": [
+      {
+        "title": "参考图（产品正面）",
+        "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+      }
+    ],
+    "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+  },
+  "variants": {
+    "sample-video": {
+      "way": "firstFrame",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 4,
+        "resolution": "480p"
+      },
+      "totalCapUsd": 0.18,
+      "models": [
+        {
+          "name": "Wan 3.0",
+          "capUsd": 0.17
+        }
+      ]
+    },
+    "video-480p": {
+      "way": "firstFrame",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 4,
+        "resolution": "480p"
+      },
+      "totalCapUsd": 0.97,
+      "models": [
+        {
+          "name": "Seedance 2.5",
+          "capUsd": 0.45
+        },
+        {
+          "name": "HappyWan",
+          "capUsd": 0.21
+        },
+        {
+          "name": "HappyWan Prime",
+          "capUsd": 0.31
+        }
+      ]
+    },
+    "video-720p-a": {
+      "way": "firstFrame",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 4,
+        "resolution": "720p"
+      },
+      "totalCapUsd": 0.96,
+      "models": [
+        {
+          "name": "可灵 3.0 Turbo",
+          "capUsd": 0.55
+        },
+        {
+          "name": "Veo 3.1 Fast 官方",
+          "capUsd": 0.4
+        }
+      ]
+    },
+    "video-720p-b": {
+      "way": "firstFrame",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 4,
+        "resolution": "720p"
+      },
+      "totalCapUsd": 0.66,
+      "models": [
+        {
+          "name": "HappyHorse 1.1",
+          "capUsd": 0.65
+        }
+      ]
+    },
+    "video-default": {
+      "way": "firstFrame",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 4
+      },
+      "totalCapUsd": 1.0,
+      "models": [
+        {
+          "name": "MAGI-2",
+          "capUsd": 0.38
+        },
+        {
+          "name": "Veo 3.1 快速",
+          "capUsd": 0.62
+        }
+      ]
+    },
+    "video-h3max": {
+      "way": "firstFrame",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 5,
+        "resolution": "480p"
+      },
+      "totalCapUsd": 0.24,
+      "models": [
+        {
+          "name": "MiniMax H3-Max",
+          "capUsd": 0.23
+        }
+      ]
+    },
+    "video-hailuo": {
+      "way": "firstFrame",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 6,
+        "resolution": "768p"
+      },
+      "totalCapUsd": 0.36,
+      "models": [
+        {
+          "name": "Hailuo 2.3 标准",
+          "capUsd": 0.36
+        }
+      ]
+    },
+    "video-ref-kling": {
+      "way": "reference",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 4
+      },
+      "totalCapUsd": 0.42,
+      "models": [
+        {
+          "name": "可灵 3.0",
+          "capUsd": 0.42
+        }
+      ]
+    },
+    "video-ref-grok": {
+      "way": "reference",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 6,
+        "resolution": "480p"
+      },
+      "totalCapUsd": 0.12,
+      "models": [
+        {
+          "name": "Grok Imagine 1.5",
+          "capUsd": 0.12
+        }
+      ]
+    },
+    "video-ref-vidu": {
+      "way": "reference",
+      "ask": {
+        "ratio": "16:9",
+        "audio": true,
+        "duration": 4,
+        "resolution": "540p"
+      },
+      "totalCapUsd": 0.23,
+      "models": [
+        {
+          "name": "Vidu Q3 标准",
+          "capUsd": 0.22
+        }
+      ]
+    },
+    "image-seedream-5-pro": {
+      "draw": {
+        "name": "Seedream 5.0 Pro",
+        "ratio": "16:9",
+        "capUsd": 0.08,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-gpt-25-flare": {
+      "draw": {
+        "name": "GPT Image 2.5 Flare",
+        "ratio": "16:9",
+        "capUsd": 0.025,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-gpt-25-sunburst": {
+      "draw": {
+        "name": "GPT Image 2.5 Sunburst",
+        "ratio": "16:9",
+        "capUsd": 0.025,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-gpt-26-flare": {
+      "draw": {
+        "name": "GPT Image 2.6 Flare",
+        "ratio": "16:9",
+        "capUsd": 0.045,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-gpt-26-sunburst": {
+      "draw": {
+        "name": "GPT Image 2.6 Sunburst",
+        "ratio": "16:9",
+        "capUsd": 0.045,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-muse": {
+      "draw": {
+        "name": "Muse Image",
+        "ratio": "16:9",
+        "capUsd": 0.01,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-gemini-3-pro": {
+      "draw": {
+        "name": "Gemini 3 Pro 图像",
+        "ratio": "16:9",
+        "capUsd": 0.03,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-grok-2": {
+      "draw": {
+        "name": "Grok Imagine 2.0",
+        "ratio": "16:9",
+        "capUsd": 0.02,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-qwen-3": {
+      "draw": {
+        "name": "Qwen-Image 3.0",
+        "ratio": "16:9",
+        "capUsd": 0.03,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-banana-3": {
+      "draw": {
+        "name": "Nano Banana 3",
+        "ratio": "16:9",
+        "capUsd": 0.04,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    },
+    "image-banana-3-ext": {
+      "draw": {
+        "name": "Nano Banana 3 Ext",
+        "ratio": "16:9",
+        "capUsd": 0.02,
+        "references": [
+          {
+            "title": "参考图（产品正面）",
+            "file": "tests/ux/fixtures/ad-exam/tube-front.png"
+          }
+        ],
+        "prompt": "参考图是一支护手霜软管，管身、盖子和字都照它画，一个字不改。\n\n真实摄影质感的产品近景，横屏 16:9，正对镜头，两只手都在画面里。左手从左边伸进来，捏住软管上半截的两侧，手指不挡管身上的字。软管竖直，正面朝镜头，浅绿色盖子朝下，盖得好好的。右手从右下方伸进来，拇指和食指捏住盖子两侧，正准备拧。盖子下面留出画面高度四分之一的空。背景是一整面干净的米白色墙，柔和的自然光，没有桌子，没有别的东西。两只手的手指数得清，皮肤自然，不戴首饰。\n\n管身上只有「岚芽」和「乳木果护手霜 30g」。画面里没有别的字、条码和标志。"
+      }
+    }
+  },
+  "notes": [
+    "2027-01-01 免费演练没过、现在拍不了的：video-720p-a（两个）、video-720p-b、video-h3max、video-hailuo、video-ref-vidu、video-default 里的 MAGI-2、image-muse、image-banana-3-ext。",
+    "video-ref-kling、video-ref-grok 没有首帧方式，同一张图当参考图给，和其余几家不是同一种给法。",
+    "首帧、提示词、出图那句逐字来自 twist-cap.exam.json（题三：拧开再挤），不新编。",
+    "首帧图是 2026-12-31 用 GPT Image 2 按题里 draw 那一步出的，实扣约 0.0085 美元。"
+  ]
+}

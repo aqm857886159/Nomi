@@ -33,6 +33,7 @@ export default defineConfig({
         SiteTitle: './src/components/SiteTitle.astro',
         SocialIcons: './src/components/SocialIcons.astro',
         LanguageSelect: './src/components/LanguageSelect.astro',
+        PageTitle: './src/components/PageTitle.astro',
       },
       sidebar: [
         { slug: 'docs', label: '教程首页', translations: { en: 'Docs home' } },

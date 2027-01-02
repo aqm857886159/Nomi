@@ -30,7 +30,7 @@ import { assertFullCanvasShardPartition, assertPerformanceCanvasShardPartition, 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workflow = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'))
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-const ready = "(github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+const ready = "(github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true')"
 // 改到 LARGE_CHANGE_FILES 个文件的大草稿，这两样也先跑。
 const readyOrLarge = `${ready.slice(0, -1)} || needs.scope.outputs.large == 'true')`
 const runCommands = (job) => job.steps?.flatMap((step) => (typeof step.run === 'string' ? [step.run] : [])) ?? []
@@ -103,6 +103,7 @@ test('scope exposes every independent validation surface from the shared classif
     reason: '${{ steps.profile.outputs.reason }}',
     changed_count: '${{ steps.profile.outputs.changed_count }}',
     large: '${{ steps.profile.outputs.large }}',
+    mergify_queue: "${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'mergify[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'mergify/merge-queue/') && 'true' || 'false' }}",
     orphan_shards: '${{ steps.orphan.outputs.shards }}',
   })
   assert.match(runCommands(workflow.jobs.scope).join('\n'), /select-quality-gate-profile\.mjs/)
@@ -369,13 +370,13 @@ test('草稿只跑 scope 和 PR Body，大草稿再加 Contracts 与单测；汇
       assert.equal(job.if, '${{ !cancelled() }}', 'quality 绝不能在草稿上跳过（GitHub 会把 skipped 算通过）')
       const [draftGate] = job.steps
       assert.equal(draftGate.id, 'draft-gate')
-      assert.equal(draftGate.if, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}")
+      assert.equal(draftGate.if, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && needs.scope.outputs.mergify_queue != 'true' }}")
       const draftRun = spawnSync('bash', ['-ec', draftGate.run], { encoding: 'utf8' })
       assert.equal(draftRun.status, 1)
       assert.ok((draftRun.stdout + draftRun.stderr).trim(), '拒绝草稿时必须给出原因')
     }
-    else if (['contracts', 'unit'].includes(id)) assert.equal(job.if, readyOrLarge, id)
-    else if (id === 'red-list') assert.deepEqual(job.needs.toSorted(), ['contracts', 'unit'], '这两样红了才说话，草稿上不另添机器')
+    else if (['contracts', 'site', 'unit'].includes(id)) assert.equal(job.if, readyOrLarge, id)
+    else if (id === 'red-list') assert.deepEqual(job.needs.toSorted(), ['contracts', 'site', 'unit'], '这几样红了才说话，草稿上不另添机器')
     else assert.ok(job.if === ready || job.if?.startsWith(ready + ' && '), id)
   }
   assert.ok(!workflow.jobs.quality.needs.includes('red-list'), '它只报信，拦不拦人看红的那一格')
@@ -398,7 +399,7 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 10)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -439,7 +440,7 @@ test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、
   }
 })
 
-test('only Contracts, Unit and the red list read repository history beyond the checked-out commit', () => {
+test('only Contracts, Site, Unit and the red list read repository history beyond the checked-out commit', () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
     if (job.uses) continue // 复用的工作流，步骤在那个文件里。
@@ -447,7 +448,7 @@ test('only Contracts, Unit and the red list read repository history beyond the c
     assert.equal(checkouts.length, 1, id)
     // 合并请求上不写 ref = 检出和主干合好的那棵树。推送前「合得出来就不拦」（check-fresh-base.mjs）靠的就是它。
     assert.equal(checkouts[0].with?.ref, undefined, id)
-    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'unit', 'red-list'].includes(id) ? 0 : 1, id)
+    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'site', 'unit', 'red-list'].includes(id) ? 0 : 1, id)
   }
 })
 
@@ -456,7 +457,6 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(contracts.needs, 'scope')
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
-  assert.equal(contracts.env.EVIDENCE_BASE_REF, contracts.env.ROOT_CAUSE_BASE_REF)
   // 2026-12-27：正文只在 pr-body.yml 判。这里连取正文要用的东西都没有，想加回来得先过这一条。
   for (const key of ['PRIOR_ART_PR_BODY', 'DOOR_MAP_PR_BODY', 'GH_TOKEN', 'GH_REPO', 'NOMI_PR_NUMBER']) assert.equal(contracts.env[key], undefined, key)
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
@@ -466,7 +466,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(chromium?.id, 'chromium')
   const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
   const staticCheck = 'pnpm run test:system:contracts'
-  for (const run of [staticCheck, 'node scripts/ci/devServerOpens.mjs', 'node scripts/site/check-retired-page-redirects.mjs']) {
+  for (const run of [staticCheck, 'node scripts/ci/devServerOpens.mjs']) {
     const step = contracts.steps.find(candidate => candidate.run === run)
     assert.equal(step?.if, contractsCheckIf, run)
   }
@@ -508,6 +508,21 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   }
   assert.equal(contracts.steps[eslintCacheIndex].with.key, `${eslintRestoreLines[0]}\${{ github.sha }}`)
   assert.equal(contracts.steps[staticStepIndex].env?.NOMI_TYPECHECK_INCREMENTAL, '1')
+  const staticEnv = contracts.steps[staticStepIndex].env
+  assert.equal(staticEnv.EVIDENCE_BASE_REF, staticEnv.ROOT_CAUSE_BASE_REF)
+  assert.equal(staticEnv.NOMI_GATE_RUNNER, 'contracts')
+
+  // 官网单开一台：同一份名单分两台跑，条件、历史深度、基线和原来在 Contracts 里一样。
+  const site = workflow.jobs.site
+  assert.equal(site.name, 'Site')
+  assert.equal(site.needs, 'scope')
+  assert.equal(site.if, contracts.if)
+  assert.equal(site.env.ROOT_CAUSE_BASE_REF, staticEnv.ROOT_CAUSE_BASE_REF)
+  const siteCheck = site.steps.find((step) => step.run === staticCheck)
+  assert.deepEqual([siteCheck.if, siteCheck.env.NOMI_GATE_RUNNER], [contractsCheckIf, 'site'])
+  assert.equal(site.steps.find((step) => step.run === 'node scripts/site/check-retired-page-redirects.mjs')?.if, contractsCheckIf)
+  assert.equal(site.steps.find((step) => step.run === PLAYWRIGHT_INSTALL_STEP)?.id, 'chromium')
+  for (const owner of [site, ...site.steps]) assert.equal(Object.hasOwn(owner, 'continue-on-error'), false, 'Site 不许出现 continue-on-error')
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
@@ -518,15 +533,19 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   // 2026-10-09：full 档按 vitest 原生 --shard 分片（文件无重叠无遗漏由 vitest 的哈希区间切分保证），focused 档仍一片。
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
-  // vitest 之外的两套不归 vitest 分片管，必须恰好跑一次：agent-runtime 在 full 档第 3 片；整套 node 测试两档都跑，在最后一片。
-  // 拆成三步只靠 !cancelled() + install 成功条件让后步照跑（#307）；不许出现 continue-on-error，也不用汇总步补判。
-  const install = unit.steps.find((step) => step.id === 'install')
-  assert.equal(install?.run, 'pnpm install --frozen-lockfile')
-  const shard3If = "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}"
-  const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
-  const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
-  assert.equal(agentRuntime?.if, shard3If)
-  assert.equal(nodeSuites?.if, "${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == strategy.job-total }}")
+  // vitest 之外的两套不归 vitest 分片管，必须恰好跑一次：agent-runtime 只在全量档，整套 node 测试两档都跑；都在 Contracts。
+  // 只靠 !cancelled() + install 成功条件让前一步红了后一步照跑（#307）。
+  assert.equal(contracts.steps.find((step) => step.id === 'install')?.run, 'pnpm install --frozen-lockfile')
+  const allRuns = Object.values(workflow.jobs).flatMap((job) => job.steps ?? [])
+  for (const [run, condition] of [
+    ['pnpm run test:agent-runtime', "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' }}"],
+    ['node ./scripts/run-node-test-suites.mjs', "${{ !cancelled() && steps.install.outcome == 'success' }}"],
+  ]) {
+    assert.equal(allRuns.filter((step) => step.run === run).length, 1, run)
+    const step = contracts.steps.find((candidate) => candidate.run === run)
+    assert.equal(step?.if, condition, run)
+    assert.equal(step.env, undefined, `${run} 不带静态检查的基线变量`)
+  }
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
@@ -895,7 +914,7 @@ test('package scripts expose canonical separated profiles and classifier contrac
   // 未用 import 与两处 prefer-const 后降到 79。调高需要理由，调低直接改这一行。
   // 2026-10-22 scripts / tests/ux / evals 进 ESLint：带进来 16 条存量警告（TS 脚本里的 any / 未用变量等，批量抑制只冻结错误、冻不了警告），79 → 95。
   // --pass-on-unpruned-suppressions：代码变简单不算错。两条分支各自都绿，合到一起存量变少，main 就红（2026-12-27，storyboardProjection.ts）。
-  // 收紧由 lint:changed 在推送前管，只管自己改到的文件；超限函数换人由 --complexity-only 拦，不靠冻结数。
+  // 收紧由 lint:changed 管（推送前和 lint:ci 的 --complexity-only 都拦），只管这份改动碰过的文件；超限函数换人同样由它拦。
   // --cache（按内容判，检出会改 mtime）：本机重跑走缓存；CI 上没有恢复缓存时每次冷跑、结果不变。警告上限不受缓存影响。
   assert.equal(scripts['lint:ci'], 'node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --pass-on-unpruned-suppressions --cache --cache-location .tmp/eslintcache --cache-strategy content')
 })
@@ -905,6 +924,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.deepEqual(quality.needs, [
     'scope',
     'contracts',
+    'site',
     'unit',
     'core-smoke',
     'desktop-linux',
@@ -945,8 +965,8 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
     }).status
   }
   assert.equal(verdict({}), 0)
-  for (const job of ['scope', 'contracts', 'unit']) {
-    assert.equal(verdict({ ['needs.' + job + '.result']: 'failure' }), 1, job)
+  for (const job of ['scope', 'contracts', 'site', 'unit']) {
+    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ['needs.' + job + '.result']: result }), 1, `${job} ${result}`)
   }
   // 跑真正的汇总步骤。每一项单独打开时都不能放过缺跑，明确没选中才可以跳过。
   const disabled = {
@@ -1250,8 +1270,8 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(definition.name, PR_BODY_WORKFLOW_NAME)
   // edited = 改标题 / 正文 / 基线分支；ready_for_review = 与 Quality Gate 对齐，GITHUB_TOKEN 草稿 PR（如 release-please）转待审即触发，无需新密钥。
   assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } })
-  // 只读：判正文要读 PR（gh pr view）和仓库内容（git diff），别的一概不要。
-  assert.deepEqual(definition.permissions, { contents: 'read', 'pull-requests': 'read' })
+  // 只读：判正文要读 PR（gh pr view）、仓库内容（git diff）和 Mergify 批次原 PR 的检查结论（check-runs），别的一概不要。
+  assert.deepEqual(definition.permissions, { checks: 'read', contents: 'read', 'pull-requests': 'read' })
   // 旧 run 的复评可以晚于正文编辑进组，不能挤掉同头的新检查，排队中的也要保留。
   assert.deepEqual(definition.concurrency, {
     group: 'pr-body-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}',
@@ -1266,6 +1286,9 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(cmds.length, 2)
   assert.equal(job.env.PR_JUDGEMENT_HEAD_REF, '${{ github.event.pull_request.head.sha }}')
   assert.equal(job.env.PR_TARGET_BRANCH, '${{ github.event.pull_request.base.ref }}')
+  assert.equal(job.env.PR_AUTHOR_LOGIN, '${{ github.event.pull_request.user.login }}')
+  assert.equal(job.env.PR_HEAD_REF, '${{ github.event.pull_request.head.ref }}')
+  assert.equal(job.env.PR_HEAD_REPO, '${{ github.event.pull_request.head.repo.full_name }}')
   assert.equal(job.env.PR_TARGET_SHA, undefined)
   assert.doesNotMatch(cmds.join('\n'), /\$\{\{/, 'PR 字段不能插进 shell 命令')
   assert.match(job.steps[1].run, /git check-ref-format "refs\/heads\/\$PR_TARGET_BRANCH"/)
@@ -1384,9 +1407,10 @@ test('H4b focused Unit uses the validation base and Contracts uses the diff base
   const focused = unit.steps.find((step) => step.run === 'pnpm run test:system:focused')
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
   assert.equal(contracts.needs, 'scope')
-  assert.equal(Object.hasOwn(contracts.env, 'KNIP_BASE_REF'), false)
+  const staticCheck = contracts.steps.find((step) => step.run === 'pnpm run test:system:contracts')
+  assert.equal(Object.hasOwn(staticCheck.env, 'KNIP_BASE_REF'), false)
   for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
-    assert.equal(contracts.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
+    assert.equal(staticCheck.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
   }
 })
 
@@ -1715,4 +1739,83 @@ process.exit(2);
   const cancelStuck = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 99 })
   assert.equal(cancelStuck.status, 1, '取消未完成超时必须 fail-closed')
   assert.ok(!cancelStuck.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'))
+})
+
+test('Mergify 并车草稿跑整套验证、一项不跳过；伪造分支名或跨仓草稿仍被草稿闸拦住', () => {
+  const evalExpr = (raw, ctx) => {
+    const body = String(raw).trim().replace(/^\$\{\{\s*([\s\S]+?)\s*\}\}$/, '$1')
+    return vm.runInNewContext(body, {
+      ...ctx,
+      startsWith: (s, prefix) => String(s ?? '').startsWith(String(prefix ?? '')),
+      always: () => true,
+      cancelled: () => false,
+    }, { timeout: 1000 })
+  }
+  const simulate = ({ author, headRef, headRepo, draft = true, repository = 'aqm857886159/Nomi' }) => {
+    const github = {
+      event_name: 'pull_request',
+      repository,
+      event: { pull_request: { draft, user: { login: author }, head: { ref: headRef, repo: { full_name: headRepo } } } },
+    }
+    const mergifyQueueExpr = workflow.jobs.scope.outputs.mergify_queue
+    const mergifyQueue = mergifyQueueExpr ? String(evalExpr(mergifyQueueExpr, { github })) : ''
+    const needs = {
+      scope: {
+        outputs: {
+          large: 'false',
+          mergify_queue: mergifyQueue,
+          core_smoke: 'true',
+          desktop: 'true',
+          journeys: 'true',
+          canvas: 'full',
+          performance: 'true',
+          package: 'true',
+          popup: 'true',
+          orphan: 'true',
+        },
+      },
+    }
+    const ctx = { github, needs }
+    const jobRuns = (id) => Boolean(evalExpr(workflow.jobs[id].if, ctx))
+    const stepRuns = (nameOrId) => {
+      const step = workflow.jobs.quality.steps.find((s) => s.id === nameOrId || s.name === nameOrId)
+      return Boolean(evalExpr(step.if, ctx))
+    }
+    return {
+      mergifyQueue,
+      site: jobRuns('site'),
+      contracts: jobRuns('contracts'),
+      unit: jobRuns('unit'),
+      desktop: jobRuns('desktop-linux'),
+      canvasAcceptance: jobRuns('canvas-acceptance'),
+      canvasPerf: jobRuns('canvas-performance'),
+      coreSmoke: jobRuns('core-smoke'),
+      macPackage: jobRuns('mac-package'),
+      orphan: jobRuns('design-lab-orphan'),
+      audit: jobRuns('dependency-audit'),
+      draftGate: stepRuns('draft-gate'),
+      ciHygiene: stepRuns('ci-hygiene'),
+      requireAll: stepRuns('Require every validation surface'),
+    }
+  }
+
+  // 1) 真实 Mergify 并车草稿：mergify[bot] + 本仓 + mergify/merge-queue/ 前缀 → 整套验证全跑，不走 draft-gate
+  const trusted = simulate({ author: 'mergify[bot]', headRef: 'mergify/merge-queue/main/batch-1', headRepo: 'aqm857886159/Nomi' })
+  for (const key of ['contracts', 'unit', 'site', 'desktop', 'canvasAcceptance', 'canvasPerf', 'coreSmoke', 'macPackage', 'orphan', 'audit', 'ciHygiene', 'requireAll']) {
+    assert.equal(trusted[key], true, `Mergify 并车草稿绝不能跳过 ${key}`)
+  }
+  assert.equal(trusted.mergifyQueue, 'true', 'scope 必须识别可信 Mergify 并车草稿')
+  assert.equal(trusted.draftGate, false, 'Mergify 并车草稿不能被 draft-gate 直接拒掉')
+
+  // 2) 反例：只伪造分支名（非 mergify[bot]）、跨仓 fork、或非队列前缀 → 仍当普通草稿跳过并由 draft-gate 拦住
+  for (const [label, spoof] of [
+    ['人类伪造分支名', { author: 'aqm857886159', headRef: 'mergify/merge-queue/main/fake', headRepo: 'aqm857886159/Nomi' }],
+    ['fork 跨仓伪造', { author: 'mergify[bot]', headRef: 'mergify/merge-queue/main/fake', headRepo: 'evil/Nomi' }],
+    ['非队列前缀', { author: 'mergify[bot]', headRef: 'mergify/bp/main/pr-1', headRepo: 'aqm857886159/Nomi' }],
+  ]) {
+    const res = simulate(spoof)
+    assert.equal(res.contracts, false, `${label} 不得绕过草稿跳过`)
+    assert.equal(res.unit, false, `${label} 不得绕过草稿跳过`)
+    assert.equal(res.draftGate, true, `${label} 必须仍被 draft-gate 拦住`)
+  }
 })

@@ -353,6 +353,23 @@
       "width": 1080,
       "height": 1920,
       "durationSec": 9.0
+    },
+    {
+      "id": "film-magi-2-5-4s",
+      "bytes": 3273985,
+      "sha256": "bc96e01d7173cd65eb1454170862ea2c72211abee25913dd83c58e81ae88a2c7",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 4.24
+    },
+    {
+      "id": "film-seedance-2-0-mini-foam",
+      "bytes": 317366,
+      "sha256": "649746ffb6a2ba4fa534a2cfd544aeb20722a945667a4d7e18f5861091c2945d",
+      "width": 540,
+      "height": 960,
+      "durationSec": 4.041667,
+      "hasAudio": true
     }
   ],
   "downloads": [

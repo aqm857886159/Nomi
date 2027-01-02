@@ -8,7 +8,7 @@ import type { Rectangle, WebContents } from "electron";
 import path from "node:path";
 import { setImmediate as yieldToMain } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, projectDirById, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
+import { createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, projectDirById, readProject, readProjectAsync, recoverProject, saveProject, saveProjectCopy } from "./projects/repository";
 import { registerProjectsIpc } from "./projects/projectsIpc";
 import { registerAssetsIpc } from "./assets/assetsIpc";
 import {
@@ -420,6 +420,7 @@ function registerIpc(): void {
     readProject,
     readProjectAsync,
     saveProject,
+    saveProjectCopy,
     deleteProject,
     diagnoseProject,
     recoverProject,
@@ -545,7 +546,7 @@ if (hasSingleInstanceLock)
   app
     .whenReady()
     .then(async () => {
-      installCatalogBroadcaster();
+      const refreshModelConnection = installCatalogBroadcaster();
       setDesktopLocale(app.getLocale());
       if (await maybePromptMoveToApplicationsFolder(app, dialog, { isInteractiveDesktop: launchMode.kind === "interactive-desktop" })) {
         return;
@@ -584,6 +585,9 @@ if (hasSingleInstanceLock)
         isLocal: localRecoveryDestination,
       });
       registerIpc(); void import('./telemetry/telemetryLifecycle').then(({ recordAppStarted }) => recordAppStarted());
+      // 后台启动没有窗口聚焦事件。只查询启用的渠道，首窗无需等待命令行。
+      void refreshModelConnection();
+      app.on("browser-window-focus", refreshModelConnection);
       allowFirstWindow();
       await openMainWindow();
       installBackgroundLifecycle({ hasInFlightWork: isProductionWorkBusy, quit: () => app.quit() });

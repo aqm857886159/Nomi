@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import { isPromptCompositionKey } from '../../assets/promptSuggestionMenu'
+import { isImeComposing } from '../../../design/textEntry'
 
 /**
  * 「按回车 = 点头花钱」的唯一判据：只认新按下的一下单独的回车。
@@ -10,5 +10,5 @@ import { isPromptCompositionKey } from '../../assets/promptSuggestionMenu'
 export function isConfirmEnter(event: KeyboardEvent): boolean {
   return event.key === 'Enter' && !event.repeat
     && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-    && !isPromptCompositionKey(event.nativeEvent)
+    && !isImeComposing(event)
 }

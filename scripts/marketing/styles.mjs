@@ -1,4 +1,4 @@
-// 官网样式。数只有一处：tokens.css（字、间距、宽度、圆角、颜色）；这里只写名字，直接写数 check:site 当场红（scripts/lib/siteStyleRules.mjs）。
+// 官网样式。数只有一处：tokens.css（字、间距、宽度、圆角、颜色）；这里只写名字，直接写数 ci:site 当场红（scripts/lib/siteStyleRules.mjs）。
 // 全站一套零件：.wrap（唯一外轨）、.block（一节）、.reading（左栏标签 + 右栏正文）、.card、.card-grid、.chips、.data-table、.faq、.prose、.toc、.button。
 // 新页面先挑现成的零件；真缺一种才加在这里，不在页面自己的样式里另起一份。
 // 换行规则的唯一主人：body 上那一条 `text-wrap: balance`（会继承，全站文字自动带上）。
@@ -123,15 +123,20 @@ a.card:hover, .card.linked:hover { border-color: var(--accent); color: inherit; 
 .card > p { color: var(--fg-secondary); }
 .card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .card-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 961px) { .card-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 761px) { .pair.wide-media { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); } }
 .media-card { display: flex; flex-direction: column; min-width: 0; background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); overflow: hidden; }
 a.media-card:hover, .media-card:target { border-color: var(--accent); color: inherit; }
 .card-media { aspect-ratio: 16 / 9; overflow: hidden; background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); }
 .card-media.square { aspect-ratio: 1 / 1; }
 .card-media img { width: 100%; height: 100%; object-fit: cover; }
 .card-body { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
+.card-maker { font: var(--type-caption); color: var(--fg-secondary); }
 .card-text { font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; }
+.card-samples { list-style: none; padding: 0; display: grid; gap: var(--space-1); font: var(--type-caption); color: var(--fg-primary); }
+.card-samples li { overflow-wrap: anywhere; }
 .media-card .card-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.card-meta { margin-top: auto; padding-top: var(--space-2); font: var(--type-caption); color: var(--fg-secondary); white-space: pre-line; }
+.card-meta { margin-top: auto; padding-top: var(--space-2); font: var(--type-caption); color: var(--fg-secondary); white-space: pre-line; overflow-wrap: anywhere; }
 .chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chips li, .chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); background: var(--accent-tint); color: var(--accent); font: var(--type-caption); }
 .shot { border: 1px solid var(--border-subtle); border-radius: var(--radius-card); overflow: hidden; background: var(--bg-surface); }
@@ -181,6 +186,7 @@ ${typesetCss}
 .download-band-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .download-band-inner > :last-child { flex: none; }
 .download-band p { margin-top: var(--space-2); color: var(--fg-secondary); }
+.download-band.centered .download-band-inner { flex-direction: column; justify-content: center; text-align: center; padding-block: var(--space-6); }
 
 /* 说明与出处那一条：比正常的一节矮 */
 .block.fine-print { padding-block: var(--space-4); }
@@ -219,6 +225,22 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
 #download-title:focus { outline: none; }
 #download-dialog:not([data-started]) .download-switch > summary { display: none; }
 .download-switch > summary { margin-block: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
+/* 手机和平板：只给「发到电脑」，不列安装包、不讲第一次打开。 */
+.send-to-computer, .when-handheld, .chip-help { display: none; }
+html[data-device="handheld"] .send-to-computer { display: grid; gap: var(--space-3); }
+html[data-device="handheld"] :is(.download-options, .install-guide), html[data-device="handheld"] #download-dialog :is(.when-choosing, .when-started, .download-switch > summary) { display: none; }
+html[data-device="handheld"] :is(#download-dialog, #step-install) .when-handheld { display: inline; }
+html[data-device="handheld"] #step-install .when-computer { display: none; }
+.send-status { display: none; }
+.send-to-computer[data-sent="copied"] [data-when="copied"], .send-to-computer[data-sent="manual"] [data-when="manual"] { display: block; }
+.send-link { font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; user-select: all; }
+html[data-chip="unknown"] .chip-help { display: block; margin-top: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
+/* 认出了这台电脑：它是大按钮，另两个缩成一行小字。 */
+.download-options[data-has-best] { display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
+.download-options[data-has-best] .download-option[data-best] { flex: 1 1 100%; background: var(--fg-primary); border-color: var(--fg-primary); color: var(--bg-canvas); padding: var(--space-4); }
+.download-options[data-has-best] .download-option[data-best] :is(small, span[aria-hidden]) { color: inherit; }
+.download-options[data-has-best] .download-option:not([data-best]) { padding: 0; border: 0; font: var(--type-caption); color: var(--fg-secondary); text-decoration: underline; }
+.download-options[data-has-best] .download-option:not([data-best]) :is(small, span[aria-hidden]) { display: none; }
 
 /* 断点写在所有基础规则之后，层叠次序不会反过来（旧站目录在手机上压正文就是反了）。 */
 /* 顶栏收进菜单比正文换排法早：八项加两种语言和下载按钮，英文、日文在 1060px 以下放不成一行。 */
@@ -260,7 +282,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
 @media (max-width: 360px) { .nav-actions .locale + .locale { display: none; } }
 `
 
-/** 片子画面壳：封面永远在，循环播起来盖上去。画面上不压字、不压按钮。 */
+/** 片子画面壳：封面永远在，循环播起来盖上去。画面上默认不压字、不压按钮；
+ *  要压字只走下面两个变体：.film-banner（首屏整宽片子，字压在下半部的暗渐变上）、.launch-reel 的片上小标题。 */
 export const filmFrameCss = `
 .film-frame { position: relative; aspect-ratio: 16 / 9; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); overflow: hidden; background: var(--bg-surface); }
 .film-frame[data-film-src] { cursor: pointer; }
@@ -272,6 +295,19 @@ export const filmFrameCss = `
 .loop-toggle { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: var(--space-3); }
 .loop-toggle[hidden], .loop-toggle > svg + svg, .loop-toggle.is-held > svg:first-child { display: none; }
 .loop-toggle.is-held > svg + svg { display: block; }
+.film-banner.page-hero { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0; }
+.film-banner > * { grid-area: 1 / 1; min-width: 0; margin: 0; }
+.film-banner > figure .film-frame { aspect-ratio: auto; height: calc(100svh - var(--header-height)); max-height: 60vw; border: 0; border-radius: 0; }
+.film-banner > figure > figcaption { position: absolute; top: var(--space-2); right: var(--space-2); }
+.film-banner > figure { position: relative; }
+.film-banner-words .crumbs ol { justify-content: var(--words, start); }
+.film-banner-words { align-self: end; z-index: 1; padding-top: var(--space-7); padding-bottom: var(--space-4); background: linear-gradient(to top, var(--bg-canvas) 20%, color-mix(in srgb, var(--bg-canvas) 80%, transparent) 65%, transparent); }
+/* 手机上首屏的图不超过半屏（门岗守着）：字从图的下沿往上压一点，其余接在图下面。 */
+@media (max-width: 760px) {
+  .film-banner.page-hero { display: block; }
+  .film-banner > figure .film-frame { height: 46svh; max-height: none; }
+  .film-banner-words { position: relative; margin-top: calc(var(--space-7) * -1); }
+}
 `
 
 /** 单价表（首页、常见问题和价格页共用；金额只由 prices.mjs 渲染）。 */
@@ -318,7 +354,7 @@ export const homeCss = `${baseCss}${filmShowcaseCss}${priceCss}
 [data-live-demo] > iframe.live-demo.ready { opacity: 1; }
 .community > p { color: var(--fg-secondary); }
 .qr-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rail-toc)), 1fr)); gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
-.qr-card { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.qr-card { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); min-width: 0; text-align: center; }
 .qr-card img { flex: none; width: calc(var(--space-7) + var(--space-5)); padding: var(--space-2); border-radius: var(--radius-control); background: var(--fg-primary); }
 .qr-card figcaption { display: grid; min-width: 0; font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; }
 .qr-card strong { color: var(--fg-primary); }

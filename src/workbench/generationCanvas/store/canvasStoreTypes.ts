@@ -52,6 +52,8 @@ type CreateNodeInput = {
   position?: { x: number; y: number }
   categoryId?: string
   select?: boolean
+  /** A persisted asset can enter the canvas with its complete result in the add event. */
+  initialResult?: GenerationNodeResult
   // 调用方已算好「成组紧凑布局」(如切图九宫格瓦片)时置 true：信任 position 原值、跳过逐卡碰撞避让。
   // 缺省 false = 走避让总闸。没有它，成组布局会被避让逐张推散（用户报「切完散落」的根因）。
   exactPosition?: boolean
@@ -159,7 +161,7 @@ export type CanvasRunActions = {
   dismissNodeError: (nodeId: string) => void
   setNodeProgress: (nodeId: string, progress?: NodeProgressInput) => void
   /** 一次运行的经过和结局（结果之外：开始、乐观的排队中、被拒、进度、正在写的字、状态）：按运行记录号收账，显示从记录算。 */
-  applyRunOutcome: (nodeId: string, outcome: Exclude<import('./nodeRunOutcome').NodeRunOutcome, { kind: 'result' }>) => void
+  applyRunOutcome: (nodeId: string, outcome: Exclude<import('./nodeRunOutcome').NodeRunOutcome, { kind: 'result' }> | import('./nodeWriteback').NodeWriteback) => void
   appendNodeRun: (nodeId: string, run: NodeRunRecordInput) => GenerationNodeRunRecord
   trackNodeRun: (nodeId: string, runId: string, patch: NodeRunRecordPatch) => void
   /** runId = 交出这张图的那次运行（按号结掉它自己的记录）；不带 = 制作投影 / 演示等不属于画布运行的落地。 */

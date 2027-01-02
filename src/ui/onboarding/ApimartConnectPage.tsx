@@ -40,6 +40,7 @@ import {
 
 import { ApimartWaitingBanner } from './ApimartWaitingBanner'
 import { ApimartStatusNotice } from './ApimartStatusNotice'
+import { textEntryKey } from '../../design/textEntry'
 
 // 片子要用整套预览画法：单独一块，页面先出字，画面随后到。
 const FilmLastFrame = lazyWithChunkBoundary('i18n:studio.firstFilm', () => import('../../workbench/onboarding/FilmLastFrame'))
@@ -296,7 +297,7 @@ export function ApimartConnectPage({
               }
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+              if (textEntryKey(event) === 'submit') {
                 event.preventDefault()
                 if (!event.currentTarget.value && (checking || retryOnEnter)) {
                   retryOnEnter?.()

@@ -55,8 +55,10 @@ export function changesBetween(cwd, from, to) {
 }
 
 /** own = 请求自己的改动；moved = 它查的那一轮之后主线进来的改动。 */
+export const touchesCode = (change) => change.files.some((file) => CODE.test(file))
+
 export function staleReason(own, moved) {
-  const code = (change) => change.files.some((file) => CODE.test(file))
+  const code = touchesCode
   if (own.locks.length && code(moved)) return `它给全仓上了新锁（${own.locks.join('、')}），查过之后主线又进了代码`
   if (moved.locks.length && code(own)) return `它查过之后，主线给全仓上了新锁（${moved.locks.join('、')}）`
   return ''
@@ -134,7 +136,7 @@ export function trialMerge({ head, base, main, cwd = process.cwd(), log = consol
 }
 
 /** green 最新一轮绿没绿；base 那一轮对着的主线；main 此刻的主线；stale 那一轮不算数的原因（算数是空字串）。读不到就抛。 */
-export function judgeGreen({ head, cwd = process.cwd(), read = (args) => execGhReadSync(args, { cwd, maxBuffer: 64 * 1024 * 1024 }) }) {
+export function judgeGreen({ head, cwd = process.cwd(), read = (args) => execGhReadSync(args, { cwd }) }) {
   const { green, base } = latestRound(head, read)
   git(cwd, 'fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main', head, ...(base ? [base] : []))
   const main = git(cwd, 'rev-parse', 'origin/main').trim()

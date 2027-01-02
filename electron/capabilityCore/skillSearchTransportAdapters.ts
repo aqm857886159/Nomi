@@ -1,3 +1,4 @@
+import { type LaneFailureCode } from '../shared/agentLane/laneToolContract';
 import MiniSearch from "minisearch";
 import { desktopT } from "../desktopStrings";
 import { getDesktopLocale, type DesktopLocale } from "../desktopLocale";
@@ -44,7 +45,7 @@ const SOURCE_LICENSE_BY_ID = new Map<string, string>(
   PROMPT_SOURCES.map((source) => [source.id, source.license]),
 );
 
-function failure(code: string, message: string): RuntimeToolDecision & { ok: false } {
+function failure(code: LaneFailureCode, message: string): RuntimeToolDecision & { ok: false } {
   return { ok: false, code, message };
 }
 
@@ -392,13 +393,13 @@ export function createPiLibrarySearchTransportAdapter(
   return {
     async tryExecute(call) {
       if (call.toolName !== LIBRARY_SEARCH_CAPABILITY.aliases.method) return null;
-      if (disposed) return failure("library_search_disposed", "Library search adapter has been disposed.");
+      if (disposed) return failure("capability_surface_unavailable", "Library search adapter has been disposed.");
       let parsed: LibrarySearchInput | undefined;
       try {
         parsed = librarySearchInputForAlias(call.toolName, call.args);
       } catch (error) {
         return failure(
-          "library_search_invalid_input",
+          "capability_input_invalid",
           error instanceof Error ? error.message : "Invalid search_library arguments.",
         );
       }
@@ -408,7 +409,7 @@ export function createPiLibrarySearchTransportAdapter(
         return { ok: true, result };
       } catch (error) {
         return failure(
-          "library_search_failed",
+          "tool_execution_failed",
           error instanceof Error ? error.message : "Library search failed.",
         );
       }

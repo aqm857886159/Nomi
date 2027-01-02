@@ -4,6 +4,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import { assetSourceStat, withAssetSource } from "./assetBytes";
+import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { broadcastAssetImportProgress } from "./assetEvents";
 import { ignoreExpectedError } from "../shared/expectedError";
 import type { AssetLocalizationEvent, AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
@@ -91,14 +92,14 @@ async function cloneAssetOnDarwin(
     signal?.throwIfAborted();
     if (expected) await assetSourceStat(sourcePath, signal, sourceStat);
     // 克隆那一刻原件被换成了软链：-P 拷到的是链子本身，改权限会改到它指着的那个文件。
-    if (!(await fs.promises.lstat(tempTarget)).isFile()) throw new Error("source file is unavailable");
+    if (!(await fs.promises.lstat(tempTarget)).isFile()) throw new Error(tagNomiError("asset-invalid", "source file is unavailable"));
     await fs.promises.chmod(tempTarget, 0o600);
     signal?.throwIfAborted();
     await fs.promises.link(tempTarget, target);
     return true;
   } catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof Error && error.message === "source file is unavailable") throw error;
+    if (error instanceof Error && matchNomiErrorCode(error.message) === "asset-invalid") throw error;
     const code = (error as NodeJS.ErrnoException).code;
     if (typeof code === "string" && !CLONE_UNSUPPORTED_CODES.has(code)) throw error;
     return false;
@@ -140,11 +141,17 @@ async function cloneAsset(
 /** 目标是调用方私有暂存目录中的新文件。失败也只由目录的主人收尾。 */
 export async function copyFileWithProgress(
   sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, signal?: AbortSignal,
-  checkSize?: (bytes: number) => void, expected?: fs.BigIntStats,
+  checkSize?: (bytes: number) => void, expected?: fs.BigIntStats, beforeFullCopy?: (bytes: number) => void | Promise<void>,
 ): Promise<void> {
+  // For streamed attachments, a changed source has to pass both size and disk admission
+  // before the identity check reports it stale. The ordinary per-chunk check stays size-only.
+  const checkChangedSize = checkSize && beforeFullCopy ? async (size: number) => {
+    checkSize(size);
+    await beforeFullCopy(size);
+  } : checkSize;
   const completed = await withAssetSource(sourcePath, signal, expected, async (file, stat) => {
     const total = Number(stat.size);
-    if (!expected && !onProgress && !signal && !checkSize) {
+    if (!expected && !onProgress && !signal && !checkSize && !beforeFullCopy) {
       if (await cloneAsset(sourcePath, destinationPath, file.fd, stat, signal, expected)) return total;
       const { COPYFILE_EXCL, COPYFILE_FICLONE } = fs.constants;
       await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE);
@@ -158,6 +165,8 @@ export async function copyFileWithProgress(
     // 助手附件必须在交给写端之前逐块验收，整文件复制没有这一道回调。
     if (!checkSize && await cloneAsset(sourcePath, destinationPath, file.fd, stat, signal, expected)) return total;
 
+    signal?.throwIfAborted();
+    await beforeFullCopy?.(total);
     signal?.throwIfAborted();
     const target = fs.createWriteStream(destinationPath, { flags: "wx", mode: 0o600 });
     if (onProgress) target.on("drain", () => {
@@ -179,7 +188,7 @@ export async function copyFileWithProgress(
       await pipeline(source, target, { signal });
     }
     return target.bytesWritten;
-  }, checkSize);
+  }, checkChangedSize);
   signal?.throwIfAborted();
   // 读到最后一块时写端还可能失败，完成只在复制成功、原件仍匹配后报一次。
   onProgress?.(completed, completed);

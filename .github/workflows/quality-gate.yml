@@ -68,6 +68,7 @@ jobs:
       reason: ${{ steps.profile.outputs.reason }}
       changed_count: ${{ steps.profile.outputs.changed_count }}
       large: ${{ steps.profile.outputs.large }}
+      mergify_queue: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'mergify[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'mergify/merge-queue/') && 'true' || 'false' }}
       orphan_shards: ${{ steps.orphan.outputs.shards }}
     steps:
       # An empty runner cannot import repository code yet. The workflow test
@@ -152,22 +153,16 @@ jobs:
         id: orphan
         run: node --input-type=module -e "import { orphanShards } from './tests/ux/design-lab/labBudget.mjs'; console.log('shards=' + JSON.stringify(orphanShards()))" >> "$GITHUB_OUTPUT"
 
-  contracts:
-    name: Contracts
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.large == 'true')
+  # 官网检查单开一台（名字进总门）：它比别的静态检查加起来还久，和它们互不依赖。
+  site:
+    name: Site
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true' || needs.scope.outputs.large == 'true')
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      LINT_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      # 外链检查和下线页面 301 检查都按这条基线算「这次改了什么」，少了它会查不到改动就绿。
       ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      # 2026-12-27 起这里不判 PR 正文，也不给它取正文要用的凭据：正文只在 .github/workflows/pr-body.yml 的「PR Body」判，
-      # 改完正文几十秒自动重判。留在这里时，30 天有 48 次因为正文红掉整个静态作业，改完字要重跑 20 多分钟。
-      GITHUB_EVENT_NAME: ${{ github.event_name }}
-      PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -179,6 +174,43 @@ jobs:
         with:
           playwright: 'true'
       - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # 短末行和版面两项要真浏览器排版。
+      - name: Install Chromium for site layout checks
+        id: chromium
+        run: bash scripts/ci-install-chromium.sh
+        timeout-minutes: 15
+      - name: Site checks
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        env:
+          NOMI_GATE_RUNNER: site
+        run: pnpm run test:system:contracts
+      - name: Retired page 301 baseline check
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node scripts/site/check-retired-page-redirects.mjs
+
+  contracts:
+    name: Contracts
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true' || needs.scope.outputs.large == 'true')
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # 2026-12-27 起这里不判 PR 正文，也不给它取正文要用的凭据：正文只在 .github/workflows/pr-body.yml 的「PR Body」判，
+      # 改完正文几十秒自动重判。留在这里时，30 天有 48 次因为正文红掉整个静态作业，改完字要重跑 20 多分钟。
+      GITHUB_EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+        with:
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Install dependencies
+        id: install
         run: pnpm install --frozen-lockfile
       - name: Cache typecheck incremental build info
         uses: actions/cache@v6
@@ -196,8 +228,13 @@ jobs:
             eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
-      # 官网短末行门岗（ci:site 的 check-site-orphan-lines）要真浏览器排版。
-      - name: Install Chromium for site orphan-line gate
+      - name: Install Semgrep (pinned 1.190.0)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install --quiet semgrep==1.190.0
+          echo "$RUNNER_TEMP/semgrep-venv/bin" >> "$GITHUB_PATH"
+      # 下面打开首页和实验室页那一步要真浏览器。
+      - name: Install Chromium for the dev server check
         id: chromium
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
@@ -208,24 +245,38 @@ jobs:
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         env:
           NOMI_TYPECHECK_INCREMENTAL: '1'
+          # ci:site 在 Site 那台跑。
+          NOMI_GATE_RUNNER: contracts
+          LINT_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          SEMGREP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
         run: pnpm run test:system:contracts
       # 首页和实验室页打不开时，走查、画布、弹层普查会一起红；这里十几秒先说出来。
       - name: Dev server opens the home page and the design lab
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/ci/devServerOpens.mjs
-      - name: Retired page 301 baseline check
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/site/check-retired-page-redirects.mjs
       # 样张每天比一次没比成时，当天让主干红出来，不许只留在 Issue 里；合并请求不跑这一步。
       - name: Daily lab comparison succeeded today
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/labDaily.mjs --check
+      # vitest 之外的两套测试，恰好跑一次：agent-runtime 只在全量档；node:test 套件两档都跑
+      #（它们守的是工作流、钩子、登记表，改一行文档也可能带坏）。放在这台是因为 Unit 三片只跑 vitest 时最长那台更短。
+      - name: Agent runtime tests (full lane)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' }}
+        run: pnpm run test:agent-runtime
+      - name: Node test suites (every request)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node ./scripts/run-node-test-suites.mjs
 
   unit:
     name: Unit
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.large == 'true')
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true' || needs.scope.outputs.large == 'true')
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -248,37 +299,42 @@ jobs:
           builder: 'true'
           playwright: 'true'
       - name: Install dependencies
-        id: install
         run: pnpm install --frozen-lockfile
+      # 转换结果跨次缓存（Vitest 5 默认开）：云端机器每次是新的，要把这个目录存下来才跨得了次。
+      # 缓存按文件内容和配置认，旧条目只会用不上，不会用错。每片上百兆：只有主线存，合并请求只取，
+      # 免得把依赖和浏览器那几份缓存挤出仓库配额。
+      - name: Restore Vitest transform results
+        uses: actions/cache/restore@v6
+        with:
+          path: node_modules/.vitest-cache
+          key: vitest-transform-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vitest.config.ts') }}-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            vitest-transform-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vitest.config.ts') }}-${{ matrix.shard }}-
       - name: Install Chromium for browser integration tests
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
       - name: Unit tests (full lane, vitest shard)
         if: needs.scope.outputs.unit == 'full'
         run: pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-      # 2026-11-14：vitest 第 1 片最慢（中位 12.8 分），node:test 套件（约 3 分）跟最短的那一片，也就是最后一片。
-      # 整套 node 测试两档都跑、恰好一次：它们守的是工作流、钩子、登记表，改一行文档也可能带坏。
-      # 2026-12-25（#307）：拆成三步并靠 !cancelled() + install 成功条件让前一步红了后一步照跑，
-      # 避免一轮只暴露一批红；不设 continue-on-error，任一步红直接让 job 红，也不用汇总步补判。
-      - name: Agent runtime tests (full lane, shard 3)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
-        run: pnpm run test:agent-runtime
-      - name: Node test suites (every request, last shard)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == strategy.job-total }}
-        run: node ./scripts/run-node-test-suites.mjs
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'
         env:
           NOMI_CHANGED_BASE: ${{ needs.scope.outputs.base_sha }}
           NOMI_CHANGED_HEAD: ${{ github.sha }}
         run: pnpm run test:system:focused
+      - name: Save Vitest transform results
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: node_modules/.vitest-cache
+          key: vitest-transform-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'vitest.config.ts') }}-${{ matrix.shard }}-${{ github.sha }}
 
-  # 不拦谁，Quality Gate 也不等它：Contracts 或单测红了，就把每条红的写进这一轮的总结，
+  # 不拦谁，Quality Gate 也不等它：Contracts、官网或单测红了，就把每条红的写进这一轮的总结，
   # 带上这份检查上次改是哪天、这次谁碰了它读的文件。一眼分清是产品坏了，还是检查过期了。
   red-list:
     name: Red list
-    needs: [contracts, unit]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.contracts.result == 'failure' || needs.unit.result == 'failure') }}
+    needs: [contracts, site, unit]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.contracts.result == 'failure' || needs.site.result == 'failure' || needs.unit.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -303,7 +359,7 @@ jobs:
     name: E2E Walkthroughs (Linux)
     needs: scope
     if: >-
-      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') &&
       (needs.scope.outputs.desktop == 'true' ||
       needs.scope.outputs.journeys == 'true' ||
       needs.scope.outputs.canvas == 'critical' ||
@@ -489,7 +545,7 @@ jobs:
   canvas-acceptance:
     name: Canvas Acceptance (Linux)
     needs: scope
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.canvas == 'full'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') && needs.scope.outputs.canvas == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -538,7 +594,7 @@ jobs:
   canvas-performance:
     name: Canvas Performance (Linux)
     needs: scope
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.performance == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') && needs.scope.outputs.performance == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -590,7 +646,7 @@ jobs:
   core-smoke:
     name: Core Flow Smoke (${{ matrix.fixture }})
     needs: scope
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.core_smoke == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') && needs.scope.outputs.core_smoke == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # used 这一格**照跑、照传证据，但不阻断**（2026-09-22 用户拍板）：实测同一份代码连跑 5 次
@@ -647,7 +703,7 @@ jobs:
   mac-package:
     name: Mac Package
     needs: scope
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.package == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') && needs.scope.outputs.package == 'true'
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -677,7 +733,7 @@ jobs:
   design-lab-orphan:
     name: Design Lab (Linux) orphan
     needs: scope
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.orphan == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') && needs.scope.outputs.orphan == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # 片数由 labBudget.mjs 的 orphanShards() 按登记的格数算：格子加多了自己多开一片，不用回来改数字。
@@ -710,7 +766,7 @@ jobs:
   dependency-audit:
     name: Dependency audit
     needs: scope
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true')
     uses: ./.github/workflows/dependency-security.yml
     with:
       # 请求上是合进主干那棵树的第一父提交（scope 算的）；推主线是推之前的主线。
@@ -718,7 +774,7 @@ jobs:
 
   quality:
     name: Quality Gate
-    needs: [scope, contracts, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-orphan, dependency-audit]
+    needs: [scope, contracts, site, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     # 接口额度每小时重置一次，审计最多等 62 分钟（ci-annotation-hygiene.mjs）。
@@ -727,7 +783,7 @@ jobs:
       # 草稿不跑上游检查：不能让 Quality Gate 被跳过（GitHub 把 skipped 算通过，转正式瞬间会误放行未测代码）。
       - name: Fail closed on draft pull requests
         id: draft-gate
-        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true && needs.scope.outputs.mergify_queue != 'true' }}
         run: |
           echo "草稿没跑检查，转正式才跑"
           exit 1
@@ -745,13 +801,13 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Audit CI annotations
         id: ci-hygiene
-        if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+        if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') }}
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-annotation-hygiene.mjs
       - name: Upload CI hygiene evidence
-        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') }}
         uses: actions/upload-artifact@v7
         with:
           name: ci-hygiene-evidence
@@ -759,13 +815,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Require every validation surface
-        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+        if: ${{ always() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.mergify_queue == 'true') }}
         env:
           SCOPE_REASON: ${{ needs.scope.outputs.reason }}
         run: |
           test "${{ steps.ci-hygiene.outcome }}" = "success"
           test "${{ needs.scope.result }}" = "success"
           test "${{ needs.contracts.result }}" = "success"
+          test "${{ needs.site.result }}" = "success"
           test "${{ needs.unit.result }}" = "success"
           # 依赖漏洞扫描：不分风险档，没跑、跳过都算红。
           test "${{ needs['dependency-audit'].result }}" = "success"

@@ -19,9 +19,22 @@
       "count": 1
     }
   },
+  "electron/ai/antigravityConnection.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 1
+    }
+  },
+  "electron/ai/antigravityProcess.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 2
+    }
+  },
   "electron/ai/antigravityProtocol.ts": {
     "complexity": {
       "count": 1
+    },
+    "one-home/vendor-error-by-text": {
+      "count": 3
     }
   },
   "electron/ai/onboarding/modelListProbe.ts": {
@@ -89,7 +102,7 @@
   },
   "electron/assets/projectAssetStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 12
+      "count": 11
     }
   },
   "electron/assets/scratchCleanup.ts": {
@@ -104,7 +117,12 @@
   },
   "electron/assets/uploadContentStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 10
+      "count": 8
+    }
+  },
+  "electron/browser/media/browserCaptureSource.ts": {
+    "one-home/own-error-by-text": {
+      "count": 6
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
@@ -112,8 +130,38 @@
       "count": 5
     }
   },
+  "electron/capabilityCore/canvasDerivedSubmission.ts": {
+    "one-home/job-done-again": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/canvasHandOver.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/canvasReadPublicError.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/canvasShotHandover.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
   "electron/capabilityCore/dispatcher.ts": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/dispatcherProjectSession.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
+  "electron/capabilityCore/generationAuthoredSettings.ts": {
+    "one-home/own-error-by-text": {
       "count": 1
     }
   },
@@ -152,6 +200,11 @@
       "count": 1
     }
   },
+  "electron/capabilityCore/mcpGenerationVideoResolve.ts": {
+    "one-home/slot-kind-list": {
+      "count": 1
+    }
+  },
   "electron/capabilityCore/mcpOperationResult.ts": {
     "complexity": {
       "count": 1
@@ -162,9 +215,17 @@
       "count": 1
     }
   },
+  "electron/capabilityCore/mcpProtocolResources.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
   "electron/capabilityCore/mcpToolErrorResults.ts": {
     "complexity": {
       "count": 1
+    },
+    "one-home/own-error-by-text": {
+      "count": 2
     }
   },
   "electron/capabilityCore/mcpToolResultsRunRead.ts": {
@@ -172,9 +233,17 @@
       "count": 1
     }
   },
+  "electron/capabilityCore/modelOnboarding/submitDeclaration.ts": {
+    "one-home/own-error-by-text": {
+      "count": 7
+    }
+  },
   "electron/catalog/assetLocalization.ts": {
     "complexity": {
       "count": 1
+    },
+    "one-home/presend-hardcoded-chinese": {
+      "count": 2
     }
   },
   "electron/catalog/catalogFileAccess.ts": {
@@ -190,6 +259,9 @@
   "electron/catalog/codexCli.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 7
+    },
+    "one-home/vendor-error-by-text": {
+      "count": 6
     }
   },
   "electron/catalog/comfyuiWorkflowImport.ts": {
@@ -200,11 +272,39 @@
   "electron/catalog/dreaminaCli.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 1
+    },
+    "one-home/vendor-error-by-text": {
+      "count": 1
+    }
+  },
+  "electron/catalog/dreaminaCodec.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 6
     }
   },
   "electron/catalog/dreaminaInputFiles.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 1
+    }
+  },
+  "electron/catalog/dreaminaLoginIpc.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 2
+    }
+  },
+  "electron/catalog/executableModel.ts": {
+    "one-home/presend-hardcoded-chinese": {
+      "count": 1
+    }
+  },
+  "electron/catalog/multipartOperation.ts": {
+    "one-home/presend-hardcoded-chinese": {
+      "count": 3
+    }
+  },
+  "electron/catalog/networkConfigStore.ts": {
+    "one-home/own-error-by-text": {
+      "count": 2
     }
   },
   "electron/catalog/priceSnapshotShape.ts": {
@@ -218,6 +318,16 @@
     },
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 4
+    }
+  },
+  "electron/catalog/taskParamsGuard.ts": {
+    "one-home/presend-hardcoded-chinese": {
+      "count": 1
+    }
+  },
+  "electron/comfyuiProbe.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 1
     }
   },
   "electron/configFileStore.ts": {
@@ -275,6 +385,11 @@
       "count": 1
     }
   },
+  "electron/integrationCertification/integrationProposalValidation.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
   "electron/integrationCertification/integrationSession.ts": {
     "complexity": {
       "count": 1
@@ -325,7 +440,7 @@
   },
   "electron/productionRun/artifactProjection.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 10
+      "count": 8
     }
   },
   "electron/productionRun/canvasShotRunIndex.ts": {
@@ -373,6 +488,11 @@
       "count": 2
     }
   },
+  "electron/productionRun/productionRunScriptPlanning.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
   "electron/productionRun/productionRunService.ts": {
     "complexity": {
       "count": 1
@@ -383,6 +503,11 @@
   },
   "electron/productionRun/productionRunStoryboardHashRecovery.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "electron/productionRun/singleShotRunLifecycle.ts": {
+    "one-home/own-error-by-text": {
       "count": 1
     }
   },
@@ -403,12 +528,15 @@
   },
   "electron/projects/repository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 5
+      "count": 4
     }
   },
   "electron/providerAdapter/certificationMedia.ts": {
     "complexity": {
       "count": 1
+    },
+    "one-home/own-error-by-text": {
+      "count": 4
     }
   },
   "electron/providerAdapter/store.ts": {
@@ -418,6 +546,11 @@
   },
   "electron/runtime.ts": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/agentCapabilities/modelSpecProjection.ts": {
+    "one-home/slot-kind-list": {
       "count": 1
     }
   },
@@ -431,8 +564,33 @@
       "count": 1
     }
   },
+  "electron/shared/canvas/canvasReferenceList.ts": {
+    "one-home/slot-kind-list": {
+      "count": 1
+    }
+  },
+  "electron/shared/contracts/modelAccessCapabilities.ts": {
+    "one-home/slot-kind-list": {
+      "count": 1
+    }
+  },
+  "electron/shared/customCapabilityContract.ts": {
+    "one-home/slot-kind-list": {
+      "count": 2
+    }
+  },
   "electron/shared/decideShotClaim.ts": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/director/planPatch.ts": {
+    "one-home/own-error-by-text": {
+      "count": 2
+    }
+  },
+  "electron/shared/generationLowering/declarationForMode.ts": {
+    "one-home/slot-kind-list": {
       "count": 1
     }
   },
@@ -441,9 +599,19 @@
       "count": 1
     }
   },
+  "electron/shared/modelArchetypes/modeForInputs.ts": {
+    "one-home/slot-kind-list": {
+      "count": 1
+    }
+  },
   "electron/shared/observability/errorTaxonomy.ts": {
     "complexity": {
       "count": 1
+    }
+  },
+  "electron/shared/observability/exportFailure.ts": {
+    "one-home/own-error-by-text": {
+      "count": 3
     }
   },
   "electron/shared/productionGenerationPresentation.ts": {
@@ -453,6 +621,21 @@
   },
   "electron/shared/projectAgentProposalReceipt.ts": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "electron/shared/storyboard/shotFrameResolver.ts": {
+    "one-home/slot-kind-list": {
+      "count": 2
+    }
+  },
+  "electron/systemProxy.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 1
+    }
+  },
+  "electron/update/autoCheck.ts": {
+    "one-home/own-error-by-text": {
       "count": 1
     }
   },
@@ -489,6 +672,9 @@
   "electron/workspace/workspaceManifest.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 8
+    },
+    "one-home/own-error-by-text": {
+      "count": 1
     }
   },
   "electron/workspace/workspaceManifestLock.ts": {
@@ -521,7 +707,7 @@
   },
   "electron/workspace/workspaceRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 8
+      "count": 5
     }
   },
   "evals/director/judge/preregister.ts": {
@@ -625,11 +811,6 @@
       "count": 4
     }
   },
-  "scripts/check-framework-boundary.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "scripts/check-no-secrets.test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -672,11 +853,6 @@
   },
   "scripts/check-test-temp-static.node-test.mjs": {
     "no-useless-escape": {
-      "count": 1
-    }
-  },
-  "scripts/check-test-types.test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -951,6 +1127,11 @@
       "count": 1
     }
   },
+  "src/config/modelCatalogStatus.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 1
+    }
+  },
   "src/design/NomiSelect.tsx": {
     "complexity": {
       "count": 1
@@ -966,14 +1147,103 @@
       "count": 1
     }
   },
+  "src/ui/browser/popover/browserAssetPopoverUtils.ts": {
+    "one-home/own-error-by-text": {
+      "count": 6
+    }
+  },
+  "src/ui/onboarding/AddComfyuiInstanceButton.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/AiAssistedOnboardingCard.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/CodexLocalImageCard.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/ComfyuiLocalCard.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 6
+    }
+  },
+  "src/ui/onboarding/ComfyuiPresetSection.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/ComfyuiTemplateLibrary.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/ComfyuiWorkflowImportPanel.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    }
+  },
   "src/ui/onboarding/ConnectAssistantCard.tsx": {
     "complexity": {
       "count": 1
+    },
+    "one-home/raw-error-on-screen": {
+      "count": 4
     }
   },
   "src/ui/onboarding/CustomCallEditor.tsx": {
     "complexity": {
       "count": 1
+    },
+    "one-home/raw-error-on-screen": {
+      "count": 4
+    }
+  },
+  "src/ui/onboarding/CustomVendorManage.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 3
+    }
+  },
+  "src/ui/onboarding/DirectScriptDraftForm.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/DreaminaMemberCard.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    },
+    "one-home/vendor-error-by-text": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/IntegrationSelfCheckPanel.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/KnownVendorKeyConnectPage.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/LocalModelCard.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/ModelCapabilityEditor.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/ModelCatalogNotices.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
     }
   },
   "src/ui/onboarding/OnboardingDrawer.tsx": {
@@ -983,6 +1253,59 @@
   },
   "src/ui/onboarding/OnboardingWizard.tsx": {
     "complexity": {
+      "count": 1
+    },
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/VendorBaseUrlField.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/VendorOnboardCard.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/capabilityContractDraft.ts": {
+    "one-home/slot-kind-list": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/modelDiscovery.ts": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/useApimartVerification.ts": {
+    "one-home/own-error-by-text": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/useCustomCallTestRun.ts": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
+    }
+  },
+  "src/ui/onboarding/useOnboardingDrawerCatalog.ts": {
+    "one-home/raw-error-on-screen": {
+      "count": 3
+    }
+  },
+  "src/ui/onboarding/vendorDeleteAction.ts": {
+    "one-home/raw-error-on-screen": {
+      "count": 1
+    }
+  },
+  "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx": {
+    "one-home/raw-error-on-screen": {
+      "count": 4
+    }
+  },
+  "src/workbench/adoption/adoptionApply.ts": {
+    "one-home/raw-error-on-screen": {
       "count": 1
     }
   },
@@ -1016,6 +1339,11 @@
       "count": 1
     }
   },
+  "src/workbench/ai/v4/spendCardFailure.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
   "src/workbench/ai/v4/useAgentPanelV4Actions.ts": {
     "complexity": {
       "count": 1
@@ -1027,11 +1355,6 @@
     }
   },
   "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/workbench/generation/list/GenerationListParts.tsx": {
     "complexity": {
       "count": 1
     }
@@ -1081,6 +1404,11 @@
       "count": 1
     }
   },
+  "src/workbench/generationCanvas/nodes/controls/modeMenuModel.ts": {
+    "one-home/slot-kind-list": {
+      "count": 1
+    }
+  },
   "src/workbench/generationCanvas/nodes/director/migration/migrateScene3d.ts": {
     "complexity": {
       "count": 1
@@ -1101,9 +1429,14 @@
       "count": 1
     }
   },
-  "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts": {
-    "complexity": {
+  "src/workbench/generationCanvas/runner/catalogTaskActions.ts": {
+    "one-home/own-error-by-text": {
       "count": 1
+    }
+  },
+  "src/workbench/generationCanvas/runner/catalogTaskPolling.ts": {
+    "one-home/vendor-error-by-text": {
+      "count": 2
     }
   },
   "src/workbench/generationCanvas/runner/generationReferenceResolver.ts": {
@@ -1119,6 +1452,26 @@
   "src/workbench/generationCanvas/store/nodeRunOutcome.ts": {
     "complexity": {
       "count": 1
+    }
+  },
+  "src/workbench/library/openWorkspaceFlow.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
+  "src/workbench/production/productionPolicyRecovery.ts": {
+    "one-home/own-error-by-text": {
+      "count": 1
+    }
+  },
+  "src/workbench/production/productionRunCommands.ts": {
+    "one-home/own-error-by-text": {
+      "count": 2
+    }
+  },
+  "src/workbench/production/productionRunStore.ts": {
+    "one-home/raw-error-on-screen": {
+      "count": 2
     }
   },
   "src/workbench/production/productionRunView.ts": {
@@ -1139,6 +1492,11 @@
   "src/workbench/taskCenter/taskCenterHelpers.ts": {
     "complexity": {
       "count": 1
+    }
+  },
+  "src/workbench/timeline/agent/exportToolCall.ts": {
+    "one-home/own-error-by-text": {
+      "count": 3
     }
   },
   "tests/ux/_agentSpendScopeJourney.mjs": {

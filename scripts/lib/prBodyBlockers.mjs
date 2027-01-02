@@ -602,8 +602,8 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
   return { ok: true, applicable: false, lines: [] }
 }
 
-export function checkNewUiShortWordsLine(body, { words = [], stage = 'merge' } = {}) {
-  return checkUiShortWordsLine(extractProseLines(body), { words, stage })
+export function checkNewUiShortWordsLine(body, { words = [], stage = 'merge', missingPictures } = {}) {
+  return checkUiShortWordsLine(extractProseLines(body), { words, stage, missingPictures })
 }
 
 /** 7 条正文硬阻断 + 样张合同变更 + 云端治理棘轮 + 留言否决的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
@@ -628,12 +628,13 @@ export function runBodyBlockers({
   baseSuppressions = undefined,
   baseAllowlist = undefined,
   headAllowlist = undefined,
+  missingPictures = undefined,
 }) {
   const bottomLine = classifyBottomLine(files)
   const resolvedBoardContracts = boardContracts ?? detectBoardContractChanges({ files, boards, baseBoards })
   const resolvedRatchets = ratchets ?? detectGovernanceRatchets({ files, scenarios, suppressions, baseSuppressions, baseAllowlist, headAllowlist })
-  const uiShortWords = checkNewUiShortWordsLine(body, { words: newUiShortWords, stage })
-  const approvedPictureNod = bottomLine.touchesApprovedAppearance ? checkApprovedPictureNod(extractProseLines(body), body) : { ok: false, matched: false, reason: null }
+  const uiShortWords = checkNewUiShortWordsLine(body, { words: newUiShortWords, stage, missingPictures })
+  const approvedPictureNod = bottomLine.touchesApprovedAppearance ? checkApprovedPictureNod(extractProseLines(body), body, { missingPictures }) : { ok: false, matched: false, reason: null }
   const appearanceCoveredByNod = bottomLine.touchesApprovedAppearance && approvedPictureNod.ok
   const reviewLabels = [
     ...bottomLine.labels.filter((label) => !(appearanceCoveredByNod && label === '改批过的样子')),
@@ -650,6 +651,7 @@ export function runBodyBlockers({
   const appearanceNodLines = appearanceCoveredByNod
     ? [`✅ 改批过的样子：正文已写批过的图（${approvedPictureNod.picture}）与点头人（${approvedPictureNod.nodder}），直接放行`]
     : approvedPictureNod.matched && approvedPictureNod.reason ? [`✖ ${approvedPictureNod.reason}`] : []
+  if (approvedPictureNod.unverified) appearanceNodLines.push(`· 改批过的样子：批过的图不在仓里（${approvedPictureNod.unverified.join('、')}），核不了，不直接放行，照常要非作者「通过」`)
   const appearanceNodOk = !(approvedPictureNod.matched && !approvedPictureNod.ok)
   const commentVeto = checkCommentVeto(comments, { headSha, headRelation })
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })

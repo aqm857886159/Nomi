@@ -1,3 +1,4 @@
+import type { DreaminaStatus } from '../../electron/shared/contracts/modelAccessCapabilities'
 import type { ProductionDeepLinkTarget } from '../../electron/shared/contracts/deepLink'
 import type { JianyingSendRequest, JianyingSendResult } from '../../electron/shared/contracts/jianyingTypes'
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
@@ -219,7 +220,7 @@ export type DesktopBridge = DesktopMediaBridge &
     }
     /** 项目库卡片批量检查：一次一批、主进程限并发；查不了的项目值是 null。 */
     syncInspectMany?: (projectIds: string[]) => Promise<Record<string, WorkspaceSyncInspection | null>>
-    syncOpenConflict?: (payload: { projectId: string; conflictId: string }) => Promise<{ id: string }>
+    syncOpenConflict?: (payload: { projectId: string; conflictId: string }) => Promise<{ id: string; name: string; omitted: number }>
   }
   /** 系统通知（任务中心：跑完且窗口失焦才发）。声音与系统通知偏好由主进程统一判定。 */
   notifications?: {
@@ -240,6 +241,9 @@ export type DesktopBridge = DesktopMediaBridge &
     diagnose?: (projectId: string) => Promise<WorkspaceProjectDiagnostic>
     recover?: (projectId: string) => Promise<unknown>
     save: ProjectSaveBridge
+    saveCopy?: (projectId: string, name: string, payload: unknown) => Promise<
+      | { ok: true; value: { id: string; name: string; omitted: number } }
+      | { ok: false; error: string; reason: import("../../electron/shared/contracts/projectSaveFailure").ProjectSaveFailure; missingBytes?: number; neededBytes?: number }>
     applyCanvasNodePatch?: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) => Promise<{ applied: boolean }>
     /** intent = 用户在确认框里确认的那一种；主进程只照它执行（electron/shared/projectDeleteIntent.ts）。 */
     delete: (projectId: string, intent: ProjectDeleteIntent) => Promise<{ id: string; deleted: boolean }>
@@ -379,13 +383,7 @@ export type DesktopBridge = DesktopMediaBridge &
   }
   /** 即梦会员（dreamina CLI）：设备码登录/账户检测/安装（可选——老 preload 无此口）。 */
   dreamina?: {
-    status: () => Promise<{
-      installed: boolean
-      loggedIn: boolean
-      totalCredit: number | null
-      vipLevel: string
-      notMaestroVip: boolean
-    }>
+    status: () => Promise<DreaminaStatus>
     loginStart: () => Promise<{ verificationUri: string; userCode: string; deviceCode: string; expiresAt: string }>
     loginPoll: (deviceCode: string) => Promise<{ status: 'success' | 'pending' | 'error'; message: string }>
     logout: () => Promise<{ ok: boolean }>

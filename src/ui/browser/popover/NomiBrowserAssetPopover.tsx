@@ -33,6 +33,7 @@ import type {
   BrowserPromptExtractionTemplateSettings,
   NomiBrowserAssetPopoverProps,
 } from './browserAssetPopoverTypes'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 export type {
   BrowserAssetCaptureRequest,
@@ -445,7 +446,7 @@ export function NomiBrowserAssetPopover({
     (event: React.PointerEvent<HTMLDivElement>): void => {
       if (dockMode) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('button,input,textarea,select,[contenteditable="true"]')) return
+      if (target?.closest('button') || isShortcutTextTarget(target)) return
       startMove(event)
     },
     [dockMode, startMove],

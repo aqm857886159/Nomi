@@ -41,6 +41,7 @@ import {
 } from '../../design'
 import { groupModelsByKind, isKnownModelChipKind, MODEL_CHIP_KINDS } from './modelChipGrouping'
 import { cn } from '../../utils/cn'
+import { textEntryKey } from '../../design/textEntry'
 
 export type PickerModel = { id: string; kind: string }
 
@@ -209,7 +210,7 @@ export function ModelPickerScreen({
           value={manualInput}
           onChange={(e) => setManualInput(e.currentTarget.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (textEntryKey(e) === 'submit') {
               e.preventDefault()
               void addManual()
             }

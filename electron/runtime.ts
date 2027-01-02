@@ -57,6 +57,9 @@ import { localizeTaskReferences, runCustomCallTask } from "./catalog/customCallD
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
 import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
+import { resolvePaidReferenceOriginals } from "./tasks/paidReferenceOriginals";
+import { modelReferenceSelection } from "./catalog/modelCatalogListing";
+import { unaskableAcceptance } from "./tasks/unaskableAcceptance";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
   AiSdkProviderKind,
@@ -149,6 +152,7 @@ export function admitTask(id: string, entry: CachedTask): void {
 
 // 可执行模型解析下沉到 catalog/executableModel（R12 净减）；re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
 export { findExecutableModel, findExecutableModelForTask } from "./catalog/executableModel";
+import { assertModelConnection } from "./catalog/catalogModelAvailability";
 import { catalogAfterWait, checkDispatchConnection, findExecutableModel } from "./catalog/executableModel";
 
 // billingKindForTaskKind 下沉到 catalog/types（R12 净减）；re-export 保住既有消费方 import 面。
@@ -193,7 +197,10 @@ export async function executeProfileOperation(input: {
     );
     return executeProcessOperation({
       process: input.operation.process,
-      ...(catalog ? { beforeDispatch: () => catalogAfterWait(catalog, input.vendor.key) } : {}),
+      beforeDispatch: () => {
+        if (catalog) catalogAfterWait(catalog, input.vendor.key);
+        assertModelConnection(input.vendor);
+      },
       context,
       projectId: trim(input.request.extras?.projectId),
       writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
@@ -326,6 +333,7 @@ async function dispatchTask(
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind, catalog);
   const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId);
   const taskId = ["task", crypto.randomUUID()].join("-");
+  assertModelConnection(vendor);
   const effectiveVendorKey = vendor.key;
   const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, model.modelKey, modeId, catalog);
   const idempotencyKey = mapping?.create.idempotency
@@ -335,7 +343,10 @@ async function dispatchTask(
   const prepared = prepareGenerationRequest({
     vendor,
     model: model as Model,
-    request,
+    request: "requestDigest" in admission
+      ? { ...request, extras: resolvePaidReferenceOriginals(projectId, request.extras,
+        modelReferenceSelection(vendor.key, model, kind, modeId)) }
+      : request,
     mapping,
     modeId,
     residueLabel: `${modelKey}/${modeId || "-"}`,
@@ -388,6 +399,11 @@ async function dispatchTask(
       catalogAfterWait(catalog, vendor.key);
       createOperation = fallbackOp;
       executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
+    }
+    const unaskable = unaskableAcceptance({ response: executed.response, mapping, operation: createOperation, request, wantedKind, vendor, model, apiKey });
+    if (unaskable) {
+      traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
+      throw unaskable;
     }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
@@ -458,6 +474,11 @@ async function dispatchTask(
   await checkDispatchConnection(catalog, vendor.key);
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;
+  const unaskable = unaskableAcceptance({ response: providerResponse, operation: {} as HttpOperation, request, wantedKind, vendor, model, apiKey });
+  if (unaskable) { // 要赶在记「供应商已收」的回执之前抛，否则提交账会当成交成了
+    traceVendorRequested(projectId, { runId: taskId, nodeId, recipe: fallbackRecipe });
+    throw unaskable;
+  }
   checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });
   const assetUrls = readTaskResponse({ response: providerResponse, responseMapping: null, statusMapping: undefined, wantedKind: expectedMediaKind(wantedKind) }).assetUrls; // 无 mapping 兜底提交也走唯一读法
   const upstreamTaskId = remoteTaskId || taskId;

@@ -19,7 +19,7 @@ export const readSkillRecords = async (): Promise<SkillRecord[]> =>
 
 /** 选中技能 → 提示词（pi 的 `formatSkillInvocation`）。CJS 侧的两个调用点（singleShot / configure）经这里拿。 */
 export const renderSelectedSkillPrompt = async (
-  skill: Pick<SkillRecord, 'name' | 'description' | 'filePath' | 'content'>,
+  skill: Pick<SkillRecord, 'name' | 'directoryName' | 'description' | 'content'>,
   placement?: SkillToolAuthorityPlacement,
 ): Promise<string> => (await import('./laneSkillPrompt.mjs')).renderSelectedSkillPrompt(skill, placement);
 

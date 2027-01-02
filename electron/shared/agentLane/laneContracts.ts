@@ -27,6 +27,7 @@ import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
 import type { LaneDraftIntent } from './laneDesktopContracts'
 import type { AgentContextHandle } from '../agentContextSnapshot'
 import type { PointedAsSent } from '../pointedContext'
+import type { SkillLogicalLocation } from '../skillKey'
 
 /** 一段 = 模型一轮回复里的一个小块，或转录里的一条记录。顺序由 `sequence` 唯一决定。 */
 export interface LanePartIdentity {
@@ -162,6 +163,8 @@ export type LanePart =
     })
   | (LanePartIdentity & { readonly kind: 'assistant-text'; readonly text: string; readonly streaming: boolean; readonly interrupted?: true; readonly continuationEntryId?: string; readonly retryInputEntryId?: string })
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
+  /** 这一轮有图没给型号看到：`refused` = 服务商退了图、这句是不带图答的；`unsupported` = 助手读了图，型号看不了。 */
+  | (LanePartIdentity & { readonly kind: 'pictures-unseen'; readonly reason: 'refused' | 'unsupported' })
   | LaneToolCallPart
   /** 前面的对话在这里整理成了要点；`text` 就是那份要点。前面的原话照旧在上面。 */
   | (LanePartIdentity & { readonly kind: 'tidied'; readonly entryId: string; readonly text: string; /** 只有最近一次的能改，更早的已经并进它里面。 */ readonly editable?: true })
@@ -795,10 +798,12 @@ export interface LaneSkillIndexEntry {
   /** frontmatter 的 `name`。模型看见的标识，也是 `/skill` chip 引用的那个。 */
   readonly name: string
   readonly description: string
-  /** 技能文件的**绝对**路径（`SKILL.md`，或根目录下的 `<stem>.md`）——coding 工具的 operations 插槽只收绝对路径。 */
-  readonly filePath: string
+  /** 技能的逻辑位置（`skill://<id>`，由 `electron/shared/skillKey.ts` 唯一生成）。真实本机路径永远不进索引与开场白。 */
+  readonly location: SkillLogicalLocation
   /** 发现来源：随安装包分发 / 用户目录。进 pi `Skill.sourceInfo.source`，按事实填、不填常量。 */
   readonly origin: 'builtin' | 'user'
+  /** 目录包（`SKILL.md`）还是根目录下的单文件技能（`<stem>.md`）。进 pi `Skill.sourceInfo.origin`。 */
+  readonly packageOrigin?: 'package' | 'top-level'
   /** `disable-model-invocation: true` 的技能不进索引，只能由 `/skill` chip 显式送。 */
   readonly disableModelInvocation: boolean
   /** 这个技能要跑脚本吗（自带 `scripts/`/`bin/`/`hooks/`，或 frontmatter 写了 `tools: coding`）。 */

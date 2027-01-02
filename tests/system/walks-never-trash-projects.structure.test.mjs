@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { DISPOSABLE_TRASH_WALKS, HERMETIC_REAL_TRASH } from '../ux/_disposableTrash.mjs'
 
 // ⑭ 起，产品的「删除项目」会把文件夹放进运行者电脑的系统回收站（shell.trashItem）。走查 / 脚本跑在开发者或用户的
 // 真机上，收尾要是走产品删除，就会往这台电脑的回收站塞测试垃圾（协调 10-23）。规则：走查建的项目都在自己的隔离
@@ -19,11 +20,6 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const ROOTS = ['tests/ux', 'tests/system', 'scripts', 'evals', 'docs/evidence']
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-electron', 'perf-results', 'shots'])
 const SELF = 'tests/system/walks-never-trash-projects.structure.test.mjs'
-// 唯一的例外：自己建一个一次性磁盘映像当项目所在的盘，真删、真还原，用完卸载删掉——映像卷有自己的废纸篓，
-// 用户真实的废纸篓一个字节都不碰。新增例外要在这里写清理由。
-const HERMETIC_REAL_TRASH = new Map([
-  ['tests/system/real-trash-roundtrip.mjs', '一次性磁盘映像卷上的废纸篓，收尾断言它是空的'],
-])
 const FORBIDDEN = [
   { pattern: /nomiDesktop\.projects\.delete\s*\(/, why: '调了产品的删除项目口（会进系统回收站）' },
   { pattern: /['"]nomi:projects:delete['"]/, why: '直接点名产品删除 IPC 通道' },
@@ -38,10 +34,6 @@ const FORBIDDEN = [
 // 一次性映像卷——hdiutil + <卷>/.Trashes）。
 const ASSET_DELETE_BUTTON = /tabler-icon-trash/
 const DIALOG_CONFIRM = /data-confirm-dialog-confirm|\[role=\\?["']?(?:alert)?dialog\\?["']?\][^\n]*?\bbutton\b/
-const DISPOSABLE_TRASH_WALKS = new Map([
-  ['tests/ux/asset-liveness-storyboard-ref.walk.mjs', '版本删除后再经素材库真删的闭环：macOS 项目放在一次性 APFS 映像卷，核对该卷自己的 .Trashes；退出时卸载；其它系统本机跳过'],
-  ['tests/ux/asset-library-interactions.walk.mjs', 'macOS 上两个测试项目放在一次性磁盘映像卷上（它自己的废纸篓，⑤ 核对文件进了那里，收尾卸载）；CI 的 runner 用完即毁；其它系统本机跑跳过 ⑤⑥ 真删'],
-])
 // 项目卡删除按钮的名字（中 / 英）。走查点它之后，紧接着碰的第一个确认框钩子必须是取消，不是确认。
 // 同一份走查里别的确认框（删文件夹、退出导演台……）不归这条管，所以看「点完之后最近的那个钩子」，不看整份文件。
 // 走查可以直接写名字，也可以从词典读（uiText(…, 'library.deleteNamedProject')），两种写法都要认。

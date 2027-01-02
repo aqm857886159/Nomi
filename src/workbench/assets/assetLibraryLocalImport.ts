@@ -4,16 +4,19 @@ import i18n from '../../i18n'
 import { getDesktopBridge, type DesktopAssetDto } from '../../desktop/bridge'
 import { notify } from '../../ui/notificationPolicy'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
+import { presentLowImportStorageNotice } from '../api/assetUploadApi'
 import { rememberImportNotice } from './importFileNotice'
 import { mediaImportRejectionMessages } from './mediaImportMessage'
 import type { MediaImportRejection } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { logRendererError } from '../../desktop/rendererLog'
+import { isTextEntryTarget } from '../../design/textEntry'
 
 export type LocalImageImportResult = {
   created: DesktopAssetDto[]
   /** 被准入闸挡下的文件，带机器可读原因与数字。 */
   rejected: Array<{ fileName: string; rejection: MediaImportRejection }>
   failedCount: number
+  lowStorageFreeBytes?: number
 }
 
 function isAbsoluteFilePath(value: string): boolean {
@@ -39,12 +42,6 @@ export function filePathsFromDrop(files: ArrayLike<File>, getPathForFile?: (file
     paths.push(filePath)
   }
   return paths
-}
-
-export function isTextEditingTarget(target: EventTarget | null): boolean {
-  if (!target || typeof target !== 'object') return false
-  const closest = (target as { closest?: (selector: string) => unknown }).closest
-  return typeof closest === 'function' && Boolean(closest.call(target, 'input, textarea, [contenteditable="true"]'))
 }
 
 /** Finder 拖入 / 粘贴素材库的落盘路。与「上传」按钮同一条（主进程 importLocalFiles），收全部媒体。 */
@@ -103,6 +100,7 @@ export function useAssetLibraryLocalImport({
       }
       const result = await importLocalPathsToLibrary(project.binding.projectId, paths)
       if (!isProjectExecutionContextCurrent(project)) return
+      presentLowImportStorageNotice(project.binding.projectId, result.lowStorageFreeBytes)
       for (const receipt of result.created) rememberImportNotice(receipt, project)
       refreshProjectAssets()
       refreshAllProjectAssets()
@@ -120,7 +118,7 @@ export function useAssetLibraryLocalImport({
   const drop = useAssetFileDrop(receive)
 
   const onPaste = React.useCallback<React.ClipboardEventHandler<HTMLDivElement>>((event) => {
-    if (isTextEditingTarget(event.target)) return
+    if (isTextEntryTarget(event.target)) return
     event.preventDefault()
     const readFilePaths = getDesktopBridge()?.clipboard?.readFilePaths
     if (!readFilePaths) {

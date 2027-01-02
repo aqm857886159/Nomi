@@ -1,6 +1,6 @@
 // Nomi 反馈接收端的部署配置。
-// 用 .jsonc 而不是 .toml：Cloudflare 官方现在对新项目推荐 JSON 配置，且部分新功能只在 JSON 配置上可用
-// （https://developers.cloudflare.com/workers/wrangler/configuration/）。
+// 文件名必须是 wrangler.json：wrangler 一路往上找 wrangler.json，找不到才认 .jsonc / .toml，
+// 叫别的名字，在这个文件夹里发布会认到仓根的官网配置。
 //
 // 两个 id 是占位符，部署的人要换成自己账号下真实的资源名/id —— 见 README 的三步。
 {

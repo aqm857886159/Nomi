@@ -6,15 +6,17 @@ import type { SavedStoryboardRows } from '../../../../../electron/shared/storybo
 import { isUntouchedStarterPlan, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotAspect } from '../../../../../electron/shared/storyboard/storyboardShotScope'
 import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { priceOrUnknown, priceTotalsForDisplay, priceTotalsText } from '../../../generationCanvas/spend/sendCostFormat'
+import { priceOrUnknown, priceTotalsForDisplay, priceTotalsText, sendCostUnknownPill } from '../../../generationCanvas/spend/sendCostFormat'
 import { getSendCostUnit } from '../../../generationCanvas/spend/sendCostUnitStore'
 import { priceCandidateOf, readPricePreviewOnce } from '../../../generationCanvas/spend/useNodePricePreview'
 import { printedSendCost } from '../../../generationCanvas/spend/useSendCost'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbenchStore'
+import { deriveStoryboardBatch } from './storyboardRowStatus'
+import { linkedCardDrafts, storyboardBatchSelection } from './storyboardBatchSelection'
 import { cardPriceKey, readStoryboardRowPrices, shotPriceKey, storyboardRowCost, storyboardRowRequests } from './storyboardRowPrices'
 import { fieldsOf } from '../../../../../electron/shared/agentCapabilities/seenWrite'
-import { currentShotRows, withLinkedDrawn } from './storyboardRowDrafts'
+import { currentShotRows, storyboardBatchDrafts, storyboardBatchPrice, withLinkedDrawn } from './storyboardRowDrafts'
 import { findUniqueShotNode, shotOfNode } from './storyboardNodeBinding'
 
 /**
@@ -38,6 +40,24 @@ export async function withStoryboardRowCosts<T extends object>(data: Record<stri
     const cost = storyboardRowCost(prices.get(keys.get(row.shotId) ?? '') ?? [], t, i18n.language, getSendCostUnit())?.text
     return cost ? { ...row, cost } : row
   }) }
+}
+
+/**
+ * 这份分镜里还差的一次拍完约多少：要先出的参考卡 + 还没拍的镜头，和整批确认卡同一份选法、同一份草稿。
+ * 「直接生成」档下没有那张确认卡，这个数印在下一步那颗钮上。镜头还没放上画布也问得出。
+ */
+export async function readStoryboardRestCost(designId: string): Promise<string> {
+  const t = i18n.t.bind(i18n)
+  const design = Object.values(useWorkbenchStore.getState().storyboardDesignsByDocumentId).flat().find((item) => item.id === designId)
+  if (!design) return sendCostUnknownPill(t)
+  const ctx = { documentId: design.documentId, designId, plan: design.plan }
+  const { runnable } = deriveStoryboardBatch(await currentShotRows(ctx, design.plan.shots))
+  const selection = await storyboardBatchSelection(ctx, runnable, { occupied: new Set() })
+  const drafts = new Map([...linkedCardDrafts(selection.linked), ...await storyboardBatchDrafts(ctx, selection)])
+  const items = await Promise.all(storyboardBatchPrice(drafts).map(async ({ request }) => (
+    { vendorKey: request?.vendorKey ?? '', price: request ? await readPricePreviewOnce(request) : null }
+  )))
+  return priceOrUnknown(priceTotalsText(priceTotalsForDisplay(items), i18n.language, getSendCostUnit(), t), t) ?? ''
 }
 
 /**

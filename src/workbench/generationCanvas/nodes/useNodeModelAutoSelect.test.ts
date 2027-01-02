@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   defaults: {} as Record<string, { vendorKey: string; modelKey: string }>,
 }))
 vi.mock('react', () => ({ default: {
+  createContext: () => ({}),
   useRef: (current: unknown) => ({ current }),
   useCallback: (callback: unknown) => callback,
   useSyncExternalStore: (_sub: unknown, getSnapshot: () => unknown) => getSnapshot(),

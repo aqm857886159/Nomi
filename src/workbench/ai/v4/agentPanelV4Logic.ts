@@ -92,9 +92,9 @@ export function approvalPolicyForTier(tier: PermissionTier): ProjectAgentApprova
 export function shouldSubmitComposer(event: {
   key: string
   shiftKey: boolean
-  isComposing: boolean
+  composing: boolean
 }): boolean {
-  return event.key === 'Enter' && !event.shiftKey && !event.isComposing
+  return event.key === 'Enter' && !event.shiftKey && !event.composing
 }
 
 /** 输入框上面此刻写哪一句，最多一句。 */

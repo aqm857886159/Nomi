@@ -18,6 +18,8 @@ import { loadSiteData } from './library/data.mjs'
 import { siteOutputPlan } from './pages.mjs'
 import { localizedPath } from './routes.mjs'
 import { renderFaqPage } from './faq-page.mjs'
+import { listLaunches } from './library/launches.mjs'
+import { renderLaunchPage } from './library/launch-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
@@ -48,6 +50,22 @@ test('setup shows a provider example and alternatives, with unpriced cases expla
     const faq = renderFaqPage(locale, runtimeFacts).replaceAll('<wbr>', '')
     for (const pattern of [unknown, missing, bill]) assert.match(faq, pattern, locale)
     assert.doesNotMatch(faq, /实时预估|estimated live in the canvas composer/, locale)
+  }
+})
+
+test('old launch page identifies APIMart pricing and setup as scoped examples', () => {
+  const launch = listLaunches().find(({ slug }) => slug === 'magi-2-5')
+  const data = loadSiteData()
+  for (const [locale, example, title, cta] of [
+    ['zh-CN', /以\s+APIMart\s+为例/, /APIMart\s+参考价/, /查看\s+APIMart\s+参考价/],
+    ['en', /APIMart.*example/i, /APIMart reference price/i, /View APIMart reference price/i],
+  ]) {
+    const html = renderLaunchPage(locale, runtimeFacts, data, launch)
+    assert.match(html, example, locale)
+    assert.match(html, title, locale)
+    assert.match(html, cta, locale)
+    assert.doesNotMatch(html, /去 APIMart 拿 Key|Get an APIMart key/, locale)
+    assert.match(html, /https:\/\/apimart\.ai\//, locale)
   }
 })
 
@@ -256,5 +274,17 @@ test('every registered picture is on disk at the written size, none is left over
   for (const { src, width, height } of home) assert.deepEqual(imageDimensions(path.join(repoRoot, 'marketing', src)), { width, height }, src)
   for (const dir of ['home', 'stills']) {
     for (const name of inDir(dir)) assert.ok(fs.statSync(path.join(repoRoot, 'marketing/assets', dir, name)).size <= 300 * 1024, `${dir}/${name}`)
+  }
+})
+
+test('常见问题页默认展开最常问的三条，首页问答保持折叠', () => {
+  for (const locale of ['zh-CN', 'en', 'ja']) {
+    const faq = renderFaqPage(locale, runtimeFacts)
+    const opened = [...faq.matchAll(/<div class="faq">([\s\S]*?)<\/div>/g)]
+      .flatMap(([, block]) => [...block.matchAll(/<details\b[^>]*\bopen\b[^>]*>/g)])
+    assert.equal(opened.length, 3, `${locale} /faq should open 3 default questions (got ${opened.length})`)
+    const home = renderHomepage(locale, runtimeFacts)
+    const homeFaq = home.match(/<div class="faq">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    assert.equal((homeFaq.match(/<details\b[^>]*\bopen\b[^>]*>/g) ?? []).length, 0, `${locale} homepage FAQ stays collapsed`)
   }
 })

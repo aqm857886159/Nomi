@@ -25,7 +25,38 @@ export const english = {
   slots: { first_frame: 'First frame', last_frame: 'Last frame', image_ref: 'Reference images', video_ref: 'Reference videos', audio_ref: 'Reference audio' },
   vendorNames: { volcengine: 'Volcano Engine Ark', modelscope: 'ModelScope', metaso: 'Metaso AI' },
   collectionLabels: { 'imgedify-gpt4o': 'GPT-4o images' },
+  collectionIntro: {
+    'evolink-gpt-image-2': 'Product hero shots, commercial posters, and 9-panel ad boards.',
+    'youmind-nano-banana-pro': 'Portraits, product infographics, and editorial covers.',
+    'imgedify-gpt4o': '3D objects, character cards, and style transfers.',
+    'seedance-2': 'Seedance 2.0 video prompts (browse online in Nomi).',
+    'freestylefly-gpt-image-2': 'GPT Image 2 image prompts (browse online in Nomi).',
+    'picotrex-nano-banana': 'Nano Banana image prompts (browse online in Nomi).',
+    'learnprompt-seedance': 'Seedance video prompts (browse online in Nomi).',
+  },
   models: {
+    /** The one-line use on each card; model-use.mjs decides what goes in from the capability fields. */
+    use: {
+      first: 'a first frame',
+      firstLast: 'first and last frames',
+      refImages: (count) => (count === 1 ? 'a reference image' : count ? `up to ${count} reference images` : 'reference images'),
+      video: ({ write, media, videos, audios, sound, edit }) => {
+        const from = [write ? 'a prompt' : null, ...media].filter(Boolean)
+        const list = from.length > 1 ? `${from.slice(0, -1).join(', ')} or ${from.at(-1)}` : from[0]
+        const also = [videos ? 'video' : null, audios ? 'audio' : null].filter(Boolean).join(' and ')
+        return `Video${sound ? ' with sound' : ''} from ${list}.${also ? ` Takes ${also} references too.` : ''}${edit ? ' Edits video.' : ''}`
+      },
+      image: ({ write, images, count, edit }) => {
+        if (!images) return 'Images from a prompt.'
+        const refs = count === 1 ? 'a reference image' : count ? `up to ${count} reference images` : 'reference images'
+        if (!edit) return `Images from ${write ? 'a prompt or ' : ''}${refs}.`
+        return `Images from a prompt. Edits take ${refs}.`
+      },
+      audio: ({ music, audios, videos, images }) => {
+        const also = [audios ? 'audio' : null, videos ? 'video' : null, images ? 'image' : null].filter(Boolean).join(', ')
+        return `${music ? 'Music' : 'Audio'} from a prompt.${also ? ` Takes ${also} references too.` : ''}`
+      },
+    },
     path: '/models',
     name: 'Models',
     metaTitle: (count) => `${count} AI video, image and audio models | Nomi`,
@@ -35,6 +66,7 @@ export const english = {
     sections: { video: 'Video models', image: 'Image models', audio: 'Audio & music models' },
     vendorsLabel: 'Via',
     compareCta: 'Compare video and image models',
+    finder: { search: 'Model, maker, task or 15s', label: 'Filter by type', all: 'All', empty: 'No model matches. Try another word.', showAll: 'Show all' },
   },
   model: {
     metaTitle: (label) => `${label}: what it can do and how to prompt it | Nomi`,
@@ -194,10 +226,12 @@ export const english = {
     title: (label, count) => `${count} ${label.replace(/s$/, '')}\u00a0prompts`,
     metaTitle: (label, count) => `${label} prompt collection: ${count} prompts | Nomi`,
     metaDescription: (label, count, license) => `The ${count} ${label} prompts that ship with Nomi, from an open-source collection, with source and license (${license}). Browse and apply them in Nomi.`,
+    samplesAt: 'Sample images are in the original repository: ',
     lede: 'These prompts ship with Nomi. The full collection is in the original repository.',
     upstream: 'Upstream repository',
   },
   skills: {
+    finder: { search: 'Search skills: storyboard, ad, voice', empty: 'Nothing found. Try another word.', showAll: 'Clear' },
     path: '/skills',
     name: 'Skills',
     metaTitle: (count) => `${count} AI video skills by production stage | Nomi`,
@@ -218,7 +252,9 @@ export const english = {
     useInNomi: 'In Nomi',
     useInNomiBody: 'The agent uses it when a task calls for it. You can also open it under Skills on the left and ask the agent to follow it.',
     useElsewhere: 'In other assistants',
-    useElsewhereBody: 'It is a standard SKILL.md package. Put the whole folder into the skills directory of an assistant that supports skills, such as Claude Code or Codex.',
+    useElsewhereBody: 'It is a standard SKILL.md package. “Copy this skill” above gives you the instructions file; if it comes with reference files, put the whole folder into the skills directory of an assistant that supports skills, such as Claude Code or Codex.',
+    take: 'Copy this skill',
+    folderOnGithub: 'Folder on GitHub',
     useElsewhereNomiTools: 'This skill calls Nomi’s own tools, so it only runs inside Nomi.',
     toc: 'On this page',
     method: 'Method',

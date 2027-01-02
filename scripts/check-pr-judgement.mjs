@@ -14,12 +14,13 @@
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
+import { repoPicturesMissing } from './lib/uiShortWords.mjs'
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { ESCAPE_LEDGER_DIR, escapeIdOfPath } from './escape-ledger-lib.mjs'
-import { prMergeBase } from './check-fresh-base.mjs'
+import { comparisonTarget, prMergeBase } from './check-fresh-base.mjs'
 import { baseRevision } from './lib/baseRevision.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
@@ -29,6 +30,7 @@ import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
 import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { permissionListDrift } from './lib/bottomLinePaths.mjs'
+import { isTrustedMergifyQueuePr, verifyMergifyBatchPrBodies } from './lib/mergifyQueue.mjs'
 import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { newDependencies, prChanges } from './lib/prChanges.mjs'
@@ -66,6 +68,22 @@ function main() {
     try { return JSON.parse(raw) } catch { return 'invalid-json' }
   }
   const headRef = resolveHead()
+  if (isTrustedMergifyQueuePr({
+    eventName: process.env.GITHUB_EVENT_NAME,
+    authorLogin: process.env.PR_AUTHOR_LOGIN,
+    headRef: process.env.PR_HEAD_REF,
+    headRepoFullName: process.env.PR_HEAD_REPO,
+    repository: process.env.GH_REPO || process.env.GITHUB_REPOSITORY,
+  })) {
+    const batch = verifyMergifyBatchPrBodies({
+      cwd: repoRoot,
+      headSha: headRef,
+      repo: process.env.GH_REPO || process.env.GITHUB_REPOSITORY,
+      batchPrNumber: process.env.NOMI_PR_NUMBER,
+    })
+    for (const line of batch.lines) (batch.ok ? console.log : console.error)(line)
+    return batch.ok ? 0 : 1
+  }
   const pr = resolvePullRequestBody({ cwd: repoRoot })
   if (!pr.available) {
     if (pr.required) {
@@ -92,7 +110,7 @@ function main() {
     console.log(`⏭️ PR 正文判据跳过（${pr.reason}）`)
     return 0
   }
-  const base = resolveBase(headRef, pr.baseRefOid)
+  const base = resolveBase(headRef, comparisonTarget(repoRoot, pr))
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
   const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
@@ -156,7 +174,8 @@ function main() {
     // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
     const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
     const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
-    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable,
+      missingPictures: (text) => repoPicturesMissing(text, gitPaths(['ls-tree', '-r', '--name-only', headRef], { cwd: repoRoot })) })
   }
   const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
   const waitingForReview = result.waitingForReview && !drift.length
