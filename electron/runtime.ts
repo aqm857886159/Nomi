@@ -57,6 +57,8 @@ import { localizeTaskReferences, runCustomCallTask } from "./catalog/customCallD
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
 import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
+import { resolvePaidReferenceOriginals } from "./tasks/paidReferenceOriginals";
+import { modelReferenceSelection } from "./catalog/modelCatalogListing";
 import { unaskableAcceptance } from "./tasks/unaskableAcceptance";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
@@ -336,7 +338,10 @@ async function dispatchTask(
   const prepared = prepareGenerationRequest({
     vendor,
     model: model as Model,
-    request,
+    request: "requestDigest" in admission
+      ? { ...request, extras: resolvePaidReferenceOriginals(projectId, request.extras,
+        modelReferenceSelection(vendor.key, model, kind, modeId)) }
+      : request,
     mapping,
     modeId,
     residueLabel: `${modelKey}/${modeId || "-"}`,

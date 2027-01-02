@@ -13,6 +13,7 @@ import { findEdgeHitPoint, findElementHitPoint, findNodeHitPoint, followArrivalH
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasResetView, canvasZoomSlider } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
@@ -507,13 +508,24 @@ try {
     && await clip.getByTestId('clip-node-split').isEnabled()
     && await clip.getByTestId('clip-node-duplicate').isEnabled()
     && await clip.getByTestId('clip-node-remove').isEnabled()
-  const previewStartsMuted = await preview.evaluate((element) => (
-    element.getAttribute('data-muted') === 'true' && element.querySelector('video')?.muted === true
-  ))
-  await preview.getByRole('button', { name: '取消静音' }).click()
-  const previewCanUnmute = await preview.evaluate((element) => (
-    element.getAttribute('data-muted') === 'false' && element.querySelector('video')?.muted === false
-  ))
+  const unmuteLabel = uiText('zh-CN', 'timelinePreview.unmute')
+  const muteLabel = uiText('zh-CN', 'timelinePreview.mute')
+  // PreviewScreeningStage 通过 Web Audio GainNode 静音（保持可见 <video>.muted = false），无 AudioContext 时才退回原生 muted。
+  const previewStartsMuted = await preview.evaluate((element, expectedUnmute) => {
+    const video = element.querySelector('video[data-preview-stage-role="visible"]') ?? element.querySelector('video')
+    const button = element.querySelector(`button[aria-label="${expectedUnmute}"]`)
+    const webAudioActive = (window.__nomiPreviewAudioDiagnostics?.()?.activeSourceNodes ?? 0) > 0
+    return element.getAttribute('data-muted') === 'true'
+      && Boolean(button)
+      && Boolean(video)
+      && (webAudioActive ? video.muted === false : video.muted === true)
+  }, unmuteLabel)
+  await preview.getByRole('button', { name: unmuteLabel }).click()
+  const previewCanUnmute = await preview.evaluate((element, expectedMute) => {
+    const video = element.querySelector('video[data-preview-stage-role="visible"]') ?? element.querySelector('video')
+    const button = element.querySelector(`button[aria-label="${expectedMute}"]`)
+    return element.getAttribute('data-muted') === 'false' && Boolean(button) && video?.muted === false
+  }, muteLabel)
   const first = clips.first()
   const playbackStartBox = await first.boundingBox()
   if (!playbackStartBox) throw new Error('找不到播放起点片段')

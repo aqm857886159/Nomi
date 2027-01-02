@@ -32,7 +32,7 @@ type ExtractVideoFramePayload = {
   forceRerun?: boolean;
 };
 
-type ExtractVideoFrameResult = { url: string };
+type ExtractVideoFrameResult = { url: string; assetId?: string };
 
 type ExtractVideoFrameOptions = {
   /** 可信主进程交互断言（IPC 按 sender 会话签发）；后台调用方不传，只固定磁盘身份。 */
@@ -49,7 +49,7 @@ class VideoFrameError extends Error {
 }
 
 /** (projectId, videoUrl, which) → nomi-local URL。会话内内存缓存，避免同源同帧重复抽。 */
-const frameCache = new Map<string, string>();
+const frameCache = new Map<string, ExtractVideoFrameResult>();
 const cacheKey = (p: ExtractVideoFramePayload) => `${p.projectId}::${p.videoUrl}::${String(p.which)}`;
 
 /**
@@ -194,7 +194,7 @@ export async function extractVideoFrameToAsset(
   const key = cacheKey(payload);
   if (!payload.forceRerun) {
     const cached = frameCache.get(key);
-    if (cached) return { url: cached };
+    if (cached) return { ...cached };
   }
 
   const bytes = await cutFrame(payload, "png", signal);
@@ -202,11 +202,12 @@ export async function extractVideoFrameToAsset(
   const record = await writeGeneratedAsset(projectId, bytes, `frame-${label}-${crypto.randomUUID().slice(0, 8)}.png`, "image/png", {
     kind: "generated",
     source: "video-frame",
-  }, "image", context) as { data?: { url?: string } };
+  }, "image", context) as { id?: string; data?: { url?: string } };
   const url = record?.data?.url;
   if (!url) throw new VideoFrameError("抽出的帧图写盘失败");
-  frameCache.set(key, url);
-  return { url };
+  const result = { url, ...(record.id ? { assetId: record.id } : {}) };
+  frameCache.set(key, result);
+  return { ...result };
 }
 
 /**

@@ -73,6 +73,7 @@ const GPT_IMAGE = "gpt-image-2";
 const FULL_URL = "nomi-local://asset/proj-1/assets/generated/umbrella-full.png";
 const THUMB_URL = "nomi-local://asset/proj-1/assets/generated/.preview/umbrella-thumb.jpg";
 const DELETED_THUMB_URL = "nomi-local://asset/proj-1/assets/generated/.preview/deleted-node-thumb.jpg";
+const RECOVERED_URL = "nomi-local://asset/proj-1/assets/generated/deleted-node-full.png";
 
 const UMBRELLA_ANCHOR: PlanAnchor = {
   id: "anchor-umbrella",
@@ -411,12 +412,25 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
     });
     expect(opened).toBe(legacyPlan);
 
-    // 生成草稿：首帧与视频请求里都把认回来的小图换成原图，删掉节点的照旧发小图且不报错、编号不乱
-    const rows = await rowsOf(legacyPlan);
-    const drafts = await storyboardBatchDrafts(
-      { documentId: "doc", designId: DESIGN, plan: legacyPlan },
-      { anchors: [], rows },
-    );
+    const action = { documentId: "doc", designId: DESIGN, plan: legacyPlan };
+    let rows = await rowsOf(legacyPlan);
+    const orphaned = await storyboardBatchDrafts(action, { anchors: [], rows });
+    for (const draft of orphaned.get("shot:shot-1")!) {
+      expect(() => buildCatalogTaskRequest(draft.node, {
+        references: resolveGenerationReferences(draft.node, draft.graph),
+      })).toThrow("asset-invalid");
+    }
+    expect(legacyShot1.referenceBindings?.image_ref?.[1]?.url).toBe(DELETED_THUMB_URL);
+
+    // Restore the original to the project. The old binding still contains the preview address.
+    canvas().restoreSnapshot({
+      nodes: [anchorNode, makeAnchorNode({
+        id: "recovered-reference", meta: {},
+        result: { id: "recovered-original", type: "image", url: RECOVERED_URL, thumbnailUrl: DELETED_THUMB_URL, createdAt: 1 },
+      })], edges: [], groups: [],
+    });
+    rows = await rowsOf(legacyPlan);
+    const drafts = await storyboardBatchDrafts(action, { anchors: [], rows });
     const shot1Drafts = drafts.get("shot:shot-1")!;
     expect(shot1Drafts).toHaveLength(2);
     const [frameDraft, videoDraft] = shot1Drafts;
@@ -424,7 +438,7 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
     const frameBuilt = buildCatalogTaskRequest(frameDraft!.node, {
       references: resolveGenerationReferences(frameDraft!.node, frameDraft!.graph),
     });
-    expect(frameBuilt.request.extras?.referenceImages).toEqual([FULL_URL, DELETED_THUMB_URL]);
+    expect(frameBuilt.request.extras?.referenceImages).toEqual([FULL_URL, RECOVERED_URL]);
     expect(frameBuilt.request.prompt).toContain("@image1");
     expect(frameBuilt.request.prompt).toContain("@image2");
 
@@ -432,7 +446,7 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
       references: resolveGenerationReferences(videoDraft!.node, videoDraft!.graph),
     });
     expect(videoBuilt.request.extras?.referenceImages).toContain(FULL_URL);
-    expect(videoBuilt.request.extras?.referenceImages).toContain(DELETED_THUMB_URL);
+    expect(videoBuilt.request.extras?.referenceImages).toContain(RECOVERED_URL);
     expect(videoBuilt.request.extras?.referenceImages).not.toContain(THUMB_URL);
     // 镜头 1 带有首帧（位置 1），参考图依次排在其后，@ 编号必须对齐且不含未解析标记
     expect(videoBuilt.request.prompt).not.toContain("@[asset:");
@@ -458,7 +472,7 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
     );
     const landedFrame = canvas().nodes.find((node) => node.id === landed.keyframeNodeId)!;
     const landedVideo = canvas().nodes.find((node) => node.id === landed.shotNodeId)!;
-    expect(requestOf(landedFrame).request.extras?.referenceImages).toEqual([FULL_URL, DELETED_THUMB_URL]);
+    expect(requestOf(landedFrame).request.extras?.referenceImages).toEqual([FULL_URL, RECOVERED_URL]);
     expect(requestOf(landedVideo).request.extras?.referenceImages).toContain(FULL_URL);
     expect(requestOf(landedVideo).request.extras?.referenceImages).not.toContain(THUMB_URL);
 

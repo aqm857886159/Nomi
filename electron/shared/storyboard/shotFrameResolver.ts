@@ -383,3 +383,8 @@ export function isLegacySingleKeyframeShot(shot: Pick<ShotFrameFields, 'shotKind
   const frames = shot.frames ?? []
   return frames.length === 1 && frames[0]!.source.kind === 'generate' && frames[0]!.role !== 'last'
 }
+
+/** A numeric frame-order entry indexes the saved list, including repeated positions. */
+export function hasIndexedStoryboardFrames(meta: Record<string, unknown> | undefined): boolean {
+  return Array.isArray(meta?.storyboardFrameOrder) && meta.storyboardFrameOrder.some(key => typeof key === 'number' && Number.isInteger(key) && key >= 0)
+}

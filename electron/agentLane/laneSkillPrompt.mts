@@ -2,21 +2,22 @@
 //
 // 信封形状对齐 `pi-coding-agent@1.7.0` 的 `parseSkillBlock` / `_expandSkillCommand`
 // （`<skill name="..." location="...">` + `References are relative to ...`），用 `parseSkillBlock`
-// 往返校验保证生成的块就是上游认得的标准技能块。正文（`content`）由加载器给出、已去 frontmatter。
-import path from 'node:path';
-
+// 往返校验保证生成的块就是上游认得的标准技能块。位置只走 `skillKey.ts` 的逻辑句柄，不传本机路径；
+// 正文（`content`）由加载器给出、已去 frontmatter。
 import {
   SELECTED_SKILL_FRAMING,
   SKILL_TOOL_AUTHORITY_PLACEMENT,
   SKILL_TOOL_AUTHORITY_SECTION,
   type SkillToolAuthorityPlacement,
 } from '../shared/agentLane/skillPromptPlacement.js';
+import { formatSkillLogicalLocation } from '../shared/skillKey.js';
 import type { SkillRecord } from '../skills/skillStore.js';
 
-export type SelectedSkill = Pick<SkillRecord, 'name' | 'description' | 'filePath' | 'content'>;
+export type SelectedSkill = Pick<SkillRecord, 'name' | 'directoryName' | 'description' | 'content'>;
 
-export function formatPiSkillBlock(skill: Pick<SelectedSkill, 'name' | 'filePath' | 'content'>, additionalInstructions?: string): string {
-  const skillBlock = `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${path.dirname(skill.filePath)}.\n\n${skill.content}\n</skill>`;
+export function formatPiSkillBlock(skill: Pick<SelectedSkill, 'name' | 'directoryName' | 'content'>, additionalInstructions?: string): string {
+  const location = formatSkillLogicalLocation(skill.directoryName);
+  const skillBlock = `<skill name="${skill.name}" location="${location}">\nReferences are relative to ${location}.\n\n${skill.content}\n</skill>`;
   return additionalInstructions ? `${skillBlock}\n\n${additionalInstructions}` : skillBlock;
 }
 

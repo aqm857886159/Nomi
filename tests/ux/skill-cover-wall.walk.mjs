@@ -30,13 +30,19 @@ async function wallOf(tab, kind, cardSelector, categoryPrefix) {
     const scroller = host.locator('[data-library-scroll]')
     await scroller.evaluate(element => { element.scrollTop = 0 })
     const inGroup = new Set()
-    for (let step = 0; step < 200 && inGroup.size < count; step += 1) {
+    let stuckAtBottom = 0
+    for (let step = 0; step < 260 && inGroup.size < count; step += 1) {
       const cards = host.locator(cardSelector)
       await expect(cards.first()).toBeVisible()
+      const attr = cardSelector.match(/\[(data-[a-z-]+)\]/)[1]
+      const view = await scroller.boundingBox()
       // eslint-disable-next-line playwright-wait/no-restricted-syntax -- 虚拟列表只挂看得见的几张，没有确切个数；上面等到首张可见，外层按 count 滚到收齐
       for (const card of await cards.all()) {
-        const cardId = await card.getAttribute(cardSelector.match(/\[(data-[a-z-]+)\]/)[1])
-        if (inGroup.has(cardId) || !(await card.isVisible())) continue
+        const cardId = await card.getAttribute(attr)
+        if (inGroup.has(cardId)) continue
+        const box = await card.boundingBox()
+        // 只检查已滚进滚动视口的卡：overscan 在视口下方数行里的 loading="lazy" 图片还没进入浏览器懒加载范围。
+        if (!box || !view || box.y + box.height <= view.y || box.y >= view.y + view.height) continue
         await expect.poll(() => card.evaluate(element => {
           const image = element.querySelector('img[data-skill-media="image"]')
           if (image) return image.complete && image.naturalWidth > 0
@@ -49,10 +55,13 @@ async function wallOf(tab, kind, cardSelector, categoryPrefix) {
       if (inGroup.size >= count) break
       const moved = await scroller.evaluate(element => {
         const before = element.scrollTop
-        element.scrollTop = Math.min(element.scrollHeight, before + element.clientHeight * 0.8)
+        element.scrollTop = Math.min(element.scrollHeight, before + Math.max(160, Math.floor(element.clientHeight * 0.5)))
         return element.scrollTop !== before
       })
-      if (!moved) break
+      if (moved) { stuckAtBottom = 0; continue }
+      stuckAtBottom += 1
+      if (stuckAtBottom >= 3) break
+      await scroller.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     }
     expect(inGroup.size, `${kind} 分组 ${id} 的卡没看全`).toBe(count)
     await page.screenshot({ path: path.join(out, `wall-${kind}-${String(seen.size).padStart(2, '0')}.png`) })
@@ -69,6 +78,6 @@ try {
   fs.writeFileSync(path.join(out, 'cover-wall.json'), JSON.stringify({ passed: true, paidCalls: 0, media }, null, 2) + '\n')
 } catch (error) {
   await page.screenshot({ path: path.join(out, 'wall-FAIL.png') })
-  fs.writeFileSync('/private/tmp/nomi-skill-ui-b-wall-dom.html', await page.content())
+  fs.writeFileSync(path.join(out, 'wall-dom.html'), await page.content())
   throw error
 } finally { await run.close() }
