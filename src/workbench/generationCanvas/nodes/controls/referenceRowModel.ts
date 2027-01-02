@@ -2,6 +2,7 @@
  * 参考行的派生数据：哪些图「不会发」（淡显）、每张图叫什么、参考数组里放了几张。
  * 全是读：输入是节点、图与槽的当前取值，输出只给参考行渲染（名字是投影，不落盘）。
  */
+import { canvasReferenceAssets } from '../../../../../electron/shared/canvas/canvasReferenceUrl'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
 import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../../model/generationCanvasTypes'
@@ -46,6 +47,8 @@ export function referenceSendTally(
   connections: readonly ReferenceConnection[],
   /** 不能当尾帧而没发的那几张按名字单说，不进「最多用几张」的报数。 */
   nameOf: (sourceNodeId: string) => string = (id) => id,
+  /** 两个地址是不是同一张图（和摆格子问同一个索引）。 */
+  identify: (url: string) => string | undefined = (url) => url,
 ): ReferenceSendTally {
   const meta = (node.meta || {}) as Record<string, unknown>
   const sent = { image: 0, video: 0, audio: 0 }
@@ -53,11 +56,12 @@ export function referenceSendTally(
   const fills = placement.slots.flatMap((slot) => slot.fills.map((fill) => ({ fill, kind: slotAsset(slot.slotKind) })))
   for (const { kind } of fills) sent[kind] += 1
   const sources = new Set(fills.flatMap(({ fill }) => (fill.origin.type === 'edge' ? [fill.origin.sourceNodeId] : [])))
-  const seen = new Set(fills.flatMap(({ fill }) => (fill.url ? [fill.url] : [])))
+  const pictureOf = (url: string) => identify(url) ?? url
+  const seen = new Set(fills.flatMap(({ fill }) => (fill.url ? [pictureOf(fill.url)] : [])))
   const held = new Set(placement.heldCards ?? [])
   for (const item of connections) {
-    if (sources.has(item.sourceNodeId) || (item.url && seen.has(item.url))) continue
-    if (item.url) seen.add(item.url)
+    if (sources.has(item.sourceNodeId) || (item.url && seen.has(pictureOf(item.url)))) continue
+    if (item.url) seen.add(pictureOf(item.url))
     if (!held.has(item.sourceNodeId)) notSent[item.asset] += 1
   }
   const sourceVideo = typeof meta.sourceVideoUrl === 'string' ? meta.sourceVideoUrl.trim() : ''
@@ -67,8 +71,8 @@ export function referenceSendTally(
     ...readArchetypeArray(meta, 'referenceAudioUrls').map((url) => ['audio', url] as const),
   ]
   for (const [kind, url] of uploads) {
-    if (!url || seen.has(url)) continue
-    seen.add(url)
+    if (!url || seen.has(pictureOf(url))) continue
+    seen.add(pictureOf(url))
     notSent[kind] += 1
   }
   return { sent, notSent, heldCards: [...held].map(nameOf) }
@@ -130,6 +134,7 @@ export function computeReferenceRowModel(args: {
   const fullMark = args.totalLimit !== undefined ? `${args.totalLimit}/${args.totalLimit}`
     : only?.max !== undefined && only.count >= only.max ? `${only.max}/${only.max}` : ''
   const sendTally = referenceSendTally(node, args.placement, referenceConnections(node, nodes, edges),
-    (id) => nodes.find((candidate) => candidate.id === id)?.title?.trim() || args.fallbackName('image'))
+    (id) => nodes.find((candidate) => candidate.id === id)?.title?.trim() || args.fallbackName('image'),
+    canvasReferenceAssets(nodes).identify)
   return { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark, sendTally }
 }

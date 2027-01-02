@@ -9,6 +9,7 @@ import { loadSiteData } from './library/data.mjs'
 import { sitePages } from './pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './routes.mjs'
 import { renderNotFound } from './shell.mjs'
+import { NOT_FOUND_PAGES } from './html-scan.mjs'
 import { MEDIA_ASSET_SIZES } from '../../worker/mediaAssetSizes.ts'
 import { isReleaseFeedPath } from '../../worker/releaseFeed.ts'
 
@@ -88,19 +89,19 @@ describe('marketing site serving contract', () => {
     expect(config.assets.binding).toBe('ASSETS')
   })
 
-  it('serves one bilingual 404 with working root-relative links from any missing path, outside the sitemap', () => {
+  it('serves a 404 per language with working root-relative links from any missing path, outside the sitemap', () => {
+    // 404-page：Cloudflare 按失效链接所在目录取最近的 404.html，所以英文、日文目录各放一份。
     expect(config.assets.not_found_handling).toBe('404-page')
-    const html = renderNotFound()
-    expect(metaContent(html, 'name', 'robots')).toContain('noindex')
-    expect(html).toContain('找不到')
-    expect(html).toContain('Page not found')
-    const links = tagAttributes(html, 'a').map(({ href }) => href)
-    expect(new Set(links)).toEqual(new Set(['/', '/en/', '/skills', '/en/skills']))
-    const assets = tagAttributes(html, 'link').map(({ href }) => href)
+    const pages = NOT_FOUND_PAGES.map(({ locale }) => renderNotFound(locale, { repositoryUrl: 'https://example.com/repo' }))
+    for (const html of pages) expect(metaContent(html, 'name', 'robots')).toContain('noindex')
+    const actions = (html) => tagAttributes(html.match(/<div class="actions">[\s\S]*?<\/div>/)[0], 'a').map(({ href }) => href)
+    expect(pages.map(actions)).toEqual([['/', '/quickstart', '/skills'], ['/en/', '/en/quickstart', '/en/skills'], ['/ja/', '/ja/quickstart', '/ja/skills']])
+    const links = pages.flatMap(actions)
+    const assets = pages.flatMap((html) => tagAttributes(html, 'link').map(({ href }) => href))
     expect(assets).toContain('/assets/nomi-logo.svg')
     const generatedOutputs = new Set(sitePages(loadSiteData()).flatMap(({ output }) => Object.values(output)))
     // 字体是搭站时现切的，不进仓：认搭站写盘用的同一份名单，不认盘上有没有（搭过站的机器有，云端没有）。
-    const cutFonts = neededFonts([html])
+    const cutFonts = neededFonts(pages)
     const published = (file) => (path.posix.dirname(file) === FONT_DIR ? cutFonts.has(path.posix.basename(file)) : generatedOutputs.has(file) || isFile(root, file))
     for (const href of [...links, ...assets]) {
       expect(href).toMatch(/^\/(?!\/)/)

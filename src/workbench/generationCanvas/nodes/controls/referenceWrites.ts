@@ -12,7 +12,7 @@ import {
 import {
   archetypeArrayWrite, readArchetypeArrayForWrite,
 } from './archetypeMeta'
-import { decideArrayReferenceRemoval, resolveReferencePlacement } from '../../runner/referenceSlots'
+import { decideArrayReferenceRemoval, referenceLinesOfPicture, resolveReferencePlacement } from '../../runner/referenceSlots'
 import { resolveGenericFrames } from '../../runner/generationReferenceResolver'
 import { firstFrameLeftEmpty, putInReferenceSlot, readReferenceList, removeFromReferenceList, swapInReferenceList, withReferenceList } from './referenceList'
 import { removeMention } from '../../../assets/promptMentions'
@@ -87,6 +87,14 @@ export function restoreParkedReference(ctx: ReferenceWriteContext, url: string):
 
 type ReferencePatch = { meta?: Record<string, unknown>; prompt?: string }
 
+/** 叉掉一张图：它经几条参考线接进来就断几条。顺带断的那几条按单张断，整组连进来的别的图留下。 */
+function disconnectPicture(ctx: Pick<ReferenceWriteContext, 'storeDisconnectEdge'>, edgeId: string): void {
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const [picked, ...others] = referenceLinesOfPicture(edgeId, nodes, edges)
+  ctx.storeDisconnectEdge(picked)
+  others.forEach((id) => ctx.storeDisconnectEdge(id, { scope: 'parameter' }))
+}
+
 /**
  * 两个删除入口共用：删掉的若是导演台此刻挂着的那份预演 = 用户不要这份预演，同一次写入记退出、抹掉运镜句。
  * 「挂着的是哪份」只问挂接核的读口；用户自己加的同网址参考不算退出。
@@ -132,7 +140,7 @@ export function takeFromArray(ctx: ArrayRemovalContext, metaKey: string, index: 
     url ? removeMention(currentNode.prompt || '', url) : null
 
   if (decision.kind === 'disconnect-edge') {
-    ctx.storeDisconnectEdge(decision.edgeId)
+    disconnectPicture(ctx, decision.edgeId)
     // B5：同一 url 既来自边、又残留在 meta 上传里（去重后只显示边那份）→ 仅断边会让它以 upload 形态
     // 重现（「叉一次还在」）。断边时一并清掉 meta 里的同 url 上传（与断边/删 chip 合成一次持久化，保 undo 原子）。
     const latestMeta = ctx.getLatestMeta()
@@ -172,7 +180,7 @@ function takeUnusedReference(ctx: ReferenceWriteContext, url: string): void {
   const nextPrompt = removeMention(currentNode.prompt || '', url)
   const promptPatch = nextPrompt !== (currentNode.prompt || '') ? { prompt: nextPrompt } : {}
   if (edge) {
-    ctx.storeDisconnectEdge(edge.id)
+    disconnectPicture(ctx, edge.id)
     const finalPatch = withReferenceDismissed(ctx, state.nodes, currentNode, withDirectorPreviewDismissal(ctx, state.nodes, currentNode, promptPatch, url), url)
     if (Object.keys(finalPatch).length > 0) updateReferenceNode(ctx, finalPatch, 'existing')
     return
