@@ -6,7 +6,7 @@ import { ensureWorkspaceFoldersAsync } from "./workspaceManifestInit";
 import { ensureWorkspaceFolders, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths } from "./workspaceRegistry";
-import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, openedWorkspaceDirectoryInstance, readLegacyMigrationReceipt, writeLegacyMigrationReceipt,
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, openedWorkspaceDirectoryInstance, readLegacyMigrationReceipt, writeLegacyMigrationReceipt, writeWorkspaceSyncBaselineAsync,
   type LegacyMigrationReceipt, type WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
 import { legacyReservationStamp, type LegacyDraftProof } from "./legacyManifestPublication";
@@ -214,8 +214,15 @@ async function prepareRegisteredMigration(rootPath: string, target: LegacyOpenTa
     },
     async finish(baseline: WorkspaceSyncBaseline) {
       await verifyRegistration();
-      // A completed pair remains openable even when the final bookkeeping write fails.
-      await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { finished: baseline });
+      // 先写同步基线，再删独立凭据；两步之间强退时，下次读到项目已有基线即视作凭据作废。
+      const confirmed = await writeWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, baseline, { created: true });
+      if (confirmed) await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { clear: true });
+    },
+    async abortIfUnclaimed() {
+      // 尚未占名且盘上没有正本时（如旧稿读不了、半路被换、取锁失败），清掉本次刚记的开始凭据，不留垃圾。
+      if (existingClaim || receipt.claim) return;
+      if (await lstatIfPresentAsync(main).catch(() => true)) return;
+      await writeLegacyMigrationReceipt(target.settingsRoot, target.projectId, receipt, { clear: true }).catch(() => undefined);
     },
     sourceHash: source.sourceHash,
   };
@@ -233,32 +240,38 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
   const verifySourceAsync = async () => {
     if (!expected || await legacyDraftSourceInstanceAsync(rootPath) !== expected) staleMigration();
   };
-  return withWorkspaceManifestStagedMutation(rootPath, (context) => {
-    const proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash"> = registered
-      ? { ...registered.proof } : { verifySource, verifySourceAsync };
-    let completedBaseline: WorkspaceSyncBaseline | undefined;
-    if (registered) {
-      registered.proof.verifySource();
-      proof.complete = async () => {
-        if (!completedBaseline) staleMigration();
-        await registered.finish(completedBaseline);
-      };
-    }
-    const record = applyLegacyMigration(rootPath, context, proof, target?.projectId, registered?.sourceHash);
-    if (!record || context.current) return record;
-    if (!target) ensureWorkspaceFolders(context.canonicalRootPath);
-    const nativeInstance = nativeDirectoryInstance(rootPath);
-    const contentHash = context.manifestContentHash();
-    if (rename && (!contentHash || !nativeInstance || record.id !== rename.projectId || record.name !== rename.expectedName)) {
-      staleMigration();
-    }
-    if (registered && contentHash) {
-      completedBaseline = { rootPath, revision: record.revision, contentHash, ...(nativeInstance && { nativeInstance }) };
-    }
-    return { ...record, nativeDirectoryInstance: nativeInstance ?? nativeDirectoryInstance(context.canonicalRootPath) };
-  }, {},
-  target && registered ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit: registered.beforeCommit } } : {},
-  registered?.beforeRead).catch(unreadableDraftIsNoDraft);
+  let completed = false;
+  try {
+    return await withWorkspaceManifestStagedMutation(rootPath, (context) => {
+      const proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash"> = registered
+        ? { ...registered.proof } : { verifySource, verifySourceAsync };
+      let completedBaseline: WorkspaceSyncBaseline | undefined;
+      if (registered) {
+        registered.proof.verifySource();
+        proof.complete = async () => {
+          if (!completedBaseline) staleMigration();
+          await registered.finish(completedBaseline);
+          completed = true;
+        };
+      }
+      const record = applyLegacyMigration(rootPath, context, proof, target?.projectId, registered?.sourceHash);
+      if (!record || context.current) return record;
+      if (!target) ensureWorkspaceFolders(context.canonicalRootPath);
+      const nativeInstance = nativeDirectoryInstance(rootPath);
+      const contentHash = context.manifestContentHash();
+      if (rename && (!contentHash || !nativeInstance || record.id !== rename.projectId || record.name !== rename.expectedName)) {
+        staleMigration();
+      }
+      if (registered && contentHash) {
+        completedBaseline = { rootPath, revision: record.revision, contentHash, ...(nativeInstance && { nativeInstance }) };
+      }
+      return { ...record, nativeDirectoryInstance: nativeInstance ?? nativeDirectoryInstance(context.canonicalRootPath) };
+    }, {},
+    target && registered ? { sync: { settingsRoot: target.settingsRoot, rootPath, kind: "media", beforeCommit: registered.beforeCommit } } : {},
+    registered?.beforeRead).catch(unreadableDraftIsNoDraft);
+  } finally {
+    if (!completed) await registered?.abortIfUnclaimed();
+  }
 }
 
 export type LegacyDiscoveryOptions = {

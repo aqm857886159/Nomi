@@ -9,6 +9,7 @@ import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomicAsync, writeJsonFi
 
 const SCHEMA_VERSION = 1;
 const BASELINE_FILE = "workspace-sync-baseline.json";
+const LEGACY_MIGRATIONS_FILE = "workspace-legacy-migrations.json";
 const baselineAsyncQueues = new Map<string, ReturnType<typeof pLimit>>();
 const activeAsyncBaselineWrites = new Map<string, { id: string; changes: Map<string, WorkspaceSyncBaseline> }>();
 const pendingAsyncBaselineWrites = new Set<Promise<void>>();
@@ -84,31 +85,59 @@ export type LegacyMigrationReceipt = {
 type BaselineStore = {
   schemaVersion: typeof SCHEMA_VERSION;
   projects: Record<string, WorkspaceSyncBaseline>;
-  legacyMigrations?: Record<string, LegacyMigrationReceipt>;
+};
+
+type LegacyMigrationStore = {
+  schemaVersion: typeof SCHEMA_VERSION;
+  migrations: Record<string, LegacyMigrationReceipt>;
 };
 
 function baselinePath(settingsRoot: string): string {
   return path.join(path.resolve(settingsRoot), BASELINE_FILE);
 }
 
+function legacyMigrationsPath(settingsRoot: string): string {
+  return path.join(path.resolve(settingsRoot), LEGACY_MIGRATIONS_FILE);
+}
+
 const HEX_64 = /^[a-f0-9]{64}$/;
 
-function normalizeLegacyMigrations(rawMigrations: unknown): Record<string, LegacyMigrationReceipt> | undefined {
-  if (!rawMigrations || typeof rawMigrations !== "object" || Array.isArray(rawMigrations)) return undefined;
-  const migrations: [string, LegacyMigrationReceipt][] = [];
+function normalizeLegacyMigrationStore(raw: Partial<LegacyMigrationStore> | null | undefined) {
+  const migrations: Record<string, LegacyMigrationReceipt> = {};
+  const store: LegacyMigrationStore = { schemaVersion: SCHEMA_VERSION, migrations };
+  if (!raw || raw.schemaVersion !== SCHEMA_VERSION || !raw.migrations || typeof raw.migrations !== "object" || Array.isArray(raw.migrations)) {
+    return { store, writable: false };
+  }
   const digest = (value: unknown): value is string => typeof value === "string" && HEX_64.test(value);
-  for (const [id, row] of Object.entries(rawMigrations as Record<string, unknown>)) {
+  for (const [id, row] of Object.entries(raw.migrations)) {
     if (!id || id !== id.trim() || !row || typeof row !== "object") continue;
     const { rootPath, draftInstance, draftHash, attempt, claim } = row as Partial<LegacyMigrationReceipt>;
     if (typeof rootPath !== "string" || !path.isAbsolute(rootPath) || rootPath !== path.resolve(rootPath)
       || !digest(draftInstance) || !digest(draftHash) || typeof attempt !== "string" || !/^[a-f0-9-]{36}$/.test(attempt)) continue;
     if (claim && (typeof claim.stamp !== "string" || !/^\d+(?::\d+){5}$/.test(claim.stamp) || !digest(claim.directory))) continue;
-    migrations.push([id, {
-      rootPath, draftInstance, draftHash, attempt,
-      ...(claim && { claim: { stamp: claim.stamp, directory: claim.directory } }),
-    }]);
+    Object.defineProperty(migrations, id, {
+      value: {
+        rootPath, draftInstance, draftHash, attempt,
+        ...(claim && { claim: { stamp: claim.stamp, directory: claim.directory } }),
+      },
+      writable: true, enumerable: true, configurable: true,
+    });
   }
-  return migrations.length ? Object.fromEntries(migrations) : undefined;
+  return { store, writable: isDeepStrictEqual(raw, store) };
+}
+
+function missingLegacyStore(error: unknown) {
+  return { store: { schemaVersion: SCHEMA_VERSION, migrations: {} } as LegacyMigrationStore,
+    writable: (error as NodeJS.ErrnoException)?.code === "ENOENT" };
+}
+
+async function readLegacyMigrationStoreAsync(settingsRoot: string) {
+  try {
+    return normalizeLegacyMigrationStore((await readJsonFileAsync(legacyMigrationsPath(settingsRoot))) as Partial<LegacyMigrationStore>);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+    return missingLegacyStore(error);
+  }
 }
 
 // 能读出某个项目，不等于能用读出的部分替换原件。
@@ -146,8 +175,6 @@ function normalizeStore(raw: Partial<BaselineStore> | null | undefined) {
       Object.defineProperty(projects, projectId, { value: baseline, writable: true, enumerable: true, configurable: true });
     }
   }
-  const migrations = normalizeLegacyMigrations(raw.legacyMigrations);
-  if (migrations) store.legacyMigrations = migrations;
   return { store, writable: isDeepStrictEqual(raw, store) };
 }
 
@@ -449,10 +476,6 @@ export function writeWorkspaceSyncBaseline(
   if (beforeHash && (prior?.rootPath !== updated.rootPath || prior.contentHash !== beforeHash
     || prior.pending?.contentHash !== updated.contentHash || prior.pending.revision !== updated.revision)) return false;
   store.projects[id] = updated;
-  if (store.legacyMigrations && Object.prototype.hasOwnProperty.call(store.legacyMigrations, id)) {
-    delete store.legacyMigrations[id];
-    if (!Object.keys(store.legacyMigrations).length) delete store.legacyMigrations;
-  }
   try {
     writeJsonFileAtomic(target, store);
   } catch {
@@ -510,84 +533,55 @@ function planPublication(
   return { prior, divergent, preserved, prepared, before, mustStage };
 }
 
-/** 旧稿首迁凭据与同步基线同文件，但不作为已确认的现代项目版本。 */
+/** 旧稿首迁凭据单独存放在 workspace-legacy-migrations.json，不向同步基线表加键；项目已有基线即视作凭据作废。 */
 export async function readLegacyMigrationReceipt(settingsRoot: string, id: string) {
-  const { store, writable } = await readStoreAsync(settingsRoot).catch(missingStore);
-  if (!writable || registeredProject(store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)))) return undefined;
-  return store.legacyMigrations && Object.prototype.hasOwnProperty.call(store.legacyMigrations, id)
-    ? store.legacyMigrations[id] ?? null : null;
+  const baseline = await readStoreAsync(settingsRoot).catch(missingStore);
+  if (!baseline.writable || registeredProject(baseline.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)))) return undefined;
+  const { store, writable } = await readLegacyMigrationStoreAsync(settingsRoot).catch(missingLegacyStore);
+  if (!writable) return undefined;
+  return Object.prototype.hasOwnProperty.call(store.migrations, id) ? store.migrations[id] ?? null : null;
 }
 
-function queueBaselineWrite<T>(
-  target: string, id: string, work: (concurrentSync: Map<string, WorkspaceSyncBaseline>) => Promise<T>,
-): Promise<T> {
+export async function writeLegacyMigrationReceipt(
+  settingsRoot: string, id: string, expected: LegacyMigrationReceipt | null,
+  next: { receipt: LegacyMigrationReceipt } | { clear: true },
+): Promise<boolean> {
+  const target = legacyMigrationsPath(settingsRoot);
   const limit = baselineAsyncQueues.get(target) ?? pLimit(1);
   baselineAsyncQueues.set(target, limit);
   return trackBaselineWrite(limit(async () => {
-    const changes = new Map<string, WorkspaceSyncBaseline>();
-    activeAsyncBaselineWrites.set(target, { id, changes });
     try {
-      return await work(changes);
-    } finally {
-      activeAsyncBaselineWrites.delete(target);
+      if ("receipt" in next) {
+        const baseline = await readStoreAsync(settingsRoot);
+        if (!baseline.writable || registeredProject(baseline.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)))) return false;
+      }
+      const { store, writable } = await readLegacyMigrationStoreAsync(settingsRoot);
+      const prior = Object.prototype.hasOwnProperty.call(store.migrations, id) ? store.migrations[id] ?? null : null;
+      if (!writable || !isDeepStrictEqual(prior, expected)) return false;
+      const migrations = { ...store.migrations };
+      if ("receipt" in next) {
+        Object.defineProperty(migrations, id, { value: next.receipt, writable: true, enumerable: true, configurable: true });
+      } else {
+        delete migrations[id];
+      }
+      const staged: LegacyMigrationStore = { schemaVersion: SCHEMA_VERSION, migrations };
+      await writeJsonFileAtomicAsync(target, staged, {
+        beforeReplace: async () => {
+          const disk = await readLegacyMigrationStoreAsync(settingsRoot);
+          if (!disk.writable || !isDeepStrictEqual(disk.store, store)) {
+            throw new Error("Legacy migration receipts changed concurrently");
+          }
+        },
+      });
+      return true;
+    } catch {
+      return false;
     }
   }).finally(() => {
     if (baselineAsyncQueues.get(target) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
       baselineAsyncQueues.delete(target);
     }
   }));
-}
-
-export async function writeLegacyMigrationReceipt(
-  settingsRoot: string, id: string, expected: LegacyMigrationReceipt | null,
-  next: { receipt: LegacyMigrationReceipt } | { finished: WorkspaceSyncBaseline },
-): Promise<boolean> {
-  const target = baselinePath(settingsRoot);
-  return queueBaselineWrite(target, id, async concurrentSync => {
-    try {
-      const { store, writable } = await readStoreAsync(settingsRoot);
-      const prior = store.legacyMigrations && Object.prototype.hasOwnProperty.call(store.legacyMigrations, id)
-        ? store.legacyMigrations[id] ?? null : null;
-      if (!writable || !isDeepStrictEqual(prior, expected) || registeredProject(store, id, unrecorded.get(publicationKey(target, id)))) return false;
-      const migrations = { ...store.legacyMigrations };
-      const projects = { ...store.projects };
-      if ("receipt" in next) {
-        Object.defineProperty(migrations, id, { value: next.receipt, writable: true, enumerable: true, configurable: true });
-      } else {
-        const { finished } = next;
-        if (finished.nativeInstance && await nativeDirectoryInstanceAsync(finished.rootPath) !== finished.nativeInstance) return false;
-        Object.defineProperty(projects, id, { value: finished, writable: true, enumerable: true, configurable: true });
-        delete migrations[id];
-      }
-      const staged: BaselineStore = { schemaVersion: SCHEMA_VERSION, projects,
-        ...(Object.keys(migrations).length && { legacyMigrations: migrations }) };
-      let before = store;
-      for (;;) {
-        await writeJsonFileAtomicAsync(target, staged, {
-          beforeReplace: async () => {
-            const disk = await readStoreAsync(settingsRoot);
-            if (!disk.writable || !isDeepStrictEqual(disk.store, before) || concurrentSync.has(id)) {
-              throw new Error("Workspace sync registration changed during migration");
-            }
-          },
-        });
-        const disk = await readStoreAsync(settingsRoot);
-        if (!disk.writable || concurrentSync.has(id)) return false;
-        if (!isDeepStrictEqual(disk.store.legacyMigrations?.[id], staged.legacyMigrations?.[id])
-          || !isDeepStrictEqual(disk.store.projects[id], staged.projects[id])) return false;
-        if (!concurrentSync.size) return true;
-        // A synchronous publisher may have committed between the last check and the atomic replacement.
-        before = disk.store;
-        staged.projects = { ...disk.store.projects, ...Object.fromEntries(concurrentSync) };
-        staged.legacyMigrations = disk.store.legacyMigrations;
-        if (!staged.legacyMigrations) delete staged.legacyMigrations;
-        concurrentSync.clear();
-        if (isDeepStrictEqual(disk.store, staged)) return true;
-      }
-    } catch {
-      return false;
-    }
-  });
 }
 
 export async function writeWorkspaceSyncBaselineAsync(
@@ -632,10 +626,6 @@ export async function writeWorkspaceSyncBaselineAsync(
           const persist = async (entry: WorkspaceSyncBaseline): Promise<boolean> => {
             if (!writable) return false;
             store.projects[id] = entry;
-            if (!entry.pending && store.legacyMigrations && Object.prototype.hasOwnProperty.call(store.legacyMigrations, id)) {
-              delete store.legacyMigrations[id];
-              if (!Object.keys(store.legacyMigrations).length) delete store.legacyMigrations;
-            }
             const mergeSync = () => {
               for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
               concurrentSync.clear();
@@ -697,8 +687,6 @@ export async function writeWorkspaceSyncBaselineAsync(
               const latest = await readStoreAsync(settingsRoot).catch(() => null);
               if (!latest?.writable || !isDeepStrictEqual(latest.store.projects[id], prepared)) return false;
               store.projects = latest.store.projects;
-              if (latest.store.legacyMigrations) store.legacyMigrations = latest.store.legacyMigrations;
-              else delete store.legacyMigrations;
               return persist(entry);
             };
             try {

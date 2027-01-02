@@ -12,7 +12,7 @@ import { legacyReservationStamp } from "./legacyManifestPublication";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { bindWorkspaceLocation } from "./workspaceRegistry";
-import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { readLegacyMigrationReceipt, readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { saveWorkspaceProject } from "./workspaceRepository";
 
 const projectId = "first-migration-recovery";
@@ -72,8 +72,17 @@ async function interruptLegacyWriter(checkpoint: "primary" | "backup" | "finish"
   const repository = path.resolve("electron/workspace/workspaceRepository.ts");
   fs.writeFileSync(script, `
     const fs = require("node:fs");
-    const { readWorkspaceProjectAsync } = require(${JSON.stringify(repository)});
     const rename = fs.promises.rename.bind(fs.promises);
+    const renameCb = fs.rename.bind(fs);
+    const hitFinish = (target) => process.env.NOMI_TEST_CHECKPOINT === "finish"
+      && target === process.env.NOMI_TEST_BASELINE && fs.existsSync(process.env.NOMI_TEST_MANIFEST) && fs.existsSync(process.env.NOMI_TEST_BACKUP);
+    fs.rename = (from, to, cb) => {
+      if (hitFinish(String(to))) {
+        process.send("checkpoint");
+        return;
+      }
+      return renameCb(from, to, cb);
+    };
     fs.promises.rename = async (from, to) => {
       const target = String(to);
       const main = process.env.NOMI_TEST_MANIFEST;
@@ -82,13 +91,14 @@ async function interruptLegacyWriter(checkpoint: "primary" | "backup" | "finish"
         ? target === main
         : process.env.NOMI_TEST_CHECKPOINT === "backup"
           ? target === backup
-          : target === process.env.NOMI_TEST_BASELINE && fs.existsSync(main) && fs.existsSync(backup);
+          : hitFinish(target);
       if (reached) {
         process.send("checkpoint");
         await new Promise(() => {});
       }
       return rename(from, to);
     };
+    const { readWorkspaceProjectAsync } = require(${JSON.stringify(repository)});
     readWorkspaceProjectAsync(${JSON.stringify(projectId)}, { settingsRoot: process.env.NOMI_SETTINGS_DIR }, "before-replay")
       .then(() => process.exit(2), () => process.exit(3));
   `);
@@ -137,18 +147,20 @@ describe("first migration recovery with isolated local settings", () => {
     }
     expect(await readWorkspaceSyncBaselineAsync(settingsRoot, projectId, projectRoot)).toMatchObject({ revision: 7 });
     const table = JSON.parse(fs.readFileSync(path.join(settingsRoot, "workspace-sync-baseline.json"), "utf8"));
-    expect(table.legacyMigrations).toBeUndefined();
+    expect(Object.keys(table).sort()).toEqual(["projects", "schemaVersion"]);
+    const receipts = JSON.parse(fs.readFileSync(path.join(settingsRoot, "workspace-legacy-migrations.json"), "utf8"));
+    expect(receipts.migrations[projectId]).toBeUndefined();
     expect(fs.readFileSync(legacyProjectFile(projectRoot), "utf8")).toBe(draft);
   });
 
   it("leaves the project untouched when writing the start record fails", async () => {
-    const table = path.join(settingsRoot, "workspace-sync-baseline.json");
+    const receipts = path.join(settingsRoot, "workspace-legacy-migrations.json");
     const rename = fs.promises.rename.bind(fs.promises);
     let attempted = false;
     vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
-      if (String(to) === table) {
+      if (String(to) === receipts) {
         attempted = true;
-        throw Object.assign(new Error("Synthetic baseline write failure"), { code: "ENOSPC" });
+        throw Object.assign(new Error("Synthetic receipt write failure"), { code: "ENOSPC" });
       }
       return rename(from, to);
     });
@@ -162,7 +174,7 @@ describe("first migration recovery with isolated local settings", () => {
   it("retries its recorded slot but does not recreate a published pair that disappeared", async () => {
     const main = workspaceProjectFile(projectRoot);
     const backup = workspaceProjectBackupFile(projectRoot);
-    const table = path.join(settingsRoot, "workspace-sync-baseline.json");
+    const receipts = path.join(settingsRoot, "workspace-legacy-migrations.json");
     const open = fs.promises.open.bind(fs.promises);
     const primaryFailure = vi.spyOn(fs.promises, "open").mockImplementation(async (file, flags, mode) => {
       if (typeof flags === "number" && path.basename(String(file)).startsWith(".project.json.") && fs.existsSync(main)) {
@@ -175,15 +187,16 @@ describe("first migration recovery with isolated local settings", () => {
     const reserved = fs.lstatSync(main, { bigint: true });
     expect(reserved.size).toBe(0n);
     expect(fs.existsSync(backup)).toBe(false);
-    const started = fs.readFileSync(table, "utf8");
-    const claim = JSON.parse(started).legacyMigrations[projectId].claim;
+    expect(fs.existsSync(path.join(settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    const started = fs.readFileSync(receipts, "utf8");
+    const claim = JSON.parse(started).migrations[projectId].claim;
     expect(claim.stamp).toBe(legacyReservationStamp(reserved));
 
     await interruptLegacyWriter("finish");
     for (const file of [main, backup]) {
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ id: projectId, payload });
     }
-    const stranded = fs.readFileSync(table, "utf8");
+    const stranded = fs.readFileSync(receipts, "utf8");
     expect(stranded).toBe(started);
 
     const delivered = [main, backup].map((file, i) => {
@@ -195,14 +208,14 @@ describe("first migration recovery with isolated local settings", () => {
     await expect(readProjectForOpening(projectId)).resolves.toBeNull();
     expect(fs.existsSync(main)).toBe(false);
     expect(fs.existsSync(backup)).toBe(false);
-    expect(fs.readFileSync(table, "utf8")).toBe(stranded);
+    expect(fs.readFileSync(receipts, "utf8")).toBe(stranded);
     expect(fs.readFileSync(legacyProjectFile(projectRoot), "utf8")).toBe(draft);
     for (const { moved, content } of delivered) expect(fs.readFileSync(moved)).toEqual(content);
   });
 
   it("rejects a changed source with the same file stamp and length", async () => {
     const source = legacyProjectFile(projectRoot);
-    const table = path.join(settingsRoot, "workspace-sync-baseline.json");
+    const receipts = path.join(settingsRoot, "workspace-legacy-migrations.json");
     const replacement = draft.replace('"cut":7', '"cut":8');
     expect(Buffer.byteLength(replacement)).toBe(Buffer.byteLength(draft));
     const sourceStamp = fs.lstatSync(source, { bigint: true });
@@ -215,7 +228,7 @@ describe("first migration recovery with isolated local settings", () => {
     let replaced = false;
     const rename = fs.promises.rename.bind(fs.promises);
     const startWrite = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
-      if (String(to) !== table) return rename(from, to);
+      if (String(to) !== receipts) return rename(from, to);
       startWrite.mockRestore();
       await rename(from, to);
       replaced = true;
@@ -226,10 +239,11 @@ describe("first migration recovery with isolated local settings", () => {
     expect(replaced).toBe(true);
     expect(fs.existsSync(workspaceProjectFile(projectRoot))).toBe(false);
     expect(fs.existsSync(workspaceProjectBackupFile(projectRoot))).toBe(false);
+    expect(JSON.parse(fs.readFileSync(receipts, "utf8")).migrations[projectId]).toBeUndefined();
     expect(fs.readFileSync(source, "utf8")).toBe(replacement);
   });
 
-  it("opens, saves, repairs the empty backup, and clears the receipt when killed after backup reservation", async () => {
+  it("opens, saves, repairs the empty backup, and voids the receipt when killed after backup reservation", async () => {
     await interruptLegacyWriter("backup");
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(projectRoot), "utf8"))).toMatchObject({ id: projectId, payload, revision: 7 });
     expect(fs.statSync(workspaceProjectBackupFile(projectRoot)).size).toBe(0);
@@ -245,7 +259,8 @@ describe("first migration recovery with isolated local settings", () => {
     expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(projectRoot), "utf8"))).toMatchObject({ id: projectId, payload, revision: 7 });
     expect(await readWorkspaceSyncBaselineAsync(settingsRoot, projectId, projectRoot)).toMatchObject({ revision: 8 });
     const table = JSON.parse(fs.readFileSync(path.join(settingsRoot, "workspace-sync-baseline.json"), "utf8"));
-    expect(table.legacyMigrations).toBeUndefined();
+    expect(Object.keys(table).sort()).toEqual(["projects", "schemaVersion"]);
+    expect(await readLegacyMigrationReceipt(settingsRoot, projectId)).toBeUndefined();
     expect(fs.readFileSync(legacyProjectFile(projectRoot), "utf8")).toBe(draft);
   });
 
