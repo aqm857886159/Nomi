@@ -32,6 +32,8 @@ export type SnapshotUnitRow = {
   quoteSource?: { url: string; asOf: string };
   /** 价目另有「带输入视频」档（`-input`）：价目只写了它存在，没写图片参考算不算它。 */
   hasInputTier: boolean;
+  /** 带参考视频时切换到的每秒单价表（`-input` 档，按输入视频秒数 + 输出秒数计费）。 */
+  inputVideoUnitRates?: Readonly<Record<string, number>>;
   /** 官方计费页明写「参考图不改档」的模型才为真（见刷新脚本里的出处）：带图片参考时可给下限。 */
   imageRefKeepsTier: boolean;
   /** 这几档（小写）官方说按实际 token 结算，预扣价仅供粗估。 */
@@ -179,6 +181,7 @@ function validRow(row: unknown): row is SnapshotModelRow {
       if (row.defaultDurationSec !== undefined && (row.category !== "video" || !finitePositive(row.defaultDurationSec))) return false;
       if (!Array.isArray(row.tokenSettledTiers) || !row.tokenSettledTiers.every((t) => typeof t === "string" && t in (row.unitRates as object))) return false;
       if (row.inputVideoRate !== undefined && (row.category !== "video" || !finiteNonNegative(row.inputVideoRate))) return false;
+      if (row.inputVideoUnitRates !== undefined && (row.category !== "video" || !rateTable(row.inputVideoUnitRates))) return false;
       if (row.inputImageRate !== undefined && !finiteNonNegative(row.inputImageRate)) return false;
       if (row.editWithoutSizeUsesMinTier !== undefined && typeof row.editWithoutSizeUsesMinTier !== "boolean") return false;
       if (row.durationMultiplier !== undefined && !validDurationMultiplier(row.durationMultiplier)) return false;

@@ -485,22 +485,30 @@ export function priceQueryFromFinalRequest(
     || (key === 'enable_gif' && body.enable_gif === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
   let referenceVideoDurations: number[] | undefined
-  if (row?.billing === 'per-unit' && row.inputVideoRate && videoInput) {
-    const urls = body.video_urls
+  if (row?.billing === 'per-unit' && (row.inputVideoRate || row.inputVideoUnitRates) && videoInput) {
+    const urls = Array.isArray(body.video_urls) ? body.video_urls
+      : Array.isArray(body.reference_video_urls) ? body.reference_video_urls
+      : typeof body.video_url === 'string' && body.video_url.trim() ? [body.video_url]
+      : typeof body.reference_video === 'string' && body.reference_video.trim() ? [body.reference_video]
+      : undefined
     const measured = rendered?.request.extras?.referenceVideoSeconds
-    if (!Array.isArray(urls) || !urls.length || !isJsonRecord(measured)) return { reason: 'input-media' }
-    // Match the actual wire URL, including escaped spaces. Conflicting measurements cannot be priced.
-    const byUrl = new Map<string, unknown>()
-    for (const [raw, seconds] of Object.entries(measured)) {
-      const key = comparableReferenceUrl(raw)
-      byUrl.set(key, byUrl.has(key) && byUrl.get(key) !== seconds ? null : seconds)
+    if (Array.isArray(urls) && urls.length && isJsonRecord(measured)) {
+      // Match the actual wire URL, including escaped spaces. Conflicting measurements cannot be priced.
+      const byUrl = new Map<string, unknown>()
+      for (const [raw, seconds] of Object.entries(measured)) {
+        const key = comparableReferenceUrl(raw)
+        byUrl.set(key, byUrl.has(key) && byUrl.get(key) !== seconds ? null : seconds)
+      }
+      const parsed: number[] = []
+      let valid = true
+      for (const url of urls) {
+        const seconds = typeof url === 'string' ? byUrl.get(url) : undefined
+        if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) { valid = false; break }
+        parsed.push(seconds)
+      }
+      if (valid) referenceVideoDurations = parsed
     }
-    referenceVideoDurations = []
-    for (const url of urls) {
-      const seconds = typeof url === 'string' ? byUrl.get(url) : undefined
-      if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return { reason: 'input-media' }
-      referenceVideoDurations.push(seconds)
-    }
+    if (!referenceVideoDurations && row.inputVideoRate) return { reason: 'input-media' }
   }
   const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
   const snapshotOnlyUnit = !rendered && row?.billing === 'per-unit' && row.category === kind

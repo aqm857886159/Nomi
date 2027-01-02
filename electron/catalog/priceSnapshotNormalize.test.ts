@@ -50,13 +50,14 @@ describe("normalizeApimartModel", () => {
     expect(result).toEqual(priceSnapshot.vendors.apimart.models["happywan-prime"]);
     expect(result).toMatchObject({ billing: "tiered", roughEstimate: { defaultTier: "1080p", unitRates: { "1080p": 0.2571432, "4k-hdr": 0.5588232 } } });
   });
-  it("Seedance 2.5: per-second tiers, input tier noted, image reference keeps the tier (doc-verified), 4K settled by tokens", () => {
+  it("Seedance 2.5: per-second tiers, input tier retained, image reference keeps the tier (doc-verified), 4K settled by tokens", () => {
     // 形状取自 2026-12-14 的真实响应：按秒计费 + token* 档位表 + 每秒单价（含 -input 档）。
     const detail = { success: true, data: { model_name: "seedance-2.5", membership: { category: "video" }, billing_type: "per_second",
       billing_tiers: { token: 12.5 }, resolution_enabled: true,
-      resolution_paid_prices: { "480P": 0.09608, "720P": 0.216, "1080P": 0.5346, "4K": 0.86088, "720P-input": 0.13 } } };
+      resolution_paid_prices: { "480P": 0.09608, "720P": 0.216, "1080P": 0.5346, "4K": 0.86088, "480P-input": 0.0576, "720P-input": 0.1296, "1080P-input": 0.3192, "4K-input": 0.52768 } } };
     expect(normalizeApimartModel("seedance-2.5", detail, null))
-      .toMatchObject({ billing: "per-unit", category: "video", hasInputTier: true, imageRefKeepsTier: true, tokenSettledTiers: ["4k"] });
+      .toMatchObject({ billing: "per-unit", category: "video", hasInputTier: true, imageRefKeepsTier: true, tokenSettledTiers: ["4k"],
+        inputVideoUnitRates: { "480p": 0.0576, "720p": 0.1296, "1080p": 0.3192, "4k": 0.52768 } });
   });
   it("Seedance 2.0 Mini: only uploaded videos have their own tier, so an image reference is quoted as a floor (doc-verified)", () => {
     const row = priceSnapshot.vendors.apimart.models["seedance-2.0-mini"];
@@ -74,7 +75,7 @@ describe("normalizeApimartModel", () => {
       resolution_paid_prices: { "720P": 0.25272, "1080P": 0.62208, "4K": 1.01088, "1080P-input": 0.37424, "4K-input": 0.62208, "720P-input": 0.1512 } } };
     const normalized = normalizeApimartModel("seedance-2-6", detail, null);
     expect(normalized).toEqual({ billing: "per-unit", category: "video", unitRates: { "720p": 0.25272, "1080p": 0.62208, "4k": 1.01088 },
-      hasInputTier: true, imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] });
+      hasInputTier: true, inputVideoUnitRates: { "720p": 0.1512, "1080p": 0.37424, "4k": 0.62208 }, imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] });
     // 每秒价 = token 单价 × 16:9 标准画幅每秒 token 数（宽 × 高 × 24 帧 / 1024）：约数等于预扣额，也等于标准画幅的结算额。
     const tokensPerSecond = (w: number, h: number) => (w * h * 24) / 1024;
     expect(tokensPerSecond(1280, 720) * 11.7e-6).toBeCloseTo(0.25272, 8);

@@ -338,7 +338,7 @@ function resolveUnitTier(row: SnapshotUnitRow, ctx: SnapshotPriceContext): { tie
 function computeUnitExtras(row: SnapshotUnitRow, ctx: SnapshotPriceContext, autoDuration: boolean):
   | { assumedMedia: boolean; extraImageCost: number; flagSurcharge: number; quoteKind: PriceQuoteKindFields }
   | { abort: PriceUnknownReason } {
-  let assumedMedia = ctx.hasVideoInput && row.inputVideoRate === undefined;
+  let assumedMedia = ctx.hasVideoInput && row.inputVideoRate === undefined && !(ctx.hasVideoReference && row.inputVideoUnitRates !== undefined);
   let quoteKind: PriceQuoteKindFields = autoDuration
     ? { kind: "upper-bound", bound: { by: "auto-duration", seconds: ctx.seconds } }
     : { kind: "estimate" };
@@ -397,12 +397,21 @@ function pricePerUnit(row: SnapshotUnitRow, ctx: SnapshotPriceContext): Snapshot
     ? Math.min(...Object.values(row.unitRates)) : rate;
   // 请求级加价（超出免费张数的输入图、提示词增强等）按次计费，不乘以输出份数 query.count。
   let videoCost = 0;
-  if (row.inputVideoRate && ctx.hasVideoReference) {
+  let totalSeconds = ctx.seconds;
+  let unitRate = effectiveRate;
+  if (ctx.video && ctx.hasVideoReference && row.inputVideoUnitRates) {
+    const inputRate = row.inputVideoUnitRates[tier];
+    if (inputRate === undefined) return ctx.none("not-listed");
+    const clips = ctx.query.referenceVideoDurations;
+    if (!clips?.length || clips.some(seconds => !Number.isFinite(seconds) || seconds <= 0)) return ctx.none("input-media");
+    unitRate = inputRate;
+    totalSeconds = ctx.seconds + clips.reduce((sum, seconds) => sum + seconds, 0);
+  } else if (row.inputVideoRate && ctx.hasVideoReference) {
     const clips = ctx.query.referenceVideoDurations;
     if (!clips?.length || clips.some(seconds => !Number.isFinite(seconds) || seconds <= 0)) return ctx.none("input-media");
     videoCost = row.inputVideoRate * clips.reduce((sum, seconds) => sum + Math.round(seconds), 0);
   }
-  const amount = (ctx.seconds * effectiveRate * durationFactor + videoCost) * ctx.query.count + extras.extraImageCost + extras.flagSurcharge;
+  const amount = (totalSeconds * unitRate * durationFactor + videoCost) * ctx.query.count + extras.extraImageCost + extras.flagSurcharge;
   if (assumedFlag) return ctx.rough("flag-assumed", amount, durationMultiplierNotice);
   if (row.tokenSettledTiers.includes(tier)) return ctx.rough("token-settled-reserve", amount, durationMultiplierNotice);
   if (assumedParam) return ctx.rough("auto-param-default", amount, durationMultiplierNotice);

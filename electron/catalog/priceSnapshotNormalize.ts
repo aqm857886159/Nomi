@@ -162,21 +162,30 @@ const REQUEST_RULES: Readonly<Record<string, Pick<SnapshotUnitRow, "defaultResol
   "wan3.0-video-prime": { defaultResolution: "1080p" },
 };
 
-function rateTable(modelId: string, d: Record<string, unknown>): { table: Record<string, number>; hasInputTier: boolean } | null {
+function rateTable(modelId: string, d: Record<string, unknown>): { table: Record<string, number>; hasInputTier: boolean; inputTable?: Record<string, number> } | null {
   if (d.resolution_enabled === true || d.resolution_paid_prices !== undefined) {
     if (!isJsonRecord(d.resolution_paid_prices)) return null;
     const table: Record<string, number> = {};
+    const inputTable: Record<string, number> = {};
     let hasInputTier = false;
     for (const [key, value] of Object.entries(d.resolution_paid_prices)) {
       const tier = key.toLowerCase();
-      if (tier.endsWith("-input")) { hasInputTier = true; continue; }
+      if (tier.endsWith("-input")) {
+        hasInputTier = true;
+        const base = tier.slice(0, -"-input".length);
+        if (!base || !positive(value)) return null;
+        inputTable[base] = value;
+        continue;
+      }
       if (!positive(value)) return null;
       table[tier] = value;
     }
     if (d.default_spec === "default" && d.default_spec_source === "unit_price" && positive(d.paid_price)) {
       for (const tier of BASE_RESOLUTIONS[modelId] ?? []) table[tier] ??= d.paid_price;
     }
-    return Object.keys(table).length > 0 ? { table, hasInputTier } : null;
+    return Object.keys(table).length > 0
+      ? { table, hasInputTier, ...(Object.keys(inputTable).length > 0 ? { inputTable } : {}) }
+      : null;
   }
   return positive(d.paid_price) ? { table: { "*": d.paid_price }, hasInputTier: false } : null;
 }
@@ -240,6 +249,7 @@ function normalizePerUnitRow(
   return {
     billing: "per-unit", category, unitRates: rates.table,
     hasInputTier: rates.hasInputTier,
+    ...(rates.inputTable ? { inputVideoUnitRates: rates.inputTable } : {}),
     imageRefKeepsTier: verified?.imageRefKeepsTier ?? false,
     tokenSettledTiers: verified?.tokenSettledTiers.filter((tier) => tier in rates.table) ?? [],
     ...(defaultResolution ? { defaultResolution } : {}),
