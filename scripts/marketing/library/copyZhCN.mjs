@@ -224,6 +224,7 @@ export const zhCN = {
     upstream: '原仓库',
   },
   skills: {
+    finder: { search: '找技能，比如 分镜、广告、配音', empty: '没找到，换个词。', showAll: '清空' },
     path: '/skills',
     name: '技能库',
     metaTitle: (count) => `AI 视频创作技能库：${count} 个按工序分好的广告、剧本与镜头技能｜Nomi`,
@@ -245,7 +246,9 @@ export const zhCN = {
     useInNomi: '在 Nomi 里',
     useInNomiBody: 'Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。',
     useElsewhere: '在其他助手里',
-    useElsewhereBody: '这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。',
+    useElsewhereBody: '这是标准的 SKILL.md 技能包。只要这一份说明就点上面的「拿这份技能」；带参考资料的，把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录。',
+    take: '拿这份技能',
+    folderOnGithub: '文件夹在 GitHub',
     useElsewhereNomiTools: '这份技能要用 Nomi 自己的工具，只能在 Nomi 里跑。',
     toc: '本页目录',
     method: '正文',

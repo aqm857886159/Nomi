@@ -13,6 +13,7 @@
 | `add <slug> <原帖地址> <起秒> <止秒> [x,y,w,h] --curation '<JSON>'` | 往 `marketing/content/clips/<slug>.json` 加一条；不给裁切框就居中裁 16:9；**必须带 `--curation`**（见「选片标准」），缺了或任一类判中就拒绝 |
 | `build [id…]` | 下载（有缓存不重下）、截取、转码、出封面，写回规格、体积和 sha256 |
 | `read-screen [id…]` | 认画面上的字（开头、每一秒、正中、结尾各一帧，macOS 自带的认字），记进清单的 `screen`；`build` 会自动做这一步 |
+| `cover [id…] [--at 秒\|none]` | 横屏片挑模型库卡片封面帧：先裁掉黑白边，跳过画面上有字和几乎纯色的帧（四角台标不算），人看过不满意用 `--at` 指定；`build` 会自动做，没挑过 `check-site-works` 报红。封面传到 `clips/<id>-cover.webp`，随片子一起下架 |
 | `upload [id…]` | 传到 R2；先读回比 sha256，一样就跳过，传完再读回校验，所以可重复跑 |
 | `takedown <id> [原因]` | **下架**：删 R2 上的成片、预览版和封面、从清单里删掉这条、记进 `_takedowns.json`（之后 `add` 拒绝同一条） |
 

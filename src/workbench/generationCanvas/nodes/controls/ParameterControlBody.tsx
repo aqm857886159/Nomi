@@ -41,6 +41,7 @@ import {
   type ParameterOptionPurpose,
 } from '../parameterOptionPresentation'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
+import { textEntryKey } from '../../../../design/textEntry'
 
 /**
  * 改一个参数要写到哪儿去 —— 三件一组随控件一起传，避免每个渲染组件各自长一份签名。
@@ -426,7 +427,7 @@ function ParameterOwnNumber({ control, value, onCommit }: {
           step={control.step ?? 1}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={commitDraft}
-          onKeyDown={(event) => { if (event.key === 'Enter') commitDraft() }}
+          onKeyDown={(event) => { if (textEntryKey(event) === 'submit') commitDraft() }}
         />
       </label>
       {typeof control.min === 'number' && typeof control.max === 'number' ? (

@@ -1,4 +1,6 @@
 // Production resource assembly. The installed libraries own shell execution and OS isolation.
+import { laneModelInput } from './laneModelPictures.mjs';
+import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 import { SandboxManager } from '@anthropic-ai/sandbox-runtime';
 import { createLocalBashOperations, createLocalPowerShellOperations } from '@earendil-works/pi-coding-agent';
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels.js';
@@ -29,6 +31,8 @@ export async function openLaneNativeDesktop(input: {
   modelAvailability?: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined;
   includeExamples?: boolean;
   platform?: NodeJS.Platform;
+  /** 现在用的是哪个型号（用户中途会换，所以给函数）。 */
+  readingModel?: () => NomiModelConfig | undefined;
 }) {
   const source = input.skills;
   const skillIndex = createLaneSkillIndexSource(typeof source === 'function' ? source : () => source);
@@ -53,6 +57,10 @@ export async function openLaneNativeDesktop(input: {
       availableModels: input.availableModels,
       modelAvailability: input.modelAvailability,
       includeExamples: input.includeExamples,
+      readingModel: () => {
+        const config = input.readingModel?.();
+        return config && { id: config.modelId, input: laneModelInput(config) };
+      },
     });
     return {
       ...assembly,

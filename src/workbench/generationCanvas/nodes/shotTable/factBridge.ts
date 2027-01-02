@@ -78,8 +78,13 @@ async function writeTable(
   if (!node || current?.source.kind !== 'deconstruction' || !('columns' in current)) return false
   const next = update(current)
   if (!next) return false
-  if (userEdit) pushUndoSnapshot()
-  store.updateNode(tableNodeId, { meta: { ...node.meta, shotTable: next } }, { history: false })
+  const patch = { meta: { ...node.meta, shotTable: next } }
+  if (!userEdit) store.applyRunOutcome(tableNodeId, { kind: 'writeback', patch })
+  else {
+    pushUndoSnapshot()
+    // eslint-disable-next-line background-writeback/no-restricted-syntax -- 他亲手改表的一笔，要撤得掉
+    store.updateNode(tableNodeId, patch, { history: false })
+  }
   return true
 }
 
@@ -221,7 +226,7 @@ function settleInterruptedDeconstructions(): void {
   // 扫描与判据都在 owner 那一份里；这里只负责**怎么落笔**——走 updateNode 而不是直接
   // setState，才会进持久化与事件日志（收敛结果本身也要能跨重启留下来）。
   for (const { node, table } of convergedDeconstructionEntries(store.nodes)) {
-    store.updateNode(node.id, { meta: { ...node.meta, shotTable: { ...table, updatedAt: new Date().toISOString() } } }, { history: false })
+    store.applyRunOutcome(node.id, { kind: 'writeback', patch: { meta: { ...node.meta, shotTable: { ...table, updatedAt: new Date().toISOString() } } } })
   }
 }
 
@@ -244,12 +249,12 @@ export function cancelDeconstruction(tableNodeId: string): void {
   const node = store.nodes.find((entry) => entry.id === tableNodeId)
   const table = readShotTable(node?.meta)
   if (!node || table?.source.kind !== 'deconstruction' || !('columns' in table)) return
-  store.updateNode(tableNodeId, { meta: { ...node.meta, shotTable: {
+  store.applyRunOutcome(tableNodeId, { kind: 'writeback', patch: { meta: { ...node.meta, shotTable: {
     ...table,
     // 同 convergeDeconstructionTable：取消没有原因可抄，那句话在渲染时按当前语言取。
     source: { ...table.source, status: 'cancelled', phase: undefined, progressDetail: undefined, errorMessage: undefined },
     updatedAt: new Date().toISOString(),
-  } } }, { history: false })
+  } } } })
 }
 
 

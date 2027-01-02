@@ -61,8 +61,8 @@ export function backfilledPreviewPatch(result: GenerationNodeResult, preview: Pr
 }
 
 /** 换成本机地址：原链接会过期，存盘、进日志。补预览：下次打开还能再要一份，只留在屏幕上。 */
-const SAVED = { history: false, origin: 'runtime' } as const
-const ON_SCREEN = { history: false, persist: false, emit: false } as const
+const SAVED = { screenOnly: false } as const
+const ON_SCREEN = { screenOnly: true } as const
 
 /** 写回前的竞态核对：换了项目、节点没了、结果已被替换 → 放弃。版本列表里同一个 url 的条目一起补。 */
 function writeBack(
@@ -85,11 +85,11 @@ function writeBack(
   })
   if (!resultPatch && !historyChanged) return
   const meta = resultPatch ? metaFor?.(node) : undefined
-  state.updateNode(nodeId, {
+  state.applyRunOutcome(nodeId, { kind: 'writeback', ...write, patch: {
     ...(resultPatch ? { result: resultPatch } : {}),
     ...(meta ? { meta } : {}),
     ...(historyChanged && history ? { history } : {}),
-  }, write)
+  } })
 }
 
 /** 一条网页素材存好了：当前项目里用到它的结果（含旧版本）都换成本机地址。 */

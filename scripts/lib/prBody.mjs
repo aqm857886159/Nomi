@@ -100,10 +100,10 @@ export function resolvePullRequestBody({
   if (pushRequest && !inPullRequest && !number) return pushRequest
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt,files,headRefOid,baseRefOid,comments,url')
+  args.push('--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url')
   try {
     const parsed = JSON.parse(fetchBody(args, cwd))
-    const { title, body, createdAt, baseRefOid } = parsed
+    const { title, body, createdAt, baseRefOid, baseRefName } = parsed
     if (baseRefOid !== undefined && !isGitHubCommit(baseRefOid)) {
       return { available: false, required: true, reason: 'gh pr view 返回了无效的目标提交号' }
     }
@@ -162,6 +162,7 @@ export function resolvePullRequestBody({
       ...(prFiles ? { files: prFiles } : {}),
       ...(headRefOid ? { headRefOid } : {}),
       ...(baseRefOid ? { baseRefOid } : {}),
+      ...(baseRefName ? { baseRefName } : {}),
       ...(comments ? { comments } : {}),
       source: number ? `gh pr view ${number}` : 'gh pr view',
     }

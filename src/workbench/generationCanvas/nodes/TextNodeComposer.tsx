@@ -41,6 +41,7 @@ import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
 import { modelMenuLabeler } from '../../common/modelChannelLabel'
+import { textEntryKey } from '../../../design/textEntry'
 
 type Props = {
   onFeedback: (message: string) => void
@@ -322,7 +323,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
           onBlur={() => { if (!readOnly) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('text-composer-blur-persist-failed', { nodeId }, error)) }}
           onKeyDown={(event) => {
             event.stopPropagation()
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+            if (textEntryKey(event) === 'submit' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault()
               if (canSend) runInstruction()
             }

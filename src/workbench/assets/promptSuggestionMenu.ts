@@ -9,6 +9,7 @@ import type { LibraryPrompt } from '../api/promptLibraryApi'
 import { isPromptCommand } from './promptCommand'
 import type { PromptReference } from './promptMentions'
 import { replacePromptRange } from './promptTranslateDoc'
+import { isImeComposing } from '../../design/textEntry'
 
 export type PromptSlashRow = LibraryPickerRow & { prompt?: LibraryPrompt; skillKey?: string; disabledReason?: string; noMatchFallback?: true }
 export type PromptSlashSource = {
@@ -24,10 +25,6 @@ export type PromptSlashSource = {
   content: ReactNode
   onOpenChange(open: boolean): void
   onKeyDown(event: KeyboardEvent): boolean
-}
-
-export function isPromptCompositionKey(event: KeyboardEvent): boolean {
-  return event.isComposing || event.keyCode === 229
 }
 
 export type SuggestionKeys = { onKeyDown(event: KeyboardEvent): boolean }
@@ -194,7 +191,7 @@ export function createPromptSuggestionMenu(options: {
             })
           },
           onKeyDown({ event, view }) {
-            if (isPromptCompositionKey(event) || view.composing) return false
+            if (isImeComposing(event) || view.composing) return false
             const takes = event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey && Boolean(options.tabTakes?.()))
             if (event.key === 'Tab' && !takes) { dismissSuggestion(editor); return false }
             if (event.key === 'Escape') { event.stopPropagation(); return true }

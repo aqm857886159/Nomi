@@ -27,6 +27,7 @@ import { ComfyuiPresetSection } from './ComfyuiPresetSection'
 import { ComfyuiTemplateLibrary } from './ComfyuiTemplateLibrary'
 import { ComfyuiWorkflowSettingsPage } from './workflowPage/ComfyuiWorkflowSettingsPage'
 import { normalizeComfyuiAddressInput } from './comfyuiAddress'
+import { isImeComposing } from '../../design/textEntry'
 
 /** 与后端 comfyuiLocal.ts 的 vendor key 对齐（稳定契约）。 */
 export const COMFYUI_VENDOR_KEY = 'comfyui-local'
@@ -228,7 +229,7 @@ export function ComfyuiLocalCard({
           data-nomi-escape-owner="true"
           className="flex min-w-[12rem] flex-1 flex-wrap items-center gap-2"
           onKeyDown={(event) => {
-            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+            if (event.key !== 'Escape' || isImeComposing(event)) return
             event.preventDefault()
             event.stopPropagation()
             cancelAddressEditing()

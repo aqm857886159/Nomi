@@ -1,5 +1,8 @@
 // 技能库：库首页（按创作者 8 道工序分组，广告排最前）与单个技能页（中 / 英 / 日三份）。
 // 有哪些技能从 site-data.json 算出，不维护手写名单；单条提示词在提示词库，不在这儿。
+import fs from 'node:fs'
+import path_ from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { contentByLocale } from '../content.mjs'
 import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { buildMetadata } from '../metadata.mjs'
@@ -8,11 +11,14 @@ import { fitDescription } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { authorCredit, copyFor, localized, renderAttribution, renderCardGrid, renderLibraryBand, renderLibraryHero, renderPromptBlock } from './common.mjs'
 import { libraryPaths } from './data.mjs'
+import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
 import { localizedChanges, skillChineseBody, skillSummary, skillTitle } from './skill-i18n.mjs'
 import { loadSkillReferences, renderReferencesSection, renderSkillMarkdown, SKILL_REF_READER_JS } from './skill-references.mjs'
 import { skillStages } from './skill-stages.mjs'
 import { skillMedia, skillStrips } from './skill-stills.mjs'
 import { skillPageCss } from './styles.mjs'
+
+const repoRoot = path_.resolve(path_.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 const appliesToLabel = (item, locale) => item.appliesTo.map((kind) => copyFor(locale).kindWord[kind] ?? kind).join(' · ')
 const colon = (locale) => (locale === 'en' ? ': ' : '：')
@@ -69,11 +75,34 @@ function renderSkillBody(item, group, locale, refs) {
   }
 }
 
-const skillCard = (item, locale) => ({
+const findText = (...parts) => parts.join(' ').toLowerCase()
+
+const searchIndexRoute = (locale) => localizedPath(locale, `${libraryPaths.skills}/search-index.json`)
+
+/** 每篇开头取这么多字，后面只留小标题：整篇放进去压缩后超过 150 KB，手机点一下搜索框不该下这么多。 */
+const SEARCH_OPENING_CHARS = 3500
+
+/** 正文搜索用的索引：`{ 技能页链接: 开头和小标题 }`。网址和标记符号去掉，只留人读得到的字。日文页不放正文，没有这份。 */
+export function skillSearchIndexOutputs(data) {
+  const items = skillStages(data).flatMap((group) => group.items)
+  const plain = (markdown) => findText(markdown.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, ' ').replace(/[#*`>|[\]_-]+/g, ' ').replace(/\s+/g, ' '))
+  const opening = (markdown) => {
+    const headings = plain((markdown.replace(/```[\s\S]*?```/g, '').match(/^#{1,6} .*$/gm) ?? []).join(' '))
+    return `${plain(markdown).slice(0, SEARCH_OPENING_CHARS)} ${headings}`
+  }
+  return [['zh-CN', 'marketing/skills/search-index.json'], ['en', 'marketing/en/skills/search-index.json']].map(([locale, relativePath]) => ({
+    relativePath,
+    contents: `${JSON.stringify(Object.fromEntries(items.map((item) => [localizedPath(locale, libraryPaths.skill(item.name)), opening(locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body)])))}\n`,
+  }))
+}
+
+const skillCard = (item, locale, group) => ({
   title: skillTitle(item, locale),
   body: skillSummary(item, locale),
   media: skillMedia(item, locale, skillTitle(item, locale)),
   href: libraryPaths.skill(item.name),
+  find: findText(skillTitle(item, locale), skillSummary(item, locale), item.name),
+  findMore: group ? findText(localized(locale, group.label), localized(locale, group.intro)) : undefined,
   locale,
 })
 
@@ -122,6 +151,7 @@ const SKILL_STAGE_FILTER_JS = `(() => {
     const link = event.target.closest('a[data-stage-anchor]');
     if (!link) return;
     event.preventDefault();
+    if (link.getAttribute('aria-disabled') === 'true') return;
     const target = link.dataset.stageAnchor || '';
     const next = target && link.classList.contains('is-active') ? '' : target;
     apply(next);
@@ -129,6 +159,13 @@ const SKILL_STAGE_FILTER_JS = `(() => {
       history.replaceState(null, '', '#' + next);
       document.getElementById(next)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else {
+      history.replaceState(null, '', location.pathname);
+    }
+  });
+  // 一打字就回到「全部工序」：搜的是整库；搜出来以后再点工序，是在结果里收窄。
+  document.addEventListener('input', (event) => {
+    if (event.target.closest('[data-finder]') && event.target.value && nav.querySelector('a.is-active')?.dataset.stageAnchor) {
+      apply('');
       history.replaceState(null, '', location.pathname);
     }
   });
@@ -144,18 +181,22 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
   const total = groups.reduce((sum, group) => sum + group.items.length, 0)
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.skills.name, path: libraryPaths.skills }]
   const stageAnchors = [
-    `<a href="#main" data-stage-anchor="" class="is-active" aria-current="true">${escapeText(copy.skills.allStages)}<span>${total}</span></a>`,
-    ...groups.map((group) => `<a href="#${escapeAttr(group.id)}" data-stage-anchor="${escapeAttr(group.id)}">${escapeText(localized(locale, group.label))}<span>${group.items.length}</span></a>`),
+    `<a href="#main" data-stage-anchor="" class="is-active" aria-current="true">${escapeText(copy.skills.allStages)}<span data-count-of="">${total}</span></a>`,
+    ...groups.map((group) => `<a href="#${escapeAttr(group.id)}" data-stage-anchor="${escapeAttr(group.id)}">${escapeText(localized(locale, group.label))}<span data-count-of="${escapeAttr(group.id)}">${group.items.length}</span></a>`),
   ].join('')
   const hero = renderLibraryHero({
     titleLead: copy.skills.titleLead(total),
     titleEmphasis: copy.skills.titleEmphasis,
+    liveCount: total,
     lede: copy.skills.lede,
     actions: [
       { label: copy.downloadNomi, href: '#download-options', download: true, primary: true },
     ],
     crumbs,
     locale,
+    after: `<form class="finder" data-finder role="search"${locale === 'ja' ? '' : ` data-find-body="${escapeAttr(searchIndexRoute(locale))}"`}>
+      ${renderFinder({ search: copy.skills.finder.search })}
+    </form>`,
   })
   const stageBar = `<div class="jump-bar"><div class="wrap"><nav class="jump" data-stage-jump aria-label="${escapeAttr(copy.skills.name)}">${stageAnchors}</nav></div></div>`
   // 来接广告活的人多半要的是现成的词：这一组后面跟一张卡，去广告提示词那一页（日文没有提示词库，去英文）。
@@ -166,11 +207,11 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     const moreBtn = foldable
       ? `\n    <div class="actions"><button class="button" type="button" data-stage-more aria-expanded="true" hidden>${escapeText(copy.skills.showAllCount(group.items.length))}</button></div>`
       : ''
-    return `<section class="block" id="${escapeAttr(group.id)}" data-stage-section aria-labelledby="${escapeAttr(group.id)}-title">
+    return `<section class="block" id="${escapeAttr(group.id)}" data-stage-section data-find-group="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap">
-    <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="count">${group.items.length}</span></div>
+    <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="count" data-count-of="${escapeAttr(group.id)}">${group.items.length}</span></div>
     <p class="section-intro">${escapeText(localized(locale, group.intro))}</p>
-    <div${foldable ? ' data-fold-grid' : ''}>${renderCardGrid([...group.items.map((item) => skillCard(item, locale)), ...(extraCards[group.id] ?? [])], { foldAfter: foldable ? STAGE_FOLD_LIMIT : 0 })}</div>${moreBtn}
+    <div${foldable ? ' data-fold-grid' : ''}>${renderCardGrid([...group.items.map((item) => skillCard(item, locale, group)), ...(extraCards[group.id] ?? []).map((card) => ({ ...card, uncounted: true, find: findText(card.title, card.body), findMore: findText(localized(locale, group.label), localized(locale, group.intro)) }))], { foldAfter: foldable ? STAGE_FOLD_LIMIT : 0 })}</div>${moreBtn}
   </div>
 </section>`
   }).join('\n')
@@ -178,6 +219,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     hero,
     stageBar,
     sections,
+    `<div class="wrap">${renderFinderEmpty(copy.skills.finder)}</div>`,
     renderFilmShowcase({ filmKey: 'relay', locale, id: 'same-beat' }),
     renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
     renderLibraryBand(locale),
@@ -207,7 +249,7 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     css: skillPageCss() + filmShowcaseCss,
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.skills),
-    extraScripts: [SKILL_STAGE_FILTER_JS],
+    extraScripts: [SKILL_STAGE_FILTER_JS, FINDER_JS],
   })
 }
 
@@ -241,12 +283,21 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
   const bodyStrip = strips.body ? `<div class="stills wide">${strips.body.map(image).join('')}</div>` : ''
   const related = group.items.filter((other) => other.name !== item.name)
   const relatedCards = renderCardGrid(pickRelated(related.map((other) => skillCard(other, locale))))
+  // 能拿到别处用的才给「拿走」：要 Nomi 工具的技能拿走也跑不起来。抄的是仓库里那份 SKILL.md 原文。
+  const takeable = item.nomiTools.length === 0
+  const folderUrl = `${runtimeFacts.repositoryUrl}/tree/main/${item.repositoryPath}`
+  const take = takeable
+    ? [{ label: copy.skill.take, copyText: fs.readFileSync(path_.join(repoRoot, item.repositoryPath, 'SKILL.md'), 'utf8'), copyFallbackId: 'skill-folder' }]
+    : []
+  const elsewhere = takeable
+    ? `${escapeText(copy.skill.useElsewhereBody)} <a class="text-link" id="skill-folder" href="${escapeAttr(folderUrl)}" rel="noopener" target="_blank">${escapeText(copy.skill.folderOnGithub)} ↗</a>`
+    : escapeText(copy.skill.useElsewhereNomiTools)
   const pictures = media ? (media.ownFilm ? copy.ownFilmPictures : copy.skill.previewProvenance) : ''
   const main = `${renderLibraryHero({
     titleLead: title,
     lede: summary,
     chips: [groupLabel, appliesToLabel(item, locale)],
-    actions: [{ label: copy.downloadNomi, href: '#download-options', download: true, primary: true }],
+    actions: [{ label: copy.downloadNomi, href: '#download-options', download: true, primary: true }, ...take],
     media: heroMedia,
     crumbs,
     locale,
@@ -256,7 +307,7 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     <h2 class="visually-hidden">${escapeText(copy.skill.useTitle)}</h2>
     <div class="card-grid two">
       <article class="card"><h3>${escapeText(copy.skill.useInNomi)}</h3><p>${escapeText(copy.skill.useInNomiBody)}</p></article>
-      <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${escapeText(item.nomiTools.length ? copy.skill.useElsewhereNomiTools : copy.skill.useElsewhereBody)}</p></article>
+      <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${elsewhere}</p></article>
     </div>
   </div>
 </section>

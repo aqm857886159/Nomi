@@ -13,6 +13,7 @@ import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
 import { DesignButton, DesignCheckbox } from '../../../design'
 import { logRendererWarn } from '../../../desktop/rendererLog'
+import { cn } from '../../../utils/cn'
 import {
   hasReachedFirstConsentMilestone,
   ONBOARDING_STATE_SYNC_EVENT,
@@ -33,8 +34,11 @@ function openTelemetrySettings(): void {
 export function V4ConsentCard({
   /** 实验室用：跳过主进程判断，强制渲染指定形态。生产路径不传。 */
   force,
+  /** 输入框上方有下一步卡、对话区被压矮时才要求露全；开场页什么都没放时照旧。 */
+  wholeOnly = false,
 }: {
   force?: ForceConsentMode
+  wholeOnly?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
   const { viewState } = useTelemetryStore({ enabled: !force })
@@ -42,6 +46,48 @@ export function V4ConsentCard({
   const [includeConversations, setIncludeConversations] = React.useState(false)
   const [dismissed, setDismissed] = React.useState(false)
   const disclosedRef = React.useRef(false)
+  // 「显示」和「记已告知」分开判：
+  //   · 显示（只在下面放着下一步卡时挑）：整张露出来，否则整块不露。卡比对话区还高时占到九成就露，否则永远看不到。
+  //   · 记已告知：按上面那个尺度露着时上边和下边都进过屏幕（不必同时），并且连着露满 1 秒。
+  const [card, setCard] = React.useState<HTMLDivElement | null>(null)
+  const [seenWhole, setWhole] = React.useState(() => typeof IntersectionObserver === 'undefined')
+  const [read, setRead] = React.useState(() => typeof IntersectionObserver === 'undefined')
+  const shown = !wholeOnly || Boolean(force) || seenWhole
+  React.useEffect(() => {
+    if (!card || force || typeof IntersectionObserver === 'undefined') return undefined
+    const edges = { top: false, bottom: false }
+    let dwell: ReturnType<typeof setTimeout> | undefined
+    const leave = (): void => {
+      clearTimeout(dwell)
+      dwell = undefined
+    }
+    const watcher = new IntersectionObserver(
+      (entries) => {
+        const seen = entries.at(-1)
+        if (!seen) return
+        const { boundingClientRect: whole, intersectionRect: part } = seen
+        const tall = whole.height
+        // 每次现找：面板节点会在各页之间挪，挂上观察时它可能还没进文档，量不到样式。
+        let area: HTMLElement | null = card.parentElement
+        while (area && !/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement
+        const room = area?.clientHeight ?? seen.rootBounds?.height ?? tall
+        // 放不下的那一种留一成余量：滚到最底时下方有内边距，卡占不满整个对话区。
+        const fits = tall <= room
+        const show = tall > 0 && part.height >= (fits ? tall * 0.98 : room * 0.9)
+        setWhole(show)
+        if (!show) return leave()
+        edges.top ||= fits || part.top <= whole.top + 1
+        edges.bottom ||= fits || part.bottom >= whole.bottom - 1
+        if (edges.top && edges.bottom) dwell ??= setTimeout(() => setRead(true), 1000)
+      },
+      { threshold: Array.from({ length: 101 }, (_, step) => step / 100) },
+    )
+    watcher.observe(card)
+    return () => {
+      leave()
+      watcher.disconnect()
+    }
+  }, [card, force])
 
   React.useEffect(() => {
     if (force) return undefined
@@ -74,14 +120,14 @@ export function V4ConsentCard({
 
   // 告知卡真正渲出来给用户看之后，才解锁本机排队的上报门（仅对默认开启地区会放行；opt-in 仍保持 enabled=false）。
   React.useEffect(() => {
-    if (force || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
+    if (force || !read || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
     disclosedRef.current = true
     void markTelemetryDisclosedInStore().catch((error: unknown) => {
       void error
       disclosedRef.current = false
     })
     return undefined
-  }, [force, mode, settings])
+  }, [force, mode, settings, read])
 
   const answer = async (accepted: boolean): Promise<void> => {
     const activeMode = mode
@@ -127,9 +173,10 @@ export function V4ConsentCard({
 
   return (
     <div
+      ref={setCard}
       data-v4-block="consent"
       data-v4-consent-mode={mode}
-      className="mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left"
+      className={cn('mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left', !shown && 'invisible')}
     >
       <p className="text-body-sm font-semibold text-nomi-ink">{title}</p>
 

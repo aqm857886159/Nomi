@@ -15,6 +15,7 @@ import { IconRefresh } from '../../../../../../vendor/tablerIcons'
 import type { Vec3 } from '../../model/directorTypes'
 import { CHARACTER_COLOR_PRESETS } from '../../scene/sceneTheme'
 import { useNumberDraft } from './useNumberDraft'
+import { textEntryKey } from '../../../../../../design/textEntry'
 
 export function InspectorCard({ children, className }: { children: React.ReactNode; className?: string }): JSX.Element {
   // 样张的 .sec：无边框无底色，断句交给父层 divide-y（卡里再套卡会把密度压垮）
@@ -99,8 +100,9 @@ export function TextField({ label, value, onCommit }: { label: string; value: st
           setDraft(null)
         }}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-          if (event.key === 'Escape') setDraft(null)
+          const key = textEntryKey(event)
+          if (key === 'submit') (event.target as HTMLInputElement).blur()
+          if (key === 'cancel') setDraft(null)
         }}
       />
     </label>

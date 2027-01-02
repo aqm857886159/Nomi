@@ -16,6 +16,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import type { TikhubKeyStatus, TikhubRouteMode, TikhubRouteStatus } from '../../desktop/bridgeConnector'
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
+import { textEntryKey } from '../../design/textEntry'
 
 const ROUTE_MODES: readonly TikhubRouteMode[] = ['auto', 'io', 'dev']
 
@@ -252,7 +253,7 @@ export function TikhubConnectorCard(): JSX.Element {
                   value={keyDraft}
                   onChange={(e) => setKeyDraft(e.currentTarget.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleSaveKey()
+                    if (textEntryKey(e) === 'submit') handleSaveKey()
                   }}
                   disabled={busy}
                   className="min-w-[10rem] flex-[1_1_10rem]"

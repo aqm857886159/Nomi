@@ -61,6 +61,7 @@ export const japanese = {
   },
   skills: {
     path: '/skills',
+    finder: { search: 'スキルを検索（絵コンテ・広告・ナレーション）', empty: '見つかりません。別の言葉で試してください。', showAll: 'クリア' },
     name: 'スキル集',
     metaTitle: (count) => `AI映像制作スキル集（${count}種）｜工程別に選べるNomi標準スキル`,
     metaDescription: (count) => `Nomiで使える${count}種の映像制作スキルを、広告・脚本・絵コンテ・世界観・カット生成・見直し・編集・仕上げの8工程で整理。標準SKILL.md形式です。`,
@@ -80,7 +81,9 @@ export const japanese = {
     useInNomi: 'Nomiで使う',
     useInNomiBody: '作業に合わせてエージェントが自動で読み込みます。左の「スキル」一覧から開いて、この手順に沿って進めるよう指定することもできます。',
     useElsewhere: '他のツールで使う',
-    useElsewhereBody: '標準のSKILL.mdパッケージです。フォルダーごとClaude CodeやCodexなどスキル対応ツールのディレクトリに入れるだけで使えます。',
+    useElsewhereBody: '標準のSKILL.mdパッケージです。上の「このスキルをコピー」で本体をコピーできます。参考ファイルがある場合は、フォルダーごとClaude CodeやCodexなどスキル対応ツールのディレクトリに入れてください。',
+    take: 'このスキルをコピー',
+    folderOnGithub: 'GitHubのフォルダー',
     useElsewhereNomiTools: 'このスキルはNomi独自のツールを呼び出すため、Nomiのデスクトップ版でのみ動作します。',
     toc: 'このページの目次',
     method: '概要と使いどころ',

@@ -17,6 +17,7 @@ import { cn } from '../../utils/cn'
 import { DecisionBar } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { ModelSettingsConnectionFocus } from './modelSettingsNavigation'
+import { textEntryKey } from '../../design/textEntry'
 
 type VendorBaseUrlFieldProps = {
   vendorKey: string
@@ -101,8 +102,9 @@ export function VendorBaseUrlField({
             value={draft}
             onChange={(e) => setDraft(e.currentTarget.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') handleSave()
-              if (e.key === 'Escape') {
+              const key = textEntryKey(e)
+              if (key === 'submit') handleSave()
+              if (key === 'cancel') {
                 setEditing(false)
                 setError('')
               }

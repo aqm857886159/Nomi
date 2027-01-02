@@ -53,7 +53,7 @@ describe('model settings keyboard and focus policy', () => {
   it('lets ComfyUI address editing cancel itself before the connection page goes back', () => {
     expect(comfyuiCardSource).toContain('data-nomi-escape-owner="true"')
     expect(comfyuiCardSource).toContain("event.key !== 'Escape'")
-    expect(comfyuiCardSource).toContain('event.nativeEvent.isComposing')
+    expect(comfyuiCardSource).toContain('isImeComposing(event)')
     expect(comfyuiCardSource).toContain('event.stopPropagation()')
     expect(comfyuiCardSource).toContain('cancelAddressEditing()')
   })

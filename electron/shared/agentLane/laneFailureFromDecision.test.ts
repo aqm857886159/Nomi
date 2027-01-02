@@ -1,3 +1,4 @@
+import { foreignFailureCode } from './laneToolContract';
 import { describe, expect, it } from "vitest";
 
 import { laneFailureFromDecision } from "./laneFailureFromDecision";
@@ -120,7 +121,7 @@ describe("传输判决 → 模型看得懂的失败", () => {
     });
 
     it("别的码不受这条事实影响", () => {
-      const failure = laneFailureFromDecision({ toolName: "generate", code: "generation_provider_unavailable", message: undefined, fallbackCode: "x", nextAction: "n", submissionStarted: false });
+      const failure = laneFailureFromDecision({ toolName: "generate", code: "generation_provider_unavailable", message: undefined, fallbackCode: foreignFailureCode("x"), nextAction: "n", submissionStarted: false });
       expect(failure.code).toBe("generation_provider_unavailable");
     });
   });

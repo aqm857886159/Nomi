@@ -214,6 +214,21 @@ describe('original media reference identity', () => {
   })
 })
 
+describe('图片的项目内路径', () => {
+  it('附的图写明在项目里的相对路径，视频不写，也没有绝对路径', async () => {
+    const content = await buildAgentUserContent({
+      prompt: '看看', imageInput: 'unsupported', supportsPdfInput: false,
+      resolveBytes: () => null, extractText: async () => null,
+      attachments: [
+        { assetId: 'a', url: 'nomi-local://asset/p1/assets/%E4%BA%A7%E5%93%81.png', contentType: 'image/png', fileName: '产品.png', kind: 'image' },
+        { assetId: 'v', url: 'nomi-local://asset/p1/assets/take.mp4', contentType: 'video/mp4', fileName: 'take.mp4', kind: 'file' },
+      ],
+    })
+    const rows = JSON.parse(String(content).split('[Selected original media references]\n')[1]!.split('\n')[0]!)
+    expect(rows.map((row: { path?: string }) => row.path)).toEqual(['assets/产品.png', undefined])
+  })
+})
+
 describe('Agent inline reference projection', () => {
   const attachments = [
     { assetId:'image-a', url:'nomi-local://p/a.png', fileName:'a.png', contentType:'image/png', kind:'image' as const },
