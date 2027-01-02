@@ -33,6 +33,7 @@ export function sanitizePastedHtml(html: string): string {
     ALLOWED_NAMESPACES: ['http://www.w3.org/1999/xhtml'],
     RETURN_DOM: true,
   })
+  if (!body) return ''
 
   body.querySelectorAll('img[src]').forEach((img) => {
     const src = Array.from(img.getAttribute('src') ?? '').filter((ch) => ch.charCodeAt(0) > 0x20).join('')
