@@ -369,7 +369,7 @@ it('600px 生成框：长音色名字旁核对真实发送句，调速和字幕�
   try {
     for (const [lang, theme, chosen, text] of [
       ['zh-CN', 'light', '磁性解说男声', '发出去的是：用 @音频1（磁性解说男声）的音色朗读：“晨光落在海面上，微风轻轻吹过平静的水面。”'],
-      ['en', 'dark', 'Deep male narrator', 'What gets sent: Use the voice in @音频1 (Deep male narrator) to say “Morning light on the bay, and a quiet wind moves across the water.”'],
+      ['en', 'dark', 'Deep male narrator', 'What gets sent: Use the voice in @音频1 to say “Morning light on the bay, and a quiet wind moves across the water.”'],
     ] as const) {
       const page = await browser.newPage({ viewport: { width: 700, height: 720 }, locale: lang, colorScheme: theme })
       page.setDefaultTimeout(6000)
