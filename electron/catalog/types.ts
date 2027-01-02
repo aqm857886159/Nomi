@@ -402,6 +402,9 @@ export type Model = {
 /** JSON URL results use response_mapping; file results are an explicit response role. */
 type MediaResponse = { kind: "binary"; contentType: "video/mp4" };
 
+export const PROCESS_OPERATION_STAGES = ["create", "query"] as const;
+export type ProcessOperationStage = (typeof PROCESS_OPERATION_STAGES)[number];
+
 export type HttpOperation = {
   idempotency?: {
     /**

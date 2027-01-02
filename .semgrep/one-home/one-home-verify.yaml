@@ -1,0 +1,31 @@
+rules:
+  - id: one-home-hand-written-gate-list
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: '决定「推送前跑哪些」的手写名单：这件事归 scripts/run-gates-contracts.mjs 管，改成调它。'
+    paths:
+      include:
+        - scripts/**
+      exclude:
+        - scripts/run-gates-contracts.mjs
+        - scripts/eslint-rules/**
+    patterns:
+      - pattern-either:
+          - pattern: export const $NAME = ...
+          - pattern: export let $NAME = ...
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: '^(GATE_INPUTS|PRE_PUSH_ALIASES|PARTIAL_LOCAL|CI_ONLY|PRE_PUSH_GATES|SCAN_TESTS|SCAN_GUARDS|SCAN_GUARD_CI_ONLY|NOT_SOURCE_SCANS|SLOW_TEST_FILES)$'
+
+  - id: one-home-dead-criteria
+    languages: [regex]
+    severity: ERROR
+    message: '该删的判据还留着：这件事归 scripts/run-gates-contracts.mjs 管，改成调它。'
+    paths:
+      include:
+        - 'scripts/**/*.mjs'
+        - 'scripts/**/*.js'
+        - 'scripts/**/*.ts'
+      exclude:
+        - scripts/run-gates-contracts.mjs
+    pattern-regex: '(?m)^export\s+(?:async\s+)?function\s+(checkSelfWrittenLine|evaluateOwnership|collectDefinitions|evaluateDoorPolicy|collectDoors|evaluateHistory|evaluateExceptionDeadlines)\b'

@@ -44,11 +44,12 @@ async function load(options: { version?: string } = {}) {
     install: vi.fn(() => true),
     setFeedURL: vi.fn(),
   });
+  const openExternal = vi.fn(async () => undefined);
   vi.doMock("electron", () => ({
     app: electronApp,
     BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (_c: string, p: Record<string, unknown>) => sent.push(p) } }] },
     ipcMain: { handle: vi.fn((channel: string, handler: Handler) => { handlers.set(channel, handler); }) },
-    shell: { openExternal: vi.fn(async () => undefined) },
+    shell: { openExternal },
   }));
   vi.doMock("electron-updater", () => ({ autoUpdater: updater }));
   vi.doMock("../i18n", () => ({ desktopT: (key: string) => key }));
@@ -79,16 +80,18 @@ async function load(options: { version?: string } = {}) {
   /** 收尾、装更新都跑完，进程该退了。 */
   const settled = async () => { for (let i = 0; i < 3; i += 1) { await flush(); await new Promise((resolve) => setImmediate(resolve)); } };
   const quit = async () => { electronApp.quit(); await settled(); };
-  return { call, updater, sent, announceAvailable, quit, settled, electronApp, reportBusy, mod };
+  return { call, updater, sent, announceAvailable, quit, settled, electronApp, reportBusy, mod, openExternal };
 }
 
 describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", () => {
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-update-flow-"));
     vi.stubEnv("NOMI_E2E", "");
+    vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" }, arch: { value: "x64" } }));
     mainBusy.value = false;
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     vi.resetModules();
     fs.rmSync(root, { recursive: true, force: true });
@@ -427,6 +430,55 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it("后台核对缓存期间同毫秒自动检查不并发，后台核对报错不泄漏到界面", async () => {
+      await leaveFailedInstallOnDisk();
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      try {
+        const second = await load();
+        let finishCheck: (value: unknown) => void = () => undefined;
+        second.updater.checkForUpdates.mockImplementation(() => new Promise((resolve) => { finishCheck = resolve as (value: unknown) => void; }));
+        second.mod.startAutoUpdateCheck();
+        second.sent.length = 0;
+
+        await vi.advanceTimersByTimeAsync(30_000);
+        await flush();
+        // 30 秒时 prepareCachedInstall 先占住运行态，同毫秒的 autoCheckScheduler 看到忙直接跳过，不会发起第二次检查。
+        expect(second.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+
+        // 后台核对期间底层抛 error 事件，绝不能漏到界面覆盖现有状态。
+        second.updater.emit("error", new Error("net::ERR_CONNECTION_RESET"));
+        expect(second.sent).toEqual([]);
+
+        finishCheck({ isUpdateAvailable: true, updateInfo: { version: "0.24.0" } });
+        await flush();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe("未签名 macOS 手动下载兜底：不走软件内下载，打开失败后重试仍开下载页", () => {
+    it("darwin 上拒绝软件内下载；open-download 失败标为 open-download，重试成功后恢复 available", async () => {
+      vi.stubGlobal("process", Object.create(process, { platform: { value: "darwin" }, arch: { value: "arm64" } }));
+      const { call, updater, announceAvailable, openExternal } = await load();
+      const info = await call("nomi:app:version") as { canAutoInstall: boolean };
+      expect(info.canAutoInstall).toBe(false);
+
+      await announceAvailable();
+      expect(await call("nomi:update:download")).toEqual({ ok: false, reason: "auto-install-unsupported" });
+      expect(updater.downloadUpdate).not.toHaveBeenCalled();
+
+      openExternal.mockRejectedValueOnce(new Error("failed to open browser"));
+      expect(await call("nomi:update:open-download")).toEqual({ ok: false });
+      const failed = (await call("nomi:update:snapshot") as { state: Record<string, unknown> }).state;
+      expect(failed).toMatchObject({ phase: "error", errorStage: "open-download", latestVersion: "0.24.0" });
+
+      openExternal.mockResolvedValueOnce(undefined);
+      expect(await call("nomi:update:open-download")).toEqual({ ok: true });
+      const recovered = (await call("nomi:update:snapshot") as { state: Record<string, unknown> }).state;
+      expect(recovered).toMatchObject({ phase: "available", errorStage: null, latestVersion: "0.24.0" });
     });
   });
 });

@@ -22,7 +22,7 @@ import { WorkbenchIconButton } from '../../../design'
 import { selectionOutline, selectFlowZoom } from './canvasViewportScale'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { disconnectByHand } from '../store/canvasAutoReference'
+import { disconnectEdgesWithUndoToast } from '../store/canvasAutoReference'
 import { getGenerationNodeComponentForNode } from '../nodes/renderRegistry'
 import { NodeEmptyStateProvider } from '../nodes/render/NodeEmptyStateProvider'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'
@@ -390,17 +390,18 @@ function GenerationFlowEdgeView({ id, sourceX, sourceY, targetX, targetY, source
       <circle className="generation-canvas-v2__edge-dot" cx={targetX} cy={targetY} r={3.2} />
       {showDisconnect ? (
         <EdgeDisconnectLayer id={id} labelX={labelX} labelY={labelY} onPointerEnter={enter} onPointerLeave={leave}>
-          {/* Claude Design 拍板稿 Edges：22px 圆形 × （纸白底、1px 描边 + 轻阴影、灰 12px 图标），悬停变深。 */}
+          {/* Claude Design 拍板稿 Edges：22px 圆形 × （纸白底、1px 描边 + 轻阴影、灰 12px 图标），悬停变深；上移离开连线正中避免点线手快双击误断。 */}
           <WorkbenchIconButton
             size="sm"
-            className="size-[22px] rounded-full bg-nomi-paper text-nomi-ink-60 shadow-nomi-sm ring-1 ring-inset ring-nomi-line hover:bg-nomi-paper hover:text-nomi-ink [&>svg]:size-3"
+            className="size-[22px] -translate-y-4 rounded-full bg-nomi-paper text-nomi-ink-60 shadow-nomi-sm ring-1 ring-inset ring-nomi-line hover:bg-nomi-paper hover:text-nomi-ink [&>svg]:size-3"
             data-edge-disconnect=""
             icon={<IconX size={12} stroke={2} aria-hidden="true" />}
             label={disconnectLabel}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation()
-              if (edge) disconnectByHand([edge.id])
+              if (event.detail > 1 || !edge) return
+              disconnectEdgesWithUndoToast([edge.id])
             }}
           />
         </EdgeDisconnectLayer>

@@ -155,7 +155,7 @@ it('stores the five tool artifact formats and rejects unknown formats and insuff
   }
   await expect(importLocalFile({ projectId: project.id, fileName: 'unknown.exe', contentType: 'application/x-unknown', bytes: Buffer.from('unknown') }))
     .rejects.toMatchObject({ rejection: { reason: 'unsupported-kind' } })
-  vi.spyOn(fs, 'statfsSync').mockReturnValue({ bavail: 0, bsize: 4096 } as ReturnType<typeof fs.statfsSync>)
+  vi.spyOn(fs.promises, 'statfs').mockResolvedValue({ type: 0, bsize: 4096, blocks: 0, bfree: 0, bavail: 0, files: 0, ffree: 0 })
   clearStorageCapacityCache()
   await expect(importLocalFile({ projectId: project.id, fileName: 'full.txt', contentType: 'text/plain', bytes: Buffer.from('full') }))
     .rejects.toMatchObject({ rejection: { reason: 'no-disk-space' } })

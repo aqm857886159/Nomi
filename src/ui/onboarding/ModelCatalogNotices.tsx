@@ -30,17 +30,20 @@ export function CatalogNoticeBanner({
   body,
   action,
   marker,
+  className = 'mt-4',
 }: {
   tone?: 'warning' | 'info'
   title: string
   body: string
   action?: { label: string; onClick: () => void }
   marker: string
+  className?: string
 }): JSX.Element {
   return (
     <div
       className={cn(
-        'mt-4 border-l-2 bg-nomi-ink-05 px-3 py-3',
+        'border-l-2 bg-nomi-ink-05 px-3 py-3',
+        className,
         tone === 'warning' ? 'border-nomi-warning' : 'border-nomi-line',
       )}
       data-catalog-notice={marker}

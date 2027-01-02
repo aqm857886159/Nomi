@@ -370,6 +370,22 @@
       "height": 960,
       "durationSec": 4.041667,
       "hasAudio": true
+    },
+    {
+      "id": "first-cut-zh",
+      "bytes": 19157635,
+      "sha256": "69a287f15d0d50fec9463665470b7c9e2c08047fa50ad9a0f86148567ec7b531",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 133.0
+    },
+    {
+      "id": "first-cut-loop-zh",
+      "bytes": 2674091,
+      "sha256": "8fa944110469ccf805ca03f5a8e659f903d736b5e8f6902e9379193ab000cb93",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 12.47
     }
   ],
   "downloads": [

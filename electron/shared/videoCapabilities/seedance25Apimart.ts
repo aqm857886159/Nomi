@@ -105,7 +105,7 @@ export const SEEDANCE_2_5_APIMART_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "image_to_video",
       slots: [
         { kind: "image_ref", label: "角色参考", min: 0, max: 30, characterIndexed: true, inputKey: "image_urls" },
-        { kind: "video_ref", label: "参考视频", min: 0, max: 10, inputKey: "video_urls" },
+        { kind: "video_ref", label: "参考视频", min: 0, max: 10, durationLimits: { maxTotalSeconds: 30 }, inputKey: "video_urls" },
         { kind: "audio_ref", label: "参考音频", min: 0, max: 10, inputKey: "audio_urls" },
       ],
       expressionChannels: [UNKNOWN_CAMERA_PROMPT, UNKNOWN_MOTION_REFERENCE],
@@ -119,7 +119,7 @@ export const SEEDANCE_2_5_APIMART_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       transportTaskKind: "image_to_video",
       slots: [
-        { kind: "video_ref", label: "源视频", min: 1, max: 10, inputKey: "video_urls" },
+        { kind: "video_ref", label: "源视频", min: 1, max: 10, durationLimits: { maxTotalSeconds: 30 }, inputKey: "video_urls" },
         { kind: "image_ref", label: "参考图", min: 0, max: 30, characterIndexed: true, inputKey: "image_urls" },
         { kind: "audio_ref", label: "参考音频", min: 0, max: 10, inputKey: "audio_urls" },
       ],
@@ -135,7 +135,7 @@ export const SEEDANCE_2_5_APIMART_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       transportTaskKind: "image_to_video",
       slots: [
-        { kind: "video_ref", label: "源视频", min: 1, max: 10, inputKey: "video_urls" },
+        { kind: "video_ref", label: "源视频", min: 1, max: 10, durationLimits: { maxTotalSeconds: 30 }, inputKey: "video_urls" },
         { kind: "image_ref", label: "参考图", min: 0, max: 30, characterIndexed: true, inputKey: "image_urls" },
         { kind: "audio_ref", label: "参考音频", min: 0, max: 10, inputKey: "audio_urls" },
       ],

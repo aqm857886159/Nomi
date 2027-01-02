@@ -5,14 +5,15 @@ import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
-import { setAutoSavePrefs } from "./downloadPrefs";
+import { currentAutoSaveOffGeneration, setAutoSavePrefs } from "./downloadPrefs";
 import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset } from "./projectAssetStore";
 import { importRemoteAsset } from "./projectAssetRemoteImport";
 import { MediaImportRejectedError } from "./assetImportAdmission";
+import { takeLowImportStorageNotice } from "./storageCapacity";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
-import type { AssetImportResult } from '../shared/contracts/assetImportResult';
+import { AssetImportError, type AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
 import type { AssetImportFailure } from '../shared/contracts/assetImportResult';
 import type { ProjectInteractionCapture } from './projectInteractionCapture';
@@ -30,8 +31,32 @@ import { registerQuitDrain } from '../quitTeardown';
  */
 const IMPORT_QUIT_DRAIN_TIMEOUT_MS = 3_000;
 
-function importFailure(error: unknown, reason: AssetImportFailure['reason'] = 'import-failed'): AssetImportResult<never> {
-  return { ok: false, failure: { code: surfacePortFailure(error).code, reason } };
+function importFailure(error: unknown, reason: AssetImportFailure['reason'], nativeSource?: string): AssetImportResult<never> {
+  const code = surfacePortFailure(error).code;
+  if (error instanceof AssetImportError) reason = error.reason;
+  const rejection = error instanceof MediaImportRejectedError ? error.rejection : undefined;
+  if (reason === 'no-disk-space' && rejection?.reason === reason) {
+    if (rejection.waitingForImports) return { ok: false, failure: { code, reason, waitingForImports: true } };
+    const { fileBytes, freeBytes, neededBytes } = rejection;
+    if (fileBytes !== undefined && freeBytes !== undefined && neededBytes !== undefined) {
+      return { ok: false, failure: { code, reason, diskSpace: { fileBytes, freeBytes, neededBytes } } };
+    }
+  }
+  if ((reason === 'import-failed' || reason === 'media-write-failed') && code === 'capability_execution_failed') {
+    const problem = error instanceof AssetImportError ? error.cause : error;
+    if (providerMediaSaveFailure(problem) === 'no-disk-space') reason = 'no-disk-space';
+    const fsError = problem as NodeJS.ErrnoException & { dest?: string } | null;
+    // copyFile can report the source path for a failure on either side. Only a one-path error identifies the endpoint.
+    const permission = fsError?.code === 'EACCES' || fsError?.code === 'EPERM';
+    const singlePath = typeof fsError?.path === 'string' && !fsError.dest ? fsError.path : undefined;
+    const failedAtSource = Boolean(nativeSource && singlePath && path.relative(nativeSource, singlePath) === '');
+    if (fsError?.code === 'EROFS' || (permission && singlePath && !failedAtSource)) {
+      reason = 'project-not-writable';
+    } else if (permission && failedAtSource) {
+      reason = 'source-unreadable';
+    }
+  }
+  return { ok: false, failure: { code, reason } };
 }
 
 /**
@@ -127,9 +152,12 @@ async function importAssetResult(
       const { AssetImportCancelledError } = await import('./localFileImport');
       throw new AssetImportCancelledError();
     });
-    return { ok: true, asset };
+    const projectId = isJsonRecord(payload) && typeof payload.projectId === "string" ? payload.projectId.trim() : "";
+    const lowStorageFreeBytes = takeLowImportStorageNotice(projectId);
+    return { ok: true, asset, ...(lowStorageFreeBytes !== undefined ? { lowStorageFreeBytes } : {}) };
   } catch (error) {
-    return importFailure(error, rejectReason);
+    const source = allowSourcePath && isJsonRecord(payload) && typeof payload.sourcePath === 'string' ? payload.sourcePath.trim() : undefined;
+    return importFailure(error, rejectReason, source);
   }
 }
 
@@ -199,7 +227,9 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
       const done = await runImport(imports, event.sender, undefined, (signal) => importLocalFilePaths(parsed.projectId, parsed.paths, "asset-library", { signal }));
       // 停下 → invoke 被拒（渲染层的约定），不是一份空的成功结果。
       if (!done) throw new AssetImportCancelledError();
-      return done.result;
+      const { result } = done;
+      const lowStorageFreeBytes = result.created.length ? takeLowImportStorageNotice(parsed.projectId) : undefined;
+      return { ...result, ...(lowStorageFreeBytes !== undefined ? { lowStorageFreeBytes } : {}) };
     });
   });
   // 本机视频解码能力：渲染层探一次送进来，决定导入要不要转码（原来是 hardcode 白名单在猜）。
@@ -214,7 +244,7 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:assets:storage-capacity", async (event, payload) => {
     assertTrustedUiSender(event);
     const { readStorageCapacity } = await import("./storageCapacity");
-    return readStorageCapacity(String((payload as { projectId?: unknown } | null)?.projectId || ""));
+    return readStorageCapacity(String((payload as { projectId?: unknown } | null)?.projectId || ""), true);
   });
   // 导入前问：这批原件进项目实际要新写多少（路径由 preload 从 File 上取）。量不到的那一个回 null。
   ipcMain.handle("nomi:assets:import-write-bytes", async (event, payload) => {
@@ -336,9 +366,10 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   // 自动另存：生成完成时渲染层调这里，把生成物静默复制一份到用户目录（best-effort，关/失败不打断生成）。
   ipcMain.handle("nomi:assets:auto-save", async (event, payload) => {
     assertTrustedSender(event);
+    const offGeneration = currentAutoSaveOffGeneration();
     const { autoSaveAssetToDisk } = await import("./autoSaveAsset");
     const p = (payload || {}) as { url?: unknown; suggestedName?: unknown };
-    return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""));
+    return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""), offGeneration);
   });
   // 集中设置页「文件与保存」：读/写自动另存开关+目录、选目录。
   ipcMain.handle("nomi:settings:auto-save-get", async (event) => {
@@ -348,8 +379,9 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:settings:auto-save-set", async (event, payload) => {
     assertTrustedSender(event);
     const p = (payload || {}) as Partial<AutoSavePrefs>;
-    setAutoSavePrefs({ enabled: Boolean(p.enabled), dir: String(p.dir || "") });
-    return (await import("./autoSaveAsset")).readAutoSaveSettings();
+    const { readAutoSaveSettings } = await import("./autoSaveAsset");
+    // 写成后用这次规范化的值给回执，临时读锁不能把一次成功提交报成失败。
+    return readAutoSaveSettings(setAutoSavePrefs({ enabled: Boolean(p.enabled), dir: String(p.dir || "") }));
   });
   ipcMain.handle("nomi:settings:pick-dir", async (event) => {
     assertTrustedSender(event);
