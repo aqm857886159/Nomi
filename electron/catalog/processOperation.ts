@@ -8,7 +8,7 @@
 import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { billingKindForTaskKind, type HttpOperation, type ProfileKind } from "./types";
+import { billingKindForTaskKind, type HttpOperation, type ProcessOperationStage, type ProfileKind } from "./types";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "../assets/localizedAsset";
 import { runDreaminaCli, resolveDreaminaBin } from "./dreaminaCli";
 import { logWarn } from "../logging/logger";
@@ -21,7 +21,7 @@ import type { JsonRecord } from "../jsonUtils";
 import { queryCodexImageOperation, startCodexImageOperation } from "./codexCli";
 import { executeAntigravityImageOperation } from "./antigravityImageOperation";
 import type { PreparedAntigravityTask } from "../ai/antigravityTask";
-import { assertCanonicalAntigravityOperation, assertCanonicalAntigravityProcessIdentity, type AntigravityProcessStage } from "./antigravityCatalog";
+import { assertCanonicalAntigravityOperation, assertCanonicalAntigravityProcessIdentity } from "./antigravityCatalog";
 import { desktopT } from "../i18n";
 export { assertCanonicalAntigravityOperation };
 export { prepareAntigravityCreateOperation } from "./antigravityCreatePreflight";
@@ -42,7 +42,7 @@ export type ProcessOperationInput = {
   signal?: AbortSignal;
   /** Catalog identity carried across the runtime boundary; process declarations alone are not authority. */
   identity?: { vendorKey: string; modelKey?: string; taskKind: string };
-  stage?: AntigravityProcessStage;
+  stage?: ProcessOperationStage;
   readonly beforeDispatch?: () => void;
   /** Main-owned create preflight; renderer/catalog fields cannot construct it. */
   antigravityPreflight?: PreparedAntigravityTask;

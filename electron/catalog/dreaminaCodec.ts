@@ -13,7 +13,7 @@
 
 import { redactNetworkMessage } from "../networkErrorDetails";
 import { tagNomiError } from "../shared/nomiErrorCodes";
-import type { ProcessOperationInput } from "./processOperation";
+import type { ProcessOperationStage } from "./types";
 
 /** dreamina 任务异步态：querying（云端排队/生成中）/ success / fail。 */
 export type DreaminaGenStatus = "querying" | "success" | "fail" | "";
@@ -461,7 +461,7 @@ export function isLoginExpired(text: string): boolean {
  *
  * 试用期已于 2026-05-01 结束 → 生成现在需开通即梦会员（光登录/光充积分不够）。
  */
-export function describeDreaminaFailure(code: number, stdout: string, stderr: string, stage?: ProcessOperationInput["stage"]): string {
+export function describeDreaminaFailure(code: number, stdout: string, stderr: string, stage?: ProcessOperationStage): string {
   const text = `${String(stdout || "")}\n${String(stderr || "")}`.trim();
   if (isComplianceConfirmationRequired(text)) {
     return "即梦该模型首次使用需先在网页端完成一次性内容安全授权。请打开 jimeng.jianying.com 用同一账号生成一次（完成授权确认）后，再回 Nomi 重试。";
