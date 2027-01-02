@@ -305,9 +305,10 @@ export function NomiSelect({
               className={isSel && highlightSelected ? 'bg-nomi-ink-05' : undefined}
               data-board={option.boardAnchor}
               aria-selected={inlineRows ? isSel : undefined}
-              style={inlineRows && option.leadingAction ? { paddingLeft: 38 } : undefined}
+              style={inlineRows && option.leadingAction
+                ? { paddingLeft: 38, ...(option.disabled && option.description ? { opacity: 1 } : {}) }
+                : option.disabled && option.description ? { opacity: 1 } : undefined}
               title={option.description ? `${option.label} · ${option.description}` : option.label}
-              {...(option.disabled && option.description ? { style: { opacity: 1 } } : {})}
             >
               <span className={cn('flex min-w-0 items-center gap-2 w-full', option.dimmed ? 'opacity-45' : '', option.description && !inlineRows ? 'py-1.5' : '')}>
                 {option.icon ? <NomiIdentityIcon icon={option.icon} size={option.description ? 'lg' : 'md'} /> : null}
