@@ -30,10 +30,30 @@ function requirePrefs(): DownloadPrefs {
   return prefs;
 }
 
+// 只记录本进程已提交的自动另存设置变动：
+//   - autoSaveRevision：开关或目录任一变动就递增（用于判断存放目录是否已切换，切换后清老暂存并改存新目录）；
+//   - autoSaveOffGeneration：每次关闭自动另存递增（关过一次的旧任务即使随后重开也不再写盘）。
+let autoSaveRevision = 0;
+let autoSaveOffGeneration = 0;
+export function currentAutoSaveRevision(): number {
+  return autoSaveRevision;
+}
+export function currentAutoSaveOffGeneration(): number {
+  return autoSaveOffGeneration;
+}
+
 /** merge 写：同一份 JSON 同时存 lastDir 与自动另存字段，改一处绝不覆盖另一处。写不进就抛，由调用方决定要不要说。 */
 function writePrefs(patch: DownloadPrefs): void {
   ensureDir(getSettingsRoot());
-  writeConfigFileAtomic(prefsPath(), { ...requirePrefs(), ...patch });
+  const previous = requirePrefs();
+  const next = { ...previous, ...patch };
+  writeConfigFileAtomic(prefsPath(), next);
+  if (next.autoSaveEnabled !== previous.autoSaveEnabled || next.autoSaveDir !== previous.autoSaveDir) {
+    autoSaveRevision += 1;
+  }
+  if (patch.autoSaveEnabled === false) {
+    autoSaveOffGeneration += 1;
+  }
 }
 
 export function getLastDownloadDir(): string {
@@ -61,8 +81,11 @@ export function getAutoSavePrefs(): AutoSavePrefs {
 }
 
 /** 这是用户亲手拨的开关：写不进就抛，设置页要如实说「没改成」。 */
-export function setAutoSavePrefs(next: AutoSavePrefs): void {
-  writePrefs({ autoSaveEnabled: Boolean(next.enabled), autoSaveDir: String(next.dir || "").trim() });
+export function setAutoSavePrefs(next: AutoSavePrefs): AutoSavePrefs {
+  const enabled = Boolean(next.enabled);
+  const dir = String(next.dir || "").trim();
+  writePrefs({ autoSaveEnabled: enabled, autoSaveDir: dir });
+  return { enabled, dir };
 }
 
 /**

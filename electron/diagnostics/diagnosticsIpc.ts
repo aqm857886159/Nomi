@@ -5,11 +5,11 @@
 // 之所以不把 zip 交给渲染层去下载：包里有崩溃日志和目录快照，多绕一层渲染进程
 // 就多一处它们可能被别的代码看到的地方。
 import { app, dialog, ipcMain } from "electron";
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getMainWindow } from "../appWindowRegistry";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
+import { USER_FILE_MODE, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { logsDir } from "../logging/logFiles";
 import { logError, logInfo } from "../logging/logger";
 import { downloadsDialogDirectory, getSettingsRoot, getWorkspaceRepositoryDeps } from "../runtimePaths";
@@ -96,7 +96,8 @@ async function exportDiagnosticsBundle(): Promise<DiagnosticsExportResult> {
   if (picked.canceled || !picked.filePath) return { ok: false, reason: "canceled" };
 
   try {
-    fs.writeFileSync(picked.filePath, zip);
+    const bytes = Buffer.isBuffer(zip) ? zip : Buffer.from(zip);
+    await writeJsonBytesAtomicAsync(picked.filePath, bytes, { mode: USER_FILE_MODE });
   } catch (error) {
     logError("diagnostics", "bundle-write-failed", error);
     return { ok: false, reason: "failed" };

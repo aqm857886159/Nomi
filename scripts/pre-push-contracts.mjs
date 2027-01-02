@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
+import { makeTempDir, reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { comparisonTarget, prMergeBase } from './check-fresh-base.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
@@ -18,7 +18,7 @@ import { startTreeGuard } from './lib/processTree.mjs'
 import { TYPECHECK_ENTRY } from './lib/typecheckProjects.mjs'
 import { contractGates } from './run-gates-contracts.mjs'
 import { RELATED_TESTS_GATE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
-import { failedGuardSummary, structureTests, SCAN_GUARDS_GATE, VITEST_ENTRY } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, readVitestJsonReport, scanGuardVitestArgs, structureTests, SCAN_GUARDS_GATE, VITEST_ENTRY } from './pre-push-scan-guards.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 这一次被拦在哪一档、哪几道（main 一路填，命令行入口在阻断出口写一条本机记录，见 scripts/lib/blockEvents.mjs）。 */
@@ -308,9 +308,17 @@ async function runPhase(entries, deadlineMs, label) {
 async function runStructureTests(files) {
   const name = SCAN_GUARDS_GATE
   if (files.length === 0) return { name, status: 1, output: '没有找到 .structure.test 守卫测试', ms: 0 }
-  const result = await runNode([VITEST_ENTRY, 'run', '--testTimeout=' + GUARD_BUDGET_MS, ...files], {}, { name, timeoutMs: GUARD_BUDGET_MS })
-  if (result.status === 0) return { name, ...result, note: `${files.length} 个扫描型守卫测试一个进程批量跑` }
-  return { name, ...result, output: [result.output, failedGuardSummary(result.output, files)].join('\n') }
+  const reportDir = makeTempDir('nomi-scan-guards-')
+  const reportFile = path.join(reportDir, 'vitest-report.json')
+  try {
+    const argv = scanGuardVitestArgs(files, { timeoutMs: GUARD_BUDGET_MS, reportFile })
+    const result = await runNode(argv, {}, { name, timeoutMs: GUARD_BUDGET_MS })
+    if (result.status === 0) return { name, ...result, note: `${files.length} 个扫描型守卫测试一个进程批量跑` }
+    const report = readVitestJsonReport(reportFile)
+    return { name, ...result, output: [result.output, failedGuardSummary(result.output, files, { report, repoRoot })].join('\n') }
+  } finally {
+    fs.rmSync(reportDir, { recursive: true, force: true })
+  }
 }
 
 // Windows 原有的整批相关测试单跑 293 / 332 秒，超过 75 秒预算，交给云端。整套 Node 和结构测试不受这个平台差异影响。
