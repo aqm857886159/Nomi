@@ -268,8 +268,24 @@ function mediaUrlFromHtml(html: string): { url: string; title?: string; mediaTyp
   }
 }
 
-function mediaTypeFromRemoteUrl(url: string): 'image' | 'video' {
-  return mediaKindFromUrl(url) === 'video' ? 'video' : 'image'
+function remoteAssetFromUrl(
+  url: string,
+  options?: { title?: string; mediaType?: unknown },
+): BrowserAssetRemoteImportInput | null {
+  let mediaType: 'image' | 'video' | undefined
+  if (options?.mediaType === 'image' || options?.mediaType === 'video') {
+    mediaType = options.mediaType
+  } else {
+    const kind = mediaKindFromUrl(url)
+    if (kind === 'image' || kind === 'video') mediaType = kind
+    else if (kind !== null) return null
+  }
+  return {
+    url,
+    ...(options?.title ? { title: options.title } : {}),
+    fileName: fileNameFromRemoteAssetUrl(url),
+    ...(mediaType ? { mediaType } : {}),
+  }
 }
 
 export function fileNameFromRemoteAssetUrl(url: string): string {
@@ -289,21 +305,21 @@ export function readBrowserImageDragPayload(dataTransfer: DataTransfer): Browser
       const parsed = JSON.parse(customPayload) as { url?: unknown; title?: unknown; mediaType?: unknown }
       const url = typeof parsed.url === 'string' ? parsed.url.trim() : ''
       if (url) {
-        const mediaType = parsed.mediaType === 'video' || parsed.mediaType === 'image'
-          ? parsed.mediaType
-          : mediaTypeFromRemoteUrl(url)
-        return { url, title: typeof parsed.title === 'string' ? parsed.title.trim() || undefined : undefined, fileName: fileNameFromRemoteAssetUrl(url), mediaType }
+        return remoteAssetFromUrl(url, {
+          title: typeof parsed.title === 'string' ? parsed.title.trim() || undefined : undefined,
+          mediaType: parsed.mediaType,
+        })
       }
     } catch {
       // Ignore malformed drag payloads and fall back to standard browser data.
     }
   }
   const uriListUrl = firstUsableImageUrlFromText(dataTransfer.getData('text/uri-list'))
-  if (uriListUrl) return { url: uriListUrl, fileName: fileNameFromRemoteAssetUrl(uriListUrl), mediaType: mediaTypeFromRemoteUrl(uriListUrl) }
+  if (uriListUrl) return remoteAssetFromUrl(uriListUrl)
   const htmlMedia = mediaUrlFromHtml(dataTransfer.getData('text/html'))
   if (htmlMedia) return { ...htmlMedia, fileName: fileNameFromRemoteAssetUrl(htmlMedia.url) }
   const plainUrl = firstUsableImageUrlFromText(dataTransfer.getData('text/plain'))
-  return plainUrl ? { url: plainUrl, fileName: fileNameFromRemoteAssetUrl(plainUrl), mediaType: mediaTypeFromRemoteUrl(plainUrl) } : null
+  return plainUrl ? remoteAssetFromUrl(plainUrl) : null
 }
 
 export function promptReferenceImagesFromRequest(request: BrowserAssetPromptCaptureRequest): BrowserAssetPromptReference[] {

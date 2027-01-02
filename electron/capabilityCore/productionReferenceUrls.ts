@@ -77,6 +77,7 @@ export async function resolveProductionReferenceUrls(input: Readonly<{
     }
   };
   await Promise.all(input.references.map(verify));
+  input.assertCurrent();
   const urls = input.references.map(reference => {
     const asset = indexed.find(asset => asset.id === reference.assetId);
     if (!asset || typeof asset.data.url !== 'string') throw new Error('generation_reference_asset_unavailable');

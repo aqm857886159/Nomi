@@ -149,7 +149,7 @@ describe('single selected character reference before transport', () => {
     }
   })
 
-  function selectedA() {
+  function selectedA(options?: { identity?: (project: string, id: string) => typeof a | undefined | Promise<typeof a | undefined> }) {
     const pinned = { ...candidate, references: [a] }
     const plan = { state: 'draft', candidate: pinned, cardHidden: false }
     let current = run({ generationPlan: plan })
@@ -163,7 +163,7 @@ describe('single selected character reference before transport', () => {
     // Both pictures remain intact. The index alone cannot tell which one was chosen.
     const assets = {
       list: () => [a, b].map(({ assetId }) => ({ id: assetId, data: { url: url(assetId), contentType: 'image/png' } })),
-      identity: (_project: string, id: string) => [a, b].find(ref => ref.assetId === id),
+      identity: options?.identity ?? ((_project: string, id: string) => [a, b].find(ref => ref.assetId === id)),
     }
     const localize = vi.fn(async (_provider: string, urls: readonly string[]) => urls)
     const resolve = () => resolveProductionReferenceUrls({
@@ -214,11 +214,42 @@ describe('single selected character reference before transport', () => {
     expect(attempt.localize).not.toHaveBeenCalled()
   })
 
-  it('discards a late A result after switching to B without sending B', async () => {
-    const attempt = selectedA()
+  it('refuses switching to B while async identity hashing is in flight before calling transport', async () => {
+    let releaseHash!: () => void
+    let hashStarted!: () => void
+    const hashing = new Promise<void>((resolve) => { hashStarted = resolve })
+    const attempt = selectedA({
+      identity: (_project, id) => {
+        hashStarted()
+        return new Promise((resolve) => {
+          releaseHash = () => resolve([a, b].find((ref) => ref.assetId === id))
+        })
+      },
+    })
     const result = attempt.resolve()
+    await hashing
+    attempt.selectB()
+    releaseHash()
+    await expect(result).rejects.toThrow('generation_reference_scope_changed')
+    expect(attempt.localize).not.toHaveBeenCalled()
+  })
+
+  it('discards a late A result after switching to B without sending B', async () => {
+    let releaseTransport!: () => void
+    let transportStarted!: () => void
+    const inFlight = new Promise<void>((resolve) => { transportStarted = resolve })
+    const attempt = selectedA()
+    attempt.localize.mockImplementationOnce((_provider, urls) => {
+      transportStarted()
+      return new Promise((resolve) => {
+        releaseTransport = () => resolve(urls)
+      })
+    })
+    const result = attempt.resolve()
+    await inFlight
     expect(attempt.localize).toHaveBeenCalledTimes(1)
     attempt.selectB()
+    releaseTransport()
     await expect(result).rejects.toThrow('generation_reference_scope_changed')
     expect(attempt.localize.mock.calls).toEqual([[providerId, [url(a.assetId)]]])
   })
