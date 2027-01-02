@@ -216,7 +216,7 @@ export const zhGenerationCommon = {
       join: { title: '接成一条片', detail: '把做好的镜头排好，直接播' },
       sample: '插入样片', import: '导入文件',
       media: { timer: '计时器', egg: '碎鸡蛋', foam: '牙刷上的泡沫', person: '男孩参考照', film: '刷了几秒' },
-      unavailable: '没能放入样片。请确认项目可写后再试。',
+      unavailable: '没能放入样片。',
     },
     empty: {
       categories: {
@@ -663,6 +663,8 @@ export const zhGenerationCommon = {
     removeBackground: '抠图',
     removeBackgroundHint: '抠图（去除背景，加入堆叠并设为主图）',
     splitting: '切图中',
+    splitIncomplete: '切好 {{done}} 张，还差 {{remaining}} 张。',
+    resumeSplit: '接着切',
     cropping: '裁剪中',
     tileTitle: '{{source}} 切片 {{index}}',
     tileGroupName: '{{source}} {{rows}}×{{cols}} 切片',
@@ -896,7 +898,7 @@ export const zhGenerationCommon = {
       unsupported: '不支持的文件类型',
       defaultName: '拖入素材',
       missingUrl: '服务器没有返回素材 URL',
-      uploadFailed: '上传失败',
+      uploadFailed: '素材导入失败',
     },
   },
   spend: {
@@ -2265,6 +2267,7 @@ export const zhGenerationCommon = {
     importFailed_one: '{{count}} 个媒体导入失败',
     importFailed_other: '{{count}} 个媒体导入失败',
     webMediaDownloadFailed: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
+    webPageIsNotMedia: '这个网址打开是网页，不是图片或视频。',
   },
   // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
   runner: {
@@ -2507,7 +2510,7 @@ export const enGenerationCommon = {
       join: { title: 'Join the shots', detail: 'Line them up and play' },
       sample: 'Try samples', import: 'Import files',
       media: { timer: 'Timer', egg: 'Cracked egg', foam: 'Toothbrush foam', person: 'Boy portrait', film: 'How long did you brush' },
-      unavailable: 'Could not add the sample. Check that the project is writable and try again.',
+      unavailable: 'Could not add the sample.',
     },
     empty: {
       categories: {
@@ -2939,6 +2942,8 @@ export const enGenerationCommon = {
     removeBackground: 'Remove background',
     removeBackgroundHint: 'Remove the background, add the result to the stack, and set it as primary',
     splitting: 'Splitting',
+    splitIncomplete: '{{done}} cut. {{remaining}} left.',
+    resumeSplit: 'Continue splitting',
     cropping: 'Cropping',
     tileTitle: '{{source}} tile {{index}}',
     tileGroupName: '{{source}} {{rows}}×{{cols}} tiles',
@@ -3167,7 +3172,7 @@ export const enGenerationCommon = {
       unsupported: 'Unsupported file type',
       defaultName: 'Dropped asset',
       missingUrl: 'The server did not return an asset URL',
-      uploadFailed: 'Upload failed',
+      uploadFailed: 'Could not import the media',
     },
   },
   spend: {
@@ -4506,6 +4511,7 @@ export const enGenerationCommon = {
     importFailed_one: '{{count}} media item failed to import',
     importFailed_other: '{{count}} media items failed to import',
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
+    webPageIsNotMedia: 'This link opens a web page. Use a link to an image or video.',
   },
   runner: {
     sampleModelUnknown: 'Nomi can’t identify the model used for this draft, so it can’t generate an HD version.',

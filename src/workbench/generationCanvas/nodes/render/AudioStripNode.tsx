@@ -31,6 +31,7 @@ import { useNodeUsageCount } from '../../hooks/useNodeRelationships'
 import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
 import { persistNodeMediaFile } from '../../adapters/persistNodeImage'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
+import { userFailureText } from '../../../observability/userText'
 import { useNodeStageHost } from '../nodeStageHostContext'
 import { switchNodeMainVersion } from '../versionCards/switchNodeMainVersion'
 import { AudioPeakWaveform } from './AudioPeakWaveform'
@@ -159,7 +160,9 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
             meta: { ...(node.meta || {}), audioFilename: file.name, audioMime: file.type },
           })
         }).catch((error) => {
-          if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) reportFeedback(t('generationCommon.audio.uploadFailed'))
+          if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
+            reportFeedback(userFailureText('generationCommon.audio.uploadFailed', error, null))
+          }
         })
       })
     },

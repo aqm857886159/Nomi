@@ -152,6 +152,7 @@ export function admitTask(id: string, entry: CachedTask): void {
 
 // 可执行模型解析下沉到 catalog/executableModel（R12 净减）；re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
 export { findExecutableModel, findExecutableModelForTask } from "./catalog/executableModel";
+import { assertModelConnection } from "./catalog/catalogModelAvailability";
 import { catalogAfterWait, checkDispatchConnection, findExecutableModel } from "./catalog/executableModel";
 
 // billingKindForTaskKind 下沉到 catalog/types（R12 净减）；re-export 保住既有消费方 import 面。
@@ -196,7 +197,10 @@ export async function executeProfileOperation(input: {
     );
     return executeProcessOperation({
       process: input.operation.process,
-      ...(catalog ? { beforeDispatch: () => catalogAfterWait(catalog, input.vendor.key) } : {}),
+      beforeDispatch: () => {
+        if (catalog) catalogAfterWait(catalog, input.vendor.key);
+        assertModelConnection(input.vendor);
+      },
       context,
       projectId: trim(input.request.extras?.projectId),
       writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
@@ -329,6 +333,7 @@ async function dispatchTask(
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind, catalog);
   const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId);
   const taskId = ["task", crypto.randomUUID()].join("-");
+  assertModelConnection(vendor);
   const effectiveVendorKey = vendor.key;
   const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, model.modelKey, modeId, catalog);
   const idempotencyKey = mapping?.create.idempotency

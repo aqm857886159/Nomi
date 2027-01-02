@@ -14,8 +14,9 @@ describe('director screenshot durable asset boundary', () => {
     await expect(persistDirectorScreenshot('data:image/png;base64,original', 'node', 'Shot', project)).rejects.toThrow()
   })
   it('returns a persisted desktop handle unchanged', async () => {
-    bridge.importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'asset', data: { url: 'nomi-asset://project/frame.png' } } })
-    await expect(persistDirectorScreenshot('data:image/png;base64,original', 'node', 'Shot', project)).resolves.toMatchObject({ url: 'nomi-asset://project/frame.png', localOnly: false })
+    const url = 'nomi-local://asset/project/assets/frame.png'
+    bridge.importRemoteUrl.mockResolvedValue({ ok: true, asset: { id: 'asset', projectId: 'project', data: { url } } })
+    await expect(persistDirectorScreenshot('data:image/png;base64,original', 'node', 'Shot', project)).resolves.toMatchObject({ url, localOnly: false })
   })
   it('explicitly identifies browser-only captures for the temporary blob path', async () => {
     bridge.available = false

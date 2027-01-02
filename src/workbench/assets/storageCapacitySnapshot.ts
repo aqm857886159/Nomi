@@ -6,20 +6,14 @@
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { StorageCapacity } from '../../../electron/shared/contracts/mediaImportPolicy'
 
-const TTL_MS = 5_000
-let cached: { at: number; projectId: string; capacity: StorageCapacity | null } | null = null
-
 /** 取磁盘余量。桥不可用 / 量不到 → null（= 未知，不当拒绝理由，交给落盘时的真实错误）。 */
 export async function readStorageCapacitySnapshot(projectId: string): Promise<StorageCapacity | null> {
   const id = String(projectId || '').trim()
   if (!id) return null
-  if (cached && cached.projectId === id && Date.now() - cached.at < TTL_MS) return cached.capacity
   const read = getDesktopBridge()?.assets?.storageCapacity
   if (!read) return null
   try {
-    const capacity = await read({ projectId: id })
-    cached = { at: Date.now(), projectId: id, capacity: capacity ?? null }
-    return cached.capacity
+    return await read({ projectId: id }) ?? null
   } catch {
     return null
   }

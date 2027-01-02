@@ -1,0 +1,24 @@
+rules:
+  - id: stale-director-project-writeback
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      后台结果回来不要直接拿早先的节点副本写回 [DIRECTOR_PROJECT_META_KEY]，会盖掉开着的编辑器里
+      还没落盘的手改。统一经 directorSessionRegistry.ts 的 addDirectorOutput / replaceDirectorProject 写入。
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts
+        - src/workbench/generationCanvas/nodes/director/DirectorNode.tsx
+        - src/workbench/generationCanvas/nodes/director/agent/createCameraMoveReferenceNode.ts
+        - src/workbench/generationCanvas/nodes/director/agent/createStagingReferenceNode.ts
+        - src/workbench/generationCanvas/components/canvasExampleAssets.ts
+        - src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts
+    pattern-either:
+      - patterns:
+          - pattern: |
+              { ..., [DIRECTOR_PROJECT_META_KEY]: $VAL, ... }
+          - pattern-not-inside: $STORE.addNode(...)
+          - pattern-not-inside: $TOOLS.create_nodes(...)
+      - pattern: $OBJ[DIRECTOR_PROJECT_META_KEY] = $VAL

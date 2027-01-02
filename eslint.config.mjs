@@ -1838,6 +1838,29 @@ export default tseslint.config(
     plugins: { 'failure-code': failureCodePlugin },
     rules: { 'failure-code/no-restricted-syntax': ['error', { selector: 'CallExpression[callee.name="foreignFailureCode"] > Literal', message: '自己写的失败码直接写成字面量，让类型查它登记过、有中英两句话；foreignFailureCode 只收外面传来的值。' }] },
   },
+  {
+    files: ['**/*.stories.{js,jsx,mjs,cjs,tsx,mts,cts}'],
+    rules: { 'no-restricted-syntax': ['error', { selector: 'Program', message: 'Use .stories.ts for Storybook examples.' }] },
+  },
+  {
+    files: ['**/*.stories.ts'],
+    rules: {
+      'no-restricted-syntax': ['error',
+        { selector: 'Program > :not(:matches(ImportDeclaration, VariableDeclaration, ExportDefaultDeclaration, ExportNamedDeclaration, TSTypeAliasDeclaration))', message: 'Story files only declare component metadata and exported args.' },
+        { selector: "Program > VariableDeclaration > VariableDeclarator:not([id.name='meta'][init.expression.type='ObjectExpression']), ExportDefaultDeclaration:not([declaration.name='meta'])", message: 'Default-export a typed meta object with the existing component.' },
+        { selector: "VariableDeclarator[id.name='meta'] > TSSatisfiesExpression > ObjectExpression > :not(Property[computed=false][key.name=/^(component|args)$/]), Property[key.name='component']:not([value.name=/^[A-Z]/])", message: 'Story metadata accepts the existing component and its args.' },
+        { selector: "ExportNamedDeclaration > :not(VariableDeclaration), ExportNamedDeclaration[declaration=null], ExportNamedDeclaration > VariableDeclaration > VariableDeclarator:not([init.type='ObjectExpression']), ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ObjectExpression > :not(Property[computed=false][key.name='args'])", message: 'Export each example as an args object.' },
+        { selector: "JSXElement, JSXFragment, :function, NewExpression, TaggedTemplateExpression, CallExpression:not([callee.name=/^(createElement|fn)$/]), CallExpression[callee.name='createElement']:not([arguments.0.name=/^[A-Z]/]), CallExpression[callee.name='fn'][arguments.length>0], Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']", message: 'Use existing React components in args. Do not create DOM tags or custom rendering.' },
+      ],
+      'no-restricted-imports': ['error', {
+        paths: [{ name: 'react', allowImportNames: ['createElement'] }, { name: 'storybook/test', allowImportNames: ['fn'] }],
+        patterns: [{
+          regex: '^(?!(?:react|storybook/test|@storybook/react-vite)$|(?:[.][.]/)+src/)',
+          message: 'Import existing components and assets from src for story args.',
+        }],
+      }],
+    },
+  },
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,
   ...modelFactsSingleSourceBlocks,

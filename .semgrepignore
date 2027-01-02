@@ -1,0 +1,21 @@
+# Build outputs, dependencies, generated caches, and non-product/test fixtures
+node_modules/
+dist/
+dist-electron/
+release/
+outputs/
+public/
+docs/
+.tmp/
+tests/
+evals/
+src/devlab/
+src/siteDemo/
+src/i18n/
+**/*.test.*
+**/*.spec.*
+**/*.node-test.*
+**/__tests__/**
+**/testkit/**
+**/*.testkit.*
+**/*TestUtils*
