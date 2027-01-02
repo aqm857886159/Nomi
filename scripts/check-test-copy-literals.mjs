@@ -37,6 +37,8 @@ export const FIX_HINT = [
 
 const TEST_FILE = /\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/
 const UNDER_TESTS = /^tests\/.*\.(?:[cm]?[jt]sx?|json)$/
+/** 旧版本真实落盘的数据夹具（不可改写、也无法调 uiText）；不按「测试抄文案」拦。 */
+const OLD_USER_DATA_JSON = /^tests\/fixtures\/old-user-data\/.*\.json$/
 
 const ROOTS = ['src', 'electron', 'scripts', 'tests', 'evals', 'packages']
 
@@ -45,7 +47,9 @@ export function collectTestFiles(root = repoRoot, { staged = false } = {}) {
   const files = staged
     ? gitPaths(['diff', '--cached', '--name-only', '--diff-filter=d', '--', ...ROOTS], { cwd: root }).filter((rel) => fs.existsSync(path.join(root, rel)))
     : trackedFiles({ cwd: root, roots: ROOTS })
-  return files.filter((rel) => (TEST_FILE.test(rel) || UNDER_TESTS.test(rel)) && !ALLOWLIST.includes(rel)).sort()
+  return files
+    .filter((rel) => (TEST_FILE.test(rel) || UNDER_TESTS.test(rel)) && !OLD_USER_DATA_JSON.test(rel) && !ALLOWLIST.includes(rel))
+    .sort()
 }
 
 const CJK = /[㐀-鿿]/

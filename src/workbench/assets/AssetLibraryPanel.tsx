@@ -1,4 +1,5 @@
 import { EditingDropZone } from './EditingDropZone'
+import { AssetFolderGrid } from './AssetFolderGrid'
 /**
  * 素材库内容（唯一素材面 · 挂在左侧栏「素材库」tab）。
  *
@@ -35,7 +36,6 @@ import {
   AssetCompactGrid,
   AssetGridCell,
   AssetLibraryEmptyState,
-  FolderGridCell,
 } from './AssetLibraryPanelParts'
 import { AssetLibraryToolbar } from './AssetLibraryToolbar'
 import { AssetPreviewDialog } from './AssetPreviewDialog'
@@ -192,7 +192,7 @@ export function AssetLibraryContent({
     sourceFilter === 'project' ? 'project' : 'all',
   )
   const projectSelectionEnabled = itemAction === 'select'
-  const folderManagementEnabled = canManageAssetFolders(usageContext)
+  const folderManagementEnabled = canManageAssetFolders(usageContext) && !folderApi.readOnly
   // 文件夹作用域：项目素材 tab + 无搜索词时生效（root=未分类;夹内=归属素材;搜索=全量平铺）。
   const folderViewActive = sourceFilter === 'project' && query.trim() === ''
   const { scopedAssets, importedCount } = React.useMemo(() => {
@@ -203,7 +203,8 @@ export function AssetLibraryContent({
     () => folderCountsForAssets(projectSourceAssets, folderApi.state.assignments),
     [folderApi.state.assignments, projectSourceAssets],
   )
-  const visibleFolders = folderViewActive && !activeFolderId ? folderApi.state.folders : []
+  const showFolderRoot = folderViewActive && !activeFolderId
+  const visibleFolders = showFolderRoot ? folderApi.state.folders : []
   const activeFolder = activeFolderId ? folderApi.state.folders.find((folder) => folder.id === activeFolderId) ?? null : null
   React.useEffect(() => {
     if (activeFolderId && !activeFolder) setActiveFolderId(null)
@@ -576,6 +577,7 @@ export function AssetLibraryContent({
             void deleteSelectedProjectAssets()
           }}
           newFolderOpen={newFolderOpen}
+          foldersReadOnly={folderApi.readOnly}
           onOpenNewFolder={() => setNewFolderOpen(true)}
           onCreateFolder={folderApi.createFolder}
           filterButtonRef={filterButtonRef}
@@ -635,27 +637,16 @@ export function AssetLibraryContent({
             </div>
           ) : null}
           {aboveFolders ? compactGrid(scopedAssets.slice(0, aboveFolders)) : null}
-          {visibleFolders.length > 0 ? (
-            <div
-              className="grid gap-2.5 pb-2.5"
-              style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}
-              role="list"
-              aria-label={t('assetLibrary.foldersAria')}
-            >
-              {visibleFolders.map((folder) => (
-                <FolderGridCell
-                  key={folder.id}
-                  id={folder.id}
-                  label={folder.label}
-                  count={folderCounts.get(folder.id) ?? 0}
-                  manageable={folderManagementEnabled}
-                  onOpen={setActiveFolderId}
-                  onDelete={handleDeleteFolder}
-                  onDropAssets={(folderId, event) => handleFolderDropAssets(folderId, event)}
-                />
-              ))}
-            </div>
-          ) : null}
+          <AssetFolderGrid
+            visible={showFolderRoot}
+            folderApi={folderApi}
+            manageable={folderManagementEnabled}
+            gridCols={gridCols}
+            folderCounts={folderCounts}
+            onOpen={setActiveFolderId}
+            onDelete={handleDeleteFolder}
+            onDropAssets={handleFolderDropAssets}
+          />
           {sourceFilter === 'all' && allProjectAssetsLoading && allProjectAssets.length === 0 ? (
             <div className="grid min-h-32 place-items-center gap-2 py-8 text-caption text-nomi-ink-40" role="status" aria-busy="true">
               <NomiLoadingMark size={24} decorative />
