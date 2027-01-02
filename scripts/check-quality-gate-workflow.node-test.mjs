@@ -374,8 +374,8 @@ test('草稿只跑 scope 和 PR Body，大草稿再加 Contracts 与单测；汇
       assert.equal(draftRun.status, 1)
       assert.ok((draftRun.stdout + draftRun.stderr).trim(), '拒绝草稿时必须给出原因')
     }
-    else if (['contracts', 'unit'].includes(id)) assert.equal(job.if, readyOrLarge, id)
-    else if (id === 'red-list') assert.deepEqual(job.needs.toSorted(), ['contracts', 'unit'], '这两样红了才说话，草稿上不另添机器')
+    else if (['contracts', 'site', 'unit'].includes(id)) assert.equal(job.if, readyOrLarge, id)
+    else if (id === 'red-list') assert.deepEqual(job.needs.toSorted(), ['contracts', 'site', 'unit'], '这几样红了才说话，草稿上不另添机器')
     else assert.ok(job.if === ready || job.if?.startsWith(ready + ' && '), id)
   }
   assert.ok(!workflow.jobs.quality.needs.includes('red-list'), '它只报信，拦不拦人看红的那一格')
@@ -398,7 +398,7 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 10)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -439,7 +439,7 @@ test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、
   }
 })
 
-test('only Contracts, Unit and the red list read repository history beyond the checked-out commit', () => {
+test('only Contracts, Site, Unit and the red list read repository history beyond the checked-out commit', () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
     if (job.uses) continue // 复用的工作流，步骤在那个文件里。
@@ -447,7 +447,7 @@ test('only Contracts, Unit and the red list read repository history beyond the c
     assert.equal(checkouts.length, 1, id)
     // 合并请求上不写 ref = 检出和主干合好的那棵树。推送前「合得出来就不拦」（check-fresh-base.mjs）靠的就是它。
     assert.equal(checkouts[0].with?.ref, undefined, id)
-    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'unit', 'red-list'].includes(id) ? 0 : 1, id)
+    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'site', 'unit', 'red-list'].includes(id) ? 0 : 1, id)
   }
 })
 
@@ -456,7 +456,6 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(contracts.needs, 'scope')
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
-  assert.equal(contracts.env.EVIDENCE_BASE_REF, contracts.env.ROOT_CAUSE_BASE_REF)
   // 2026-12-27：正文只在 pr-body.yml 判。这里连取正文要用的东西都没有，想加回来得先过这一条。
   for (const key of ['PRIOR_ART_PR_BODY', 'DOOR_MAP_PR_BODY', 'GH_TOKEN', 'GH_REPO', 'NOMI_PR_NUMBER']) assert.equal(contracts.env[key], undefined, key)
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
@@ -466,7 +465,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(chromium?.id, 'chromium')
   const contractsCheckIf = "${{ !cancelled() && steps.chromium.outcome == 'success' }}"
   const staticCheck = 'pnpm run test:system:contracts'
-  for (const run of [staticCheck, 'node scripts/ci/devServerOpens.mjs', 'node scripts/site/check-retired-page-redirects.mjs']) {
+  for (const run of [staticCheck, 'node scripts/ci/devServerOpens.mjs']) {
     const step = contracts.steps.find(candidate => candidate.run === run)
     assert.equal(step?.if, contractsCheckIf, run)
   }
@@ -508,6 +507,21 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   }
   assert.equal(contracts.steps[eslintCacheIndex].with.key, `${eslintRestoreLines[0]}\${{ github.sha }}`)
   assert.equal(contracts.steps[staticStepIndex].env?.NOMI_TYPECHECK_INCREMENTAL, '1')
+  const staticEnv = contracts.steps[staticStepIndex].env
+  assert.equal(staticEnv.EVIDENCE_BASE_REF, staticEnv.ROOT_CAUSE_BASE_REF)
+  assert.equal(staticEnv.NOMI_GATE_RUNNER, 'contracts')
+
+  // 官网单开一台：同一份名单分两台跑，条件、历史深度、基线和原来在 Contracts 里一样。
+  const site = workflow.jobs.site
+  assert.equal(site.name, 'Site')
+  assert.equal(site.needs, 'scope')
+  assert.equal(site.if, contracts.if)
+  assert.equal(site.env.ROOT_CAUSE_BASE_REF, staticEnv.ROOT_CAUSE_BASE_REF)
+  const siteCheck = site.steps.find((step) => step.run === staticCheck)
+  assert.deepEqual([siteCheck.if, siteCheck.env.NOMI_GATE_RUNNER], [contractsCheckIf, 'site'])
+  assert.equal(site.steps.find((step) => step.run === 'node scripts/site/check-retired-page-redirects.mjs')?.if, contractsCheckIf)
+  assert.equal(site.steps.find((step) => step.run === PLAYWRIGHT_INSTALL_STEP)?.id, 'chromium')
+  for (const owner of [site, ...site.steps]) assert.equal(Object.hasOwn(owner, 'continue-on-error'), false, 'Site 不许出现 continue-on-error')
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
@@ -518,15 +532,19 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   // 2026-10-09：full 档按 vitest 原生 --shard 分片（文件无重叠无遗漏由 vitest 的哈希区间切分保证），focused 档仍一片。
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
-  // vitest 之外的两套不归 vitest 分片管，必须恰好跑一次：agent-runtime 在 full 档第 3 片；整套 node 测试两档都跑，在最后一片。
-  // 拆成三步只靠 !cancelled() + install 成功条件让后步照跑（#307）；不许出现 continue-on-error，也不用汇总步补判。
-  const install = unit.steps.find((step) => step.id === 'install')
-  assert.equal(install?.run, 'pnpm install --frozen-lockfile')
-  const shard3If = "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}"
-  const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
-  const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
-  assert.equal(agentRuntime?.if, shard3If)
-  assert.equal(nodeSuites?.if, "${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == strategy.job-total }}")
+  // vitest 之外的两套不归 vitest 分片管，必须恰好跑一次：agent-runtime 只在全量档，整套 node 测试两档都跑；都在 Contracts。
+  // 只靠 !cancelled() + install 成功条件让前一步红了后一步照跑（#307）。
+  assert.equal(contracts.steps.find((step) => step.id === 'install')?.run, 'pnpm install --frozen-lockfile')
+  const allRuns = Object.values(workflow.jobs).flatMap((job) => job.steps ?? [])
+  for (const [run, condition] of [
+    ['pnpm run test:agent-runtime', "${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' }}"],
+    ['node ./scripts/run-node-test-suites.mjs', "${{ !cancelled() && steps.install.outcome == 'success' }}"],
+  ]) {
+    assert.equal(allRuns.filter((step) => step.run === run).length, 1, run)
+    const step = contracts.steps.find((candidate) => candidate.run === run)
+    assert.equal(step?.if, condition, run)
+    assert.equal(step.env, undefined, `${run} 不带静态检查的基线变量`)
+  }
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
@@ -905,6 +923,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.deepEqual(quality.needs, [
     'scope',
     'contracts',
+    'site',
     'unit',
     'core-smoke',
     'desktop-linux',
@@ -945,8 +964,8 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
     }).status
   }
   assert.equal(verdict({}), 0)
-  for (const job of ['scope', 'contracts', 'unit']) {
-    assert.equal(verdict({ ['needs.' + job + '.result']: 'failure' }), 1, job)
+  for (const job of ['scope', 'contracts', 'site', 'unit']) {
+    for (const result of ['failure', 'cancelled', 'skipped']) assert.equal(verdict({ ['needs.' + job + '.result']: result }), 1, `${job} ${result}`)
   }
   // 跑真正的汇总步骤。每一项单独打开时都不能放过缺跑，明确没选中才可以跳过。
   const disabled = {
@@ -1384,9 +1403,10 @@ test('H4b focused Unit uses the validation base and Contracts uses the diff base
   const focused = unit.steps.find((step) => step.run === 'pnpm run test:system:focused')
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
   assert.equal(contracts.needs, 'scope')
-  assert.equal(Object.hasOwn(contracts.env, 'KNIP_BASE_REF'), false)
+  const staticCheck = contracts.steps.find((step) => step.run === 'pnpm run test:system:contracts')
+  assert.equal(Object.hasOwn(staticCheck.env, 'KNIP_BASE_REF'), false)
   for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
-    assert.equal(contracts.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
+    assert.equal(staticCheck.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
   }
 })
 

@@ -123,7 +123,7 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
   /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
-  // 官网的，进不了桌面应用；官网由 Contracts 里的 check:site 查。
+  // 官网的，进不了桌面应用；官网由 Site 那台的 ci:site 查。
   /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
   ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
   // 只决定样式：弹层位置、短末行两样按下面的 APP_STYLE_PATTERNS 照开。
