@@ -19,6 +19,7 @@ on:
     types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
+  checks: read
   contents: read
   pull-requests: read
 
@@ -46,6 +47,9 @@ jobs:
       NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
       PR_JUDGEMENT_HEAD_REF: ${{ github.event.pull_request.head.sha }}
       PR_TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+      PR_AUTHOR_LOGIN: ${{ github.event.pull_request.user.login }}
+      PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       GITHUB_EVENT_NAME: ${{ github.event_name }}
     steps:
       # PR 头和目标提交的共同祖先需要完整历史。检出的 HEAD 是临时合并提交。
