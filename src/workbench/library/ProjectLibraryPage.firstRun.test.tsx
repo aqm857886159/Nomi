@@ -2,6 +2,7 @@
 // 第一次打开：库里一个项目都没有的那一屏。
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIRST_FILM_CONVERSATION, FIRST_FILM_OPENING_LINES } from '../../../electron/shared/firstFilm'
 import type { LocalProjectSummary } from './localProjectStore'
@@ -45,16 +46,19 @@ describe('库里一个项目都没有', () => {
   const onNewProject = vi.fn()
   const onOpenFolder = vi.fn()
   const show = () => act(() => root.render(
-    <ProjectLibraryPage
-      onOpenProject={() => undefined} onDeleteProject={() => undefined} onNewProject={onNewProject}
-      onOpenFolder={onOpenFolder} onOpenFirstFilm={onOpenFirstFilm}
-    />,
+    <MantineProvider>
+      <ProjectLibraryPage
+        onOpenProject={() => undefined} onDeleteProject={() => undefined} onNewProject={onNewProject}
+        onOpenFolder={onOpenFolder} onOpenFirstFilm={onOpenFirstFilm}
+      />
+    </MantineProvider>,
   ))
   const at = (hook: string) => page.querySelector<HTMLElement>(`[${hook}]`)
 
   beforeEach(() => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', vi.fn(() => Object.assign(new EventTarget(), { matches: false })))
     Object.assign(state, { projects: [], projectsError: null, projectsLoading: false, connection: 'none' })
     page = document.body.appendChild(document.createElement('div'))
     root = createRoot(page)
