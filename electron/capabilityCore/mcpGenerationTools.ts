@@ -280,7 +280,7 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
     const subjects = input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host" ? input.canvasSubjects : undefined;
     if (input.lease?.projectId && warmBatch) {
       const ids = collectReferencedAssetIds(input.params);
-      if (input.capability === "plan") {
+      if (input.capability === "plan" || input.capability === "extend") {
         const opId = typeof input.params.operationId === "string" ? input.params.operationId.trim() : "";
         const opIds = Array.isArray(input.params.items)
           ? input.params.items.flatMap((item) => {
