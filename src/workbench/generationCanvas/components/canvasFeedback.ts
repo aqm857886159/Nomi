@@ -2,7 +2,7 @@ import type { ToastType, ToastValidity } from '../../../ui/toast'
 import i18n from '../../../i18n'
 import { notify, revealNotificationTarget } from '../../../ui/notificationPolicy'
 import { showUndoToast } from '../../../utils/showUndoToast'
-import { getUndoHeadToken } from '../events/canvasPatchHistory'
+import { getUndoHeadToken, subscribeUndoHead } from '../events/canvasPatchHistory'
 import { disconnectByHand } from '../store/canvasAutoReference'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
@@ -44,7 +44,7 @@ export function showCanvasUndoToast(
     message,
     onUndo,
     isUndoable: () => getUndoHeadToken() === head,
-    watchUndoable: (recheck) => useGenerationCanvasStore.subscribe(recheck),
+    watchUndoable: subscribeUndoHead,
   })
 }
 
