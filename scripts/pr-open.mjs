@@ -98,8 +98,8 @@ async function open(argv) {
   // 没开请求时第一次推只查缩减版；这一开云端就按正式的全跑，所以先在本机跑整套（2026-12-30 起云端 Contracts 红的 41 轮里 27 轮红在这一版）。
   if (localHeadSha !== null) {
     const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
-    // 整套检查里有拿临时仓跑判据的测试：指着本仓提交的两项不能带进去（01-01 改判据的分支因此开不了请求）。
-    const gateEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !['PR_JUDGEMENT_HEAD_REF', 'PR_JUDGEMENT_REPO_ROOT'].includes(key)))
+    // 整套检查里有拿临时仓跑判据的测试：PR_JUDGEMENT_* 都指着本仓这次校验，一律不能往下传（01-01 漏滤 PR_JUDGEMENT_BASE_REF 导致带 --base 开请求必红）。
+    const gateEnv = Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith('PR_JUDGEMENT_')))
     const full = spawnSync(process.execPath, [path.join(root, 'scripts/pre-push-contracts.mjs')], { cwd: root, env: gateEnv, stdio: ['ignore', 'inherit', 'inherit'] })
     if (full.error) throw full.error
     if (full.status !== 0) throw new Error('本机整套检查没过，没开请求。照上面点名的改完、推上去，再开。')

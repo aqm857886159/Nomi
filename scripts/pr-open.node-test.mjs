@@ -36,7 +36,8 @@ function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
   fs.mkdirSync(path.join(cwd, 'scripts'))
   fs.writeFileSync(path.join(cwd, 'scripts/pre-push-contracts.mjs'), `
 import fs from 'node:fs'
-fs.appendFileSync(process.env.GH_CALLS, JSON.stringify([process.env.PR_JUDGEMENT_HEAD_REF ? '整套检查带进了本仓提交' : '整套检查', process.env.NOMI_PR_BODY.slice(0, 8)]) + '\\n')
+const leaked = Object.keys(process.env).filter((key) => key.startsWith('PR_JUDGEMENT_')).sort()
+fs.appendFileSync(process.env.GH_CALLS, JSON.stringify([leaked.length ? '整套检查带进了判据变量:' + leaked.join(',') : '整套检查', process.env.NOMI_PR_BODY.slice(0, 8)]) + '\\n')
 process.exitCode = Number(process.env.FULL_EXIT || 0)
 `)
   commit()
@@ -96,7 +97,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
   process.exitCode = Number(process.env.GH_EXIT || 0)
 }
 `)
-  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false, base = 'main', judgementHead, full = 0 } = {}) => {
+  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false, base = 'main', judgementHead, full = 0, extraEnv = {} } = {}) => {
     fs.writeFileSync(path.join(cwd, 'draft file.md'), body)
     fs.writeFileSync(calls, '')
     const result = spawnSync(process.execPath, ['--require', preload, path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
@@ -116,6 +117,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
         PR_JUDGEMENT_REPO_ROOT: cwd,
         PR_JUDGEMENT_HEAD_REF: judgementHead,
         PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z',
+        ...extraEnv,
       },
     })
     return {
@@ -170,6 +172,7 @@ test('pr:open 明确给出目标时优先按该分支判断，缺目标不调用
   const release = run(FIVE_LINE_BODY, ['create', '--base', 'release/1'])
   assert.equal(release.status, 0, release.output)
   assert.match(release.output, /底线命中 = （无）/)
+  assert.deepEqual(release.order, ['整套检查', 'gh pr create'])
   for (const invalid of ['missing', 'release/1~1']) {
     const bad = run(FIVE_LINE_BODY, ['create', '--base', invalid])
     assert.notEqual(bad.status, 0)
@@ -228,6 +231,9 @@ test('pr:open create says who else is changing the same files and still opens th
 test('pr:open 开正式请求先在本机跑整套检查，不过就不开；草稿和改正文不跑', () => {
   const run = fixture()
   assert.deepEqual(run(FIVE_LINE_BODY, ['create']).order, ['整套检查', 'gh pr create'])
+  const withBase = run(FIVE_LINE_BODY, ['create', '--base', 'main'], { extraEnv: { PR_JUDGEMENT_FUTURE: '1' } })
+  assert.equal(withBase.status, 0, withBase.output)
+  assert.deepEqual(withBase.order, ['整套检查', 'gh pr create'])
   const red = run(FIVE_LINE_BODY, ['create'], { full: 1 })
   assert.equal(red.status, 1, red.output)
   assert.deepEqual(red.order, ['整套检查'])
