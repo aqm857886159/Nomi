@@ -8,11 +8,11 @@ import { makeTempDir } from "../../scripts/_test-temp.mjs";
 import { buildWorld } from "../../tests/world";
 import { readProjectForOpening } from "../projects/projectOpenRead";
 import { legacyProjectFile } from "./legacyProjectSnapshot";
-import { legacyReservationStamp } from "./legacyManifestPublication";
+import { legacyReservationStamp, readLegacyMigrationReceipt } from "./legacyManifestPublication";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { bindWorkspaceLocation } from "./workspaceRegistry";
-import { readLegacyMigrationReceipt, readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { saveWorkspaceProject } from "./workspaceRepository";
 
 const projectId = "first-migration-recovery";

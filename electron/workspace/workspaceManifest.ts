@@ -4,9 +4,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 
 import type { MainManifestProblem } from "../shared/workspaceSyncContracts";
-import { extensionFromMime, localAssetUrl } from "../assets/assetPaths";
-import { parseDataUrl } from "../assets/assetBytes";
-import { imageOwner, type PreparedImages, type WorkspaceImageWrite } from "./workspaceEmbeddedImages";
+import { localizeEmbeddedMediaUrls, type PreparedImages, type WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { readJsonFile, retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import {
   withWorkspaceManifestTransactionSync,
@@ -15,7 +13,6 @@ import {
 } from "./workspaceManifestTransaction";
 import { WorkspaceManifestLockBusyError, type WorkspaceManifestLockOptions } from "./workspaceManifestLock";
 import {
-  workspaceAssetsGeneratedDir,
   resolveWorkspaceReadFile,
   workspaceProjectBackupFile,
   workspaceProjectFile,
@@ -33,7 +30,7 @@ import {
 import { logWarn } from "../logging/logger";
 import { protectManifestSidecars } from "./workspaceStoryboardFrames";
 import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
-import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
+import { collectBuildArtifactUrls, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
 import { applyInitializeWorkspace, createAsyncWorkspaceInitializers, workspaceSubdirs, type InitializeWorkspaceInput } from "./workspaceManifestInit";
 
 type TopLevelFieldsOptions = {
@@ -67,10 +64,6 @@ export type WorkspaceManifestMutationOptions = {
   sync?: Omit<NonNullable<WorkspaceManifestTransaction["sync"]>, "id" | "revision">;
 };
 
-function isDataMediaUrl(value: unknown): value is string {
-  return typeof value === "string" && /^data:(image|video|audio)\//i.test(value);
-}
-
 function toProjectRecordObject(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
@@ -78,126 +71,6 @@ function toProjectRecordObject(value: unknown): Record<string, unknown> | null {
 /** 越界读写的统一判据：workspacePaths 的边界错只有这一条信息。 */
 export function isWorkspaceBoundaryError(error: unknown): boolean {
   return error instanceof Error && /inside the selected workspace/i.test(error.message);
-}
-
-function uniqueEmbeddedAssetPath(
-  rootPath: string,
-  fileName: string,
-  transaction: WorkspaceManifestTransaction,
-): { absolutePath: string; relativePath: string } {
-  const assetDir = workspaceAssetsGeneratedDir(rootPath);
-  const parsed = path.parse(fileName);
-  const base = parsed.name || "embedded";
-  const ext = parsed.ext || ".bin";
-  let absolutePath = path.join(assetDir, `${base}${ext}`);
-  for (let index = 2; transaction.exists(absolutePath); index += 1) {
-    absolutePath = path.join(assetDir, `${base}-${index}${ext}`);
-  }
-  return {
-    absolutePath,
-    relativePath: path.relative(rootPath, absolutePath).replace(/\\/g, "/"),
-  };
-}
-
-function localizeEmbeddedDataUrl(
-  rootPath: string,
-  projectId: string,
-  dataUrl: string,
-  index: number,
-  transaction: WorkspaceManifestTransaction,
-): string {
-  const parsed = parseDataUrl(dataUrl);
-  const ext = extensionFromMime(parsed.contentType, "bin");
-  const { absolutePath, relativePath } = uniqueEmbeddedAssetPath(
-    rootPath,
-    `embedded-${Date.now()}-${index}.${ext}`,
-    transaction,
-  );
-  transaction.writeFile(absolutePath, parsed.bytes, "wx");
-  return localAssetUrl(projectId, relativePath);
-}
-
-/**
- * 一遍遍历做两件落盘：内嵌 data: 媒体 → 项目文件；构建产物地址（app.asar / dev server 源码树）→ 项目资产
- * （见 buildArtifactMigration.ts）。找不回字节的构建产物地址默认保留记日志（读路径）；写路径传
- * rejectNewBuildArtifactUrl：新带进来的一律拒绝。
- */
-function localizeEmbeddedMediaUrls<T>(
-  rootPath: string,
-  input: T,
-  transaction: WorkspaceManifestTransaction,
-  onUnrecoverableBuildArtifact?: (url: string) => void,
-  images?: PreparedImages,
-): { value: T; changed: boolean } {
-  const rootRecord = toProjectRecordObject(input);
-  const projectId = typeof rootRecord?.id === "string" && rootRecord.id.trim() ? rootRecord.id.trim() : "";
-  if (!projectId) return { value: input, changed: false };
-  const rewriteBuildArtifacts = createBuildArtifactRewriter({
-    rootPath,
-    projectId,
-    transaction,
-    onUnrecoverable: onUnrecoverableBuildArtifact ?? keepBuildArtifactUrl(projectId),
-  });
-
-  let changed = false;
-  let localizedCount = 0;
-  const localizedByDataUrl = new Map<string, string>();
-
-  const staged = new Set<string>();
-  const visit = (value: unknown, owner = ""): unknown => {
-    if (isDataMediaUrl(value)) {
-      const image = images?.get(owner)?.get(value);
-      if (image) {
-        if (image.bytes && !staged.has(image.relativePath)) {
-          transaction.writeFile(path.join(rootPath, image.relativePath), image.bytes, "wx");
-          staged.add(image.relativePath);
-        }
-        changed = true;
-        return localAssetUrl(projectId, image.relativePath);
-      }
-      const cached = localizedByDataUrl.get(value);
-      if (cached) {
-        changed = true;
-        return cached;
-      }
-      localizedCount += 1;
-      const localized = localizeEmbeddedDataUrl(rootPath, projectId, value, localizedCount, transaction);
-      localizedByDataUrl.set(value, localized);
-      changed = true;
-      return localized;
-    }
-    if (typeof value === "string") {
-      const rewritten = rewriteBuildArtifacts(value);
-      if (rewritten !== value) changed = true;
-      return rewritten;
-    }
-    if (Array.isArray(value)) {
-      let next: unknown[] | null = null;
-      for (let index = 0; index < value.length; index += 1) {
-        const current = value[index];
-        const localized = visit(current, owner);
-        if (localized !== current) {
-          if (!next) next = [...value];
-          next[index] = localized;
-        }
-      }
-      return next ?? value;
-    }
-    const record = toProjectRecordObject(value);
-    if (!record) return value;
-
-    let next: Record<string, unknown> | null = null;
-    for (const [key, current] of Object.entries(record)) {
-      const localized = visit(current, key === "raw" && images ? imageOwner(record, projectId)?.key ?? "" : owner);
-      if (localized !== current) {
-        if (!next) next = { ...record };
-        next[key] = localized;
-      }
-    }
-    return next ?? value;
-  };
-
-  return { value: visit(input) as T, changed };
 }
 
 function deepFreezeJson<T>(value: T): T {

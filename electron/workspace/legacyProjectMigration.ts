@@ -6,10 +6,16 @@ import { ensureWorkspaceFoldersAsync } from "./workspaceManifestInit";
 import { ensureWorkspaceFolders, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths } from "./workspaceRegistry";
-import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, openedWorkspaceDirectoryInstance, readLegacyMigrationReceipt, writeLegacyMigrationReceipt, writeWorkspaceSyncBaselineAsync,
-  type LegacyMigrationReceipt, type WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, openedWorkspaceDirectoryInstance, writeWorkspaceSyncBaselineAsync,
+  type WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
-import { legacyReservationStamp, type LegacyDraftProof } from "./legacyManifestPublication";
+import {
+  legacyReservationStamp,
+  readLegacyMigrationReceipt,
+  writeLegacyMigrationReceipt,
+  type LegacyDraftProof,
+  type LegacyMigrationReceipt,
+} from "./legacyManifestPublication";
 import { lstatIfPresentAsync } from "../fileIdentity";
 import { isDeepStrictEqual } from "node:util";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";

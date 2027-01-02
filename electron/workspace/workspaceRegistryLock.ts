@@ -1,10 +1,31 @@
 import type fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import pLimit from "p-limit";
 import { sameFileIdentity } from "../fileIdentity";
 import { readJsonFileAsync, retryOnSharingViolationAsync } from "../jsonFile";
+import { logWarn } from "../logging/logger";
 import { createDirectoryLeaseLock, DIRECTORY_LEASE_SCHEMA_VERSION, type DirectoryLease } from "../shared/fileLeaseLock";
 import { workspaceEntryStatSync } from "./workspacePaths";
+import type { RecentWorkspaceEntry } from "./workspaceTypes";
+
+export type ActiveAsyncRegistryLock = {
+  entries: RecentWorkspaceEntry[] | null;
+  syncEpoch: number;
+  owner: fs.BigIntStats;
+};
+
+export const activeAsyncRegistryLocks = new Map<string, ActiveAsyncRegistryLock>();
+export const transitioningRegistryLocks = new Set<string>();
+export const registryAsyncQueues = new Map<string, ReturnType<typeof pLimit>>();
+
+export function recentWorkspacesPath(settingsRoot: string): string {
+  return path.join(path.resolve(settingsRoot), "recent-workspaces.json");
+}
+
+export function registryLockDir(settingsRoot: string): string {
+  return `${recentWorkspacesPath(settingsRoot)}.lock`;
+}
 
 export function registryBusy() {
   return Object.assign(new Error("Workspace registry busy"), { code: "workspace_registry_busy" });
@@ -118,4 +139,51 @@ export async function releaseRegistryLockAsync(lock: string, { lease, owner }: H
     await registryWriter.assertOwnedAsync(lease);
     await removeMarkerAsync(lock, owner);
   } finally { await registryWriter.releaseAsync(lease); }
+}
+
+export type RegistryOutcome<T> = { value: T } | { error: unknown };
+
+// 正文失败优先。正文已完成后，释放失败必须交给调用方，不能据此重放写入。
+export function registryResult<T>(outcome: RegistryOutcome<T>, releaseFailure?: { error: unknown }): T {
+  if ("error" in outcome) {
+    if (releaseFailure) logWarn("workspace", "registry-lock-release-failed", undefined, releaseFailure.error);
+    throw outcome.error;
+  }
+  if (releaseFailure) throw releaseFailure.error;
+  return outcome.value;
+}
+
+export async function withRegistryLockAsync<T>(
+  settingsRoot: string,
+  run: (owner: fs.BigIntStats) => Promise<T>,
+): Promise<T> {
+  const lockDir = registryLockDir(settingsRoot);
+  const limit = registryAsyncQueues.get(lockDir) ?? pLimit(1);
+  registryAsyncQueues.set(lockDir, limit);
+  try {
+    return await limit(async () => {
+      transitioningRegistryLocks.add(lockDir);
+      try {
+        const held = await acquireRegistryLockAsync(lockDir);
+        let outcome: RegistryOutcome<T>;
+        try {
+          outcome = { value: await run(held.owner) };
+        } catch (error) {
+          outcome = { error };
+        }
+        try {
+          await releaseRegistryLockAsync(lockDir, held);
+        } catch (error) {
+          return registryResult(outcome, { error });
+        }
+        return registryResult(outcome);
+      } finally {
+        transitioningRegistryLocks.delete(lockDir);
+      }
+    });
+  } finally {
+    if (registryAsyncQueues.get(lockDir) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
+      registryAsyncQueues.delete(lockDir);
+    }
+  }
 }

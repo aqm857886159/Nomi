@@ -9,24 +9,29 @@ import { creationSnapshot, type WorkspaceCreation } from "./workspaceRegistryOri
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
 import {
-  openedInDirectory, openedRecord, readWorkspaceProjectAsync, readWorkspaceProjectSummary,
-  type WorkspaceProjectSummary, type WorkspaceReadRecord,
+  listWorkspaceProjects,
+  openedInDirectory,
+  readManifestByPath,
+  readWorkspaceProject,
+  readWorkspaceProjectAsync,
+  WORKSPACE_LIST_IO_CONCURRENCY,
+  type WorkspaceProjectSummary,
+  type WorkspaceReadRecord,
+  type WorkspaceRepositoryDeps,
 } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
-import crypto from "node:crypto";
 import path from "node:path";
+import crypto from "node:crypto";
 import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
 import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
-import { hasEverHadManifest, legacyDraftInstance, readLegacyProjectRecordSync, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
+import { hasEverHadManifest, legacyDraftInstance, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
   initializeWorkspaceAsync,
-  readWorkspaceManifest,
-  readWorkspaceManifestSnapshot,
   recoverWorkspaceManifest,
   recoveryProjectIdDiffers,
   withWorkspaceManifestStagedMutation,
@@ -41,7 +46,6 @@ import {
   findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
   registeredProjectNames,
-  listRecentWorkspacesAsync,
   readWorkspaceFolderProjectId,
   removeWorkspaceReference,
 } from "./workspaceRegistry";
@@ -57,16 +61,20 @@ import { lstatIfPresent } from "../fileIdentity";
 import { sameRegistration } from "./workspaceRegistryOrigins";
 import {
   drainWorkspaceSyncBaselines, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
-  readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
+  readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
 } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 import type { WorkspaceProjectDiagnostic } from "../shared/contracts/projectDiagnostic";
 
-export type WorkspaceRepositoryDeps = {
-  settingsRoot: string;
-  defaultProjectsRoot: string;
+export {
+  listWorkspaceProjects,
+  readWorkspaceProject,
+  readWorkspaceProjectAsync,
+  WORKSPACE_LIST_IO_CONCURRENCY,
+  type WorkspaceProjectSummary,
+  type WorkspaceRepositoryDeps,
 };
 
 function readValidProjectRecord(filePath: string, projectId: string): WorkspaceProjectRecordV2 | null {
@@ -118,18 +126,10 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
   return normalizeWorkspaceProjectRecord({ ...recovered, lastKnownRootPath: diagnostic.rootPath });
 }
 
-export { readWorkspaceProjectAsync, type WorkspaceProjectSummary };
-
 function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   // 先按 id 找，再只探测目标目录。单项目读写不应同步等待库里其他盘，仍要求原 id 严格相等。
   const entry = findWorkspaceForEdit(deps.settingsRoot, projectId)?.entry;
   return entry?.id === projectId ? entry : null;
-}
-
-function readManifestByPath(rootPath: string): WorkspaceProjectRecordV2 | null {
-  // 同步查询没有发布授权。已有清单的媒体迁移只走异步打开的登记核验与提交。
-  return readWorkspaceManifestSnapshot(rootPath)
-    ?? (hasEverHadManifest(rootPath) ? readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false }) : null);
 }
 
 function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): WorkspaceOrigin {
@@ -229,63 +229,6 @@ export async function createWorkspaceProjectAsync(
     }
     return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && await nativeDirectoryInstanceAsync(rootPath));
   })());
-}
-
-/** 项目库一次列举里，同时在飞的盘读个数上限（线程池默认 4 个线程，再多只是排队、还会和别的读盘抢）。 */
-export const WORKSPACE_LIST_IO_CONCURRENCY = 6;
-
-/**
- * 列出全部已登记项目的摘要（项目库的唯一读面，**异步**：清单快照、文件夹在不在都走线程池，
- * 限并发读，列举期间主进程事件循环照常转——此前是同步一口气扫完，41 个项目约占主进程 340–480ms，
- * 保存 / 生成事件 / 别的 IPC 全在后面排队）。
- * 列卡只读快照。内嵌媒体和旧版示例图片留到打开项目时迁移。
- */
-export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Promise<WorkspaceProjectSummary[]> {
-  backfillWorkspaceOrigins(deps.settingsRoot, deps.defaultProjectsRoot);
-  const limit = pLimit(WORKSPACE_LIST_IO_CONCURRENCY);
-  const entries = await listRecentWorkspacesAsync(deps.settingsRoot, limit);
-  const summaries = await Promise.all(
-    entries.map((entry) => limit(() => readWorkspaceProjectSummary(entry, deps.settingsRoot))),
-  );
-  // 读面只给事实、不做展示上的取舍：所有登记过的项目都在（V-plibrary2 r3，用户 2026-10-22 拍板 B）。
-  // 项目库页面、全部项目素材、MCP 项目列表、工作流来源名、走查都读这一份，都默认「列表 = 所有登记过的项目」；
-  // 曾在这里藏「零编辑空白草稿」，刚新建、还没保存的项目就从 MCP 与走查的列表里消失了。
-  // 列表也不删任何东西（N1：回收挂在列举上会和排队中的保存并发，删掉用户刚保存的草稿）。
-  return summaries;
-}
-
-export function readWorkspaceProject(
-  projectId: string,
-  deps: WorkspaceRepositoryDeps,
-): WorkspaceReadRecord | null {
-  const entry = findRecentEntry(projectId, deps);
-  if (!entry || entry.missing) {
-    return null;
-  }
-  let instance: string | undefined;
-  let baseline: ReturnType<typeof readWorkspaceSyncBaseline>;
-  try {
-    baseline = readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
-  } catch (error) {
-    // 只有只读快照证实登记指向另一项目，才是查无此项。同号副本或身份不明都不能降级为缺失。
-    if (error instanceof WorkspaceFolderChangedError) {
-      const other = readWorkspaceManifestSnapshot(entry.rootPath);
-      if (other && other.id !== projectId) return null;
-    }
-    throw error;
-  }
-  instance ??= nativeDirectoryInstance(entry.rootPath);
-  const manifest = readManifestByPath(entry.rootPath);
-  if (!manifest) {
-    if (baseline !== null) return null;
-    const draft = readLegacyProjectRecordSync(entry.rootPath, projectId);
-    if (!draft || findRecentEntry(projectId, deps)?.rootPath !== entry.rootPath
-      || readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered") !== null) return null;
-    return openedRecord(draft, entry.rootPath);
-  }
-  if (manifest.id !== projectId) return null;
-  const record = openedRecord(manifest, entry.rootPath);
-  return openedInDirectory(record, instance, instance && nativeDirectoryInstance(entry.rootPath));
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();

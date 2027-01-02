@@ -1,12 +1,19 @@
 import crypto from "node:crypto";
-import { writeJsonBytesAtomicAsync } from "../jsonFile";
+import { isDeepStrictEqual } from "node:util";
+import { readJsonFileAsync, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { isValidMainManifest, normalizeWorkspaceProjectRecord, workspaceProjectRecordSchema } from "./workspaceTypes";
 import fsp from "node:fs/promises";
 import pLimit from "p-limit";
 import path from "node:path";
 import { readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
 import type { WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
-import { createAssetProbe, resolveWorkspaceReadFile, workspaceProjectOriginalFile } from "./workspacePaths";
+import {
+  createAssetProbe,
+  nativeDirectoryInstanceAsync,
+  resolveWorkspaceReadFile,
+  workspaceFileStamp,
+  workspaceProjectOriginalFile,
+} from "./workspacePaths";
 import type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 export type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 
@@ -196,4 +203,88 @@ export async function prepareWorkspaceConflict(root: string, projectId: string, 
     }
   }
   throw new Error("Workspace conflict unavailable");
+}
+
+const publicationDigest = (value: unknown) => workspaceFingerprint(Buffer.from(JSON.stringify(value)));
+export const publicationProofFile = (target: string, id: string) =>
+  path.join(path.dirname(target), "workspace-published-" + publicationDigest(id) + ".json");
+
+// 单个设置根内，每项目最多一个摘要。只核对已知候选，不提供项目路径、提交指令或登记内容。
+async function proofStamp(file: string) {
+  const stat = await fsp.lstat(file, { bigint: true });
+  if (!stat.isFile() || stat.nlink !== 1n || !stat.ino || !stat.dev) throw new Error("Unverified publication file");
+  return workspaceFileStamp(stat);
+}
+
+async function proofSlot(file: string) {
+  const stat = await fsp.lstat(file, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!stat) return null;
+  if (!stat.isFile() || stat.nlink !== 1n || stat.size > 128n) throw new Error("Invalid publication marker");
+  const value = await readJsonFileAsync(file);
+  if (typeof value !== "string" || !/^nomi-published-1:[0-9a-f]{64}$/.test(value)) throw new Error("Unknown publication marker");
+  return { stamp: workspaceFileStamp(stat), value };
+}
+
+export type MixedOrigin = {
+  stamp: string;
+  instance: string;
+  key: string;
+  file: string;
+};
+
+// 混合 v1 中只能使用本行完整且目录身份可信的项目。核对整表，不能把解析后丢字段的本行当作起点。
+export async function resolveMixedPublicationOrigin(
+  target: string,
+  id: string,
+  from: WorkspaceSyncBaseline,
+  inspectMixedEntry: (raw: unknown) => WorkspaceSyncBaseline | undefined,
+): Promise<MixedOrigin | undefined> {
+  if (await fsp.realpath(path.dirname(target)) !== path.dirname(target)) return;
+  const stamp = await proofStamp(target);
+  const raw = await readJsonFileAsync(target);
+  const entry = inspectMixedEntry(raw);
+  if (!entry?.nativeInstance || entry.nativeInstance !== await nativeDirectoryInstanceAsync(from.rootPath)) return;
+  return {
+    stamp,
+    instance: entry.nativeInstance,
+    key: publicationDigest([target, id, from.rootPath, stamp, raw]),
+    file: publicationProofFile(target, id),
+  };
+}
+
+export async function matchLocalPublicationProof(
+  target: string,
+  id: string,
+  origin: MixedOrigin,
+  to: WorkspaceSyncBaseline,
+  issue?: () => Promise<void>,
+): Promise<boolean> {
+  const slot = await proofSlot(origin.file);
+  if (!issue && !slot) return false;
+  const manifest = await resolveWorkspaceReadFile(to.rootPath, "manifest");
+  if (!manifest) return false;
+  const stamp = await proofStamp(manifest);
+  const value = "nomi-published-1:" + publicationDigest([origin.key, manifest, to.revision, to.contentHash, stamp]);
+  if (!issue && slot?.value !== value) return false;
+  // 仅异常分支在发布后/冷启命中时核原件。仅有待写字节或成功回调均不足以签发。
+  const bytes = await fsp.readFile(manifest);
+  if (workspaceFingerprint(bytes) !== to.contentHash) return false;
+  const doc = JSON.parse(bytes.toString("utf8"));
+  if (doc.id !== id || doc.revision !== to.revision) return false;
+  const sameSlot = async () => isDeepStrictEqual(slot, await proofSlot(origin.file));
+  const sameManifest = async () => origin.stamp === await proofStamp(target)
+    && origin.instance === await nativeDirectoryInstanceAsync(to.rootPath)
+    && manifest === await resolveWorkspaceReadFile(to.rootPath, "manifest")
+    && stamp === await proofStamp(manifest);
+  // 读取以正本为准；写入时则在验锁后、临替换前再核目标。
+  if (!issue) return await sameSlot() && await sameManifest();
+  await writeJsonBytesAtomicAsync(origin.file, Buffer.from(JSON.stringify(value)), {
+    beforeReplace: async () => {
+      await issue();
+      if (!await sameManifest() || !await sameSlot()) throw new Error("Publication changed");
+    },
+  });
+  return true;
 }

@@ -1,20 +1,29 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import pLimit from "p-limit";
-import { resolveWorkspaceReadFile, workspaceEntryStatSync, workspaceFileStamp } from "./workspacePaths";
-import { workspaceFingerprint } from "./workspaceSync";
-import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomicAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
+import {
+  nativeDirectoryInstance,
+  nativeDirectoryInstanceAsync,
+  openedWorkspaceDirectoryInstance,
+} from "./workspacePaths";
+import {
+  matchLocalPublicationProof,
+  publicationProofFile,
+  resolveMixedPublicationOrigin,
+  type MixedOrigin,
+} from "./workspaceSync";
+import { readJsonFile, readJsonFileAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
+
+export { nativeDirectoryInstance, nativeDirectoryInstanceAsync, openedWorkspaceDirectoryInstance };
 
 const SCHEMA_VERSION = 1;
 const BASELINE_FILE = "workspace-sync-baseline.json";
-const LEGACY_MIGRATIONS_FILE = "workspace-legacy-migrations.json";
 const baselineAsyncQueues = new Map<string, ReturnType<typeof pLimit>>();
 const activeAsyncBaselineWrites = new Map<string, { id: string; changes: Map<string, WorkspaceSyncBaseline> }>();
 const pendingAsyncBaselineWrites = new Set<Promise<void>>();
 
-function trackBaselineWrite<T>(promise: Promise<T>): Promise<T> {
+export function trackWorkspaceBaselineWrite<T>(promise: Promise<T>): Promise<T> {
   const settled = promise.then(() => undefined, () => undefined);
   pendingAsyncBaselineWrites.add(settled);
   void settled.finally(() => {
@@ -39,106 +48,16 @@ export type WorkspaceSyncBaseline = {
   nativeInstance?: string;
 };
 
-function directories(root: string) {
-  return [path.dirname(root), root, path.join(root, ".nomi")];
-}
-
-function instanceKey(root: string, stats: fs.BigIntStats[]): string | undefined {
-  const parent = path.dirname(root);
-  if (!path.isAbsolute(root) || root !== path.resolve(root) || parent === root || /^(?:\\\\|\/\/)/.test(root)
-    || stats.some(s => !s.isDirectory() || !s.ino || !s.dev || s.birthtimeNs <= 0n || s.dev !== stats[0].dev)) return;
-  // 父目录、项目目录和 .nomi 均不能是链接。保留 bigint 精度，不包含会因改名变化的目录名和 ctime。
-  const stamps = stats.map(s => [s.dev, s.ino, s.birthtimeNs].map(String));
-  return crypto.createHash("sha256").update(JSON.stringify([parent, stamps])).digest("hex");
-}
-
-export function nativeDirectoryInstance(root: string) {
-  try { return instanceKey(root, directories(root).map(workspaceEntryStatSync)); }
-  catch { return undefined; }
-}
-
-export async function nativeDirectoryInstanceAsync(root: string) {
-  try { return instanceKey(root, await Promise.all(directories(root).map(dir => fs.promises.lstat(dir, { bigint: true })))); }
-  catch { return undefined; }
-}
-
-/** 显式打开的整目录链接可以绑定目标实体。同步基线仍只授予原生目录身份。 */
-export async function openedWorkspaceDirectoryInstance(rootPath: string) {
-  const instance = await nativeDirectoryInstanceAsync(rootPath);
-  if (instance) return instance;
-  try {
-    const canonical = await fs.promises.realpath(rootPath);
-    return canonical !== rootPath ? nativeDirectoryInstanceAsync(canonical) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export type LegacyMigrationReceipt = {
-  rootPath: string;
-  draftInstance: string;
-  draftHash: string;
-  attempt: string;
-  claim?: { stamp: string; directory: string };
-};
-
 type BaselineStore = {
   schemaVersion: typeof SCHEMA_VERSION;
   projects: Record<string, WorkspaceSyncBaseline>;
-};
-
-type LegacyMigrationStore = {
-  schemaVersion: typeof SCHEMA_VERSION;
-  migrations: Record<string, LegacyMigrationReceipt>;
 };
 
 function baselinePath(settingsRoot: string): string {
   return path.join(path.resolve(settingsRoot), BASELINE_FILE);
 }
 
-function legacyMigrationsPath(settingsRoot: string): string {
-  return path.join(path.resolve(settingsRoot), LEGACY_MIGRATIONS_FILE);
-}
-
 const HEX_64 = /^[a-f0-9]{64}$/;
-
-function normalizeLegacyMigrationStore(raw: Partial<LegacyMigrationStore> | null | undefined) {
-  const migrations: Record<string, LegacyMigrationReceipt> = {};
-  const store: LegacyMigrationStore = { schemaVersion: SCHEMA_VERSION, migrations };
-  if (!raw || raw.schemaVersion !== SCHEMA_VERSION || !raw.migrations || typeof raw.migrations !== "object" || Array.isArray(raw.migrations)) {
-    return { store, writable: false };
-  }
-  const digest = (value: unknown): value is string => typeof value === "string" && HEX_64.test(value);
-  for (const [id, row] of Object.entries(raw.migrations)) {
-    if (!id || id !== id.trim() || !row || typeof row !== "object") continue;
-    const { rootPath, draftInstance, draftHash, attempt, claim } = row as Partial<LegacyMigrationReceipt>;
-    if (typeof rootPath !== "string" || !path.isAbsolute(rootPath) || rootPath !== path.resolve(rootPath)
-      || !digest(draftInstance) || !digest(draftHash) || typeof attempt !== "string" || !/^[a-f0-9-]{36}$/.test(attempt)) continue;
-    if (claim && (typeof claim.stamp !== "string" || !/^\d+(?::\d+){5}$/.test(claim.stamp) || !digest(claim.directory))) continue;
-    Object.defineProperty(migrations, id, {
-      value: {
-        rootPath, draftInstance, draftHash, attempt,
-        ...(claim && { claim: { stamp: claim.stamp, directory: claim.directory } }),
-      },
-      writable: true, enumerable: true, configurable: true,
-    });
-  }
-  return { store, writable: isDeepStrictEqual(raw, store) };
-}
-
-function missingLegacyStore(error: unknown) {
-  return { store: { schemaVersion: SCHEMA_VERSION, migrations: {} } as LegacyMigrationStore,
-    writable: (error as NodeJS.ErrnoException)?.code === "ENOENT" };
-}
-
-async function readLegacyMigrationStoreAsync(settingsRoot: string) {
-  try {
-    return normalizeLegacyMigrationStore((await readJsonFileAsync(legacyMigrationsPath(settingsRoot))) as Partial<LegacyMigrationStore>);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
-    return missingLegacyStore(error);
-  }
-}
 
 // 能读出某个项目，不等于能用读出的部分替换原件。
 function normalizeStore(raw: Partial<BaselineStore> | null | undefined) {
@@ -206,73 +125,16 @@ type LocalPublication = { from: WorkspaceSyncBaseline; to: WorkspaceSyncBaseline
 const unrecorded = new Map<string, LocalPublication>();
 const publicationKey = (target: string, id: string) => JSON.stringify([target, id]);
 
-const publicationDigest = (value: unknown) => workspaceFingerprint(Buffer.from(JSON.stringify(value)));
-const proofFile = (target: string, id: string) => path.join(path.dirname(target), "workspace-published-" + publicationDigest(id) + ".json");
-
-// 单个设置根内，每项目最多一个摘要。只核对已知候选，不提供项目路径、提交指令或登记内容。
-async function proofStamp(file: string) {
-  const stat = await fs.promises.lstat(file, { bigint: true });
-  if (!stat.isFile() || stat.nlink !== 1n || !stat.ino || !stat.dev) throw new Error("Unverified publication file");
-  return workspaceFileStamp(stat);
-}
-
-async function proofSlot(file: string) {
-  const stat = await fs.promises.lstat(file, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "ENOENT") throw error;
-  });
-  if (!stat) return null;
-  if (!stat.isFile() || stat.nlink !== 1n || stat.size > 128n) throw new Error("Invalid publication marker");
-  const value = await readJsonFileAsync(file);
-  if (typeof value !== "string" || !/^nomi-published-1:[0-9a-f]{64}$/.test(value)) throw new Error("Unknown publication marker");
-  return { stamp: workspaceFileStamp(stat), value };
-}
-
 // 混合 v1 中只能使用本行完整且目录身份可信的项目。核对整表，不能把解析后丢字段的本行当作起点。
-async function mixedOrigin(target: string, id: string, from: WorkspaceSyncBaseline) {
-  if (await fs.promises.realpath(path.dirname(target)) !== path.dirname(target)) return;
-  const stamp = await proofStamp(target);
-  const raw = await readJsonFileAsync(target) as Partial<BaselineStore>;
-  const { store, writable } = normalizeStore(raw);
-  const entry = registeredProject(store, id, undefined);
-  if (writable || !entry?.nativeInstance || entry.pending || Object.keys(raw).length !== 2
-    || !isDeepStrictEqual(raw.projects?.[id], entry) || !isDeepStrictEqual(content(entry), from)
-    || entry.nativeInstance !== await nativeDirectoryInstanceAsync(from.rootPath)) return;
-  return {
-    stamp, instance: entry.nativeInstance, key: publicationDigest([target, id, from.rootPath, stamp, raw]),
-    file: proofFile(target, id),
-  };
-}
-
-type MixedOrigin = NonNullable<Awaited<ReturnType<typeof mixedOrigin>>>;
-
-async function matchPublication(target: string, id: string, origin: MixedOrigin, to: WorkspaceSyncBaseline,
-  issue?: () => Promise<void>): Promise<boolean> {
-  const slot = await proofSlot(origin.file);
-  if (!issue && !slot) return false;
-  const manifest = await resolveWorkspaceReadFile(to.rootPath, "manifest");
-  if (!manifest) return false;
-  const stamp = await proofStamp(manifest);
-  const value = "nomi-published-1:" + publicationDigest([origin.key, manifest, to.revision, to.contentHash, stamp]);
-  if (!issue && slot?.value !== value) return false;
-  // 仅异常分支在发布后/冷启命中时核原件。仅有待写字节或成功回调均不足以签发。
-  const bytes = await fs.promises.readFile(manifest);
-  if (workspaceFingerprint(bytes) !== to.contentHash) return false;
-  const doc = JSON.parse(bytes.toString("utf8"));
-  if (doc.id !== id || doc.revision !== to.revision) return false;
-  const sameSlot = async () => isDeepStrictEqual(slot, await proofSlot(origin.file));
-  const sameManifest = async () => origin.stamp === await proofStamp(target)
-    && origin.instance === await nativeDirectoryInstanceAsync(to.rootPath)
-    && manifest === await resolveWorkspaceReadFile(to.rootPath, "manifest")
-    && stamp === await proofStamp(manifest);
-  // 读取以正本为准；写入时则在验锁后、临替换前再核目标。
-  if (!issue) return await sameSlot() && await sameManifest();
-  await writeJsonBytesAtomicAsync(origin.file, Buffer.from(JSON.stringify(value)), {
-    beforeReplace: async () => {
-      await issue();
-      if (!await sameManifest() || !await sameSlot()) throw new Error("Publication changed");
-    },
+function mixedOrigin(target: string, id: string, from: WorkspaceSyncBaseline) {
+  return resolveMixedPublicationOrigin(target, id, from, rawValue => {
+    const raw = rawValue as Partial<BaselineStore> | null | undefined;
+    const { store, writable } = normalizeStore(raw);
+    const entry = registeredProject(store, id, undefined);
+    if (writable || !entry?.nativeInstance || entry.pending || !raw || Object.keys(raw).length !== 2
+      || !isDeepStrictEqual(raw.projects?.[id], entry) || !isDeepStrictEqual(content(entry), from)) return undefined;
+    return entry;
   });
-  return true;
 }
 
 // 项目库只读提示。普通登记、采纳、改名、重绑都不能借用该判断。
@@ -285,11 +147,11 @@ export async function matchesLocalPublication(
     || activeAsyncBaselineWrites.get(target)?.id === id) return false;
   try {
     // 常规外改没有本机收据，不再读一轮登记或正文。
-    await fs.promises.lstat(proofFile(target, id));
+    await fs.promises.lstat(publicationProofFile(target, id));
     const origin = await mixedOrigin(target, id, from);
     // 等位置复核时，原目录里也可能换入另一份正文。先等位置，再核原件并确认没有本项目正在发布。
     if (!origin || !await stillRegistered()) return false;
-    return await matchPublication(target, id, origin, to) && activeAsyncBaselineWrites.get(target)?.id !== id;
+    return await matchLocalPublicationProof(target, id, origin, to) && activeAsyncBaselineWrites.get(target)?.id !== id;
   } catch {
     return false;
   }
@@ -533,55 +395,11 @@ function planPublication(
   return { prior, divergent, preserved, prepared, before, mustStage };
 }
 
-/** 旧稿首迁凭据单独存放在 workspace-legacy-migrations.json，不向同步基线表加键；项目已有基线即视作凭据作废。 */
-export async function readLegacyMigrationReceipt(settingsRoot: string, id: string) {
+/** 供旧稿首迁凭据模块判断项目是否已有基线或基线表不可写（此时残留凭据作废）。 */
+export async function hasActiveWorkspaceSyncBaselineAsync(settingsRoot: string, id: string): Promise<boolean> {
   const baseline = await readStoreAsync(settingsRoot).catch(missingStore);
-  if (!baseline.writable || registeredProject(baseline.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)))) return undefined;
-  const { store, writable } = await readLegacyMigrationStoreAsync(settingsRoot).catch(missingLegacyStore);
-  if (!writable) return undefined;
-  return Object.prototype.hasOwnProperty.call(store.migrations, id) ? store.migrations[id] ?? null : null;
-}
-
-export async function writeLegacyMigrationReceipt(
-  settingsRoot: string, id: string, expected: LegacyMigrationReceipt | null,
-  next: { receipt: LegacyMigrationReceipt } | { clear: true },
-): Promise<boolean> {
-  const target = legacyMigrationsPath(settingsRoot);
-  const limit = baselineAsyncQueues.get(target) ?? pLimit(1);
-  baselineAsyncQueues.set(target, limit);
-  return trackBaselineWrite(limit(async () => {
-    try {
-      if ("receipt" in next) {
-        const baseline = await readStoreAsync(settingsRoot);
-        if (!baseline.writable || registeredProject(baseline.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)))) return false;
-      }
-      const { store, writable } = await readLegacyMigrationStoreAsync(settingsRoot);
-      const prior = Object.prototype.hasOwnProperty.call(store.migrations, id) ? store.migrations[id] ?? null : null;
-      if (!writable || !isDeepStrictEqual(prior, expected)) return false;
-      const migrations = { ...store.migrations };
-      if ("receipt" in next) {
-        Object.defineProperty(migrations, id, { value: next.receipt, writable: true, enumerable: true, configurable: true });
-      } else {
-        delete migrations[id];
-      }
-      const staged: LegacyMigrationStore = { schemaVersion: SCHEMA_VERSION, migrations };
-      await writeJsonFileAtomicAsync(target, staged, {
-        beforeReplace: async () => {
-          const disk = await readLegacyMigrationStoreAsync(settingsRoot);
-          if (!disk.writable || !isDeepStrictEqual(disk.store, store)) {
-            throw new Error("Legacy migration receipts changed concurrently");
-          }
-        },
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  }).finally(() => {
-    if (baselineAsyncQueues.get(target) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
-      baselineAsyncQueues.delete(target);
-    }
-  }));
+  return !baseline.writable
+    || Boolean(registeredProject(baseline.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id))));
 }
 
 type RelocatedBaselineOperation = { relocated: { prior: WorkspaceSyncBaseline; instance?: string } };
@@ -627,7 +445,7 @@ export async function writeWorkspaceSyncBaselineAsync(
   const relocated = operation && "relocated" in operation ? operation.relocated : null;
   const limit = baselineAsyncQueues.get(target) ?? pLimit(1);
   baselineAsyncQueues.set(target, limit);
-  return trackBaselineWrite((async () => {
+  return trackWorkspaceBaselineWrite((async () => {
     try {
       return await limit(async () => {
         const concurrentSync = new Map<string, WorkspaceSyncBaseline>();
@@ -707,7 +525,7 @@ export async function writeWorkspaceSyncBaselineAsync(
             const evidence = source && await mixedOrigin(target, id, content(source)).catch(() => undefined);
             const priorPublished = evidence && source && before && before.revision > source.revision
               && (!local || localBefore)
-              && await matchPublication(target, id, evidence, before).catch(() => false)
+              && await matchLocalPublicationProof(target, id, evidence, before).catch(() => false)
               && !concurrentSync.has(id);
             // 冷启后必须先写过正文，退出视角才可接续本进程那次发布，且仍须重新核验盘上凭据。
             const continuation = priorPublished && (publication.kind === "content" || localBefore?.requiresProof);
@@ -744,7 +562,7 @@ export async function writeWorkspaceSyncBaselineAsync(
                 // 已替换的正本不因旁证失败而重发。保持下方 false，不冒充主表写回，也不吞掉失锁。
                 let verifying = false;
                 try {
-                  const issued = await matchPublication(target, id, origin, confirmed, async () => {
+                  const issued = await matchLocalPublicationProof(target, id, origin, confirmed, async () => {
                     verifying = true;
                     await verify();
                     verifying = false;
