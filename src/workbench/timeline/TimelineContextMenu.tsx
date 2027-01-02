@@ -6,7 +6,7 @@ import { arrangeMenuItem } from './arrangeableShots'
 import { resolveOpenSeams } from './timelineVisualFeedback'
 import { requestTimelineCopy, timelineKeyLabel } from './timelineShortcuts'
 import { spansFrame } from './kernel/timelineGeometry'
-import { spokenCaptionsFor } from './kernel/timelineFollow'
+import { spokenCaptionsAffectedByReplacement } from './kernel/timelineFollow'
 import type { TimelineFileChoice } from './useTimelineFilePicker'
 import { isFileClip } from './clipSource'
 import { useClipSourceNode } from './useTimelineClipName'
@@ -107,7 +107,7 @@ export function TimelineContextMenu({
   if (target.kind === 'clip') {
     const sourceActions: MenuItem[] = []
     if (clip && isFileClip(clip, node) && onChooseFile) {
-      const spoken = spokenCaptionsFor(timeline, clip)
+      const spoken = spokenCaptionsAffectedByReplacement(timeline, clip)
       const trackId = target.trackId
       if (spoken.length > 0) sourceActions.push({
         id: 'relink-file', label: t('timelineEditor.relinkFile'), onClick: () => onChooseFile({ clip, trackId, spoken, relink: true }),

@@ -12,7 +12,7 @@ import { isProjectExecutionContextCurrent, isProjectImportCancellation, type Pro
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipFromReceipt } from './editingFileLanding'
 import { matchesFileTarget } from './clipSource'
-import { spokenCaptionsFor } from './kernel/timelineFollow'
+import { spokenCaptionsAffectedByReplacement } from './kernel/timelineFollow'
 import { refusedWhileLookingBack } from './timelineCommit'
 import type { TimelineClip, TimelineTextClip } from './timelineTypes'
 
@@ -35,9 +35,10 @@ export function TimelineFileInput({ inputRef, take, report }: {
 
   const replace = async ({ project, clip, fps, trackId, relink, spoken }: FilePickerTarget, file: File) => {
     const unavailable = () => !isProjectExecutionContextCurrent(project) || refusedWhileLookingBack(useWorkbenchStore.getState())
-    const wordsChanged = () => !relink && !equal(spoken, spokenCaptionsFor(useWorkbenchStore.getState().timeline, clip))
+    const wordsChanged = () => !relink && !equal(spoken, spokenCaptionsAffectedByReplacement(useWorkbenchStore.getState().timeline, clip))
     if (unavailable()) return
-    if (!matchesFileTarget(useWorkbenchStore.getState().timeline, clip, trackId, fps) || wordsChanged()) return report(t('timelineEditor.fileTargetChanged'))
+    if (!matchesFileTarget(useWorkbenchStore.getState().timeline, clip, trackId, fps)) return report(t('timelineEditor.fileTargetChanged'))
+    if (wordsChanged()) return report(t('timelineEditor.fileCaptionsChanged'))
     if (active.current || editing?.busy) return report(t('assetLibrary.importBusy'))
     const failed = () => report(t('timelineEditor.fileNotChanged', { name: file.name }))
     if (dropKindFromFile(file) !== clip.type) return failed()
@@ -76,8 +77,8 @@ export function TimelineFileInput({ inputRef, take, report }: {
       const next = await clipFromReceipt(receipt, fps, clip)
       if (signal.aborted || unavailable()) return
       if (!next) return failed()
-      // 只保护这次菜单决定会移除的口播。原片没变时，识别结果或手工校对也可能先回来。
-      if (wordsChanged()) return report(t('timelineEditor.fileTargetChanged'))
+      // 只保护这次换片会裁短或移除的口播。识别结果或手工校对也可能先回来。
+      if (wordsChanged()) return report(t('timelineEditor.fileCaptionsChanged'))
       // 原片从哪一帧入点就从哪一帧接。保留剪点，缺素材不偷偷回零或缩短。
       const source = { ...next, offsetStartFrame: clip.offsetStartFrame }
       const outcome = useWorkbenchStore.getState().replaceTimelineFile(clip, source, fps, trackId, relink)
