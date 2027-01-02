@@ -154,9 +154,9 @@ describe('NomiSkeleton (Mantine Skeleton) 与全部 9 处骨架屏减弱动态�
       id: 'cap-1',
       title: 'Sample clip',
       type: 'image',
-      status: 'downloading',
-      url: 'https://example.com/a.png',
-    } as NomiBrowserAsset
+      source: 'my',
+      status: 'loading',
+    }
 
     renderInHost(
       <BrowserAssetPopoverView
@@ -166,10 +166,10 @@ describe('NomiSkeleton (Mantine Skeleton) 与全部 9 处骨架屏减弱动态�
         surface="contained"
         popoverOpen
         setPopoverOpen={vi.fn()}
-        windowRect={{ x: 0, y: 0, width: 360, height: 480 }}
+        windowRect={{ left: 0, top: 0, width: 360, height: 480 }}
         hostOrigin={null}
         isWindowInteracting={false}
-        dockMode="floating"
+        dockMode={null}
         handleWindowDragEnter={vi.fn()}
         handleWindowDragOver={vi.fn()}
         handleWindowDragLeave={vi.fn()}

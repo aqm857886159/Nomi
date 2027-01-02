@@ -150,7 +150,7 @@ function App() {
           </WorkbenchButton>
           <WorkbenchIconButton
             icon={isDark ? <IconSun /> : <IconMoonStars />}
-            label={t('settings.appearance.label')}
+            label={t('settings.general.groupAppearance')}
             onClick={toggleColorScheme}
           />
         </div>

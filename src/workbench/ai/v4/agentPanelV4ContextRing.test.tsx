@@ -185,7 +185,7 @@ describe('点开', () => {
   })
 
   it('用量条走 DesignProgress（Mantine Progress），装满切 warning 色，不手写 width% 进度条', () => {
-    open({ percent: 62, full: false })
+    open({ percent: 62 })
     const section = document.querySelector<HTMLElement>('.mantine-Progress-section')
     expect(section, '必须走 DesignProgress 渲染 Mantine Progress').not.toBeNull()
     expect(section!.getAttribute('aria-valuenow')).toBe('62')

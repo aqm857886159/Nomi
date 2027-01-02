@@ -56,13 +56,13 @@ describe('全软件加载转圈收口到 NomiLoadingMark（第一批 11 个文�
   })
 
   it('BrowserAssetTile 列表与网格加载态都渲染 NomiLoadingMark', () => {
-    const asset = {
+    const asset: NomiBrowserAsset = {
       id: 'a1',
       title: 'Clip',
       type: 'image',
+      source: 'my',
       status: 'loading',
-      url: 'https://example.com/a.png',
-    } as NomiBrowserAsset
+    }
     for (const viewMode of ['list', 'grid'] as const) {
       const html = renderToStaticMarkup(
         <NomiPreviewHost>
