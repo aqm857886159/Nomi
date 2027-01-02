@@ -13,7 +13,8 @@ import { buildWorld } from '../../../../tests/world'
 import i18n from '../../../i18n'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
-import type { GenerationCanvasNode, GenerationCanvasSnapshot } from '../model/generationCanvasTypes'
+import type { WorkbenchProjectPayload } from '../../project/projectRecordSchema'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { currentReferenceUrls } from './mentionCandidates'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useNodeMentionSource, type ReferenceImportRetry } from './useNodeMentionSource'
@@ -132,7 +133,7 @@ describe('画布上传参考从本机入库失败后可恢复', () => {
       renderer.render(null)
       canvas().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
       const reopened = await readProjectAsync(project.id)
-      const snapshot = reopened?.payload.generationCanvas as Omit<GenerationCanvasSnapshot, 'selectedNodeIds'>
+      const snapshot = (reopened?.payload as WorkbenchProjectPayload).generationCanvas
       canvas().restoreSnapshot({ ...snapshot, selectedNodeIds: [] }, project.id)
       expect(currentReferenceUrls(canvas().nodes[0]!, canvas().nodes, canvas().edges)).toContain(savedUrl)
       expect(await fs.readFile(listProjectAssets({ projectId: project.id }).items[0]!.data.absolutePath)).toEqual(bytes)

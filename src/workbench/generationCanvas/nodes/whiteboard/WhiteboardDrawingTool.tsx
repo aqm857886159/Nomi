@@ -8,7 +8,7 @@ import { cn } from '../../../../utils/cn'
 import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
 import { workspaceInputSurfaceIsActive } from '../../../shortcutSurface'
 import { notify } from '../../../../ui/notificationPolicy'
-import { persistNodeImageFile } from '../../adapters/persistNodeImage'
+import { persistRequiredNodeImageFile } from '../../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../../adapters/assetImportAdapter'
 import { withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { userFailureText } from '../../../observability/userText'
@@ -256,9 +256,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
         await withProjectAction(async (project) => {
           setUploading(true)
           try {
-            const localUrl = await persistNodeImageFile(file, ownerNodeId, project)
-            project.assertCurrent()
-            if (!localUrl) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'media-write-failed' })
+            const localUrl = await persistRequiredNodeImageFile(file, ownerNodeId, project)
             const assetId = await addImageToCanvas(localUrl, file.name || t('generationCommon.whiteboard.importedImage'), project)
             // A picture the creator imports is picked up for placing; the source image seeded on open is not (the brush stays active).
             setActiveCanvasObject({ kind: 'asset', id: assetId })
@@ -452,9 +450,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
             })
             project.assertCurrent()
             const file = new File([blob], `rmbg-${asset.id}-${createdAt}.png`, { type: 'image/png' })
-            const localUrl = await persistNodeImageFile(file, ownerNodeId, project)
-            project.assertCurrent()
-            if (!localUrl) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'media-write-failed' })
+            const localUrl = await persistRequiredNodeImageFile(file, ownerNodeId, project)
             setState((current) => ({
               ...current,
               canvasAssets: current.canvasAssets.map((item) =>

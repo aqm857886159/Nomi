@@ -78,7 +78,7 @@ vi.mock('../../store/generationCanvasStore', () => {
   return { useGenerationCanvasStore: Object.assign((selector: (state: ReturnType<typeof getState>) => unknown) => selector(getState()), { getState }) }
 })
 vi.mock('../../adapters/persistNodeImage', () => ({
-  persistNodeImageFile: fixture.persist, persistNodeImageBlob: fixture.persist, persistNodeMediaFile: fixture.persist,
+  persistNodeImageFile: fixture.persist, persistRequiredNodeImageFile: fixture.persist, persistNodeImageBlob: fixture.persist, persistNodeMediaFile: fixture.persist,
   dataUrlToFile: () => new File(['png'], 'screenshot.png', { type: 'image/png' }),
 }))
 vi.mock('./WhiteboardLeaferCanvas', () => ({ LeaferCanvas: 'leafer' }))

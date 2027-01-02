@@ -60,6 +60,19 @@ export async function persistNodeImageFile(
   return (await persistNodeMediaFile(file, ownerNodeId, context))?.url ?? null
 }
 
+/**
+ * 一定要存下来：存图 → 确认还是发起动作的那个项目 → 没拿到地址就按「写不进」抛出。
+ * 给「没有地址这一步就不能往下走」的调用方；返回的一定是可写进 store 的本地地址。
+ */
+export async function persistRequiredNodeImageFile(
+  file: File, ownerNodeId: string, context: ProjectExecutionContext,
+): Promise<string> {
+  const url = await persistNodeImageFile(file, ownerNodeId, context)
+  context.assertCurrent()
+  if (!url) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'media-write-failed' })
+  return url
+}
+
 function mediaTypeOf(file: File): 'image' | 'video' | 'audio' | undefined {
   const type = String(file.type || '').toLowerCase()
   return type.startsWith('image/') ? 'image' : type.startsWith('video/') ? 'video' : type.startsWith('audio/') ? 'audio' : undefined
