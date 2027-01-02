@@ -3,13 +3,15 @@ import { useTranslation } from 'react-i18next'
 import { IconEye, IconEyeOff, IconTrash } from '@tabler/icons-react'
 import { useStateHistory } from '@mantine/hooks'
 import { BoundedCache } from '../../../../../electron/shared/boundedCache'
+import { AssetImportError } from '../../../../../electron/shared/contracts/assetImportResult'
 import { cn } from '../../../../utils/cn'
 import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
 import { workspaceInputSurfaceIsActive } from '../../../shortcutSurface'
 import { notify } from '../../../../ui/notificationPolicy'
-import { persistNodeImageFile } from '../../adapters/persistNodeImage'
+import { persistRequiredNodeImageFile } from '../../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../../adapters/assetImportAdapter'
 import { withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
+import { userFailureText } from '../../../observability/userText'
 import { clampBrushSize, getCanvasDimensions, type CanvasDimensions, type AspectRatioKey, type ToolKey } from './lib/canvas'
 import {
   LeaferCanvas,
@@ -30,7 +32,7 @@ import { WhiteboardEditingToolbar, type WhiteboardPanel } from './WhiteboardEdit
 import { WhiteboardLibraryPanel, type WhiteboardLibraryTabKey } from './WhiteboardLibraryPanel'
 import { useWhiteboardFrameSize } from './useWhiteboardFrameSize'
 import { whiteboardCanvasDimensions } from './whiteboardRasterState'
-import { blobToDataUrl, removeBackgroundBlob } from '../../../../lib/removeBackground'
+import { removeBackgroundBlob } from '../../../../lib/removeBackground'
 import { removeBackgroundFailureMessage, removeBackgroundProgressMessage } from '../localImageOpPhase'
 import {
   ASSET_DRAG_MIME,
@@ -38,7 +40,6 @@ import {
   clampCanvasPosition,
   commitStrokeToState,
   deleteTargetFromState,
-  fileToDataUrl,
   getAssetPanelItems,
   getInitialWhiteboardState,
   groupTargetsIntoLayer,
@@ -255,19 +256,14 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
         await withProjectAction(async (project) => {
           setUploading(true)
           try {
-            const localUrl = await persistNodeImageFile(file, ownerNodeId, project)
-            project.assertCurrent()
-            const url = localUrl || (await fileToDataUrl(file, t('generationCommon.whiteboard.imageReadFailed')))
-            project.assertCurrent()
-            const assetId = await addImageToCanvas(url, file.name || t('generationCommon.whiteboard.importedImage'), project)
+            const localUrl = await persistRequiredNodeImageFile(file, ownerNodeId, project)
+            const assetId = await addImageToCanvas(localUrl, file.name || t('generationCommon.whiteboard.importedImage'), project)
             // A picture the creator imports is picked up for placing; the source image seeded on open is not (the brush stays active).
             setActiveCanvasObject({ kind: 'asset', id: assetId })
             setActiveTool('select')
           } catch (error) {
             if (project.signal.aborted || isProjectImportCancellation(error)) return
-            reportFeedback(
-              error instanceof Error && error.message ? error.message : t('generationCommon.whiteboard.importFailed'),
-            )
+            reportFeedback(userFailureText('generationCommon.whiteboard.importFailed', error, null))
           } finally {
             if (!project.signal.aborted) setUploading(false)
           }
@@ -454,21 +450,20 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
             })
             project.assertCurrent()
             const file = new File([blob], `rmbg-${asset.id}-${createdAt}.png`, { type: 'image/png' })
-            const localUrl = await persistNodeImageFile(file, ownerNodeId, project)
-            project.assertCurrent()
-            const finalUrl = localUrl ?? (await blobToDataUrl(blob))
-            project.assertCurrent()
+            const localUrl = await persistRequiredNodeImageFile(file, ownerNodeId, project)
             setState((current) => ({
               ...current,
               canvasAssets: current.canvasAssets.map((item) =>
-                item.id === asset.id ? { ...item, url: finalUrl } : item,
+                item.id === asset.id ? { ...item, url: localUrl } : item,
               ),
             }))
             setActiveCanvasObject({ kind: 'asset', id: asset.id })
             setActiveTool('select')
           } catch (error) {
             if (project.signal.aborted || isProjectImportCancellation(error)) return
-            reportFeedback(removeBackgroundFailureMessage(error))
+            reportFeedback(error instanceof AssetImportError
+              ? userFailureText('generationCommon.whiteboard.importFailed', error, null)
+              : removeBackgroundFailureMessage(error))
           } finally {
             if (!project.signal.aborted) {
               setRemoveBgBusy(false)

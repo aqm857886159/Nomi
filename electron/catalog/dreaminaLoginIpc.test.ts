@@ -10,13 +10,103 @@ vi.mock("./dreaminaCli", () => ({
   resolveDreaminaBin: () => resolveDreaminaBin(),
 }));
 
-import { dreaminaLoginStart } from "./dreaminaLoginIpc";
+import { dreaminaLoginPoll, dreaminaLoginStart, dreaminaLogout, dreaminaStatus, isDreaminaConnected, onDreaminaConnectionChange } from "./dreaminaLoginIpc";
+import { assertModelConnection, createCatalogAvailability } from "./catalogModelAvailability";
+import { applyBuiltinSeeds } from "./seedBuiltins";
+import { derivePublishedExecution, rowServesMode } from "../shared/modelPublication";
 
 describe("dreaminaLoginIpc", () => {
   beforeEach(() => {
     runDreaminaCli.mockReset();
     isDreaminaInstalled.mockReturnValue(true);
     resolveDreaminaBin.mockReturnValue("/tmp/dreamina");
+  });
+
+  it("刚接入还没确认过账号，失败或不完整的检查不能要求重登", async () => {
+    runDreaminaCli.mockResolvedValueOnce({ code: 0, stdout: "OAuth 登录成功", stderr: "" });
+    await dreaminaLoginPoll("test-device");
+    runDreaminaCli.mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({ code: 0, stdout: "{}", stderr: "" });
+    for (let i = 0; i < 2; i++) {
+      expect(await dreaminaStatus()).toMatchObject({ installed: true, loggedIn: null });
+      expect(isDreaminaConnected()).toBeUndefined();
+    }
+  });
+
+  it("刚装好工具后查询超时，保留不可发的结论，详情进入重试而非安装", async () => {
+    isDreaminaInstalled.mockReturnValueOnce(false);
+    expect(await dreaminaStatus()).toMatchObject({ installed: false, loggedIn: false });
+    runDreaminaCli.mockRejectedValueOnce(new Error("timeout"));
+    expect(await dreaminaStatus()).toMatchObject({ installed: true, loggedIn: null });
+    expect(isDreaminaConnected()).toBe(false);
+  });
+
+  it("旧目录中开着的即梦，未登录时图片和视频都不能入选", async () => {
+    const { state } = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-06-24T00:00:00.000Z");
+    const legacy = { ...state, vendors: state.vendors.map(v => v.key === "dreamina" ? { ...v, enabled: true } : v) };
+    const visible = () => {
+      const catalog = createCatalogAvailability(legacy);
+      return legacy.models.filter(m => m.vendorKey === "dreamina" && rowServesMode({
+        ...derivePublishedExecution(m, { mappings: legacy.mappings }), availability: catalog.of(m),
+      }, m.kind === "video" ? "text_to_video" : "text_to_image")).map(m => m.modelKey);
+    };
+    runDreaminaCli.mockResolvedValue({ code: 1, stdout: "", stderr: "please login" });
+    expect((await dreaminaStatus()).loggedIn).toBe(false);
+    expect(visible()).toEqual([]);
+    runDreaminaCli.mockResolvedValue({ code: 0, stdout: JSON.stringify({ total_credit: 80, user_id: 7 }), stderr: "" });
+    expect((await dreaminaStatus()).loggedIn).toBe(true);
+    expect(visible()).toEqual(expect.arrayContaining(["dreamina-image", "dreamina-seedance-2.0"]));
+    const changed = vi.fn();
+    onDreaminaConnectionChange(changed);
+    runDreaminaCli.mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({ code: 0, stdout: "", stderr: "authsdk: refresh failed: protocol transport: do request" });
+    for (let i = 0; i < 2; i++) {
+      await dreaminaStatus();
+      expect(visible()).toContain("dreamina-image");
+      expect(() => assertModelConnection({ key: "dreamina", name: "Dreamina" })).not.toThrow();
+    }
+    expect(changed).not.toHaveBeenCalled();
+    // CLI v1.4.17 实测原文。不能只认英文的 please login。
+    runDreaminaCli.mockResolvedValueOnce({ code: 1, stdout: "未检测到有效登录态，请先执行 dreamina login", stderr: "" });
+    expect((await dreaminaStatus()).loggedIn).toBe(false);
+    expect(visible()).toEqual([]);
+    expect(() => assertModelConnection({ key: "dreamina", name: "Dreamina" })).toThrow();
+    expect(changed).toHaveBeenCalledTimes(1);
+    await dreaminaLogout();
+    expect(visible()).toEqual([]);
+  });
+
+  it("登录检查合并执行，退出后才到的成功回执不能恢复旧渠道", async () => {
+    const changed = vi.fn();
+    onDreaminaConnectionChange(changed);
+    const result = { code: 0, stdout: JSON.stringify({ total_credit: 80, user_id: 7 }), stderr: "" };
+    runDreaminaCli.mockResolvedValue(result);
+    await dreaminaStatus();
+    expect(changed).toHaveBeenCalledTimes(1);
+    let finish!: () => void;
+    runDreaminaCli.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(result); }));
+    const stale = dreaminaStatus();
+    expect(dreaminaStatus()).toBe(stale);
+    expect(runDreaminaCli).toHaveBeenCalledTimes(2);
+    await dreaminaLogout();
+    finish();
+    expect((await stale).loggedIn).toBe(false);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(() => assertModelConnection({ key: "dreamina", name: "Dreamina" })).toThrow(expect.objectContaining({ refusalCode: "model-config" }));
+    expect(() => assertModelConnection({ key: "other", name: "Dreamina" })).not.toThrow();
+  });
+
+  it("正常会员名不等于未获权限，明确拒绝与未安装都不让发", async () => {
+    const stdout = JSON.stringify({ user_id: 7, total_credit: 0, vip_level: "maestro vip" });
+    runDreaminaCli.mockResolvedValue({ code: 0, stdout, stderr: "" });
+    expect(await dreaminaStatus()).toMatchObject({ loggedIn: true, notMaestroVip: false });
+    expect(isDreaminaConnected()).toBe(true);
+    runDreaminaCli.mockResolvedValue({ code: 1, stdout, stderr: "current account is not maestro vip" });
+    expect(await dreaminaStatus()).toMatchObject({ loggedIn: true, notMaestroVip: true });
+    expect(isDreaminaConnected()).toBe(false);
+    isDreaminaInstalled.mockReturnValue(false);
+    expect(await dreaminaStatus()).toMatchObject({ installed: false, loggedIn: false });
+    expect(runDreaminaCli).toHaveBeenCalledTimes(2);
   });
 
   it("loginStart 返回设备码登录材料", async () => {

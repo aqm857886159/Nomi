@@ -5,14 +5,16 @@ const fixture = vi.hoisted(() => ({
   controller: new AbortController(),
   update: vi.fn(), add: vi.fn(), select: vi.fn(), connect: vi.fn(),
   persist: vi.fn(), removeBackground: vi.fn(), nodes: [] as GenerationCanvasNode[],
-  grid: null as 1 | 2 | null,
+  grid: null as { rows: number; cols: number } | null,
+  setEditState: vi.fn(),
 }))
 vi.mock('react', () => ({ default: {
   useCallback: (callback: unknown) => callback,
-  useState: (value: unknown) => [value === null ? fixture.grid : value, vi.fn()],
+  useRef: (value: unknown) => ({ current: value }),
+  useState: (value: unknown) => [value === null ? fixture.grid : value, value === null ? fixture.setEditState : vi.fn()],
 } }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('../../../i18n', () => ({ default: { t: (key: string) => key } }))
+vi.mock('../../../i18n', () => ({ default: { t: (key: string) => key, exists: () => true, language: 'zh-CN' } }))
 vi.mock('../../project/projectCanvasReadSurface', () => ({
   // The single issuance point hands the originating project to the action.
   withProjectAction: (run: (project: unknown) => unknown) => run((() => {
@@ -47,6 +49,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   fixture.controller = new AbortController()
   fixture.grid = null
+  fixture.update.mockReset()
   fixture.nodes = [node, { ...node, id: 'second' }]
   fixture.add.mockReturnValue({ ...node, id: 'created' })
   fixture.persist.mockResolvedValue({ media: { url: 'nomi-local://stored' }, localOnly: false })
@@ -114,7 +117,10 @@ it('preserves a same-project image transform and passes the original identity to
 })
 
 it.each([1, 2] as const)('does not apply crop grid %s or restore old progress after storage crosses project replacement', async grid => {
-  fixture.grid = grid
+  fixture.grid = { rows: 1, cols: grid }
+  fixture.update.mockImplementation((id, patch) => {
+    fixture.nodes = fixture.nodes.map(node => node.id === id ? { ...node, ...patch } : node)
+  })
   vi.stubGlobal('createImageBitmap', async () => ({ width: 100, height: 100, close: vi.fn() }))
   fixture.persist.mockImplementation(async () => { replaceProject(); return { media: { url: 'nomi-local://stored' }, localOnly: false } })
   const feedback = vi.fn()
@@ -126,13 +132,23 @@ it.each([1, 2] as const)('does not apply crop grid %s or restore old progress af
   expect(feedback).not.toHaveBeenCalled()
 })
 
-it('marks the existing panorama screenshot node failed when ordinary storage fails', async () => {
-  fixture.persist.mockRejectedValue(new Error('cannot encode or persist image'))
+it('closes the editor and keeps the first tile if storage rejects the second tile', async () => {
+  fixture.grid = { rows: 1, cols: 2 }
+  fixture.update.mockImplementation((id, patch) => {
+    fixture.nodes = fixture.nodes.map(node => node.id === id ? { ...node, ...patch } : node)
+  })
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 100, height: 100, close: vi.fn() }))
+  fixture.persist.mockResolvedValueOnce({ media: { url: 'nomi-local://stored' }, localOnly: false })
+    .mockRejectedValueOnce(new Error('storage fixture'))
   const feedback = vi.fn()
-  await useNodePanoramaHandlers(node, { width: 300, height: 200 }, feedback).handlePanoramaScreenshot({
-    blob: new Blob(['png']), dimensions: { width: 100, height: 100 },
-  }, originProject())
-  expect(fixture.update).toHaveBeenCalledWith('created', { status: 'error', error: 'generationCommon.panorama.captureFailed' })
+  await useNodeImageEditing(node, { width: 300, height: 200 }, feedback).handleEditConfirm({
+    rect: { x: 0, y: 0, w: 1, h: 1 }, cols: [0.5], rows: [],
+  })
+  expect(fixture.persist).toHaveBeenCalledTimes(2)
+  expect(fixture.add).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    initialResult: expect.objectContaining({ url: 'nomi-local://stored' }),
+  }))
+  expect(fixture.setEditState).toHaveBeenCalledWith(null)
   expect(feedback).toHaveBeenCalledOnce()
 })
 

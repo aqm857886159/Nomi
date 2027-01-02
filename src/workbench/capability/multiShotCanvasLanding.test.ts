@@ -14,7 +14,7 @@ import * as projectPersistence from '../project/workbenchProjectSession'
 import * as canvasTools from '../generationCanvas/agent/applyCanvasToolCall'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../workbenchStore'
-import { deriveNodeRowExec, deriveStoryboardBatch } from '../creation/storyboard/exec/storyboardRowStatus'
+import { deriveNodeRowExec, deriveStoryboardBatch, isShotRowCompleted } from '../creation/storyboard/exec/storyboardRowStatus'
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
 
 // P4 S5 — attach-shot-result 的运行时断言（result.url 必须 nomi-local://）+ 节点已删静默跳过。
@@ -656,7 +656,7 @@ describe('materializeShots · cross-kind stamp isolation (#160)', () => {
       expect(exec.status).toBe('ready')
       const batch = deriveStoryboardBatch([{ shot: { id: 'shot-1' } as never, exec }])
       expect(batch.runnable).toHaveLength(1)
-      expect(batch.doneCount).toBe(0)
+      expect(isShotRowCompleted(exec)).toBe(false)
 
       // Backward compatibility: re-landing as image still reuses the legacy raw-stamped image node.
       const replayImage = await materializeShots({
