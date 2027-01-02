@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { applyRelayFirstFrame } from './relayFrameResolver'
-import type { ResolvedGenerationReferences } from './generationReferenceResolver'
+import { resolveGenerationReferences, type ResolvedGenerationReferences } from './generationReferenceResolver'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { storedReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { createGenerationNode } from '../model/graphOps'
@@ -136,4 +137,25 @@ it('问价时的占位只活在问价那一步：先问过价再发，发出去�
   expect(sent).toContain('nomi-local://asset/p/prev-last.png')
   expect(sent).toContain('nomi-local://asset/p/tail.png')
   expect(sent).not.toContain('nomi-local://asset/awaiting/')
+})
+
+it('resolves the source video by asset ID and retains the frame asset ID returned by extraction', async () => {
+  const original = 'nomi-local://asset/p/original.mp4'
+  const alias = 'https://fixture.invalid/relay-source.mp4'
+  const frame = 'nomi-local://asset/p/frame.png'
+  const extractFrame = vi.fn().mockResolvedValue({ url: frame, assetId: 'stored-frame' })
+  mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
+  const makeSource = (id: string, url: string) => ({
+    ...createGenerationNode({ id, kind: 'video', prompt: 'Clip' }),
+    result: { id, url, type: 'video' as const, assetId: 'source-video', createdAt: 1 },
+  })
+  const target = createGenerationNode({ id: 'next', kind: 'video', prompt: 'Continue' })
+  const graph = {
+    nodes: [target, makeSource('copy', alias), makeSource('original', original)],
+    edges: [{ id: 'relay', source: 'copy', target: 'next', mode: 'first_frame' as const, order: 0 }],
+  }
+  const references = resolveGenerationReferences(target, graph)
+  await applyRelayFirstFrame(references, 'p')
+  expect(extractFrame).toHaveBeenCalledExactlyOnceWith({ videoUrl: original, which: 'last', projectId: 'p' })
+  expect(references).toMatchObject({ firstFrameUrl: frame, firstFrameAssetId: storedReferenceAssetId('stored-frame') })
 })

@@ -18,6 +18,7 @@ import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { RunTaskFn } from "../capabilityCore/core";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
+import { mergedReferencesForQuote } from "../tasks/paidReferenceOriginals";
 import { endedBeforeAcceptance, submissionActions, type SubmissionActionProjection } from "../shared/productionSubmissionActions";
 import { PRODUCTION_RUN_SCHEMA_VERSION, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
@@ -267,7 +268,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
       const runId = jobId === "attempt-1" ? intentId : `${intentId}-${jobId}`;
       const prior = jobId === "attempt-1" ? repository.read(projectId, runId) : null;
       if (prior?.jobs.length) throw new Error("Submission attempt already exists");
-      const frozen = structuredClone(request);
+      const frozen = structuredClone({ ...request, params: mergedReferencesForQuote(request.params) });
       const fingerprint = digest(frozen);
       // Ad hoc media and page URLs are needed only in memory until the card closes.
       // 拆片重发若被当场拒绝，前一轮断线仍可能已扣。只延续这一位，不保存提示词、帧或音轨地址。
