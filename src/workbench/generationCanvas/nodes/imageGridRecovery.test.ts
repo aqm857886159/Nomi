@@ -21,7 +21,7 @@ vi.mock('../../project/projectCanvasReadSurface', async original => ({
   }),
 }))
 
-async function verifySplit(outcome: 'focus' | 'resume' | 'replace') {
+async function verifySplit(outcome: 'focus' | 'resume' | 'replace' | 'undo') {
   const projectId = 'cut-recovery'
   const read = useGenerationCanvasStore.getState
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-cut-recovery-'))
@@ -47,12 +47,13 @@ async function verifySplit(outcome: 'focus' | 'resume' | 'replace') {
   let finishSecond!: () => void
   const secondStarted = new Promise<void>(resolve => { reachedSecond = resolve })
   const secondGate = new Promise<void>(resolve => { finishSecond = resolve })
-  const pauseOn = outcome === 'focus' ? 3 : outcome === 'resume' ? 5 : 2
+  const failsFifth = outcome === 'resume' || outcome === 'undo'
+  const pauseOn = outcome === 'focus' ? 3 : failsFifth ? 5 : 2
   const importNativeFile = vi.fn(async (file: File) => {
     if (importNativeFile.mock.calls.length === pauseOn) {
       reachedSecond()
       await secondGate
-      if (outcome === 'resume') {
+      if (failsFifth) {
         return { ok: false, failure: { code: 'capability_execution_failed', reason: 'no-disk-space' } }
       }
     }
@@ -123,6 +124,23 @@ async function verifySplit(outcome: 'focus' | 'resume' | 'replace') {
 
     const source = () => read().nodes.find(node => node.id === 'source')!
     const neighbor = () => read().nodes.find(node => node.id === 'neighbor')!
+    if (outcome === 'undo') {
+      const stalled = failure as NodeInlineFailure | null
+      // 两步撤销：先撤掉挪卡，再撤掉已经切好的 4 张。
+      await act(async () => read().undo())
+      await act(async () => read().undo())
+      expect(tiles()).toEqual([])
+      expect(stalled?.currentMessage?.()).toContain(i18n.t('generationCommon.imageToolbar.splitIncomplete', { done: 0, remaining: 9 }))
+      // 点一次就切满，不白点、不跳过撤掉的 4 格。
+      await act(async () => stalled?.onRetry?.())
+      const cellsOf = () => tiles().map(node => `${node.meta?.gridRow}:${node.meta?.gridColumn}`)
+      expect(tiles()).toHaveLength(9)
+      expect(new Set(cellsOf()).size).toBe(9)
+      await act(async () => { read().redo(); read().redo() })
+      expect(tiles()).toHaveLength(9)
+      expect(new Set(cellsOf()).size).toBe(9)
+      return
+    }
     if (outcome === 'resume') {
       expect(tiles().map(node => node.id)).toEqual(landed)
       expect(source().status).toBe('success')
@@ -197,4 +215,8 @@ it('does not lose a confirmed split on deselection', async () => {
 it('resumes only missing tiles after a failed write and drops late tiles after replacement', async () => {
   await verifySplit('resume')
   await verifySplit('replace')
+})
+
+it('cuts all nine in one click after the partial batch was undone, and redo adds no copies', async () => {
+  await verifySplit('undo')
 })

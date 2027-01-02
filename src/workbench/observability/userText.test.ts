@@ -58,6 +58,18 @@ describe.each(['zh-CN', 'en'] as const)('操作失败的短提示（%s）', (loc
     for (const quantity of ['2.0MB', '90.0MB', '12.0MB']) expect(withSizes).toContain(quantity)
   })
 
+  it('图没存下来时只说没存下来的原因，不说图读不进画布', async () => {
+    await i18n.changeLanguage(locale)
+    const claim = i18n.t('generationCommon.imageToolbar.editFailed')
+    for (const reason of ['project-not-writable', 'media-write-failed', 'no-disk-space'] as const) {
+      const text = userFailureText('generationCommon.imageToolbar.editFailed',
+        new AssetImportError({ code: 'capability_execution_failed', reason }), null)
+      expect(text).not.toContain(claim)
+      expect(text.length).toBeGreaterThan(0)
+    }
+    expect(userFailureText('generationCommon.imageToolbar.editFailed', new Error('Unable to load image.'), null)).toContain(claim)
+  })
+
   it('机器码选择词典，原报错、上游详情和不可信插值没有进入提示的通道', async () => {
     await i18n.changeLanguage(locale)
     const marked = tagNomiError('connector-invalid', privateLine)
