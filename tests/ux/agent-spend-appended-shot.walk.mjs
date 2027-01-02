@@ -16,7 +16,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { operationIdOf, lastUserText, toolResultText } from './full-walk/brain.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import {
-  CARD_PRIMARY, SPEND_CARD, armCanvasBridges, fixtureImageConfirmLabel, pointerAway, pressPrimary, readRun,
+  CARD_PRIMARY, SPEND_CARD, armCanvasBridges, canvasRunsOf, fixtureImageConfirmLabel, pointerAway, pressPrimary, readRun,
 } from './_spendCardWalk.mjs'
 import {
   CANVAS_PANEL, createRuntimeWalk, expandResidentPanel, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
@@ -91,6 +91,8 @@ async function draftFourThenAddOne(win) {
   return operationId
 }
 
+if (draftOnly && !process.env.NOMI_APPEND_PROFILE) throw new Error('NOMI_APPEND_PHASE=draft 要一起给 NOMI_APPEND_PROFILE，不然资料留不下来')
+
 let failure
 try {
   const { win } = await walk.start({ first: !previous })
@@ -138,6 +140,10 @@ try {
     await pressPrimary(card, '卡上的主按钮')
     await expect.poll(() => walk.fixture.images.length, { message: '5 张都发给供应商了', timeout: stationTimeout({ operations: 10 }) }).toBe(5)
     await ready.finished()
+    await expect.poll(async () => (await canvasRunsOf(win, projectId, operationId)).flatMap((run) => run.artifacts).length,
+      { message: '5 张都拿回来落成了结果', timeout: stationTimeout({ operations: 10 }) }).toBe(5)
+    await expect(win.getByText(locale === 'en' ? 'All 5 shots are done' : '5 镜拍完了'), '助手报 5 镜都拍完了')
+      .toBeVisible({ timeout: stationTimeout({ operations: 6 }) })
     await walk.snap(`appended-generated-${locale}`)
   }
 } catch (error) {
