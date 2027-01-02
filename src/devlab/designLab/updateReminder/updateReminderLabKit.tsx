@@ -21,7 +21,7 @@ import notes0230 from '../../../../docs/release-notes/v0.23.0.md?raw'
 import notes0231 from '../../../../docs/release-notes/v0.23.1.md?raw'
 import notes0250 from '../../../../docs/release-notes/v0.25.0.md?raw'
 import { digestReleaseNotesHtml } from '../../../../electron/shared/releaseNotesDigest'
-import { UPDATER_INITIAL_STATE, buildReleaseNotesUrl, compareVersions, showcaseForRelease, type UpdaterErrorReason, type UpdaterErrorStage, type VersionNotes } from '../../../../electron/shared/updateReminder'
+import { UPDATER_INITIAL_STATE, buildReleaseNotesUrl, compareVersions, showcaseForRelease, type UpdaterErrorReason, type UpdaterErrorStage, type UpdaterFailureSurface, type VersionNotes } from '../../../../electron/shared/updateReminder'
 import { UpdatePillView, type UpdatePillPhase } from '../../../ui/app-shell/UpdatePill'
 import { UpdateDialogCard, type UpdateDialogView } from '../../../ui/app-shell/UpdateDialog'
 import { HotfixBannerView } from '../../../ui/app-shell/HotfixBanner'
@@ -172,7 +172,7 @@ export type NoticeScenario = Readonly<{
   updatedCard?: { from?: string; to: '0.23.1'; chain: readonly ('0.23.0' | '0.23.1')[] }
 }>
 
-export type BadgeSpec = Readonly<{ phase: UpdatePillPhase; version: string; percent?: number; compact?: boolean; failedStage?: Exclude<UpdaterErrorStage, 'check'> }>
+export type BadgeSpec = Readonly<{ phase: UpdatePillPhase; version: string; percent?: number; compact?: boolean; failedStage?: Exclude<UpdaterFailureSurface, 'check'> }>
 
 const noop = (): void => undefined
 

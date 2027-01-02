@@ -265,17 +265,19 @@ const alive = (pid) => { try { process.kill(pid, 0); return true } catch { retur
 describe('后台抓取是真进程', { skip: process.platform === 'win32' }, () => {
   test('钩子不等抓取就交卷；杀掉钩子整个进程组后抓取照样跑完落盘', async () => {
     const cache = tmp('nomi-radar-cache-')
-    const root = fakeRepo("await new Promise((r) => setTimeout(r, 4000)); log(key); console.log('抓到了 ' + key)")
+    // 抓取卡在这个门上，钩子交卷以后才开门：看的是它等没等抓取，不看钟。上限 60 秒只为不留孤儿进程。
+    const gate = path.join(cache, 'gate'), done = path.join(cache, 'fetch-done')
+    const root = fakeRepo(`for (let i = 0; i < 1200 && !fs.existsSync(${JSON.stringify(gate)}); i++) await new Promise((r) => setTimeout(r, 50)); log(key); console.log('抓到了 ' + key); fs.writeFileSync(${JSON.stringify(done)}, '1')`)
     try {
-      const started = Date.now()
       const hook = runScript(root, cache, [], { detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
       let out = ''
       hook.stdout.on('data', (chunk) => { out += chunk })
       await closed(hook)
-      assert.ok(Date.now() - started < 3500, `钩子等了抓取：${Date.now() - started}ms`)
+      assert.ok(!fs.existsSync(done), '钩子等了抓取')
       assert.match(out, /后台正在抓/)
       assert.match(out, /还没抓到过/)
       try { process.kill(-hook.pid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
+      fs.writeFileSync(gate, '')
       const file = radarStateFile({ NOMI_INTAKE_CACHE: cache })
       assert.ok(await until(() => SCRIPT_RADARS.every((radar) => readState(file).radars?.[radar.key]?.success) && !fs.existsSync(`${file}.lock`)), '会话没了，抓取也跟着没了')
       assert.match(readState(file).radars.nightly.attempt.detail, /api\.github\.com/, '夜跑和别的雷达走同一个后台抓取')
@@ -398,13 +400,13 @@ describe('hook 不许动工作树', () => {
     )
   })
 
-  test('32K 个无雷达后缀的路径起点在 5ms 内处理完', () => {
+  test('32K 个无雷达后缀的路径起点不做标记扫描；带后缀的整段只扫一遍', (t) => {
+    const scans = t.mock.method(String.prototype, 'matchAll')
     const text = " /x'".repeat(32 * 1024)
-    const start = performance.now()
-    const summary = cacheSummary(text, '/different/cache')
-    const elapsed = performance.now() - start
-    assert.equal(summary, text)
-    assert.ok(elapsed < 5, `cacheSummary took ${elapsed}ms`)
+    assert.equal(cacheSummary(text, '/different/cache'), text)
+    assert.equal(scans.mock.callCount(), 0)
+    cacheSummary(`${text} /v/model-radar/latest.json`, '/different/cache')
+    assert.equal(scans.mock.callCount(), 1)
   })
 
   test('缓存摘要、失败详情和旧版会话结果只显示相对缓存位置', async () => {

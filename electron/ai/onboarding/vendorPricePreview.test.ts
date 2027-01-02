@@ -525,11 +525,30 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const r = quoteFinalRequest(request, seeded());
     expect(r).toMatchObject({ kind: "lower-bound", origin: "snapshot", unit: "usd" });
   });
-  it("Seedance 2.5 reference video only estimates the output", () => {
+  it("Seedance 2.5 reference video uses the -input tier on (input + output) seconds and never under-quotes unmeasured clips", () => {
     const catalog = seeded();
-    const mapping = catalog.mappings.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5" && m.taskKind === "text_to_video" && m.create)!;
-    mapping.create!.body = { ...(mapping.create!.body as object), reference_video_urls: ["clip.mp4"] };
-    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
+    const withVideo = (clipSec?: number): VendorPriceRequest => ({
+      vendorKey: "apimart",
+      request: {
+        kind: "image_to_video",
+        prompt: "",
+        extras: {
+          modelKey: "doubao-seedance-2.5",
+          archetype: { id: "seedance-2.5-apimart", modeId: "omni" },
+          archetypeInput: { resolution: "720p", duration: 5, generate_audio: true, video_urls: ["https://fixture.invalid/clip.mp4"] },
+          ...(clipSec !== undefined ? { referenceVideoSeconds: { "https://fixture.invalid/clip.mp4": clipSec } } : {}),
+        },
+      },
+    });
+    // 5s output + 15s reference video: (15 + 5) * $0.1296 = $2.592 (25.92 credits), not $1.08 (10.8 credits).
+    const measured15 = quoteFinalRequest(withVideo(15), catalog);
+    expect(measured15).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd" });
+    if (measured15?.kind === "estimate") {
+      expect(measured15.usd).toBeCloseTo(2.592, 6);
+      expect(measured15.credits).toBeCloseTo(25.92, 4);
+    }
+    // Unmeasured reference video uses archetype's max reference video seconds (30s) as an upper bound: (30 + 5) * $0.1296 = $4.536.
+    expect(quoteFinalRequest(withVideo(undefined), catalog)).toMatchObject({ kind: "upper-bound", bound: { by: "auto-duration", seconds: 35 }, usd: expect.closeTo(4.536, 6) });
   });
   // D-1220-duration-auto：时长「自动」（-1）按这个型号的最长时长（控件 max 30 秒）给上限「≤」，不再「估不出」。
   // 判据：金额 = 同一请求选 30 秒的约价；口径 upper-bound、依据是自动时长 30 秒。什么都不做（旧的 auto-param）→ 红。

@@ -56,7 +56,7 @@ type ApimartTextModel = {
 };
 
 
-const PRICING_CHECKED_AT = "2027-01-01";
+const PRICING_CHECKED_AT = "2027-01-02";
 const CHAT_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/general/chat-completions";
 /** 走 Responses 的那几行发请求依据的协议页（同一个中转的 `POST /v1/responses`，Bearer，支持 function calling）。 */
 const RESPONSES_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/openai/responses";
@@ -207,7 +207,7 @@ const textModels: ApimartTextModel[] = [
     // （3.5 下架，用户拍板；3.8 同样能读图、收 PDF，价格一半）。
     // 注：2026-11-08 的 sawImage 实测跑在 /v1/chat/completions；原生 /v1beta 的读图/PDF 对齐尚未真跑验证（2026-12-23 上游升级窗口 429）。
     modelKey: "gemini-3.8-flash", labelZh: "Gemini 3.8 Flash", meta: { supportsImageInput: true, autoImageReader: true },
-    tokenPricing: { inputPerMTokUsd: 0.6, outputPerMTokUsd: 3, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-3.8-flash") },
+    tokenPricing: { inputPerMTokUsd: 1.2, outputPerMTokUsd: 6, cacheReadPerMTokUsd: 0.12, source: pricingSource("gemini-3.8-flash") },
     evidence: {
       ...asked("gemini-3.8-flash", undefined, "sawImage"),
       protocolDoc: GEMINI_NATIVE_PROTOCOL_DOC,

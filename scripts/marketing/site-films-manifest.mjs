@@ -40,6 +40,20 @@ export function isRegisteredSiteFilmPath(publicPath, root = DEFAULT_ROOT) {
   return Boolean(match && siteFilmIds(root).has(match[1]))
 }
 
+export function formatIsoDuration(seconds) {
+  const total = Math.round(seconds)
+  const minutes = Math.floor(total / 60)
+  const rem = total % 60
+  return minutes ? `PT${minutes}M${rem ? `${rem}S` : ''}` : `PT${rem}S`
+}
+
+export function siteFilmDurationIso(publicPath, root = DEFAULT_ROOT) {
+  const match = SITE_FILM_PATH_RE.exec(String(publicPath ?? ''))
+  const entry = match ? siteFilmById(root).get(match[1]) : null
+  if (!entry) throw new Error(`Unregistered site film path: ${publicPath}`)
+  return formatIsoDuration(entry.durationSec)
+}
+
 export function validateSiteDownloadEntry(item, at) {
   const errors = []
   const bad = (msg) => errors.push(`${at}: ${msg}`)

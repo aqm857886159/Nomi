@@ -21,7 +21,13 @@ export type DesktopAssetsSurface = {
     kind?: string
   }) => Promise<{ items: DesktopAssetDto[]; cursor: string | null }>
   /** 素材文件夹（素材面收敛 2026-07-22 转正）：per-project 落盘 .nomi/folders.json,归属键=renderUrl。 */
-  foldersGet?: (payload: { projectId: string }) => Promise<{ ok: boolean; state: DesktopAssetFoldersState; error?: string }>
+  foldersGet?: (payload: { projectId: string }) => Promise<{
+    ok: boolean
+    state: DesktopAssetFoldersState
+    error?: string
+    reason?: 'corrupt' | 'unreadable'
+    filePath?: string
+  }>
   foldersSave?: (payload: { projectId: string; state: DesktopAssetFoldersState }) => Promise<{ ok: boolean; state: DesktopAssetFoldersState; error?: string }>
   /** 写入层落盘广播（nomi:assets:updated）——素材库面板/素材盒徽章的统一回流信号。 */
   onUpdated?: (cb: (payload: { projectId: string }) => void) => () => void

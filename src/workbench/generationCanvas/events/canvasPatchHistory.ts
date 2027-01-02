@@ -58,6 +58,14 @@ export function registerUndoHistoryEvictionHandler(handler: (eviction: UndoHisto
   return () => evictionHandlers.delete(handler)
 }
 
+// 撤销记录的头（generation + position）真挪了才通知。画布 store 的通知发生在记账之前，订它问到的还是旧头。
+const headListeners = new Set<() => void>()
+export function subscribeUndoHead(listener: () => void): () => void {
+  headListeners.add(listener)
+  return () => { headListeners.delete(listener) }
+}
+function headMoved() { for (const listener of headListeners) listener() }
+
 function discard(steps: Step[]) {
   if (!steps.length) return
   for (const step of steps) {
@@ -88,6 +96,7 @@ export function pushUndoSnapshot(state?: CanvasProjection): object | undefined {
   const discarded = redo.splice(0)
   if (undo.length > 80) discarded.push(undo.shift()!)
   discard(discarded)
+  headMoved()
   return active
 }
 
@@ -159,6 +168,7 @@ export function observeCanvasHistoryGesture(events: readonly HistoryEvent[]): vo
     const landing = { nodeId: id, landed: landed as Record<string, unknown> }
     for (const step of affectedSteps.get(id) ?? []) step.landings.push(landing)
   }
+  if (events.length) headMoved()
 }
 
 /** 系统挪的东西（结果长高后让位）不算任何一步：同步进「上一步之后」的基准，下一次记账就看不到它。 */
@@ -267,6 +277,7 @@ export function clearHistory() {
   generation++; position = 0; active = previous = undefined
   undo.length = redo.length = 0
   boxReplayed = false; affectedSteps.clear(); promptRestores.clear(); changes.clear(); changesByObject.clear(); lastRestore = -1
+  headMoved()
 }
 
 /** Read-only view for byte accounting and access probes outside the input path. @internal 只给测试用 */

@@ -387,6 +387,39 @@ test('check-release-notes gates a changelog without a showcase and pins the tagg
   assert.equal(valid.status, 0, valid.stderr)
 })
 
+test('check-release-notes fails when a release >= 0.26.0 is missing its real project fixture', (t) => {
+  const { dir } = fixture(t)
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org',
+    '-c', 'commit.gpgSign=false', ...args], { cwd: dir, stdio: 'pipe' })
+  const commit = (file, body, title) => {
+    const dest = path.join(dir, file)
+    fs.mkdirSync(path.dirname(dest), { recursive: true })
+    fs.writeFileSync(dest, body)
+    git('add', file)
+    git('commit', '-m', title)
+  }
+  git('init', '-q')
+  commit('electron/catalog/builtinVendorSeeds.ts', 'const BUILTIN_VENDOR_SEEDS = []', 'base')
+  git('tag', 'v0.25.2')
+  commit('src/app.ts', 'export const ok = true\n', 'feat: release feature (#99)')
+  commit('package.json', JSON.stringify({ version: '0.26.0' }), 'chore: bump 0.26.0')
+  git('tag', 'v0.26.0')
+  fs.mkdirSync(path.join(dir, 'docs/release-notes'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## v0.26.0\n- 新功能（#99）\n## v0.25.2\n- 历史条目\n')
+  const run = () => spawnSync(process.execPath, ['--import', 'tsx', path.join(path.dirname(cli), 'check-release-notes.ts')],
+    { cwd: dir, encoding: 'utf8' })
+
+  const missing = run()
+  assert.equal(missing.status, 1)
+  assert.match(missing.stderr, /缺少 v0\.26\.0 的真实项目样本/)
+
+  const sampleFile = path.join(dir, 'tests/fixtures/old-user-data/projects/v0.26.0-release-project/project/.nomi/project.json')
+  fs.mkdirSync(path.dirname(sampleFile), { recursive: true })
+  fs.writeFileSync(sampleFile, '{"id":"p1","payload":{}}\n')
+  const present = run()
+  assert.equal(present.status, 0, present.stderr)
+})
+
 test('the release audit still finds a pull request that reached main before the last tag was cut', { skip: process.platform === 'win32' && '假 gh 是带解释器行的脚本' }, (t) => {
   const { dir } = fixture(t)
   const git = (day, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgSign=false', ...args],
