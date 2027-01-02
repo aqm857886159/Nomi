@@ -12,7 +12,7 @@ import { runGroupGenerate } from '../components/groupGenerate'
 import { startGenerationFromComposer } from '../nodes/composerRun'
 import { useBatchPlanPreviewStore } from '../components/batchPlanPreview'
 import { planCanvasGenerationScope } from './generationScopeFacts'
-import { deriveNodeRowExec, deriveStoryboardBatch } from '../../creation/storyboard/exec/storyboardRowStatus'
+import { deriveNodeRowExec, deriveStoryboardBatch, isShotRowCompleted } from '../../creation/storyboard/exec/storyboardRowStatus'
 import { handOverPrecheck } from '../../production/handOverPrecheck'
 
 const captured = vi.hoisted(() => ({ plans: [] as GenerationScopePlan[] }))
@@ -87,7 +87,7 @@ describe('五个入口对同一组事实给同一种结论', () => {
     const rows = useGenerationCanvasStore.getState().nodes.map((value) => ({ shot: { id: value.id } as never, exec: deriveNodeRowExec(value) }))
     const batch = deriveStoryboardBatch(rows)
     expect(batch.runnable.map((row) => (row.shot as { id: string }).id)).toEqual(['ready'])
-    expect(batch.doneCount).toBe(1)
+    expect(rows.filter((row) => isShotRowCompleted(row.exec))).toHaveLength(1)
   })
 
   it('④ 画布助手「交给画布」：生成中 / 可找回的不发，各带自己的原因码；能发的不因范围被拦', () => {

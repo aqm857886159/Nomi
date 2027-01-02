@@ -1,0 +1,82 @@
+rules:
+  - id: asset-write-without-space-check
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      往项目盘写素材（writeAsset / copyAssetFile / storeAssetBytes）之前必须先走
+      assertAdmitted(projectId, ...) / assertNativeImportAdmitted / readStorageCapacity
+      核对磁盘余量，不要跳过、传 null、或只给助手入口装检查。
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/assets/projectAssetStore.ts
+        - electron/assets/uploadContentStore.ts
+        - electron/runtime.ts
+        - electron/catalog/antigravityImageOperation.ts
+    pattern-either:
+      # 1. 只在部分条件（如 assistant）挂 captureAgentAdmission，其余路径不查空间（projectAssetRemoteImport.ts）
+      - patterns:
+          - pattern: 'captureAssetWriteContext(..., $COND ? captureAgentAdmission(...) : undefined)'
+          - pattern-not-inside: |
+              function $FN(...) {
+                ...
+                assertNativeImportAdmitted(...)
+                ...
+              }
+          - pattern-not-inside:
+              patterns:
+                - pattern: |
+                    function $FN(...) {
+                      ...
+                      assertAdmitted($PID, ...)
+                      ...
+                    }
+                - pattern-not: |
+                    function $FN(...) {
+                      ...
+                      assertAdmitted(null, ...)
+                      ...
+                    }
+          - pattern-not-inside: |
+              function $FN(...) {
+                ...
+                readStorageCapacity(...)
+                ...
+              }
+      # 2. 写/拷贝用户或远端素材到项目盘，函数里没做非空 projectId 的磁盘空间准入
+      - patterns:
+          - pattern-either:
+              - pattern: writeAsset(...)
+              - pattern: copyAssetFile(...)
+              - pattern: storeAssetBytes(...)
+          - pattern-not-inside: |
+              function storeAssetBytes(...) {
+                ...
+              }
+          - pattern-not-inside: |
+              function $FN(...) {
+                ...
+                assertNativeImportAdmitted(...)
+                ...
+              }
+          - pattern-not-inside: |
+              function $FN(...) {
+                ...
+                readStorageCapacity(...)
+                ...
+              }
+          - pattern-not-inside:
+              patterns:
+                - pattern: |
+                    function $FN(...) {
+                      ...
+                      assertAdmitted($PID, ...)
+                      ...
+                    }
+                - pattern-not: |
+                    function $FN(...) {
+                      ...
+                      assertAdmitted(null, ...)
+                      ...
+                    }

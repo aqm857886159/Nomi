@@ -1,7 +1,7 @@
 {
   "_note": "APIMart 公开价目接口原始返回（只留算价要用的字段；extras / membership 等去掉）。逐个 GET 下面的 url，不用 Key。契约测试从这里按 APIMART_TEXT_PRICING_RULE 重算，和 apimartTexts.ts 的 tokenPricing 逐项对；这里不手写任何算好的数。",
   "url": "https://api.apimart.ai/api/pricing/model?model=<id>",
-  "fetchedAt": "2027-01-01",
+  "fetchedAt": "2027-01-02",
   "priced": [
     "gpt-6-astra",
     "gpt-6.1-sol",
@@ -406,14 +406,14 @@
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 0.75,
-        "cached_input": 0.075,
-        "output": 3.75
+        "input": 1.5,
+        "cached_input": 0.15,
+        "output": 7.5
       },
       "effective_rates": {
-        "input": 0.6,
-        "cached_input": 0.06,
-        "output": 3
+        "input": 1.2,
+        "cached_input": 0.12,
+        "output": 6
       },
       "tier_count": 1,
       "limits": {
@@ -426,15 +426,15 @@
     "deepseek-v4-pro": {
       "billing_type": "tiered_token",
       "source": "v2",
-      "price_factor": 0.4,
-      "time_rate": 0.5,
+      "price_factor": 0.8,
+      "time_rate": 1,
       "time_pricing": {
         "calendar": "calendar_1",
         "timezone": "UTC",
         "base_window": "peak",
-        "current_window": "off_peak",
-        "current_rate": 0.5,
-        "next_switch_at": 1798761600,
+        "current_window": "peak",
+        "current_rate": 1,
+        "next_switch_at": 1798898400,
         "windows": [
           {
             "name": "peak",
@@ -466,9 +466,9 @@
         "output": 3.857143
       },
       "effective_rates": {
-        "input": 0.5142856,
-        "cached_input": 0.0514284,
-        "output": 1.5428572
+        "input": 1.0285712,
+        "cached_input": 0.1028568,
+        "output": 3.0857144
       },
       "tier_count": 1,
       "limits": {
@@ -481,15 +481,15 @@
     "deepseek-v4.1-flash": {
       "billing_type": "tiered_token",
       "source": "v2",
-      "price_factor": 0.4,
-      "time_rate": 0.5,
+      "price_factor": 0.8,
+      "time_rate": 1,
       "time_pricing": {
         "calendar": "calendar_1",
         "timezone": "UTC",
         "base_window": "peak",
-        "current_window": "off_peak",
-        "current_rate": 0.5,
-        "next_switch_at": 1798761600,
+        "current_window": "peak",
+        "current_rate": 1,
+        "next_switch_at": 1798898400,
         "windows": [
           {
             "name": "peak",
@@ -521,9 +521,9 @@
         "output": 1.142857
       },
       "effective_rates": {
-        "input": 0.1142856,
-        "cached_input": 0.002264,
-        "output": 0.4571428
+        "input": 0.2285712,
+        "cached_input": 0.004528,
+        "output": 0.9142856
       },
       "tier_count": 1,
       "limits": {

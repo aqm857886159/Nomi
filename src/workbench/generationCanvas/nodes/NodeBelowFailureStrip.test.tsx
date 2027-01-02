@@ -10,7 +10,8 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
 import { NodeStageSurface } from './NodeStageSurface'
-import { NodeBelowFailureStrip } from './sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip } from './NodeBelowFailureStrip'
+import { userFailureText } from '../../observability/userText'
 import { copyFailureDetails } from './copyFailureDetails'
 
 vi.mock('./copyFailureDetails', () => ({ copyFailureDetails: vi.fn(async () => false) }))
@@ -18,6 +19,11 @@ vi.mock('./copyFailureDetails', () => ({ copyFailureDetails: vi.fn(async () => f
 const openModelAccessMock = vi.hoisted(() => vi.fn())
 const removeBackgroundBlobMock = vi.hoisted(() => vi.fn())
 const persistNodeImageBlobMock = vi.hoisted(() => vi.fn())
+const confirmAndRunNodeMock = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('../runner/generationRunController', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runner/generationRunController')>()),
+  confirmAndRunNode: confirmAndRunNodeMock,
+}))
 vi.mock('../../observability/failureActionPorts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../observability/failureActionPorts')>()),
   openModelAccess: openModelAccessMock,
@@ -569,5 +575,64 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     expect(liveNode.progress?.runId).toBe('gen-v1')
     expect(liveNode.progress?.report?.percent).toBe(42)
     expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+  })
+
+  it('keeps good image uncovered when re-generation enters recoverable state, rendering recoverable actions below the card', async () => {
+    const recoverableWithGoodImage = goodImageNode({
+      status: 'recoverable',
+      error: 'Polling timed out',
+      runs: [{ id: 'run-2', taskId: 'provider-task-42', status: 'recoverable', startedAt: 2, updatedAt: 3 }],
+    })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [recoverableWithGoodImage], edges: [], groups: [], selectedNodeIds: [] })
+
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <BaseGenerationNode node={recoverableWithGoodImage} selected={false} />
+        </MantineProvider>,
+      )
+    })
+
+    // Preview must NOT be covered by an absolute inset-0 recoverable overlay.
+    expect(container.querySelector('.generation-canvas-v2-node__preview [role="status"]')).toBeNull()
+    const belowStrip = container.querySelector<HTMLElement>('[data-node-below-failure-strip="true"]')
+    expect(belowStrip).not.toBeNull()
+    expect(belowStrip!.textContent).toContain(i18n.t('generationCommon.production.runAction.retry-retrieval'))
+    expect(belowStrip!.textContent).toContain(i18n.t('generationCommon.observability.action.releaseRegenerate.main'))
+    // The overlay itself inside below-strip must NOT use absolute inset-0.
+    const recoverableCard = belowStrip!.querySelector<HTMLElement>('[role="status"]')
+    expect(recoverableCard?.className).not.toContain('inset-0')
+  })
+
+  it('shows runFailed feedback when clicking release-regenerate on a preserved-result recoverable card fails', async () => {
+    const boom = new Error('gateway 503')
+    confirmAndRunNodeMock.mockRejectedValueOnce(boom)
+    const recoverableWithGoodImage = goodImageNode({
+      status: 'recoverable',
+      error: 'Polling timed out',
+      runs: [{ id: 'run-2', taskId: 'provider-task-42', status: 'recoverable', startedAt: 2, updatedAt: 3 }],
+    })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [recoverableWithGoodImage], edges: [], groups: [], selectedNodeIds: [] })
+
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <BaseGenerationNode node={recoverableWithGoodImage} selected={false} />
+        </MantineProvider>,
+      )
+    })
+
+    const resendLabel = i18n.t('generationCommon.observability.action.releaseRegenerate.main')
+    const resendBtn = [...container.querySelectorAll<HTMLButtonElement>('[data-node-below-failure-strip="true"] button')]
+      .find((btn) => btn.textContent?.includes(resendLabel))
+    expect(resendBtn).toBeDefined()
+
+    await act(async () => {
+      resendBtn!.click()
+      await Promise.resolve()
+    })
+
+    expect(confirmAndRunNodeMock).toHaveBeenCalledWith(recoverableWithGoodImage.id, { initiator: 'user', resend: true })
+    expect(container.textContent).toContain(userFailureText('generationCommon.batchPlan.runFailed', boom))
   })
 })

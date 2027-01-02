@@ -22,6 +22,7 @@
 | `pnpm run radar:docs` | 已接入模型的官方文档有没有变（每日雷达第三段，开会话自动跑）：重抓档案 / 目录里全部来源地址 + APIMart 公开价目，和 `docs/research/model-radar/doc-fingerprints.json` 的指纹比；变了 / 没查成 / 新缺口都明着报，核对完 `-- --accept <verdicts.json>` 落表（只读公开文档，不用 Key）|
 | `pnpm run lint:ci` | 全仓 lint，警告总数上限 95。推送前另跑 `pnpm run lint:changed`：改动文件的警告比基线多就红。存量错误冻结在 `eslint-suppressions.json`，只减不增：修掉后跑 `pnpm exec eslint --prune-suppressions` 收紧（没收紧只在推送前拦）；要涨须在 PR 正文附非作者「通过 + 提交号」 |
 | `pnpm run ci:clones`、`pnpm jscpd:find <片段文件>` | 查新增克隆、找可复用代码，见 [jscpd 用法](jscpd.md)。 |
+| `pnpm run semgrep` / `check:semgrep` | 扫 `.semgrep/` 数数；门岗跑自测并只拦新增 |
 | `pnpm run typecheck` | TypeScript 双向类型检查 |
 | `pnpm run check:filesize` | 格式化代码行巨壳门岗（650 黄牌、800 红牌、受检目录 `src` / `electron` / `scripts`；基于 `git merge-base` 源码现算棘轮只减不增、无共享基线 JSON，`--full-audit` 可输出全仓超限审计） |
 | `pnpm run check:tokens` | 设计 token 门岗（禁任意 px 字号/圆角、hex 色、默认色板；棘轮只减不增）|

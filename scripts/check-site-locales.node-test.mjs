@@ -38,6 +38,16 @@ test('red: a Chinese page with no English page is reported (and the English side
   assert.ok(run(english).some((problem) => /marketing\/en\/models\.html: 没有对应的中文页 marketing\/models\.html/.test(problem)))
 })
 
+test('single-locale Chinese routes pass with zh-CN and x-default hreflang, while unexpected English counterparts fail', () => {
+  const pages = goodPages()
+  const zhOnly = [['zh-CN', `${siteUrl}/watch/first-cut`], ['x-default', `${siteUrl}/watch/first-cut`]]
+  pages.set('marketing/watch/first-cut.html', head({ lang: 'zh-CN', canonical: `${siteUrl}/watch/first-cut`, alternates: zhOnly }))
+  assert.deepEqual(findLocaleProblems({ pages, siteUrl, sitemapXml: null, singleLocaleRoutes: new Set(['/watch/first-cut']) }), [])
+  const bad = new Map(pages)
+  bad.set('marketing/watch/first-cut.html', head({ lang: 'zh-CN', canonical: `${siteUrl}/watch/first-cut`, alternates: triple('/watch/first-cut', '/en/watch/first-cut') }))
+  assert.ok(findLocaleProblems({ pages: bad, siteUrl, sitemapXml: null, singleLocaleRoutes: new Set(['/watch/first-cut']) }).some((p) => /hreflang 应该恰好两条/.test(p)))
+})
+
 test('red: hreflang pointing at the wrong page, at only two links, or different from the other side', () => {
   const wrong = goodPages()
   wrong.set('marketing/en/models.html', head({ lang: 'en', canonical: `${siteUrl}/en/models`, alternates: triple('/models', '/en/skills') }))

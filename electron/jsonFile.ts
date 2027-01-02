@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { readFile, writeFile, writeFileSync } from "atomically";
 
 import { isDurable } from "./durability";
@@ -25,6 +25,8 @@ import {
  */
 
 const DEFAULT_JSON_FILE_MODE = 0o600;
+/** 用户可读写的普通文件权限（与 atomically DEFAULT_FILE_MODE 一致，由系统 umask 掩码为常规权限如 0644）。 */
+export const USER_FILE_MODE = 0o666;
 const monotonicNowMs = (): number => process.uptime() * 1_000;
 
 /** 判定和退避表的唯一一份在 sharingRetry.ts；这里转出判定与异步退避，现有调用方不必分两行导入。 */
@@ -99,34 +101,75 @@ function createTempPathTracker(stagedPaths: string[]): (targetPath: string) => s
 
 export async function writeJsonBytesAtomicAsync(
   filePath: string,
-  bytes: Buffer,
+  bytes: Buffer | Readable,
   options: WriteJsonFileAtomicOptions & { beforeReplace?: () => Promise<void> } = {},
 ): Promise<void> {
-  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
   const stage = createTempPathTracker(stagedPaths);
+  const isStream = bytes instanceof Readable;
+  let streamError: unknown = null;
+  let streamEnded = false;
+  let sourceStream: Readable;
+  // 必须在任何 await（如 mkdir）之前同步挂上源流监听，否则在 mkdir 尚未返回时
+  // 上游 destroy(err) 会既抛出未捕获异常，又让后续 pipe 永远等不到 end。
+  if (isStream) {
+    const pass = new PassThrough();
+    const abortStream = (error: unknown) => {
+      if (!streamError) streamError = error;
+      pass.end();
+    };
+    bytes.on("error", abortStream);
+    bytes.on("end", () => {
+      streamEnded = true;
+    });
+    bytes.on("close", () => {
+      if (!streamEnded && !streamError) abortStream(new Error("Source stream closed before completion"));
+    });
+    if (bytes.errored) {
+      abortStream(bytes.errored);
+    } else if (bytes.destroyed && !bytes.readableEnded) {
+      abortStream(new Error("Source stream closed before completion"));
+    } else {
+      bytes.pipe(pass);
+    }
+    sourceStream = pass;
+  } else {
+    sourceStream = Readable.from([bytes]);
+  }
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  if (streamError) {
+    if (isStream && !bytes.destroyed) bytes.destroy();
+    throw streamError;
+  }
   // An external sync client can deliver a revision during a slow write or fsync.
-  // For a checked publish, prepare the bytes in the same directory and run the
-  // check immediately before each rename attempt, including Windows retries.
+  // For a checked publish or streaming write, prepare the bytes in the same directory
+  // and verify completion immediately before each rename attempt, including Windows retries.
   const { beforeReplace } = options;
-  const ready = beforeReplace ? stage(filePath) : filePath;
+  const effectiveBeforeReplace = isStream
+    ? async () => {
+        if (streamError) throw streamError;
+        if (!streamEnded) throw new Error("Incomplete stream write");
+        if (beforeReplace) await beforeReplace();
+      }
+    : beforeReplace;
+  const ready = effectiveBeforeReplace ? stage(filePath) : filePath;
   try {
-    await writeFile(ready, Readable.from([bytes]), {
+    await writeFile(ready, sourceStream, {
       chown: false,
       mode: options.mode ?? DEFAULT_JSON_FILE_MODE,
       fsync: isDurable(),
       fsyncWait: true,
       timeout: SHARING_RETRY_BUDGET_MS,
-      tmpCreate: beforeReplace ? () => stage(filePath) : stage,
+      tmpCreate: effectiveBeforeReplace ? () => stage(filePath) : stage,
       tmpPurge: false,
     });
-    if (beforeReplace) {
+    if (effectiveBeforeReplace) {
       // Match atomically's asynchronous rename jitter (0–200 ms), but rerun
       // the destination checks on every attempt, including a sharing retry.
       let budget = SHARING_RETRY_BUDGET_MS;
       const deadline = Date.now() + budget;
       await retryOnSharingViolationAsync(async () => {
-        await beforeReplace();
+        await effectiveBeforeReplace();
         await renameOnce(ready, filePath);
       }, {
         delayMs: () => {
@@ -139,6 +182,7 @@ export async function writeJsonBytesAtomicAsync(
       });
     }
   } finally {
+    if (isStream && !bytes.destroyed) bytes.destroy();
     await Promise.all(
       stagedPaths.map((stagedPath) => fs.promises.rm(stagedPath, { force: true }).catch(() => undefined)),
     );

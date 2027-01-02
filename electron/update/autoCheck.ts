@@ -17,7 +17,7 @@ export function classifyUpdateError(error: unknown): NomiProblemIdentity {
   const code = typeof err.code === 'string' ? err.code : ''
   const message = typeof err.message === 'string' ? err.message : ''
   if (err.name === 'YAMLException' || code === 'ERR_UPDATER_INVALID_UPDATE_INFO') return projectDomainProblem('update', 'manifest')
-  if (typeof err.statusCode === 'number') return projectDomainProblem('update', 'connection')
+  if (typeof err.statusCode === 'number' && Number.isFinite(err.statusCode) && err.statusCode >= 100) return projectDomainProblem('update', 'server')
   if (NETWORK_CODES.has(code) || code.startsWith('ERR_INTERNET') || code.startsWith('ERR_NETWORK') || code.startsWith('ERR_CONNECTION') || code.startsWith('ERR_NAME_NOT_RESOLVED') || /net::ERR_/.test(message)) return projectDomainProblem('update', 'connection')
   return projectDomainProblem('update', 'unknown')
 }

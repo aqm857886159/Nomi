@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { writeJsonBytesAtomic } from "../jsonFile";
 import {
   PROVIDER_ADAPTER_STORE_LOCK_LEASE_MS,
   isTerminalAdapterStage,
@@ -110,7 +111,10 @@ function dropTerminalWriteFailures(journalPath: string, runIds: readonly string[
     try { fs.rmSync(journalPath, { force: true }); } catch { /* journal is best-effort bookkeeping */ }
     return;
   }
-  fs.writeFileSync(journalPath, `${remaining.map((entry) => JSON.stringify(entry)).join("\n")}\n`, "utf8");
+  writeJsonBytesAtomic(
+    journalPath,
+    Buffer.from(`${remaining.map((entry) => JSON.stringify(entry)).join("\n")}\n`, "utf8"),
+  );
 }
 
 export type TerminalWriteGuaranteeDeps = {

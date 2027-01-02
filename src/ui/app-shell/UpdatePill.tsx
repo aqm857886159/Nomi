@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconDownload, IconRefresh } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../design'
 import { cn } from '../../utils/cn'
-import { shortVersion, type UpdaterErrorStage } from '../../../electron/shared/updateReminder'
+import { isUpdaterDetailState, shortVersion, updaterFailureSurface, type UpdaterFailureSurface } from '../../../electron/shared/updateReminder'
 import { useUpdateLocale } from './useUpdateLocale'
 import { useUpdater } from './useUpdater'
 
@@ -33,7 +33,7 @@ export function UpdatePillView({ phase, version, headline, percent = 0, failedSt
   version: string
   headline?: string | null
   percent?: number
-  failedStage?: Exclude<UpdaterErrorStage, 'check'>
+  failedStage?: Exclude<UpdaterFailureSurface, 'check'>
   host: UpdatePillHost
   /** 收成图标态（只留点，悬停 / 读屏出全句）；由宿主传，这里不再自己按视口宽收。 */
   compact?: boolean
@@ -76,17 +76,16 @@ export function UpdatePill({ host, compact = false }: { host: UpdatePillHost; co
   const locale = useUpdateLocale()
   const { phase } = updater
   if (!updater.supported || !updater.canCheckUpdates || !updater.latestVersion) return null
-  // 手动检查失败（stage=check）不占顶栏：错误只在设置→关于里说。
-  const failed = phase === 'error' && (updater.errorStage === 'download' || updater.errorStage === 'install')
-  if (phase !== 'available' && phase !== 'downloading' && phase !== 'downloaded' && !failed) return null
+  if (!isUpdaterDetailState(updater)) return null
   const latest = updater.notes.find((entry) => entry.version === updater.latestVersion)
+  const failedSurface = updaterFailureSurface(updater.errorStage)
   return (
     <UpdatePillView
       phase={phase as UpdatePillPhase}
       version={updater.latestVersion}
       headline={latest?.showcase?.hero[locale].headline ?? latest?.[locale].title}
       percent={updater.percent}
-      failedStage={updater.errorStage === 'install' ? 'install' : 'download'}
+      failedStage={failedSurface === 'install' ? 'install' : 'download'}
       host={host}
       compact={compact}
       onClick={updater.openDialog}

@@ -30,6 +30,7 @@ import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
 import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { permissionListDrift } from './lib/bottomLinePaths.mjs'
+import { isTrustedMergifyQueuePr, verifyMergifyBatchPrBodies } from './lib/mergifyQueue.mjs'
 import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { newDependencies, prChanges } from './lib/prChanges.mjs'
@@ -67,6 +68,22 @@ function main() {
     try { return JSON.parse(raw) } catch { return 'invalid-json' }
   }
   const headRef = resolveHead()
+  if (isTrustedMergifyQueuePr({
+    eventName: process.env.GITHUB_EVENT_NAME,
+    authorLogin: process.env.PR_AUTHOR_LOGIN,
+    headRef: process.env.PR_HEAD_REF,
+    headRepoFullName: process.env.PR_HEAD_REPO,
+    repository: process.env.GH_REPO || process.env.GITHUB_REPOSITORY,
+  })) {
+    const batch = verifyMergifyBatchPrBodies({
+      cwd: repoRoot,
+      headSha: headRef,
+      repo: process.env.GH_REPO || process.env.GITHUB_REPOSITORY,
+      batchPrNumber: process.env.NOMI_PR_NUMBER,
+    })
+    for (const line of batch.lines) (batch.ok ? console.log : console.error)(line)
+    return batch.ok ? 0 : 1
+  }
   const pr = resolvePullRequestBody({ cwd: repoRoot })
   if (!pr.available) {
     if (pr.required) {
