@@ -1,0 +1,170 @@
+rules:
+  - id: one-home-own-menu
+    languages: [typescript]
+    severity: ERROR
+    message: '自己写的菜单（一列动作，没走共用的那个菜单）：这件事归 src/design/menu.tsx 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/design/**
+        - '**/ShellHelpMenu.tsx'
+    pattern-either:
+      - pattern: '<$EL role="menu" />'
+      - pattern: '<$EL role="menu">...</$EL>'
+
+  - id: one-home-own-dropdown
+    languages: [typescript]
+    severity: ERROR
+    message: '自己写的下拉（离按钮 6 像素写死，不会避开窗口边）：这件事归 src/design/AnchoredPopover.tsx 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/design/**
+        - '**/NodeFloatingToolbar*'
+        - '**/NodeVersionCards*'
+        - '**/ImageCropGridActionBar*'
+        - '**/NodeLabelRow*'
+    pattern-regex: '["\x27`](?:[^"\x27`\n]*)(?:top|bottom)-\[calc\(100%\+6px\)\][^\n"\x27`]*(?:z-\[|rounded-nomi border)[^"\x27`\n]*["\x27`]'
+
+  - id: one-home-window-size-placement
+    languages: [typescript]
+    severity: ERROR
+    message: '自己拿窗口宽高算浮层放哪：这件事归 src/design/anchoredPopoverPlacement.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/design/**
+        - '**/toastRightOffset.ts'
+        - '**/useResizableFloatingWindow.ts'
+        - '**/AssistantPane.tsx'
+        - '**/workbenchStore.ts'
+    patterns:
+      - pattern-either:
+          - pattern: window.innerWidth
+          - pattern: window.innerHeight
+      - pattern-not-inside: window.$A / window.$B
+
+  - id: one-home-fixed-float
+    languages: [typescript]
+    severity: ERROR
+    message: '自己写死屏幕坐标把浮层钉上去：这件事归 src/design/AnchoredPopover.tsx 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/design/**
+    patterns:
+      - pattern-either:
+          - pattern: '<$EL className="$CLS" />'
+          - pattern: '<$EL className="$CLS">...</$EL>'
+      - metavariable-regex:
+          metavariable: $CLS
+          regex: '^fixed z-\['
+
+  - id: one-home-own-outside-dismiss
+    languages: [typescript]
+    severity: ERROR
+    message: '自己听「点了外面」来收起：这件事归 src/design/overlayLayers.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/design/**
+        - '**/CanvasPickModeLayer.tsx'
+        - '**/useSelectionComposerPan.ts'
+        - '**/shortcutSurface.ts'
+        - '**/useViewportPicking.ts'
+        - '**/BrowserAssetOverlayApp.tsx'
+    patterns:
+      - pattern: $TARGET.addEventListener('pointerdown', $HANDLER, ...)
+      - metavariable-regex:
+          metavariable: $HANDLER
+          regex: '^(handlePointerDown|onPointerDown|onDown|closeContextMenu|closeMenus)$'
+
+  - id: one-home-menu-anchor-rect
+    languages: [typescript]
+    severity: ERROR
+    message: '共用菜单还在用旧写法（自己量按钮位置再传进去）：这件事归 src/design/menu.tsx 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/design/**
+        - '**/TimelineTransitionPicker.tsx'
+    patterns:
+      - pattern-either:
+          - pattern: '<$EL anchorRect={$RECT} />'
+          - pattern: '<$EL anchorRect={$RECT}>...</$EL>'
+      - pattern-not: '<$EL align={...} />'
+      - pattern-not: '<$EL align="..." />'
+      - pattern-not: '<$EL align={...}>...</$EL>'
+      - pattern-not: '<$EL align="...">...</$EL>'
+      - metavariable-regex:
+          metavariable: $RECT
+          regex: '^(rect|menuAnchor|anchor|anchorRect)$'
+
+  - id: one-home-raw-floating-ui
+    languages: [typescript]
+    severity: ERROR
+    message: '绕开共用浮层、直接用底层定位库：这件事归 src/design/AnchoredPopover.tsx 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/design/**
+    pattern-regex: 'import\s+(?:type\s+)?(?:\{[^}]+\}|\*\s+as\s+\w+|\w+)\s+from\s+["\x27]@floating-ui/'
+
+  - id: one-home-card-size-guess
+    languages: [typescript]
+    severity: ERROR
+    message: '卡片占多大还在自己猜：这件事归 src/workbench/generationCanvas/nodes/nodeSizing.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/**
+      exclude:
+        - src/workbench/generationCanvas/nodes/nodeSizing.ts
+        - '**/director/**'
+        - '**/NodeVideoClipPanel.tsx'
+    patterns:
+      - pattern-either:
+          - pattern: size.$DIM ?? $NUM
+          - pattern: size.$DIM || $NUM
+          - pattern: $OBJ.size.$DIM ?? $NUM
+          - pattern: $OBJ.size.$DIM || $NUM
+          - pattern: $OBJ.size?.$DIM ?? $NUM
+          - pattern: $OBJ.size?.$DIM || $NUM
+      - metavariable-regex:
+          metavariable: $DIM
+          regex: '^(width|height)$'
+      - metavariable-comparison:
+          metavariable: $NUM
+          comparison: 100 <= $NUM and $NUM <= 999
+
+  - id: one-home-card-size-old-ruler
+    languages: [typescript]
+    severity: ERROR
+    message: '卡片占多大还用旧尺子「名义尺寸 + 64」：这件事归 src/workbench/generationCanvas/store/resolveInsertionPosition.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - '**/generationNodeKinds.ts'
+    pattern: getGenerationNodeFootprintSize(...)
+
+  - id: one-home-own-card-layout
+    languages: [typescript]
+    severity: ERROR
+    message: '一批卡怎么排开各写一份：这件事归 src/workbench/generationCanvas/adapters/assetImportAdapter.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/**
+      exclude:
+        - src/workbench/generationCanvas/adapters/assetImportAdapter.ts
+    pattern-either:
+      - pattern: function layoutColumns(...) { ... }
+      - pattern: function layoutBrowserAssetDropPositions(...) { ... }
+      - pattern: const layoutColumns = ...
+      - pattern: const layoutBrowserAssetDropPositions = ...

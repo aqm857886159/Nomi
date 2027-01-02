@@ -43,6 +43,8 @@ export const MODEL_UNUSABLE_REASONS = [
    */
   "model_unpublished",
   "capability_incomplete",
+  /** 渠道依赖本机登录，尚未确认可用。 */
+  "connection_required",
   /** 这家还没配钥匙。 */
   "credential_missing",
   /** 钥匙来自旧版明文存储，不能用于认证——要在 Nomi 里重存一次。 */
@@ -62,7 +64,7 @@ const USABLE: ModelAvailability = Object.freeze({ usable: true });
 
 export type ModelAvailabilityVendor = {
   enabled: boolean;
-  /** `"none"` = 这家本来就免鉴权（本地 ComfyUI 等），不参与钥匙判定。 */
+  /** `"none"` = 不使用 HTTP 钥匙。依赖本机登录的渠道还要看 connectionReady。 */
   authType?: string | null;
 };
 
@@ -76,6 +78,8 @@ export type ModelAvailabilityInput = {
    * 的本地家（ComfyUI）根本没有钥匙可解，急切求值会去解一把陈旧密文并吐一行假的解密失败日志。
    */
   credentialStatus: () => ApiKeyDecryptStatus;
+  /** 需要本机登录的渠道在确认前为 false。免填 HTTP 密钥与免登录是两个条件。 */
+  connectionReady?: boolean;
   /** 这一行此刻在不在停用名单上。 */
   paused?: boolean;
   /** 发布资格的证据（mapping 表）。与 `derivePublishedExecution` 同一份输入，不另算一遍。 */
@@ -105,6 +109,7 @@ export function deriveModelAvailability(input: ModelAvailabilityInput): ModelAva
   }
   if (!model.enabled) return { usable: false, reason: "model_disabled" };
   if (input.paused) return { usable: false, reason: "model_paused" };
+  if (input.connectionReady === false) return { usable: false, reason: "connection_required" };
   if (vendor.authType === "none") return USABLE;
   switch (credentialStatus()) {
     case "ok":

@@ -35,7 +35,7 @@ import { retiredVoiceSuccessor } from './sameCapabilityAlternative'
 import { useRetiredSuccessor, useSameCapabilityAlternative } from './useSameCapabilityAlternative'
 import { productionMetaOf } from '../model/productionMeta'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
-import { retryLocalAssetImport } from '../adapters/assetImportAdapter'
+import { hasRetainedLocalAssetImport, retryLocalAssetImport } from '../adapters/assetImportAdapter'
 import { useLocalFilePicker } from '../components/useLocalFilePicker'
 import { reopenRecoverableNode } from '../runner/recoverTaskActions'
 import { WrittenResult } from './render/TextWriting'
@@ -66,6 +66,7 @@ export function NodeErrorReport({
   run,
   summaryVisible = true,
   belowResult = false,
+  retainedImport = false,
 }: {
   message: string
   /**
@@ -78,6 +79,7 @@ export function NodeErrorReport({
   summaryVisible?: boolean
   /** 有旧成品时由外层提示行定位与量高，不覆盖预览。 */
   belowResult?: boolean
+  retainedImport?: boolean
   onRetry?: () => void
   /** 收起这张卡（不删错误，只把遮罩撤掉露出下面的产物）。不给 = 不显示关闭钮。 */
   onDismiss?: () => void
@@ -104,10 +106,10 @@ export function NodeErrorReport({
   const retiredSuccessor = useRetiredSuccessor(report.kind === 'model-retired' ? nodeId : undefined)
   const successorTarget = React.useMemo(() => (retiredSuccessor ? { label: retiredSuccessor.option.label, apply: retiredSuccessor.apply } : null), [retiredSuccessor])
   const successorVoice = retiredVoiceSuccessor(meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
-  const hint = importFailed ? null : successorTarget && successorVoice ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: successorTarget.label, voice: successorVoice })
+  const hint = importFailed ? (report.kind === 'local-processing' ? report.reason : null) : successorTarget && successorVoice ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: successorTarget.label, voice: successorVoice })
     : successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.bodyQuote?.hint ?? report.hint
-  const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
-  const reportSecondary = report.secondary
+  const reportPrimary: GenerationErrorAction = importFailed ? 'retry' : successorTarget ? 'switch-same-capability' : report.primary
+  const reportSecondary = importFailed ? null : report.secondary
   // 自定义调用入口目标：节点当前模型属于「自定义/中转家」才给（内置家各有专属通道，不添噪音）。
   const offersCustomCall = CUSTOM_CALL_HINT_KINDS.has(report.kind) || report.primary === 'open-script'
   const customCallTarget = React.useMemo(() => (offersCustomCall ? customCallTargetOf(meta) : null), [meta, offersCustomCall])
@@ -443,7 +445,7 @@ export function NodeErrorReport({
                   />
                 </TooltipProvider>
               }
-              primaryLabel={<><PrimaryIcon />{importFailed && primaryAction === 'retry' ? t('generationCommon.localProcessing.replaceFile') : narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)}</>}
+              primaryLabel={<><PrimaryIcon />{importFailed && primaryAction === 'retry' ? t(retainedImport ? 'generationCommon.clipNode.retryUpload' : 'generationCommon.localProcessing.replaceFile') : narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)}</>}
               primaryProps={{ 'data-board': successorTarget ? 'retired.fail-switch-successor' : undefined }}
               onPrimary={(event) => actionHandlers[primaryAction]?.(event)}
             />
@@ -496,7 +498,13 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
     void retryLocalAssetImport(node.id, { file, context: target.context, reportFeedback: onFeedback })
       .catch((error) => onFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error)))
   }, false)
+  const retainedImport = node.meta?.retryableImport === true && hasRetainedLocalAssetImport(node)
   const localRetry = localStepRedoOf(node, onFeedback, () => {
+    if (hasRetainedLocalAssetImport(node)) {
+      void retryLocalAssetImport(node.id, undefined, onFeedback)
+        .catch((error) => onFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error)))
+      return
+    }
     withProjectAction((context) => {
       pending.current = { original: node, context }
       picker.open()
@@ -508,13 +516,13 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
   if (node.status === 'error' && node.error) return <>
     {node.meta?.retryableImport === true ? picker.input : null}
     <NodeErrorReport
-      summaryVisible={summaryVisible} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
+      summaryVisible={summaryVisible} retainedImport={retainedImport} message={node.error} meta={node.meta} nodeId={node.id} run={node.runs?.[0]}
       onDismiss={node.meta?.retryableImport === true ? undefined : () => {
         useGenerationCanvasStore.getState().dismissNodeError(node.id)
         // 按下的 × 跟着这张卡一起没了：键盘回到正文或提示词框，不掉到页面上（那时按退格删的是整张卡）。
         requestNodePromptFocus(node.id, 'caret')
       }}
-      onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
+      onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' && !node.meta.retryableImport ? undefined
         : () => {
             if (delegatedRetry) {
               if (!node.meta?.retryableImport) requestNodePromptFocus(node.id, 'caret')

@@ -1,0 +1,105 @@
+rules:
+  - id: one-home-find-project-root
+    languages: [typescript]
+    severity: ERROR
+    message: '这个项目在哪个文件夹，自己读整份项目去找：这件事归 electron/projects/repository.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+    pattern-either:
+      - pattern: (<... readProject(...) ...>).lastKnownRootPath
+      - pattern: (<... readProjectAsync(...) ...>).lastKnownRootPath
+      - pattern: (await readProjectAsync(...)).lastKnownRootPath
+      - pattern: readProject(...).lastKnownRootPath
+      - pattern: readProject(...)?.lastKnownRootPath
+      - pattern: listRecentWorkspaces(...).find(...)
+      - pattern: $OBJ.listRecentWorkspaces(...).find(...)
+
+  - id: one-home-root-plus-sep
+    languages: [typescript]
+    severity: ERROR
+    message: '在不在这个目录里，自己拼「根目录 + 斜杠」去比（盘根会比错）：这件事归 electron/jsonFile.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+    pattern-either:
+      - patterns:
+          - pattern: $X.startsWith(`${$ROOT}${path.sep}`)
+      - patterns:
+          - pattern: $X.startsWith($LEFT + path.sep)
+          - pattern-not: $X.startsWith('..' + path.sep)
+      - pattern: const rootWithSep = `...`
+      - pattern: let rootWithSep = `...`
+
+  - id: one-home-same-folder-by-relative
+    languages: [typescript]
+    severity: ERROR
+    message: '是不是同一个文件夹，只比相对路径：这件事归 electron/workspace/workspaceRepository.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/workspace/**
+    pattern: path.relative(...) === ""
+
+  - id: one-home-untitled-project-name
+    languages: [typescript]
+    severity: ERROR
+    options:
+      constant_propagation: false
+    message: '没起名的项目叫什么，写死英文或按文件名清洗：这件事归 electron/shared/projectNaming.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/shared/projectNaming.ts
+    pattern-either:
+      - pattern: '"Untitled Project"'
+      - pattern: '"Untitled Workspace"'
+      - pattern: sanitizeName(raw.name, ...)
+
+  - id: one-home-own-atomic-write
+    languages: [typescript]
+    severity: ERROR
+    message: '写文件自己先写临时再换名（断电会剩半截）：这件事归 electron/jsonFile.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/jsonFile.ts
+    patterns:
+      - pattern-either:
+          - pattern: const temporary = $INIT
+          - pattern: const tempPath = $INIT
+          - pattern: const temporaryMeta = $INIT
+          - pattern: let temporary = $INIT
+          - pattern: let tempPath = $INIT
+          - pattern: let temporaryMeta = $INIT
+      - metavariable-regex:
+          metavariable: $INIT
+          regex: '.*\.(tmp|meta)'
+
+  - id: one-home-project-address-bypass
+    languages: [typescript]
+    severity: ERROR
+    message: '项目列表、项目文件的地址绕开主人：这件事归 src/workbench/project/projectRepository.ts、electron/workspace/workspacePaths.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/project/projectRepository.ts
+        - electron/workspace/workspacePaths.ts
+    pattern-either:
+      - pattern: $OBJ.projects.listAsync(...)
+      - pattern: path.join(..., ".nomi", ..., PROJECT_FILE, ...)
+      - pattern: path.join(..., ".nomi", ..., "project.json", ...)
+
+  - id: one-home-shot-backfill-again
+    languages: [typescript]
+    severity: ERROR
+    message: '老项目打开一次，补号连跑几遍：这件事归 src/workbench/project/projectRepository.ts 管，改成调它。'
+    paths:
+      include:
+        - src/workbench/project/**
+      exclude:
+        - src/workbench/project/projectRepository.ts
+    pattern: backfillShotIndexes(...)

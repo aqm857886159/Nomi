@@ -161,6 +161,11 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       }
       if (input.typeId) nextNode.typeId = input.typeId
       if (input.pluginState) nextNode.pluginState = input.pluginState
+      if (input.initialResult) {
+        nextNode.result = input.initialResult
+        nextNode.history = [input.initialResult]
+        nextNode.status = 'success'
+      }
       accumulated.push(nextNode)
       siblings.push(nextNode)
       created.push(nextNode)

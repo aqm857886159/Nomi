@@ -35,6 +35,7 @@ import {
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 
 const LOCALE = process.env.WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
 const T = {
@@ -194,13 +195,19 @@ try {
   evidence.checks.batchLabel = (await batchButton.textContent())?.trim()
   await snap('01-before-generation.png')
 
-  // ── B'. 超上限那一镜点「生成」：时长闸拦下，零请求 ──
-  await clickOrFail(row(2).getByRole('button', { name: T.generateShot(2) }), "B'：点镜 2 生成")
-  const feedback = win.locator('[data-storyboard-action-feedback]').first()
-  const blocked = await proveProbe(feedback, "B'：时长闸的拦截说明")
-  await expectAbsent(spendDialog(), { provenBy: blocked, message: "B'：超上限的镜头没被拦，直接弹了花钱确认" })
-  evidence.checks.durationGate = (await feedback.textContent())?.trim()
-  if (fixture.images.length + fixture.videos.length !== 0) failures.push(`B'：时长闸拦截后仍有 ${fixture.images.length + fixture.videos.length} 次供应商请求`)
+  // ── B'. 超上限那一镜：行内给越界调整提示与「改为 15 秒」，生成钮从源头置灰、零请求 ──
+  const shot2Generate = row(2).getByRole('button', { name: T.generateShot(2) })
+  await expect(shot2Generate, "B'：超上限的镜 2 生成钮应当置灰（不能直接发）").toBeDisabled()
+  const adjustment = row(2).locator('[data-parameter-adjustment="duration"]').first()
+  const blocked = await proveProbe(adjustment, "B'：超上限镜 2 的行内参数调整提示")
+  const fixTo15 = uiTextWith(LOCALE, 'generationCommon.parameters.useValue', {
+    value: uiTextWith(LOCALE, 'generationCommon.parameters.secondsValue', { value: 15 }),
+  })
+  await expect(adjustment, "B'：越界提示写明原值 20 并给出改为 15 秒").toContainText('20')
+  await expect(adjustment.getByRole('button', { name: fixTo15, exact: true }), "B'：给出改为 15 秒的修复按钮").toBeVisible()
+  await expectAbsent(spendDialog(), { provenBy: blocked, message: "B'：超上限的镜头不应弹花钱确认" })
+  evidence.checks.durationGate = (await adjustment.textContent())?.trim()
+  if (fixture.images.length + fixture.videos.length !== 0) failures.push(`B'：超上限镜 2 拦截后仍有 ${fixture.images.length + fixture.videos.length} 次供应商请求`)
   await snap('02-duration-gate-blocks-shot-2.png')
 
   // ── D. 镜 1 真生成：首帧图 → 视频，视频请求带着首帧图 ──

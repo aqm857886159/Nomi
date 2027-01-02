@@ -1,0 +1,77 @@
+rules:
+  - id: one-home-old-catalog-price
+    languages: [typescript]
+    severity: ERROR
+    message: '还在用旧的目录价，或把内置价丢掉：这件事归 electron/shared/contracts/vendorPricePreview.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - electron/shared/contracts/vendorPricePreview.ts
+        - electron/shared/contracts/shotPricingRule.ts
+        - electron/productionRun/shotPricing.ts
+        - electron/productionRun/catalogPricingResolver.ts
+        - electron/ai/onboarding/vendorPricePreview.ts
+    pattern-either:
+      - pattern: deriveShotPrice(...)
+      - pattern: resolveCatalogShotPrice(...)
+      - pattern: ledgerShotPriceOf(...)
+
+  - id: one-home-own-price-total
+    languages: [typescript]
+    severity: ERROR
+    message: '一批合计自己加，把「约」的那几张丢了：这件事归 src/workbench/generationCanvas/spend/sendCostFormat.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/generationCanvas/spend/sendCostFormat.ts
+        - electron/shared/contracts/vendorPriceTotals.ts
+    pattern: sumPricesByUnit(...)
+
+  - id: one-home-credits-times-ten
+    languages: [typescript]
+    severity: ERROR
+    message: '积分和美元怎么换写死乘 10：这件事归 electron/catalog/priceSnapshot.json 管，改成调它。'
+    paths:
+      include:
+        - src/**
+        - electron/**
+    pattern-either:
+      - pattern: usd * 10
+      - pattern: reportedBalance * 10
+      - pattern: $X.usd * 10
+      - pattern: $X.reportedBalance * 10
+
+  - id: one-home-own-money-format
+    languages: [typescript]
+    severity: ERROR
+    message: '钱怎么印、印哪种钱自己写一套：这件事归 src/workbench/generationCanvas/spend/sendCostFormat.ts 管，改成调它。'
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/workbench/generationCanvas/spend/sendCostFormat.ts
+        - src/workbench/ai/v4/formatMoney.ts
+    pattern-either:
+      - pattern: 'new Intl.NumberFormat($LOC, { ..., currency: $CUR, ... })'
+      - pattern: publicEstimateCny(...)
+      - pattern: publicEstimateUsd(...)
+      - pattern: 'const $X = $COND ? publicEstimateCny : $ALT'
+      - pattern: 'const $X = $COND ? publicEstimateUsd : $ALT'
+      - pattern: 'let $X = $COND ? publicEstimateCny : $ALT'
+      - pattern: 'let $X = $COND ? publicEstimateUsd : $ALT'
+
+  - id: one-home-read-charge-again
+    languages: [typescript]
+    severity: ERROR
+    message: '真扣了多少又写一个读法：这件事归 electron/tasks/taskResultReading.ts 管，改成调它。'
+    paths:
+      include:
+        - electron/**
+      exclude:
+        - electron/tasks/taskResultReading.ts
+        - electron/vendor/cost.ts
+    pattern: extractProviderCostActual(...)

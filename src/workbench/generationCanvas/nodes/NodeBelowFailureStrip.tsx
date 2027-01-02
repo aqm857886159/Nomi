@@ -34,7 +34,7 @@ function resolveBelowFailureAction(args: {
   if (readOnly) return null
   if (inlineFailure) {
     return inlineFailure.onRetry
-      ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
+      ? { label: inlineFailure.retryLabel ?? t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
       : null
   }
   if (retiredSuccessor) {
@@ -96,6 +96,7 @@ export function NodeBelowFailureStrip({
   const regenFailure = nodePreservedResultFailure(node)
   const preservedRecoverable = Boolean(node.status === 'recoverable' && node.result?.url)
   const inlineFailure = failure?.message.trim() ? failure : null
+  const liveMessage = useGenerationCanvasStore(() => inlineFailure?.currentMessage?.())
   const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
   const retiredSuccessor = useRetiredSuccessor(regenActions?.kind === 'model-retired' ? node.id : undefined)
   const hasFailure = Boolean(inlineFailure || regenFailure || preservedRecoverable)
@@ -173,7 +174,7 @@ export function NodeBelowFailureStrip({
       ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
       : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
     : null
-  const message = inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
+  const message = liveMessage ?? inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
   const action = resolveBelowFailureAction({
     readOnly,
     nodeId: node.id,

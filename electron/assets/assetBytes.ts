@@ -42,15 +42,15 @@ export async function contentHashForFile(filePath: string, signal?: AbortSignal)
   return (await hashSnapshot(filePath, signal)).hash;
 }
 
-type SizeCheck = (bytes: number) => void;
+type SizeCheck = (bytes: number) => void | Promise<void>;
 
-function verifySource(stat: fs.BigIntStats, expected?: fs.BigIntStats, checkSize?: SizeCheck): void {
+async function verifySource(stat: fs.BigIntStats, expected?: fs.BigIntStats, checkSize?: SizeCheck): Promise<void> {
   if (!stat.isFile() || (expected && !sameFileIdentity(expected, stat))) {
     throw new Error("source file is unavailable");
   }
   if (!expected) return;
   // 录音还在写时先按实际大小报超限或剩余空间不足。即使容量够，也不能用已经过期的文件头继续。
-  if (stat.size !== expected.size) checkSize?.(Number(stat.size));
+  if (stat.size !== expected.size) await checkSize?.(Number(stat.size));
   if (stat.size !== expected.size || stat.mtimeNs !== expected.mtimeNs || stat.ctimeNs !== expected.ctimeNs) {
     throw new Error("source file is unavailable");
   }
@@ -61,7 +61,7 @@ export async function assetSourceStat(filePath: string, signal?: AbortSignal, ex
   signal?.throwIfAborted();
   const stat = await fs.promises.lstat(filePath, { bigint: true });
   signal?.throwIfAborted();
-  verifySource(stat, expected, checkSize);
+  await verifySource(stat, expected, checkSize);
   return stat;
 }
 
@@ -73,7 +73,7 @@ export async function openAssetSource(
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const file = await fs.promises.open(filePath, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
   try {
-    verifySource(await file.stat({ bigint: true }), stat, checkSize);
+    await verifySource(await file.stat({ bigint: true }), stat, checkSize);
     signal?.throwIfAborted();
     return { file, stat };
   } catch (error) {
