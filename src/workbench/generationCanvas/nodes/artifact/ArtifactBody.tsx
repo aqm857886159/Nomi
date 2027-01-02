@@ -30,23 +30,33 @@ export type ArtifactBodyProps = {
   height: number
 }
 
-function MarkdownPreview({ url }: { url: string }): JSX.Element {
-  const [markdown, setMarkdown] = React.useState<string | null>(null)
+/**
+ * 读取本地产物地址里的文本：所有文本类预览（markdown / table / text / html）共用这一份。
+ * - 切换地址时按 `{ url, text }` 核对，首帧即落回骨架屏，不闪旧地址内容；
+ * - 取不到（非 2xx 或抛错）返回空串；
+ * - 卸载或切走地址后旧请求回包不再写状态。
+ */
+function useArtifactText(url: string, transform?: (text: string) => string): string | null {
+  const [loaded, setLoaded] = React.useState<{ url: string; text: string } | null>(null)
   React.useEffect(() => {
     let cancelled = false
-    setMarkdown(null)
     fetch(url)
       .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
       .then((text) => {
-        if (!cancelled) setMarkdown(text)
+        if (!cancelled) setLoaded({ url, text: transform ? transform(text) : text })
       })
       .catch(() => {
-        if (!cancelled) setMarkdown('')
+        if (!cancelled) setLoaded({ url, text: '' })
       })
     return () => {
       cancelled = true
     }
-  }, [url])
+  }, [url, transform])
+  return loaded?.url === url ? loaded.text : null
+}
+
+function MarkdownPreview({ url }: { url: string }): JSX.Element {
+  const markdown = useArtifactText(url)
 
   if (markdown === null) {
     return <NomiSkeleton className="h-full w-full rounded-none" />
@@ -62,22 +72,7 @@ function MarkdownPreview({ url }: { url: string }): JSX.Element {
 }
 
 function TablePreview({ url }: { url: string }): JSX.Element {
-  const [tableHtml, setTableHtml] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    let cancelled = false
-    setTableHtml(null)
-    fetch(url)
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-      .then((text) => {
-        if (!cancelled) setTableHtml(text)
-      })
-      .catch(() => {
-        if (!cancelled) setTableHtml('')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [url])
+  const tableHtml = useArtifactText(url)
 
   if (tableHtml === null) {
     return <NomiSkeleton className="h-full w-full rounded-none" />
@@ -139,22 +134,7 @@ function extractTableRows(html: string): string[][] {
 }
 
 function TextPreview({ url }: { url: string }): JSX.Element {
-  const [text, setText] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    let cancelled = false
-    setText(null)
-    fetch(url)
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-      .then((value) => {
-        if (!cancelled) setText(value)
-      })
-      .catch(() => {
-        if (!cancelled) setText('')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [url])
+  const text = useArtifactText(url)
   if (text === null) return <NomiSkeleton className="h-full w-full rounded-none" />
   return (
     <pre className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'h-full w-full overflow-auto bg-nomi-ink-05 px-3 py-2.5 text-body-sm text-nomi-ink-80 font-mono whitespace-pre-wrap break-words select-text cursor-text')}>
@@ -284,22 +264,7 @@ export default function ArtifactBody({ node, artifact, width, height }: Artifact
  *  产物脚本读不到宿主 DOM/storage，也没有 top-navigation / popups / forms。
  */
 function HtmlSandbox({ url, title }: { url: string; title: string }): JSX.Element {
-  const [sandboxDoc, setSandboxDoc] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    let cancelled = false
-    setSandboxDoc(null)
-    fetch(url)
-      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(String(response.status)))))
-      .then((text) => {
-        if (!cancelled) setSandboxDoc(withArtifactSandboxPolicy(text))
-      })
-      .catch(() => {
-        if (!cancelled) setSandboxDoc('')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [url])
+  const sandboxDoc = useArtifactText(url, withArtifactSandboxPolicy)
 
   if (sandboxDoc === null) return <NomiSkeleton className="h-full w-full rounded-none" />
   return (
