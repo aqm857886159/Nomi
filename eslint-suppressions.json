@@ -2201,11 +2201,6 @@
       "count": 1
     }
   },
-  "src/workbench/timeline/agent/timelineCapabilityTarget.ts": {
-    "one-home/stale-saved-name": {
-      "count": 1
-    }
-  },
   "src/workbench/timeline/agent/timelineReceipt.ts": {
     "one-home/stale-saved-name": {
       "count": 1

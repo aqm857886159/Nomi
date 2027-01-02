@@ -289,6 +289,7 @@ describe('canonical Timeline capability target', () => {
     const result = timelineReadResultSchema.parse(executeTimelineReadTarget({ operation: 'read_timeline' }))
     expect(result).toMatchObject({ durationSeconds: 57.03, durationFrames: 1711, textClips: [{ startFrame: 1109, endFrame: 1142, time: '36.97–38.07 s' }] })
     if (result.operation !== 'read_timeline') throw new Error('missing timeline')
+    expect(result.pictures[0]?.label).toBe('')
     expect(result.textClips[0]).not.toHaveProperty('shot')
   })
 

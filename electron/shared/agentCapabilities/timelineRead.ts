@@ -315,7 +315,7 @@ export function timelineTextFields(id: string, values: Record<string, unknown>):
     ({ target: textTarget(id), field, stamp: stamp(value), coverage: 'full' }))
 }
 
-function editable<T extends { time?: string; shot?: string }>({ time: _time, shot: _shot, ...fields }: T) {
+function editable<T extends { time?: string; shot?: string; label?: string }>({ time: _time, shot: _shot, label: _label, ...fields }: T) {
   return fields
 }
 

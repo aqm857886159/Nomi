@@ -24,7 +24,7 @@ import {
 } from '../kernel/timelineKernel'
 import { viewedAspect } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
-import type { TimelineState } from '../timelineTypes'
+import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { layerOf } from '../kernel/timelineClips'
 import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
@@ -43,7 +43,8 @@ import { readImageAspectRatio, readVideoMetadata } from '../../../media/videoDur
 import { remapOrigin, resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
 import { isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
 import i18n from '../../../i18n'
-import { formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource, timelineClipName } from '../../generation/list/storyboardLabels'
+import { fullClipName } from '../timelineClipFace'
 import { selectFrameOwner } from '../../generation/list/useDisplayShotLabel'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { compactClip, compactTextClip, readingTime, timelineReading, type ShotName } from './timelineReading'
@@ -183,7 +184,14 @@ export function snapshotShotNames(): ShotName {
 /** 助手读到的黑边、字幕位置，是正在看的那种画幅里的。 */
 function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
   const { tracks, textClips } = timeline
+  const canvas = useGenerationCanvasStore.getState()
+  const source = storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId)
+  const t = i18n.t.bind(i18n)
   const location = timelineReading(timeline, snapshotShotNames())
+  const clipLabel = (clip: TimelineClip) => {
+    const node = clip.sourceNodeId ? selectCanvasNodeById(canvas, clip.sourceNodeId) : undefined
+    return fullClipName(timelineClipName(clip, node, source, t, node ? selectFrameOwner(canvas, node) : undefined))
+  }
   const aspect = viewedAspect(timeline)
   const clips = tracks.flatMap((track) => track.clips.filter(shown).map((clip) => ({ clip, layer: layerOf(timeline, track.id) }))).sort((left, right) => byStart(left.clip, right.clip))
   const items: PagedItem[] = [
@@ -191,7 +199,7 @@ function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolea
       kind: clip.type === 'audio' ? 'sounds' : 'pictures',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: { ...compactClip(clip, aspect, layer), ...location(clip) },
+      item: { ...compactClip(clip, aspect, layer, clipLabel(clip)), ...location(clip) },
     })),
     ...textClips.filter(shown).map((clip): PagedItem => ({
       kind: 'textClips',

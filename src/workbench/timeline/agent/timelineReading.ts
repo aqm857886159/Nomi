@@ -48,7 +48,7 @@ export function timelineReading(timeline: TimelineState, name: ShotName) {
   }
 }
 
-export function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined): Record<string, unknown> {
+export function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined, label: string): Record<string, unknown> {
   const durationFrames = clip.endFrame - clip.startFrame
   const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
   const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
@@ -56,7 +56,7 @@ export function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, laye
     id: clip.id,
     type: clip.type,
     sourceNodeId: clip.sourceNodeId,
-    label: clip.label,
+    label,
     startFrame: clip.startFrame,
     endFrame: clip.endFrame,
     durationFrames,
