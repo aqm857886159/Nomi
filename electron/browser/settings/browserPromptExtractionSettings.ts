@@ -2,7 +2,12 @@ import { ipcMain } from "electron";
 import { assertTrustedUiSender } from "../../ipcSenderGuard";
 import fs from "node:fs";
 import path from "node:path";
-import { clearConfigReadFailure, recordConfigReadFailure, writeConfigFileAtomicAsync } from "../../configFileStore";
+import {
+  clearConfigReadFailure,
+  quarantineUnreadableConfigFile,
+  recordConfigReadFailure,
+  writeConfigFileAtomicAsync,
+} from "../../configFileStore";
 import { readJsonFileAsync } from "../../jsonFile";
 import { projectDirById } from "../../projects/repository";
 import { workspaceNomiDir } from "../../workspace/workspacePaths";
@@ -22,11 +27,15 @@ async function browserPromptExtractionSettingsFile(projectId: string): Promise<s
   return path.join(dir, SETTINGS_FILE_NAME);
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
 function normalizeSettingsPayload(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     throw new Error("settings must be an object");
   }
-  return value as Record<string, unknown>;
+  return value;
 }
 
 export function registerBrowserPromptExtractionSettingsIpc(): void {
@@ -39,17 +48,21 @@ export function registerBrowserPromptExtractionSettingsIpc(): void {
     const filePath = await browserPromptExtractionSettingsFile(project.binding.projectId);
     try {
       const parsed = await readJsonFileAsync(filePath, { retrySharingViolation: true });
-      const normalized = normalizeSettingsPayload(parsed);
+      if (!isPlainObject(parsed)) {
+        // 合法 JSON 但形状不可用（如数组/null）：与语法损坏同口径，改名留底后当无设置，不锁死后续保存。
+        recordConfigReadFailure(filePath, "corrupt", `config file has an unusable shape: ${filePath}`);
+        quarantineUnreadableConfigFile(filePath);
+        return { ok: true, settings: null };
+      }
       clearConfigReadFailure(filePath);
-      return { ok: true, settings: normalized };
+      return { ok: true, settings: parsed };
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { ok: true, settings: null };
-      recordConfigReadFailure(
-        filePath,
-        error instanceof SyntaxError ? "corrupt" : "unreadable",
-        error instanceof Error ? error.message : String(error),
-      );
-      throw error;
+      const reason = error instanceof SyntaxError ? "corrupt" : "unreadable";
+      recordConfigReadFailure(filePath, reason, error instanceof Error ? error.message : String(error));
+      // 语法损坏的改名留底后放行后续写入；打不开的（权限/盘掉）原地不动、保留写禁令。
+      if (reason === "corrupt") quarantineUnreadableConfigFile(filePath);
+      return { ok: true, settings: null };
     }
   });
 
