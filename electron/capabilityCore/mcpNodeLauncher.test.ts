@@ -20,7 +20,6 @@ const tsxCli = require.resolve('tsx/cli')
 const roots: string[] = []
 const children = new Set<ChildProcessWithoutNullStreams>()
 const fakeServers: http.Server[] = []
-const FAST_FAIL_BUDGET_MS = 10_000
 
 async function freePort(): Promise<number> {
   const probe = http.createServer()
@@ -343,7 +342,7 @@ describe('mcpNodeLauncher library fingerprint handshake (via single HTTP forward
     expect(firstCall).toMatchObject({ 'x-nomi-mcp-client': 'codex' })
   })
 
-  it('fast-fails (≤10s) without exposing either library root when a hijacker advertises a different library, and never returns its projects', async () => {
+  it('fast-fails without launching anything or exposing either library root when a hijacker advertises a different library, and never returns its projects', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-hijack-'))
     roots.push(root)
     const capabilityDir = path.join(root, 'capability')
@@ -357,14 +356,15 @@ describe('mcpNodeLauncher library fingerprint handshake (via single HTTP forward
       startedAt: Date.now(), projectsRoot: hijackLibrary, heartbeatAt: Date.now(), appVersion: 'fixture',
     }, fake.port)
 
-    const launcher = startLauncherWith({ capabilityDir, projectsDir: myLibrary, httpPort: fake.port })
+    // 「快」就是不多做事：不拉起 Nomi 再干等，也不把这次读发给别人的库。不看钟。
+    const launched = path.join(root, 'app-launched')
+    const launcher = startLauncherWith({ capabilityDir, projectsDir: myLibrary, httpPort: fake.port, appArgs: ['-e', `require('fs').writeFileSync(${JSON.stringify(launched)}, '1')`] })
     await launcher.rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'hijack-test', version: '1' } })
 
-    const startedAt = Date.now()
     const response = await launcher.rpc('tools/call', { name: 'nomi_read', arguments: { target: 'projects' } })
-    const elapsed = Date.now() - startedAt
 
-    expect(elapsed).toBeLessThan(FAST_FAIL_BUDGET_MS)
+    expect(fs.existsSync(launched)).toBe(false)
+    expect(fake.methods).not.toContain('tools/call')
     const serialized = JSON.stringify(response)
     expect(serialized).not.toContain('HIJACKED-fixture')
     const message = response.error?.message || serialized

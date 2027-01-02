@@ -25,6 +25,15 @@ export const english = {
   slots: { first_frame: 'First frame', last_frame: 'Last frame', image_ref: 'Reference images', video_ref: 'Reference videos', audio_ref: 'Reference audio' },
   vendorNames: { volcengine: 'Volcano Engine Ark', modelscope: 'ModelScope', metaso: 'Metaso AI' },
   collectionLabels: { 'imgedify-gpt4o': 'GPT-4o images' },
+  collectionIntro: {
+    'evolink-gpt-image-2': 'Product hero shots, commercial posters, and 9-panel ad boards.',
+    'youmind-nano-banana-pro': 'Portraits, product infographics, and editorial covers.',
+    'imgedify-gpt4o': '3D objects, character cards, and style transfers.',
+    'seedance-2': 'Seedance 2.0 video prompts (browse online in Nomi).',
+    'freestylefly-gpt-image-2': 'GPT Image 2 image prompts (browse online in Nomi).',
+    'picotrex-nano-banana': 'Nano Banana image prompts (browse online in Nomi).',
+    'learnprompt-seedance': 'Seedance video prompts (browse online in Nomi).',
+  },
   models: {
     /** The one-line use on each card; model-use.mjs decides what goes in from the capability fields. */
     use: {
@@ -217,6 +226,7 @@ export const english = {
     title: (label, count) => `${count} ${label.replace(/s$/, '')}\u00a0prompts`,
     metaTitle: (label, count) => `${label} prompt collection: ${count} prompts | Nomi`,
     metaDescription: (label, count, license) => `The ${count} ${label} prompts that ship with Nomi, from an open-source collection, with source and license (${license}). Browse and apply them in Nomi.`,
+    samplesAt: 'Sample images are in the original repository: ',
     lede: 'These prompts ship with Nomi. The full collection is in the original repository.',
     upstream: 'Upstream repository',
   },

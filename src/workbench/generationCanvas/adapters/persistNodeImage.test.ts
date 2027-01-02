@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { dataUrlToFile } from './persistNodeImage'
 import { canvasPreviewFieldsFromReceipt } from '../../../../electron/shared/canvas/canvasMediaPreview'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 
@@ -60,11 +61,12 @@ describe('persistNodeImageFile', () => {
     vi.doUnmock('../../api/assetUploadApi')
   })
 
-  it('上传抛错时返回 null（调用方退回 base64 兜底，不丢图）', async () => {
+  it('preserves a typed disk rejection from the local import boundary', async () => {
     vi.resetModules()
+    const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
     vi.doMock('../../api/assetUploadApi', () => ({
       importWorkbenchLocalAssetFile: vi.fn(async () => {
-        throw new Error('disk full')
+        throw failure
       }),
       hostedAssetUrl: (asset: { data?: { url?: unknown } } | null | undefined) =>
         (typeof asset?.data?.url === 'string' ? asset.data.url.trim() : ''),
@@ -72,7 +74,7 @@ describe('persistNodeImageFile', () => {
     }))
     const { persistNodeImageFile: persist } = await import('./persistNodeImage')
     const file = dataUrlToFile(PNG_DATA_URL, 'tile.png')!
-    await expect(persist(file, 'node-1', projectContext().context)).resolves.toBeNull()
+    await expect(persist(file, 'node-1', projectContext().context)).rejects.toBe(failure)
     vi.doUnmock('../../api/assetUploadApi')
   })
 
@@ -128,7 +130,7 @@ describe('persistNodeImageBlob / persistNodeMediaFile 带回落盘回执的预�
     vi.doUnmock('../../api/assetUploadApi')
   })
 
-  it('回执说源已有界：只带事实，不复制地址；落盘失败退 base64：明确 missing', async () => {
+  it('keeps a source preview receipt and rejects disk failure before publishing a blob', async () => {
     vi.resetModules()
     const upload = vi.fn(async () => ({ data: { url: 'nomi-local://asset/p/assets/upload/small.png', previewState: 'source' } }))
     vi.doMock('../../api/assetUploadApi', () => ({
@@ -139,14 +141,10 @@ describe('persistNodeImageBlob / persistNodeMediaFile 带回落盘回执的预�
     const { persistNodeMediaFile, persistNodeImageBlob } = await import('./persistNodeImage')
     await expect(persistNodeMediaFile(dataUrlToFile(PNG_DATA_URL, 'small.png')!, 'node-1', projectContext().context))
       .resolves.toEqual({ url: 'nomi-local://asset/p/assets/upload/small.png', previewState: 'source' })
-    upload.mockRejectedValueOnce(new Error('disk full'))
-    // 单测环境（node）没有 FileReader：给 base64 兜底一个最小替身。
-    vi.stubGlobal('FileReader', class { result = 'data:image/png;base64,AA'; onload: (() => void) | null = null; readAsDataURL() { this.onload?.() } })
-    const fallback = await persistNodeImageBlob(dataUrlToFile(PNG_DATA_URL, 'tile.png')!, 'node-1', 'tile.png', projectContext().context)
-    expect(fallback.localOnly).toBe(true)
-    expect(fallback.media.previewState).toBe('missing')
-    expect(fallback.media).not.toHaveProperty('thumbnailUrl')
-    vi.unstubAllGlobals()
+    const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
+    upload.mockRejectedValueOnce(failure)
+    await expect(persistNodeImageBlob(dataUrlToFile(PNG_DATA_URL, 'tile.png')!, 'node-1', 'tile.png', projectContext().context))
+      .rejects.toBe(failure)
     vi.doUnmock('../../api/assetUploadApi')
   })
 })

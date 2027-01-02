@@ -1,6 +1,9 @@
 import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
 
 export const zhGenerationCommon = {
+  referenceRemoval: {
+    remove: '去掉这张',
+  },
   // 节点/素材的默认标题:用户没给名字时显示的那几个词(建节点、拖素材、粘贴网页图都用这一份)。
   defaultTitles: {
     referenceImage: '参考图片',
@@ -189,6 +192,7 @@ export const zhGenerationCommon = {
     edge: {
       select: '选择连接线：{{source}} 到 {{target}}',
       disconnect: '断开连接：{{source}} 到 {{target}}',
+      disconnectedUndo: '已断开连线',
       modes: {
         reference: '素材参考',
         first_frame: '首帧',
@@ -213,7 +217,7 @@ export const zhGenerationCommon = {
       join: { title: '接成一条片', detail: '把做好的镜头排好，直接播' },
       sample: '插入样片', import: '导入文件',
       media: { timer: '计时器', egg: '碎鸡蛋', foam: '牙刷上的泡沫', person: '男孩参考照', film: '刷了几秒' },
-      unavailable: '没能放入样片。请确认项目可写后再试。',
+      unavailable: '没能放入样片。',
     },
     empty: {
       categories: {
@@ -501,6 +505,8 @@ export const zhGenerationCommon = {
       },
       assetInvalid: {
         reason: '参考素材本身有问题',
+        reasonNamed: '找不到「{{name}}」的原图',
+        ambiguousNamed: '「{{name}}」对应不止一张原图',
         hint: '有参考素材读不出来（文件丢了、损坏，或不是真正的图片、视频），请求没有发出去。请换一张，或重新导入原文件，再点重试。',
       },
       outboundBlockedCredentialOrigin: {
@@ -605,7 +611,7 @@ export const zhGenerationCommon = {
         detail: '这次生成结束时没有带回任何错误信息——这是 Nomi 这侧的缺口，不是你的操作问题。请用这张卡片上的「反馈此问题」把它发给我们，技术详情里是我们目前能拿到的全部线索。',
       },
       localRefusal: { reason: '这次请求在本机被拦下', hint: '这次请求在本机被拦下。请处理当前节点的状态后再生成。' },
-      generationPriceChanged: '原报价已失效，这一镜没发。请在重试前查看新报价。',
+      generationPriceChanged: '价变了，这一镜没发',
       storyboardContentChanged: '这一镜的内容改过了，这次没发',
       nodeInFlight: { reason: '上一次没等到结果，可能扣费', hint: '' },
       previewBlocked: { hint: '这一次没发出去。等 3D-BOX 预演挂好再生成。' },
@@ -655,6 +661,8 @@ export const zhGenerationCommon = {
     removeBackground: '抠图',
     removeBackgroundHint: '抠图（去除背景，加入堆叠并设为主图）',
     splitting: '切图中',
+    splitIncomplete: '切好 {{done}} 张，还差 {{remaining}} 张。',
+    resumeSplit: '接着切',
     cropping: '裁剪中',
     tileTitle: '{{source}} 切片 {{index}}',
     tileGroupName: '{{source}} {{rows}}×{{cols}} 切片',
@@ -888,7 +896,7 @@ export const zhGenerationCommon = {
       unsupported: '不支持的文件类型',
       defaultName: '拖入素材',
       missingUrl: '服务器没有返回素材 URL',
-      uploadFailed: '上传失败',
+      uploadFailed: '素材导入失败',
     },
   },
   spend: {
@@ -2257,6 +2265,7 @@ export const zhGenerationCommon = {
     importFailed_one: '{{count}} 个媒体导入失败',
     importFailed_other: '{{count}} 个媒体导入失败',
     webMediaDownloadFailed: '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。',
+    webPageIsNotMedia: '这个网址打开是网页，不是图片或视频。',
   },
   // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
   runner: {
@@ -2267,6 +2276,7 @@ export const zhGenerationCommon = {
     referenceTooShort: '{{media}}至少需要 {{seconds}} 秒，请换一段更长的素材。',
     referenceTooLong: '每段{{media}}不能超过 {{seconds}} 秒，请先裁短。',
     referenceTotalTooLong: '{{media}}合计不能超过 {{seconds}} 秒，请裁短或移除部分素材。',
+    referenceDurationConflict: '{{media}}的时长记录不一致。请重新导入原件后再试。',
     unsupportedNodeKind: '暂不支持「{{kind}}」类型节点的生成',
     upstreamFailed: '上游「{{title}}」本批生成失败,本节点未执行',
     relayFrameFailed: '视频接力抽帧失败',
@@ -2291,6 +2301,9 @@ type TranslationShape<T> = {
 }
 
 export const enGenerationCommon = {
+  referenceRemoval: {
+    remove: 'Remove',
+  },
   defaultTitles: {
     referenceImage: 'Reference image',
     referenceVideo: 'Reference video',
@@ -2471,6 +2484,7 @@ export const enGenerationCommon = {
     edge: {
       select: 'Select connection: {{source}} to {{target}}',
       disconnect: 'Disconnect: {{source}} to {{target}}',
+      disconnectedUndo: 'Connection disconnected',
       modes: {
         reference: 'Asset reference',
         first_frame: 'First frame',
@@ -2495,7 +2509,7 @@ export const enGenerationCommon = {
       join: { title: 'Join the shots', detail: 'Line them up and play' },
       sample: 'Try samples', import: 'Import files',
       media: { timer: 'Timer', egg: 'Cracked egg', foam: 'Toothbrush foam', person: 'Boy portrait', film: 'How long did you brush' },
-      unavailable: 'Could not add the sample. Check that the project is writable and try again.',
+      unavailable: 'Could not add the sample.',
     },
     empty: {
       categories: {
@@ -2779,6 +2793,8 @@ export const enGenerationCommon = {
       },
       assetInvalid: {
         reason: 'The reference asset itself is invalid',
+        reasonNamed: 'Can’t find the original of “{{name}}”',
+        ambiguousNamed: '“{{name}}” matches more than one original',
         hint: 'A reference can’t be read (missing, damaged, or not a real image or video). Nothing was sent. Replace it or re-import the original, then retry.',
       },
       outboundBlockedCredentialOrigin: {
@@ -2877,7 +2893,7 @@ export const enGenerationCommon = {
         detail: "This generation ended without carrying back any error information - that is a gap on Nomi's side, not something you did. Use \"Report this problem\" on this card to send it to us; the technical details hold everything we currently have.",
       },
       localRefusal: { reason: 'This request was blocked locally', hint: 'This request was blocked locally. Resolve the current node state before generating again.' },
-      generationPriceChanged: 'The estimate expired. This shot wasn’t sent. Check the new estimate before retrying.',
+      generationPriceChanged: 'The estimate changed, so this shot wasn’t sent',
       storyboardContentChanged: 'This shot changed, so it was not submitted',
       nodeInFlight: { reason: 'No reply. You may have been charged.', hint: '' },
       previewBlocked: { hint: 'Nothing was sent. Generate again once the 3D-BOX preview is attached.' },
@@ -2922,6 +2938,8 @@ export const enGenerationCommon = {
     removeBackground: 'Remove background',
     removeBackgroundHint: 'Remove the background, add the result to the stack, and set it as primary',
     splitting: 'Splitting',
+    splitIncomplete: '{{done}} cut. {{remaining}} left.',
+    resumeSplit: 'Continue splitting',
     cropping: 'Cropping',
     tileTitle: '{{source}} tile {{index}}',
     tileGroupName: '{{source}} {{rows}}×{{cols}} tiles',
@@ -3150,7 +3168,7 @@ export const enGenerationCommon = {
       unsupported: 'Unsupported file type',
       defaultName: 'Dropped asset',
       missingUrl: 'The server did not return an asset URL',
-      uploadFailed: 'Upload failed',
+      uploadFailed: 'Could not import the media',
     },
   },
   spend: {
@@ -4489,6 +4507,7 @@ export const enGenerationCommon = {
     importFailed_one: '{{count}} media item failed to import',
     importFailed_other: '{{count}} media items failed to import',
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
+    webPageIsNotMedia: 'This link opens a web page. Use a link to an image or video.',
   },
   runner: {
     sampleModelUnknown: 'Nomi can’t identify the model used for this draft, so it can’t generate an HD version.',
@@ -4498,6 +4517,7 @@ export const enGenerationCommon = {
     referenceTooShort: '{{media}} must be at least {{seconds}} seconds long. Choose a longer clip.',
     referenceTooLong: '{{media}} exceeds {{seconds}} seconds. Trim the clip before submitting.',
     referenceTotalTooLong: '{{media}} exceeds {{seconds}} seconds in total. Trim or remove some clips.',
+    referenceDurationConflict: 'The saved durations for {{media}} disagree. Re-import the original and try again.',
     unsupportedNodeKind: 'Generation isn\'t supported for "{{kind}}" nodes yet',
     upstreamFailed: 'Upstream "{{title}}" failed in this batch, so this node was not run',
     relayFrameFailed: 'Couldn\'t extract the last frame for video relay',

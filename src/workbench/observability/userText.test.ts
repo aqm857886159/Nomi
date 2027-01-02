@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
+import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
 import { encodeStructuredErrorMessage } from '../../../electron/shared/vendorFailure'
 import { tagNomiError } from '../../../electron/shared/nomiErrorCodes'
 import { toolUserActionHint } from '../../../electron/shared/generationFailureCopy'
@@ -36,6 +37,37 @@ describe.each(['zh-CN', 'en'] as const)('操作失败的短提示（%s）', (loc
     expectTypeOf<string>().not.toMatchTypeOf<UserText>()
     expectTypeOf<string>().not.toMatchTypeOf<Parameters<typeof userFailureText>[0]>()
     expectTypeOf(projectOperationFailureText('save', new Error(privateLine), i18n.t)).toEqualTypeOf<UserText>()
+  })
+
+  it('保留本机素材导入回执的磁盘拒绝原因，并给出重试前的操作', async () => {
+    await i18n.changeLanguage(locale)
+    let failure: unknown
+    try {
+      unwrapAssetImportResult({ ok: false, failure: { code: 'capability_execution_failed', reason: 'no-disk-space' } })
+    } catch (error) {
+      failure = error
+    }
+    const text = userFailureText('generationCommon.node.assetDrop.uploadFailed', failure)
+    expect(text).toContain(i18n.t('assetLibrary.importNoRoom'))
+    expect(text).toMatch(locale === 'en' ? /free up.*project.*drive.*try again/i : /项目所在磁盘.*重试/)
+    expect(text).not.toContain(i18n.t(check))
+    const mib = 1024 ** 2
+    const measured = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space',
+      diskSpace: { fileBytes: 2 * mib, freeBytes: 90 * mib, neededBytes: 102 * mib } })
+    const withSizes = userFailureText('generationCommon.node.assetDrop.uploadFailed', measured)
+    for (const quantity of ['2.0MB', '90.0MB', '12.0MB']) expect(withSizes).toContain(quantity)
+  })
+
+  it('图没存下来时只说没存下来的原因，不说图读不进画布', async () => {
+    await i18n.changeLanguage(locale)
+    const claim = i18n.t('generationCommon.imageToolbar.editFailed')
+    for (const reason of ['project-not-writable', 'media-write-failed', 'no-disk-space'] as const) {
+      const text = userFailureText('generationCommon.imageToolbar.editFailed',
+        new AssetImportError({ code: 'capability_execution_failed', reason }), null)
+      expect(text).not.toContain(claim)
+      expect(text.length).toBeGreaterThan(0)
+    }
+    expect(userFailureText('generationCommon.imageToolbar.editFailed', new Error('Unable to load image.'), null)).toContain(claim)
   })
 
   it('机器码选择词典，原报错、上游详情和不可信插值没有进入提示的通道', async () => {

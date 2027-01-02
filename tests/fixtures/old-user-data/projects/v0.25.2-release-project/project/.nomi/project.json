@@ -1,0 +1,326 @@
+{
+  "id": "workspace-5110547e-9327-4c47-8b41-59824ba8b993",
+  "name": "v0.25.2 release project",
+  "version": 2,
+  "createdAt": 1760000000011,
+  "updatedAt": 1760000000059,
+  "savedAt": 1760000000059,
+  "revision": 1,
+  "immutableProjectUuid": "c700d05f-03d3-4047-8854-58862ef845ba",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.25.2 release project-mgj6k3cx-7a2dd57f",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "doc-677a8d55-3dff-49ce-b251-be96d7d6886d",
+        "version": 1,
+        "title": "",
+        "contentJson": {
+          "type": "doc",
+          "content": []
+        },
+        "updatedAt": 1798872949262
+      }
+    ],
+    "activeDocumentId": "doc-677a8d55-3dff-49ce-b251-be96d7d6886d",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "aspect": "16:9",
+      "aspectAuthority": "default",
+      "resolution": "1080p",
+      "quality": "standard",
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": [
+            {
+              "id": "clip-73f35bda-fac5-4f31-bc9a-6a3ac573db19",
+              "type": "image",
+              "sourceNodeId": "asset:still-1",
+              "label": "still-1",
+              "startFrame": 0,
+              "endFrame": 90,
+              "frameCount": 90,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-5110547e-9327-4c47-8b41-59824ba8b993/assets/generated/test-upload.png"
+            }
+          ]
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": [
+            {
+              "id": "clip-554d9a2b-01ab-456f-be51-2f02b5581984",
+              "type": "video",
+              "sourceNodeId": "asset:shot-1",
+              "label": "shot-1",
+              "startFrame": 0,
+              "endFrame": 60,
+              "frameCount": 60,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-5110547e-9327-4c47-8b41-59824ba8b993/assets/generated/fixture-video.mp4"
+            },
+            {
+              "id": "clip-f2245d6c-f508-455e-be1b-a9e5c0dc72d1",
+              "type": "video",
+              "sourceNodeId": "asset:shot-2",
+              "label": "shot-2",
+              "startFrame": 60,
+              "endFrame": 120,
+              "frameCount": 60,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-5110547e-9327-4c47-8b41-59824ba8b993/assets/generated/fixture-video.mp4"
+            }
+          ]
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": [
+            {
+              "id": "clip-28e1f30f-3b2a-40e7-a019-32a72bb7d4bb",
+              "type": "audio",
+              "sourceNodeId": "asset:voice-1",
+              "label": "voice-1",
+              "startFrame": 0,
+              "endFrame": 90,
+              "frameCount": 90,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-5110547e-9327-4c47-8b41-59824ba8b993/assets/generated/real-narration.mp3"
+            }
+          ]
+        }
+      ],
+      "textClips": [
+        {
+          "id": "text-b0bc79ea-2784-4977-91ca-d61df64cf008",
+          "text": "开场字幕",
+          "style": "caption",
+          "startFrame": 0,
+          "endFrame": 90,
+          "look": {
+            "preset": "classic-white-stroke"
+          }
+        }
+      ],
+      "transitions": [
+        {
+          "fromClipId": "clip-554d9a2b-01ab-456f-be51-2f02b5581984",
+          "toClipId": "clip-f2245d6c-f508-455e-be1b-a9e5c0dc72d1",
+          "type": "dissolve",
+          "durationFrames": 6
+        }
+      ]
+    },
+    "generationCanvas": {
+      "nodes": [
+        {
+          "id": "gen-v2-image-mgj6k3dy-01xz",
+          "kind": "image",
+          "title": "开场画面",
+          "position": {
+            "x": 100,
+            "y": 100
+          },
+          "size": {
+            "width": 340,
+            "height": 340
+          },
+          "prompt": "Opening wide shot in rain",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 1
+        },
+        {
+          "id": "gen-v2-video-mgj6k3dz-038n",
+          "kind": "video",
+          "title": "分镜视频 1",
+          "position": {
+            "x": 460,
+            "y": 100
+          },
+          "size": {
+            "width": 420,
+            "height": 236
+          },
+          "prompt": "Slow dolly forward",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 2
+        },
+        {
+          "id": "gen-v2-video-mgj6k3e0-04ja",
+          "kind": "video",
+          "title": "分镜视频 2",
+          "position": {
+            "x": 820,
+            "y": 100
+          },
+          "size": {
+            "width": 420,
+            "height": 236
+          },
+          "prompt": "Close up hero product",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {},
+          "categoryId": "shots",
+          "shotIndex": 3
+        },
+        {
+          "id": "gen-v2-video-mgj6k3e1-05ty",
+          "kind": "video",
+          "title": "第二场视频 1",
+          "position": {
+            "x": 120,
+            "y": 120
+          },
+          "size": {
+            "width": 420,
+            "height": 236
+          },
+          "prompt": "Scene 2 cut 1",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {},
+          "categoryId": "cat-6",
+          "shotIndex": 4,
+          "groupId": "group-cat-6-mgj6k3e4-08f9"
+        },
+        {
+          "id": "gen-v2-video-mgj6k3e2-074l",
+          "kind": "video",
+          "title": "第二场视频 2",
+          "position": {
+            "x": 480,
+            "y": 120
+          },
+          "size": {
+            "width": 420,
+            "height": 236
+          },
+          "prompt": "Scene 2 cut 2",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {},
+          "categoryId": "cat-6",
+          "shotIndex": 5,
+          "groupId": "group-cat-6-mgj6k3e4-08f9"
+        }
+      ],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [
+        {
+          "id": "group-cat-6-mgj6k3e4-08f9",
+          "name": "第二场组框",
+          "categoryId": "cat-6",
+          "nodeIds": [
+            "gen-v2-video-mgj6k3e1-05ty",
+            "gen-v2-video-mgj6k3e2-074l"
+          ],
+          "frameBounds": {
+            "x": 96,
+            "y": 48,
+            "w": 828,
+            "h": 332
+          },
+          "createdAt": 1760000000043,
+          "updatedAt": 1760000000043
+        }
+      ],
+      "workflowTemplates": []
+    },
+    "generationCanvasScopeStamp": {
+      "epoch": "8a66b52a-8c1b-4af1-a113-64cb92458f11",
+      "seq": 3
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      },
+      {
+        "id": "cat-6",
+        "name": "第二场",
+        "icon": "",
+        "iconName": "IconTag",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 6,
+        "isBuiltin": false
+      }
+    ],
+    "generationCanvasLastSeq": 0,
+    "categoryViewports": {},
+    "editingPanelLayout": {
+      "sourceWidth": 332,
+      "assistantWidth": 390,
+      "timelineHeight": 300,
+      "visibility": {
+        "source": true
+      }
+    }
+  }
+}

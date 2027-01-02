@@ -11,6 +11,10 @@
 //  ② 结果媒体藏在不固定的嵌套层级里（video_url / download_url / results[].* …）→ 递归宽容收集，
 //     对层级不敏感 = 抗上游结构变动。
 
+import { redactNetworkMessage } from "../networkErrorDetails";
+import { tagNomiError } from "../shared/nomiErrorCodes";
+import type { ProcessOperationStage } from "./types";
+
 /** dreamina 任务异步态：querying（云端排队/生成中）/ success / fail。 */
 export type DreaminaGenStatus = "querying" | "success" | "fail" | "";
 
@@ -431,7 +435,7 @@ export function isNetworkTimeout(text: string): boolean {
 
 /** dreamina 输出/报错里是否含「非高级会员」闸（生成被拒的诚实信号）。 */
 export function isNotMaestroVip(text: string): boolean {
-  return /not maestro vip|maestro vip|没有 dreamina_cli 使用权限|会员|membership|subscrib/i.test(String(text || ""));
+  return /not maestro vip|没有 dreamina_cli 使用权限|(?:未开通|不是|非|需要|仅限|请开通|请升级至)(?:高级)?会员|membership (?:required|expired)|please subscribe/i.test(String(text || ""));
 }
 
 /**
@@ -443,10 +447,9 @@ export function isComplianceConfirmationRequired(text: string): boolean {
   return /AigcComplianceConfirmationRequired|ComplianceConfirmationRequired|内容安全.*授权|授权确认/i.test(String(text || ""));
 }
 
-/** 是否命中「登录态失效/未登录」签名。实测（2026-07-06）：token 刷新失败时 CLI **exit=0** 只打
- *  `authsdk: refresh failed: protocol transport: do request` 一行——必须按文本识别，不能靠退出码。 */
+/** 传输失败也会打印 authsdk: refresh failed。只有明确的账号拒绝才撤下模型。 */
 export function isLoginExpired(text: string): boolean {
-  return /authsdk|refresh failed|not logged in|please login|login required|未登录|登录已过期|token (expired|invalid)/i.test(String(text || ""));
+  return /not logged in|please log ?in|login required|未检测到有效登录态|未登录|登录(?:已)?过期|登录态失效|token (?:expired|invalid)/i.test(String(text || ""));
 }
 
 /**
@@ -454,11 +457,11 @@ export function isLoginExpired(text: string): boolean {
  *
  * 真机实测（2026-06-30，CLI build 2026-06-18）：账号已登录、有积分(66)、但非会员时，generation 子命令
  * **静默失败**——exit=1、stdout/stderr/日志全空、连任务记录都不建。旧 CLI 会打印 "not maestro vip"，
- * 现役 CLI 什么都不打印。所以单看输出无从归因，必须按「最可能原因」给出可执行指引，而不是甩 "exit=1"。
+ * 现役 CLI 什么都不打印。空输出也可能有其他原因，不能据此认定供应商拒绝了这次提交。
  *
  * 试用期已于 2026-05-01 结束 → 生成现在需开通即梦会员（光登录/光充积分不够）。
  */
-export function describeDreaminaFailure(code: number, stdout: string, stderr: string): string {
+export function describeDreaminaFailure(code: number, stdout: string, stderr: string, stage?: ProcessOperationStage): string {
   const text = `${String(stdout || "")}\n${String(stderr || "")}`.trim();
   if (isComplianceConfirmationRequired(text)) {
     return "即梦该模型首次使用需先在网页端完成一次性内容安全授权。请打开 jimeng.jianying.com 用同一账号生成一次（完成授权确认）后，再回 Nomi 重试。";
@@ -472,9 +475,12 @@ export function describeDreaminaFailure(code: number, stdout: string, stderr: st
   if (isLoginExpired(text)) {
     return "即梦登录态失效或未登录：请到「模型接入 · 即梦会员」卡重新登录（或终端运行 dreamina login），完成后重试。";
   }
-  if (!text) {
-    // 静默失败：CLI 给不出原因。保留会员/授权两条高频指引，同时补上参数组合与服务端异常的排查方向。
-    return `即梦生成被拒，但 CLI 未返回任何原因（exit=${code}）。常见原因：① 当前即梦账号不是高级会员（免费试用 2026-05-01 已结束，需开通即梦会员）；② model_version / resolution 等参数组合不被当前模型支持；③ 该模型首次使用需先在 jimeng.jianying.com 网页端授权一次；④ 即梦服务端临时异常。请按以上顺序排查后重试。`;
-  }
-  return `即梦 CLI 调用失败：${text.slice(0, 600)}`;
+  const detail = text
+    ? `即梦 CLI 调用失败：${redactNetworkMessage(text, [], 600)}`
+    : `即梦 CLI 未返回失败原因（exit=${code}）。`;
+  if (stage !== "create") return detail;
+  // CLI 已运行，但缺少可确认受理或拒绝的输出。沿用提交对账处置，先核对记录再决定是否重发。
+  const diagnostic = text ? detail
+    : `${detail}核对即梦生成记录后，可检查会员权限、模型参数和首次使用的网页端授权。`;
+  return tagNomiError("submission-unknown", diagnostic);
 }

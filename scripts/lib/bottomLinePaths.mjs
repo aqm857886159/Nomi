@@ -88,9 +88,11 @@ export const PERMISSION_FILES = Object.freeze([
 
 // 修改 PR Body 工作流、判据脚本或自动合并入口，相当于修改权限放行门岗本身，必须计入「放行权限」由非作者「通过」。
 export const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
-  /^\.github\/workflows\/(?:pr-body|pr-veto|quality-gate)\.yml$/i,
+  /^\.mergify\.yml$/i,
+  /^\.github\/workflows\/(?:bottom-line-route|pr-body|pr-veto|quality-gate)\.yml$/i,
   /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open|stale-green)\.mjs$/i,
-  /^scripts\/lib\/(?:boardApprovalSource|bottomLinePaths|prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup|uiShortWords)\.mjs$/i,
+  /^scripts\/ci\/bottomLineRoute\.mjs$/i,
+  /^scripts\/lib\/(?:boardApprovalSource|bottomLinePaths|mergifyQueue|prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup|uiShortWords)\.mjs$/i,
 ])
 
 export const BOTTOM_LINE_RULES = Object.freeze([

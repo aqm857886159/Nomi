@@ -1,11 +1,12 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import type { MeasuredReference } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { mergeReferenceDurations, type MeasuredReference, type ReferenceDurationEvidence } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { archetypeForNode, referenceAssetKindForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode, type ArchetypeModeResolution } from '../nodes/controls/archetypeMeta'
 import { isAdmittedEdge, referenceConnections, resolveReferencePlacement } from './referenceSlots'
 import type { ReferenceConnection } from './referencePlacementCore'
 import { asUrl, findNodeResultUrl, resolveReferenceUrl } from './referenceUrl'
+import { canvasReferenceAssets, type ReferenceAssetId, type ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { resolveIndexedParameterReferenceAssignments } from '../model/parameterReferenceSlots'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
@@ -15,6 +16,7 @@ import { awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRe
 export type ResolvedGenerationReferences = {
   /** Live parameter-specific inputs. null reserves a pending edge without reviving stale uploaded values. */
   parameterReferenceUrls?: Record<string, string | null>
+  parameterReferenceAssetIds?: Readonly<Record<string, ReferenceAssetId>>
   referenceImages: string[]
   /** 认得档案的节点：画布上连进来的东西。发送拿它和节点上传走卡上同一个落槽函数，不另排顺序。 */
   connections?: ReferenceConnection[]
@@ -22,9 +24,13 @@ export type ResolvedGenerationReferences = {
    *  槽——B4 修：此前视频源 URL 漏进 referenceImages 当图片/首帧发，且 video_ref 槽只收 meta 上传。 */
   referenceVideos: string[]
   referenceAudios: string[]
-  referenceDurations?: ReadonlyMap<string, MeasuredReference | null>
+  referenceDurations?: ReadonlyMap<string, ReferenceDurationEvidence | null>
+  referenceAssetDurations?: ReadonlyMap<ReferenceAssetId, { address: string; duration: ReferenceDurationEvidence }>
   firstFrameUrl?: string
+  firstFrameAssetId?: ReferenceAssetId
+  firstFrameExtracted?: boolean
   lastFrameUrl?: string
+  lastFrameAssetId?: ReferenceAssetId
   styleReferenceImages: string[]
   characterReferenceImages: string[]
   compositionReferenceImages: string[]
@@ -40,6 +46,7 @@ export type ResolvedGenerationReferences = {
    * 冒充首帧（封死 thumbnail 静默回退，audit 2026-06-12 评审必改）。
    */
   relayFromVideoUrl?: string
+  relayFromVideoAssetId?: ReferenceAssetId
   /**
    * 这次按哪种方式发（effectiveArchetypeMode 按这张画布上的输入现算一次）。发送链路往下（请求组装、任务种类、@ 投影）
    * 都读这一份，不各自再算。认不出档案的节点没有。
@@ -196,8 +203,25 @@ export function waitingForFrameSource(nodeId: string, nodes: GenerationCanvasNod
 
 type ResolveContext = { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] }
 
+const assetsByResolution = new WeakMap<Partial<ResolvedGenerationReferences>, ReferenceAssetIndex>()
+
+export function referenceAssetsForRequest(
+  node: GenerationCanvasNode,
+  references: Partial<ResolvedGenerationReferences>,
+  context?: ResolveContext,
+): ReferenceAssetIndex {
+  return referenceAssetsOfResolution(references)
+    ?? canvasReferenceAssets(context?.nodes ?? [node])
+}
+
+export function referenceAssetsOfResolution(references: Partial<ResolvedGenerationReferences>): ReferenceAssetIndex | undefined {
+  return assetsByResolution.get(references)
+}
+
 export function resolveGenerationReferences(node: GenerationCanvasNode, context: ResolveContext = {}): ResolvedGenerationReferences {
-  return resolveReferencesWithFrames(node, context).references
+  const { references } = resolveReferencesWithFrames(node, context)
+  assetsByResolution.set(references, canvasReferenceAssets(context.nodes ?? [node]))
+  return references
 }
 
 /** 通用臂节点首 / 尾帧格里是谁（与发送同一次推导）；不是通用臂 → null。 */
@@ -212,6 +236,10 @@ function resolveReferencesWithFrames(
   const nodes = context.nodes || [node]
   const edges = context.edges || []
   const nodesById = getNodesById(nodes)
+  const assetIdOf = (sourceId: string | undefined) => {
+    const source = sourceId ? nodesById.get(sourceId) : undefined
+    return source && canvasReferenceAssets(nodes).ofNode(source)
+  }
   const edgesByTarget = getEdgesByTarget(edges)
   const nodeArchetype = archetypeForNode(node)
   const archetypeMode = nodeArchetype ? effectiveArchetypeMode(nodeArchetype, node, { nodes, edges }) : undefined
@@ -230,10 +258,13 @@ function resolveReferencesWithFrames(
   let lastFrameEdge: GenerationCanvasEdge | undefined
   let relayEdge: GenerationCanvasEdge | undefined
   const edgeByImageUrl = new Map<string, GenerationCanvasEdge>()
-  const referenceDurations = archetypeMode?.mode.slots.some(slot => slot.durationLimits)
-    ? new Map<string, MeasuredReference | null>() : undefined
+  // 除有槽时长限制的档案外，凡带参考视频/源视频槽的模式也需要把已测视频秒数带给计价主人（如 Seedance -input 档）。
+  const measureDurations = archetypeMode?.mode.slots.some(
+    slot => Boolean(slot.durationLimits) || slot.kind === 'video_ref' || slot.kind === 'source_video',
+  )
+  const measured = new Map<string, { assetId?: ReferenceAssetId; address: string; duration: ReferenceDurationEvidence }>()
   const pushFromEdge = (url: string, edge: GenerationCanvasEdge) => {
-    if (referenceDurations) {
+    if (measureDurations) {
       // 与这条边实际取出的地址核对。历史回退、海报及仅由剪辑计划推算的结果没有当前素材回执。
       const result = nodesById.get(edge.source)?.result
       const seconds = result?.durationSeconds
@@ -242,8 +273,10 @@ function resolveReferencesWithFrames(
         && (result.type === 'video' || result.type === 'audio') && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
         ? { kind: result.type === 'video' ? 'video_ref' : 'audio_ref', seconds }
         : null
-      const prior = referenceDurations.get(url)
-      referenceDurations.set(url, prior === undefined || (prior?.kind === item?.kind && prior?.seconds === item?.seconds) ? item : null)
+      const assetId = assetIdOf(edge.source)
+      const key = assetId ?? url
+      const duration = mergeReferenceDurations(measured.get(key)?.duration, item)
+      if (duration) measured.set(key, { assetId, address: url, duration })
     }
     if (!edgeByImageUrl.has(url)) edgeByImageUrl.set(url, edge)
     pushUnique(referenceImages, url)
@@ -264,9 +297,17 @@ function resolveReferencesWithFrames(
       const uploaded = asUrl(node.meta?.[slot.key])
       return uploaded ? [[slot.key, uploaded]] : []
     }))
+  const parameterReferenceAssetIds = Object.fromEntries(parameterAssignments.flatMap(({ slot, edge }) => {
+    const id = assetIdOf(edge?.source)
+    return id && parameterReferenceUrls[slot.key] ? [[slot.key, id] as const] : []
+  }))
+  const exactReferences = {
+    parameterReferenceUrls,
+    ...(Object.keys(parameterReferenceAssetIds).length ? { parameterReferenceAssetIds } : {}),
+  }
   if (usesComfyParameterContract) {
     return { genericFrames: null, references: {
-      parameterReferenceUrls,
+      ...exactReferences,
       referenceImages: [],
       referenceVideos: [],
       referenceAudios: [],
@@ -421,7 +462,12 @@ function resolveReferencesWithFrames(
     ? (() => {
       const placement = resolveReferencePlacement(node, nodes, edges)
       const slotOf = (kind: string) => placement.slots.find((slot) => slot.slotKind === kind)
-      const urlIn = (kind: string) => slotOf(kind)?.fills.find((fill) => fill.url)?.url ?? ''
+      const fillIn = (kind: string) => slotOf(kind)?.fills.find(fill => fill.url)
+      const urlIn = (kind: string) => fillIn(kind)?.url ?? ''
+      const sourceIn = (kind: string) => {
+        const origin = fillIn(kind)?.origin
+        return origin?.type === 'edge' ? origin.sourceNodeId : undefined
+      }
       // 两类槽同时存在时，一条线只属于实际落入的格子。保留未落格的超量输入，交由发送口按声明拒发。
       const separateSource = nodeArchetype?.family === 'custom-capability' && slotOf('source_video') && slotOf('video_ref')
       const sourceVideoUrl = separateSource ? urlIn('source_video') : ''
@@ -429,7 +475,7 @@ function resolveReferencesWithFrames(
       const first = urlIn('first_frame')
       const last = urlIn('last_frame')
       return {
-        connections: referenceConnections(node, nodes, edges),
+        firstSource: sourceIn('first_frame'), lastSource: sourceIn('last_frame'),
         hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last,
         images: slotOf('image_ref') && (first || last)
           ? imageReferenceImages.filter((url) => (url !== first && url !== last) || inArray('image_ref', url))
@@ -456,21 +502,31 @@ function resolveReferencesWithFrames(
   const firstFrameUrl = (frames?.hasFirst ? frames.first : genericFrames ? genericFrames.first?.url : edgeFirst || legacyFirst) || undefined
   const lastFrameUrl = (frames?.hasLast ? frames.last : genericFrames ? genericFrames.last?.url : lastFrameFromEdge || legacyLast) || undefined
 
+  const firstFrameAssetId = assetIdOf(frames?.firstSource ?? genericFrames?.first?.sourceNodeId ?? firstFrameEdge?.source)
+  const lastFrameAssetId = assetIdOf(frames?.lastSource ?? genericFrames?.last?.sourceNodeId ?? lastFrameEdge?.source)
+  const relayFromVideoAssetId = assetIdOf(relayEdge?.source)
+  const connections = referenceConnections(node, nodes, edges)
+  const legacyDurations = new Map([...measured.values()].flatMap(item => item.assetId ? [] : [[item.address, item.duration] as const]))
+  const referenceAssetDurations = new Map([...measured.values()].flatMap(item => item.assetId ? [[item.assetId, item] as const] : []))
+
   return { genericFrames, references: {
-    ...(parameterSlots.length ? { parameterReferenceUrls } : {}),
+    ...(parameterSlots.length ? exactReferences : {}),
     referenceImages: frames?.images ?? imageReferenceImages,
-    ...(frames ? { connections: frames.connections } : {}),
+    ...(frames || connections.length ? { connections } : {}),
     referenceVideos: frames?.videos ?? referenceVideos,
     referenceAudios,
-    ...(referenceDurations?.size ? { referenceDurations } : {}),
+    ...(legacyDurations.size ? { referenceDurations: legacyDurations } : {}),
+    ...(referenceAssetDurations.size ? { referenceAssetDurations } : {}),
     firstFrameUrl,
+    ...(firstFrameUrl && firstFrameAssetId ? { firstFrameAssetId } : {}),
     lastFrameUrl,
+    ...(lastFrameUrl && lastFrameAssetId ? { lastFrameAssetId } : {}),
     styleReferenceImages,
     characterReferenceImages,
     compositionReferenceImages,
     ...(stagingComposition ? { stagingComposition } : {}),
     ...(stagingCharacterPositions.length ? { stagingCharacterPositions } : {}),
-    ...(relayFromVideoUrl ? { relayFromVideoUrl } : {}),
+    ...(relayFromVideoUrl ? { relayFromVideoUrl, ...(relayFromVideoAssetId ? { relayFromVideoAssetId } : {}) } : {}),
     ...(archetypeMode ? { archetypeMode } : {}),
   } }
 }
@@ -483,4 +539,5 @@ export function holdRelayFirstFrame(references: Partial<ResolvedGenerationRefere
   if (!references.relayFromVideoUrl || references.firstFrameUrl) return
   references.firstFrameUrl = frame
   delete references.relayFromVideoUrl
+  delete references.relayFromVideoAssetId
 }

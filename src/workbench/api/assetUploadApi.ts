@@ -7,14 +7,30 @@ import { notifyWorkspaceFilesChanged } from '../workspace/useWorkspaceFiles'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
+import { formatMediaBytes } from '../../../electron/shared/contracts/mediaImportPolicy'
+import i18n from '../../i18n'
 import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewFields } from '../../../electron/shared/canvas/canvasMediaPreview'
 
 export type WorkbenchAssetDto = DesktopAssetDto
 
+export function presentLowImportStorageNotice(projectId: string, freeBytes?: number): void {
+  if (freeBytes === undefined || !Number.isSafeInteger(freeBytes) || freeBytes < 0) return
+  reportCanvasFeedback(i18n.t('assetLibrary.importLowStorage', { free: formatMediaBytes(freeBytes) }), 'warning', {
+    projectId, identity: 'import-low-storage', reason: 'low-storage',
+  })
+}
+
 /** 从落盘资产 DTO 取可持久化 URL（nomi-local://）；无则空串。单一实现，别在各 adapter 各抄一份（P1）。 */
 export function hostedAssetUrl(asset: WorkbenchAssetDto | null | undefined): string {
   return typeof asset?.data?.url === 'string' ? asset.data.url.trim() : ''
+}
+
+export function storedImportAssetUrl(asset: WorkbenchAssetDto | null | undefined, projectId: string): string {
+  const url = hostedAssetUrl(asset)
+  if (!asset?.id?.trim() || !/^nomi-local:\/\/asset\/[^/]+\/.+/.test(url)) return ''
+  if (asset.projectId && (asset.projectId !== projectId || !url.startsWith(`nomi-local://asset/${encodeURIComponent(projectId)}/`))) return ''
+  return url
 }
 
 /**
@@ -133,11 +149,19 @@ export async function importWorkbenchLocalAssetFile(
     meta.signal?.throwIfAborted()
     // 只有字节回退需要整份进内存。沿用整段缓冲预算，不能限制原生流式导入。
     if (file.size > PROVIDER_MEDIA_BYTE_CAP) throw new LocalFileReselectionRequired()
-    const bytes = await file.arrayBuffer()
+    const bytes = await file.arrayBuffer().catch((cause: unknown) => {
+      meta.signal?.throwIfAborted()
+      meta.assertCurrent()
+      throw new AssetImportError({ code: 'capability_execution_failed', reason: 'source-unreadable' }, { cause })
+    })
     meta.assertCurrent()
     imported = await sendLocalImport(desktop, meta.signal, address =>
       desktop.assets.importFile({ ...request, ...address, bytes }))
     meta.assertCurrent()
+  }
+  if (imported?.ok) {
+    if (!storedImportAssetUrl(imported.asset, request.projectId)) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+    presentLowImportStorageNotice(request.projectId, imported.lowStorageFreeBytes)
   }
   const asset = unwrapAssetImportResult(imported)
   notifyWorkspaceFilesChanged()
@@ -165,6 +189,10 @@ export async function importWorkbenchRemoteAssetUrl(
     fileName: name,
     ownerNodeId: meta.ownerNodeId || null,
   })
+  if (imported?.ok && !storedImportAssetUrl(imported.asset as WorkbenchAssetDto, meta.projectBinding.projectId)) {
+    meta.assertCurrent()
+    throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+  }
   meta.assertCurrent()
   const asset = unwrapAssetImportResult(imported) as WorkbenchAssetDto
   notifyWorkspaceFilesChanged()

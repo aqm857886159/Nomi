@@ -4,7 +4,7 @@ import * as referenceCapabilities from '../agent/referenceEdgeCapability'
 import { SLOT_ACCEPTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import * as referenceLayout from './nodeReferenceLayout'
 import { buildArchetypeInputParams } from '../nodes/controls/archetypeMeta'
-import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
+import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences, referenceLinesOfPicture } from './referenceSlots'
 import { resolveCanvasReferenceConnection, resolveMentionReference } from '../model/canvasReferenceConnection'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -357,6 +357,17 @@ describe('decideArrayReferenceRemoval — 参考图「×」按来源分流（治
     const tgt = target('video', 'runway-gen4.5', 'i2v', { referenceImageUrls: ['https://cdn/up.png'] })
     expect(decideArrayReferenceRemoval(tgt, [tgt], [], 'referenceImageUrls', 9)).toEqual({ kind: 'noop' })
     expect(decideArrayReferenceRemoval(tgt, [tgt], [], 'notASlot', 0)).toEqual({ kind: 'noop' })
+  })
+})
+
+describe('referenceLinesOfPicture — 叉一张图带走它的几条线', () => {
+  it('分镜按画面排的卡各占一格：两格是同一张图，叉一格不动另一格的线', () => {
+    const frame = (id: string) => node(id, 'image', { url: 'https://cdn/same.png', meta: { storyboardFrameId: id, storyboardDesignId: 'd', shotId: 's' } })
+    const nodes = [frame('a'), frame('b')]
+    const edges: GenerationCanvasEdge[] = ['a', 'b'].map((source) => ({ id: `e-${source}`, source, target: 'tgt', mode: 'reference' }))
+    const lines = (meta?: Record<string, unknown>) => referenceLinesOfPicture('e-a', [...nodes, target('video', 'kling-3.0', 'i2v', meta)], edges)
+    expect(lines({ storyboardFrameOrder: ['a', 'b'] })).toEqual(['e-a'])
+    expect(lines()).toEqual(['e-a', 'e-b'])
   })
 })
 

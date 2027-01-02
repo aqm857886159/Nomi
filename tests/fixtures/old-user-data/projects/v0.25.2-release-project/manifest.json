@@ -1,0 +1,25 @@
+{
+  "release": "v0.25.2",
+  "sourceCommit": "3b82ace06b5dc2bb07702a5b92fe20be235dacc5",
+  "generator": "generators/zzReleaseProjectGen.ts.txt",
+  "projectId": "workspace-5110547e-9327-4c47-8b41-59824ba8b993",
+  "folder": "project",
+  "shotNodeIds": [
+    "gen-v2-image-mgj6k3dy-01xz",
+    "gen-v2-video-mgj6k3dz-038n",
+    "gen-v2-video-mgj6k3e0-04ja"
+  ],
+  "customCategoryId": "cat-6",
+  "scene2NodeIds": [
+    "gen-v2-video-mgj6k3e1-05ty",
+    "gen-v2-video-mgj6k3e2-074l"
+  ],
+  "scene2GroupId": "group-cat-6-mgj6k3e4-08f9",
+  "timelineClipIds": [
+    "clip-554d9a2b-01ab-456f-be51-2f02b5581984",
+    "clip-f2245d6c-f508-455e-be1b-a9e5c0dc72d1",
+    "clip-73f35bda-fac5-4f31-bc9a-6a3ac573db19",
+    "clip-28e1f30f-3b2a-40e7-a019-32a72bb7d4bb"
+  ],
+  "captionId": "text-b0bc79ea-2784-4977-91ca-d61df64cf008"
+}

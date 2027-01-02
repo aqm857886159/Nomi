@@ -90,6 +90,11 @@ try {
   for (const id of ids) {
     const node = page.locator(`.react-flow__node[data-id="${id}"]`)
     const retrieve = node.getByRole('button', { name: uiText(locale, 'generationCommon.production.runAction.retry-retrieval'), exact: true }).first()
+    // 前面取回的方形结果把下方卡往下让，可能把这一张顶出当前 60% 视口而被 React Flow 卸载；先把它带回视口再点。
+    if (!(await retrieve.isVisible().catch(() => false))) {
+      await page.evaluate(nodeId => window.dispatchEvent(new CustomEvent('nomi-focus-generation-node', { detail: { nodeId } })), id)
+      await waitForCanvasViewportSettled(page)
+    }
     report.retrieval ??= []
     report.retrieval.push({ id, before: await page.evaluate(id => window.__nomiCanvasStore.getState().nodes.find(node => node.id === id)?.status, id), buttons: await retrieve.count() })
     await expect(retrieve).toBeVisible()

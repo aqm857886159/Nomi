@@ -10,6 +10,7 @@ import { referenceSlotStorage } from '../../../generationCanvas/runner/reference
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
 import { removeMention } from '../../../assets/promptMentions'
 import { dropKindFromFile } from '../../../generationCanvas/model/nodeAssetDrop'
+import { referencePictureRef } from '../../../../../electron/shared/referenceFailure'
 
 /**
  * 分镜行的**按槽参考绑定**层（纯函数，可单测）。
@@ -35,6 +36,13 @@ export type ReferenceBindingMap = Record<string, PlanReferenceBinding[]>
 export function bindingsOf(bindings: ReferenceBindingMap | undefined, slotKey: string): PlanReferenceBinding[] {
   const bucket = bindings?.[slotKey]
   return Array.isArray(bucket) ? bucket.filter((item) => Boolean(item?.url)) : []
+}
+
+/** 指着同一张图的全部绑定（认不回原件时「去掉这张」要逐个删）。 */
+export function bindingsPointingAt(bindings: ReferenceBindingMap | undefined, pictureRef: string): Array<[slotKey: string, url: string]> {
+  return Object.keys(bindings ?? {}).flatMap((slotKey) => bindingsOf(bindings, slotKey)
+    .filter(({ url }) => referencePictureRef(url) === pictureRef)
+    .map(({ url }): [string, string] => [slotKey, url]))
 }
 
 // `shotBindingValues`（v5 给 AssetReference 的 valuesByKey）已随 v6 参考列改版删除：

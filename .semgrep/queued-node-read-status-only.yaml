@@ -1,0 +1,37 @@
+rules:
+  - id: queued-node-read-status-only
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      判断画布节点是不是正在生成/排队，不能只读 node.status（任务已经排进队列时节点状态可能还没更新，
+      别的入口会允许再点一次重复扣费）。统一问 canvasProductionScope.ts 的 isGenerationNodeBusy /
+      useGenerationNodeActivity 或 runRecordHelpers.ts 的 isNodeGenerating。
+    paths:
+      include:
+        - src/**
+      exclude:
+        - src/workbench/generationCanvas/components/canvasProductionScope.ts
+        - src/workbench/generationCanvas/store/runRecordHelpers.ts
+        - src/workbench/generationCanvas/store/nodeRunOutcome.ts
+        - src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts
+        - src/workbench/generationCanvas/runner/generationQueueStore.ts
+        - src/workbench/generationCanvas/runner/generationRunController.ts
+        - src/workbench/generationCanvas/runner/generationQueue.ts
+        - src/workbench/generationCanvas/runner/generationScopeFacts.ts
+        - src/workbench/observability/perfScene.ts
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $NODE.status === 'queued' || $NODE.status === 'running'
+              - pattern: $NODE.status === 'running' || $NODE.status === 'queued'
+              - pattern: $NODE?.status === 'queued' || $NODE?.status === 'running'
+              - pattern: $NODE?.status === 'running' || $NODE?.status === 'queued'
+          - metavariable-regex:
+              metavariable: $NODE
+              regex: '^(node|currentNode|targetNode|shotNode|canvasNode|card|anchorNode|found|candidate|live|existing)$'
+      - patterns:
+          - pattern-either:
+              - pattern: $PARENT.node.status === 'queued' || $PARENT.node.status === 'running'
+              - pattern: $PARENT.node.status === 'running' || $PARENT.node.status === 'queued'
+              - pattern: $PARENT.node?.status === 'queued' || $PARENT.node?.status === 'running'
+              - pattern: $PARENT.node?.status === 'running' || $PARENT.node?.status === 'queued'

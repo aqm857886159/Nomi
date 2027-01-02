@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import { logRendererError } from '../../desktop/rendererLog'
 import type { AssetRef } from '../assets/assetTypes'
 import { readStorageCapacitySnapshot } from '../assets/storageCapacitySnapshot'
-import { filterImportableMediaFiles } from '../assets/uploadClassification'
+import { preflightImport } from '../assets/assetImportPreflight'
 import { hostedAssetUrl, importWorkbenchLocalAssetFile } from '../api/assetUploadApi'
 import { dataUrlToFile } from '../generationCanvas/adapters/persistNodeImage'
 import { dropKindFromFile } from '../generationCanvas/model/nodeAssetDrop'
@@ -133,11 +133,9 @@ export async function importUserFilesToEditingTimeline(files: readonly File[]): 
   if (files.length === 0) return 0
   let added = 0
   await withProjectAction(async (project) => {
-    const filtered = filterImportableMediaFiles(
-      'asset-library',
-      [...files],
-      await readStorageCapacitySnapshot(project.binding.projectId),
-    )
+    const capacity = await readStorageCapacitySnapshot(project.binding.projectId)
+    project.assertCurrent()
+    const filtered = await preflightImport('asset-library', [...files], project.binding.projectId, capacity)
     project.assertCurrent()
     for (const file of filtered.files) {
       project.assertCurrent()

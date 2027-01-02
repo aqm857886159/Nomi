@@ -37,6 +37,7 @@ import { getGenerationNodeExecutionKind, getGenerationNodeLabel } from '../../ge
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { NodeBelowFailureStrip } from '../../generationCanvas/nodes/NodeBelowFailureStrip'
 import { ListCardMedia, ListStatusTag } from './GenerationListParts'
 import { formatSeconds, readAspect, readDurationSeconds } from './generationListMediaFacts'
 import { CARD_MEDIA_HEIGHT } from './generationListSource'
@@ -176,7 +177,9 @@ export function GenerationListCardView({
   const duration = node && (getGenerationNodeExecutionKind(node.kind) === 'video' || getGenerationNodeExecutionKind(node.kind) === 'audio') ? readDurationSeconds(node) : null
   const showStatus = queued || card.status && !draft && card.status !== 'done' && card.status !== 'locked'
   const textual = kind === 'text'
-  const retry = node && !queued && canRetryNode(node)
+  const hasPreview = Boolean(node && resolveLightweightNodePreview(node))
+  const retry = Boolean(node && !queued && !hasPreview && canRetryNode(node))
+  const showBelowFailure = Boolean(node && !queued && hasPreview && (node.status === 'error' || node.status === 'recoverable'))
   return (
     <article
       data-list-card={card.key}
@@ -189,7 +192,7 @@ export function GenerationListCardView({
         className={cn(CARD_ACTION_CLASS, 'z-[3]')}
         onClick={onSelect}
       />
-      {retry ? (
+      {retry && node ? (
         <WorkbenchButton
           variant="danger" size="xs" iconTier="corner" data-list-retry
           className="absolute left-1/2 z-[4] -translate-x-1/2 gap-1 rounded-nomi-sm text-caption"
@@ -219,6 +222,11 @@ export function GenerationListCardView({
         <span className="min-w-0 flex-1" aria-hidden />
         {model ? <span className="min-w-0 truncate text-caption text-nomi-ink-40" data-list-card-model>{model}</span> : null}
       </div>
+      {showBelowFailure && node ? (
+        <div className="relative z-[4]" onClick={(event) => event.stopPropagation()}>
+          <NodeBelowFailureStrip node={node} inFlow />
+        </div>
+      ) : null}
       {!draft && !textual && node ? <div className="mt-1"><CardPrompt node={node} lines={2} /></div> : null}
       {card.referenceNodeIds.length ? <div className="mt-1.5"><ReferenceThumbs nodeIds={card.referenceNodeIds} /></div> : null}
     </article>

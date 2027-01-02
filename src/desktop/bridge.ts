@@ -1,3 +1,4 @@
+import type { DreaminaStatus } from '../../electron/shared/contracts/modelAccessCapabilities'
 import type { ProductionDeepLinkTarget } from '../../electron/shared/contracts/deepLink'
 import type { JianyingSendRequest, JianyingSendResult } from '../../electron/shared/contracts/jianyingTypes'
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
@@ -382,13 +383,7 @@ export type DesktopBridge = DesktopMediaBridge &
   }
   /** 即梦会员（dreamina CLI）：设备码登录/账户检测/安装（可选——老 preload 无此口）。 */
   dreamina?: {
-    status: () => Promise<{
-      installed: boolean
-      loggedIn: boolean
-      totalCredit: number | null
-      vipLevel: string
-      notMaestroVip: boolean
-    }>
+    status: () => Promise<DreaminaStatus>
     loginStart: () => Promise<{ verificationUri: string; userCode: string; deviceCode: string; expiresAt: string }>
     loginPoll: (deviceCode: string) => Promise<{ status: 'success' | 'pending' | 'error'; message: string }>
     logout: () => Promise<{ ok: boolean }>

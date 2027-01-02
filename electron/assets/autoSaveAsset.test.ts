@@ -86,6 +86,52 @@ describe("autoSaveAssetToDisk", () => {
     expect(probe).toHaveBeenCalledExactlyOnceWith(dir);
   });
 
+  it.each([
+    ["关闭", false],
+    ["关闭再开", true],
+  ] as const)("取字节途中%s自动另存，不再写旧目录也不留暂存件", async (_what, reopen) => {
+    const original = path.join(dir, "镜头.png");
+    fs.writeFileSync(original, "原来的");
+    const pending = ["a", "b"].map((id) => autoSaveAssetToDisk(`nomi-local://asset/test/${id}.png`, "镜头"));
+    expect(mocks.fetchAssetBytes).toHaveBeenCalledTimes(2);
+    setAutoSavePrefs({ enabled: false, dir });
+    if (reopen) setAutoSavePrefs({ enabled: true, dir });
+
+    const results = await Promise.all(pending);
+    expect(results).toEqual([{ ok: false, reason: "off" }, { ok: false, reason: "off" }]);
+    expect(fs.readdirSync(dir)).toEqual(["镜头.png"]);
+    expect(fs.readFileSync(original, "utf8")).toBe("原来的");
+
+    // 之后新发起的任务仍照常写入。
+    setAutoSavePrefs({ enabled: true, dir });
+    await expect(autoSaveAssetToDisk("nomi-local://asset/test/c.png", "镜头"))
+      .resolves.toEqual({ ok: true, path: path.join(dir, "镜头-1.png") });
+  });
+
+  it("取字节或落盘途中换了存放文件夹，按新设置存进新文件夹并清掉老文件夹里的暂存件", async () => {
+    const other = path.join(root, "switched-dir");
+    fs.mkdirSync(other);
+    const original = path.join(dir, "镜头.png");
+    fs.writeFileSync(original, "原来的");
+    mocks.fetchAssetBytes.mockImplementation(async (url: string) => Buffer.from(`bytes:${url}`));
+
+    const pending = ["a", "b"].map((id) => autoSaveAssetToDisk(`nomi-local://asset/test/${id}.png`, "镜头"));
+    expect(mocks.fetchAssetBytes).toHaveBeenCalledTimes(2);
+    setAutoSavePrefs({ enabled: true, dir: other });
+    rememberDownloadDir(root);
+
+    const results = await Promise.all(pending);
+    expect(results.every((item) => item.ok && path.dirname(item.path) === other)).toBe(true);
+    expect(fs.readdirSync(dir)).toEqual(["镜头.png"]);
+    expect(fs.readFileSync(original, "utf8")).toBe("原来的");
+    expect(fs.readdirSync(other).sort()).toEqual(["镜头-1.png", "镜头.png"]);
+    const savedContents = results.map((item) => item.ok && fs.readFileSync(item.path, "utf8")).sort();
+    expect(savedContents).toEqual([
+      "bytes:nomi-local://asset/test/a.png",
+      "bytes:nomi-local://asset/test/b.png",
+    ]);
+  });
+
   it("开着 → 复制进选好的文件夹；同名的排 -1、-2，不互相顶掉", async () => {
     for (const name of ["镜头.png", "镜头-1.png", "镜头-2.png"]) {
       await expect(autoSaveAssetToDisk("https://x.com/a.png", "镜头")).resolves.toEqual({ ok: true, path: path.join(dir, name) });

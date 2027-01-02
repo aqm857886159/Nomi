@@ -9,7 +9,7 @@
  */
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { reportCanvasFeedback } from './canvasFeedback'
+import { notifyCanvasNodesDeleted, reportCanvasFeedback } from './canvasFeedback'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { frameTimelineDisabledReason, sendFrameToTimeline } from '../agent/sendFrameToTimeline'
 import { batchPlacement } from './batchPlacement'
@@ -107,8 +107,10 @@ export function useCanvasFrameActions({
     }
     if (action === 'delete') {
       // 与「选中框按 Delete」同一个结果：框和成员一起删，一个撤销点（deleteGroup 自己打快照）。
+      const memberCount = state.groups.find((group) => group.id === groupId)?.nodeIds.length ?? 0
       setSelectedFrameId(null)
       state.deleteGroup(groupId, true)
+      notifyCanvasNodesDeleted(memberCount, () => useGenerationCanvasStore.getState().undo())
       return
     }
     if (action === 'dissolve') {

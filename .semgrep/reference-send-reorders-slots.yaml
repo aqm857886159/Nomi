@@ -1,0 +1,32 @@
+rules:
+  - id: reference-send-reorders-slots
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      界面和发送侧不要各自给同一批参考图排顺序（会造成卡片显示顺序、@ 编号和实际发给供应商的顺序分叉）。
+      统一从 referencePlacementCore.ts 的 arrangeReferences / sentReferenceSlots 读取唯一落槽顺序。
+    paths:
+      include:
+        - src/**
+        - electron/**
+      exclude:
+        - src/workbench/generationCanvas/runner/referencePlacementCore.ts
+        - src/workbench/generationCanvas/runner/referenceSlots.ts
+    pattern-either:
+      # 7be3272181 修前在发送侧二次落槽/重排的旧函数
+      - pattern: uploadPlacementForMode(...)
+      - pattern: mergeOrderedReferenceImageUrls(...)
+      - pattern: sentValueForSingleSlot(...)
+      - pattern: filledValueForSingleSlot(...)
+      - pattern: edgeListForArraySlotAccept(...)
+      - pattern: function uploadPlacementForMode(...) { ... }
+      - pattern: function mergeOrderedReferenceImageUrls(...) { ... }
+      - pattern: function sentValueForSingleSlot(...) { ... }
+      - pattern: function filledValueForSingleSlot(...) { ... }
+      - pattern: function edgeListForArraySlotAccept(...) { ... }
+      # 发送侧自己把连线参考和上传参考重新拼接排序
+      - patterns:
+          - pattern: '[...$EDGE_REFS.referenceImages, ...$UPLOADS, ...]'
+          - metavariable-regex:
+              metavariable: $UPLOADS
+              regex: '^(uploads|uploaded|inSlot|uploadUrls)$'

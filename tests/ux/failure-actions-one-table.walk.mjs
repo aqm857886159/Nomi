@@ -252,6 +252,12 @@ for (const mode of modes) {
     record.taskPanelBox = read('(() => { const row = document.querySelector("[data-task-id]"); const panel = row && row.closest("[role=dialog]"); if (!panel) return null; const r = panel.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } })()')
     ui('shot', shotName(mode, 'task'))
     assertTaskRows(record.surfaces.task, mode)
+    const anchorName = locale === 'en' ? 'Lin Wei' : '林薇'
+    const shotTask = record.surfaces.task.find((row) => !row.text.includes(anchorName))
+    assert.ok(shotTask?.id, `${mode} · 任务中心找不到镜头行任务 ${JSON.stringify(record.surfaces.task)}`)
+    // 重试会换新的 batch 前缀，节点 UUID 后缀保持不变。
+    const shotTaskSuffix = shotTask.id.includes(':') ? shotTask.id.slice(shotTask.id.lastIndexOf(':')) : shotTask.id
+    const shotTaskSelector = `[data-task-id$=${JSON.stringify(shotTaskSuffix)}]`
 
     if (mode === 'rejected') {
       // 模型名读得全：全目录 apimart 启用的图像 / 视频模型名（常用 61 个），在默认、重试一次后、展开历史三种状态下，
@@ -263,7 +269,7 @@ for (const mode of modes) {
       record.modelNameCoverage = {}
       const measureNames = (state) => {
         const res = read(`(() => {
-          const row = document.querySelector('[data-task-id*="video"]'); const m = row.querySelector('[data-task-model-name]')
+          const row = document.querySelector(${JSON.stringify(shotTaskSelector)}); const m = row.querySelector('[data-task-model-name]')
           const original = m.textContent; const cs = getComputedStyle(m)
           const out = { available: m.clientWidth, truncated: [], maxHeight: 0, ellipsis: cs.textOverflow === 'ellipsis', original }
           for (const k of ${JSON.stringify(keys)}) {
@@ -282,12 +288,12 @@ for (const mode of modes) {
       measureNames('default')
 
       // 重试一次后仍可展开历史，原因整行显示。
-      ui('click', 'css:[data-task-id*="video"] [data-task-action="retry_generation"]')
+      ui('click', `css:${shotTaskSelector} [data-task-action="retry_generation"]`)
       await expect.poll(() => {
         if (read('!!document.querySelector(\'[data-spend-confirm-action="confirm"]\')')) ui('click', 'css:[data-spend-confirm-action="confirm"]')
-        return read('!!document.querySelector(\'[data-task-id*="video"]:has([data-task-history-toggle]) [data-task-action="retry_generation"]\')')
+        return read(`!!document.querySelector(${JSON.stringify(`${shotTaskSelector}:has([data-task-history-toggle]) [data-task-action="retry_generation"]`)})`)
       }, { message: `${mode} · 重试一次后出现历史入口`, timeout: stationTimeout({ operations: 4 }) }).toBe(true)
-      record.afterRetry = read(`(() => { const r = document.querySelector('[data-task-id*="video"]'); const a = r.querySelector('[data-task-attempt-count]'); return { height: r.getBoundingClientRect().height, attempt: a?.innerText ?? null, text: r.innerText } })()`)
+      record.afterRetry = read(`(() => { const r = document.querySelector(${JSON.stringify(shotTaskSelector)}); const a = r.querySelector('[data-task-attempt-count]'); return { height: r.getBoundingClientRect().height, attempt: a?.innerText ?? null, text: r.innerText } })()`)
       assert.ok(record.afterRetry.height <= 123, `${mode}：重试一次后行高 ≤ 改前的 123（${record.afterRetry.height}）`)
       assert.equal(record.afterRetry.attempt, null, `${mode}：重试后失败主行仍不显示次数`)
       assert.ok(record.afterRetry.text.includes(RETRY_ANYWAY), `${mode}：重试后「仍要重试」还在 ${JSON.stringify(record.afterRetry.text)}`)
@@ -315,7 +321,7 @@ for (const mode of modes) {
 
     if (mode === 'guard') {
       // 任务中心「检查模型」：打开模型接入；收起后到画布看节点卡。
-      ui('click', 'css:[data-task-id*="video"] [data-task-lead="open-model-access"]')
+      ui('click', `css:${shotTaskSelector} [data-task-lead="open-model-access"]`)
       await expect.poll(() => read(DIALOG_OPEN), { message: '任务中心「检查模型」打开模型接入', timeout: stationTimeout({ operations: 2 }) }).toBe(true)
       ui('shot', shotName(mode, 'task-model-access'))
       ui('press', 'Escape')

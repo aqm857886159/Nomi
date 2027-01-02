@@ -2,16 +2,19 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import { ScreenshotCropOverlay } from './ScreenshotCropOverlay'
 
 const calls = vi.hoisted(() => ({
   close: vi.fn(), persist: vi.fn(), add: vi.fn(), update: vi.fn(),
   revoke: vi.fn(), draw: vi.fn(), encode: vi.fn(),
+  failureText: vi.fn((key: string) => key),
 }))
 vi.mock('@mantine/hooks', () => ({ useElementSize: () => ({ ref: null, width: 600, height: 600 }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../../../design/modalInputLayer', () => ({ useModalInputLayer: () => {} }))
 vi.mock('../../shortcutSurface', () => ({ canvasLayerMayHandleInput: () => true }))
+vi.mock('../../observability/userText', () => ({ userFailureText: calls.failureText }))
 vi.mock('../adapters/assetImportAdapter', () => ({ isProjectImportCancellation: () => false }))
 vi.mock('../adapters/persistNodeImage', () => ({ persistNodeMediaFile: calls.persist }))
 vi.mock('../nodes/nodeSizing', () => ({ computeMediaMetaPatch: () => null }))
@@ -134,13 +137,15 @@ it.each(['encode', 'disk', 'exception'])('keeps the selection open on %s failure
   loaded()
   narrow()
   if (fault === 'encode') calls.encode.mockImplementationOnce((done: BlobCallback) => done(null))
-  if (fault === 'disk') calls.persist.mockResolvedValueOnce(null)
+  const diskFailure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
+  if (fault === 'disk') calls.persist.mockRejectedValueOnce(diskFailure)
   if (fault === 'exception') calls.persist.mockRejectedValueOnce(new Error('not writable'))
   await act(async () => { commit().click() })
   if (fault === 'encode') expect(calls.persist).not.toHaveBeenCalled()
   expect(calls.add).not.toHaveBeenCalled()
   expect(calls.close).not.toHaveBeenCalled()
   expect(document.querySelector('[role="status"]')?.textContent).toContain('saveFailed')
+  if (fault === 'disk') expect(calls.failureText).toHaveBeenCalledWith('generationCommon.screenshot.saveFailed', diskFailure, null)
   await act(async () => { commit().click() })
   expect(calls.persist.mock.lastCall?.[0].size).toBe(selected.size)
   expect(calls.add).toHaveBeenCalledOnce()

@@ -12,7 +12,7 @@ import { gitPaths } from './lib/gitPaths.mjs'
 import { implementationFiles } from './lib/implementationFiles.mjs'
 import { judgeLint } from './lint-changed.mjs'
 import { HEAVY_GATES, MAX_HEAVY_CONCURRENCY, TAG_IN_MAIN_NOTICE, buildTaskQueue, formatSummary, parsePushRefs, pushDecision, pushTasks, runNode, runRelatedGate, runWithDeadline, withUnfinished } from './pre-push-contracts.mjs'
-import { failedGuardSummary, structureTests } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, readVitestJsonReport, scanGuardVitestArgs, structureTests } from './pre-push-scan-guards.mjs'
 import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
 import { contractGates } from './run-gates-contracts.mjs'
 
@@ -468,6 +468,75 @@ test('批量守卫红了：失败输出只回放最后 25 行，所以红的守�
   assert.doesNotMatch(summary, /offLedgerEgress/, '绿的不点名')
   assert.match(summary, /vitest\.mjs run electron\/fileIdentity\.structure\.test\.ts electron\/shared\/mcpClientRegistry\.structure\.test\.ts/)
   assert.match(failedGuardSummary('boom', ran), /没认出是哪几个/)
+})
+
+test('必红：批量守卫从 Vitest JSON 结果提取每个红的测试的用例名与报错第一行，不靠解析颜色文本，且末尾回放必看得到', () => {
+  const ran = [
+    'src/workbench/generationCanvas/model/derivedOutput.structure.test.ts',
+    'electron/offLedgerEgress.structure.test.ts',
+    'electron/brokenImport.structure.test.ts',
+  ]
+  const report = {
+    testResults: [
+      {
+        name: `${repoRoot}/src/workbench/generationCanvas/model/derivedOutput.structure.test.ts`,
+        status: 'failed',
+        message: '',
+        assertionResults: [
+          {
+            fullName: 'no forgeable provenance identity exists src contains no "meta.derivedFrom"',
+            title: 'src contains no "meta.derivedFrom"',
+            status: 'failed',
+            failureMessages: [
+              "Error: ENOENT: no such file or directory, open '/tmp/vanished.ts'\n    at Object.readFileSync (node:fs:441:20)\n    at readSource (tests/setup/readTestInput.ts:19:16)",
+            ],
+          },
+          {
+            fullName: 'derived output rules shot-table',
+            title: 'shot-table',
+            status: 'passed',
+            failureMessages: [],
+          },
+        ],
+      },
+      {
+        name: `${repoRoot}/electron/offLedgerEgress.structure.test.ts`,
+        status: 'passed',
+        message: '',
+        assertionResults: [{ fullName: 'ok', title: 'ok', status: 'passed', failureMessages: [] }],
+      },
+      {
+        name: `${repoRoot}/electron/brokenImport.structure.test.ts`,
+        status: 'failed',
+        message: "SyntaxError: Unexpected token '}'\n    at compileSourceTextModule",
+        assertionResults: [],
+      },
+    ],
+  }
+  // 即使原始输出里没有任何 FAIL 文本（模拟只靠 JSON 结果而非解析彩色文本），也能完整列出文件、用例名与报错第一行。
+  const summary = failedGuardSummary('plain stderr without ansi', ran, { report, repoRoot })
+  assert.match(summary, /红的守卫测试 2 个/)
+  assert.match(summary, /src\/workbench\/generationCanvas\/model\/derivedOutput\.structure\.test\.ts/)
+  assert.match(summary, /no forgeable provenance identity exists src contains no "meta\.derivedFrom"/)
+  assert.match(summary, /Error: ENOENT: no such file or directory, open '\/tmp\/vanished\.ts'/)
+  assert.doesNotMatch(summary, /at Object\.readFileSync/, '只放报错第一行，不把整段堆栈塞进末尾 25 行')
+  assert.match(summary, /electron\/brokenImport\.structure\.test\.ts/)
+  assert.match(summary, /SyntaxError: Unexpected token '\}'/)
+  assert.doesNotMatch(summary, /offLedgerEgress/, '绿的不点名')
+  assert.match(summary, /vitest\.mjs run src\/workbench\/generationCanvas\/model\/derivedOutput\.structure\.test\.ts electron\/brokenImport\.structure\.test\.ts/)
+
+  // 验证真实写盘与读取 JSON 报告 + 命令行参数包含 JSON 报告器。
+  const dir = makeTempDir('nomi-guard-report-')
+  const reportFile = path.join(dir, 'report.json')
+  fs.writeFileSync(reportFile, JSON.stringify(report))
+  assert.deepEqual(readVitestJsonReport(reportFile), report)
+  assert.equal(readVitestJsonReport(path.join(dir, 'missing.json')), null)
+  const argv = scanGuardVitestArgs(ran, { timeoutMs: 180_000, reportFile })
+  assert.ok(argv.includes('--reporter=json'))
+  assert.ok(argv.includes(`--outputFile.json=${reportFile}`))
+  assert.ok(argv.includes('--reporter=default'))
+  assert.match(read('scripts/pre-push-contracts.mjs'), /scanGuardVitestArgs\(/, '批量守卫入口必须开启 Vitest JSON 报告')
+  assert.match(read('scripts/pre-push-contracts.mjs'), /readVitestJsonReport\(/, '批量守卫入口必须从 Vitest JSON 报告取失败摘要')
 })
 
 test('必红：重门岗并发上限为 2，test:related 排在最前，轻门岗继续填满 CONCURRENCY 剩余槽位', async () => {
