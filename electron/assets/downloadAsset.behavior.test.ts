@@ -45,7 +45,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 
-import { downloadAssetToDisk } from "./downloadAsset";
+import { downloadAssetToDisk, fetchAssetBytes } from "./downloadAsset";
 
 let dir: string;
 
@@ -240,5 +240,65 @@ describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支"
     await expect(downloadAssetToDisk({ url: "https://x.com/a.png", suggestedName: "结果" }))
       .resolves.toEqual({ ok: true, path: target });
     expect(fs.readFileSync(target)).toEqual(Buffer.from([1, 2, 3, 4]));
+  });
+
+  it("第一份写到一半时，第二个地址照常能开框写成；同一地址再点不开第二个框也不重来", async () => {
+    const firstTarget = path.join(dir, "大片.mp4");
+    const secondTarget = path.join(dir, "第二张.png");
+    mocks.showSaveDialog
+      .mockResolvedValueOnce({ canceled: false, filePath: firstTarget })
+      .mockResolvedValueOnce({ canceled: false, filePath: secondTarget });
+    let finishFirst!: (value: { bytes: Buffer }) => void;
+    mocks.hardenedFetch
+      .mockReturnValueOnce(new Promise((resolve) => { finishFirst = resolve; }))
+      .mockResolvedValueOnce({ bytes: Buffer.from("图2字节") });
+
+    const first = downloadAssetToDisk({ url: "https://x.com/big-video.mp4", suggestedName: "大片" });
+    try {
+      await vi.waitFor(() => expect(mocks.hardenedFetch).toHaveBeenCalledTimes(1));
+
+      // 同一个地址正在写：再点不开第二个框，不发第二次请求。
+      await expect(downloadAssetToDisk({ url: "https://x.com/big-video.mp4", suggestedName: "大片" }))
+        .resolves.toEqual({ ok: false, canceled: true });
+      expect(mocks.showSaveDialog).toHaveBeenCalledTimes(1);
+      expect(mocks.hardenedFetch).toHaveBeenCalledTimes(1);
+
+      // 另一个地址：照常开框、照常写完。
+      await expect(downloadAssetToDisk({ url: "https://x.com/second.png", suggestedName: "第二张" }))
+        .resolves.toEqual({ ok: true, path: secondTarget });
+      expect(mocks.showSaveDialog).toHaveBeenCalledTimes(2);
+      expect(fs.readFileSync(secondTarget, "utf8")).toBe("图2字节");
+    } finally {
+      finishFirst({ bytes: Buffer.from("大片字节") });
+      await first;
+    }
+    await expect(first).resolves.toEqual({ ok: true, path: firstTarget });
+    expect(fs.readFileSync(firstTarget, "utf8")).toBe("大片字节");
+  });
+
+  it("回包被上限截断（truncated: true）时拒绝落盘，旧件不动、新目标不建、自动另存取字节也拒", async () => {
+    const outDir = path.join(dir, "trunc-out");
+    fs.mkdirSync(outDir);
+    const existing = path.join(outDir, "已有.mp4");
+    const fresh = path.join(outDir, "新建.mp4");
+    fs.writeFileSync(existing, "完整原件");
+    mocks.hardenedFetch.mockImplementation(async (_url: string, opts?: { onChunk?: (c: Uint8Array) => Promise<void> }) => {
+      if (opts?.onChunk) await opts.onChunk(new Uint8Array([9, 8, 7]));
+      return { bytes: Buffer.from([9, 8, 7]), truncated: true };
+    });
+
+    mocks.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: existing });
+    await expect(downloadAssetToDisk({ url: "https://x.com/huge.mp4", suggestedName: "已有" }))
+      .resolves.toEqual({ ok: false });
+    expect(fs.readFileSync(existing, "utf8")).toBe("完整原件");
+    expect(fs.readdirSync(outDir)).toEqual(["已有.mp4"]);
+
+    mocks.showSaveDialog.mockResolvedValueOnce({ canceled: false, filePath: fresh });
+    await expect(downloadAssetToDisk({ url: "https://x.com/huge2.mp4", suggestedName: "新建" }))
+      .resolves.toEqual({ ok: false });
+    expect(fs.existsSync(fresh)).toBe(false);
+    expect(fs.readdirSync(outDir)).toEqual(["已有.mp4"]);
+
+    await expect(fetchAssetBytes("https://x.com/huge3.mp4")).rejects.toThrow(/truncated/i);
   });
 });

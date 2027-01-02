@@ -91,6 +91,9 @@ async function writeRemoteAssetAtomic(rawUrl: string, target: string): Promise<v
           }
         },
       });
+      if (fetched.truncated) {
+        throw new Error("Download truncated at size limit");
+      }
       if (!receivedChunk && fetched.bytes.length > 0 && !pass.destroyed) {
         pass.write(fetched.bytes);
       }
@@ -115,24 +118,27 @@ async function writeAssetToDiskAtomic(rawUrl: string, selectedPath: string): Pro
   await writeRemoteAssetAtomic(rawUrl, target);
 }
 
-// 同一时刻只允许一个另存任务。对话框不再 modal（见下方根因注释），系统不会再替我们挡住
-// 第二次点击；没有这个闸，取回或弹窗中连点会重复发请求或开出两个原生对话框叠在一起。
+// 两条独立并发闸：
+//   1. saveDialogInFlight：同一时刻只允许开一个原生保存对话框（对话框不再 modal，见下方根因注释）；
+//      对话框一关闭即释放，不拦用户继续另存别的地址。
+//   2. downloadingUrls：同一个地址正在取回/写盘时再点不重来、也不再开第二个保存框；别的地址照常并发保存。
 let saveDialogInFlight = false;
+const downloadingUrls = new Set<string>();
 
 export async function downloadAssetToDisk(
   payload: { url?: unknown; suggestedName?: unknown } | null,
 ): Promise<{ ok: boolean; canceled?: boolean; path?: string }> {
   const rawUrl = String(payload?.url || "").trim();
   if (!rawUrl) throw new Error("url is required");
-  if (saveDialogInFlight) return { ok: false, canceled: true };
-  saveDialogInFlight = true;
+  if (saveDialogInFlight || downloadingUrls.has(rawUrl)) return { ok: false, canceled: true };
+  downloadingUrls.add(rawUrl);
   try {
     return await saveDownloadedAsset(rawUrl, payload?.suggestedName);
   } catch (error) {
     logCrash("assets:download", error);
     return { ok: false };
   } finally {
-    saveDialogInFlight = false;
+    downloadingUrls.delete(rawUrl);
   }
 }
 
@@ -142,45 +148,51 @@ async function saveDownloadedAsset(
 ): Promise<{ ok: boolean; canceled?: boolean; path?: string }> {
   const isLocal = rawUrl.startsWith("nomi-local://");
   if (!isLocal && !/^https?:/i.test(rawUrl)) throw new Error("不支持的资源地址");
-  if (isLocal) {
-    const info = await stat(resolveLocalAssetPath(rawUrl));
-    if (!info.isFile()) throw new Error("源文件不存在");
-  }
-  const fallbackExt = (() => {
-    try {
-      const ext = path.extname(new URL(rawUrl).pathname);
-      return ext && ext.length <= 6 ? ext : "";
-    } catch {
-      return "";
+  let result: Electron.SaveDialogReturnValue;
+  saveDialogInFlight = true;
+  try {
+    if (isLocal) {
+      const info = await stat(resolveLocalAssetPath(rawUrl));
+      if (!info.isFile()) throw new Error("源文件不存在");
     }
-  })();
-  let suggested = sanitizeDownloadName(String(requestedName || ""));
-  if (!suggested) suggested = `nomi-asset${fallbackExt || ".bin"}`;
-  else if (!path.extname(suggested) && fallbackExt) suggested += fallbackExt;
-  // 默认目录：上次另存到的目录（仍存在）优先，否则系统下载夹——省得每次手动导航（fb-20260724）。
-  const baseDir = pickDownloadDir(getLastDownloadDir(), downloadsDialogDirectory(), isDirectory);
-  // 永不给原生保存对话框传父窗口——这是本文件唯一一条铁律，别再"优化"回去。
-  //
-  // 根因（2026-08-12「Windows 上改保存名闪退，搜狗输入法必崩、微软拼音不崩」）：Electron 把原生
-  // 文件对话框跑在**自己的专用 COM STA 线程**上（dialog_thread.cc: CreateCOMSTATaskRunner + DEDICATED），
-  // 而我们传进去的父窗口 HWND 属于**主 UI 线程**——于是 IFileDialog::Show(parent) 造出一个「跨线程持有
-  // 属主」的模态对话框，两个线程的输入队列被 Windows 绑到一起。第三方中文输入法（搜狗）的 DLL 被 TSF
-  // 注入进本进程后，会在 TranslateMessage 里调 PeekMessage，从而在别人的线程上处理跨线程 sent message，
-  // 撞上微软自己记录在案的 IME 重入崩溃（learn.microsoft.com/troubleshoot/windows/win32/
-  // ime-crash-processing-cross-thread-sent-message）。微软拼音走的路径不同，所以不崩——但这不代表
-  // 是"搜狗的问题"：跨线程模态属主是我们造的，输入法只是把它引爆的那一下。
-  //
-  // 上一轮（2026-07-30）只把父窗口从"辅助窗"换成"可靠主窗口"，没有去掉**跨线程持有属主**这件事本身，
-  // 所以这一类崩溃活了下来。不传父窗口 → Show(nullptr) → 没有跨线程属主、没有输入队列绑定，
-  // 也与本仓库其余所有对话框保持同一条路径（workspaceIpc / projectLocationIpc / assetsIpc 一直如此）。
-  // 代价：对话框不再 modal，用上面的 saveDialogInFlight 单飞闸补住"连点开两个"。
-  //
-  // try/catch 只能兜 JS 异常：原生 access violation 不走 JS，进程会直接消失。所以前后各打一条同步
-  // 面包屑——万一还崩，日志最后一行停在 open 就能锤死"崩在原生对话框里"，配 Crashpad minidump 看模块名。
-  const dialogOptions = { defaultPath: path.join(baseDir, suggested) };
-  logBreadcrumb("assets:download", `save-dialog:open name=${suggested}`);
-  const result = await dialog.showSaveDialog(dialogOptions);
-  logBreadcrumb("assets:download", `save-dialog:closed canceled=${result.canceled}`);
+    const fallbackExt = (() => {
+      try {
+        const ext = path.extname(new URL(rawUrl).pathname);
+        return ext && ext.length <= 6 ? ext : "";
+      } catch {
+        return "";
+      }
+    })();
+    let suggested = sanitizeDownloadName(String(requestedName || ""));
+    if (!suggested) suggested = `nomi-asset${fallbackExt || ".bin"}`;
+    else if (!path.extname(suggested) && fallbackExt) suggested += fallbackExt;
+    // 默认目录：上次另存到的目录（仍存在）优先，否则系统下载夹——省得每次手动导航（fb-20260724）。
+    const baseDir = pickDownloadDir(getLastDownloadDir(), downloadsDialogDirectory(), isDirectory);
+    // 永不给原生保存对话框传父窗口——这是本文件唯一一条铁律，别再"优化"回去。
+    //
+    // 根因（2026-08-12「Windows 上改保存名闪退，搜狗输入法必崩、微软拼音不崩」）：Electron 把原生
+    // 文件对话框跑在**自己的专用 COM STA 线程**上（dialog_thread.cc: CreateCOMSTATaskRunner + DEDICATED），
+    // 而我们传进去的父窗口 HWND 属于**主 UI 线程**——于是 IFileDialog::Show(parent) 造出一个「跨线程持有
+    // 属主」的模态对话框，两个线程的输入队列被 Windows 绑到一起。第三方中文输入法（搜狗）的 DLL 被 TSF
+    // 注入进本进程后，会在 TranslateMessage 里调 PeekMessage，从而在别人的线程上处理跨线程 sent message，
+    // 撞上微软自己记录在案的 IME 重入崩溃（learn.microsoft.com/troubleshoot/windows/win32/
+    // ime-crash-processing-cross-thread-sent-message）。微软拼音走的路径不同，所以不崩——但这不代表
+    // 是"搜狗的问题"：跨线程模态属主是我们造的，输入法只是把它引爆的那一下。
+    //
+    // 上一轮（2026-07-30）只把父窗口从"辅助窗"换成"可靠主窗口"，没有去掉**跨线程持有属主**这件事本身，
+    // 所以这一类崩溃活了下来。不传父窗口 → Show(nullptr) → 没有跨线程属主、没有输入队列绑定，
+    // 也与本仓库其余所有对话框保持同一条路径（workspaceIpc / projectLocationIpc / assetsIpc 一直如此）。
+    // 代价：对话框不再 modal，用上面的 saveDialogInFlight 单飞闸补住"连点开两个"。
+    //
+    // try/catch 只能兜 JS 异常：原生 access violation 不走 JS，进程会直接消失。所以前后各打一条同步
+    // 面包屑——万一还崩，日志最后一行停在 open 就能锤死"崩在原生对话框里"，配 Crashpad minidump 看模块名。
+    const dialogOptions = { defaultPath: path.join(baseDir, suggested) };
+    logBreadcrumb("assets:download", `save-dialog:open name=${suggested}`);
+    result = await dialog.showSaveDialog(dialogOptions);
+    logBreadcrumb("assets:download", `save-dialog:closed canceled=${result.canceled}`);
+  } finally {
+    saveDialogInFlight = false;
+  }
   if (result.canceled || !result.filePath) return { ok: false, canceled: true };
   await writeAssetToDiskAtomic(rawUrl, result.filePath);
   rememberDownloadDir(path.dirname(result.filePath)); // 记住这次目录，下次默认弹到这里
