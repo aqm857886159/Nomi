@@ -117,6 +117,9 @@ export const ASSET_IMPORT_FAILURE_REASONS = [
   'unreadable-photo',
   'link-expired',
   'link-unreachable',
+  'project-not-writable',
+  'source-unreadable',
+  'media-write-failed',
   'import-failed',
 ] as const
 

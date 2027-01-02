@@ -12,6 +12,12 @@ import { desktopT } from "../desktopStrings";
 
 export type GeneratedMediaKind = "image" | "video" | "audio";
 
+/** Convert FFmpeg's output-write diagnostic to the same code as a native file write. */
+export function ffmpegWriteFailure(message: string, stderr: string): Error {
+  const error = new Error(message);
+  return /no space left on device|disk quota exceeded/i.test(stderr) ? Object.assign(error, { code: "ENOSPC" }) : error;
+}
+
 /** 判决的全部可能。`message` 是 ffmpeg 的原话（截断后），只给日志，不给用户界面。 */
 export type DecodeVerdict =
   | Readonly<{ verdict: "decodable"; width?: number; height?: number; message: string }>

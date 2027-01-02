@@ -14,6 +14,10 @@ export function mcpImportRejectionMessage(fileName: string, rejection: MediaImpo
     case 'unsupported-kind':
       return `${name}：这个入口不收这种文件（认出的种类：${rejection.kind ?? '认不出'}；收的是 ${rejection.accepted.join('/')}${rejection.narrowedBecause ? `，因为${rejection.narrowedBecause}` : ''}）。请改选支持的文件类型。`
     case 'no-disk-space':
+      if (rejection.waitingForImports) return name + ' 未入库，请等同一磁盘上的其它素材导入完成再试。'
+      if (rejection.fileBytes === undefined || rejection.freeBytes === undefined || rejection.neededBytes === undefined) {
+        return name + ' 未入库，项目所在磁盘空间不足。请先腾出空间。'
+      }
       return `${name}：磁盘放不下（文件 ${formatMediaBytes(rejection.fileBytes)}，可用 ${formatMediaBytes(rejection.freeBytes)}，这次导入需要 ${formatMediaBytes(rejection.neededBytes)}）。请先释放磁盘空间。`
     case 'decode-failed':
       return name + ' 无法打开，请换一个文件，或从原件重新导出。'
