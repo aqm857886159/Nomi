@@ -429,4 +429,37 @@ describe('分镜多帧计数与单帧底栏收口', () => {
     await act(async () => { btnByText('Vendor v4')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
     expect(onPatch).toHaveBeenCalledWith(expect.objectContaining({ modelKey: 'nano-banana-2', modelVendor: 'v4' }))
   })
+
+  it('型号是设置里的默认给的，悬停仍说「跟随默认」；卡上自己有型号就不说', async () => {
+    const sentence = zhCopy('defaultModelNow', { name: 'Nano Banana 2' })
+    const render = async (followsDefault: boolean) => {
+      await act(async () => {
+        root!.render(
+          <MantineProvider env="test">
+            <ShotFrameEditorBar
+              key={String(followsDefault)}
+              frame={SAMPLE_FRAME}
+              frameIndex={0}
+              frameCount={1}
+              imageModelOptions={IMAGE_MODELS}
+              defaultImageModel={{ modelKey: 'nano-banana-2', modelVendor: 'kie' }}
+              effectiveChoice={{ modelKey: 'nano-banana-2', modelVendor: 'kie' }}
+              followsDefault={followsDefault}
+              onPatchGeneratedPlan={() => {}}
+              onPickAsset={() => {}}
+              onUsePreviousTail={() => {}}
+              onSwitchToGenerate={() => {}}
+              onMoveLeft={() => {}}
+              onMoveRight={() => {}}
+              onDeleteFrame={() => {}}
+              onGenerateImage={() => {}}
+            />
+          </MantineProvider>,
+        )
+      })
+      return container!.querySelector(`[data-shot-frame-model-slot="true"] [title="${sentence}"]`)
+    }
+    expect(await render(true)).not.toBeNull()
+    expect(await render(false)).toBeNull()
+  })
 })

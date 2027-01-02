@@ -144,6 +144,9 @@ export default function ShotActiveFrameEditor({
   const recommended = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys, undefined, plan ?? undefined)
   const frameDefault = defaultImageModel ?? recommended
   const choice = effectiveStoryboardModel(plan ?? {}, frameNode, frameDefault)
+  // 不给默认时仍认不出任何型号 = 卡上、出片记录里都没有自己的型号，上面那个就是默认给的。
+  const ownChoice = effectiveStoryboardModel(plan ?? {}, frameNode)
+  const followsDefault = !ownChoice.modelKey && !ownChoice.requiresModelSelection
   const effectiveModelOption = plan ? effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys) : null
   const resolved = resolveFrameImagePlanModel(plan ?? undefined, frameDefault, frameNode, effectiveModelOption)
   const row: ReferenceRow = {
@@ -222,6 +225,7 @@ export default function ShotActiveFrameEditor({
         imageModelOptions={imageModelOptions}
         defaultImageModel={frameDefault}
         effectiveChoice={choice}
+        followsDefault={followsDefault}
         previousShotTail={previousShotTail}
         onPatchGeneratedPlan={(patch) => {
           onUpdate((latest) => patchGeneratedFramePlanById(latest, frame.id, patch))

@@ -68,6 +68,8 @@ type Props = {
   imageModelOptions: readonly ModelOption[]
   defaultImageModel?: { modelKey?: string; modelVendor?: string; modeId?: string; variantId?: string }
   effectiveChoice?: EffectiveStoryboardModel
+  /** 这张画面没有自己认的型号（没选过、没出过片），此刻用的就是设置里的默认。 */
+  followsDefault?: boolean
   previousShotTail?: PreviousShotTailSource | null
   onPatchGeneratedPlan: (patch: {
     modelKey?: string
@@ -263,6 +265,7 @@ export default function ShotFrameEditorBar({
   imageModelOptions,
   defaultImageModel,
   effectiveChoice,
+  followsDefault,
   previousShotTail,
   onPatchGeneratedPlan,
   onPickAsset,
@@ -304,7 +307,7 @@ export default function ShotFrameEditorBar({
   const { unavailableModel, pausedSentence, notConnected, blockedReason, blocked } = useStoryboardModelAvailability(choice, imageModelOptions, orderedVendorKeys)
   const barRef = React.useRef<HTMLDivElement | null>(null)
   const defaultIdentity = defaultModel ? modelOptionIdentity(imageModelOptions, defaultModel) : null
-  const followingDefault = Boolean(plan && !plan.modelKey && !choice.requiresModelSelection && !choice.modelKey)
+  const followingDefault = Boolean(plan && !plan.modelKey && !choice.requiresModelSelection) && (followsDefault ?? true)
   const leadingModelOption = React.useMemo(() => (defaultIdentity ? {
     label: modelOptionDisplayLabel(imageModelOptions, defaultModel, defaultChoice.variantId),
     description: t('storyboardEditor.defaultModelNow', { name: modelOptionDisplayLabel(imageModelOptions, defaultModel, defaultChoice.variantId) }),
