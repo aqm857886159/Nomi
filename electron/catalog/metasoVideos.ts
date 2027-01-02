@@ -43,8 +43,8 @@ export const METASO_VIDEO_MODELS = [
     }),
   },
   {
-    modelKey: refine, labelZh: "MiniMax H3 · Context-IR 提示词增强", kind: "text" as const, meta: { promptRefineOnly: true },
-    docSource: METASO_SOURCE,
+    modelKey: refine, labelZh: "MiniMax H3 · Context-IR 提示词增强", kind: "text" as const,
+    meta: { promptRefineOnly: true, docSource: METASO_SOURCE },
     mappings: metasoMappings(refine, ["prompt_refine"], {
       ...poll, endpoint: "h3_context_ir", transform: "metaso-h3-context-ir-content", body: generation,
       query: { method: query.method, path: query.path, response_mapping: { ...result, prompt: "task.content.prompt", text: "task.content.prompt" } },

@@ -16,8 +16,6 @@ export type CuratedModel = {
   meta?: Record<string, unknown>;
   /** 按 token 计费的价目（USD / 每百万 token）。代码所有，随 seed 对账自愈。 */
   tokenPricing?: Model["tokenPricing"];
-  /** 非档案、非 token 计费内置模型的官方文档出处。代码所有，随 seed 对账自愈。 */
-  docSource?: Model["docSource"];
   /** 显式不按 token 计费。与 `tokenPricing` 互斥（`check:archetype-sources` 的价目段守着）。 */
   free?: true;
 };

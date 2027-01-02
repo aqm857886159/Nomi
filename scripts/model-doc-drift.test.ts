@@ -167,7 +167,7 @@ describe("来源收集", () => {
     { vendorKey: "v", modelKey: "m1", kind: "video" },
     { vendorKey: "v", modelKey: "m3", kind: "image" },
     { vendorKey: "v", modelKey: "m-text", kind: "text", tokenPricing: { source: { url: "https://p.example.test/pricing", checkedAt: "2026-09-01" } } },
-    { vendorKey: "v", modelKey: "m-refine", kind: "text", docSource: { url: "https://docs.example.test/refine.md", checkedAt: "2027-01-02" } },
+    { vendorKey: "v", modelKey: "m-refine", kind: "text", meta: { docSource: { url: "https://docs.example.test/refine.md", checkedAt: "2027-01-02" } } },
     { vendorKey: "metaso", modelKey: "seedance-2.0", kind: "video", meta: { archetypeId: "a2" } },
     { vendorKey: "local", modelKey: "mlocal", kind: "image" },
   ];

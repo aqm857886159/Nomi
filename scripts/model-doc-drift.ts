@@ -226,18 +226,26 @@ export function bodyProblem(raw: string): string | null {
 // ---------------------------------------------------------------------------
 
 type ArchetypeLike = { id: string; sources?: { url: string; checkedAt: string }[] };
+type DocSourceRef = { url: string; checkedAt: string };
 type SeedModelLike = {
   vendorKey: string;
   modelKey: string;
   modelAlias?: string | null;
   kind: string;
   meta?: unknown;
-  tokenPricing?: { source?: { url: string; checkedAt: string } };
-  docSource?: { url: string; checkedAt: string };
+  tokenPricing?: { source?: DocSourceRef };
 };
 
+function metaDocSource(meta: unknown): DocSourceRef | null {
+  if (!meta || typeof meta !== "object") return null;
+  const src = (meta as { docSource?: unknown }).docSource;
+  if (!src || typeof src !== "object") return null;
+  const { url, checkedAt } = src as { url?: unknown; checkedAt?: unknown };
+  return typeof url === "string" && url.trim() ? { url: url.trim(), checkedAt: typeof checkedAt === "string" ? checkedAt : "" } : null;
+}
+
 /**
- * 纯函数（可测）：档案来源 + 目录里的按 token 计价出处 + 非档案模型直挂的官方文档出处 → 去重的来源地址；
+ * 纯函数（可测）：档案来源 + 目录里的按 token 计价出处 + 非档案模型 meta.docSource 出处 → 去重的来源地址；
  * 没有任何来源地址的已接入模型单列（缺口本身）。`isLocal` 为 true 的（本机运行，没有上游文档）不算缺口。
  */
 export function buildDocSources(input: {
@@ -262,7 +270,7 @@ export function buildDocSources(input: {
     const hasArchetypeSource = (archetype?.sources?.length ?? 0) > 0;
     const price = m.tokenPricing?.source;
     if (price) add(price.url, `${m.vendorKey}/${m.modelKey}`, price.checkedAt);
-    const docSource = m.docSource;
+    const docSource = metaDocSource(m.meta);
     if (docSource) add(docSource.url, `${m.vendorKey}/${m.modelKey}`, docSource.checkedAt);
     const publicPrice = input.priceUrlFor?.(m);
     if (publicPrice) add(publicPrice, `${m.vendorKey}/${m.modelKey}（价目）`, "");
