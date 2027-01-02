@@ -168,6 +168,21 @@ it("recovers provider concurrency gradually after consecutive successes", async 
   await expect(Promise.all([...runBatch, ...probes])).resolves.toEqual(["ok-1", "ok-2", "ok-3", "ok-4", "probe-1", "probe-2"]);
 });
 
+it("keeps its own pace when a busy provider asks for a zero wait", async () => {
+  const submit = vi.fn(async () => {
+    if (submit.mock.calls.length < 3) throw new ProviderBusyError("busy", { retryAfterMs: 0 });
+    return "accepted";
+  });
+  const pending = submitWhenAvailable("zero-wait", submit);
+  await vi.advanceTimersByTimeAsync(900);
+  expect(submit).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(submit).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(2_100);
+  await expect(pending).resolves.toBe("accepted");
+  expect(submit).toHaveBeenCalledTimes(3);
+});
+
 describe("slow synchronous provider", () => {
   it.each([20, 35, 40, 45, 100])("records the acceptance after %i seconds and sends once", async (seconds) => {
     const run = await setup();

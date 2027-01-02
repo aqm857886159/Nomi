@@ -152,7 +152,8 @@ export async function submitWhenAvailable<T>(
       shouldRetry: error => error instanceof ProviderBusyError,
       delayAfterFailure: (error, attempt) => {
         if (!(error instanceof ProviderBusyError)) return null;
-        if (error.retryAfterMs !== undefined) return error.retryAfterMs;
+        // 供应商说「等 0 秒」不算数，照自己的间隔等，否则会一刻不停地重提。
+        if (error.retryAfterMs) return error.retryAfterMs;
         return exponentialBackoffMs(1000, attempt - 1, 30000);
       },
     });
