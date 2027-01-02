@@ -40,6 +40,7 @@ export const mediaBridge = {
     }),
     cancelImport: (payload: { requestId: string }) => ipcRenderer.invoke("nomi:assets:cancel-import", { requestId: payload.requestId }),
     copyFiles: (payload: unknown) => ipcRenderer.invoke("nomi:assets:copy-files", payload),
+    characters: (payload: unknown) => ipcRenderer.invoke('nomi:assets:characters', payload),
     importWriteBytes: (files: File[], projectId: string) => importWriteBytesFromPreload(files, projectId, {
       getPathForFile: (nativeFile) => webUtils.getPathForFile(nativeFile),
       invoke: (channel, request) => ipcRenderer.invoke(channel, request),

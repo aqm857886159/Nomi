@@ -165,6 +165,7 @@ export function AssetLibraryToolbar({
   onDropToFolder,
 }: AssetLibraryToolbarProps): JSX.Element {
   const { t } = useTranslation()
+  const charactersActive = sourceFilter === 'characters'
   const pasteLinkButton = (
     <button
       type="button"
@@ -298,13 +299,15 @@ export function AssetLibraryToolbar({
     <div className={cn('grid gap-2', compact ? 'px-3 py-3' : 'px-3 py-2.5')}>
       <div className={cn('flex min-w-0 items-center gap-2')}>
         {sourceTabs}
-        {pasteLinkButton}
-        <LibraryUpload compact={compact} uploadInputRef={uploadInputRef} />
+        {!charactersActive ? <>{pasteLinkButton}<LibraryUpload compact={compact} uploadInputRef={uploadInputRef} /></> : null}
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        <DesignSearchInput ref={searchRef} className="min-w-0 flex-1 focus-within:border-nomi-ink-40" placeholder={t('assetLibrary.search')} ariaLabel={t('assetLibrary.searchAria')} value={query} onChange={onQueryChange} />
+        <DesignSearchInput ref={searchRef} className="min-w-0 flex-1 focus-within:border-nomi-ink-40"
+          placeholder={t(charactersActive ? 'assetLibrary.characters.search' : 'assetLibrary.search')}
+          ariaLabel={t(charactersActive ? 'assetLibrary.characters.search' : 'assetLibrary.searchAria')}
+          value={query} onChange={onQueryChange} />
         {deleteSelectedButton}
-        {categoryFilterButton}
+        {!charactersActive ? categoryFilterButton : null}
         {projectSelectionEnabled ? (
           newFolderOpen && !foldersReadOnly ? (
             <NewFolderInput onCreate={onCreateFolder} onCancel={onCloseNewFolder} />

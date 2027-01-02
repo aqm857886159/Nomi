@@ -1,5 +1,5 @@
 import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
-import { contentHashForFile, isContentAddressedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions, type WritePairedOriginal } from './uploadContentStore';
+import { contentHashForFile, isContentAddressedUpload, isUnpublishedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions, type WritePairedOriginal } from './uploadContentStore';
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext';
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 import fs from "node:fs";
@@ -363,9 +363,10 @@ export function moveAssetFile<K extends string = string>(
 }
 
 /** 项目素材目录里算得上素材的文件。画布预览是源文件的派生物：留在源旁边便于本地解析，但不进素材库列表。 */
-function projectAssetFiles(projectDir: string): string[] {
+function projectAssetFiles(projectId: string, projectDir: string): string[] {
   return collectFilesRecursively(path.join(projectDir, "assets"))
-    .filter((absolutePath) => !absolutePath.endsWith(".meta") && !isStoredAssetPreviewPath(absolutePath) && !isAtomicTempFilePath(absolutePath));
+    .filter((absolutePath) => !absolutePath.endsWith(".meta") && !isStoredAssetPreviewPath(absolutePath)
+      && !isAtomicTempFilePath(absolutePath) && !isUnpublishedUpload(projectId, projectAssetPath(projectDir, absolutePath)));
 }
 
 const projectAssetPath = (projectDir: string, absolutePath: string) => path.relative(projectDir, absolutePath).replace(/\\/g, "/");
@@ -387,7 +388,7 @@ export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]
   const limit = Math.max(1, Math.min(500, requestedLimit));
   const offset = Math.max(0, Number.parseInt(String(raw?.cursor || "0"), 10) || 0);
   const kindFilter = typeof raw?.kind === "string" && raw.kind.trim() ? raw.kind.trim() : "";
-  const records = projectAssetFiles(projectDir)
+  const records = projectAssetFiles(projectId, projectDir)
     .flatMap((absolutePath): LocalAssetRecord[] => {
       try {
         const record = projectAssetRecord(projectId, projectDir, absolutePath);
@@ -514,7 +515,7 @@ function projectAssetPathsById(projectId: string): { projectDir: string; paths: 
   try {
     const projectDir = projectDirById(projectId);
     if (!projectDir) return null;
-    return { projectDir, paths: new Map(projectAssetFiles(projectDir).map((absolutePath) =>
+    return { projectDir, paths: new Map(projectAssetFiles(projectId, projectDir).map((absolutePath) =>
       [stableAssetId(projectId, projectAssetPath(projectDir, absolutePath)), absolutePath])) };
   } catch {
     return null;

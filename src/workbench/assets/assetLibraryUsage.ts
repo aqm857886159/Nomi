@@ -2,7 +2,7 @@ import type { AssetLibraryDragPayload } from './assetLibraryDrag'
 import { mediaSource, type AssetRef } from './assetTypes'
 
 export type AssetLibraryUsageContext = 'canvas' | 'timeline'
-export type AssetLibrarySourceFilter = 'all' | 'project'
+export type AssetLibrarySourceFilter = 'all' | 'project' | 'characters'
 export type AssetLibraryItemAction = 'preview' | 'select'
 export type AssetGridActivationEvent = {
   metaKey: boolean
@@ -65,8 +65,10 @@ export function isAssetGridActivationKey(key: string): boolean {
   return key === 'Enter' || key === ' '
 }
 
-export function sourceOptionsForUsage(_usage: AssetLibraryUsageContext): typeof ASSET_LIBRARY_SOURCE_OPTIONS {
-  return ASSET_LIBRARY_SOURCE_OPTIONS
+export function sourceOptionsForUsage(usage: AssetLibraryUsageContext, characterPackSupported = false): typeof ASSET_LIBRARY_SOURCE_OPTIONS {
+  return usage === 'canvas' && characterPackSupported
+    ? [...ASSET_LIBRARY_SOURCE_OPTIONS, { value: 'characters', labelKey: 'assetLibrary.characters.label' }]
+    : ASSET_LIBRARY_SOURCE_OPTIONS
 }
 
 /** A canvas result belongs to the active canvas; project files must match the active project. */

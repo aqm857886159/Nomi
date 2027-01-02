@@ -1,12 +1,12 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Icon3dCubeSphere, IconAlertTriangle, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash } from '@tabler/icons-react'
+import { Icon3dCubeSphere, IconAlertTriangle, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash, IconX } from '@tabler/icons-react'
 import { useImportNotice } from './importFileNotice'
 import { ImportFileLabel, MeasuredDuration } from './ImportFileLabel'
 import type { AssetCaption } from './assetShotNames'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
-import { DesignEmptyState, ICON_TIERS, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
+import { DesignEmptyState, ICON_TIERS, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { MediaLibraryTile } from '../adoption/AddToTimelineButton'
 import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { AssetThumb } from './AssetTile'
@@ -15,6 +15,22 @@ import { isAssetGridActivationKey, type AssetGridActivationEvent, type AssetLibr
 import { ASSET_KIND_FILTER_VALUES, FILTER_OPTIONS, type FilterValue } from './assetLibraryPanelFilters'
 import { ASSET_PROVENANCE_OPTIONS, type AssetProvenance } from './assetProvenance'
 import { textEntryKey } from '../../design/textEntry'
+
+export function AssetLibraryHeader({ count, hideCount, onClose }: {
+  count: number
+  hideCount: boolean
+  onClose?: (() => void) | undefined
+}): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <div className="flex items-center gap-2 border-b border-nomi-line px-4 pb-3 pt-3.5">
+      <b className="text-title font-bold text-nomi-ink">{t('assetLibrary.title')}</b>
+      <span hidden={hideCount} className="text-caption text-nomi-ink-40">· {count}</span>
+      <span className="flex-1" />
+      {onClose ? <WorkbenchIconButton icon={<IconX />} size="sm" label={t('assetLibrary.close')} onClick={onClose} /> : null}
+    </div>
+  )
+}
 
 const KIND_LABEL_KEY: Record<Exclude<AssetKind, 'video'>, string> = {
   image: 'assetLibrary.image',

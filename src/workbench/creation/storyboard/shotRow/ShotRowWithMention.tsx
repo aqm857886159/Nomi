@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { CharacterReferenceNamesContext } from '../../../assets/referenceNames'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import StoryboardShotRow from './StoryboardShotRow'
 import { useShotRowMentions, type ShotMentionPool } from './useShotMentionSource'
@@ -19,18 +20,20 @@ export function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const { mentionSearch, onMentionSelect, referenceByUrl, thumbnailByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
+  const { mentionSearch, onMentionSelect, referenceByUrl, characterNameByUrl, thumbnailByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
     useShotRowMentions(rowProps.shot, anchorCards, pool)
   return (
-    <StoryboardShotRow
-      {...rowProps}
-      mentionSearch={mentionSearch}
-      onMentionSelect={onMentionSelect}
-      referenceByUrl={referenceByUrl}
-      thumbnailByUrl={thumbnailByUrl}
-      currentRefUrls={currentReferenceUrls}
-      mentionUpload={mentionUpload}
-      frameMentionInput={frameMentionInput}
-    />
+    <CharacterReferenceNamesContext.Provider value={characterNameByUrl}>
+      <StoryboardShotRow
+        {...rowProps}
+        mentionSearch={mentionSearch}
+        onMentionSelect={onMentionSelect}
+        referenceByUrl={referenceByUrl}
+        thumbnailByUrl={thumbnailByUrl}
+        currentRefUrls={currentReferenceUrls}
+        mentionUpload={mentionUpload}
+        frameMentionInput={frameMentionInput}
+      />
+    </CharacterReferenceNamesContext.Provider>
   )
 }

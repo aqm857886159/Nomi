@@ -11,6 +11,12 @@ import type { MediaImportRejection } from '../../../electron/shared/contracts/me
 import { logRendererError } from '../../desktop/rendererLog'
 import { isTextEntryTarget } from '../../design/textEntry'
 
+export function libraryDropHandlers(importer: ReturnType<typeof useAssetLibraryLocalImport>, editing: boolean, charactersActive: boolean) {
+  if (charactersActive) return {}
+  if (editing) return { onPaste: importer.onPaste }
+  return { onPaste: importer.onPaste, onDragOver: importer.onDragOver, onDragLeave: importer.onDragLeave, onDrop: importer.onDrop }
+}
+
 export type LocalImageImportResult = {
   created: DesktopAssetDto[]
   /** 被准入闸挡下的文件，带机器可读原因与数字。 */

@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { writeWorkspaceManifest } from '../workspace/workspaceManifest'
 import { workspaceProjectBackupFile, workspaceProjectFile } from '../workspace/workspacePaths'
 import { captureAssetWriteContext } from './assetWriteContext'
@@ -25,6 +26,41 @@ beforeEach(() => {
 })
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 describe('project upload content identity', () => {
+  it('rolls back the new files in an image set that runs out of space during publication', async () => {
+    const { importLocalImageSet } = await import('./localFileImport')
+    const { binding } = await captureAssetWriteContext('one')
+    const jpeg = fs.readFileSync(path.join(__dirname, '../providerAdapter/__fixtures__/certification-media/valid.jpg'))
+    const sources = ['existing', 'first', 'second', 'last'].map(file => {
+      const content = Buffer.concat([jpeg, Buffer.from(file)])
+      const source = path.join(root, file + '.jpg')
+      fs.writeFileSync(source, content)
+      return { path: source, fileName: file + '.jpg', contentType: 'image/jpeg', sha256: createHash('sha256').update(content).digest('hex') }
+    })
+    const options = { assertCurrent: () => {}, signal: new AbortController().signal }
+    const [original] = await importLocalImageSet(binding, sources.slice(0, 1), options)
+    const assetListing = () => listProjectAssets({ projectId: 'one' }).items.map(asset => asset.id)
+    const open = fs.openSync.bind(fs)
+    const diskFull = vi.spyOn(fs, 'openSync').mockImplementation((file, ...args) => {
+      if (path.basename(String(file)) === 'second.jpg.meta' && args[0] === 'wx') {
+        expect(assetListing()).toEqual([original!.id])
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      }
+      return open(file, ...args)
+    })
+    try {
+      await expect(importLocalImageSet(binding, sources, options)).rejects.toMatchObject({ code: 'ENOSPC' })
+      expect(assetListing()).toEqual([original!.id])
+      expect(fs.readdirSync(path.join(root, 'one')).some(file => file.startsWith('.nomi-upload-'))).toBe(false)
+    } finally {
+      diskFull.mockRestore()
+    }
+    const added = await importLocalImageSet(binding, sources, options)
+    expect(added[0]?.id).toBe(original?.id)
+    expect(assetListing()).toHaveLength(4)
+    expect((await importLocalImageSet(binding, sources, options)).map(asset => asset.id)).toEqual(added.map(asset => asset.id))
+    for (const file of sources) expect(createHash('sha256').update(fs.readFileSync(file.path)).digest('hex')).toBe(file.sha256)
+  })
+
   it('keeps a selected WAV within the current project and leaves the source unchanged', async () => {
     const { importLocalFile } = await import('./localFileImport')
     const { binding } = await captureAssetWriteContext('one')

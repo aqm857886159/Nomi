@@ -12,7 +12,6 @@ import { AssetFolderGrid } from './AssetFolderGrid'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAssetLibraryGrid } from './assetLibraryGrid'
-import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAssetPool } from './useAssetPool'
@@ -36,8 +35,10 @@ import {
   AssetCompactGrid,
   AssetGridCell,
   AssetLibraryEmptyState,
+  AssetLibraryHeader,
 } from './AssetLibraryPanelParts'
 import { AssetLibraryToolbar } from './AssetLibraryToolbar'
+import { CharacterLibrarySection } from './CharacterLibrarySection'
 import { AssetPreviewDialog } from './AssetPreviewDialog'
 import { useAssetPreview } from './useAssetPreview'
 import type { FilterValue } from './assetLibraryPanelFilters'
@@ -47,7 +48,7 @@ import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibraryS
 import { deleteAssetResult, notDeletedMessages, type DeleteAssetResultOutcome } from './deleteAssetResult'
 import { readPendingAssetDeletionsVersion, subscribePendingAssetDeletions, withoutFilesAwaitingTrash } from './pendingAssetDeletions'
 import { addAssetToTimelineEnd } from '../timeline/addAssetToTimeline'
-import { useAssetLibraryLocalImport } from './assetLibraryLocalImport'
+import { libraryDropHandlers, useAssetLibraryLocalImport } from './assetLibraryLocalImport'
 import { editingProjectView, successfulEditingBatch, useEditingImport } from './assetEditingImport'
 import { logRendererError } from '../../desktop/rendererLog'
 import {
@@ -83,8 +84,13 @@ type AssetLibraryContentProps = {
   includeAudio?: boolean
   /** Explicit consumer semantics: asset management on canvas, direct placement in Preview. */
   usageContext?: AssetLibraryUsageContext
+  initialSource?: AssetLibrarySourceFilter
   onClose?: () => void
   className?: string
+}
+
+function characterSourceAvailable(projectId: string | null): boolean {
+  return Boolean(projectId && getDesktopBridge()?.assets?.characters)
 }
 
 export function AssetLibraryContent({
@@ -93,6 +99,7 @@ export function AssetLibraryContent({
   showHeader = true,
   includeAudio = false,
   usageContext = 'canvas',
+  initialSource = 'all',
   onClose,
   className,
 }: AssetLibraryContentProps): JSX.Element {
@@ -118,7 +125,7 @@ export function AssetLibraryContent({
   const filterButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const filterMenuRef = React.useRef<HTMLDivElement | null>(null)
   const { asset: previewAsset, open: openPreview, close: closePreview, closeIfCurrent } = useAssetPreview()
-  const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>('all')
+  const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>(initialSource)
   const filters = useAssetLibraryFilters(usageContext)
   const [filterOpen, setFilterOpen] = React.useState(false)
   const searchRef = React.useRef<HTMLInputElement>(null)
@@ -130,7 +137,8 @@ export function AssetLibraryContent({
   const lastSelectedIdRef = React.useRef<string | null>(null)
   const selectedIdsRef = React.useRef(selectedIds)
   selectedIdsRef.current = selectedIds
-  const sourceOptions = sourceOptionsForUsage(usageContext)
+  const sourceOptions = sourceOptionsForUsage(usageContext, characterSourceAvailable(projectId))
+  const charactersActive = sourceFilter === 'characters'
 
   const {
     canvasAssets,
@@ -503,33 +511,9 @@ export function AssetLibraryContent({
 
   return (
     <TooltipProvider delayDuration={180} skipDelayDuration={80}>
-      <EditingDropZone region={editing ? 'assets' : null} tabIndex={0} onPaste={localImport.onPaste}
-        onDragOver={editing ? undefined : localImport.onDragOver}
-        onDragLeave={editing ? undefined : localImport.onDragLeave}
-        onDrop={editing ? undefined : localImport.onDrop}
+      <EditingDropZone region={editing ? 'assets' : null} tabIndex={0} {...libraryDropHandlers(localImport, Boolean(editing), charactersActive)}
         className={cn('flex min-h-0 flex-1 flex-col overflow-hidden outline-none', className, !editing && localImport.isDragOver && 'ring-2 ring-inset ring-nomi-ink-30')}>
-        {/* 头部 */}
-        {showHeader ? (
-          <div className={cn('flex items-center gap-2 px-4 pt-3.5 pb-3 border-b border-nomi-line')}>
-            <b className={cn('text-title font-bold text-nomi-ink')}>{t('assetLibrary.title')}</b>
-            <span className={cn('text-caption text-nomi-ink-40')}>· {scopedAssets.length}</span>
-            <span className={cn('flex-1')} />
-            {onClose ? (
-              <button
-                type="button"
-                className={cn(
-                  'w-7 h-7 grid place-items-center rounded-nomi-sm cursor-pointer border-0 bg-transparent',
-                  'text-nomi-ink-40 hover:text-nomi-ink hover:bg-nomi-ink-05',
-                  'transition-[background,color] duration-nomi-fast ease-nomi-fast',
-                )}
-                aria-label={t('assetLibrary.close')}
-                onClick={onClose}
-              >
-                <IconX size={16} stroke={2} />
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        {showHeader ? <AssetLibraryHeader count={scopedAssets.length} hideCount={charactersActive} onClose={onClose} /> : null}
         {editing ? null : (
           <input
             ref={uploadInputRef}
@@ -559,7 +543,11 @@ export function AssetLibraryContent({
           findOpen={findOpen}
           sourceOptions={sourceOptions}
           sourceFilter={sourceFilter}
-          onSourceFilterChange={setSourceFilter}
+          onSourceFilterChange={(value) => {
+            setSourceFilter(value)
+            if (value === 'characters') setFindOpen(false)
+            if (value === 'characters' || charactersActive) setQuery('')
+          }}
           onResetSelection={() => {
             setSelectedIds(new Set())
             lastSelectedIdRef.current = null
@@ -602,7 +590,7 @@ export function AssetLibraryContent({
         />
 
         {/* 09-08 用户裁决：找参考接管素材区；返回条保留已有素材上下文。详见 FindReferenceSection。 */}
-        {findOpen ? (
+        {charactersActive ? <CharacterLibrarySection key={projectId} query={query} /> : findOpen ? (
           <FindReferenceSection
             projectId={projectId}
             filters={referenceFilters}
