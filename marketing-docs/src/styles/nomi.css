@@ -198,6 +198,10 @@ starlight-toc h2 {
   font: var(--type-caption-strong);
   color: var(--fg-primary);
 }
+.nomi-get {
+  margin-block: var(--space-3) 0;
+  font: var(--type-body);
+}
 @media (max-width: 49.99rem) {
   .nomi-nav {
     flex-direction: column;

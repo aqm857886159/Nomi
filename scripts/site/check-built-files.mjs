@@ -11,6 +11,8 @@ export const REQUIRED_BUILT_FILES = Object.freeze([
   'marketing/en/index.html',
   'marketing/ja/index.html',
   'marketing/404.html',
+  'marketing/en/404.html',
+  'marketing/ja/404.html',
   'marketing/docs.html',
   'marketing/en/docs.html',
   'marketing/sitemap.xml',
