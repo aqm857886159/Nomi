@@ -16,6 +16,7 @@
 // 结构约束：store 里 layer 为 'document' 的动作只能在这个文件里实现（canvasWriteBoundary 的动作分层表 +
 // CanvasDocumentActions 的键与之相等的类型断言）；它们只构造一份 CanvasDocumentWrite 交给 commit。
 import { backfillShotIndexes } from '../model/shotNumbering'
+import { migrateReferenceImageUrlsToEdges } from '../model/referenceImageUrlsToEdges'
 import { settleLocalImport } from '../model/localImportState'
 import { listNodeMediaResults, resultIdentity } from '../model/nodeResultLifecycle'
 import { applyCanvasEvent, replayCanvasEvents } from '../events/canvasEventReducer'
@@ -287,7 +288,9 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         // 终态判定的 owner 只有一份，重放完再问它一次；已终态的表它原样返回，幂等（重启后拆解表卡在「进行中」就是这一下）。
         // 同一个坑的另一半：存盘时在跑的本机处理 / 生成节点，重放后也要再收口一次（只在装载时收口会被尾巴盖回去，永久 running）。
         const nodes = projection.nodes.map((node) => stripEphemeralNodeViewState(nodeWithDialogueInPrompt(withoutDroppedPromptCopy(node))))
-        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(nodes)), edges: projection.edges, groups: projection.groups }))
+        // 尾巴里是上次那会儿的原样笔画：和装存盘那份一样，把参考列表收成线、重复的线并掉（只改内存）。
+        const lines = migrateReferenceImageUrlsToEdges(nodes, projection.edges)
+        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(lines.nodes)), edges: lines.edges, groups: projection.groups }))
         return
       }
       case 'rewind': {

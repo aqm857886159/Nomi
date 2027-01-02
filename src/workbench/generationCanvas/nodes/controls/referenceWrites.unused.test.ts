@@ -45,4 +45,14 @@ describe('removeUnusedReference', () => {
     expect(storeDisconnectEdge).toHaveBeenCalledWith('e')
     expect(current().meta?.referenceImageUrls).toEqual([A])
   })
+
+  it('连线来的「未用到」同一张卡接了两条：叉一次两条都断', () => {
+    const node = { id: 'n', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: '',
+      meta: { archetype: { id: 'seedance-2', modeId: 'firstlast' }, referenceImageUrls: [A] } } as GenerationCanvasNode
+    const source = { id: 's', kind: 'image', title: '', position: { x: 0, y: 0 }, result: { id: 'r', type: 'image', url: C, createdAt: 1 } } as GenerationCanvasNode
+    const edges = [{ id: 'e', source: 's', target: 'n', mode: 'reference' }, { id: 'again', source: 's', target: 'n', mode: 'character_ref' }] as GenerationCanvasEdge[]
+    const { ctx, storeDisconnectEdge } = harness(node, edges, [source])
+    removeUnusedReference(ctx, C)
+    expect(storeDisconnectEdge.mock.calls.map(([id]) => id)).toEqual(['e', 'again'])
+  })
 })

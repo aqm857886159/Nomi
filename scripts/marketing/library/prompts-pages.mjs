@@ -1,7 +1,7 @@
 // 提示词库：库首页，和每一类的列表页。每条的单条页在 prompt-detail.mjs。
 import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { outputPathFromRoute } from '../routes.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { copyFor, markCount, renderBreadcrumbs, renderCardGrid, renderLibraryBand, renderLibraryHero } from './common.mjs'
 import { libraryPaths } from './data.mjs'
 import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
@@ -27,13 +27,18 @@ export function renderPromptIndex(locale, runtimeFacts, data, groups) {
     locale,
   }))
   const shipped = new Map(groups.map((group) => [group.id, group]))
-  const collectionCards = data.collections.map((collection) => ({
-    title: shipped.get(collection.id)?.label ?? copy.collectionLabels[collection.id] ?? collection.label,
-    body: collection.sourceUrl.replace('https://github.com/', ''),
-    meta: collection.prompts.length ? copy.prompts.count(collection.prompts.length) : null,
-    href: shipped.get(collection.id)?.path ?? null,
-    locale,
-  }))
+  const collectionCards = data.collections.map((collection) => {
+    const group = shipped.get(collection.id)
+    const repo = collection.sourceUrl.replace('https://github.com/', '')
+    return {
+      title: group?.label ?? copy.collectionLabels[collection.id] ?? collection.label,
+      body: copy.collectionIntro[collection.id] ?? repo,
+      samples: group ? group.entries.slice(0, 3).map((entry) => entry.title) : [],
+      meta: collection.prompts.length ? `${copy.prompts.count(collection.prompts.length)} · ${repo}` : repo,
+      href: group?.path ?? null,
+      locale,
+    }
+  })
   const main = [
     renderLibraryHero({
       titleLead: copy.prompts.titleLead(total),
@@ -87,10 +92,14 @@ export function renderPromptGroup(locale, runtimeFacts, group) {
       ${renderFinder({ search, picks, picksLabel: words.kinds[type] })}
     </form>`
     : `<h1>${escapeText(title)}</h1>`
+  const collectionSource = group.collection
+    ? `<p class="body collection-source">${escapeText(copy.collection.samplesAt)}<a href="${escapeAttr(group.collection.sourceUrl)}" ${externalAttrs}>${escapeText(group.collection.sourceUrl.replace('https://github.com/', ''))}</a></p>`
+    : ''
   const main = `<section class="page-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
     ${finder}
+    ${collectionSource}
   </div>
 </section>
 <section class="block finder-results" id="prompts" aria-label="${escapeAttr(title)}">

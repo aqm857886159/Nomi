@@ -21,7 +21,7 @@ const zhCN = {
       id: 'billing',
       title: '计费、参考价与花费控制',
       items: [
-        { q: 'AI 视频怎么做到不收订阅费？Nomi 靠什么方式运作？', a: 'Nomi 是遵循 AGPL-3.0 协议的开源桌面软件，软件本身免费、不设 Nomi 账号也不卖点数套餐。你把自己在 APIMart、Kie.ai、火山方舟、魔搭社区或任意中转站的 API Key 填进去，由你和模型渠道直接结算；也可以接本地 ComfyUI。' },
+        { faqOpen: true, q: 'AI 视频怎么做到不收订阅费？Nomi 靠什么方式运作？', a: 'Nomi 是遵循 AGPL-3.0 协议的开源桌面软件，软件本身免费、不设 Nomi 账号也不卖点数套餐。你把自己在 APIMart、Kie.ai、火山方舟、魔搭社区或任意中转站的 API Key 填进去，由你和模型渠道直接结算；也可以接本地 ComfyUI。' },
         { q: 'Nomi 会在模型账单上额外抽成或加价吗？', a: 'Nomi 不在生成账单额外加价，也不经手资金。有报价时，生成前会显示预估费用。最终扣费以实际所选渠道的账单为准。' },
         { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: `可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在本节末尾的参考价表与「价格」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格」页单列 APIMart 公开参考价，核对日期写在表下。画布按所选渠道可取得的价格数据估算单次费用。` },
         { q: '点击生成前能知道这一镜大概花多少吗？', a: '有报价时，生成按钮旁会按模型、清晰度和时长等显示预估费用。如果显示「价未知」或没显示价格，请先查服务商的计费规则。实际费用以服务商账单为准。' },
@@ -49,7 +49,7 @@ const zhCN = {
         { q: '分镜表、空间画布、列表视图有什么区别？', a: '三者共用同一份底层项目数据：分镜表一镜一行，适合改提示词、切模型与调时长；画布适合多版本派生、截帧剪辑与看连线关系；列表视图适合镜头较多时按序号总览和批量发起。' },
         { home: true, q: '怎么让同一个角色在多个镜头里保持外观一致？', a: '开拍前在分镜表「跨镜头要一致的」区域生成并锁定角色、场景、道具定妆参考卡，并在后续提示词里用 @ 引用该素材。实际一致性受所选模型自身能力限制，Nomi 不做零漂移的绝对人脸一致性承诺。' },
         { q: '画布上的「样片模式」适合什么时候用？', a: '需要快速试镜头的景别、机位和大致运镜节奏时，先选支持样片模式的规格（例如 Seedance 2.5 样片模式）出低成本草稿；确认构图后再切到 720p、1080p 或 4K 出正片。' },
-        { home: true, q: 'Agent 会不会在我没确认的情况下直接大量花钱？', a: '默认处于「请求批准」档：改文案、摆节点这些可撤销操作会直接完成；凡是要发起生成或不可撤销的动作，都会先停下来展示确认卡等你批准。只有你自己手动切到「直接生成」后才会连续执行。' },
+        { home: true, faqOpen: true, q: 'Agent 会不会在我没确认的情况下直接大量花钱？', a: '默认处于「请求批准」档：改文案、摆节点这些可撤销操作会直接完成；凡是要发起生成或不可撤销的动作，都会先停下来展示确认卡等你批准。只有你自己手动切到「直接生成」后才会连续执行。' },
         { home: true, q: '导出 MP4 前能加音乐和字幕吗？', a: '可以。在底部时间轴的预览模式中提供了图片轨、视频轨、配乐与文字字幕轨；也可以直接在工作台内用 Suno V6 生成纯音乐配乐拖入时间轴后一键导出 1080p MP4。' },
       ],
     },
@@ -57,7 +57,7 @@ const zhCN = {
       id: 'privacy',
       title: '隐私安全、系统支持与做不到的事',
       items: [
-        { home: true, q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此并非纯本地无网运行。' },
+        { home: true, faqOpen: true, q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此并非纯本地无网运行。' },
         { q: '我的 API Key 存在哪？会上传到 Nomi 服务器吗？', a: '所有 API Key 均在 Nomi 设置界面录入，通过操作系统底层钥匙串机制（Electron safeStorage）加密保存在你电脑的用户配置目录，不会上传到任何 Nomi 服务器，外部 MCP 助手也无法读取私钥原文。' },
         { q: '默认会收集匿名统计或操作日志吗？', a: '中国大陆默认开启基础匿名使用数据（仅功能成没成、失败原因类别、耗时与版本），并在首次使用后不打断操作地明确告知；Agent 对话内容需单独勾选才会附上（上传前在本机去掉 Key、邮箱、手机号和带用户名的路径，30 天后删除）。欧盟、英国、瑞士、韩国等需先征询的地区默认关闭并先询问。任何时候都可在「设置 › 通用 › 隐私与诊断」一键关闭并清除本机待发记录，绝不出售、不给第三方、不用于训练 AI 模型。' },
         { q: 'Nomi 目前支持精确对口型（唇形同步）吗？', a: '目前不支持精确对口型或唇形同步。如果你的成片中有强对口型需求，建议在外部专用工具处理完口型后再把视频片段导入 Nomi 时间轴统一编排。' },
@@ -80,7 +80,7 @@ const english = {
       id: 'billing',
       title: 'Pricing logic, estimates & free routes',
       items: [
-        { q: 'How does Nomi work without a monthly subscription?', a: 'Nomi is open-source desktop software under AGPL-3.0 with no Nomi account and no subscription fee. You plug in your own keys from APIMart, Kie.ai, Volcano Engine, ModelScope, or any compatible relay — or connect local ComfyUI — and settle usage directly with your provider.' },
+        { faqOpen: true, q: 'How does Nomi work without a monthly subscription?', a: 'Nomi is open-source desktop software under AGPL-3.0 with no Nomi account and no subscription fee. You plug in your own keys from APIMart, Kie.ai, Volcano Engine, ModelScope, or any compatible relay — or connect local ComfyUI — and settle usage directly with your provider.' },
         { q: 'Does Nomi add any platform fee or surcharge on model calls?', a: 'Nomi adds no model surcharge and handles no payments. The canvas shows an estimate when available. The actual charge follows your provider’s bill.' },
         { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: `Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table at the end of this section and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates are listed separately on the Pricing page, with the check date under the table. The canvas estimates each run from available pricing data for the selected provider.` },
         { q: 'Can I preview estimated cost before clicking Generate?', a: 'When available, the estimate next to Generate reflects the model, resolution, duration and other settings. If you see “No estimate” or no price appears, check your provider’s rates first.' },
@@ -108,7 +108,7 @@ const english = {
         { q: 'How do storyboard table, spatial canvas, and list view differ?', a: 'All three stay synced on one project graph: the storyboard table edits shot prompts, models, and durations row by row; the canvas supports multi-version branching and frame capture; list view gives a scannable overview for large shot counts.' },
         { home: true, q: 'How do I keep characters and scenes consistent across shots?', a: 'Lock character, wardrobe, and location sheets in the storyboard consistency strip and cite them with @ mentions in your prompts. Final fidelity depends on the chosen model, so Nomi does not promise guaranteed identical faces.' },
         { q: 'When should I use Sample mode?', a: 'Use sample mode (such as Seedance 2.5 sample mode) to check camera blocking, timing, and composition quickly before switching to 720p, 1080p, or 4K renders.' },
-        { home: true, q: 'Will the Agent spend money without asking me first?', a: 'By default Nomi runs in Ask-first mode: reversible edits happen directly while any generation or irreversible step waits for confirmation. You can manually switch to Auto-run when desired.' },
+        { home: true, faqOpen: true, q: 'Will the Agent spend money without asking me first?', a: 'By default Nomi runs in Ask-first mode: reversible edits happen directly while any generation or irreversible step waits for confirmation. You can manually switch to Auto-run when desired.' },
         { home: true, q: 'Can I add background music, captions, and sound effects before exporting?', a: 'Yes. The Preview timeline includes image, video, audio/music, and caption tracks, and you can generate custom instrumental scores with Suno V6 straight into the project before exporting 1080p MP4.' },
       ],
     },
@@ -116,7 +116,7 @@ const english = {
       id: 'privacy',
       title: 'Privacy, licensing & what is not supported yet',
       items: [
-        { home: true, q: 'What does “local-first” mean compared to cloud video tools?', a: 'Every Nomi project is a plain folder on your drive containing scripts, storyboard, canvas state, media, and exports/. There is no Nomi cloud sync or account, though calling cloud models still requires internet access to reach your selected provider.' },
+        { home: true, faqOpen: true, q: 'What does “local-first” mean compared to cloud video tools?', a: 'Every Nomi project is a plain folder on your drive containing scripts, storyboard, canvas state, media, and exports/. There is no Nomi cloud sync or account, though calling cloud models still requires internet access to reach your selected provider.' },
         { q: 'Where are my API keys stored?', a: 'Keys entered in Settings are encrypted at rest inside your local user config directory using your OS keychain (Electron safeStorage) and never sent to Nomi servers.' },
         { q: 'Does Nomi collect telemetry by default?', a: 'Basic anonymous usage diagnostics (whether features worked, failure categories, durations, and app version) are on by default in Mainland China and the US with an in-app notice, while regions requiring prior consent (such as the EU, UK, Switzerland, and South Korea) stay off and ask first. In Mainland China and ask-first regions, including Agent conversations is a separate unchecked option; when enabled, Keys, emails, phone numbers, and paths with your user name are scrubbed locally before upload and deleted after 30 days. You can turn everything off in one click under Settings › General › Privacy & diagnostics, and data is never sold, shared with third parties, or used to train AI models.' },
         { q: 'Does Nomi support precise lip sync right now?', a: 'Not supported yet. For dialogue shots requiring exact mouth synchronization, render the synced clip in a dedicated lip-sync tool first and import it onto Nomi’s timeline.' },
@@ -138,7 +138,7 @@ const japanese = {
     {
       id: 'billing', title: '料金と無料で試す方法',
       items: [
-        { q: '月額料金なしで使えるのはなぜですか？', a: 'NomiはAGPL-3.0で公開している無料のデスクトップアプリです。登録は不要で、生成料金はご自身のAPIキーで接続したサービスに直接支払います。ローカルのComfyUIも使えます。' },
+        { faqOpen: true, q: '月額料金なしで使えるのはなぜですか？', a: 'NomiはAGPL-3.0で公開している無料のデスクトップアプリです。登録は不要で、生成料金はご自身のAPIキーで接続したサービスに直接支払います。ローカルのComfyUIも使えます。' },
         { q: '生成料金に手数料が上乗せされますか？', a: 'Nomiは生成料金に手数料を上乗せしません。APIMartなど、選んだ接続先の料金データがある場合は生成前にキャンバスに概算を表示します。実際の請求額は利用したサービスで確認してください。' },
         { q: 'Kling 3.0やSeedanceの参考料金はどこで見られますか？', a: `この項目の末尾の表ではKling 3.0、Nano Banana Pro、GPT Image 2の公式料金を比較できます。料金ページにはSeedance 2.0と2.5、Veo 3.1 Fast、Suno V6のAPIMart参考料金も、確認日つきで掲載しています。` },
         { q: '生成前に費用を確認できますか？', a: '選んだ接続先の料金データがあれば、モデル、解像度、尺などに応じた概算料金が送信ボタンの横に表示されます。「No estimate」と出るときや金額が表示されないときは、生成前に接続先の料金をご確認ください。' },
@@ -164,14 +164,14 @@ const japanese = {
         { q: '絵コンテ、キャンバス、リストの使い分けは？', a: '各カットの指示や尺を詰めるなら絵コンテ、テイクを枝分かれさせたりフレームを切り出したりするならキャンバス、全体を見渡すならリストが便利です。編集内容は同期されます。' },
         { home: true, q: 'カットが変わっても人物や背景をそろえるには？', a: '絵コンテ上部に人物、衣装、背景の参照カードを固定し、プロンプト内で「@」を使って指定します。再現の精度はモデルによって変わります。' },
         { q: 'サンプルモードはいつ使いますか？', a: '本番の解像度で生成する前に、構図やカメラの動き、間の取り方を確かめたいときに使います。Seedance 2.5などで利用できます。' },
-        { home: true, q: 'エージェントが確認なしで料金のかかる生成を始めることはありますか？', a: '初期設定では、やり直せる編集はすぐに行い、生成前には確認を求めます。自動実行を選ぶと個別の確認なしで生成が進みます。取り消せない操作は毎回確認します。' },
+        { home: true, faqOpen: true, q: 'エージェントが確認なしで料金のかかる生成を始めることはありますか？', a: '初期設定では、やり直せる編集はすぐに行い、生成前には確認を求めます。自動実行を選ぶと個別の確認なしで生成が進みます。取り消せない操作は毎回確認します。' },
         { home: true, q: '書き出す前に音楽や効果音、字幕を加えられますか？', a: 'はい。プレビューのタイムラインで映像、音声、音楽、字幕を重ねられます。Suno V6で作品に合わせた劇伴をつくり、1080pのMP4に仕上げることもできます。' },
       ],
     },
     {
       id: 'privacy', title: 'プライバシーと現在の制限',
       items: [
-        { home: true, q: 'プロジェクトはどこに保存されますか？', a: '脚本、絵コンテ、キャンバス、素材、書き出した映像はパソコン上の通常のフォルダーに保存されます。Nomiのクラウド同期はありません。外部モデルを使うときは通信が必要で、生成に必要な内容が接続先に送られます。' },
+        { home: true, faqOpen: true, q: 'プロジェクトはどこに保存されますか？', a: '脚本、絵コンテ、キャンバス、素材、書き出した映像はパソコン上の通常のフォルダーに保存されます。Nomiのクラウド同期はありません。外部モデルを使うときは通信が必要で、生成に必要な内容が接続先に送られます。' },
         { q: 'APIキーはどこに保存されますか？', a: 'OSの暗号化機能をElectronのsafeStorage経由で使い、手元のユーザー設定フォルダーに保存します。キーがNomiのサーバーに送られることはありません。' },
         { q: '診断情報は自動で送信されますか？', a: '匿名の基本診断は中国本土と米国では初期設定で有効で、アプリ内に案内が出ます。事前同意が必要な地域では許可するまで無効です。中国本土と事前同意が必要な地域では会話の共有を別途選べます。共有時はキーやメールアドレス、電話番号、ユーザー名を含むパスを端末上で除去し、送信した会話は30日後に削除します。設定の「一般」から診断を無効にできます。' },
         { q: 'セリフに口の動きを合わせられますか？', a: '正確なリップシンクにはまだ対応していません。専用ツールで口の動きを合わせてから、動画をタイムラインに読み込んでください。' },
@@ -197,7 +197,7 @@ export function renderFaqPage(locale, runtimeFacts) {
     return `<section class="block" id="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap reading">
     <h2 id="${escapeAttr(group.id)}-title">${escapeText(group.title)}</h2>
-    <div class="stack">${renderFaqList(group.items)}${table}</div>
+    <div class="stack">${renderFaqList(group.items.map((item) => (item.faqOpen ? { ...item, open: true } : item)))}${table}</div>
   </div>
 </section>`
   }).join('\n')

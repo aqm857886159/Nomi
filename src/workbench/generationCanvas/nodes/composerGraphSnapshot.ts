@@ -24,6 +24,9 @@ import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/genera
 import type { GenerationCanvasState } from '../store/canvasStoreTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
+import { canvasReferenceAssets } from '../../../../electron/shared/canvas/canvasReferenceUrl'
+import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
+import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getAssetKindByUrl } from '../runner/generationReferenceResolver'
 import { DIRECTOR_NODE_KIND } from './director/model/directorNodeMeta'
 
@@ -106,6 +109,8 @@ function referencedNodeIds(node: GenerationCanvasNode): string[] {
  * 本卡 meta / references 里直接写的 URL，加上依赖面里每张卡的结果 URL（边和按 id 的引用会把它们解析进参考列表）。
  * 归类规则是全表「先到先得」，所以一张不在依赖面里的卡如果持有同一个 URL，也能改变归类——签名里放的是归类结果本身。
  */
+const referenceMetaKeys = new Set(GENERIC_REFERENCE_KEYS)
+
 function classifiedUrls(self: GenerationCanvasNode, dependencyNodes: readonly (GenerationCanvasNode | undefined)[]): string[] {
   const urls: string[] = []
   const take = (value: unknown) => {
@@ -113,8 +118,8 @@ function classifiedUrls(self: GenerationCanvasNode, dependencyNodes: readonly (G
     else if (typeof value === 'string' && value) urls.push(value)
   }
   take(self.references)
-  take(self.meta?.referenceImages)
-  take(self.meta?.upstreamResultUrls)
+  for (const [key, value] of Object.entries(self.meta ?? {})) if (referenceMetaKeys.has(key)) take(value)
+  for (const slot of readParameterReferenceSlots(self.meta)) take(self.meta?.[slot.key])
   for (const node of dependencyNodes) {
     if (!node) continue
     take(node.result?.url)
@@ -146,7 +151,11 @@ export function composerDependencyKeys(state: GraphState, nodeId: string): unkno
   const urls = classifiedUrls(self, dependencyNodes)
   if (urls.length > 0) {
     const kinds = getAssetKindByUrl(state.nodes)
-    for (const url of urls) keys.push(kinds.get(url))
+    const assets = canvasReferenceAssets(state.nodes)
+    for (const url of urls) {
+      const id = assets.identify(url)
+      keys.push(kinds.get(url), id, id && assets.original(id))
+    }
   }
   const directors = directorNodes(state.nodes)
   keys.push(directors.length)

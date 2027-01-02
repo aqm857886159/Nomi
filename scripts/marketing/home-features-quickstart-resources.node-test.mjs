@@ -276,3 +276,15 @@ test('every registered picture is on disk at the written size, none is left over
     for (const name of inDir(dir)) assert.ok(fs.statSync(path.join(repoRoot, 'marketing/assets', dir, name)).size <= 300 * 1024, `${dir}/${name}`)
   }
 })
+
+test('常见问题页默认展开最常问的三条，首页问答保持折叠', () => {
+  for (const locale of ['zh-CN', 'en', 'ja']) {
+    const faq = renderFaqPage(locale, runtimeFacts)
+    const opened = [...faq.matchAll(/<div class="faq">([\s\S]*?)<\/div>/g)]
+      .flatMap(([, block]) => [...block.matchAll(/<details\b[^>]*\bopen\b[^>]*>/g)])
+    assert.equal(opened.length, 3, `${locale} /faq should open 3 default questions (got ${opened.length})`)
+    const home = renderHomepage(locale, runtimeFacts)
+    const homeFaq = home.match(/<div class="faq">([\s\S]*?)<\/div>/)?.[1] ?? ''
+    assert.equal((homeFaq.match(/<details\b[^>]*\bopen\b[^>]*>/g) ?? []).length, 0, `${locale} homepage FAQ stays collapsed`)
+  }
+})

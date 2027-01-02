@@ -24,7 +24,7 @@ CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本
 | 已解决 | 在干净树跑过 `pnpm run delivery:verify-merged -- --expected-sha <merge SHA>`，并且真实用户任务走通 |
 
 - 并发：同 PR 取消旧班；`main` push 同组排队（`cancel-in-progress: false`），不取消正在跑的主线班；队列和手动按 SHA 隔离。
-- 基线：main 选档、focused Unit、Contracts 比第一父链最近绿点（Quality Gate 绿且 Mac Package 绿/跳过）；缺绿则全量，Contracts 增量用 `contracts_base_sha` 比 `HEAD^1`，仅查本次作业。
+- 基线：main 选档、focused Unit、Contracts 与 Site 比第一父链最近绿点（Quality Gate 绿且 Mac Package 绿/跳过）；缺绿则全量，Contracts 增量用 `contracts_base_sha` 比 `HEAD^1`，仅查本次作业。
 - 红灯：**立刻停合**，人工定修或回滚，冒烟红不自动回滚。按 `git bisect start --first-parent <失败> <上次绿>` 定位；`unknown-base` 人工查。
 
 任务 commit、PR head、merge 与 tree 分开报，禁 REST compare 重建或误叫 `same-tree-different-commit`。
