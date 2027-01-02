@@ -11307,11 +11307,12 @@
     },
     {
       "id": "reference-project-search-inputs",
-      "capability": "找参考按项目记筛选，只有创作者尚未手填时才为当前中文查询预填本机译词",
+      "capability": "找参考按项目记筛选，手填英文优先。本地译词不可用时，创作者可先看价格再确认由所选模型翻译",
       "status": "justified",
       "paths": [
         "src/workbench/assets/referenceFilters.ts",
-        "src/workbench/assets/useReferenceTranslation.ts"
+        "src/workbench/assets/useReferenceTranslation.ts",
+        "src/workbench/assets/referenceTranslationRequest.ts"
       ],
       "alternativesChecked": [
         {
@@ -11325,10 +11326,14 @@
         {
           "name": "浏览器 Translator 已接入，仅在本机语言包就绪时翻译",
           "source": "https://developer.chrome.com/docs/ai/translator-api"
+        },
+        {
+          "name": "AbortController 已接入，输入、项目或模型改变后取消异步任务",
+          "source": "https://developer.mozilla.org/docs/Web/API/AbortController"
         }
       ],
-      "whyNotIntegrated": "领域约束：找参考的项目只记平台、地区、目标和周期，无项目时不落盘。查询词与译词不能跟着偏好保存，不能替换手填词或触发新的计费搜索。存储、防抖和翻译均由前述接口负责。",
-      "revisitWhen": "项目偏好或工作台翻译入口能直接接受找参考的筛选约束和手填优先规则时，合并这两个接入点。"
+      "whyNotIntegrated": "领域约束：项目偏好只存平台、地区、目标和周期。无项目时不落盘。先用浏览器本机语言包，创作者主动选择模型翻译时复用工作台的 getTextBrain、readPricePreviewOnce 和 runWorkbenchTextTaskStream。确认时核对原项目、模型、输入与报价。不能替换手填词，也不能顺带发起检索。",
+      "revisitWhen": "工作台统一翻译入口支持手填优先、项目切换取消和确认前复查报价时，移除找参考的单独接入。"
     },
     {
       "id": "sentences-awaiting-model",

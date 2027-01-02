@@ -40,6 +40,7 @@ import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import { textEntryKey } from '../../../design/textEntry'
 
 type Props = {
@@ -287,6 +288,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                   data-active={activePreset === id && sendBusy ? 'true' : 'false'}
                   disabled={readOnly || sendBusy || modelPaused || Boolean(block)}
                   title={pausedReason ?? (block ? presetBlockHint(block) : undefined)}
+                  onKeyDown={guardConfirmButtonKey}
                   onClick={(event) => { event.stopPropagation(); runPreset(id) }}
                 >
                   <span>{t(TEXT_PROCESS_PRESET_LABEL_KEY[id])}</span>
@@ -368,6 +370,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
               aria-label={jump ? t('generationCommon.queueJump.aria', { label: t('generationCommon.queueJump.card'), hint: t('generationCommon.queueJump.hint') }) : t('generationCommon.textProcess.send')}
               title={jump ? t('generationCommon.queueJump.hint') : pausedReason}
               disabled={!canSend && !jump}
+              onKeyDown={jump ? undefined : guardConfirmButtonKey}
               onClick={(event) => { event.stopPropagation(); if (jump) jumpQueuedNode(nodeId); else runInstruction() }}
             >
               {sendBusy && !jump ? '···' : <IconArrowUp size={14} stroke={1.5} aria-hidden="true" />}

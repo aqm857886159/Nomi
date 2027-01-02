@@ -18,6 +18,7 @@ import { WorkbenchButton } from '../../../design'
 import { groupFrameLabel } from './groupFrameLabel'
 import { GroupBatchCounts } from './BatchCounts'
 import { useGroupGenerateDisabledReason } from './groupGenerate'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import { textEntryKey } from '../../../design/textEntry'
 
 export type FrameMembershipPreview = 'join' | 'leave' | null
@@ -195,6 +196,7 @@ export function GroupFrameHeader({
             event.preventDefault()
             event.stopPropagation()
           }}
+          onKeyDown={guardConfirmButtonKey}
           onClick={(event) => {
             event.stopPropagation()
             onGenerate?.(groupId)

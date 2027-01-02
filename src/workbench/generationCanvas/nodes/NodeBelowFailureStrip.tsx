@@ -9,6 +9,7 @@ import { narrateErrorActionLabel } from '../../observability/narrate'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { confirmAndRunNode } from '../runner/generationRunController'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodePreservedResultFailure } from '../store/nodeRunOutcome'
 import { BoundNodeRecoverableReport, NodeErrorReport } from './NodeErrorReport'
@@ -20,7 +21,7 @@ import { useNodeOutsideRowsHidden } from './nodeOutsideRows'
 import { retiredVoiceSuccessor } from './sameCapabilityAlternative'
 import { useRetiredSuccessor } from './useSameCapabilityAlternative'
 
-type BelowStripAction = { label: string; onClick: () => void; boardAnchor: 'retired.fail-switch-successor' | undefined }
+type BelowStripAction = { label: string; onClick: () => void; onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>; boardAnchor: 'retired.fail-switch-successor' | undefined }
 
 function resolveBelowFailureAction(args: {
   readOnly: boolean
@@ -34,7 +35,7 @@ function resolveBelowFailureAction(args: {
   if (readOnly) return null
   if (inlineFailure) {
     return inlineFailure.onRetry
-      ? { label: inlineFailure.retryLabel ?? t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
+      ? { label: inlineFailure.retryLabel ?? t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, onKeyDown: guardConfirmButtonKey, boardAnchor: undefined }
       : null
   }
   if (retiredSuccessor) {
@@ -51,6 +52,7 @@ function resolveBelowFailureAction(args: {
     return {
       label: t('generationCommon.observability.action.retry.main'),
       onClick: () => { void confirmAndRunNode(nodeId, { initiator: 'user' }) },
+      onKeyDown: guardConfirmButtonKey,
       boardAnchor: undefined,
     }
   }
@@ -217,6 +219,7 @@ export function NodeBelowFailureStrip({
           variant="text"
           size="sm"
           data-board={action.boardAnchor}
+          onKeyDown={action.onKeyDown}
           onClick={(event) => { event.stopPropagation(); action.onClick() }}
           className="h-auto shrink-0 whitespace-nowrap bg-transparent px-1 py-0 text-caption font-medium text-nomi-accent hover:bg-transparent hover:underline"
         >

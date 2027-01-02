@@ -25,6 +25,7 @@ import { ICON_TIERS, WorkbenchButton } from '../../../design'
 import { reportCanvasFeedback } from '../../generationCanvas/components/canvasFeedback'
 import { canRetryNode } from '../../generationCanvas/components/groupGenerate'
 import { confirmAndRunNode } from '../../generationCanvas/runner/generationRunController'
+import { guardConfirmButtonKey } from '../../generationCanvas/spend/confirmEnter'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -197,6 +198,7 @@ export function GenerationListCardView({
           variant="danger" size="xs" iconTier="corner" data-list-retry
           className="absolute left-1/2 z-[4] -translate-x-1/2 gap-1 rounded-nomi-sm text-caption"
           style={{ top: CARD_MEDIA_HEIGHT - 38 }}
+          onKeyDown={guardConfirmButtonKey}
           onClick={() => retryNode(node.id)}
         >
           <IconRefresh aria-hidden /> {t('generationCommon.observability.action.retry.main')}

@@ -7,6 +7,7 @@ import { productionMetaOf } from '../../../generationCanvas/model/productionMeta
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { revealNotificationTarget } from '../../../../ui/notificationPolicy'
 import { confirmAndRunNode } from '../../../generationCanvas/runner/generationRunController'
+import { guardConfirmButtonKey } from '../../../generationCanvas/spend/confirmEnter'
 import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -57,6 +58,7 @@ type Props = {
 function ActButton({
   label,
   onClick,
+  onKeyDown,
   tone = 'quiet',
   disabled,
   children,
@@ -64,12 +66,14 @@ function ActButton({
   label: string
   disabled?: boolean
   onClick?: (() => void) | undefined
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement> | undefined
   tone?: 'quiet' | 'danger'
   children: React.ReactNode
 }): JSX.Element {
   return (
     <button
       type="button"
+      onKeyDown={onKeyDown}
       onClick={onClick}
       disabled={disabled}
       title={label}
@@ -113,7 +117,7 @@ export default function StoryboardFrameActions({
     <div className="flex items-center">
       {failed && !referenceRemovable && generationFailureActions(exec.errorMessage ?? '').primary !== 'release-regenerate' ? <StoryboardFailureActions message={exec.errorMessage} node={exec.failedNode} busy={actionBusy} onRetry={onGenerate} /> : null}
       {hasResult && !locked ? (
-        <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={actionBusy}>
+        <ActButton label={t('storyboardEditor.frame.regenerate')} onKeyDown={guardConfirmButtonKey} onClick={onRegenerate} disabled={actionBusy}>
           <IconRefresh size={14} stroke={1.8} />
         </ActButton>
       ) : null}
@@ -180,7 +184,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
       {t(recovering ? 'storyboardEditor.frame.recoverableRefetching' : 'generationCommon.production.runAction.retry-retrieval')}
     </button> : null}
     {buttons.primary ? <FailureButtonPair actionContext={decision.actionContext} primary={buttons.primary} secondary={buttons.secondary} handlers={handlers} busy={busy} /> : <>
-      {canRelease && node ? <button type="button" onClick={() => { withProjectAction(project => { void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch(() => reportCanvasFeedback(t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${node.id}`, reason: 'release-failed', projectId: project.binding.projectId, nodeIds: [node.id] })) }) }}
+      {canRelease && node ? <button type="button" onKeyDown={guardConfirmButtonKey} onClick={() => { withProjectAction(project => { void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch(() => reportCanvasFeedback(t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${node.id}`, reason: 'release-failed', projectId: project.binding.projectId, nodeIds: [node.id] })) }) }}
         className={cn('inline-flex min-h-6 max-w-full items-center justify-center gap-1 rounded-nomi-sm px-2 text-micro leading-tight', waiting ? 'border border-nomi-line bg-nomi-paper text-nomi-ink hover:border-nomi-ink-30' : 'border-0 bg-nomi-ink text-nomi-paper hover:bg-nomi-accent')}>
         {!waiting ? <IconRefresh size={12} stroke={1.6} /> : null}{t('generationCommon.observability.action.releaseRegenerate.main')}
       </button> : null}
@@ -212,14 +216,14 @@ function FailureButtonPair({ primary, secondary, handlers, busy, actionContext }
     <DecisionBar
       size="xs"
       tone="danger"
-      middle={secondary ? <WorkbenchButton size="xs" variant="text" onClick={handlers[secondary]} {...rerun(secondary)} data-storyboard-failure-secondary={secondary} className="shrink-0">
+      middle={secondary ? <WorkbenchButton size="xs" variant="text" onKeyDown={secondary === 'retry' ? guardConfirmButtonKey : undefined} onClick={handlers[secondary]} {...rerun(secondary)} data-storyboard-failure-secondary={secondary} className="shrink-0">
         {label(secondary, 'secondary')}
       </WorkbenchButton> : null}
       primaryLabel={<><PrimaryIcon />{label(primary, 'primary')}</>}
       primaryClassName="gap-1"
       onPrimary={() => handlers[primary]?.()}
       primaryDisabled={busy && primary === 'retry'}
-      primaryProps={primary === 'retry' ? { 'aria-busy': busy, 'data-storyboard-retry-state': busy ? 'busy' : 'idle' } : undefined}
+      primaryProps={primary === 'retry' ? { 'aria-busy': busy, 'data-storyboard-retry-state': busy ? 'busy' : 'idle', onKeyDown: guardConfirmButtonKey } : undefined}
     />
   </div>
 }

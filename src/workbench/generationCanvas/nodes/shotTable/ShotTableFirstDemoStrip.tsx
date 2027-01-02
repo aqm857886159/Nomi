@@ -16,6 +16,7 @@ import { workspaceInputSurfaceIsActive } from '../../../shortcutSurface'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
 import { sendCostPrinted } from '../../spend/sendCostFormat'
+import { guardConfirmButtonKey } from '../../spend/confirmEnter'
 import { knownDurationOf } from '../extractVideoFrameToNode'
 import { useNodeAttachedPanel } from '../nodeAttachedPanel'
 import { useDeconstructActions } from './deconstructLegChoice'
@@ -188,6 +189,7 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
             className="rounded-pill px-4"
             disabled={action.disabled}
             title={blockedReason}
+            onKeyDown={guardConfirmButtonKey}
             onClick={handleSplit}
           >
             {priceText ? t('shotTable.firstDemo.splitWithPrice', { price: priceText }) : t('shotTable.firstDemo.split')}

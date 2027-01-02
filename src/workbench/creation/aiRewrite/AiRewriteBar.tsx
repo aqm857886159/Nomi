@@ -21,6 +21,7 @@ import {
 } from './rewritePrompt'
 import { REWRITE_SLOT_ATTRIBUTE, getRewriteSession, shouldAutoFocusRewriteInput, type RewriteRequirement } from './rewriteSession'
 import { modelText } from '../../ai/systemPrompt/modelText'
+import { guardConfirmButtonKey } from '../../generationCanvas/spend/confirmEnter'
 import { isImeComposing } from '../../../design/textEntry'
 
 /** 条的落脚处：文档里跟在这一段后面的那个块级空位（插件的装饰画出来的，每次事务后可能换一份 DOM，所以跟着事务重找）。 */
@@ -200,6 +201,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
             label={t('creationAi.rewrite.send')}
             disabled={!canSubmit}
             onMouseDown={(event) => event.preventDefault()}
+            onKeyDown={guardConfirmButtonKey}
             onClick={submitDraft}
             icon={<IconArrowUp size={16} />}
           />
@@ -209,6 +211,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
             className="!size-7"
             label={t('creationAi.rewrite.retry')}
             onMouseDown={(event) => event.preventDefault()}
+            onKeyDown={guardConfirmButtonKey}
             onClick={() => controller.retry()}
             icon={<IconRefresh size={14} />}
           />
@@ -225,7 +228,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
         <>
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('creationAi.rewrite.presetsAria')}>
             {(['rewrite', 'shorter', 'longer'] as const).map((id) => (
-              <button key={id} type="button" className={CHIP_CLASS} onMouseDown={(event) => event.preventDefault()} onClick={() => submit(preset(id))}>
+              <button key={id} type="button" className={CHIP_CLASS} onMouseDown={(event) => event.preventDefault()} onKeyDown={guardConfirmButtonKey} onClick={() => submit(preset(id))}>
                 {t(`creationAi.rewrite.preset.${id}`)}
               </button>
             ))}
@@ -284,6 +287,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
                   type="button"
                   className={CHIP_CLASS}
                   onMouseDown={(event) => event.preventDefault()}
+                  onKeyDown={guardConfirmButtonKey}
                   onClick={() => submit({ text: t(`creationAi.rewrite.tone.${id}`), instruction: REWRITE_TONE_INSTRUCTIONS[id], skill: null })}
                 >
                   {t(`creationAi.rewrite.tone.${id}`)}
@@ -299,6 +303,7 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
                   type="button"
                   className={CHIP_CLASS}
                   onMouseDown={(event) => event.preventDefault()}
+                  onKeyDown={guardConfirmButtonKey}
                   onClick={() => submit({
                     text: `${t('creationAi.rewrite.preset.translate')} · ${t(`creationAi.rewrite.language.${id}`)}`,
                     instruction: REWRITE_TRANSLATE_INSTRUCTIONS[id],

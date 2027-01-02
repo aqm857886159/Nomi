@@ -9,6 +9,7 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { listNodeResultVersions, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
 import { isSampleFinalResult } from '../../generationCanvas/model/sampleFacts'
 import { useSendCost } from '../../generationCanvas/spend/useSendCost'
+import { guardConfirmButtonKey } from '../../generationCanvas/spend/confirmEnter'
 import { clipTake } from '../../timeline/clipSource'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useClipState } from '../../timeline/useClipState'
@@ -30,6 +31,7 @@ function NextTake({ clip, node }: { clip: TimelineClip; node: GenerationCanvasNo
   return <WorkbenchButton
     variant="text" className={cn(TILE, 'text-nomi-ink-80 disabled:text-nomi-ink-40')} disabled={busy} data-clip-take="new"
     aria-label={[label, cost.credits].filter(Boolean).join(' ')} title={busy ? state.detail : cost.description}
+    onKeyDown={guardConfirmButtonKey}
     onClick={() => { void import('../../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(node.id, { initiator: 'user' })) }}
   >
     <span className={cn(FACE, 'flex flex-col items-center justify-center gap-1 border-[1.5px] border-dashed border-nomi-ink-30 px-1')}>

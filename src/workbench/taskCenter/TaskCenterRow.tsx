@@ -26,6 +26,7 @@ import { cn } from '../../utils/cn'
 import type { TranslationKey } from '../../i18n/translationKey'
 import { formatUsageAgo } from '../../ui/onboarding/assistantActivationState'
 import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
+import { guardConfirmButtonKey } from '../generationCanvas/spend/confirmEnter'
 import { formatElapsed } from './taskCenterEntries'
 import type { GenerationTaskCenterProjection, OneOffRunRequest, TaskCenterFailureLead, TaskCenterHistoryAttempt, TaskCenterProjection } from './taskCenterProjection'
 import { narrateErrorActionLabel } from '../observability/narrate'
@@ -300,6 +301,7 @@ export function TaskRow({
                 size="xs"
                 variant="text"
                 data-task-action="retry_generation"
+                onKeyDown={guardConfirmButtonKey}
                 onClick={(event) => {
                   event.stopPropagation()
                   retryBeside()
@@ -370,6 +372,7 @@ export function TaskRow({
                   size="sm"
                   variant={isPrimaryAction ? 'primary' : 'default'}
                   data-task-action={row.action.kind}
+                  onKeyDown={row.action.kind === 'retry_generation' || row.action.kind === 'retry_one_off' || row.action.kind === 'make_sample_hd' ? guardConfirmButtonKey : undefined}
                   onClick={(event) => {
                     event.stopPropagation()
                     onAction()
@@ -424,6 +427,7 @@ export function TaskRow({
                   <WorkbenchButton
                     size="sm"
                     data-task-action={attempt.action.kind}
+                    onKeyDown={guardConfirmButtonKey}
                     onClick={(event) => {
                       event.stopPropagation()
                       onHistoryAction(attempt)

@@ -9,6 +9,7 @@ import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { batchPlacement } from './batchPlacement'
 import { canBatchRetryNode, runGroupGenerate } from './groupGenerate'
+import { guardConfirmButtonKey } from '../spend/confirmEnter'
 
 type Retry = { count: number; explicit: boolean; run: () => void }
 
@@ -24,6 +25,7 @@ export function BatchCounts({ done, failed, retry }: { done: number; failed: num
           variant="text" size="sm" data-batch-retry aria-label={label} title={label}
           className="font-normal text-workbench-danger underline decoration-dotted underline-offset-2 hover:text-workbench-danger hover:decoration-solid"
           onPointerDown={event => event.stopPropagation()}
+          onKeyDown={guardConfirmButtonKey}
           onClick={event => { event.stopPropagation(); retry.run() }}
         >{retry.explicit ? label : failure}</WorkbenchButton>
       ) : <span className="text-workbench-danger">{failure}</span>}</> : null}
