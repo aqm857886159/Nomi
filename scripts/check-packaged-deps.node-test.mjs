@@ -167,6 +167,20 @@ test('内存 emit 与 tsc 同源：只当类型用的导入被省掉，不算运
   ].join('\n'))
   const emitted = emitMainProcessBuild(root, { configs: ['tsconfig.json'] })
   assert.deepEqual([...emitted.keys()], ['main.js'])
-  const packages = scanModuleReferences('main.js', emitted.get('main.js')).references.map((ref) => externalPackageOf(ref.specifier)).filter(Boolean)
+  const packages = scanModuleReferences('main.js', emitted.get('main.js'), undefined, { isTypeScript: true }).references.map((ref) => externalPackageOf(ref.specifier)).filter(Boolean)
   assert.deepEqual(packages, ['value-pkg'])
+})
+
+test('TS 直扫（oxc-parser）：export type 剔除、运行时 export-from 保留、类型字面量不算运行时 mention', () => {
+  const source = [
+    "export type { Ghost } from 'ghost-type-pkg'",
+    "export { type OnlyType, realValue } from 'mixed-export-pkg'",
+    "export * from 'star-reexport-pkg'",
+    "type MentionedInTypeOnly = 'type-literal-pkg'",
+    "const realMention = 'runtime-literal-pkg'",
+    'export const keep: MentionedInTypeOnly = realMention as MentionedInTypeOnly',
+  ].join('\n')
+  const { references, literals } = scanModuleReferences('main.ts', source, undefined, { isTypeScript: true })
+  assert.deepEqual(references.map((ref) => ref.specifier), ['mixed-export-pkg', 'star-reexport-pkg'])
+  assert.deepEqual(literals.map((lit) => lit.value), ['runtime-literal-pkg'])
 })
