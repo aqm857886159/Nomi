@@ -4,6 +4,7 @@
 // 下一步：整个产品只有这一处判断（输入框上的卡、分镜页右上那颗钮都问它），一次只给一步。
 // 凡是要模型做的话都各自写明靠哪个已注册能力，`agentPanelV4EmptyState.test.ts` 逐条对着能力表和模型手里的工具查，能力改名 / 下架当场红。
 import type { TranslationKey } from '../../../i18n/translationKey'
+import { deriveShotRowExec } from '../../creation/storyboard/exec/storyboardRowStatus'
 import { resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
@@ -41,7 +42,7 @@ export type ShotCell = Readonly<{
   /** 画布上写着的那个镜号；认不出号的没有。 */
   number?: number
   image: CanvasImageSource | null
-  /** 拍好了：视频出来了，或者这一镜本来就是一张图。只有首帧图还不算。 */
+  /** 拍好了：分镜里的镜头问分镜表那一份（storyboardRowStatus）；没进分镜的卡看它自己出没出结果（只有首帧图的视频卡不算）。 */
   done: boolean
   placed: boolean
 }>
@@ -100,10 +101,20 @@ export function projectGlance(
     }
   })
   const design = storyboards.find((candidate) => candidate.designId === plan.storyboardDesignId)
+  // 分镜里的镜头拍没拍完，和分镜表同一份回答：一整版改成视频，原来那些图就不算了。
+  const counted = Object.values(designs).flat().find(({ id }) => id === design?.designId)
+  const rows = new Map(counted?.plan.shots.map((shot) => [shot.index, deriveShotRowExec({ plan: counted.plan, shot, designId: counted.id, nodes, mode: null })]))
   const planned = (design?.shots ?? []).map(({ index }) => ({ number: index, image: null, done: false, placed: false }))
   // 同一镜出过好几版只算一镜，拍好的那版说了算；分镜里写了、还没放上画布的也算还差。
   const shots = new Map<number | string, ShotCell>()
-  for (const [position, cell] of [...cells, ...planned].entries()) {
+  for (const [position, drawn] of [...cells, ...planned].entries()) {
+    const row = drawn.number === undefined ? undefined : rows.get(drawn.number)
+    const done = row ? row.status === 'done' || row.status === 'locked' : drawn.done
+    // 拍好的那一镜，画和「上没上时间轴」都取分镜表认的那张卡。
+    const owner = done ? row?.node : null
+    const cell = owner
+      ? { ...drawn, done, image: canvasImageSourceOf(owner.result) ?? canvasVideoPosterOf(owner.result), placed: onTimeline.has(owner.id) }
+      : { ...drawn, done }
     const key = cell.number ?? `unnumbered-${position}`
     const known = shots.get(key)
     if (!known || (cell.done && !known.done)) shots.set(key, cell)
