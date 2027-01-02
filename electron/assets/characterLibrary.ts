@@ -41,7 +41,7 @@ function rememberedFolder(): string {
   return prefs.status === 'ok' ? prefs.value.folder : path.join(getSettingsRoot(), 'character-library')
 }
 
-export async function fileInCharacterPack(root: string, relativePath: string): Promise<string> {
+async function fileInCharacterPack(root: string, relativePath: string): Promise<string> {
   const file = await realpath(path.resolve(root, relativePath))
   const relative = path.relative(root, file)
   if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {

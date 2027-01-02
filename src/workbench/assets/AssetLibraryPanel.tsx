@@ -11,7 +11,6 @@ import { EditingDropZone } from './EditingDropZone'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAssetLibraryGrid } from './assetLibraryGrid'
-import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAssetPool } from './useAssetPool'
@@ -35,6 +34,7 @@ import {
   AssetCompactGrid,
   AssetGridCell,
   AssetLibraryEmptyState,
+  AssetLibraryHeader,
   FolderGridCell,
 } from './AssetLibraryPanelParts'
 import { AssetLibraryToolbar } from './AssetLibraryToolbar'
@@ -48,7 +48,7 @@ import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibraryS
 import { deleteAssetResult, notDeletedMessages, type DeleteAssetResultOutcome } from './deleteAssetResult'
 import { readPendingAssetDeletionsVersion, subscribePendingAssetDeletions, withoutFilesAwaitingTrash } from './pendingAssetDeletions'
 import { addAssetToTimelineEnd } from '../timeline/addAssetToTimeline'
-import { useAssetLibraryLocalImport } from './assetLibraryLocalImport'
+import { libraryDropHandlers, useAssetLibraryLocalImport } from './assetLibraryLocalImport'
 import { editingProjectView, successfulEditingBatch, useEditingImport } from './assetEditingImport'
 import { logRendererError } from '../../desktop/rendererLog'
 import {
@@ -91,12 +91,6 @@ type AssetLibraryContentProps = {
 
 function characterSourceAvailable(projectId: string | null): boolean {
   return Boolean(projectId && getDesktopBridge()?.assets?.characters)
-}
-
-function libraryDropHandlers(importer: ReturnType<typeof useAssetLibraryLocalImport>, editing: boolean, charactersActive: boolean) {
-  if (charactersActive) return {}
-  if (editing) return { onPaste: importer.onPaste }
-  return { onPaste: importer.onPaste, onDragOver: importer.onDragOver, onDragLeave: importer.onDragLeave, onDrop: importer.onDrop }
 }
 
 export function AssetLibraryContent({
@@ -518,28 +512,7 @@ export function AssetLibraryContent({
     <TooltipProvider delayDuration={180} skipDelayDuration={80}>
       <EditingDropZone region={editing ? 'assets' : null} tabIndex={0} {...libraryDropHandlers(localImport, Boolean(editing), charactersActive)}
         className={cn('flex min-h-0 flex-1 flex-col overflow-hidden outline-none', className, !editing && localImport.isDragOver && 'ring-2 ring-inset ring-nomi-ink-30')}>
-        {/* 头部 */}
-        {showHeader ? (
-          <div className={cn('flex items-center gap-2 px-4 pt-3.5 pb-3 border-b border-nomi-line')}>
-            <b className={cn('text-title font-bold text-nomi-ink')}>{t('assetLibrary.title')}</b>
-            <span hidden={charactersActive} className={cn('text-caption text-nomi-ink-40')}>· {scopedAssets.length}</span>
-            <span className={cn('flex-1')} />
-            {onClose ? (
-              <button
-                type="button"
-                className={cn(
-                  'w-7 h-7 grid place-items-center rounded-nomi-sm cursor-pointer border-0 bg-transparent',
-                  'text-nomi-ink-40 hover:text-nomi-ink hover:bg-nomi-ink-05',
-                  'transition-[background,color] duration-nomi-fast ease-nomi-fast',
-                )}
-                aria-label={t('assetLibrary.close')}
-                onClick={onClose}
-              >
-                <IconX size={16} stroke={2} />
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        {showHeader ? <AssetLibraryHeader count={scopedAssets.length} hideCount={charactersActive} onClose={onClose} /> : null}
         {editing ? null : (
           <input
             ref={uploadInputRef}

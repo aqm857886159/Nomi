@@ -136,7 +136,7 @@ export function CharacterLibrarySection({ query }: { query: string }): JSX.Eleme
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4" data-character-library="">
-      <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="text-caption text-nomi-ink-60" role="status">
           {loading ? t('assetLibrary.loading') : catalog ? t('assetLibrary.characters.count', { count: cards.length }) : t('assetLibrary.characters.noPack')}
         </span>
@@ -153,10 +153,10 @@ export function CharacterLibrarySection({ query }: { query: string }): JSX.Eleme
               caption={card.name} captionTitle={card.name}
               media={<CharacterImagePreview revision={catalog.revision} id={card.id} image="headshot" alt="" lazy />}
               surface={content => (
-                <button type="button" className="block w-full min-w-0 cursor-pointer border-0 bg-transparent p-0 text-left"
+                <WorkbenchButton variant="text" className="block w-full min-w-0 p-0 text-left"
                   aria-haspopup="dialog" data-character-id={card.id} onClick={() => { setPlacement(null); setSelected(card) }}>
                   {content}
-                </button>
+                </WorkbenchButton>
               )}
             />
           ))}
@@ -169,7 +169,8 @@ export function CharacterLibrarySection({ query }: { query: string }): JSX.Eleme
           actions={
             <div className="flex flex-wrap items-center justify-end gap-2 px-4 py-3">
               {statusText ? <span role="status" className="mr-auto text-caption text-nomi-ink-80">{statusText}</span> : null}
-              <WorkbenchButton variant="primary" loading={pending} onClick={() => void addCharacter()}>
+              <WorkbenchButton variant="primary" loading={pending} title={t('assetLibrary.characters.addHint')}
+                onClick={() => void addCharacter()}>
                 {t('assetLibrary.characters.add')}
               </WorkbenchButton>
             </div>
