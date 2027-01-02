@@ -14,7 +14,7 @@
 // 现在是「空闲时限 + 随声明大小放宽的总上限」，数字只在 `shared/assets/providerMediaRetrievalBudget.ts`
 // 一处（依据写在那里）——渲染层算「正在存到你电脑上」最长能停多久，读的是同一份。
 import { BoundedCache } from "../shared/boundedCache";
-import type { HardenedFetchDependencies, HardenedFetchDiagnostics, HardenedFetchResult } from "../hardenedFetch";
+import type { HardenedFetchDependencies, HardenedFetchDiagnostics, HardenedFetchOptions, HardenedFetchResult } from "../hardenedFetch";
 import { hardenedFetch, hardenedFetchDiagnostics } from "../hardenedFetch";
 import { logInfo } from "../logging/logger";
 import { assertAgentSize } from "./assetImportAdmission";
@@ -54,6 +54,8 @@ export type ProviderMediaFetchOptions = {
    * 给某家单独配了代理时，提交走那条代理、取回却走应用默认线路，是同一次生成的两半在两条路上。
    */
   providerNetwork?: ProviderNetworkConfig;
+  /** 流式消费响应体（大视频另存不整份读进内存）。 */
+  onChunk?: HardenedFetchOptions["onChunk"];
 };
 
 const DEFAULT_MEDIA_CONTENT_TYPES = ["image/", "video/", "audio/", "application/octet-stream"] as const;
@@ -72,6 +74,7 @@ export async function fetchProviderMedia(url: string, options: ProviderMediaFetc
       timeoutForDeclaredSize: providerMediaRetrievalTotalMs,
       maxBytes: Math.min(PROVIDER_MEDIA_BYTE_CAP, limit ?? PROVIDER_MEDIA_BYTE_CAP),
       ...(options.allowContentTypes === 'any' ? {} : { allowContentTypes: options.allowContentTypes ?? DEFAULT_MEDIA_CONTENT_TYPES }),
+      ...(options.onChunk ? { onChunk: options.onChunk } : {}),
       ...(providerRoute ? { dispatcher: providerRoute } : {}),
     });
   } catch (error) {

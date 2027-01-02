@@ -5,24 +5,42 @@
 // 没存上的原因带回去，由渲染层告诉用户。文件夹不在了就不存、也不替用户重建：建在老地方的新空文件夹，
 // 只会让「我改过名 / 硬盘没插」的人以为副本还在往他那个文件夹里去。
 // 同名不覆盖：自动另存多张同名镜头（都叫「镜头 1」）时加 -1/-2 后缀，不互相顶掉。
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import path from "node:path";
-import { writeFile } from "node:fs/promises";
+import { USER_FILE_MODE, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { fetchAssetBytes, isDirectory, sanitizeDownloadName } from "./downloadAsset";
-import { getAutoSavePrefs } from "./downloadPrefs";
+import { currentAutoSaveRevision, getAutoSavePrefs } from "./downloadPrefs";
+import { publishStagedFile } from "./publishStagedFile";
 import { logCrash } from "../crashLog";
 import type { AutoSaveOutcome, AutoSaveSettings } from "../shared/contracts/autoSave";
 
-/** 写成一个新文件：名字有人用了就换 -1/-2…。占名和写是同一下（`wx`），一次交回几张同名的也不会写进同一个文件。 */
-async function writeNewFile(dir: string, name: string, bytes: Buffer): Promise<string> {
+/** 先写完整同目录暂存件再独占发布（wx 占名 + 原子改名），盘满不留半截文件，同名自动换 -1/-2…。 */
+async function writeNewFile(dir: string, name: string, bytes: Buffer, revision: number): Promise<AutoSaveOutcome> {
+  if (revision !== currentAutoSaveRevision()) {
+    return { ok: false, reason: getAutoSavePrefs().enabled ? "failed" : "off" };
+  }
   const { name: base, ext } = path.parse(name);
-  for (let i = 0; ; i += 1) {
-    const target = path.join(dir, i ? `${base}-${i}${ext}` : name);
-    try {
-      await writeFile(target, bytes, { flag: "wx" });
-      return target;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  const staged = path.join(dir, `.nomi-autosave-${crypto.randomUUID()}.tmp`);
+  let published = false;
+  try {
+    await writeJsonBytesAtomicAsync(staged, bytes, { mode: USER_FILE_MODE });
+    for (let i = 0; ; i += 1) {
+      // 每次发布前都重新核对，包括同名文件占用后换后缀的重试。
+      if (revision !== currentAutoSaveRevision()) {
+        return { ok: false, reason: getAutoSavePrefs().enabled ? "failed" : "off" };
+      }
+      const target = path.join(dir, i ? `${base}-${i}${ext}` : name);
+      try {
+        await publishStagedFile(staged, target);
+        published = true;
+        return { ok: true, path: target };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
     }
+  } finally {
+    if (!published) await fs.rm(staged, { force: true }).catch(() => undefined);
   }
 }
 
@@ -43,19 +61,23 @@ export function autoSaveFileName(suggestedName: string, rawUrl: string): string 
 }
 
 /** 设置页和每次另存读的是同一份：开没开、存到哪、那个文件夹这一刻还在不在。 */
-export function readAutoSaveSettings(): AutoSaveSettings {
-  const prefs = getAutoSavePrefs();
+export function readAutoSaveSettings(prefs = getAutoSavePrefs()): AutoSaveSettings {
   return { ...prefs, folderMissing: prefs.enabled && Boolean(prefs.dir) && !isDirectory(prefs.dir) };
 }
 
-export async function autoSaveAssetToDisk(url: string, suggestedName: string): Promise<AutoSaveOutcome> {
+export async function autoSaveAssetToDisk(
+  url: string,
+  suggestedName: string,
+  revision = currentAutoSaveRevision(),
+): Promise<AutoSaveOutcome> {
   try {
     const { enabled, dir, folderMissing } = readAutoSaveSettings();
     if (!enabled || !dir) return { ok: false, reason: "off" };
+    if (revision !== currentAutoSaveRevision()) return { ok: false, reason: "failed" };
     if (folderMissing) return { ok: false, reason: "folder-missing" };
     const rawUrl = String(url || "").trim();
     const bytes = await fetchAssetBytes(rawUrl);
-    return { ok: true, path: await writeNewFile(dir, autoSaveFileName(suggestedName, rawUrl), bytes) };
+    return await writeNewFile(dir, autoSaveFileName(suggestedName, rawUrl), bytes, revision);
   } catch (error) {
     logCrash("assets:auto-save", error);
     return { ok: false, reason: "failed" };

@@ -3,8 +3,11 @@
 import { dialog } from "electron";
 import { downloadsDialogDirectory } from "../runtimePaths";
 import path from "node:path";
-import { existsSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { PassThrough } from "node:stream";
+import { lstatIfPresent } from "../fileIdentity";
+import { USER_FILE_MODE, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { resolveProjectRelativePath } from "../projects/repository";
 import { logBreadcrumb, logCrash } from "../crashLog";
 import { fetchProviderMedia } from "./providerMediaFetch";
@@ -28,12 +31,16 @@ export function sanitizeDownloadName(name: string): string {
   return s.slice(0, 120);
 }
 
+function resolveLocalAssetPath(rawUrl: string): string {
+  const url = new URL(rawUrl);
+  const [projectId, ...relativeParts] = decodeURIComponent(url.pathname.replace(/^\/+/, "")).split("/");
+  return resolveProjectRelativePath(projectId, relativeParts.join("/"));
+}
+
 /** 取资产字节（本地 nomi-local 读盘 / 远端 http(s) 下载）。下载与自动另存共用单一真相，不各抄一份。 */
 export async function fetchAssetBytes(rawUrl: string): Promise<Buffer> {
   if (rawUrl.startsWith("nomi-local://")) {
-    const url = new URL(rawUrl);
-    const [projectId, ...relativeParts] = decodeURIComponent(url.pathname.replace(/^\/+/, "")).split("/");
-    return readFile(resolveProjectRelativePath(projectId, relativeParts.join("/")));
+    return readFile(resolveLocalAssetPath(rawUrl));
   }
   if (/^https?:/i.test(rawUrl)) {
     // Provider result URLs must use the same proxy-aware, bounded
@@ -43,14 +50,73 @@ export async function fetchAssetBytes(rawUrl: string): Promise<Buffer> {
     // unreachable in auto-save/manual download when a fake-IP proxy was active.
     // Keep the URL policy and byte limits identical for every remote asset:
     // one owner (`fetchProviderMedia`) instead of a copied pair of numbers.
-    const fetched = await fetchProviderMedia(rawUrl, { allowContentTypes: 'any' });
+    const fetched = await fetchProviderMedia(rawUrl, { allowContentTypes: "any" });
     return fetched.bytes;
   }
   throw new Error("不支持的资源地址");
 }
 
-// 同一时刻只允许一个保存对话框。对话框不再 modal（见下方根因注释），系统不会再替我们挡住
-// 第二次点击；没有这个闸，连点两次下载会开出两个原生对话框叠在一起。
+async function resolveDownloadTarget(selected: string): Promise<string> {
+  return lstatIfPresent(selected)?.isSymbolicLink() ? realpath(selected) : selected;
+}
+
+/** 远端资源流式写入同目录临时文件再原子替换，不把大视频整份攒进内存；失败时旧文件逐字节不动。 */
+async function writeRemoteAssetAtomic(rawUrl: string, target: string): Promise<void> {
+  const pass = new PassThrough();
+  let receivedChunk = false;
+  let writeErr: unknown = null;
+  const writePromise = writeJsonBytesAtomicAsync(target, pass, { mode: USER_FILE_MODE }).catch((error) => {
+    writeErr = error;
+    pass.destroy();
+    throw error;
+  });
+  const fetchPromise = (async () => {
+    try {
+      const fetched = await fetchProviderMedia(rawUrl, {
+        allowContentTypes: "any",
+        onChunk: async (chunk) => {
+          if (writeErr || pass.destroyed) throw writeErr ?? new Error("Download write aborted");
+          receivedChunk = true;
+          if (!pass.write(chunk)) {
+            await new Promise<void>((resolve, reject) => {
+              const cleanup = () => {
+                pass.off("drain", onDrain);
+                pass.off("close", onClose);
+              };
+              const onDrain = () => { cleanup(); resolve(); };
+              const onClose = () => { cleanup(); reject(writeErr ?? new Error("Download write closed")); };
+              pass.once("drain", onDrain);
+              pass.once("close", onClose);
+            });
+          }
+        },
+      });
+      if (!receivedChunk && fetched.bytes.length > 0 && !pass.destroyed) {
+        pass.write(fetched.bytes);
+      }
+      if (!pass.destroyed) pass.end();
+    } catch (error) {
+      if (!pass.destroyed) pass.destroy(error instanceof Error ? error : new Error(String(error)));
+      throw error;
+    }
+  })();
+  const [writeOutcome, fetchOutcome] = await Promise.allSettled([writePromise, fetchPromise]);
+  if (writeOutcome.status === "rejected") throw writeOutcome.reason;
+  if (fetchOutcome.status === "rejected") throw fetchOutcome.reason;
+}
+
+async function writeAssetToDiskAtomic(rawUrl: string, selectedPath: string): Promise<void> {
+  const target = await resolveDownloadTarget(selectedPath);
+  if (rawUrl.startsWith("nomi-local://")) {
+    const localPath = resolveLocalAssetPath(rawUrl);
+    await writeJsonBytesAtomicAsync(target, createReadStream(localPath), { mode: USER_FILE_MODE });
+    return;
+  }
+  await writeRemoteAssetAtomic(rawUrl, target);
+}
+
+// 同一时刻只允许一个另存任务。对话框不再 modal（见下方根因注释），系统不会再替我们挡住
+// 第二次点击；没有这个闸，取回或弹窗中连点会重复发请求或开出两个原生对话框叠在一起。
 let saveDialogInFlight = false;
 
 export async function downloadAssetToDisk(
@@ -59,7 +125,27 @@ export async function downloadAssetToDisk(
   const rawUrl = String(payload?.url || "").trim();
   if (!rawUrl) throw new Error("url is required");
   if (saveDialogInFlight) return { ok: false, canceled: true };
-  const bytes = await fetchAssetBytes(rawUrl);
+  saveDialogInFlight = true;
+  try {
+    return await saveDownloadedAsset(rawUrl, payload?.suggestedName);
+  } catch (error) {
+    logCrash("assets:download", error);
+    return { ok: false };
+  } finally {
+    saveDialogInFlight = false;
+  }
+}
+
+async function saveDownloadedAsset(
+  rawUrl: string,
+  requestedName: unknown,
+): Promise<{ ok: boolean; canceled?: boolean; path?: string }> {
+  const isLocal = rawUrl.startsWith("nomi-local://");
+  if (!isLocal && !/^https?:/i.test(rawUrl)) throw new Error("不支持的资源地址");
+  if (isLocal) {
+    const info = await stat(resolveLocalAssetPath(rawUrl));
+    if (!info.isFile()) throw new Error("源文件不存在");
+  }
   const fallbackExt = (() => {
     try {
       const ext = path.extname(new URL(rawUrl).pathname);
@@ -68,7 +154,7 @@ export async function downloadAssetToDisk(
       return "";
     }
   })();
-  let suggested = sanitizeDownloadName(String(payload?.suggestedName || ""));
+  let suggested = sanitizeDownloadName(String(requestedName || ""));
   if (!suggested) suggested = `nomi-asset${fallbackExt || ".bin"}`;
   else if (!path.extname(suggested) && fallbackExt) suggested += fallbackExt;
   // 默认目录：上次另存到的目录（仍存在）优先，否则系统下载夹——省得每次手动导航（fb-20260724）。
@@ -92,20 +178,11 @@ export async function downloadAssetToDisk(
   // try/catch 只能兜 JS 异常：原生 access violation 不走 JS，进程会直接消失。所以前后各打一条同步
   // 面包屑——万一还崩，日志最后一行停在 open 就能锤死"崩在原生对话框里"，配 Crashpad minidump 看模块名。
   const dialogOptions = { defaultPath: path.join(baseDir, suggested) };
-  saveDialogInFlight = true;
   logBreadcrumb("assets:download", `save-dialog:open name=${suggested}`);
-  try {
-    const result = await dialog.showSaveDialog(dialogOptions);
-    logBreadcrumb("assets:download", `save-dialog:closed canceled=${result.canceled}`);
-    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
-    await mkdir(path.dirname(result.filePath), { recursive: true }).catch(() => undefined); // 目标目录兜底
-    await writeFile(result.filePath, bytes);
-    rememberDownloadDir(path.dirname(result.filePath)); // 记住这次目录，下次默认弹到这里
-    return { ok: true, path: result.filePath };
-  } catch (error) {
-    logCrash("assets:download", error);
-    return { ok: false };
-  } finally {
-    saveDialogInFlight = false;
-  }
+  const result = await dialog.showSaveDialog(dialogOptions);
+  logBreadcrumb("assets:download", `save-dialog:closed canceled=${result.canceled}`);
+  if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+  await writeAssetToDiskAtomic(rawUrl, result.filePath);
+  rememberDownloadDir(path.dirname(result.filePath)); // 记住这次目录，下次默认弹到这里
+  return { ok: true, path: result.filePath };
 }
