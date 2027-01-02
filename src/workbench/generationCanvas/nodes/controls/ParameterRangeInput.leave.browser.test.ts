@@ -15,7 +15,7 @@ import { ParameterControlBody } from './src/workbench/generationCanvas/nodes/con
 import { InlineParameterPanelSurface } from './src/workbench/generationCanvas/nodes/InlineParameterBarParts'
 import { useParameterPanelPlacement } from './src/workbench/generationCanvas/nodes/parameterPanelPlacement'
 
-const control = { key: 'duration', label: 'Duration', type: 'number', min: 4, max: 15, step: window.step ?? 1, defaultValue: 5, binding: 'parameter', options: [] }
+const control = { key: 'duration', label: 'Duration', type: 'number', min: 4, max: 15, step: window.step ?? 1, defaultValue: 5, binding: 'parameter', options: [], presets: window.presets }
 let meta = { duration: window.stored ?? '5' }
 const listeners = new Set()
 window.writes = []
@@ -92,6 +92,33 @@ it.each(['panel', 'popover'])('%s: a typed number counts however it is left, Esc
     await input.click()
     await page.getByRole('button', { name: 'generate' }).click()
     expect(await seen(page)).toEqual({ writes: [], sent: ['5.55'] })
+  } finally {
+    await browser.close()
+  }
+}, 120_000)
+
+it.each(['panel', 'popover'])('%s: the custom cell beside the presets keeps a typed number the same way', async (container) => {
+  const script = await bundleProduct(HOST)
+  const browser = await chromium.launch()
+  try {
+    const run = async (typed: string, leave: (page: Page) => Promise<void>) => {
+      const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+      await openProductPage(page, { styles: ['[data-agent-parameter-panel]{position:fixed;background:#fff}'], scripts: [`window.container = '${container}'; window.stored = '7'; window.presets = [{ value: 5, label: '5' }]`, script] })
+      await page.getByRole('button', { name: 'open' }).click()
+      const input = page.getByRole('spinbutton', { name: 'Duration' })
+      await input.click()
+      await input.fill(typed)
+      await leave(page)
+      await page.getByRole('button', { name: 'generate' }).click()
+      const result = await seen(page)
+      await page.close()
+      return result
+    }
+    const nothing = async () => {}
+    expect(await run('12', nothing), 'straight to Generate').toEqual({ writes: ['12'], sent: ['12'] })
+    expect(await run('12', page => page.keyboard.press('Enter')), 'Enter').toEqual({ writes: ['12'], sent: ['12'] })
+    expect(await run('99', nothing), 'above the range').toEqual({ writes: ['15'], sent: ['15'] })
+    expect(await run('12', page => page.keyboard.press('Escape')), 'Escape').toEqual({ writes: [], sent: ['7'] })
   } finally {
     await browser.close()
   }

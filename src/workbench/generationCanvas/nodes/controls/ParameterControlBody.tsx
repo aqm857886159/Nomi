@@ -31,6 +31,7 @@ import {
   optionValue,
 } from './parameterControlModel'
 import { isCompleteNumericDraft } from './numericDraft'
+import { useCommitOnLeave } from './useCommitOnLeave'
 import { commonRatioSortKey } from '../aspectRatio'
 import { ratioShape, shapedGroupLabel } from '../aspectRatioShape'
 import {
@@ -406,11 +407,13 @@ function ParameterOwnNumber({ control, value, onCommit }: {
     if (!Number.isFinite(n)) return value
     return String(Math.min(control.max ?? n, Math.max(control.min ?? n, n)))
   }
-  const commitDraft = (): void => {
-    if (draft !== null && isCompleteNumericDraft(draft)) {
-      const next = clamp(draft)
-      if (next !== value) onCommit(next)
-    }
+  const entry = useCommitOnLeave((text) => {
+    if (!isCompleteNumericDraft(text)) return
+    const next = clamp(text)
+    if (next !== value) onCommit(next)
+  })
+  const settle = (): void => {
+    entry.settle()
     setDraft(null)
   }
   return (
@@ -425,9 +428,13 @@ function ParameterOwnNumber({ control, value, onCommit }: {
           min={control.min}
           max={control.max}
           step={control.step ?? 1}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={commitDraft}
-          onKeyDown={(event) => { if (textEntryKey(event) === 'submit') commitDraft() }}
+          onChange={(event) => { entry.type(event.target.value); setDraft(event.target.value) }}
+          onBlur={settle}
+          onKeyDown={(event) => {
+            const action = textEntryKey(event)
+            if (action === 'submit') settle()
+            else if (action === 'cancel') { entry.drop(); setDraft(null) }
+          }}
         />
       </label>
       {typeof control.min === 'number' && typeof control.max === 'number' ? (
