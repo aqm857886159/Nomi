@@ -9,7 +9,7 @@ import { creationSnapshot, type WorkspaceCreation } from "./workspaceRegistryOri
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { availableProjectName } from "../shared/projectNaming";
 import {
-  openedInDirectory, openedRecord, readWorkspaceProjectAsync, readWorkspaceProjectSummary, verifiedOpenedInstance,
+  openedInDirectory, openedRecord, readWorkspaceProjectAsync, readWorkspaceProjectSummary,
   type WorkspaceProjectSummary, type WorkspaceReadRecord,
 } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
@@ -431,6 +431,7 @@ function writeWorkspaceProject(
     const outcome = await withWorkspaceManifestStagedMutation<WorkspaceWriteResult | null>(
       rootPath, context => stageWorkspaceWrite(context, projectId, rootPath, command, resolvedProjectDirs.get(key)?.ticket), {}, {
         localizeEmbeddedMedia: kind === "content",
+        allowDamagedBackup: true,
         sync: {
           settingsRoot: deps.settingsRoot, rootPath, kind,
           expectedFingerprint: command.kind === "rename" ? command.undoOf?.fingerprint : undefined,

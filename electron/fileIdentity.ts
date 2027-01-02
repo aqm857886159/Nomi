@@ -34,6 +34,20 @@ export function lstatIfPresent(path: string): fs.BigIntStats | undefined {
   return fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
 }
 
+/** 跟随末段链接认目标实体（整目录链接用），只有路径不存在才返回 undefined。 */
+export function statIfPresent(path: string): fs.BigIntStats | undefined {
+  return fs.statSync(path, { bigint: true, throwIfNoEntry: false });
+}
+
+/** 异步跟随末段链接认目标实体，只有路径不存在才返回 undefined。 */
+export async function statIfPresentAsync(path: string): Promise<fs.BigIntStats | undefined> {
+  try {
+    return await fs.promises.stat(path, { bigint: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
 /** 异步事务使用相同的“不跟随末段且只忽略不存在”约定。 */
 export async function lstatIfPresentAsync(path: string): Promise<fs.BigIntStats | undefined> {
   try {

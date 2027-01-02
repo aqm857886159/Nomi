@@ -182,22 +182,33 @@ it("列卡后同名同号的旧稿被换掉，不为替换件升级或改名", a
   expect(files()).toEqual(before);
 });
 
-it.each(["async", "sync"] as const)("列出来后第一次点开即成功，再开一次也成功，老内容一字不差（%s）", async (mode) => {
+it("列出来后第一次点开即成功，再开一次也成功，老内容一字不差（异步打开升级，同步读不写盘）", async () => {
   const before = files();
   const [card] = await listWorkspaceProjects(deps);
   expect(card).toMatchObject({ id, name: draft.name, revision: draft.revision, missing: false });
   expect(files()).toEqual(before);
 
-  const readOnce = () => (mode === "async" ? readWorkspaceProjectAsync(id, deps) : Promise.resolve(readWorkspaceProject(id, deps)));
-  const opened = await readOnce();
+  // 同步查询只读内存底稿，不创建 .nomi、不触发首次迁移，也不授予打开身份。
+  const syncBeforeOpen = readWorkspaceProject(id, deps);
+  expect(syncBeforeOpen).toMatchObject({ id, name: draft.name, revision: draft.revision, payload: oldPayload });
+  expect(files()).toEqual(before);
+  await expect(prepareOpenedWorkspaceIdentity(id, syncBeforeOpen)()).rejects.toMatchObject({ code: "project_identity_unavailable" });
+  expect(files()).toEqual(before);
+
+  // 真实打开走异步读取：事务内升级、认目录并登记基线，首开与重开拿到同一身份。
+  const opened = await readWorkspaceProjectAsync(id, deps);
   expect(opened).toMatchObject({ id, name: draft.name, revision: draft.revision, payload: oldPayload });
   const firstIdentity = await prepareOpenedWorkspaceIdentity(id, opened)();
   expect(firstIdentity.projectId).toBe(id);
 
-  const reopened = await readOnce();
+  const reopened = await readWorkspaceProjectAsync(id, deps);
   expect(reopened).toMatchObject({ id, name: draft.name, revision: draft.revision, payload: oldPayload });
   const secondIdentity = await prepareOpenedWorkspaceIdentity(id, reopened)();
   expect(secondIdentity).toEqual(firstIdentity);
+
+  const syncAfterOpen = readWorkspaceProject(id, deps);
+  expect(syncAfterOpen).toMatchObject({ id, name: draft.name, revision: draft.revision, payload: oldPayload });
+  expect(await prepareOpenedWorkspaceIdentity(id, syncAfterOpen)()).toEqual(firstIdentity);
 
   expect(files()["project.json"]).toBe(before["project.json"]);
   for (const file of [workspaceProjectFile(root), workspaceProjectBackupFile(root)]) {

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { lstatIfPresent, lstatIfPresentAsync } from "../fileIdentity";
+import { lstatIfPresent, lstatIfPresentAsync, statIfPresent, statIfPresentAsync } from "../fileIdentity";
 import { readJsonFile } from "../jsonFile";
 import { legacyJsonFingerprint } from "./legacyManifestPublication";
 import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
@@ -69,25 +69,16 @@ function draftStamp(root: fs.BigIntStats | undefined, draft: fs.BigIntStats | un
 
 /** 迁移期间只认目录实体与源稿，不受本次刚发布备份的影响。 */
 export function legacyDraftSourceInstance(rootPath: string): string | undefined {
-  try {
-    // 与异步读取使用同一种 stat；整目录链接认目标实体，旧稿文件自身仍不能是链接。
-    const root = fs.statSync(rootPath, { bigint: true });
-    return draftStamp(root, lstatIfPresent(legacyProjectFile(rootPath)));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
+  // 与异步读取使用同一种 stat；整目录链接认目标实体，旧稿文件自身仍不能是链接。
+  return draftStamp(statIfPresent(rootPath), lstatIfPresent(legacyProjectFile(rootPath)));
 }
 
 export async function legacyDraftSourceInstanceAsync(rootPath: string): Promise<string | undefined> {
-  try {
-    const [root, draft] = await Promise.all([
-      fs.promises.stat(rootPath, { bigint: true }),
-      lstatIfPresentAsync(legacyProjectFile(rootPath)),
-    ]);
-    return draftStamp(root, draft);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
+  const [root, draft] = await Promise.all([
+    statIfPresentAsync(rootPath),
+    lstatIfPresentAsync(legacyProjectFile(rootPath)),
+  ]);
+  return draftStamp(root, draft);
 }
 
 /** 还未出现新版清单时，才用根目录旧稿认定卡片。 */

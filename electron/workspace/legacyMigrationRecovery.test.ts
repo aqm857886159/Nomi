@@ -13,6 +13,7 @@ import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTrans
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { bindWorkspaceLocation } from "./workspaceRegistry";
 import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { saveWorkspaceProject } from "./workspaceRepository";
 
 const projectId = "first-migration-recovery";
 const payload = { cut: 7 };
@@ -65,7 +66,7 @@ afterEach(() => {
   world?.cleanup();
 });
 
-async function interruptLegacyWriter(checkpoint: "primary" | "finish") {
+async function interruptLegacyWriter(checkpoint: "primary" | "backup" | "finish") {
   // Pause a real Node writer at an atomic publication boundary, then kill the process without unwinding.
   const script = path.join(runRoot, "interrupt.cts");
   const repository = path.resolve("electron/workspace/workspaceRepository.ts");
@@ -79,7 +80,9 @@ async function interruptLegacyWriter(checkpoint: "primary" | "finish") {
       const backup = process.env.NOMI_TEST_BACKUP;
       const reached = process.env.NOMI_TEST_CHECKPOINT === "primary"
         ? target === main
-        : target === process.env.NOMI_TEST_BASELINE && fs.existsSync(main) && fs.existsSync(backup);
+        : process.env.NOMI_TEST_CHECKPOINT === "backup"
+          ? target === backup
+          : target === process.env.NOMI_TEST_BASELINE && fs.existsSync(main) && fs.existsSync(backup);
       if (reached) {
         process.send("checkpoint");
         await new Promise(() => {});
@@ -224,6 +227,26 @@ describe("first migration recovery with isolated local settings", () => {
     expect(fs.existsSync(workspaceProjectFile(projectRoot))).toBe(false);
     expect(fs.existsSync(workspaceProjectBackupFile(projectRoot))).toBe(false);
     expect(fs.readFileSync(source, "utf8")).toBe(replacement);
+  });
+
+  it("opens, saves, repairs the empty backup, and clears the receipt when killed after backup reservation", async () => {
+    await interruptLegacyWriter("backup");
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(projectRoot), "utf8"))).toMatchObject({ id: projectId, payload, revision: 7 });
+    expect(fs.statSync(workspaceProjectBackupFile(projectRoot)).size).toBe(0);
+
+    const reopened = await readProjectForOpening(projectId);
+    expect(reopened).toMatchObject({ id: projectId, payload, revision: 7 });
+    const saved = await saveWorkspaceProject(
+      projectId,
+      { kind: "content", baseRevision: 7, expectedRootPath: projectRoot, payload: { cut: 8 } },
+      { settingsRoot, defaultProjectsRoot: path.join(runRoot, "projects") },
+    );
+    expect(saved).toMatchObject({ id: projectId, revision: 8, payload: { cut: 8 } });
+    expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(projectRoot), "utf8"))).toMatchObject({ id: projectId, payload, revision: 7 });
+    expect(await readWorkspaceSyncBaselineAsync(settingsRoot, projectId, projectRoot)).toMatchObject({ revision: 8 });
+    const table = JSON.parse(fs.readFileSync(path.join(settingsRoot, "workspace-sync-baseline.json"), "utf8"));
+    expect(table.legacyMigrations).toBeUndefined();
+    expect(fs.readFileSync(legacyProjectFile(projectRoot), "utf8")).toBe(draft);
   });
 
   it("does not rewind another settings profile's successfully upgraded but now empty primary", async () => {
