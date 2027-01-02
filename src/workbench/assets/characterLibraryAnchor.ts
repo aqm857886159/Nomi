@@ -11,11 +11,6 @@ export function isLibraryCharacterAnchor(anchor: PlanAnchor): boolean {
   return anchor.kind === 'character' && anchor.id.startsWith(LIBRARY_CHARACTER_PREFIX)
 }
 
-export function libraryCharacterImage(anchor: PlanAnchor, url: string) {
-  if (!isLibraryCharacterAnchor(anchor)) return undefined
-  return anchor.referenceBindings?.image_ref?.find(binding => binding.url === url)
-}
-
 export function addLibraryCharacter<P extends StoryboardPlan>(plan: P, character: CharacterCard,
   images: CharacterImages<string>, labels: CharacterImages<string>): { plan: P; status: CharacterAnchorStatus } {
   const prefix = `${LIBRARY_CHARACTER_PREFIX}${character.id}--`

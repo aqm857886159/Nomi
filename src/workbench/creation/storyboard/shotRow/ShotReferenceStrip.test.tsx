@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import i18n from '../../../../i18n'
 import { enAssetLibrary, zhAssetLibrary } from '../../../../i18n/locales/assetLibrary'
 import { CHARACTER_IMAGES } from '../../../../../electron/shared/contracts/characterLibrary'
-import { LAB_VIDEO_MODELS } from '../../../../devlab/designLab/storyboard/storyboardFixtures'
+import type { ModelOption } from '../../../../config/models'
 import { buildNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
 import { addLibraryCharacter } from '../../../assets/characterLibraryAnchor'
 import type { AssetRef } from '../../../assets/assetTypes'
@@ -82,8 +82,17 @@ it('shows the character and view name after selecting all four images from the s
     source: 'project',
     origin: { source: 'project', projectId: 'p', relativePath: 'assets/imported/' + index + '.webp' },
   }))
+  const modelKey = 'bytedance/seedance-2-5'
+  const videoModel: ModelOption = {
+    value: modelKey,
+    modelKey,
+    label: 'Reference test model',
+    vendor: 'kie',
+    kind: 'video',
+    meta: { archetypeId: 'seedance-2.5' },
+  }
   const initialShot: PlanShot = { index: 1, shotId: 's1', shotKind: 'video', durationSec: 5, anchorIds: [],
-    prompt: 'Dawn', modelKey: 'bytedance/seedance-2-5', modeId: 'omni' }
+    prompt: 'Dawn', modelKey, modeId: 'omni' }
   const emptyPlan: StoryboardPlan = { title: 'Fixture', anchors: [], shots: [initialShot] }
   const { plan } = addLibraryCharacter(emptyPlan, {
     id: 'mira', name: 'Mira', tags: [], attribution: 'Test fixture', fingerprint: '1'.repeat(24),
@@ -94,7 +103,7 @@ it('shows the character and view name after selecting all four images from the s
     const [shot, setShot] = React.useState(initialShot)
     return <ShotRowWithMention anchorCards={anchorCards} pool={{ canvasAssets: [], projectAssets: pool.assets, projectId: 'p' }}
       rowProps={{ shot, promptSource, anchors: plan.anchors, aspect: '16:9', frameBox: { width: 240, height: 135 },
-        modelOptions: LAB_VIDEO_MODELS, onChangeAspect: () => {}, onRemove: () => {}, onUpdate: edit => {
+        modelOptions: [videoModel], onChangeAspect: () => {}, onRemove: () => {}, onUpdate: edit => {
           const next = { ...shot, ...edit(shot) }
           setShot(next)
           return next

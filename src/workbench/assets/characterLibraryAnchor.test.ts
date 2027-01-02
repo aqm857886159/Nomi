@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
-import { addLibraryCharacter, libraryCharacterImage } from './characterLibraryAnchor'
+import { addLibraryCharacter } from './characterLibraryAnchor'
 
 it('keeps four references under one role and distinguishes edited and different sets', () => {
   const empty: StoryboardPlan = { title: 'Sample', anchors: [], shots: [] }
@@ -11,8 +11,12 @@ it('keeps four references under one role and distinguishes edited and different 
   const added = addLibraryCharacter(empty, character, images, labels)
   expect(added.status).toBe('added')
   const [anchor] = added.plan.anchors
-  expect(anchor?.referenceBindings?.image_ref?.map(binding => binding.url)).toEqual(Object.values(images))
-  expect(libraryCharacterImage(anchor!, images.fullBody)).toEqual({ url: images.fullBody, name: labels.fullBody })
+  expect(anchor?.referenceBindings?.image_ref).toEqual([
+    { url: images.headshot, name: labels.headshot },
+    { url: images.fullBody, name: labels.fullBody },
+    { url: images.expressions, name: labels.expressions },
+    { url: images.turnaround, name: labels.turnaround },
+  ])
   expect(addLibraryCharacter(added.plan, character, images, labels)).toEqual({ status: 'already-added', plan: added.plan })
 
   const edited = {
