@@ -46,6 +46,8 @@ export function findSkillRecord<T extends SkillKeyed>(
 
 export const SKILL_LOCATION_SCHEME = "skill://";
 
+export type SkillLogicalLocation = `${typeof SKILL_LOCATION_SCHEME}${string}`;
+
 export function isSkillLogicalLocation(target: string): boolean {
   return /^skill:/i.test(target);
 }
@@ -57,12 +59,20 @@ function hasControlChar(value: string): boolean {
   return false;
 }
 
-export function formatSkillLogicalLocation(skillId: string): string {
+export function formatSkillLogicalLocation(skillId: string): SkillLogicalLocation {
   const id = skillId.trim();
   if (!id || id === "." || id === ".." || id.includes("/") || id.includes("\\") || hasControlChar(id)) {
     throw new Error(`Invalid skill identifier for logical location: ${skillId}`);
   }
   return `${SKILL_LOCATION_SCHEME}${id}`;
+}
+
+export function assertSkillLogicalLocation(target: string): SkillLogicalLocation {
+  const parsed = parseSkillLogicalLocation(target);
+  if (!parsed || parsed.subpath.length > 0) {
+    throw new Error(`Skill location must be a logical skill://<id> handle: ${target}`);
+  }
+  return target as SkillLogicalLocation;
 }
 
 export function parseSkillLogicalLocation(

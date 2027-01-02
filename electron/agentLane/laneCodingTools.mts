@@ -11,7 +11,7 @@ import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
 import { MODEL_IMAGE_LIMITS } from './laneModelImages.mjs';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
-import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
+import { formatSkillLogicalLocation, isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
 import { walkShellHome, type LaneBashOperations, type LaneSandbox } from './laneCodingSandbox.mjs';
 
 export { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES };
@@ -208,6 +208,22 @@ export async function createLaneCodingTools(
 
   return tools.map((tool) => {
     const annotated = annotatePiTool(tool);
+    if (isLaneCommand(tool.name)) {
+      return { ...annotated, execute: async (toolCallId, params, signal, onUpdate) => {
+        const safeUpdate = onUpdate
+          ? (partial: AgentToolResult<unknown>) => onUpdate(scrubShellOutputHostPaths(partial))
+          : undefined;
+        try {
+          return scrubShellOutputHostPaths(await annotated.execute(toolCallId, params, signal, safeUpdate));
+        } catch (err) {
+          if (err instanceof Error) {
+            const scrubbed = scrubShellTempPathText(err.message);
+            if (scrubbed !== err.message) throw Object.assign(new Error(scrubbed), { code: (err as NodeJS.ErrnoException).code });
+          }
+          throw err;
+        }
+      } };
+    }
     if (tool.name === 'write' || tool.name === 'edit') {
       return { ...annotated, execute: async (...args: Parameters<typeof annotated.execute>) => {
         if (isSkillLogicalLocation(String((args[1] as { path?: unknown } | undefined)?.path ?? ''))) throw new LaneCodingPathError();
@@ -238,9 +254,52 @@ export async function createLaneCodingTools(
       const result = logical && skillPath ? redactSkillHostPath(raw, skillPath, params.path) : raw;
       const resolved = skillPath ?? await paths.readSkill(path.resolve(projectDir, params.path)).catch(() => undefined);
       if (!resolved || path.basename(resolved) !== 'SKILL.md') return result;
-      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: path.basename(path.dirname(resolved)), path: logical ? params.path : resolved } } };
+      const skillDirName = path.basename(path.dirname(resolved));
+      return { ...result, details: { ...(result.details && typeof result.details === 'object' ? result.details : {}), skill: { name: skillDirName, path: logical ? params.path : formatSkillLogicalLocation(skillDirName) } } };
     } };
   });
+}
+
+const SHELL_TRUNCATED_PATH_RE = /Full output: [^\]]+(?=\])/g;
+const SHELL_TRUNCATED_ERR_RE = /Could not save the full output: [^\]]+(?=\])/g;
+
+function scrubShellTempPathText(text: string): string {
+  return text
+    .replace(SHELL_TRUNCATED_PATH_RE, 'Full output omitted; narrow the command to see more')
+    .replace(SHELL_TRUNCATED_ERR_RE, 'Full output omitted; narrow the command to see more');
+}
+
+/** pi 的 OutputAccumulator 在输出截断时会把 os.tmpdir() 绝对路径拼进正文与 details（Windows 含账户名，且 read 读不到项目外）。 */
+function scrubShellOutputHostPaths<T extends AgentToolResult<unknown> & { structuredContent?: unknown }>(result: T): T {
+  let changed = false;
+  const content = result.content?.map((block) => {
+    if (block.type !== 'text' || typeof block.text !== 'string') return block;
+    const next = scrubShellTempPathText(block.text);
+    if (next === block.text) return block;
+    changed = true;
+    return { ...block, text: next };
+  });
+  let details = result.details;
+  if (details && typeof details === 'object' && !Array.isArray(details)
+    && ('fullOutputPath' in details || 'fullOutputError' in details)) {
+    const { fullOutputPath: _path, fullOutputError: _err, ...rest } = details as Record<string, unknown>;
+    details = rest;
+    changed = true;
+  }
+  let structuredContent: unknown = result.structuredContent;
+  if (structuredContent && typeof structuredContent === 'object' && !Array.isArray(structuredContent)
+    && ('full_output_path' in structuredContent || 'full_output_error' in structuredContent)) {
+    const { full_output_path: _path, full_output_error: _err, ...rest } = structuredContent as Record<string, unknown>;
+    structuredContent = rest;
+    changed = true;
+  }
+  if (!changed) return result;
+  return {
+    ...result,
+    ...(content ? { content } : {}),
+    details: details as T['details'],
+    ...(structuredContent !== undefined ? { structuredContent: structuredContent as T['structuredContent'] } : {}),
+  };
 }
 
 function withBashTimeout(operations: LaneBashOperations, ceilingMs: number): LaneBashOperations {

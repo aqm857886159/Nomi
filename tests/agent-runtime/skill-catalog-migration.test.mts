@@ -101,19 +101,21 @@ test('S1 · 根目录下的 my-skill.md 是技能：进目录、进 lane 索引�
   const exported = exportSkillPackageByName('my-skill', 0, records);
   assert.equal(exported?.files['SKILL.md'], await readFile(loosePath, 'utf8'));
 
-  // S40：lane 索引与可信读根同源——看得见就读得到。
+  // S40：lane 索引与可信读根同源——看得见就读得到（逻辑位置，不含本机路径）。
   const source = createLaneSkillIndexSource(() => records);
   const index = await source.refresh();
   assert.ok(index.entries.some((entry) => entry.name === 'my-skill'));
-  assert.match(index.promptSection, /<location>[^<]*my-skill\.md<\/location>/);
+  assert.match(index.promptSection, /<location>skill:\/\/my-skill<\/location>/);
+  assert.equal(index.promptSection.includes(root), false);
   assert.ok(index.trustedSkillRoots.includes(root));
   const project = await tempRoot(t, 'nomi-skill-project-');
-  const paths = await createLaneCodingPaths(project, () => index.trustedSkillRoots);
-  await paths.readSkill(loosePath);
+  const paths = await createLaneCodingPaths(project, () => index.trustedSkillRoots, () => index.skillLocations);
+  await paths.readSkill('skill://my-skill');
 
-  // 选中它进提示词：pi 的信封，正文一个字不少。
+  // 选中它进提示词：pi 的信封，正文一个字不少，也不带本机路径。
   const prompt = renderSelectedSkillPrompt(loose);
-  assert.ok(prompt.includes(`<skill name="my-skill" location="${loosePath}">`));
+  assert.ok(prompt.includes('<skill name="my-skill" location="skill://my-skill">'));
+  assert.equal(prompt.includes(root), false);
   assert.ok(prompt.includes('先定调子再定镜头。'));
 });
 
@@ -393,12 +395,17 @@ test('S45 · toPiSkills 的 sourceInfo 按事实填：source 等于发现来源�
   const loose = skills.find((skill) => skill.name === 'loose')!;
   assert.equal(packaged.sourceInfo.source, 'user');
   assert.equal(packaged.sourceInfo.origin, 'package');
-  assert.equal(packaged.baseDir, path.join(root, 'packaged'));
+  assert.equal(packaged.filePath, 'skill://packaged');
+  assert.equal(packaged.baseDir, 'skill://packaged');
   assert.equal(loose.sourceInfo.origin, 'top-level');
-  assert.equal(loose.baseDir, root);
-  // S44：进提示词的仍只有 name / description / location，且用 read。
+  assert.equal(loose.filePath, 'skill://loose');
+  assert.equal(loose.baseDir, 'skill://loose');
+  // S44：进提示词的仍只有 name / description / location（逻辑位置，不含本机路径），且用 read。
   const section = renderLaneSkillSection(await loadPiSkillFormatter(), records.map(toLaneSkillIndexEntry));
   assert.match(section, /<available_skills>/);
+  assert.match(section, /<location>skill:\/\/packaged<\/location>/);
+  assert.match(section, /<location>skill:\/\/loose<\/location>/);
+  assert.equal(section.includes(root), false);
   assert.match(section, /read tool/);
   assert.doesNotMatch(section, /正文。/);
 });
@@ -407,8 +414,8 @@ test('S45 · toPiSkills 的 sourceInfo 按事实填：source 等于发现来源�
 // 选中技能进提示词（S50 S51 S53 S54）
 // ─────────────────────────────────────────────────────────────────────────────
 
-const selected = (overrides: Partial<SkillRecord> = {}): Pick<SkillRecord, 'name' | 'description' | 'filePath' | 'content'> => ({
-  name: 'story-method', description: 'Story method', filePath: path.join(repoRoot, 'skills/story/SKILL.md'),
+const selected = (overrides: Partial<SkillRecord> = {}): Pick<SkillRecord, 'name' | 'directoryName' | 'description' | 'content'> => ({
+  name: 'story-method', directoryName: 'story', description: 'Story method',
   content: '# Method\nWrite, review, revise.', ...overrides,
 });
 
@@ -419,8 +426,8 @@ test('S53 · 信封逐字对齐 pi-coding-agent parseSkillBlock 标准技能块�
   assert.equal(prompt, `${SELECTED_SKILL_FRAMING}\n\n${envelope}`);
   assert.deepEqual(parseSkillBlock(envelope), {
     name: skill.name,
-    location: skill.filePath,
-    content: `References are relative to ${path.dirname(skill.filePath)}.\n\n${skill.content}`,
+    location: 'skill://story',
+    content: `References are relative to skill://story.\n\n${skill.content}`,
     userMessage: undefined,
   });
   assert.ok(prompt.includes('本轮用户在输入框里挂了一条技能'));
@@ -435,8 +442,8 @@ test('S54 · 三臂都从那一个参数可达；after_body 走的是 pi parseSk
   assert.equal(after, `${SELECTED_SKILL_FRAMING}\n\n${afterEnvelope}`);
   assert.deepEqual(parseSkillBlock(afterEnvelope), {
     name: skill.name,
-    location: skill.filePath,
-    content: `References are relative to ${path.dirname(skill.filePath)}.\n\n${skill.content}`,
+    location: 'skill://story',
+    content: `References are relative to skill://story.\n\n${skill.content}`,
     userMessage: SKILL_TOOL_AUTHORITY_SECTION.trim(),
   });
   assert.ok(after.indexOf('关于工具，一律以这次请求带的工具定义为准') > after.indexOf('</skill>'));

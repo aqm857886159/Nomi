@@ -155,3 +155,28 @@ test('logical skill:// handles resolve safely for read while preserving write, t
   await assert.rejects(run('read', { path: 'skill://demo' }), /outside this project/);
   await assert.rejects(run('read', { path: 'skill://demo/secret.txt' }), /outside this project/);
 });
+
+test('truncated bash output does not leak host temp file paths into model-visible results', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nomi-bash-trunc-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tools = await createLaneCodingTools({
+    projectDir: root,
+    sandbox: {
+      active: true,
+      operations: {
+        exec: async (_command, _cwd, options) => {
+          options.onData(Buffer.from(`${'line-of-output-0123456789\n'.repeat(3000)}`));
+          return { exitCode: 0 };
+        },
+      },
+      close: async () => undefined,
+    },
+    bashTimeoutMs: 5_000,
+    factories: await loadPiCodingToolFactories(),
+  });
+  const bash = tools.find((candidate) => candidate.name === 'bash')!;
+  const result = await bash.execute('trunc-call', { command: 'echo big' } as never, new AbortController().signal);
+  const serialized = JSON.stringify(result);
+  assert.equal(serialized.includes(tmpdir()), false, `truncated bash leaked tmpdir: ${serialized.slice(-300)}`);
+  assert.doesNotMatch(serialized, /pi-bash-[0-9a-f]+\.log/);
+});

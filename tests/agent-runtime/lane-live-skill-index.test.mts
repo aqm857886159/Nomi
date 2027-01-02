@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { createLaneSkillIndexSource } from '../../electron/agentLane/laneSkillCatalog.mjs';
+import { createLaneSkillIndexSource, laneSkillUnlockReason } from '../../electron/agentLane/laneSkillCatalog.mjs';
 import { createLaneCodingPaths } from '../../electron/agentLane/laneCodingPaths.mjs';
 import { openLaneNativeDesktop } from '../../electron/agentLane/laneNativeDesktop.mjs';
 import { createLaneFixture } from './laneFixture.mjs';
@@ -168,4 +168,44 @@ test('原生装配：技能给函数时，会话中途导入的技能下一个�
   assert.match(JSON.stringify(content), /正文/, '看得见就必须读得到：索引与可信根同源');
   const logicalContent = await read.execute('after-refresh-logical', { path: 'skill://mid-session' } as never);
   assert.match(JSON.stringify(logicalContent), /正文/, '逻辑技能句柄 skill://mid-session 与可信根同源');
+});
+
+test('内置、用户自装、带脚本三种技能：开场白只含逻辑位置，按该位置读正文与脚本并解锁 coding 均正常', async (t) => {
+  const fixture = await createLaneFixture(t, []);
+  const settingsRoot = await mkdtemp(path.join(tmpdir(), 'nomi-live-three-kinds-'));
+  t.after(() => rm(settingsRoot, { recursive: true, force: true }));
+  const builtinRoot = path.join(settingsRoot, 'builtin-skills');
+  const userRoot = path.join(settingsRoot, 'skills');
+  await mkdir(builtinRoot, { recursive: true });
+  await mkdir(userRoot, { recursive: true });
+
+  const builtinSkill = { ...(await landSkill(builtinRoot, 'builtin-guide', { body: '---\nname: builtin-guide\ndescription: 内置技能\n---\n内置正文' })), origin: 'builtin' as const };
+  const userSkill = await landSkill(userRoot, 'user-guide', { body: '---\nname: user-guide\ndescription: 用户技能\n---\n用户正文' });
+  const scriptSkill = await landSkill(userRoot, 'scripted-guide', { scripts: true, body: '---\nname: scripted-guide\ndescription: 带脚本技能\n---\n见 scripts/helper.mjs' });
+  await writeFile(path.join(scriptSkill.packageDir, 'scripts', 'helper.mjs'), 'console.log("helper-ok");\n');
+
+  const desktop = await openLaneNativeDesktop({
+    projectDir: fixture.projectDir,
+    settingsRoot,
+    skills: () => [builtinSkill, userSkill, scriptSkill],
+  });
+  t.after(() => desktop.close());
+
+  const { promptSection, entries } = desktop.skillIndex.current();
+  assert.equal(promptSection.includes(settingsRoot), false, '开场白绝不含宿主路径');
+  const read = desktop.tools.find((tool) => tool.name === 'read')!;
+  for (const [id, expected] of [
+    ['builtin-guide', '内置正文'],
+    ['user-guide', '用户正文'],
+    ['scripted-guide', '见 scripts/helper.mjs'],
+  ] as const) {
+    assert.match(promptSection, new RegExp(`<location>skill://${id}</location>`));
+    const out = JSON.stringify(await read.execute(`read-${id}`, { path: `skill://${id}` } as never));
+    assert.match(out, new RegExp(expected));
+    assert.equal(out.includes(settingsRoot), false, `read(${id}) 结果不含宿主路径`);
+  }
+  const scriptOut = JSON.stringify(await read.execute('read-script', { path: 'skill://scripted-guide/scripts/helper.mjs' } as never));
+  assert.match(scriptOut, /helper-ok/);
+  assert.equal(scriptOut.includes(settingsRoot), false, '读技能子脚本不含宿主路径');
+  assert.equal(laneSkillUnlockReason(entries, ['scripted-guide']), 'skill-requires-scripts');
 });
