@@ -235,7 +235,8 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
   // A following-default row may have a new recommendation since its last render.
   if (!mode || (!shot.modelKey && shotDefault.modelKey)) {
     const fallback = shotDefault
-    mode = resolveShotParameterMode(shot, existing.shotNode, fallback)
+    // 和行上同一份目录档案：只按型号名认，同名的两家会认成别家的档案，挑出行上没写的方式。
+    mode = resolveShotParameterMode(shot, existing.shotNode, fallback, options.modelEntries)
     // 目录中继的型号不一定能从名称认出：此时才读取真实目录，保留其实际供应商及档案。
     if (!mode && (shot.modelKey || existing.shotNode?.meta?.modelKey || fallback.modelKey)) {
       const entries = await liveModelEntryIndex().catch(() => new Map<string, AgentModelEntry>())
