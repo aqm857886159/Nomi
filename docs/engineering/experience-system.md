@@ -16,7 +16,7 @@
 | `classCheck` | `kind: "iron-law"`：`ref` 是铁律 ⑩ ⑪ ⑫ 或 `inv:1`…`inv:9`，`file` 必须是该铁律的检查文件，且这条逃逸自己声明过属于这条铁律；`kind: "matrix"`：矩阵 / 普查测试，要有参数化或遍历清单的形状，只测单个场景的不算 |
 | `fixedInPr` | 合入的 PR 号（正整数） |
 
-另外：`since` 是入账日；`candidate` 停留超过 14 天，`node scripts/check-escape-ledger.mjs` 会列出来，发版做规则健康报告时看。条目格式不合法，合并请求直接红。
+另外：`since` 是入账日；`candidate` 停留超过 14 天由 `scripts/escape-ledger-lib.mjs`（经 `scripts/check-escape-ledger.node-test.mjs` 随测试链校验）给出超期告警。条目格式不合法，合并请求直接红。
 
 ## 谁判断（只许一份实现）
 

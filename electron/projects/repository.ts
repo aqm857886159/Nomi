@@ -267,7 +267,7 @@ async function createDefaultProjectAsync(input: unknown): Promise<ProjectRecord>
   );
 }
 
-/** 仅供主进程。调用方提供已核的案例索引，项目号及保存位置不接受案例包指定。 */
+/** @internal 只给测试用。仅供主进程，调用方提供已核的案例索引，项目号及保存位置不接受案例包指定。 */
 export function openCaseProject(
   key: string, resolveTrusted: ResolveTrustedCase,
   deps = { settingsRoot: getSettingsRoot(), defaultProjectsRoot: defaultCreationRoot() },

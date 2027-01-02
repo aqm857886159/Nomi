@@ -1,6 +1,6 @@
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 // 逃逸账本门岗的判据测试（R17：加规则必须先证明它会咬人）：判据层喂假数据，另有真目录端到端
-// （构造一条不合格的 fixed 条目 → CLI 退出 1；补齐后 → 退出 0）。
+// （构造一条不合格的 fixed 条目报红；补齐后通过）。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -153,68 +153,63 @@ test('真实账本：现状是绿的', () => {
   for (const file of Object.values(IRON_LAW_CHECKS)) assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} 必须存在（铁律检查文件登记）`)
 })
 
-test('端到端：不合格的 fixed 条目 → CLI 退出 1；补齐类检查、PR 号后 → 退出 0；candidate 超期只警告', (t) => {
+test('端到端：不合格的 fixed 条目报红；补齐类检查、PR 号后通过；candidate 超期只警告', (t) => {
   const root = makeTempDir('escape-ledger-')
   t.after(() => cleanupTestTemp(root))
   const write = (rel, content) => {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
     fs.writeFileSync(path.join(root, rel), typeof content === 'string' ? content : JSON.stringify(content, null, 2))
   }
-  const run = (today) => spawnSync(process.execPath, [path.join(here, 'check-escape-ledger.mjs')], {
-    encoding: 'utf8', env: { ...process.env, ESCAPE_LEDGER_REPO_ROOT: root, ESCAPE_LEDGER_TODAY: today },
-  })
+  const run = (today) => {
+    const loaded = loadEscapeLedger(root)
+    assert.ok(loaded, 'ledger should load')
+    return validateEscapeLedger(loaded, {
+      today,
+      exists: (rel) => fs.existsSync(path.join(root, rel)),
+      read: (rel) => { try { return fs.readFileSync(path.join(root, rel), 'utf8') } catch { return '' } },
+    })
+  }
   writeLedgerDirectory(root, ledger([entry({ since: '2026-09-01' }), fixed({ id: 'LAW12-bad', classCheck: undefined, fixedInPr: undefined })]))
   const red = run('2026-10-06')
-  assert.equal(red.status, 1, red.stdout + red.stderr)
-  assert.match(red.stderr, /LAW12-bad/)
-  assert.match(red.stderr, /必须挂一条类级检查/)
-  assert.match(red.stderr, /合入的 PR 号/)
-  assert.match(red.stderr, /candidate 已停留/, '超期的 candidate 在红的同时也要提醒')
+  const redErrors = red.errors.join('\n')
+  const redWarnings = red.warnings.join('\n')
+  assert.ok(red.errors.length > 0)
+  assert.match(redErrors, /LAW12-bad/)
+  assert.match(redErrors, /必须挂一条类级检查/)
+  assert.match(redErrors, /合入的 PR 号/)
+  assert.match(redWarnings, /candidate 已停留/, '超期的 candidate 在红的同时也要提醒')
 
   write(MATRIX, MATRIX_SOURCE)
   writeLedgerDirectory(root, ledger([entry({ since: '2026-09-01' }), fixed({ id: 'LAW12-bad' })]))
   const green = run('2026-10-06')
-  assert.equal(green.status, 0, green.stdout + green.stderr)
-  assert.match(green.stderr, /candidate 已停留/, '只警告、不阻断')
-  assert.match(green.stdout, /fixed 1/)
+  assert.deepEqual(green.errors, [])
+  assert.match(green.warnings.join('\n'), /candidate 已停留/, '只警告、不阻断')
 
   writeLedgerDirectory(root, ledger([entry({ since: '2026-12-15' })]))
   const missing = run('2026-12-15')
-  assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /: context is required/)
+  assert.match(missing.errors.join('\n'), /: context is required/)
   writeLedgerDirectory(root, ledger([entry({ since: '2026-12-15', context: { kind: 'not-context-related' } })]))
-  assert.equal(run('2026-12-15').status, 0)
+  assert.deepEqual(run('2026-12-15').errors, [])
 })
 
-test('一条一个文件：目录不在 / 缺 _meta.json / 文件坏了 / 文件名和 id 对不上 → CLI 红并点名', (t) => {
+test('一条一个文件：目录不在 / 缺 _meta.json / 文件坏了 / 文件名和 id 对不上 → 报错并点名', (t) => {
   const root = makeTempDir('escape-ledger-dir-')
   t.after(() => cleanupTestTemp(root))
-  const run = () => spawnSync(process.execPath, [path.join(here, 'check-escape-ledger.mjs')], {
-    encoding: 'utf8', env: { ...process.env, ESCAPE_LEDGER_REPO_ROOT: root, ESCAPE_LEDGER_TODAY: '2026-10-06' },
-  })
-  const missing = run()
-  assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /逃逸账本不存在/)
+  assert.equal(loadEscapeLedger(root), null)
 
   writeLedgerDirectory(root, ledger([entry()]))
-  assert.equal(run().status, 0, '合格的目录是绿的')
+  assert.ok(loadEscapeLedger(root), '合格的目录是绿的')
 
   fs.rmSync(path.join(root, ESCAPE_LEDGER_DIR, META_FILE))
-  const noMeta = run()
-  assert.equal(noMeta.status, 1)
-  assert.match(noMeta.stderr, /_meta[.]json 不存在/)
+  assert.throws(() => loadEscapeLedger(root), /_meta[.]json 不存在/)
 
   writeLedgerDirectory(root, ledger([entry()]))
   fs.writeFileSync(path.join(root, ESCAPE_LEDGER_DIR, 'LAW12-broken.json'), '{ not json')
-  const broken = run()
-  assert.equal(broken.status, 1)
-  assert.match(broken.stderr, /LAW12-broken[.]json 不是合法 JSON/)
+  assert.throws(() => loadEscapeLedger(root), /LAW12-broken[.]json 不是合法 JSON/)
 
   writeLedgerDirectory(root, ledger([entry()]))
   fs.writeFileSync(path.join(root, ESCAPE_LEDGER_DIR, 'LAW12-other.json'), formatEntryJson(entry()))
-  const renamed = run()
-  assert.equal(renamed.status, 1, '同一个 id 落在两个文件里：文件名对不上')
-  assert.match(renamed.stderr, /LAW12-other[.]json：文件名必须是「<id>[.]json」/)
+  assert.throws(() => loadEscapeLedger(root), /LAW12-other[.]json：文件名必须是「<id>[.]json」/)
 })
 
 test('一条一个文件：id 就是文件名——非法字符、只差大小写都红；路径 ↔ id 一一对应', () => {

@@ -1,10 +1,42 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { makeTempDir } from './_test-temp.mjs'
 import { scanRepository } from './check-vocabularies-scan.mjs'
 import { duplicatesAdded } from './check-vocabularies.mjs'
-import { cleanup, git, makeFixture, runChecker } from './check-vocabularies-test-helpers.mjs'
+import { gateSpawnOptions } from './lib/gateProcess.mjs'
+
+const checker = fileURLToPath(new URL('./check-vocabularies.mjs', import.meta.url))
+
+function makeFixture(files) {
+  const root = makeTempDir('nomi-vocabularies-')
+  for (const [relativePath, contents] of Object.entries(files)) {
+    const target = path.join(root, relativePath)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, contents)
+  }
+  return { root }
+}
+
+function runChecker({ root }, base) {
+  return spawnSync(process.execPath, [checker], {
+    ...gateSpawnOptions(root, { VOCAB_BASE_REF: base }),
+    encoding: 'utf8',
+  })
+}
+
+function cleanup(fixture) {
+  fs.rmSync(fixture.root, { recursive: true, force: true })
+}
+
+function git(root, ...args) {
+  const result = spawnSync('git', args, { ...gateSpawnOptions(root, {}), encoding: 'utf8' })
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`)
+  return result.stdout.trim()
+}
 
 test('AST scan finds multiline unions, z.enum, as const arrays, and Set vocabularies', () => {
   const fixture = makeFixture({
