@@ -1508,7 +1508,7 @@
     },
     {
       "path": "electron/catalog/catalogModelAvailability.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
+      "reason": "把目录中的请求格式、凭据与本机账号状态接入共享的模型可用性判据。目录与新任务派发共用连接结论，即梦账号事实由官方 CLI 提供。"
     },
     {
       "path": "electron/catalog/catalogPackageFormat.ts",
