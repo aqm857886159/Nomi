@@ -8,7 +8,7 @@
  * - 数据缺失时隐藏对应行（spec §3.4 Level 0）
  */
 import React, { type JSX } from 'react'
-import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
+import { withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { useTranslation } from 'react-i18next'
 import { IconBox, IconPlayerStop, IconUpload } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
@@ -404,7 +404,7 @@ export function GeneratingOverlay({
 
 /**
  * v0.7.1: 卡片上传 CTA — 角色 / 场景 / 道具卡占位态时显示 + 上传按钮（accept=image/*）。
- * 上传后通过 onUpload(dataUrl, file) 回调写到 node.result。
+ * 把原生 File 交给图片卡的导入动作。
  * 只有这三种卡用它（图片 / 视频 / 声音卡的空态各有自己的一套：「试试」/ 声音条），不再留它们的分支。
  */
 export function UploadFallback({
@@ -416,7 +416,7 @@ export function UploadFallback({
 }: {
   accept: string
   label: string
-  onUpload: (dataUrl: string, file: File, context: ProjectExecutionContext) => void
+  onUpload: (file: File, context: ProjectExecutionContext) => void
   kind: 'character' | 'scene' | 'prop'
   /** 所在节点卡高（给了才按档位收矮）。 */
   height?: number
@@ -428,15 +428,7 @@ export function UploadFallback({
       const file = event.currentTarget.files?.[0]
       event.currentTarget.value = ''
       if (!file) return
-      withProjectAction((context) => {
-        const reader = new FileReader()
-        reader.onload = (loadEvent) => {
-          if (!isProjectExecutionContextCurrent(context)) return
-          const dataUrl = loadEvent.target?.result
-          if (typeof dataUrl === 'string') onUpload(dataUrl, file, context)
-        }
-        reader.readAsDataURL(file)
-      })
+      withProjectAction((context) => onUpload(file, context))
     },
     [onUpload],
   )
