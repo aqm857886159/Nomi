@@ -13,8 +13,7 @@ import { hasClipboardContent, markNativeCanvasCopy, ownsNativeCanvasPaste } from
 import { logRendererError } from '../../../desktop/rendererLog'
 import { platformModifier } from '../../../design/platformShortcut'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { showUndoToast } from '../../../utils/showUndoToast'
-import i18n from '../../../i18n'
+import { notifyCanvasNodesDeleted } from './canvasFeedback'
 import { canvasWindowInput, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../../shortcutSurface'
 import { FORM_CONTROL_SELECTOR, isImeComposing } from '../../../design/textEntry'
 
@@ -188,15 +187,8 @@ export function createCanvasKeydownHandler(opts: CanvasKeydownHandlerOptions): (
       event.preventDefault()
       const removedCount = selectedNodeCount
       deleteSelectedNodes()
-      // 误删安全网（fb-20260724：画板衍生截图与原图在画布上无区分，框选一键 del 把原图也删了）。
-      // 删除照常发生，但删**多个**时给可点撤销的 toast（复用画布 undo）——单个删除很明确、不打扰；
-      // 多选才是批量误删的入口。这是通用护栏，覆盖所有多选误删，不止画板场景（P2 整类不复发）。
-      if (removedCount > 1) {
-        showUndoToast({
-          message: i18n.t('generationCommon.canvas.deletedNodesUndo', { count: removedCount }),
-          onUndo: undo,
-        })
-      }
+      // 误删安全网：删多个节点时统一经 canvasFeedback 弹可撤销提示（与右键删节点、删组同一入口）。
+      notifyCanvasNodesDeleted(removedCount, undo)
       return
     }
     if (!mod) {
