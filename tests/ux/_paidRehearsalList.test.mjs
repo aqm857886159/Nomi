@@ -10,7 +10,8 @@ import { nightlyWalkInventory } from '../../scripts/nightly-walk-selection.mjs'
 // 要加，就得同时改这一行；评审看到这一行变长就是违约。
 const KNOWN_RED_BASELINE_20261115 = new Set(['canvas-spend-policy.paid.mjs', 'storyboard-agent-bulk-real.paid.mjs'])
 // 跳过名单、「只到大脑」名单同一种守法：定下那天的全集，只能减。
-const SKIPS_BASELINE_20261115 = new Set(['agent-default-model-real.paid.mjs', 'agent-image-input-real.paid.mjs', 'apimart-text-brains-real.paid.mjs', 'browser-extract-real.paid.mjs', 'catalog-media-rest-real.paid.mjs', 'relay-video-onboarding-real.paid.mjs', 'release-core-compare.paid.mjs', 'shot-table-vision-leg.paid.mjs'])
+// chat-thinking-levels 是 2027-01-02 补的：它 01-01 新加且必带 --models <型号>（同 release-core-compare / shot-table-vision-leg），漏登记，不是哪份变差了。
+const SKIPS_BASELINE_20261115 = new Set(['agent-default-model-real.paid.mjs', 'agent-image-input-real.paid.mjs', 'apimart-text-brains-real.paid.mjs', 'browser-extract-real.paid.mjs', 'catalog-media-rest-real.paid.mjs', 'chat-thinking-levels.paid.mjs', 'relay-video-onboarding-real.paid.mjs', 'release-core-compare.paid.mjs', 'shot-table-vision-leg.paid.mjs'])
 // agent-remake-from-film-real 是 2026-12-31 补的：它 12-27 才有，漏登记，不是哪份变差了。
 const BRAIN_ONLY_BASELINE_20261115 = new Set(['agent-permission-two-tiers.paid.mjs', 'agent-queued-shots.paid.mjs', 'agent-remake-from-film-real.paid.mjs', 'agent-shot-scope-real.paid.mjs', 'agent-spend-per-shot-real.paid.mjs', 'agent-spend-real-image.paid.mjs', 'agent-video-landing.paid.mjs', 'production-shot-claim.paid.mjs'])
 const targets = rehearsalTargets(fs.readdirSync(path.join('tests', 'ux')))

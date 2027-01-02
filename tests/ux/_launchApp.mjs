@@ -24,6 +24,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { createInterface } from 'node:readline'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { ensureElectronSignature } from '../../scripts/ensure-electron-signature.mjs'
@@ -976,7 +977,7 @@ export async function launchNomiApp(rawOptions = {}) {
   // （夜跑 run 40035294026：断言全过的 preview-export-busy / editing-real-user-pass 挂到 600 秒）。
   const rawClose = app.close.bind(app)
   app[RAW_CLOSE] = rawClose
-  app.close = () => closeElectronWithin(app, rawClose, GRACEFUL_CLOSE_BOUND_MS)
+  app.close = () => closeGuardedElectron(app, rawClose, GRACEFUL_CLOSE_BOUND_MS)
   const instanceRegistration = registerWalkProcess(app.process(), { worktree: repoRoot, name, allowUntrackedProcessForTest })
   const foregroundGuard = startMacForegroundGuard({ appPid: app.process()?.pid, foreground: Boolean(foreground) })
   const close = async ({ preserveProfile = false } = {}) => {
@@ -990,6 +991,15 @@ export async function launchNomiApp(rawOptions = {}) {
     }
   }
   const shutdown = () => close({ preserveProfile: true })
+
+  if (launchOptions.env.NOMI_WALK_NET_LOG) {
+    const stderr = app.process()?.stderr
+    if (stderr) observeNetworkGuardStderr(app, stderr)
+    else if (!allowUntrackedProcessForTest) {
+      app[NETWORK_GUARD_LOG_FAILURE] = { kind: 'guard-error', layer: 'log-write', code: 'STDERR_UNAVAILABLE' }
+      await close()
+    }
+  }
 
   if (preMainInjection) {
     try {
@@ -1128,6 +1138,33 @@ export function diagnoseLaunchFailure(headline, name, error, logTail) {
   return lines.join('\n')
 }
 
+const NETWORK_GUARD_LOG_FAILURE = Symbol('nomi.networkGuardLogFailure')
+
+export function networkGuardLogFailure(app) {
+  return app?.[NETWORK_GUARD_LOG_FAILURE] ?? null
+}
+
+/** Read complete stderr lines and keep the first guard error outside the rolling diagnostics. */
+export function observeNetworkGuardStderr(app, stderr) {
+  const reader = createInterface({ input: stderr, crlfDelay: Infinity })
+  reader.on('line', (line) => {
+    if (networkGuardLogFailure(app) || !line.startsWith('{"kind":"guard-error"')) return
+    try {
+      const { kind, layer, code } = JSON.parse(line)
+      if (kind === 'guard-error' && layer === 'log-write') app[NETWORK_GUARD_LOG_FAILURE] = { kind, layer, code }
+    } catch { /* Unrelated or malformed stderr line. */ }
+  })
+  reader.on('error', () => {
+    app[NETWORK_GUARD_LOG_FAILURE] ??= { kind: 'guard-error', layer: 'log-write', code: 'STDERR_UNAVAILABLE' }
+  })
+}
+
+async function closeGuardedElectron(app, close, boundMs) {
+  await closeElectronWithin(app, close, boundMs)
+  const fault = networkGuardLogFailure(app)
+  if (fault) throw new Error('Walkthrough network guard log is incomplete (' + fault.code + ')')
+}
+
 const RAW_CLOSE = Symbol('nomi.rawElectronClose')
 /** 走查自己 `app.close()` 时等优雅退出的上限：产品的退出收尾自己最多 3 秒（electron/quitTeardown.ts），这里留足余量。 */
 export const GRACEFUL_CLOSE_BOUND_MS = 15_000
@@ -1252,7 +1289,7 @@ export async function closeElectronWithin(app, rawClose, boundMs) {
  */
 export async function closeNomiApp(app) {
   if (!app) return
-  await closeElectronWithin(app, app[RAW_CLOSE] ?? (() => app.close()), 3000)
+  await closeGuardedElectron(app, app[RAW_CLOSE] ?? (() => app.close()), 3000)
 }
 
 /**

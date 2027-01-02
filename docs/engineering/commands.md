@@ -21,7 +21,8 @@
 | `NOMI_PAID_REHEARSAL=no-key node tests/ux/<x>.paid.mjs` | 付费走查的免费演练（先 `pnpm build`；和 `NOMI_SPEND_OK` 同时设会被拒）：同一份脚本，放行名单为空，用假钥匙，APIMart 和上传中转改道到本机替身（只答免费探测和上传，别的请求只记录、从不转发）。收据记走到了哪一站，真付费入口只认走到这份脚本终点的收据（缺省到创建请求；不发创建请求的在 `_paidRun.mjs#REHEARSAL_ENDPOINTS` 声明），脚本、辅助模块或构建变了也拒跑；读账本判请求体的脚本演练时照样判。只授权非 APIMart 模型的脚本在本机用 `NOMI_PAID_REHEARSAL=real-key`（装真凭据、出不了网）。批量：`node tests/ux/_paidRehearsalBatch.mjs [--only a.paid.mjs,…] [--nightly]` 出过 / 不过 / 跳过清单；夜跑单独一格（夜跑表里已有同名演练走查的不重复跑）按 `tests/ux/_paidRehearsalList.mjs` 只减不增的「今天不过」名单判。唯一 owner `tests/ux/_paidRun.mjs` |
 | `pnpm run radar:docs` | 已接入模型的官方文档有没有变（每日雷达第三段，开会话自动跑）：重抓档案 / 目录里全部来源地址 + APIMart 公开价目，和 `docs/research/model-radar/doc-fingerprints.json` 的指纹比；变了 / 没查成 / 新缺口都明着报，核对完 `-- --accept <verdicts.json>` 落表（只读公开文档，不用 Key）|
 | `pnpm run lint:ci` | 全仓 lint，警告总数上限 95。推送前另跑 `pnpm run lint:changed`：改动文件的警告比基线多就红。存量错误冻结在 `eslint-suppressions.json`，只减不增：修掉后跑 `pnpm exec eslint --prune-suppressions` 收紧（没收紧只在推送前拦）；要涨须在 PR 正文附非作者「通过 + 提交号」 |
-| `pnpm run semgrep` | 全仓扫 `.semgrep/` 并按规则数数；`pnpm run check:semgrep` 跑自测并只拦相对基点新增（`--baseline-commit`） |
+| `pnpm run ci:clones`、`pnpm jscpd:find <片段文件>` | 查新增克隆、找可复用代码，见 [jscpd 用法](jscpd.md)。 |
+| `pnpm run semgrep` / `check:semgrep` | 扫 `.semgrep/` 数数；门岗跑自测并只拦新增 |
 | `pnpm run typecheck` | TypeScript 双向类型检查 |
 | `pnpm run check:filesize` | 格式化代码行巨壳门岗（650 黄牌、800 红牌、受检目录 `src` / `electron` / `scripts`；基于 `git merge-base` 源码现算棘轮只减不增、无共享基线 JSON，`--full-audit` 可输出全仓超限审计） |
 | `pnpm run check:tokens` | 设计 token 门岗（禁任意 px 字号/圆角、hex 色、默认色板；棘轮只减不增）|
