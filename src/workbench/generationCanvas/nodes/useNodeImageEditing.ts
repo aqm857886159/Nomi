@@ -339,7 +339,7 @@ export function useNodeImageEditing(
           })
         } catch (error) {
           if (project.signal.aborted || isProjectImportCancellation(error)) return
-          const message = userFailureText('generationCommon.imageToolbar.editFailed', error, null)
+          const message = i18n.t('generationCommon.imageToolbar.editFailed')
           if (onInlineFailure) onInlineFailure({ message })
           else reportFeedback(message)
         } finally {

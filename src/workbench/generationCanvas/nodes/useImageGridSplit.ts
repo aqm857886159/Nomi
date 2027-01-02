@@ -12,6 +12,7 @@ import { continueCanvasUndoStep, isCanvasUndoStepUndone, pushUndoSnapshot, sealU
 // 尺寸上下界与"卡片实际渲染多大"都从 nodeSizing 拿——这里再抄一份就是布局错位的温床。
 import { computeMediaMetaPatch, MAX_NODE_WIDTH, MIN_NODE_WIDTH, resolveNodeVisualSize } from './nodeSizing'
 import i18n from '../../../i18n'
+import { isGenerationNodeBusy } from '../components/canvasProductionScope'
 import { userFailureText } from '../../observability/userText'
 import { clampNumber, cropBitmapRegion, decodeSourceBitmap } from './localImageBitmap'
 import type { NodeInlineFailure } from './useNodeImageEditing'
@@ -76,11 +77,15 @@ export function useImageGridSplit({
       const undoneBeforeRun = progress.undoStep && isCanvasUndoStepUndone(progress.undoStep) ? progress.undoStep : undefined
       const write = (action: () => void) => {
         project.assertCurrent()
-        if (!progress.undoStep || progress.undoStep === undoneBeforeRun) {
+        const step = progress.undoStep
+        const undone = Boolean(step && isCanvasUndoStepUndone(step))
+        if (undone && step !== undoneBeforeRun) return false
+        // 接不上原来那一步（撤掉了，或被后来的操作挤出了撤销记录）就另起一步。
+        if (!step || undone || !continueCanvasUndoStep(step)) {
           // 另起一步会清掉重做栈，撤掉的格子从这时起才真的算没切。
           progress.nodeIds = doneSlots(progress)
           progress.undoStep = pushUndoSnapshot()
-        } else if (isCanvasUndoStepUndone(progress.undoStep) || !continueCanvasUndoStep(progress.undoStep)) return false
+        }
         try {
           withCanvasGestureContext({ source: 'user', txnId: progress.id, suppressUndoBarriers: true }, action)
         } finally { sealUndoStep(progress.undoStep) }
@@ -116,6 +121,8 @@ export function useImageGridSplit({
           const stored = await persistNodeImageBlob(tile.blob, nodeId, `split-${progress.id}-${index}.png`, project)
           project.assertCurrent()
           if (!isOwnedEditRun()) return false
+          // 存盘期间按了重做，这一格的卡已经回来了。
+          if (doneSlots(progress).has(index)) continue
           const slot = layout[index]
           if (!write(() => {
             const result: GenerationNodeResult = {
@@ -162,7 +169,7 @@ export function useImageGridSplit({
     const stillOwnsSource = (latest = latestNodeSnapshot()) => sourceKeyOf(latest.result) === sourceKey
     const previous = latestNodeSnapshot()
     if (progress.busy || project.signal.aborted || !stillOwnsSource(previous) ||
-        previous.status === 'queued' || previous.status === 'running') return
+        isGenerationNodeBusy(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId))) return
     progress.busy = true
     const runId = `image-split-${id}`
     const isOwnedEditRun = () => {

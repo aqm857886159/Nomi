@@ -21,7 +21,7 @@ vi.mock('../../project/projectCanvasReadSurface', async original => ({
   }),
 }))
 
-async function verifySplit(outcome: 'focus' | 'resume' | 'replace' | 'undo') {
+async function verifySplit(outcome: 'focus' | 'resume' | 'replace' | 'undo' | 'redo-mid-save' | 'step-evicted') {
   const projectId = 'cut-recovery'
   const read = useGenerationCanvasStore.getState
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-cut-recovery-'))
@@ -47,9 +47,17 @@ async function verifySplit(outcome: 'focus' | 'resume' | 'replace' | 'undo') {
   let finishSecond!: () => void
   const secondStarted = new Promise<void>(resolve => { reachedSecond = resolve })
   const secondGate = new Promise<void>(resolve => { finishSecond = resolve })
-  const failsFifth = outcome === 'resume' || outcome === 'undo'
+  const failsFifth = outcome !== 'focus' && outcome !== 'replace'
+  let reachedResumeSave!: () => void
+  let finishResumeSave!: () => void
+  const resumeSaving = new Promise<void>(resolve => { reachedResumeSave = resolve })
+  const resumeGate = new Promise<void>(resolve => { finishResumeSave = resolve })
   const pauseOn = outcome === 'focus' ? 3 : failsFifth ? 5 : 2
   const importNativeFile = vi.fn(async (file: File) => {
+    if (outcome === 'redo-mid-save' && importNativeFile.mock.calls.length === 6) {
+      reachedResumeSave()
+      await resumeGate
+    }
     if (importNativeFile.mock.calls.length === pauseOn) {
       reachedSecond()
       await secondGate
@@ -124,6 +132,7 @@ async function verifySplit(outcome: 'focus' | 'resume' | 'replace' | 'undo') {
 
     const source = () => read().nodes.find(node => node.id === 'source')!
     const neighbor = () => read().nodes.find(node => node.id === 'neighbor')!
+    const cellsOf = () => tiles().map(node => `${node.meta?.gridRow}:${node.meta?.gridColumn}`)
     if (outcome === 'undo') {
       const stalled = failure as NodeInlineFailure | null
       // 两步撤销：先撤掉挪卡，再撤掉已经切好的 4 张。
@@ -133,10 +142,31 @@ async function verifySplit(outcome: 'focus' | 'resume' | 'replace' | 'undo') {
       expect(stalled?.currentMessage?.()).toContain(i18n.t('generationCommon.imageToolbar.splitIncomplete', { done: 0, remaining: 9 }))
       // 点一次就切满，不白点、不跳过撤掉的 4 格。
       await act(async () => stalled?.onRetry?.())
-      const cellsOf = () => tiles().map(node => `${node.meta?.gridRow}:${node.meta?.gridColumn}`)
       expect(tiles()).toHaveLength(9)
       expect(new Set(cellsOf()).size).toBe(9)
       await act(async () => { read().redo(); read().redo() })
+      expect(tiles()).toHaveLength(9)
+      expect(new Set(cellsOf()).size).toBe(9)
+      return
+    }
+    if (outcome === 'redo-mid-save') {
+      const stalled = failure as NodeInlineFailure | null
+      await act(async () => read().undo())
+      await act(async () => read().undo())
+      // 接着切的第一张还在存盘时按重做：撤掉的 4 张回来了，不许再落一份。
+      let resumed: unknown
+      await act(async () => { resumed = stalled?.onRetry?.(); await resumeSaving })
+      await act(async () => { read().redo(); read().redo() })
+      expect(tiles()).toHaveLength(4)
+      await act(async () => { finishResumeSave(); await resumed })
+      expect(tiles()).toHaveLength(9)
+      expect(new Set(cellsOf()).size).toBe(9)
+      return
+    }
+    if (outcome === 'step-evicted') {
+      // 切到一半以后又做了很多步，那一批被挤出撤销记录：不是撤销，点一次照样切满。
+      await act(async () => { for (let i = 0; i < 81; i += 1) { read().captureHistory(); read().moveNode('neighbor', { x: i, y: 300 }) } })
+      await act(async () => (failure as NodeInlineFailure | null)?.onRetry?.())
       expect(tiles()).toHaveLength(9)
       expect(new Set(cellsOf()).size).toBe(9)
       return
@@ -197,6 +227,7 @@ async function verifySplit(outcome: 'focus' | 'resume' | 'replace' | 'undo') {
     assertComplete()
   } finally {
     finishSecond()
+    finishResumeSave()
     await running?.catch(() => undefined)
     await act(async () => renderer.close())
     await settleCanvasEventAppends(projectId)
@@ -219,4 +250,12 @@ it('resumes only missing tiles after a failed write and drops late tiles after r
 
 it('cuts all nine in one click after the partial batch was undone, and redo adds no copies', async () => {
   await verifySplit('undo')
+})
+
+it('adds no second copy when the batch is redone while the resumed tile is still saving', async () => {
+  await verifySplit('redo-mid-save')
+})
+
+it('still finishes in one click when later edits pushed the batch out of undo history', async () => {
+  await verifySplit('step-evicted')
 })
